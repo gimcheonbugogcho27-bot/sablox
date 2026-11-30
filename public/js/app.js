@@ -42,7 +42,10 @@
     GAMES.forEach(g => {
       const card = document.createElement('button');
       card.className = 'game-card';
-      card.innerHTML = `<b></b><small></small>`;
+      card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
+      const img = card.querySelector('img');
+      img.src = `/img/${g.key}.png`;
+      img.onerror = () => { img.parentElement.classList.add('empty'); img.remove(); };
       card.querySelector('b').textContent = g.title;
       card.querySelector('small').textContent = g.desc;
       card.onclick = () => launch(g);
