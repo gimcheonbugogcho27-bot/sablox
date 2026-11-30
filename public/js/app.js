@@ -132,6 +132,13 @@
     $('btn-back').onclick = () => { $('game-frame').src = 'about:blank'; enterLobby(); };
   }
 
+  // 게임 iframe이 준비되면 내 아바타 정보를 보내 준다
+  window.addEventListener('message', e => {
+    if (e.data && e.data.type === 'sablox-ready' && avatar && e.source) {
+      e.source.postMessage({ type: 'sablox-avatar', avatar, name: profile?.display_name || '' }, '*');
+    }
+  });
+
   function init() {
     if (!cfg.url || !cfg.key || !window.supabase) {
       msg('auth-msg', 'Render 환경변수 SUPABASE_URL과 SUPABASE_ANON_KEY를 설정해야 해요.');
