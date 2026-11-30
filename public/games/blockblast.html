@@ -69,4 +69,5 @@ pops=pops.filter(q=>(q.l-=dt)>0);pops.forEach(q=>{q.y-=40*dt;g.globalAlpha=Math.
 let last=performance.now();(function L(n){requestAnimationFrame(L);draw(Math.min(.05,(n-last)/1000));last=n})(last);
 if(!hand.some(p=>p&&canAny(p.s)))endCheck();
 })();
-</script></body></html>
+</script><script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{reset();}catch(_){}});</script>
+</body></html>

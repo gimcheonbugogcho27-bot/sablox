@@ -93,3 +93,10 @@ button.link{background:none;border:0;box-shadow:none;padding:0;color:#4da3ff;fon
 .av-card{display:flex;align-items:center;gap:8px;padding:10px;text-align:left;background:rgba(255,255,255,.1);border:1px solid var(--edge);border-radius:12px;box-shadow:none;color:var(--text);font-size:13px;font-weight:600;line-height:1.25}
 .av-card i{flex:0 0 14px;width:14px;height:14px;border-radius:4px;border:1px solid rgba(255,255,255,.6)}
 .av-card.on{background:linear-gradient(135deg,rgba(96,165,250,.7),rgba(139,92,246,.7));border-color:#fff}
+
+/* 게임 전체화면 + X / R 버튼 */
+#game{position:fixed;inset:0;z-index:50;background:#000;padding:0;margin:0}
+#game #game-frame{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;border-radius:0;box-shadow:none}
+#game-btns{position:absolute;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));z-index:60;display:flex;gap:8px}
+#game-btns button{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;font:800 16px system-ui,sans-serif;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:.75;touch-action:manipulation}
+#game-btns button:hover,#game-btns button:active{opacity:1;background:rgba(0,0,0,.7)}

@@ -540,5 +540,6 @@ requestAnimationFrame(loop);
 window.__tower={ADM,BUILD,setAdmin,placeBlock,removeBlock,tp,get touchMode(){return touchMode},P,S,step,startRun,checkpoints,floorSegs,climbs,pads,solids,kills,win,die,respawnAt,movers,vanishes,fallers,lasers,spinners,CORN,FH,FLOORS,get mode(){return mode},get won(){return won},keys,cam};
 })();
 </script>
+<script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{if(typeof won!=='undefined'&&won)return;P.dead=0;if(mode==='h'||P.cp<0){respawnAt(SPAWN.x,SPAWN.y,SPAWN.z);cam.yaw=0}else{var c=checkpoints[P.cp];respawnAt(c.x,c.y,c.z)}}catch(_){}});</script>
 </body>
 </html>

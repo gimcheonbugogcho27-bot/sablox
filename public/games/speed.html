@@ -2970,5 +2970,6 @@ setTimeout(()=>banner('← 드래그로 달려서 스피드를 모으세요!'),2
  if(window.parent!==window)window.parent.postMessage({type:'sablox-ready'},'*');
 })();
 </script>
+<script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{respawn();}catch(_){}});</script>
 </body>
 </html>

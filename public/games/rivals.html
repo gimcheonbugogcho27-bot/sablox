@@ -402,4 +402,5 @@ rebuildLobbyChar();ui();rs();loop();
  setInterval(function(){try{if(typeof P==='undefined'||!P||mode!=='game'||!GS)return;var now=Date.now();if(now-lastSend>100){lastSend=now;parent.postMessage({type:'bw2:position',x:P.x,y:P.y,z:P.z,rotation:P.yaw||0},'*')}remotes.forEach(function(r,id){var t=r.target;if(GS&&r.g.parent!==GS){if(r.g.parent)r.g.parent.remove(r.g);GS.add(r.g)}r.g.position.lerp(new THREE.Vector3(t.x,t.y,t.z),.55);r.g.rotation.y=Number(t.rotation)||0;if(now-r.seen>4500){if(r.g.parent)r.g.parent.remove(r.g);remotes.delete(id)}})}catch(err){}},100);
 })();
 </script>
+<script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{if(mode==='game'){rnd--;newRound()}}catch(_){}});</script>
 </body></html>

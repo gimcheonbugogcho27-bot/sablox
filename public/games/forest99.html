@@ -509,5 +509,6 @@ let sbxRig=null;
 window.addEventListener('message',e=>{if(e.data&&e.data.type==='sablox-avatar'&&window.SABLOX_AV){sbxRig=sbxRig||forestRig();SABLOX_AV.apply(THREE,sbxRig,e.data.avatar)}});
 if(window.parent!==window)window.parent.postMessage({type:'sablox-ready'},'*');
 </script>
+<script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{if(typeof over!=='undefined'&&over){var a=document.getElementById('again');if(a)a.click();return}P.x=CEN+6;P.z=CEN+6;P.hurtT=9;}catch(_){}});</script>
 </body>
 </html>

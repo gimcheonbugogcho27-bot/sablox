@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#0b0d12">
   <title>사블록스 · SABLOX</title>
-  <link rel="stylesheet" href="/css/style.css?v=8">
+  <link rel="stylesheet" href="/css/style.css?v=9">
 </head>
 <body>
   <!-- 로그인 · 가입 화면 -->
@@ -83,17 +83,17 @@
 
   <!-- 게임 화면 -->
   <section id="game" class="screen hidden">
-    <header class="topbar">
-      <div class="brand" id="game-title">게임</div>
-      <div class="top-right"><button id="btn-back" class="ghost">게임 목록</button></div>
-    </header>
-    <iframe id="game-frame" title="game" allow="fullscreen"></iframe>
+    <iframe id="game-frame" title="game" allow="fullscreen; autoplay"></iframe>
+    <div id="game-btns">
+      <button id="btn-back" title="로비로" aria-label="로비로">✕</button>
+      <button id="btn-respawn" title="리스폰" aria-label="리스폰">R</button>
+    </div>
   </section>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/config.js"></script>
   <script src="/js/avatar-items.js?v=1"></script>
-  <script src="/js/app.js?v=9"></script>
+  <script src="/js/app.js?v=10"></script>
 </body>
 </html>

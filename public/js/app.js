@@ -61,9 +61,22 @@
   /* ---------- 게임 실행 + 게임과 대화 (아바타·저장) ---------- */
   function launch(g) {
     curGame = g.key;
-    $('game-title').textContent = g.title;
     $('game-frame').src = `/games/${g.key}.html?v=${Date.now()}`;
     show('game');
+    goFullscreen();
+  }
+  function goFullscreen() {
+    const el = $('game'), rq = el.requestFullscreen || el.webkitRequestFullscreen;
+    try { if (rq && !(document.fullscreenElement || document.webkitFullscreenElement)) { const r = rq.call(el); if (r && r.catch) r.catch(() => {}); } } catch (e) { /* CSS 전체화면으로 대체 */ }
+  }
+  function exitFullscreen() {
+    try {
+      const ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if ((document.fullscreenElement || document.webkitFullscreenElement) && ex) { const r = ex.call(document); if (r && r.catch) r.catch(() => {}); }
+    } catch (e) { /* ignore */ }
+  }
+  function respawn() {
+    try { $('game-frame').contentWindow.postMessage({ type: 'sablox-respawn' }, '*'); } catch (e) { /* ignore */ }
   }
   async function sendInit(win) {
     if (!win || !user || !curGame) return;
@@ -92,6 +105,7 @@
     const fr = $('game-frame');
     try { fr.contentWindow.postMessage({ type: 'sablox-flush' }, '*'); } catch (e) { /* ignore */ }
     setTimeout(() => { fr.src = 'about:blank'; curGame = null; }, 700);
+    exitFullscreen();
     enterLobby();
   }
 
@@ -252,6 +266,7 @@
     $('av-rand').onclick = randomAvatar;
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
     $('btn-back').onclick = leaveGame;
+    $('btn-respawn').onclick = respawn;
   }
 
   function init() {
