@@ -77,12 +77,12 @@
     if (!validUser(u)) return msg('auth-msg', '아이디는 영문·숫자 2~16자로 입력하세요.');
     if (pw.length < 6) return msg('auth-msg', '비밀번호는 6자 이상이어야 해요.');
     $('display-wrap').classList.remove('hidden');
-    const { data, error } = await sb.auth.signUp({
-      email: emailOf(u), password: pw,
-      options: { data: { username: u, display_name: dn } }
-    });
-    if (error) return msg('auth-msg', error.message);
-    if (!data.session) return msg('auth-msg', '가입이 끝났어요. 바로 로그인해 주세요. (이메일 확인이 켜져 있으면 Supabase 설정을 확인하세요)');
+    msg('auth-msg', '계정을 만드는 중...');
+    const r = await fetch('/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: pw, display: dn }) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) return msg('auth-msg', body.error || '가입에 실패했어요.');
+    const { error } = await sb.auth.signInWithPassword({ email: emailOf(u), password: pw });
+    if (error) return msg('auth-msg', '가입은 됐어요. 이제 로그인 버튼을 눌러 주세요.');
     await start();
   }
 
