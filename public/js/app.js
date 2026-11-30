@@ -44,7 +44,7 @@
       card.className = 'game-card';
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
       const img = card.querySelector('img');
-      img.src = `/img/${g.key}.png`;
+      img.src = `/img/${g.key}.jpg`;
       img.onerror = () => { img.parentElement.classList.add('empty'); img.remove(); };
       card.querySelector('b').textContent = g.title;
       card.querySelector('small').textContent = g.desc;
