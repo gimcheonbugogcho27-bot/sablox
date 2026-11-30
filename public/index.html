@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#10172b">
+  <title>사블록스 · SABLOX</title>
+  <link rel="stylesheet" href="/css/style.css?v=1">
+</head>
+<body>
+  <!-- 로그인 화면 -->
+  <section id="auth" class="screen">
+    <div class="card auth-card">
+      <h1 class="logo">SABLOX</h1>
+      <p class="sub">게임을 하고 로벅스를 모아 아바타를 꾸며요</p>
+      <form id="auth-form">
+        <label>아이디 <input id="username" maxlength="16" autocomplete="username" placeholder="영문·숫자 2~16자"></label>
+        <label>비밀번호 <input id="password" type="password" minlength="6" autocomplete="current-password"></label>
+        <label id="display-wrap" class="hidden">닉네임 <input id="display" maxlength="16" placeholder="친구에게 보일 이름"></label>
+        <div class="row">
+          <button id="btn-login" type="submit">로그인</button>
+          <button id="btn-signup" type="button" class="ghost">회원가입</button>
+        </div>
+        <p id="auth-msg" class="msg"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- 로비 -->
+  <section id="lobby" class="screen hidden">
+    <header class="topbar">
+      <div class="brand">SABLOX</div>
+      <div class="top-right">
+        <span class="robux">R$ <b id="robux">0</b></span>
+        <span id="me-name" class="me"></span>
+        <button id="btn-avatar" class="ghost">아바타</button>
+        <button id="btn-logout" class="ghost">로그아웃</button>
+      </div>
+    </header>
+    <main class="games">
+      <h2>게임 고르기</h2>
+      <div id="game-list" class="grid"></div>
+    </main>
+  </section>
+
+  <!-- 아바타 편집 -->
+  <section id="avatar" class="screen hidden">
+    <header class="topbar">
+      <div class="brand">아바타</div>
+      <div class="top-right"><button id="btn-avatar-back" class="ghost">로비로</button></div>
+    </header>
+    <main class="avatar-wrap">
+      <div class="preview"><div id="preview-body" class="figure"></div></div>
+      <form id="avatar-form" class="avatar-form">
+        <label>몸 <input type="color" id="c-body"></label>
+        <label>머리 <input type="color" id="c-head"></label>
+        <label>머리카락 <input type="color" id="c-hair"></label>
+        <label>상의 <input type="color" id="c-shirt"></label>
+        <label>하의 <input type="color" id="c-pants"></label>
+        <label>액세서리
+          <select id="c-accessory">
+            <option value="none">없음</option>
+            <option value="hat">모자</option>
+            <option value="glasses">안경</option>
+            <option value="crown">왕관</option>
+          </select>
+        </label>
+        <button type="submit">저장</button>
+        <p id="avatar-msg" class="msg"></p>
+      </form>
+    </main>
+  </section>
+
+  <!-- 게임 화면 -->
+  <section id="game" class="screen hidden">
+    <header class="topbar">
+      <div class="brand" id="game-title">게임</div>
+      <div class="top-right"><button id="btn-back" class="ghost">게임 목록</button></div>
+    </header>
+    <iframe id="game-frame" title="game" allow="fullscreen"></iframe>
+  </section>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="/config.js"></script>
+  <script src="/js/app.js?v=1"></script>
+</body>
+</html>

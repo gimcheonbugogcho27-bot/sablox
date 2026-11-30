@@ -1,0 +1,45 @@
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif;background:#10172b;color:#eef2ff}
+.hidden{display:none!important}
+.screen{min-height:100%}
+.card{background:#1a2440;border:2px solid #2b3a66;border-radius:16px;padding:24px}
+.auth-card{max-width:380px;margin:12vh auto;}
+.logo{margin:0;font-size:40px;letter-spacing:2px;color:#7dd3fc}
+.sub{color:#9fb0d8;margin:6px 0 18px}
+label{display:flex;flex-direction:column;gap:6px;margin:10px 0;font-size:14px;color:#c7d2fe}
+input,select{background:#0e1630;color:#eef2ff;border:1px solid #33457a;border-radius:10px;padding:10px;font-size:15px}
+input[type=color]{width:100%;height:42px;padding:2px}
+button{background:#2563eb;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-size:15px;font-weight:700;cursor:pointer}
+button.ghost{background:#26335c;color:#dbe4ff}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;margin-top:6px}
+.row button{flex:1}
+.msg{min-height:20px;color:#fca5a5;font-size:14px;margin:10px 0 0}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#0b1229;border-bottom:2px solid #22305a;position:sticky;top:0;z-index:5}
+.brand{font-weight:900;letter-spacing:1px;color:#7dd3fc}
+.top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.robux{background:#0e2a1d;border:2px solid #22c55e;color:#86efac;border-radius:10px;padding:6px 10px;font-size:14px}
+.robux b{font-size:16px}
+.me{font-size:14px;color:#c7d2fe}
+.games{padding:18px 16px}
+.games h2{margin:4px 0 12px;font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.game-card{background:#1a2440;border:2px solid #33457a;border-radius:14px;padding:16px;text-align:left;color:#eef2ff;display:flex;flex-direction:column;gap:6px}
+.game-card b{font-size:16px}
+.game-card small{color:#9fb0d8;font-weight:400}
+.game-card:hover{border-color:#7dd3fc}
+.avatar-wrap{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:20px;max-width:880px;margin:0 auto}
+@media (max-width:700px){.avatar-wrap{grid-template-columns:1fr}}
+.preview{display:flex;align-items:center;justify-content:center;background:#0e1630;border-radius:16px;min-height:320px;border:2px solid #22305a}
+.figure{position:relative;width:120px;height:220px;--body:#3b82f6}
+.figure i{position:absolute;display:block;border-radius:10px}
+.figure .head{width:64px;height:64px;left:28px;top:44px;border-radius:14px}
+.figure .hair{width:72px;height:24px;left:24px;top:36px;border-radius:14px 14px 4px 4px}
+.figure .shirt{width:90px;height:76px;left:15px;top:112px;border-radius:12px}
+.figure .pants{width:84px;height:56px;left:18px;top:188px;border-radius:0 0 10px 10px}
+.figure .acc{position:absolute;display:block}
+.acc-hat{width:70px;height:18px;left:25px;top:24px;background:#b91c1c;border-radius:10px}
+.acc-glasses{width:60px;height:12px;left:30px;top:70px;background:#111;border-radius:6px}
+.acc-crown{width:64px;height:16px;left:28px;top:30px;background:#facc15;border-radius:4px}
+.avatar-form{display:flex;flex-direction:column}
+#game-frame{width:100%;height:calc(100vh - 62px);border:0;display:block;background:#000}
