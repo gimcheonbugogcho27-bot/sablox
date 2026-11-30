@@ -4,7 +4,7 @@
   const cfg = window.SABLOX_CONFIG || {};
   const GAMES = [
     { key: 'speed', title: '스피드 키보드 탈출 3D', desc: '키보드를 누르며 탈출하기' },
-    { key: 'egg', title: '계란 서리단', desc: '계란을 모아 탈출하기' },
+    { key: 'egg', title: '게란을 훔치다', desc: '계란을 모아 탈출하기' },
     { key: 'rivals', title: 'RIVALS 3D', desc: '라운드형 3D 대결' },
     { key: 'blockblast', title: '블록 블라스트', desc: '블록 퍼즐' },
     { key: 'tower', title: '아무도 못 깨는 타워', desc: '10층 점프맵' },
