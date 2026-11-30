@@ -171,6 +171,7 @@ button.pu{background:#9b4dff;box-shadow:0 3px 0 #5b21a8}
 <div id="lvl"><div id="lvlF"></div><div id="lvlT">Lv.1</div></div>
 <div id="modal"><div id="mc"></div></div><div id="eduQuiz" style="display:none;position:absolute;inset:0;z-index:1000;background:#140d25ee;align-items:center;justify-content:center;padding:16px"><div style="max-width:520px;width:100%;background:#30204d;border:2px solid #b99cff;border-radius:20px;padding:22px;text-align:center"><h2 id="eduTitle">🧠 IB 학습자상 퀴즈</h2><p id="eduQuestion" style="margin:18px 0;font-size:19px"></p><div id="eduOptions" style="display:grid;gap:10px"></div><p id="eduFeedback" style="margin-top:12px"></p></div></div>
 </div></div>
+<script src="/js/avatar-items.js?v=1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 "use strict";
@@ -2960,13 +2961,14 @@ setTimeout(()=>banner('← 드래그로 달려서 스피드를 모으세요!'),2
 })();
 </script>
 
-</body>
-</html>
+
 <script>
 // 사블록스 아바타 적용 (플랫폼이 postMessage로 전달)
-window.addEventListener('message',e=>{if(!e.data||e.data.type!=='sablox-avatar'||!e.data.avatar)return;const a=e.data.avatar;
- bodyM.material=mat(a.shirt);human.children[1].material=mat(a.head);human.children[4].material=mat(a.hair);
- legL.children[0].material=mat(a.pants);legR.children[0].material=mat(a.pants);
- armL.children[0].material=mat(a.head);armR.children[0].material=mat(a.head);});
-if(window.parent!==window)window.parent.postMessage({type:'sablox-ready'},'*');
+(function(){let rig=null;
+ function mk(){return{front:-1,pants:'#2b3a8f',head:{parent:human,pos:[0,1.4,0],size:.5},body:{parent:human,pos:[0,.8,0],u:.62,hh:.31/.62,dd:.19/.62},hand:{parent:armR,pos:[0,-.5,0],u:.62},meshes:{skin:[human.children[1],armL.children[0],armR.children[0]],torso:[bodyM],frontIdx:5,armsFull:[armL.children[0],armR.children[0]],legs:[legL.children[0],legR.children[0]],hideAny:[human.children[4],human.children[5]]}}}
+ window.addEventListener('message',e=>{if(!e.data||e.data.type!=='sablox-avatar'||!window.SABLOX_AV)return;rig=rig||mk();SABLOX_AV.apply(THREE,rig,e.data.avatar)});
+ if(window.parent!==window)window.parent.postMessage({type:'sablox-ready'},'*');
+})();
 </script>
+</body>
+</html>

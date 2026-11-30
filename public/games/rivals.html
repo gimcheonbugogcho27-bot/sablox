@@ -94,6 +94,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="npw" class="gl nw"><h3>NOSNIY</h3><input id="pwi" type="password" inputmode="numeric" maxlength="8" placeholder="PASSWORD"><div style="display:flex;gap:8px;justify-content:center"><button class="btn" id="pwok" style="padding:10px 26px">확인</button><button class="btn s" id="pwx">닫기</button></div></div>
 <div id="nos" class="gl nw"><h3>NOSNIY PANEL</h3><div id="ntg"></div><div class="tg" style="display:block;cursor:default"><span>총 대미지<small>0 = 기본 · 최대 1000 (발당)</small></span><div style="display:flex;gap:10px;align-items:center;margin-top:8px"><input type="range" id="dsl" min="0" max="1000" step="10" value="0" style="flex:1;accent-color:#fb5a6e;touch-action:pan-x"><b id="dv" style="min-width:48px;font:700 20px var(--hd)">기본</b></div></div><p class="hd" style="margin:12px 0 8px">OPPONENTS</p><div class="chips" id="nchips" style="justify-content:center"></div><button class="btn s" id="nx" style="margin-top:14px">닫기</button></div>
 <div id="tc" class="lobby"><div id="joy"><div id="knob"></div></div><div class="tb" id="bf">FIRE</div><div class="tb" id="bj">JUMP</div><div class="tb" id="bd">DOWN</div><div class="tb" id="br">RELOAD</div><div class="tb" id="bs">SWAP</div><div class="tb" id="bu">UTIL</div><div class="tb" id="pb">II</div></div>
+<script src="/js/avatar-items.js?v=1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -111,7 +112,10 @@ const MAPS={
 };
 const SK=[0x2f7bff,0xff4a4a,0x38c172,0xb35cff,0xffa11c,0x14b8a6];
 let weapon='rifle',mapK='ind',shirt=SK[0],botN=1,mode='lobby';
-window.addEventListener('message',e=>{if(e.data&&e.data.type==='sablox-avatar'&&e.data.avatar){shirt=parseInt(e.data.avatar.shirt.slice(1),16);rebuildLobbyChar()}});
+let sbxAvatar=null;
+function rivalsRig(g){const by=n=>g.getObjectByName(n),arms=g.children.filter(o=>o.name==='armG');return{front:-1,pants:'#2b3a55',head:{parent:g,pos:[0,2.22,0],size:.62},body:{parent:g,pos:[0,1.4,0],u:.95,hh:.5/.95,dd:.25/.95},hand:null,meshes:{skin:[by('head')].concat(arms.map(a=>a.children[0])),torso:[by('body')],frontIdx:5,armsFull:arms.map(a=>a.children[0]),armsUpper:arms.map(a=>a.children[1]),legs:[by('l1'),by('r1')],hideHair:[by('hair'),by('hairb')]}}}
+function applySbx(){if(window.SABLOX_AV&&sbxAvatar&&typeof lch!=='undefined'&&lch)SABLOX_AV.apply(THREE,rivalsRig(lch),sbxAvatar)}
+window.addEventListener('message',e=>{if(e.data&&e.data.type==='sablox-avatar'&&e.data.avatar){sbxAvatar=e.data.avatar;applySbx()}});
 if(window.parent!==window)window.parent.postMessage({type:'sablox-ready'},'*');
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;document.body.prepend(R.domElement);
 const lcam=new THREE.PerspectiveCamera(42,1,.1,200),cam=new THREE.PerspectiveCamera(80,1,.05,300);
@@ -136,7 +140,7 @@ function makeChar(col,hair){const g=new THREE.Group(),skin=0xf2c48d,hc=hair||0x2
  part('l1',.45,.9,.45,-.24,.45,0,0x2b3a55);part('r1',.45,.9,.45,.24,.45,0,0x2b3a55);
  [-.15,.15].forEach(x=>{const e=box(.1,.12,.02,0x111111);e.position.set(x,2.24,-.32);g.add(e)});
  const mo=box(.24,.05,.02,0x7a2e2e);mo.position.set(0,2.08,-.32);g.add(mo);
- const arm=(x,a)=>{const p=new THREE.Group();p.position.set(x,1.85,0);const m=box(.4,1,.4,skin);m.position.y=-.5;m.castShadow=true;p.add(m);const s=box(.42,.5,.42,col);s.position.y=-.25;p.add(s);p.rotation.x=a;g.add(p)};
+ const arm=(x,a)=>{const p=new THREE.Group();p.name='armG';p.position.set(x,1.85,0);const m=box(.4,1,.4,skin);m.position.y=-.5;m.castShadow=true;p.add(m);const s=box(.42,.5,.42,col);s.position.y=-.25;p.add(s);p.rotation.x=a;g.add(p)};
  arm(-.7,.3);arm(.7,1.45);
  g.scale.setScalar(.8);g.traverse(o=>{if(o.isMesh)o.userData.part=o.name||'arm'});return g}
 function setGun(ch,t){if(ch.userData.gun)ch.remove(ch.userData.gun);const gn=makeGun(t);gn.position.set(.7,1.5,-.45);ch.add(gn);ch.userData.gun=gn}
@@ -145,7 +149,7 @@ const LS=new THREE.Scene(),LR=18;lights(LS,26);
 const lfl=new THREE.Mesh(new THREE.CircleGeometry(LR,48),mat(0x555555));lfl.rotation.x=-Math.PI/2;lfl.position.y=-.02;lfl.receiveShadow=true;LS.add(lfl);
 const pod=new THREE.Mesh(new THREE.CylinderGeometry(2,2,.06,40),mat(0x38bdf8,1));pod.position.y=.01;LS.add(pod);
 for(let i=0;i<16;i++){const a=i/16*6.283,h=2+(i%3)*1.5,b=box(2.4,h,2.4,[0xff4a4a,0x2f7bff,0xffa11c,0x38c172][i%4]);b.position.set(Math.sin(a)*(LR+2),h/2,Math.cos(a)*(LR+2));b.castShadow=true;LS.add(b)}
-let lch;function rebuildLobbyChar(){if(lch)LS.remove(lch);lch=makeChar(shirt);setGun(lch,weapon);LS.add(lch)}
+let lch;function rebuildLobbyChar(){if(lch)LS.remove(lch);lch=makeChar(shirt);setGun(lch,weapon);LS.add(lch);applySbx()}
 function lobbyBg(){const m=MAPS[mapK];LS.background=new THREE.Color(m.sky);LS.fog=new THREE.Fog(m.sky,14,60);lfl.material.color.set(m.gr);pod.material.color.set(m.bx[1]);pod.material.emissive.set(m.bx[1])}
 const sel=(o,k)=>o?' on':'';
 function ui(){

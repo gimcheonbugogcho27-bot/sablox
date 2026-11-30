@@ -71,6 +71,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   <b>조작</b>: 왼쪽 드래그 = 이동 / 오른쪽 드래그 = 시점 회전 / ⚔️ 공격·채집(자동 조준) / ✋ 구출·열매·장작 / 🍖 먹기 / 🛠 제작<br>PC: WASD 이동, 오른쪽 화면 마우스 드래그 시점, 스페이스 공격, E 행동, F 먹기, Q 제작</p>
   <button class="big" id="start">게임 시작</button>
 </div>
+<script src="/js/avatar-items.js?v=1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (()=>{
@@ -503,9 +504,9 @@ $('start').onclick=()=>{$('ov').style.display='none';started=true;banner('☀️
 requestAnimationFrame(loop);
 })();
 // 사블록스 아바타 적용 (플랫폼이 postMessage로 전달)
-const AV_MAP={0x3a7bd5:'shirt',0xffd7a8:'head',0xd05a2a:'hair',0x2a3a5a:'pants'};
-function applyAvF(a){if(!a)return;pMesh.traverse(o=>{if(!o.isMesh||!o.material||!o.material.color)return;const orig=o.userData.origHex??o.material.color.getHex();o.userData.origHex=orig;const k=AV_MAP[orig];if(k&&a[k])o.material=mat(parseInt(a[k].slice(1),16))})}
-window.addEventListener('message',e=>{if(e.data&&e.data.type==='sablox-avatar')applyAvF(e.data.avatar)});
+function forestRig(){const k=pBody.children,arm0=k[7]&&k[7].children[0];return{front:1,pants:'#2a3a5a',head:{parent:pBody,pos:[0,2.05,0],size:1},body:{parent:pBody,pos:[0,1.1,0],u:1.2,hh:.7/1.2,dd:.5},hand:null,meshes:{skin:[k[1]],torso:[k[0]],torsoSingle:true,armsFull:arm0?[arm0]:[],legs:[k[5],k[6]],hideHat:[k[2]]}}}
+let sbxRig=null;
+window.addEventListener('message',e=>{if(e.data&&e.data.type==='sablox-avatar'&&window.SABLOX_AV){sbxRig=sbxRig||forestRig();SABLOX_AV.apply(THREE,sbxRig,e.data.avatar)}});
 if(window.parent!==window)window.parent.postMessage({type:'sablox-ready'},'*');
 </script>
 </body>

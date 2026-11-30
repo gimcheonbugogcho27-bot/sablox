@@ -363,6 +363,7 @@ body.flying #btnLock { display: none; }
 
 <div id="modalBg"><div id="modal" class="modal"></div></div>
 
+<script src="/js/avatar-items.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
 <script>window.SUPA_CONFIG=(function(){try{var c=window.parent&&window.parent.SABLOX_CONFIG;if(c&&c.url&&c.key)return{url:c.url,key:c.key};}catch(e){}return null;})();</script>
 <script>
@@ -2837,7 +2838,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
 // ===== 게임 코어: 플레이어 · 봇 · 기지 · 저장 =====
 (function () {
   const T = THREE, M = G.M, W = G.W;
-  const SAVE_KEY = 'steal_egg_save_v1';
+  let SAVE_KEY = 'steal_egg_save_v1';
   let renderer, scene, camera, avatar;
   const keys = {};
   const input = { x: 0, y: 0, jump: false };
@@ -2879,8 +2880,17 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       G.ui && G.ui.toast('다른 탭에서 게임이 열려서 이 탭은 저장을 멈췄어요. 저장하려면 이 탭을 새로고침하세요', '#ff5a6a');
     }
   }
-  function saveLocal() { if (!owner) return; S.lastT = Date.now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { } }
-  G.saveNow = () => { saveLocal(); G.cloud.save(); };
+  // 계정 저장: 사블록스 플랫폼이 받아서 계정(game_saves)에 보관한다
+  let lastAcct = 0;
+  function acctSave(force) {
+    if (!G.acct || !owner || window.parent === window) return;
+    const n = Date.now(); if (!force && n - lastAcct < 8000) return; lastAcct = n;
+    try { window.parent.postMessage({ type: 'sablox-save', game: 'egg', data: S }, '*'); } catch (e) { }
+  }
+  function saveLocal() { if (!owner) return; S.lastT = Date.now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { } acctSave(false); }
+  G.saveNow = () => { saveLocal(); acctSave(true); G.cloud.save(); };
+  window.addEventListener('message', e => { if (e.data && e.data.type === 'sablox-flush' && S) { saveLocal(); acctSave(true); } });
+  G.setAccount = a => { G.acct = a; SAVE_KEY = 'steal_egg_save_v1:' + a.id; };
 
   // Supabase REST (라이브러리 없이)
   G.cloud = {
@@ -2923,10 +2933,13 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
 
   // ---------- 시작 ----------
   G.start = async (nick) => {
-    S = loadLocal() || defSave();
+    const loc = loadLocal();
+    const rem = G.acct && G.acct.save && G.acct.save.v ? fix(G.acct.save) : null;
+    S = (rem && (!loc || rem.lastT > loc.lastT)) ? rem : (loc || defSave());
+    if (G.acct) { S.id = G.acct.sid; nick = G.acct.name; }
     if (nick) S.name = nick.slice(0, 16);
     claimTab(); setInterval(tabTick, 2000);
-    const cloud = await Promise.race([G.cloud.load(S.id), new Promise(r => setTimeout(() => r(null), 2500))]);
+    const cloud = G.acct ? null : await Promise.race([G.cloud.load(S.id), new Promise(r => setTimeout(() => r(null), 2500))]);
     if (cloud && cloud.lastT > S.lastT) { S = fix(cloud); if (nick) S.name = nick.slice(0, 16); }
     S.room = G.room;
     initRender();
@@ -2935,18 +2948,19 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     avatar = M.makeAvatar('#3b82f6', '#1e3a8a', '#3a2418', 0);
     scene.add(avatar);
     // 사블록스 아바타 적용 (플랫폼이 postMessage로 전달)
-    window.addEventListener('message', e => {
-      if (!e.data || e.data.type !== 'sablox-avatar' || !e.data.avatar) return;
-      const a = e.data.avatar, u = avatar.userData;
-      const sh = M.mat(a.shirt, { r: 0.65 }), pa = M.mat(a.pants, { r: 0.8 }), ha = M.mat(a.hair, { r: 0.8 }), sk = M.mat(a.head, { r: 0.7 });
-      u.torso.material = sh;
-      u.legL.children[0].material = pa; u.legR.children[0].material = pa;
-      u.armL.children[0].material = sh; u.armR.children[0].material = sh;
-      u.armL.children[1].material = sk; u.armR.children[1].material = sk;
-      const hp = u.headP.children;
-      hp[0].material = hp[0].material.map((m, i) => i === 4 ? m : sk);
-      hp[1].material = ha; hp[2].material = ha;
-    });
+    G.sbxRig = () => {
+      const u = avatar.userData, hp = u.headP.children;
+      return { front: 1, pants: '#1e3a8a',
+        head: { parent: u.headP, pos: [0, 0.46, 0], size: 0.84 },
+        body: { parent: avatar, pos: [0, 1.8, 0], u: 1.04, hh: 0.6 / 1.04, dd: 0.28 / 1.04 },
+        hand: { parent: u.armR, pos: [0, -1.1, 0.1], u: 1.04 },
+        meshes: { skin: [hp[0], u.armL.children[1], u.armR.children[1]], torso: [u.torso], frontIdx: 4,
+          armsUpper: [u.armL.children[0], u.armR.children[0]], legs: [u.legL.children[0], u.legR.children[0]],
+          shoeMeshes: [u.legL.children[1], u.legR.children[1]], hideHair: [hp[1], hp[2]] } };
+    };
+    G.applyAvatar = a => { if (window.SABLOX_AV && a) { try { SABLOX_AV.apply(T, G.sbxRig(), a); } catch (e) { console.warn(e); } } };
+    window.addEventListener('message', e => { if (e.data && e.data.type === 'sablox-avatar') { G.acctAvatar = e.data.avatar; G.applyAvatar(e.data.avatar); } });
+    if (G.acctAvatar) G.applyAvatar(G.acctAvatar);
     if (window.parent !== window) window.parent.postMessage({ type: 'sablox-ready' }, '*');
     W.mills.forEach(m => W.setMillLabel(m, S.mills[m.i]));
     G.refreshMyBase();
@@ -3514,7 +3528,27 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   document.getElementById('roomIn0').value = (window.G && G.room) || '';
   if (!nick.value) nick.value = '알도둑' + Math.floor(100 + Math.random() * 900);
   if (window.THREE) msg.textContent = '준비 완료!'; else msg.textContent = '3D 엔진을 불러오지 못했어요. 인터넷 연결을 확인하세요.';
-  play.onclick = async () => {
+  // 사블록스 계정으로 자동 입장 (닉네임·반 코드 입력 없음)
+  if (window.parent !== window) {
+    ['nickIn', 'roomIn0', 'play'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+    document.querySelectorAll('#title .roomhint').forEach(el => { el.style.display = 'none'; });
+    msg.textContent = '계정으로 입장하는 중…';
+    let started = false;
+    window.addEventListener('message', async e => {
+      const d = e.data;
+      if (!d || d.type !== 'sablox-init' || started || !d.user || !window.THREE) return;
+      started = true;
+      try {
+        G.setAccount({ id: d.user.id, sid: 'u' + String(d.user.id).replace(/-/g, '').slice(0, 24), name: d.user.name || d.user.username || '알도둑', save: d.save });
+        G.acctAvatar = d.avatar;
+        G.room = G.cleanRoom(G.ls.get('egg_room') || '');
+        await G.start(G.acct.name);
+        document.getElementById('title').classList.add('gone');
+      } catch (err) { console.error(err); msg.textContent = '오류: ' + err.message; started = false; }
+    });
+    window.parent.postMessage({ type: 'sablox-ready' }, '*');
+  }
+  if (window.parent === window) play.onclick = async () => {
     if (!window.THREE) return;
     play.disabled = true; msg.textContent = '월드를 만드는 중…';
     G.sfx('buy');

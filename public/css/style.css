@@ -53,3 +53,43 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .game-card .thumb{width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:1px solid var(--edge);background:linear-gradient(135deg,rgba(96,165,250,.35),rgba(167,139,250,.35))}
 .game-card .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .game-card .thumb.empty{background:linear-gradient(135deg,rgba(96,165,250,.35),rgba(167,139,250,.35))}
+
+/* ===== 로그인 · 가입 화면 ===== */
+#auth{position:relative;display:flex;align-items:center;justify-content:center;padding:24px;overflow:hidden;background:#05070d}
+.collage{position:absolute;inset:-14%;display:grid;grid-template-columns:repeat(4,1fr);gap:18px;transform:rotate(-9deg);opacity:.5;pointer-events:none}
+.collage img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:22px;border:1px solid rgba(255,255,255,.14)}
+#auth::after{content:"";position:absolute;inset:0;background:radial-gradient(70% 70% at 50% 50%,rgba(0,0,0,.3),rgba(0,0,0,.88));pointer-events:none}
+.auth-card2{position:relative;z-index:2;width:min(92vw,440px);background:#1d1f24;border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:30px 26px 24px;box-shadow:0 24px 70px rgba(0,0,0,.65);display:flex;flex-direction:column;gap:12px}
+.auth-title{margin:0 0 6px;text-align:center;font-size:30px;font-weight:900;color:#fff;letter-spacing:.5px}
+.auth-title.small{font-size:20px;margin-bottom:2px}
+.wordmark{text-align:center;font-size:44px;font-weight:900;letter-spacing:6px;color:#fff;text-shadow:0 0 24px rgba(125,211,252,.35)}
+.auth-card2 label{display:flex;flex-direction:column;gap:6px;margin:0;font-size:13px;font-weight:700;color:#d1d5db}
+.auth-card2 input{width:100%;background:#2a2d34;color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:14px 14px;font-size:16px}
+.auth-card2 input::placeholder{color:#8b93a1}
+.auth-card2 input:focus{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
+.btn-outline{background:transparent;color:#fff;border:2px solid #fff;border-radius:12px;padding:12px;font-size:17px;font-weight:800;box-shadow:none;margin-top:6px}
+.btn-solid{background:#fff;color:#111;border:2px solid #fff;border-radius:12px;padding:13px;font-size:17px;font-weight:800;box-shadow:none;margin-top:6px}
+.auth-switch{margin:6px 0 0;text-align:center;color:#d1d5db;font-size:14px}
+button.link{background:none;border:0;box-shadow:none;padding:0;color:#4da3ff;font-weight:800;font-size:14px;cursor:pointer}
+.auth-card2 .msg{text-align:center;margin:0}
+
+/* ===== 아바타 꾸미기 ===== */
+.av-wrap{display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:16px;padding:6px 16px 28px;max-width:1100px;margin:0 auto}
+@media (max-width:760px){.av-wrap{grid-template-columns:1fr}}
+.av-preview,.av-panel{background:var(--glass);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);border:1px solid var(--edge);border-radius:22px;box-shadow:0 12px 40px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.22);padding:14px}
+.av-preview{display:flex;flex-direction:column;gap:10px;align-self:start;position:sticky;top:84px}
+#av-canvas{width:100%;height:min(46vh,430px);border-radius:16px;background:radial-gradient(70% 60% at 50% 40%,rgba(255,255,255,.22),rgba(255,255,255,.04));touch-action:none;cursor:grab;display:block}
+#av-fallback{margin:0;color:var(--muted);font-size:14px;text-align:center}
+.av-actions{display:flex;gap:8px}.av-actions button{flex:1;padding:10px 8px}
+.av-panel{display:flex;flex-direction:column;gap:10px;min-width:0}
+.av-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.av-tab{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:62px;padding:8px 10px;background:rgba(255,255,255,.1);border:1px solid var(--edge);box-shadow:none;border-radius:14px;color:var(--text);font-size:12px}
+.av-tab span{font-size:20px;line-height:1}.av-tab.on{background:linear-gradient(135deg,#60a5fa,#8b5cf6);border-color:#fff}
+.av-now{font-size:14px;color:var(--muted)}.av-now b{color:#fff}
+.av-colors{display:flex;flex-wrap:wrap;gap:8px}
+.av-chip{width:32px;height:32px;border-radius:50%;padding:0;border:2px solid rgba(255,255,255,.45);box-shadow:none}
+.av-chip.on{border-color:#fff;box-shadow:0 0 0 3px rgba(125,211,252,.6);transform:scale(1.08)}
+.av-designs{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;max-height:48vh;overflow-y:auto;padding:2px}
+.av-card{display:flex;align-items:center;gap:8px;padding:10px;text-align:left;background:rgba(255,255,255,.1);border:1px solid var(--edge);border-radius:12px;box-shadow:none;color:var(--text);font-size:13px;font-weight:600;line-height:1.25}
+.av-card i{flex:0 0 14px;width:14px;height:14px;border-radius:4px;border:1px solid rgba(255,255,255,.6)}
+.av-card.on{background:linear-gradient(135deg,rgba(96,165,250,.7),rgba(139,92,246,.7));border-color:#fff}

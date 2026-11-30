@@ -3,27 +3,39 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#10172b">
+  <meta name="theme-color" content="#0b0d12">
   <title>사블록스 · SABLOX</title>
-  <link rel="stylesheet" href="/css/style.css?v=7">
+  <link rel="stylesheet" href="/css/style.css?v=8">
 </head>
 <body>
-  <!-- 로그인 화면 -->
+  <!-- 로그인 · 가입 화면 -->
   <section id="auth" class="screen">
-    <div class="card auth-card">
-      <h1 class="logo">SABLOX</h1>
-      <p class="sub">게임을 하고 로벅스를 모아 아바타를 꾸며요</p>
-      <form id="auth-form">
-        <label>아이디 <input id="username" maxlength="16" autocomplete="username" placeholder="영문·숫자 2~16자"></label>
-        <label>비밀번호 <input id="password" type="password" minlength="6" autocomplete="current-password"></label>
-        <label id="display-wrap" class="hidden">닉네임 <input id="display" maxlength="16" placeholder="친구에게 보일 이름"></label>
-        <div class="row">
-          <button id="btn-login" type="submit">로그인</button>
-          <button id="btn-signup" type="button" class="ghost">회원가입</button>
-        </div>
-        <p id="auth-msg" class="msg"></p>
-      </form>
+    <div class="collage" aria-hidden="true">
+      <img src="/img/egg.jpg?v=2" alt=""><img src="/img/speed.jpg?v=2" alt=""><img src="/img/rivals.jpg?v=2" alt=""><img src="/img/tower.jpg?v=2" alt="">
+      <img src="/img/forest99.jpg?v=2" alt=""><img src="/img/blockblast.jpg?v=2" alt=""><img src="/img/speed.jpg?v=2" alt=""><img src="/img/egg.jpg?v=2" alt="">
+      <img src="/img/tower.jpg?v=2" alt=""><img src="/img/rivals.jpg?v=2" alt=""><img src="/img/blockblast.jpg?v=2" alt=""><img src="/img/forest99.jpg?v=2" alt="">
     </div>
+
+    <form id="login-form" class="auth-card2" autocomplete="on">
+      <h1 class="auth-title">SABLOX에 로그인</h1>
+      <input id="lg-user" maxlength="16" autocomplete="username" placeholder="아이디 (영문·숫자)">
+      <input id="lg-pass" type="password" autocomplete="current-password" placeholder="비밀번호">
+      <button id="btn-login" type="submit" class="btn-outline">로그인</button>
+      <p id="lg-msg" class="msg"></p>
+      <p class="auth-switch">계정이 없으신가요? <button type="button" id="to-signup" class="link">가입하기</button></p>
+    </form>
+
+    <form id="signup-form" class="auth-card2 hidden" autocomplete="off">
+      <div class="wordmark">SABLOX</div>
+      <h1 class="auth-title small">가입하고 즐겨보세요!</h1>
+      <label>아이디<input id="su-user" maxlength="16" autocomplete="username" placeholder="영문·숫자 2~16자"></label>
+      <label>닉네임<input id="su-display" maxlength="16" placeholder="친구에게 보일 이름"></label>
+      <label>비밀번호<input id="su-pass" type="password" autocomplete="new-password" placeholder="6자 이상"></label>
+      <label>비밀번호 확인<input id="su-pass2" type="password" autocomplete="new-password" placeholder="한 번 더 입력"></label>
+      <button id="btn-signup" type="submit" class="btn-solid">회원가입</button>
+      <p id="su-msg" class="msg"></p>
+      <p class="auth-switch">이미 계정이 있으신가요? <button type="button" id="to-login" class="link">로그인</button></p>
+    </form>
   </section>
 
   <!-- 로비 -->
@@ -43,31 +55,29 @@
     </main>
   </section>
 
-  <!-- 아바타 편집 -->
+  <!-- 아바타 꾸미기 -->
   <section id="avatar" class="screen hidden">
     <header class="topbar">
-      <div class="brand">아바타</div>
-      <div class="top-right"><button id="btn-avatar-back" class="ghost">로비로</button></div>
+      <div class="brand">아바타 꾸미기</div>
+      <div class="top-right"><span id="av-count" class="robux"></span><button id="btn-avatar-back" class="ghost">로비로</button></div>
     </header>
-    <main class="avatar-wrap">
-      <div class="preview"><div id="preview-body" class="figure"></div></div>
-      <form id="avatar-form" class="avatar-form">
-        <label>몸 <input type="color" id="c-body"></label>
-        <label>머리 <input type="color" id="c-head"></label>
-        <label>머리카락 <input type="color" id="c-hair"></label>
-        <label>상의 <input type="color" id="c-shirt"></label>
-        <label>하의 <input type="color" id="c-pants"></label>
-        <label>액세서리
-          <select id="c-accessory">
-            <option value="none">없음</option>
-            <option value="hat">모자</option>
-            <option value="glasses">안경</option>
-            <option value="crown">왕관</option>
-          </select>
-        </label>
-        <button type="submit">저장</button>
+    <main class="av-wrap">
+      <div class="av-preview">
+        <canvas id="av-canvas"></canvas>
+        <p id="av-fallback" class="hidden">이 기기에서는 3D 미리보기를 켤 수 없어요. 저장하면 게임에서는 정상으로 보여요.</p>
+        <div class="av-actions">
+          <button id="av-rand" type="button" class="ghost">🎲 랜덤</button>
+          <button id="av-reset" type="button" class="ghost">처음으로</button>
+          <button id="av-save" type="button">저장</button>
+        </div>
         <p id="avatar-msg" class="msg"></p>
-      </form>
+      </div>
+      <div class="av-panel">
+        <div id="av-tabs" class="av-tabs"></div>
+        <div class="av-now">지금: <b id="av-now">없음</b></div>
+        <div id="av-colors" class="av-colors"></div>
+        <div id="av-designs" class="av-designs"></div>
+      </div>
     </main>
   </section>
 
@@ -81,7 +91,9 @@
   </section>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/config.js"></script>
-  <script src="/js/app.js?v=8"></script>
+  <script src="/js/avatar-items.js?v=1"></script>
+  <script src="/js/app.js?v=9"></script>
 </body>
 </html>

@@ -1,7 +1,8 @@
-// SABLOX 플랫폼: 로그인 · 로비 · 아바타 · 로벅스
+// SABLOX 플랫폼: 로그인 · 로비 · 아바타 · 로벅스 · 게임 저장
 (function () {
   const $ = id => document.getElementById(id);
   const cfg = window.SABLOX_CONFIG || {};
+  const AV = window.SABLOX_AV;
   const GAMES = [
     { key: 'speed', title: '스피드 키보드 탈출 3D', desc: '키보드를 누르며 탈출하기' },
     { key: 'egg', title: '게란을 훔치다', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
@@ -10,10 +11,9 @@
     { key: 'tower', title: '아무도 못 깨는 타워', desc: '10층 점프맵' },
     { key: 'forest99', title: '99 Nights in the Forest', desc: '숲 생존' }
   ];
-  const DEFAULT_AVATAR = { body: '#3b82f6', head: '#f1c27d', hair: '#3a2418', shirt: '#22c55e', pants: '#1e3a8a', accessory: 'none' };
   const EMAIL_DOMAIN = 'sablox.invalid';
 
-  let sb = null, user = null, profile = null, avatar = null;
+  let sb = null, user = null, profile = null, avatar = AV.normalize({}), curGame = null;
 
   function show(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
@@ -21,7 +21,9 @@
   }
   const emailOf = u => `${u.trim().toLowerCase()}@${EMAIL_DOMAIN}`;
   const validUser = u => /^[a-zA-Z0-9]{2,16}$/.test(u);
+  const msg = (id, text) => { $(id).textContent = text; };
 
+  /* ---------- 내 정보 ---------- */
   async function loadMe() {
     const { data: { user: u } } = await sb.auth.getUser();
     user = u || null;
@@ -30,13 +32,15 @@
       sb.from('profiles').select('username,display_name,robux').eq('id', user.id).maybeSingle(),
       sb.from('avatars').select('config').eq('user_id', user.id).maybeSingle()
     ]);
-    profile = p; avatar = { ...DEFAULT_AVATAR, ...(a?.config || {}) };
+    profile = p;
+    avatar = AV.normalize(a && a.config);
     return true;
   }
 
+  /* ---------- 로비 ---------- */
   function renderLobby() {
-    $('me-name').textContent = profile?.display_name || '';
-    $('robux').textContent = (profile?.robux ?? 0).toLocaleString('ko-KR');
+    $('me-name').textContent = (profile && profile.display_name) || '';
+    $('robux').textContent = ((profile && profile.robux) || 0).toLocaleString('ko-KR');
     const list = $('game-list');
     list.innerHTML = '';
     GAMES.forEach(g => {
@@ -52,97 +56,208 @@
       list.appendChild(card);
     });
   }
+  async function enterLobby() { renderLobby(); show('lobby'); }
 
-  function paintAvatar() {
-    const a = avatar || DEFAULT_AVATAR;
-    $('c-body').value = a.body; $('c-head').value = a.head; $('c-hair').value = a.hair;
-    $('c-shirt').value = a.shirt; $('c-pants').value = a.pants; $('c-accessory').value = a.accessory;
-    const f = $('preview-body');
-    f.innerHTML = `<i class="hair" style="background:${a.hair}"></i><i class="head" style="background:${a.head}"></i><i class="shirt" style="background:${a.shirt}"></i><i class="pants" style="background:${a.pants}"></i>${a.accessory !== 'none' ? `<em class="acc acc-${a.accessory}"></em>` : ''}`;
-    f.style.setProperty('--body', a.body);
-  }
-
-  async function enterLobby() {
-    renderLobby();
-    show('lobby');
-  }
-
+  /* ---------- 게임 실행 + 게임과 대화 (아바타·저장) ---------- */
   function launch(g) {
+    curGame = g.key;
     $('game-title').textContent = g.title;
     $('game-frame').src = `/games/${g.key}.html?v=${Date.now()}`;
     show('game');
   }
+  async function sendInit(win) {
+    if (!win || !user || !curGame) return;
+    let save = null;
+    try {
+      const { data } = await sb.from('game_saves').select('data').eq('user_id', user.id).eq('game_key', curGame).maybeSingle();
+      save = data ? data.data : null;
+    } catch (e) { /* 저장이 없어도 게임은 시작 */ }
+    const name = (profile && profile.display_name) || '';
+    win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username }, avatar, save }, '*');
+    win.postMessage({ type: 'sablox-avatar', avatar, name }, '*');
+  }
+  window.addEventListener('message', async e => {
+    const fr = $('game-frame');
+    if (!fr || e.source !== fr.contentWindow) return;
+    const d = e.data || {};
+    if (d.type === 'sablox-ready') sendInit(e.source);
+    else if (d.type === 'sablox-save' && user && d.game === curGame && d.data) {
+      try {
+        if (JSON.stringify(d.data).length > 400000) return;
+        await sb.from('game_saves').upsert({ user_id: user.id, game_key: d.game, data: d.data, updated_at: new Date().toISOString() });
+      } catch (err) { /* 다음 저장 때 다시 시도 */ }
+    }
+  });
+  function leaveGame() {
+    const fr = $('game-frame');
+    try { fr.contentWindow.postMessage({ type: 'sablox-flush' }, '*'); } catch (e) { /* ignore */ }
+    setTimeout(() => { fr.src = 'about:blank'; curGame = null; }, 700);
+    enterLobby();
+  }
 
+  /* ---------- 로그인 · 가입 ---------- */
+  function showAuth(which) {
+    $('login-form').classList.toggle('hidden', which !== 'login');
+    $('signup-form').classList.toggle('hidden', which !== 'signup');
+    show('auth');
+  }
   async function signUp() {
-    const u = $('username').value.trim();
-    const pw = $('password').value;
-    const dn = $('display').value.trim() || u;
-    if (!validUser(u)) return msg('auth-msg', '아이디는 영문·숫자 2~16자로 입력하세요.');
-    if (pw.length < 6) return msg('auth-msg', '비밀번호는 6자 이상이어야 해요.');
-    $('display-wrap').classList.remove('hidden');
-    msg('auth-msg', '계정을 만드는 중...');
+    const u = $('su-user').value.trim(), pw = $('su-pass').value, dn = $('su-display').value.trim() || u;
+    if (!validUser(u)) return msg('su-msg', '아이디는 영문·숫자 2~16자로 입력하세요.');
+    if (pw.length < 6) return msg('su-msg', '비밀번호는 6자 이상이어야 해요.');
+    if (pw !== $('su-pass2').value) return msg('su-msg', '비밀번호 확인이 달라요.');
+    msg('su-msg', '계정을 만드는 중...');
     const r = await fetch('/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: pw, display: dn }) });
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) return msg('auth-msg', body.error || '가입에 실패했어요.');
+    if (!r.ok) return msg('su-msg', body.error || '가입에 실패했어요.');
     const { error } = await sb.auth.signInWithPassword({ email: emailOf(u), password: pw });
-    if (error) return msg('auth-msg', '가입은 됐어요. 이제 로그인 버튼을 눌러 주세요.');
+    if (error) { $('lg-user').value = u; showAuth('login'); return msg('lg-msg', '가입됐어요! 로그인해 주세요.'); }
     await start();
   }
-
   async function logIn() {
-    const u = $('username').value.trim();
-    const pw = $('password').value;
-    if (!validUser(u)) return msg('auth-msg', '아이디를 확인하세요.');
+    const u = $('lg-user').value.trim(), pw = $('lg-pass').value;
+    if (!validUser(u)) return msg('lg-msg', '아이디를 확인하세요.');
+    msg('lg-msg', '');
     const { error } = await sb.auth.signInWithPassword({ email: emailOf(u), password: pw });
-    if (error) return msg('auth-msg', '아이디 또는 비밀번호가 맞지 않아요.');
+    if (error) return msg('lg-msg', '아이디 또는 비밀번호가 맞지 않아요.');
     await start();
   }
-
   async function start() {
-    if (!(await loadMe())) return show('auth');
-    if (!profile) return msg('auth-msg', '프로필을 불러오지 못했어요. 잠시 후 다시 시도하세요.');
+    if (!(await loadMe())) return showAuth('login');
+    if (!profile) { showAuth('login'); return msg('lg-msg', '프로필을 불러오지 못했어요. 잠시 후 다시 시도하세요.'); }
     await enterLobby();
   }
 
-  function msg(id, text) { $(id).textContent = text; }
+  /* ---------- 아바타 꾸미기 ---------- */
+  let tab = 'hat';
+  const colorPick = {};
+  let pv = null; // 3D 미리보기
 
-  async function saveAvatar(e) {
-    e.preventDefault();
-    const cfgNew = {
-      body: $('c-body').value, head: $('c-head').value, hair: $('c-hair').value,
-      shirt: $('c-shirt').value, pants: $('c-pants').value, accessory: $('c-accessory').value
-    };
-    const { error } = await sb.from('avatars').upsert({ user_id: user.id, config: cfgNew, updated_at: new Date().toISOString() });
-    if (error) return msg('avatar-msg', '저장 실패: ' + error.message);
-    avatar = cfgNew; paintAvatar(); msg('avatar-msg', '저장했어요!');
+  function setItem(k, d, c) { avatar[k] = AV.idOf(k, d, c); colorPick[k] = c; renderPanel(); refreshPreview(); }
+  function clearItem(k) { avatar[k] = null; renderPanel(); refreshPreview(); }
+
+  function renderAvatarUI() {
+    $('av-count').textContent = `아이템 ${AV.total().toLocaleString('ko-KR')}개`;
+    const tabs = $('av-tabs');
+    tabs.innerHTML = '';
+    AV.CATS.concat([{ key: 'skin', label: '피부', icon: '🧑' }]).forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'av-tab' + (c.key === tab ? ' on' : '');
+      b.innerHTML = `<span>${c.icon}</span><b>${c.label}</b>`;
+      b.onclick = () => { tab = c.key; renderAvatarUI(); };
+      tabs.appendChild(b);
+    });
+    renderPanel();
   }
-
-  function bindEvents() {
-    $('btn-login').onclick = e => { e.preventDefault(); logIn(); };
-    $('btn-signup').onclick = () => signUp();
-    $('auth-form').onsubmit = e => { e.preventDefault(); logIn(); };
-    $('btn-logout').onclick = async () => { await sb.auth.signOut(); user = profile = avatar = null; show('auth'); };
-    $('btn-avatar').onclick = () => { paintAvatar(); show('avatar'); };
-    $('btn-avatar-back').onclick = () => enterLobby();
-    $('avatar-form').onsubmit = saveAvatar;
-    ['c-body', 'c-head', 'c-hair', 'c-shirt', 'c-pants', 'c-accessory'].forEach(id => $(id).addEventListener('input', () => {
-      avatar = { body: $('c-body').value, head: $('c-head').value, hair: $('c-hair').value, shirt: $('c-shirt').value, pants: $('c-pants').value, accessory: $('c-accessory').value };
-      paintAvatar();
-    }));
-    $('btn-back').onclick = () => { $('game-frame').src = 'about:blank'; enterLobby(); };
-  }
-
-  // 게임 iframe이 준비되면 내 아바타 정보를 보내 준다
-  window.addEventListener('message', e => {
-    if (e.data && e.data.type === 'sablox-ready' && avatar && e.source) {
-      e.source.postMessage({ type: 'sablox-avatar', avatar, name: profile?.display_name || '' }, '*');
+  function renderPanel() {
+    const colors = $('av-colors'), designs = $('av-designs');
+    colors.innerHTML = ''; designs.innerHTML = '';
+    if (tab === 'skin') {
+      $('av-now').textContent = avatar.skin ? '선택함' : '기본';
+      AV.SKINS.forEach(hex => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'av-chip' + (avatar.skin === hex ? ' on' : ''); b.style.background = hex;
+        b.onclick = () => { avatar.skin = hex; renderPanel(); refreshPreview(); };
+        colors.appendChild(b);
+      });
+      const none = document.createElement('button');
+      none.type = 'button'; none.className = 'av-card' + (!avatar.skin ? ' on' : ''); none.textContent = '기본 피부색';
+      none.onclick = () => { avatar.skin = null; renderPanel(); refreshPreview(); };
+      designs.appendChild(none);
+      return;
     }
-  });
+    const cat = AV.CATS.find(c => c.key === tab);
+    const cur = AV.parse(avatar[tab]);
+    const ci = cur ? cur.c : (colorPick[tab] || 0);
+    $('av-now').textContent = cur ? AV.nameOf(avatar[tab]) : '없음';
+    cat.colors.forEach((c, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'av-chip' + (i === ci ? ' on' : ''); b.style.background = c.hex; b.title = c.name;
+      b.onclick = () => { colorPick[tab] = i; if (cur) setItem(tab, cur.d, i); else renderPanel(); };
+      colors.appendChild(b);
+    });
+    const none = document.createElement('button');
+    none.type = 'button'; none.className = 'av-card' + (!cur ? ' on' : ''); none.textContent = '없음 (기본)';
+    none.onclick = () => clearItem(tab);
+    designs.appendChild(none);
+    cat.designs.forEach((d, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'av-card' + (cur && cur.d === i ? ' on' : '');
+      b.innerHTML = `<i style="background:${cat.colors[ci].hex}"></i><span></span>`;
+      b.querySelector('span').textContent = d.name;
+      b.onclick = () => setItem(tab, i, ci);
+      designs.appendChild(b);
+    });
+  }
+
+  function initPreview() {
+    if (pv) return true;
+    if (!window.THREE) return false;
+    try {
+      const canvas = $('av-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+      camera.position.set(0, 2.4, 10.5); camera.lookAt(0, 2.2, 0);
+      scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+      const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.position.set(3, 6, 5); scene.add(sun);
+      const fig = AV.makeFigure(THREE);
+      scene.add(fig.root);
+      pv = { renderer, scene, camera, root: fig.root, rig: fig.rig, drag: null, raf: 0 };
+      canvas.addEventListener('pointerdown', e => { pv.drag = { x: e.clientX }; canvas.setPointerCapture(e.pointerId); });
+      canvas.addEventListener('pointermove', e => { if (pv.drag) { pv.root.rotation.y += (e.clientX - pv.drag.x) * 0.012; pv.drag.x = e.clientX; } });
+      const end = () => { pv.drag = null; };
+      canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+      return true;
+    } catch (err) { pv = null; return false; }
+  }
+  function refreshPreview() { if (pv) AV.apply(THREE, pv.rig, avatar); }
+  function previewLoop() {
+    if (!pv || $('avatar').classList.contains('hidden')) { if (pv) pv.raf = 0; return; }
+    const c = $('av-canvas'), w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== w || c.height !== h) { pv.renderer.setSize(w, h, false); pv.camera.aspect = w / h; pv.camera.updateProjectionMatrix(); }
+    if (!pv.drag) pv.root.rotation.y += 0.008;
+    pv.renderer.render(pv.scene, pv.camera);
+    pv.raf = requestAnimationFrame(previewLoop);
+  }
+  function openAvatar() {
+    show('avatar');
+    renderAvatarUI();
+    const ok = initPreview();
+    $('av-fallback').classList.toggle('hidden', ok);
+    $('av-canvas').classList.toggle('hidden', !ok);
+    if (ok) { refreshPreview(); if (!pv.raf) pv.raf = requestAnimationFrame(previewLoop); }
+  }
+  async function saveAvatar() {
+    const { error } = await sb.from('avatars').upsert({ user_id: user.id, config: avatar, updated_at: new Date().toISOString() });
+    msg('avatar-msg', error ? '저장 실패: ' + error.message : '저장했어요! 이제 게임에서 이 모습으로 나와요.');
+  }
+  function randomAvatar() {
+    AV.KEYS.forEach(k => { avatar[k] = Math.random() < 0.7 ? AV.randomItem(k) : null; });
+    avatar.skin = AV.SKINS[Math.floor(Math.random() * AV.SKINS.length)];
+    renderAvatarUI(); refreshPreview();
+  }
+
+  /* ---------- 연결 ---------- */
+  function bindEvents() {
+    $('login-form').onsubmit = e => { e.preventDefault(); logIn(); };
+    $('signup-form').onsubmit = e => { e.preventDefault(); signUp(); };
+    $('to-signup').onclick = () => showAuth('signup');
+    $('to-login').onclick = () => showAuth('login');
+    $('btn-logout').onclick = async () => { await sb.auth.signOut(); user = profile = null; avatar = AV.normalize({}); showAuth('login'); };
+    $('btn-avatar').onclick = openAvatar;
+    $('btn-avatar-back').onclick = () => enterLobby();
+    $('av-save').onclick = saveAvatar;
+    $('av-rand').onclick = randomAvatar;
+    $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
+    $('btn-back').onclick = leaveGame;
+  }
 
   function init() {
     if (!cfg.url || !cfg.key || !window.supabase) {
-      msg('auth-msg', 'Render 환경변수 SUPABASE_URL과 SUPABASE_ANON_KEY를 설정해야 해요.');
-      return show('auth');
+      showAuth('login');
+      return msg('lg-msg', 'Render 환경변수 SUPABASE_URL과 SUPABASE_ANON_KEY를 설정해야 해요.');
     }
     sb = window.supabase.createClient(cfg.url, cfg.key);
     bindEvents();
