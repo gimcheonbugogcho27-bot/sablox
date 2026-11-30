@@ -502,6 +502,11 @@ function loop(now){
 $('start').onclick=()=>{$('ov').style.display='none';started=true;banner('☀️ 낮에 나무와 돌을 모으세요!')};
 requestAnimationFrame(loop);
 })();
+// 사블록스 아바타 적용 (플랫폼이 postMessage로 전달)
+const AV_MAP={0x3a7bd5:'shirt',0xffd7a8:'head',0xd05a2a:'hair',0x2a3a5a:'pants'};
+function applyAvF(a){if(!a)return;pMesh.traverse(o=>{if(!o.isMesh||!o.material||!o.material.color)return;const orig=o.userData.origHex??o.material.color.getHex();o.userData.origHex=orig;const k=AV_MAP[orig];if(k&&a[k])o.material=mat(parseInt(a[k].slice(1),16))})}
+window.addEventListener('message',e=>{if(e.data&&e.data.type==='sablox-avatar')applyAvF(e.data.avatar)});
+if(window.parent!==window)window.parent.postMessage({type:'sablox-ready'},'*');
 </script>
 </body>
 </html>

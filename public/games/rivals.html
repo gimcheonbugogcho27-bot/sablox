@@ -111,6 +111,8 @@ const MAPS={
 };
 const SK=[0x2f7bff,0xff4a4a,0x38c172,0xb35cff,0xffa11c,0x14b8a6];
 let weapon='rifle',mapK='ind',shirt=SK[0],botN=1,mode='lobby';
+window.addEventListener('message',e=>{if(e.data&&e.data.type==='sablox-avatar'&&e.data.avatar){shirt=parseInt(e.data.avatar.shirt.slice(1),16);rebuildLobbyChar()}});
+if(window.parent!==window)window.parent.postMessage({type:'sablox-ready'},'*');
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;document.body.prepend(R.domElement);
 const lcam=new THREE.PerspectiveCamera(42,1,.1,200),cam=new THREE.PerspectiveCamera(80,1,.05,300);
 function rs(){R.setSize(innerWidth,innerHeight);[lcam,cam].forEach(c=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix()})}
