@@ -10,7 +10,8 @@
     { key: 'blockblast', title: '블록 블라스트', desc: '블록 퍼즐' },
     { key: 'tower', title: '아무도 못 깨는 타워', desc: '10층 점프맵' },
     { key: 'fisch', title: '피쉬 낚시왕', desc: '낚싯대를 던져 물고기를 잡고 팔아 성장하기 (3D)' },
-    { key: 'forest99', title: '99 Nights in the Forest', desc: '숲 생존' }
+    { key: 'petride', title: '펫 타기 월드', desc: '알을 부화해 펫을 키우고 타고 날아요 (3D)' },
+    { key: 'forest99', title: '99일의 밤 (99 Nights)', desc: '모닥불을 지키며 숲에서 99번의 밤 버티기 (3D)' }
   ];
   const EMAIL_DOMAIN = 'sablox.invalid';
 
@@ -61,7 +62,7 @@
       card.className = 'game-card';
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
       const img = card.querySelector('img');
-      img.src = `/img/${g.key}.jpg?v=2`;
+      img.src = `/img/${g.key}.jpg?v=3`;
       img.onerror = () => { img.parentElement.classList.add('empty'); img.remove(); };
       card.querySelector('b').textContent = g.title;
       card.querySelector('small').textContent = g.desc;
@@ -225,6 +226,16 @@
       const { data } = await sb.from('leaderboard').select('name,n1,n2,n3').eq('game_key', 'fisch').order('n1', { ascending: false }).limit(15);
       const rows = (data || []).map(r => ({ name: r.name, earned: r.n1, caught: r.n2, big: r.n3 }));
       e.source.postMessage({ type: 'sablox-rank', game: 'fisch', rows }, '*');
+    }
+    else if ((d.type === 'sablox-rank-submit' || d.type === 'sablox-rank-request') && user && d.game === curGame && (curGame === 'forest99' || curGame === 'petride')) {
+      const st = d.stats || {};
+      const v = curGame === 'forest99' ? [num(st.best), num(st.kids), num(st.dia)] : [num(st.pets), num(st.leg), num(st.lv)];
+      await rankUpsert(curGame, '', v[0], v[1], v[2], d.name);
+      if (d.type === 'sablox-rank-request') {
+        const { data } = await sb.from('leaderboard').select('name,n1,n2,n3').eq('game_key', curGame).order('n1', { ascending: false }).limit(15);
+        const rows = (data || []).map(r => curGame === 'forest99' ? { name: r.name, best: r.n1, kids: r.n2, dia: r.n3 } : { name: r.name, pets: r.n1, leg: r.n2, lv: r.n3 });
+        e.source.postMessage({ type: 'sablox-rank', game: curGame, rows }, '*');
+      }
     }
     else if (d.type === 'sablox-save' && user && d.game === curGame && d.data) {
       try {
