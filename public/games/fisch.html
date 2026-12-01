@@ -35,7 +35,7 @@ canvas{display:block;width:100%;height:100%}
 .card{background:#101a33;border:1px solid #ffffff22;border-radius:20px;padding:16px;max-width:480px;width:100%;box-shadow:0 20px 60px #0008;max-height:92vh;overflow:auto}
 .card h2{margin:0 0 8px;font-size:22px;text-align:center}
 .tabs{display:flex;gap:6px;margin-bottom:10px}
-.tabs button{flex:1;padding:9px 4px;border:0;border-radius:10px;background:#1e2b4d;color:#fff;font-weight:800;font-size:14px;cursor:pointer}
+.tabs button{flex:1;padding:9px 2px;border:0;border-radius:10px;background:#1e2b4d;color:#fff;font-weight:800;font-size:12px;cursor:pointer}
 .tabs button.on{background:#0ea5e9}
 .row{display:flex;align-items:center;gap:10px;background:#0b1226;border-radius:12px;padding:9px 10px;margin:6px 0;font-size:13px}
 .row .em{font-size:26px;flex:0 0 34px;text-align:center}
@@ -71,12 +71,12 @@ canvas{display:block;width:100%;height:100%}
 <div id="joy"><i></i></div>
 <div id="actWrap">
   <div id="power"><i></i></div>
-  <div id="reel"><div class="prog"><i></i></div><div class="track"><div class="zone"></div><div class="fishi">🐟</div></div><small>누르고 있으면 초록 칸이 오른쪽으로, 떼면 왼쪽으로!</small></div>
+  <div id="reel"><div class="prog"><i></i></div><div class="track"><div class="zone"></div><div class="fishi">🐟</div></div><small>화면 아무 곳이나 누르고 있으면 초록 칸이 오른쪽으로, 떼면 왼쪽으로!</small></div>
   <button id="act">🎣 낚시</button>
 </div>
 
 <div class="ov" id="ovCatch"><div class="card" id="catchCard"></div></div>
-<div class="ov" id="ovShop"><div class="card"><h2>🛒 낚시 상점</h2><div class="tabs"><button data-t="sell">판매</button><button data-t="rod">낚싯대</button><button data-t="bait">미끼</button></div><div id="shopBody"></div><button class="btn" id="shopClose">닫기</button></div></div>
+<div class="ov" id="ovShop"><div class="card"><h2>🛒 낚시 상점</h2><div class="tabs"><button data-t="sell">판매</button><button data-t="rod">낚싯대</button><button data-t="bait">미끼</button><button data-t="totem">토템</button><button data-t="quest">퀘스트</button></div><div id="shopBody"></div><button class="btn" id="shopClose">닫기</button></div></div>
 <div class="ov" id="ovBag"><div class="card"><h2>🎒 가방</h2><div id="bagBody"></div><button class="btn" id="bagClose">닫기</button></div></div>
 <div class="ov" id="ovDex"><div class="card"><h2>📖 물고기 도감</h2><div id="dexBody"></div><button class="btn" id="dexClose">닫기</button></div></div>
 <div class="ov" id="ovTravel"><div class="card"><h2>🚤 보트 이동</h2><div id="travelBody"></div><button class="btn" id="travelClose">닫기</button></div></div>
@@ -94,7 +94,7 @@ const rnd=(a,b)=>a+Math.random()*(b-a);
 const fmt=n=>Math.round(n).toLocaleString('ko-KR');
 
 /* ================= 데이터 ================= */
-const RAR=[{n:'일반',c:'#cbd5e1',w:60},{n:'희귀',c:'#60a5fa',w:25},{n:'에픽',c:'#c084fc',w:10},{n:'전설',c:'#fbbf24',w:4},{n:'신화',c:'#fb7185',w:1}];
+const RAR=[{n:'일반',c:'#cbd5e1',w:60},{n:'희귀',c:'#60a5fa',w:25},{n:'에픽',c:'#c084fc',w:10},{n:'전설',c:'#fbbf24',w:4},{n:'신화',c:'#fb7185',w:1},{n:'이색적',c:'#2dd4bf',w:.35},{n:'시크릿',c:'#f472b6',w:.1}];
 // [이름, 이모지, 등급, 구역(0연안 1바다 2심해), 기본가격, 최소kg, 최대kg, 난이도, 밤전용]
 const FISH=[
 ['송사리','🐟',0,0,8,.02,.1,.22],['붕어','🐟',0,0,14,.3,1.6,.28],['미꾸라지','🐟',0,0,12,.05,.3,.3],['피라미','🐟',0,0,10,.05,.4,.26],
@@ -104,10 +104,18 @@ const FISH=[
 ['참치','🐟',2,1,330,20,250,.6],['가오리','🐟',2,1,300,5,60,.58],['청새치','🐟',3,1,1100,60,420,.72],['황금 바다거북','🐢',4,1,4500,30,180,.88],
 ['아귀','🐟',1,2,130,3,30,.5],['초롱아귀','🐠',2,2,420,2,15,.6],['철갑상어','🐟',2,2,520,30,300,.62],['대왕오징어','🦑',3,2,1600,100,500,.76],['고래상어','🦈',3,2,2200,300,1800,.8],
 ['크라켄 새끼','🐙',4,2,7000,150,700,.92],['심해 용왕','🐉',4,2,9500,200,900,.95],['별빛 해파리','✨',4,2,6000,.5,6,.9,1],
-['빙어','🐟',0,0,16,.05,.3,.26,0,1],['얼음 연어','🐟',2,1,260,2,12,.55,0,1],['설원 철갑','🐟',3,0,900,10,90,.7,0,1],['늪 메기','🐟',1,0,70,2,15,.44,0,2],['이끼 거북','🐢',2,1,280,3,25,.56,0,2],['독개구리 물고기','🐸',3,0,950,.1,.8,.7,0,2],['태양 열대어','🐠',1,0,90,.1,1,.4,0,3],['모래 가오리','🐟',2,1,300,4,40,.57,0,3],['황금 사막뱀장어','🐍',3,1,1200,2,20,.74,0,3],['용암 장어','🐍',2,0,380,2,18,.6,0,4],['불꽃 잉어','🔥',3,0,1100,2,12,.72,0,4],['화산 용','🐉',4,1,6500,40,300,.9,0,4]
+['빙어','🐟',0,0,16,.05,.3,.26,0,1],['얼음 연어','🐟',2,1,260,2,12,.55,0,1],['설원 철갑','🐟',3,0,900,10,90,.7,0,1],['늪 메기','🐟',1,0,70,2,15,.44,0,2],['이끼 거북','🐢',2,1,280,3,25,.56,0,2],['독개구리 물고기','🐸',3,0,950,.1,.8,.7,0,2],['태양 열대어','🐠',1,0,90,.1,1,.4,0,3],['모래 가오리','🐟',2,1,300,4,40,.57,0,3],['황금 사막뱀장어','🐍',3,1,1200,2,20,.74,0,3],['용암 장어','🐍',2,0,380,2,18,.6,0,4],['불꽃 잉어','🔥',3,0,1100,2,12,.72,0,4],['화산 용','🐉',4,1,6500,40,300,.9,0,4],
+['블루길','🐟',0,0,11,.1,.8,.26],['쏘가리','🐟',1,0,70,.5,3,.42],['뱀장어','🐍',1,0,75,.3,4,.45],['은어','🐟',0,0,15,.05,.3,.27],['철갑 잉어','🐟',2,0,230,5,30,.58],['붉은 코이','🐠',3,0,850,2,10,.66],
+['정어리','🐟',0,1,12,.05,.3,.24],['꽁치','🐟',0,1,17,.1,.4,.28],['쭈꾸미','🐙',1,1,90,.1,.8,.42],['성게','🦔',1,1,100,.05,.4,.4],['문어','🐙',2,1,240,1,20,.55],['바다거북','🐢',2,1,300,20,150,.58],['만타가오리','🐟',3,1,1000,50,300,.72],['돌고래','🐬',3,1,1500,100,300,.75],['범고래','🐋',4,1,6500,500,5000,.9],
+['실러캔스','🐟',2,2,500,30,90,.6],['블롭피쉬','🐟',1,2,140,.5,5,.48],['바이퍼피쉬','🐠',2,2,380,.3,2,.6,1],['거대 해파리','🪼',3,2,1400,5,200,.77],['향유고래','🐋',4,2,8500,5000,40000,.93],['메갈로돈','🦈',5,2,25000,10000,50000,.97],['심해 리바이어던','🐉',6,2,90000,20000,90000,.99],
+['오로라 물고기','🌌',5,1,14000,1,5,.95,1],['고대 용고기','🐲',5,2,30000,50,500,.97],['신의 황금 잉어','🌟',6,0,60000,5,40,.99],
+['얼음 가시치','🧊',1,0,95,.2,2,.44,0,1],['북극 새우','🦐',3,1,1200,.1,.5,.7,0,1],['빙하 고래','🐋',5,2,22000,3000,20000,.96,0,1],
+['독버섯 물고기','🍄',1,0,85,.2,2,.43,0,2],['늪 악어','🐊',3,0,1300,30,300,.75,0,2],['늪 귀신 장어','👻',5,1,16000,2,30,.95,1,2],
+['전갈 가재','🦂',1,0,100,.1,1,.44,0,3],['불사조 물고기','🦅',4,1,5200,1,10,.88,0,3],['스핑크스 메기','🗿',5,0,18000,10,60,.96,0,3],
+['용암 게','🦀',1,0,110,.5,6,.46,0,4],['마그마 상어','🦈',4,1,6800,100,700,.9,0,4],['불의 정령 물고기','🔥',5,0,20000,1,10,.96,0,4]
 ].map((r,i)=>({id:i,name:r[0],em:r[1],rar:r[2],zone:r[3],base:r[4],wmin:r[5],wmax:r[6],diff:r[7],night:!!r[8],reg:r[9]===undefined?-1:r[9]}));
 const ZONES=['연안','바다','심해'];
-const MUT=[{n:'거대',m:1.8,w:1.8,p:.08,c:'#fde68a'},{n:'황금',m:2.2,w:1,p:.05,c:'#facc15'},{n:'무지개',m:3.6,w:1,p:.02,c:'#f472b6'},{n:'달빛',m:2.6,w:1,p:.05,c:'#a5b4fc',night:1}];
+const MUT=[{n:'거대',m:1.8,w:1.8,p:.08,c:'#fde68a'},{n:'황금',m:2.2,w:1,p:.05,c:'#facc15'},{n:'무지개',m:3.6,w:1,p:.02,c:'#f472b6'},{n:'달빛',m:2.6,w:1,p:.05,c:'#a5b4fc',night:1},{n:'빛나는',m:1.8,w:1,p:.06,c:'#fef08a'},{n:'찬란한',m:3,w:1,p:.02,c:'#fbcfe8'},{n:'오로라',m:4.5,w:1,p:.1,c:'#6ee7b7',aur:1}];
 // 이름, 가격, 운, 조작(초록칸 폭), 입질속도(작을수록 빠름), 힘, 사거리
 const RODS=[
 {n:'나무 낚싯대',p:0,luck:0,ctl:.22,lure:1,str:1,rng:15,col:'#a16207'},
@@ -115,14 +123,22 @@ const RODS=[
 {n:'카본 낚싯대',p:2200,luck:.28,ctl:.3,lure:.72,str:1.25,rng:25,col:'#334155'},
 {n:'은빛 낚싯대',p:9000,luck:.5,ctl:.34,lure:.58,str:1.45,rng:31,col:'#cbd5e1'},
 {n:'황금 낚싯대',p:36000,luck:.8,ctl:.4,lure:.45,str:1.7,rng:38,col:'#facc15'},
-{n:'용의 낚싯대',p:140000,luck:1.3,ctl:.47,lure:.32,str:2.1,rng:46,col:'#ef4444'}];
+{n:'용의 낚싯대',p:140000,luck:1.3,ctl:.47,lure:.32,str:2.1,rng:46,col:'#ef4444'},
+{n:'얼음 낚싯대',p:260000,luck:1.8,ctl:.5,lure:.28,str:2.4,rng:52,col:'#7dd3fc'},
+{n:'번개 낚싯대',p:550000,luck:2.4,ctl:.53,lure:.24,str:2.8,rng:58,col:'#fde047'},
+{n:'오로라 낚싯대',p:1100000,luck:3.2,ctl:.56,lure:.2,str:3.2,rng:64,col:'#34d399'},
+{n:'벽돌 낚싯대',p:2000000,luck:4,ctl:.58,lure:.18,str:3.6,rng:70,col:'#b45309'},
+{n:'크라켄 낚싯대',p:4000000,luck:5,ctl:.6,lure:.15,str:4,rng:76,col:'#7c3aed'},
+{n:'별빛 낚싯대',p:8000000,luck:6.2,ctl:.62,lure:.12,str:4.5,rng:82,col:'#f0abfc'},
+{n:'심해왕 낚싯대',p:16000000,luck:7.5,ctl:.64,lure:.1,str:5,rng:88,col:'#0ea5e9'},
+{n:'신의 낚싯대',p:40000000,luck:10,ctl:.68,lure:.08,str:6,rng:100,col:'#ffffff'}];
 const BAITS=[
-{n:'기본 미끼',p:0,luck:0,lure:1},{n:'지렁이',p:160,luck:.1,lure:.9},{n:'새우',p:1400,luck:.25,lure:.8},{n:'반짝 미끼',p:7000,luck:.5,lure:.66},{n:'전설의 미끼',p:45000,luck:1,lure:.5}];
+{n:'기본 미끼',p:0,luck:0,lure:1},{n:'지렁이',p:160,luck:.1,lure:.9},{n:'새우',p:1400,luck:.25,lure:.8},{n:'반짝 미끼',p:7000,luck:.5,lure:.66},{n:'전설의 미끼',p:45000,luck:1,lure:.5},{n:'오로라 미끼',p:150000,luck:1.6,lure:.4},{n:'크라켄 미끼',p:600000,luck:2.4,lure:.32},{n:'별빛 미끼',p:2500000,luck:3.4,lure:.25},{n:'신의 미끼',p:12000000,luck:5,lure:.18}];
 const BAG_CAP=40;
 const xpNeed=l=>Math.round(40*Math.pow(l,1.45));
 
 /* ================= 저장 ================= */
-const defaultSave=()=>({coins:0,xp:0,lv:1,rod:0,bait:0,rods:[0],baits:[0],bag:[],dex:{},st:{caught:0,earned:0,big:0,rare:0}});
+const defaultSave=()=>({coins:0,xp:0,lv:1,rod:0,bait:0,rods:[0],baits:[0],bag:[],dex:{},q:null,st:{caught:0,earned:0,big:0,rare:0}});
 let S=defaultSave(), user=null, ready=false, lastSave=0, inFrame=window.parent!==window;
 function mergeSave(sv){
   const d=defaultSave();
@@ -315,7 +331,8 @@ cv.addEventListener('wheel',e=>{cam.dist=clamp(cam.dist+e.deltaY*.01,4,16)},{pas
 /* ================= 낚시 상태머신 ================= */
 // idle → charge → cast → wait → bite → reel → result
 const F={st:'idle',power:0,dir:1,t:0,target:null,zone:0,fish:null,biteT:0,wait:0,from:null,reel:null,keyDown:false};
-const luckNow=()=>RODS[S.rod].luck+BAITS[S.bait].luck+S.lv*.02;
+const E={aurora:0,eclipse:0,fog:0};
+const luckNow=()=>{let L=RODS[S.rod].luck+BAITS[S.bait].luck+S.lv*.02;if(E.fog>0)L+=1;if(E.aurora>0)L=L*3+6;return L};
 function isNight(){return dayPhase()<0}
 let clock=0;
 const DAY=300;
@@ -336,6 +353,8 @@ function actUp(){
   $('act').classList.remove('down');F.keyDown=false;
   if(F.st==='charge')doCast();
 }
+addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('.ov,#bar'))return;if(F.st==='reel')F.keyDown=true;else if(F.st==='bite'&&e.target.id!=='act')hook()},true);
+addEventListener('pointerup',()=>{if(F.st==='reel')F.keyDown=false},true);addEventListener('pointercancel',()=>{if(F.st==='reel')F.keyDown=false},true);
 const actBtn=$('act');
 actBtn.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();actDown();try{actBtn.setPointerCapture(e.pointerId)}catch(_){}});
 actBtn.addEventListener('pointerup',e=>{e.preventDefault();actUp()});
@@ -354,7 +373,7 @@ function doCast(){
 function startWait(){
   F.st='wait';
   const r=RODS[S.rod],b=BAITS[S.bait];
-  F.wait=rnd(2.6,7.5)*r.lure*b.lure;F.t=0;setUi();
+  F.wait=Math.max(.9,rnd(2.6,7.5)*r.lure*b.lure);F.t=0;setUi();
 }
 function reelIn(rebound){
   F.st='idle';bobber.visible=false;line.visible=false;F.fish=null;$('bite').classList.remove('on');setUi();
@@ -362,25 +381,25 @@ function reelIn(rebound){
 function pickFish(){
   const night=isNight(),pool=FISH.filter(f=>f.zone===F.zone&&(!f.night||night)&&(f.reg<0||f.reg===F.isl));
   const L=luckNow(),w=RAR.map((r,i)=>i?r.w*(1+L*i*.4):r.w);
-  const avail=[0,1,2,3,4].filter(i=>pool.some(f=>f.rar===i));
+  const avail=RAR.map((_,i)=>i).filter(i=>pool.some(f=>f.rar===i));
   let tot=0;avail.forEach(i=>tot+=w[i]);let x=Math.random()*tot,rar=avail[0];
   for(const i of avail){x-=w[i];if(x<=0){rar=i;break}}
   const cands=pool.filter(f=>f.rar===rar);return cands[Math.floor(Math.random()*cands.length)];
 }
 function hook(){
-  const f=pickFish();F.fish=f;
+  const f=F.fish||pickFish();F.fish=f;
   $('bite').classList.remove('on');
   const r=RODS[S.rod];
-  F.reel={fp:.5,ft:.5,fv:0,bp:.5,bv:0,w:r.ctl,prog:.32,tt:0,spd:.35+f.diff*.7,jit:.25+f.diff*.6,str:r.str};
+  F.reel={fp:.5,ft:.5,fv:0,bp:.5,bv:0,w:r.ctl,prog:.32,tt:0,spd:.12+f.diff*.28,jit:.05+f.diff*.18,str:r.str,perfect:true};
   F.st='reel';$('reel').style.display='block';$('reel').querySelector('.fishi').textContent=f.em;setUi();sfx(660,.08);
 }
 function updateReel(dt){
   const R=F.reel,f=F.fish;
-  R.tt-=dt;if(R.tt<=0){R.tt=rnd(.35,1.1)*(1.15-f.diff*.5);R.ft=Math.random()*.9+.05}
-  const dir=Math.sign(R.ft-R.fp);R.fv+=(dir*R.spd-R.fv)*Math.min(1,dt*3.2);R.fp=clamp(R.fp+R.fv*dt+(Math.random()-.5)*R.jit*dt,.03,.97);
+  R.tt-=dt;if(R.tt<=0){R.tt=rnd(.9,2.1)*(1.2-f.diff*.4);R.ft=Math.random()*.9+.05}
+  const dir=Math.sign(R.ft-R.fp);R.fv+=(dir*R.spd-R.fv)*Math.min(1,dt*2);R.fp=clamp(R.fp+R.fv*dt+(Math.random()-.5)*R.jit*dt,.03,.97);
   const acc=F.keyDown?2.8:-2.8;R.bv=clamp(R.bv+acc*dt,-1.15,1.15);R.bp+=R.bv*dt;
   const lo=R.w/2,hi=1-R.w/2;if(R.bp<lo){R.bp=lo;R.bv=Math.abs(R.bv)*.25}if(R.bp>hi){R.bp=hi;R.bv=-Math.abs(R.bv)*.25}
-  const inz=Math.abs(R.fp-R.bp)<R.w/2;
+  const inz=Math.abs(R.fp-R.bp)<R.w/2;if(!inz)R.perfect=false;
   R.prog+=(inz?.3*R.str:-.2/R.str)*dt*(1-f.diff*.18);R.prog=clamp(R.prog,0,1.01);
   const tr=$('reel');tr.querySelector('.prog i').style.width=(R.prog*100)+'%';
   const z=tr.querySelector('.zone');z.style.left=((R.bp-R.w/2)*100)+'%';z.style.width=(R.w*100)+'%';
@@ -395,26 +414,26 @@ function catchFish(){
   const f=F.fish;$('reel').style.display='none';
   const wr=Math.pow(Math.random(),1.7);let weight=f.wmin+(f.wmax-f.wmin)*wr;
   let mut=null;const night=isNight();
-  for(const m of MUT){if(m.night&&!night)continue;if(Math.random()<m.p*(1+luckNow()*.15)){mut=m;break}}
+  for(const m of MUT){if(m.night&&!night)continue;if(m.aur&&E.aurora<=0)continue;if(Math.random()<m.p*(1+luckNow()*.15)*(E.eclipse>0?3:1)){mut=m;break}}
   if(mut)weight*=mut.w;weight=Math.round(weight*100)/100;
   let value=Math.round(f.base*(.7+.6*clamp(weight/f.wmax,0,1.6))*(mut?mut.m:1));
   const item={id:f.id,w:weight,m:mut?MUT.indexOf(mut):-1,v:value};
   S.bag.push(item);S.st.caught++;S.st.rare+=f.rar>=2?1:0;if(weight>S.st.big)S.st.big=weight;
   const d=S.dex[f.id]||(S.dex[f.id]={n:0,best:0});d.n++;if(weight>d.best)d.best=weight;
-  const xp=Math.round(6+f.rar*22+Math.sqrt(value));S.xp+=xp;
+  const perfect=!!F.reel.perfect;let xp=Math.round(6+f.rar*22+Math.sqrt(value));if(perfect){xp=Math.round(xp*1.5);const bn=Math.max(10,Math.round(value*.1));S.coins+=bn;S.st.earned+=bn;item.bonus=bn}S.xp+=xp;let qmsg=questProgress(f);
   let up=false;while(S.xp>=xpNeed(S.lv)){S.xp-=xpNeed(S.lv);S.lv++;up=true}
-  if(f.rar>=3)award(f.rar===4?20:6);
-  showCatch(item,xp,up);reelIn();sfx(880,.15);setTimeout(()=>sfx(1175,.2),130);
+  if(f.rar>=3)award(f.rar>=5?40:f.rar===4?20:6);
+  showCatch(item,xp,up,perfect,qmsg);reelIn();sfx(880,.15);setTimeout(()=>sfx(1175,.2),130);
   if(f.rar>=2)setTimeout(()=>sfx(1568,.25),260);
   saveNow();setUi();
 }
-function showCatch(it,xp,up){
+function showCatch(it,xp,up,perfect,qmsg){
   const f=FISH[it.id],r=RAR[f.rar],m=it.m>=0?MUT[it.m]:null;
   const first=S.dex[f.id].n===1;
   $('catchCard').innerHTML=`<div class="big">${f.em}</div><h2 style="margin:6px 0">${m?`<span style="color:${m.c}">${m.n}</span> `:''}${f.name}</h2>
   <span class="rar" style="background:${r.c}">${r.n}</span> <span class="rar" style="background:#334155;color:#fff">${ZONES[f.zone]}${f.night?' · 밤':''}</span>
   <p style="margin:10px 0 2px;font-size:15px">⚖️ ${it.w} kg · 🪙 ${fmt(it.v)}</p>
-  <p style="margin:2px 0;font-size:13px;opacity:.85">경험치 +${xp}${first?' · 🆕 도감 등록!':''}${up?` · ⬆️ 레벨 ${S.lv}!`:''}</p>
+  <p style="margin:2px 0;font-size:13px;opacity:.85">경험치 +${xp}${perfect?' · 🎯 완벽한 포획! +'+fmt(it.bonus)+'🪙':''}${first?' · 🆕 도감 등록!':''}${qmsg?' · '+qmsg:''}${up?` · ⬆️ 레벨 ${S.lv}!`:''}</p>
   <button class="btn g" id="catchOk">확인</button>`;
   $('ovCatch').classList.add('on');
   $('catchOk').onclick=()=>$('ovCatch').classList.remove('on');
@@ -425,7 +444,7 @@ function setUi(){
   $('coin').textContent='🪙 '+fmt(S.coins);
   $('lvl').textContent='Lv.'+S.lv;
   $('xpbar').firstElementChild.style.width=(S.xp/xpNeed(S.lv)*100)+'%';
-  $('gear').textContent=`${RODS[S.rod].n} · ${BAITS[S.bait].n} · 🎒${S.bag.length}/${BAG_CAP}`;
+  $('gear').textContent=`${RODS[S.rod].n} · ${BAITS[S.bait].n} · 🎒${S.bag.length}/${BAG_CAP}`+(E.aurora>0?' · 🌌오로라':'')+(E.eclipse>0?' · 🌑일식':'')+(E.fog>0?' · 🌫️안개':'');
   setRodColor(RODS[S.rod].col);
   const a=$('act');
   if(F.st==='idle'){a.textContent='🎣 낚시 (누르고 있다 떼기)';$('power').style.display='none'}
@@ -444,6 +463,16 @@ function openPanel(n){
 }
 $('bShop').onclick=()=>openPanel('Shop');$('bBag').onclick=()=>openPanel('Bag');$('bDex').onclick=()=>openPanel('Dex');$('bRank').onclick=()=>openPanel('Rank');$('bTravel').onclick=()=>openPanel('Travel');$('travelClose').onclick=closeAll;
 ['shopClose','bagClose','dexClose','rankClose'].forEach(id=>$(id).onclick=closeAll);
+const QT=[60,160,500,1800];
+function newQuest(){const r=Math.min(3,Math.floor(Math.random()*(1+S.lv/12))),need=r<=1?4+Math.floor(Math.random()*3):2+Math.floor(Math.random()*2);S.q={r,need,got:0,reward:need*QT[r]*(1+S.lv*.03)|0}}
+function questProgress(f){if(!S.q)return'';if(f.rar>=S.q.r){S.q.got++;if(S.q.got>=S.q.need){const rw=S.q.reward;S.coins+=rw;S.st.earned+=rw;S.xp+=Math.round(rw/10);toast('🎣 낚시꾼 퀘스트 완료! +'+fmt(rw)+'🪙',2600);newQuest();return'📜 퀘스트 완료 +'+fmt(rw)+'🪙'}}return''}
+const TOT=[['sun','🌅 선다이알','낮/밤을 바꿔요',3000],['fog','🌫️ 안개 토템','안개 120초 · 행운 +1',5000],['aur','🌌 오로라 토템','밤에만 · 120초 행운 대폭 상승 + 오로라 변이',500000],['ecl','🌑 일식 토템','낮에만 · 120초 돌연변이 확률 3배',250000]];
+function useTotem(k){const t=TOT.find(x=>x[0]===k);if(S.coins<t[3])return toast('코인이 부족해요');
+  if(k==='aur'&&!isNight())return toast('오로라는 밤에만 쓸 수 있어요');if(k==='ecl'&&isNight())return toast('일식은 낮에만 쓸 수 있어요');
+  S.coins-=t[3];if(k==='sun')clock=isNight()?DAY*(Math.PI/2+.6)/(Math.PI*2):DAY*(Math.PI*1.5+.6)/(Math.PI*2);
+  else if(k==='fog')E.fog=120;else if(k==='aur')E.aurora=120;else E.eclipse=120;sfx(700,.3);toast(t[1]+' 발동!');afterEco()}
+function totemHtml(){return TOT.map(t=>`<div class="row"><div class="em">${t[1].split(' ')[0]}</div><div class="tx"><b>${t[1].split(' ').slice(1).join(' ')}</b><small>${t[2]}</small></div><button data-tot="${t[0]}" class="${S.coins>=t[3]?'':'dis'}">🪙 ${fmt(t[3])}</button></div>`).join('')}
+function questHtml(){if(!S.q)newQuest();const q=S.q;return `<div class="row"><div class="em">🧑‍🌾</div><div class="tx"><b>낚시꾼의 부탁</b><small>${RAR[q.r].n} 이상 물고기 ${q.need}마리 잡기 (${q.got}/${q.need})<br>보상 🪙 ${fmt(q.reward)}</small></div></div><button class="btn" id="qNew">다른 퀘스트로 바꾸기</button>`}
 let shopTab='sell';
 document.querySelectorAll('#ovShop .tabs button').forEach(b=>b.onclick=()=>{shopTab=b.dataset.t;renderShop()});
 function fishRow(it,i,sellBtn){
@@ -460,10 +489,11 @@ function renderShop(){
   }else if(shopTab==='rod'){
     h=RODS.map((r,i)=>{const own=S.rods.includes(i),eq=S.rod===i;
       return `<div class="row"><div class="em" style="color:${r.col}">🎣</div><div class="tx"><b>${r.n}</b><small>행운 +${r.luck} · 조작 ${Math.round(r.ctl*100)} · 사거리 ${r.rng}m</small></div>${eq?'<button class="dis">장착 중</button>':own?`<button class="eq" data-eq="${i}">장착</button>`:`<button data-buy="${i}" class="${S.coins>=r.p?'':'dis'}">🪙 ${fmt(r.p)}</button>`}</div>`}).join('');
-  }else{
+  }else if(shopTab==='bait'){
     h=BAITS.map((r,i)=>{const own=S.baits.includes(i),eq=S.bait===i;
       return `<div class="row"><div class="em">🪱</div><div class="tx"><b>${r.n}</b><small>행운 +${r.luck} · 입질 ${Math.round((1-r.lure)*100)}% 빠름</small></div>${eq?'<button class="dis">사용 중</button>':own?`<button class="eq" data-eqb="${i}">사용</button>`:`<button data-buyb="${i}" class="${S.coins>=r.p?'':'dis'}">🪙 ${fmt(r.p)}</button>`}</div>`}).join('');
   }
+  if(shopTab==='totem')h=totemHtml();if(shopTab==='quest')h=questHtml();
   if(user&&user.isAdmin)h+='<button class="btn" id="admCoin">👑 관리자: 🪙 +100,000</button>';
   body.innerHTML=h;
   body.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const it=S.bag[+b.dataset.i];if(!it)return;S.coins+=it.v;S.st.earned+=it.v;S.bag.splice(+b.dataset.i,1);sfx(1000,.1);afterEco()});
@@ -472,6 +502,7 @@ function renderShop(){
   body.querySelectorAll('[data-eq]').forEach(b=>b.onclick=()=>{S.rod=+b.dataset.eq;afterEco()});
   body.querySelectorAll('[data-buyb]').forEach(b=>b.onclick=()=>{const i=+b.dataset.buyb,r=BAITS[i];if(S.coins<r.p)return toast('코인이 부족해요');S.coins-=r.p;S.baits.push(i);S.bait=i;sfx(900,.12);afterEco()});
   body.querySelectorAll('[data-eqb]').forEach(b=>b.onclick=()=>{S.bait=+b.dataset.eqb;afterEco()});
+  body.querySelectorAll('[data-tot]').forEach(b=>b.onclick=()=>useTotem(b.dataset.tot));const qn=$('qNew');if(qn)qn.onclick=()=>{newQuest();renderShop()};
   const ac=$('admCoin');if(ac)ac.onclick=()=>{S.coins+=100000;afterEco()};
 }
 function afterEco(){setUi();renderShop();saveNow()}
@@ -516,7 +547,7 @@ const SKY_DAY=new THREE.Color(0x7ec8f5),SKY_DUSK=new THREE.Color(0xf59e6a),SKY_N
 function updateSky(){
   const ph=dayPhase(),k=clamp((ph+.25)/.5,0,1),col=new THREE.Color();
   if(ph>.25)col.copy(SKY_DAY);else if(ph>-.1)col.copy(SKY_DUSK).lerp(SKY_DAY,clamp((ph+.1)/.35,0,1));else col.copy(SKY_NIGHT).lerp(SKY_DUSK,clamp((ph+.45)/.35,0,1));
-  scene.background=col;scene.fog=scene.fog||new THREE.Fog(col,80,380);scene.fog.color.copy(col);
+  scene.background=col;scene.fog=scene.fog||new THREE.Fog(col,80,380);scene.fog.color.copy(col);scene.fog.near=E.fog>0?10:80;scene.fog.far=E.fog>0?120:380;
   const a=(clock/DAY)*Math.PI*2-.6;
   sun.position.set(P.x+Math.cos(a)*80,Math.sin(a)*70+10,P.z+30);sun.target.position.set(P.x,0,P.z);
   sun.intensity=clamp(ph*1.4+.2,.08,1.1);sun.color.setHex(ph>.1?0xfff3d6:0xffb98a);
@@ -533,7 +564,7 @@ function begin(){
   if(ready)return;ready=true;setUi();toast('🎣 부두 끝으로 걸어가서 낚시를 시작해요!',3000);
 }
 function update(dt){
-  clock+=dt;P.t+=dt;
+  clock+=dt;P.t+=dt;for(const k in E)if(E[k]>0)E[k]=Math.max(0,E[k]-dt);
   // 이동
   let mx=0,mz=0;
   if(keys.KeyW||keys.ArrowUp)mz-=1;if(keys.KeyS||keys.ArrowDown)mz+=1;if(keys.KeyA||keys.ArrowLeft)mx-=1;if(keys.KeyD||keys.ArrowRight)mx+=1;
@@ -571,7 +602,7 @@ function update(dt){
   if(F.st==='wait'||F.st==='bite'||F.st==='reel'){
     const T=F.target;bobber.visible=true;line.visible=true;
     let by=waterY(T.x,T.z,clock)+.08;
-    if(F.st==='wait'){F.t+=dt;by+=Math.sin(clock*3)*.03;if(F.t>F.wait){F.st='bite';F.biteT=1.35;$('bite').classList.add('on');sfx(1320,.12);ring(T.x,T.z,0xffe14d);setUi()}}
+    if(F.st==='wait'){F.t+=dt;by+=Math.sin(clock*3)*.03;if(F.t>F.wait){F.st='bite';F.biteT=1.6;F.fish=pickFish();$('bite').style.color=RAR[F.fish.rar].c;$('bite').classList.add('on');sfx(1320,.12);ring(T.x,T.z,0xffe14d);setUi()}}
     else if(F.st==='bite'){F.biteT-=dt;by-=.18+Math.abs(Math.sin(clock*22))*.12;bobber.position.x=T.x+Math.sin(clock*40)*.05;if(F.biteT<=0){$('bite').classList.remove('on');toast('🐟 도망갔어요…');reelIn()}}
     else if(F.st==='reel'){by-=.1+Math.sin(clock*18)*.08;updateReel(dt);if(Math.random()<dt*2)ring(T.x+rnd(-.4,.4),T.z+rnd(-.4,.4))}
     bobber.position.set(T.x,by,T.z);
