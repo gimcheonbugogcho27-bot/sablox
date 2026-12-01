@@ -44,6 +44,7 @@
     $('me-name').textContent = ((profile && profile.display_name) || '') + (isAdmin() ? ' · 관리자' : '');
     setRobux();
     claimDaily();
+    $('btn-grant').classList.toggle('hidden', !isAdmin());
     const list = $('game-list');
     list.innerHTML = '';
     GAMES.forEach(g => {
@@ -366,6 +367,19 @@
     $('to-login').onclick = () => showAuth('login');
     $('btn-logout').onclick = async () => { await sb.auth.signOut(); if (adminCh) { try { sb.removeChannel(adminCh); } catch (x) {} adminCh = null; } user = profile = null; avatar = AV.normalize({}); showAuth('login'); };
     $('btn-avatar').onclick = openAvatar;
+    const gb = $('grant-box');
+    $('btn-grant').onclick = () => { gb.style.display = 'flex'; msg('grant-msg', ''); $('grant-user').focus(); };
+    $('grant-close').onclick = () => { gb.style.display = 'none'; };
+    $('grant-form').onsubmit = async e => {
+      e.preventDefault();
+      const u = $('grant-user').value.trim(), n = parseInt($('grant-amt').value, 10);
+      if (!u || !n) return msg('grant-msg', '아이디와 금액을 입력하세요.');
+      const { data, error } = await sb.rpc('admin_grant_by_username', { p_username: u, p_amount: n, p_note: $('grant-note').value.trim() || 'admin' });
+      if (error) return msg('grant-msg', /no such user/.test(error.message) ? '그런 아이디가 없어요.' : /admin only/.test(error.message) ? '관리자만 가능해요.' : /invalid/.test(error.message) ? '금액은 0이 아니고 ±100,000 이하여야 해요.' : '실패: ' + error.message);
+      msg('grant-msg', `${u} 에게 ${n > 0 ? '+' : ''}${n.toLocaleString('ko-KR')} 처리 완료 (잔액 R$ ${data.toLocaleString('ko-KR')})`);
+      if (profile && profile.username && u.toLowerCase() === profile.username.toLowerCase()) { profile.robux = data; setRobux(); }
+      $('grant-amt').value = '';
+    };
     $('btn-avatar-back').onclick = () => enterLobby();
     $('av-save').onclick = saveAvatar;
     $('av-rand').onclick = randomAvatar;
