@@ -100,3 +100,8 @@ button.link{background:none;border:0;box-shadow:none;padding:0;color:#4da3ff;fon
 #game-btns{position:absolute;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));z-index:60;display:flex;gap:8px}
 #game-btns button{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;font:800 16px system-ui,sans-serif;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:.75;touch-action:manipulation}
 #game-btns button:hover,#game-btns button:active{opacity:1;background:rgba(0,0,0,.7)}
+
+.wordmark{display:flex;flex-direction:column;align-items:center;gap:6px}
+.logo-img{width:64px;height:auto}
+.logo-sm{width:20px;height:auto;vertical-align:-4px;margin-right:8px;-webkit-text-fill-color:initial}
+#game-btns #btn-back img{width:22px;height:auto;display:block}

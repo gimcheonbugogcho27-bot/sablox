@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#0b0d12">
   <title>사블록스 · SABLOX</title>
-  <link rel="stylesheet" href="/css/style.css?v=9">
+  <link rel="stylesheet" href="/css/style.css?v=10">
+<link rel="icon" type="image/svg+xml" href="/img/logo.svg">
 </head>
 <body>
   <!-- 로그인 · 가입 화면 -->
@@ -26,7 +27,7 @@
     </form>
 
     <form id="signup-form" class="auth-card2 hidden" autocomplete="off">
-      <div class="wordmark">SABLOX</div>
+      <div class="wordmark"><img class="logo-img" src="/img/logo.svg" alt=""><span>SABLOX</span></div>
       <h1 class="auth-title small">가입하고 즐겨보세요!</h1>
       <label>아이디<input id="su-user" maxlength="16" autocomplete="username" placeholder="영문·숫자 2~16자"></label>
       <label>닉네임<input id="su-display" maxlength="16" placeholder="친구에게 보일 이름"></label>
@@ -41,7 +42,7 @@
   <!-- 로비 -->
   <section id="lobby" class="screen hidden">
     <header class="topbar">
-      <div class="brand">SABLOX</div>
+      <div class="brand"><img class="logo-sm" src="/img/logo.svg" alt="">SABLOX</div>
       <div class="top-right">
         <span class="robux">R$ <b id="robux">0</b></span>
         <span id="me-name" class="me"></span>
@@ -85,7 +86,7 @@
   <section id="game" class="screen hidden">
     <iframe id="game-frame" title="game" allow="fullscreen; autoplay"></iframe>
     <div id="game-btns">
-      <button id="btn-back" title="로비로" aria-label="로비로">✕</button>
+      <button id="btn-back" title="로비로" aria-label="로비로"><img src="/img/logo.svg" alt=""></button>
       <button id="btn-respawn" title="리스폰" aria-label="리스폰">R</button>
     </div>
   </section>
