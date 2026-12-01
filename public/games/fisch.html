@@ -117,28 +117,30 @@ const FISH=[
 const ZONES=['연안','바다','심해'];
 const MUT=[{n:'거대',m:1.8,w:1.8,p:.08,c:'#fde68a'},{n:'황금',m:2.2,w:1,p:.05,c:'#facc15'},{n:'무지개',m:3.6,w:1,p:.02,c:'#f472b6'},{n:'달빛',m:2.6,w:1,p:.05,c:'#a5b4fc',night:1},{n:'빛나는',m:1.8,w:1,p:.06,c:'#fef08a'},{n:'찬란한',m:3,w:1,p:.02,c:'#fbcfe8'},{n:'오로라',m:4.5,w:1,p:.1,c:'#6ee7b7',aur:1}];
 // 이름, 가격, 운, 조작(초록칸 폭), 입질속도(작을수록 빠름), 힘, 사거리
-const RODS=[
-{n:'나무 낚싯대',p:0,luck:0,ctl:.22,lure:1,str:1,rng:15,col:'#a16207'},
-{n:'대나무 낚싯대',p:400,luck:.12,ctl:.26,lure:.88,str:1.1,rng:19,col:'#65a30d'},
-{n:'카본 낚싯대',p:2200,luck:.28,ctl:.3,lure:.72,str:1.25,rng:25,col:'#334155'},
-{n:'은빛 낚싯대',p:9000,luck:.5,ctl:.34,lure:.58,str:1.45,rng:31,col:'#cbd5e1'},
-{n:'황금 낚싯대',p:36000,luck:.8,ctl:.4,lure:.45,str:1.7,rng:38,col:'#facc15'},
-{n:'용의 낚싯대',p:140000,luck:1.3,ctl:.47,lure:.32,str:2.1,rng:46,col:'#ef4444'},
-{n:'얼음 낚싯대',p:260000,luck:1.8,ctl:.5,lure:.28,str:2.4,rng:52,col:'#7dd3fc'},
-{n:'번개 낚싯대',p:550000,luck:2.4,ctl:.53,lure:.24,str:2.8,rng:58,col:'#fde047'},
-{n:'오로라 낚싯대',p:1100000,luck:3.2,ctl:.56,lure:.2,str:3.2,rng:64,col:'#34d399'},
-{n:'벽돌 낚싯대',p:2000000,luck:4,ctl:.58,lure:.18,str:3.6,rng:70,col:'#b45309'},
-{n:'크라켄 낚싯대',p:4000000,luck:5,ctl:.6,lure:.15,str:4,rng:76,col:'#7c3aed'},
-{n:'별빛 낚싯대',p:8000000,luck:6.2,ctl:.62,lure:.12,str:4.5,rng:82,col:'#f0abfc'},
-{n:'심해왕 낚싯대',p:16000000,luck:7.5,ctl:.64,lure:.1,str:5,rng:88,col:'#0ea5e9'},
-{n:'신의 낚싯대',p:40000000,luck:10,ctl:.68,lure:.08,str:6,rng:100,col:'#ffffff'}];
+// 실제 피쉬 낚싯대 (이름, 가격, 행운%, 조작, 입질속도%, 내구%, 색, 패시브)
+const RODSRC=[
+['허술한 낚싯대',0,0,0,0,0,'#a16207'],['연습용 낚싯대',300,10,0,10,0,'#b45309'],['플라스틱 낚싯대',900,15,0,25,0,'#f472b6'],
+['카본 낚싯대',2000,20,.05,45,0,'#334155'],['긴 낚싯대',4500,20,0,25,5,'#84cc16','사거리가 길어요'],['빠른 낚싯대',4500,15,0,80,0,'#22d3ee'],
+['행운의 낚싯대',5250,60,0,15,0,'#22c55e'],['안정의 낚싯대',7000,35,.35,-40,10,'#94a3b8','초록 칸이 매우 넓어요'],
+['포춘 낚싯대',11000,200,.05,30,0,'#facc15'],['래피드 낚싯대',12000,49,0,89,0,'#38bdf8'],['자석 낚싯대',15000,20,.1,10,0,'#ef4444'],
+['강화 낚싯대',20000,25,.05,0,0,'#78716c'],['눈사태 낚싯대',35000,68,.15,40,10,'#bae6fd'],['피닉스 낚싯대',50000,50,0,25,15,'#fb923c'],
+['스커비 낚싯대',50000,85,.05,55,5,'#a16207'],['미다스 낚싯대',55000,70,.05,40,0,'#fbbf24','판매 가격 +20%','val',1.2],
+['얼음술사 낚싯대',65000,60,.2,50,0,'#93c5fd'],['오로라 낚싯대',90000,60,.6,10,6,'#34d399'],
+['미시컬 낚싯대',110000,75,.1,70,0,'#c084fc','돌연변이 확률 +50%','mut',1.5],['왕의 낚싯대',120000,80,.1,40,5,'#fde047','물고기 무게 +15%','wt',1.15],
+['삼지창 낚싯대',150000,65,.1,85,0,'#0ea5e9'],['운명의 낚싯대',190000,110,.1,60,0,'#a78bfa'],['영원한 왕의 낚싯대',250000,150,.1,25,0,'#f59e0b','무게 +10%','wt',1.1],
+['심연의 낚싯대',750000,130,.15,65,8.5,'#1e3a8a','판매 가격 +10%','val',1.1],['심연 유령 낚싯대',850000,90,.3,60,70,'#818cf8'],
+['천상의 낚싯대',1500000,170,.25,100,0,'#e0f2fe'],['하늘의 낚싯대',4000000,250,.3,200,30,'#ffffff','돌연변이 확률 +30%','mut',1.3],
+['벽돌 낚싯대',7000000,300,.35,150,20,'#b45309','판매 가격 +30%','val',1.3],['마스터라인 낚싯대',20000000,350,.15,1000,50,'#f0abfc','무게 +25%','wt',1.25]
+];
+const OLDRODP=[0,400,2200,9000,36000,140000,260000,550000,1100000,2000000,4000000,8000000,16000000,40000000];
+const RODS=RODSRC.map((r,i)=>({n:r[0],p:r[1],luck:r[2]/100,ctl:Math.min(.68,.22+r[3]*.5),lure:Math.max(.1,Math.min(2.5,1/(1+r[4]/100))),str:Math.min(4,1+r[5]/100),rng:Math.round(15+i*2.7),col:r[6],pas:r[7]||'',pk:r[8],pv:r[9]}));
 const BAITS=[
 {n:'기본 미끼',p:0,luck:0,lure:1},{n:'지렁이',p:160,luck:.1,lure:.9},{n:'새우',p:1400,luck:.25,lure:.8},{n:'반짝 미끼',p:7000,luck:.5,lure:.66},{n:'전설의 미끼',p:45000,luck:1,lure:.5},{n:'오로라 미끼',p:150000,luck:1.6,lure:.4},{n:'크라켄 미끼',p:600000,luck:2.4,lure:.32},{n:'별빛 미끼',p:2500000,luck:3.4,lure:.25},{n:'신의 미끼',p:12000000,luck:5,lure:.18}];
 const BAG_CAP=40;
 const xpNeed=l=>Math.round(40*Math.pow(l,1.45));
 
 /* ================= 저장 ================= */
-const defaultSave=()=>({coins:0,xp:0,lv:1,rod:0,bait:0,rods:[0],baits:[0],bag:[],dex:{},q:null,st:{caught:0,earned:0,big:0,rare:0}});
+const defaultSave=()=>({rv:2,coins:0,xp:0,lv:1,rod:0,bait:0,rods:[0],baits:[0],bag:[],dex:{},q:null,st:{caught:0,earned:0,big:0,rare:0}});
 let S=defaultSave(), user=null, ready=false, lastSave=0, inFrame=window.parent!==window;
 function mergeSave(sv){
   const d=defaultSave();
@@ -146,6 +148,8 @@ function mergeSave(sv){
   for(const k of Object.keys(d)){if(sv[k]!==undefined)d[k]=sv[k]}
   d.st=Object.assign({caught:0,earned:0,big:0,rare:0},sv.st||{});
   if(!Array.isArray(d.bag))d.bag=[];d.bag=d.bag.slice(0,BAG_CAP*3);
+  if(sv.rv!==2){let ref=0;(Array.isArray(sv.rods)?sv.rods:[]).forEach(i=>{ref+=OLDRODP[i]||0});d.coins=(d.coins||0)+ref;d.rods=[0];d.rod=0;d.rv=2;d.refund=ref}
+  d.rv=2;
   d.rods=Array.isArray(d.rods)&&d.rods.length?d.rods:[0];d.baits=Array.isArray(d.baits)&&d.baits.length?d.baits:[0];
   d.rod=clamp(d.rod|0,0,RODS.length-1);d.bait=clamp(d.bait|0,0,BAITS.length-1);
   return d;
@@ -415,9 +419,9 @@ function catchFish(){
   const f=F.fish;$('reel').style.display='none';
   const wr=Math.pow(Math.random(),1.7);let weight=f.wmin+(f.wmax-f.wmin)*wr;
   let mut=null;const night=isNight();
-  for(const m of MUT){if(m.night&&!night)continue;if(m.aur&&E.aurora<=0)continue;if(Math.random()<m.p*(1+luckNow()*.15)*(E.eclipse>0?3:1)){mut=m;break}}
-  if(mut)weight*=mut.w;weight=Math.round(weight*100)/100;
-  let value=Math.round(f.base*(.7+.6*clamp(weight/f.wmax,0,1.6))*(mut?mut.m:1));
+  for(const m of MUT){if(m.night&&!night)continue;if(m.aur&&E.aurora<=0)continue;if(Math.random()<m.p*(1+luckNow()*.15)*(E.eclipse>0?3:1)*(RODS[S.rod].pk==='mut'?RODS[S.rod].pv:1)){mut=m;break}}
+  if(mut)weight*=mut.w;weight*=(RODS[S.rod].pk==='wt'?RODS[S.rod].pv:1);weight=Math.round(weight*100)/100;
+  let value=Math.round(f.base*(.7+.6*clamp(weight/f.wmax,0,1.6))*(mut?mut.m:1)*(RODS[S.rod].pk==='val'?RODS[S.rod].pv:1));
   const item={id:f.id,w:weight,m:mut?MUT.indexOf(mut):-1,v:value};
   S.bag.push(item);S.st.caught++;S.st.rare+=f.rar>=2?1:0;if(weight>S.st.big)S.st.big=weight;
   const d=S.dex[f.id]||(S.dex[f.id]={n:0,best:0});d.n++;if(weight>d.best)d.best=weight;
@@ -489,7 +493,7 @@ function renderShop(){
     if(S.bag.length)h+=`<button class="btn y" id="sellAll">전부 판매 (🪙 ${fmt(tot)})</button>`;
   }else if(shopTab==='rod'){
     h=RODS.map((r,i)=>{const own=S.rods.includes(i),eq=S.rod===i;
-      return `<div class="row"><div class="em" style="color:${r.col}">🎣</div><div class="tx"><b>${r.n}</b><small>행운 +${r.luck} · 조작 ${Math.round(r.ctl*100)} · 사거리 ${r.rng}m</small></div>${eq?'<button class="dis">장착 중</button>':own?`<button class="eq" data-eq="${i}">장착</button>`:`<button data-buy="${i}" class="${S.coins>=r.p?'':'dis'}">🪙 ${fmt(r.p)}</button>`}</div>`}).join('');
+      return `<div class="row"><div class="em" style="color:${r.col}">🎣</div><div class="tx"><b>${r.n}</b><small>행운 ${Math.round(r.luck*100)}% · 조작 ${Math.round(r.ctl*100)} · 입질 ${Math.round((1/r.lure-1)*100)}% · 사거리 ${r.rng}m${r.pas?'<br>✨ '+r.pas:''}</small></div>${eq?'<button class="dis">장착 중</button>':own?`<button class="eq" data-eq="${i}">장착</button>`:`<button data-buy="${i}" class="${S.coins>=r.p?'':'dis'}">🪙 ${fmt(r.p)}</button>`}</div>`}).join('');
   }else if(shopTab==='bait'){
     h=BAITS.map((r,i)=>{const own=S.baits.includes(i),eq=S.bait===i;
       return `<div class="row"><div class="em">🪱</div><div class="tx"><b>${r.n}</b><small>행운 +${r.luck} · 입질 ${Math.round((1-r.lure)*100)}% 빠름</small></div>${eq?'<button class="dis">사용 중</button>':own?`<button class="eq" data-eqb="${i}">사용</button>`:`<button data-buyb="${i}" class="${S.coins>=r.p?'':'dis'}">🪙 ${fmt(r.p)}</button>`}</div>`}).join('');
