@@ -459,6 +459,17 @@
       gUsers = data || []; $('grant-find').value = ''; fillUsers(); msg('grant-msg', '');
     };
     $('grant-close').onclick = () => { gb.style.display = 'none'; };
+    $('grant-all').onclick = async () => {
+      const n = parseInt($('grant-amt').value, 10);
+      if (!n) return msg('grant-msg', '금액을 입력하세요.');
+      if (Math.abs(n) > 10000) return msg('grant-msg', '한 사람당 ±10,000 이하로 입력하세요.');
+      if (!confirm(`관리자를 뺀 모든 학생에게 각각 R$ ${n.toLocaleString('ko-KR')} ${n > 0 ? '지급' : '회수'}할까요?`)) return;
+      const { data, error } = await sb.rpc('admin_grant_all', { p_amount: n, p_note: $('grant-note').value.trim() || 'admin' });
+      if (error) return msg('grant-msg', /invalid/.test(error.message) ? '금액은 0이 아니고 ±10,000 이하여야 해요.' : '실패: ' + error.message);
+      msg('grant-msg', `학생 ${data}명에게 ${n > 0 ? '+' : ''}${n.toLocaleString('ko-KR')} 처리 완료`);
+      $('grant-amt').value = '';
+      const r = await sb.rpc('admin_list_users'); if (!r.error) { gUsers = r.data || []; fillUsers(); }
+    };
     $('grant-form').onsubmit = async e => {
       e.preventDefault();
       const u = $('grant-user').value.trim(), n = parseInt($('grant-amt').value, 10);

@@ -93,7 +93,7 @@
       <input id="grant-amt" type="number" placeholder="금액 (마이너스는 회수)" inputmode="numeric">
       <input id="grant-note" placeholder="메모 (선택)" maxlength="40">
       <p id="grant-msg" class="msg"></p>
-      <div style="display:flex;gap:8px"><button type="submit">지급</button><button type="button" id="grant-close" class="ghost">닫기</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit">선택한 유저에게 지급</button><button type="button" id="grant-all">반 전체에게 지급</button><button type="button" id="grant-close" class="ghost">닫기</button></div>
     </form>
   </div>
 
@@ -136,6 +136,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/config.js"></script>
   <script src="/js/avatar-items.js?v=5"></script>
-  <script src="/js/app.js?v=28"></script>
+  <script src="/js/app.js?v=29"></script>
 </body>
 </html>
