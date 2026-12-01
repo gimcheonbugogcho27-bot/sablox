@@ -9,6 +9,7 @@
     { key: 'rivals', title: 'RIVALS 3D', desc: '라운드형 3D 대결' },
     { key: 'blockblast', title: '블록 블라스트', desc: '블록 퍼즐' },
     { key: 'tower', title: '아무도 못 깨는 타워', desc: '10층 점프맵' },
+    { key: 'fisch', title: '피쉬 낚시왕', desc: '낚싯대를 던져 물고기를 잡고 팔아 성장하기 (3D)' },
     { key: 'forest99', title: '99 Nights in the Forest', desc: '숲 생존' }
   ];
   const EMAIL_DOMAIN = 'sablox.invalid';
@@ -180,6 +181,22 @@
       const { data } = await sb.from('leaderboard').select('name,n1,n2,n3').eq('game_key', 'egg').eq('room', String(d.room || '')).order('n1', { ascending: false }).limit(20);
       const rows = (data || []).map(r => ({ nickname: r.name, income: r.n1, money: r.n2, discovered: r.n3 }));
       e.source.postMessage({ type: 'sablox-rank', game: 'egg', rows }, '*');
+    }
+    else if (d.type === 'sablox-award' && user && d.game === 'fisch' && curGame === 'fisch') {
+      const amt = Math.max(1, Math.min(50, Math.floor(Number(d.amount) || 0)));
+      const { data, error } = await sb.rpc('award_robux', { p_game: 'fisch', p_amount: amt });
+      if (!error && data > 0) { profile.robux = (profile.robux || 0) + data; setRobux(); }
+    }
+    else if (d.type === 'sablox-rank-submit' && user && d.game === 'fisch' && curGame === 'fisch') {
+      const st = d.stats || {};
+      await rankUpsert('fisch', '', num(st.earned), num(st.caught), num(st.big), d.name);
+    }
+    else if (d.type === 'sablox-rank-request' && user && d.game === 'fisch' && curGame === 'fisch') {
+      const st = d.stats || {};
+      await rankUpsert('fisch', '', num(st.earned), num(st.caught), num(st.big), d.name);
+      const { data } = await sb.from('leaderboard').select('name,n1,n2,n3').eq('game_key', 'fisch').order('n1', { ascending: false }).limit(15);
+      const rows = (data || []).map(r => ({ name: r.name, earned: r.n1, caught: r.n2, big: r.n3 }));
+      e.source.postMessage({ type: 'sablox-rank', game: 'fisch', rows }, '*');
     }
     else if (d.type === 'sablox-save' && user && d.game === curGame && d.data) {
       try {
