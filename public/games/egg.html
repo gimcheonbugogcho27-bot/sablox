@@ -1380,8 +1380,8 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   function buildLights(scene) {
     W.hemi = new T.HemisphereLight(0xdff0ff, 0x4a6a3a, 0.9); scene.add(W.hemi);
     W.sun = new T.DirectionalLight(0xfff4dc, 2.6);
-    W.sun.castShadow = true; { const ms = G.quality === 'high' ? 3072 : 1024; W.sun.shadow.mapSize.set(ms, ms); }
-    const sc = W.sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 220;
+    W.sun.castShadow = true; { const ms = G.quality === 'high' ? 2048 : 1024; W.sun.shadow.mapSize.set(ms, ms); }
+    const sc = W.sun.shadow.camera; sc.left = -38; sc.right = 38; sc.top = 38; sc.bottom = -38; sc.near = 1; sc.far = 220;
     W.sun.shadow.bias = -0.0006; W.sun.shadow.normalBias = 0.04;
     scene.add(W.sun); scene.add(W.sun.target);
     W.fill = new T.DirectionalLight(0x9ec8ff, 0.35); W.fill.position.set(-50, 30, -40); scene.add(W.fill);
@@ -2981,11 +2981,28 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     G.ui.init();
     if (G.Tut) G.Tut.init();
     if (G.MP) G.MP.init();
+
+    const AQ = { lvl: 0, acc: 0, n: 0, last: performance.now(), warm: 120, dpr: window.devicePixelRatio || 1 };
+    const aqApply = (l) => {
+      AQ.lvl = l; const S = G.W && G.W.sun;
+      if (l >= 1) { renderer.setPixelRatio(Math.min(AQ.dpr, l >= 2 ? 1.25 : 1.6)); renderer.setSize(innerWidth, innerHeight); }
+      if (l >= 2 && S && S.shadow.map) { S.shadow.mapSize.set(1024, 1024); S.shadow.map.dispose(); S.shadow.map = null; }
+      if (l >= 3 && S) S.castShadow = false;
+    };
+    const aqTick = () => {
+      const now = performance.now(), dt = now - AQ.last; AQ.last = now;
+      if (AQ.warm > 0) { AQ.warm--; return; }
+      if (dt > 120) { AQ.warm = 30; return; }
+      AQ.acc += dt; AQ.n++;
+      if (AQ.n >= 60) { const avg = AQ.acc / AQ.n; AQ.acc = 0; AQ.n = 0; if (avg > 24 && AQ.lvl < 3) { aqApply(AQ.lvl + 1); AQ.warm = 45; } }
+    };
+    if (matchMedia('(pointer:coarse)').matches) aqApply(1);
     let last = performance.now();
     const loop = (now) => {
       // 브라우저가 과거 시각을 주는 경우가 있어 0~0.05초로 제한 (음수면 조명이 폭주해 화면이 하얗게 됨)
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = Math.max(last, now); t += dt;
       try { update(dt); } catch (e) { console.error(e); }
+      aqTick();
       renderer.render(scene, camera);
       requestAnimationFrame(loop);
     };
