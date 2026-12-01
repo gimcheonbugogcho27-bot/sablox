@@ -2703,7 +2703,6 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
 <script>
 // ===== 관리자 패널 (선생님용, 비밀번호로 열기) =====
 (function () {
-  const PW = '0412';
   const A = G.Admin = { unlocked: false };
   G.fly = false; G.noclip = false;
   const $ = s => document.querySelector(s);
@@ -2749,19 +2748,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
 
   A.open = () => {
     if (!G.isAdminAcct) { G.sfx('no'); G.ui.toast('관리자 계정만 사용할 수 있어요', '#ff5a6a'); return; }
-    if (A.unlocked) return A.panel();
-    $('#modal').innerHTML = `<header><h2>관리자</h2><button class="x" aria-label="닫기">✕</button></header>
-      <div class="body"><label class="f">비밀번호<input id="admPw" type="password" inputmode="numeric" maxlength="8"></label>
-      <button id="admGo">들어가기</button></div>`;
-    $('#modal .x').onclick = G.ui.close;
-    $('#modalBg').classList.add('show');
-    const go = () => {
-      if (G.isAdminAcct && $('#admPw').value === PW) { A.unlocked = true; A.panel(); }
-      else { G.sfx('no'); G.ui.toast('비밀번호가 틀려요', '#ff5a6a'); }
-    };
-    $('#admGo').onclick = go;
-    $('#admPw').onkeydown = e => { if (e.key === 'Enter') go(); };
-    setTimeout(() => $('#admPw') && $('#admPw').focus(), 50);
+    A.unlocked = true; return A.panel();
   };
 
   A.panel = () => {
