@@ -26,11 +26,11 @@ app.post('/api/signup', async (req, res) => {
     const username = String(req.body?.username || '').trim();
     const password = String(req.body?.password || '');
     const display = (String(req.body?.display || '').trim().slice(0, 16)) || username;
-    if (!/^[a-zA-Z0-9]{2,16}$/.test(username)) return res.status(400).json({ error: '아이디는 영문·숫자 2~16자입니다.' });
+    if (!/^[a-zA-Z0-9가-힣]{2,16}$/.test(username)) return res.status(400).json({ error: '아이디는 한글·영문·숫자 2~16자입니다.' });
     if (password.length < 6) return res.status(400).json({ error: '비밀번호는 6자 이상이어야 해요.' });
     const admin = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
     const { error } = await admin.auth.admin.createUser({
-      email: `${username.toLowerCase()}@sablox.invalid`,
+      email: (/^[a-z0-9]+$/i.test(username) ? username.toLowerCase() : 'u-' + Buffer.from(username.toLowerCase(), 'utf8').toString('hex')) + '@sablox.invalid',
       password,
       email_confirm: true,
       user_metadata: { username, display_name: display }

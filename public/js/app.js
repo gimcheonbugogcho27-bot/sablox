@@ -19,8 +19,13 @@
     document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
     $(id).classList.remove('hidden');
   }
-  const emailOf = u => `${u.trim().toLowerCase()}@${EMAIL_DOMAIN}`;
-  const validUser = u => /^[a-zA-Z0-9]{2,16}$/.test(u);
+  const emailOf = u => {
+    u = u.trim().toLowerCase();
+    if (/^[a-z0-9]+$/.test(u)) return `${u}@${EMAIL_DOMAIN}`;
+    const hex = Array.from(new TextEncoder().encode(u)).map(b => b.toString(16).padStart(2, '0')).join('');
+    return `u-${hex}@${EMAIL_DOMAIN}`;
+  };
+  const validUser = u => /^[a-zA-Z0-9가-힣]{2,16}$/.test(u);
   const msg = (id, text) => { $(id).textContent = text; };
 
   /* ---------- 내 정보 ---------- */
@@ -198,7 +203,7 @@
   }
   async function signUp() {
     const u = $('su-user').value.trim(), pw = $('su-pass').value, dn = $('su-display').value.trim() || u;
-    if (!validUser(u)) return msg('su-msg', '아이디는 영문·숫자 2~16자로 입력하세요.');
+    if (!validUser(u)) return msg('su-msg', '아이디는 한글·영문·숫자 2~16자로 입력하세요.');
     if (pw.length < 6) return msg('su-msg', '비밀번호는 6자 이상이어야 해요.');
     if (pw !== $('su-pass2').value) return msg('su-msg', '비밀번호 확인이 달라요.');
     msg('su-msg', '계정을 만드는 중...');
