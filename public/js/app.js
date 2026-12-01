@@ -56,7 +56,43 @@
       list.appendChild(card);
     });
   }
-  async function enterLobby() { renderLobby(); show('lobby'); }
+  async function enterLobby() { renderLobby(); show('lobby'); ensureAdminChannel(); }
+
+  /* ---------- 스피드 게임 관리자 방송 (컷신·어뷰즈·월드잠금·공지) ---------- */
+  let adminCh = null;
+  function ensureAdminChannel() {
+    if (adminCh || !sb || !user) return;
+    try {
+      adminCh = sb.channel('speed-admin', { config: { broadcast: { self: true } } });
+      adminCh.on('broadcast', { event: 'a' }, ({ payload }) => {
+        const fr = $('game-frame');
+        if (!payload || curGame !== 'speed' || !fr || !fr.contentWindow) return;
+        const k = payload.k, m = payload.m || {};
+        if (k === 'reset' && payload.target !== user.id) return;
+        fr.contentWindow.postMessage(m, '*');
+      }).subscribe();
+    } catch (err) { adminCh = null; }
+  }
+  function adminSend(m, extra) {
+    if (!isAdmin() || !adminCh) return;
+    adminCh.send({ type: 'broadcast', event: 'a', payload: Object.assign({ k: m.type, m }, extra || {}) });
+  }
+  function handleSpeedAdmin(d) {
+    const t = d.type;
+    if (t === 'bw2:cutscene-request' && d.id) adminSend({ type: 'bw2:cutscene', id: String(d.id) });
+    else if (t === 'bw2:tread150-request') adminSend({ type: 'bw2:tread150', active: !!d.active, cutscene: !!d.active });
+    else if (t === 'bw2:server-message-request' && d.text) adminSend({ type: 'bw2:server-message', text: String(d.text).slice(0, 80) });
+    else if (t === 'bw2:world-lock-request') adminSend({ type: 'bw2:world-lock', worlds: Array.isArray(d.worlds) ? d.worlds : [] });
+    else if (t === 'bw2:admin-abuse-request') {
+      const dur = Math.max(1, Math.min(3600, Number(d.durationSeconds) || 60));
+      adminSend({ type: 'bw2:admin-abuse', active: !!d.active, stepMult: d.stepMult, winMult: d.winMult, endsAt: Date.now() + dur * 1000 });
+    }
+    else if (t === 'bw2:update-notice-request') {
+      const min = Number(d.minutes) || 0;
+      adminSend({ type: 'bw2:update-notice', active: min > 0, endsAt: Date.now() + min * 60000, text: String(d.text || '').slice(0, 40) });
+    }
+    else if (t === 'bw2:admin-reset-request' && d.targetUserId) adminSend({ type: 'bw2:reset-stats' }, { target: String(d.targetUserId) });
+  }
 
   /* ---------- 게임 실행 + 게임과 대화 (아바타·저장) ---------- */
   function launch(g) {
@@ -104,6 +140,7 @@
     if (!fr || e.source !== fr.contentWindow) return;
     const d = e.data || {};
     if (d.type === 'sablox-ready') sendInit(e.source);
+    else if (curGame === 'speed' && typeof d.type === 'string' && d.type.indexOf('bw2:') === 0 && d.type !== 'bw2:leaderboard-request' && d.type.slice(-8) === '-request') handleSpeedAdmin(d);
     else if (d.type === 'bw2:leaderboard-request' && user && curGame === 'speed') {
       const sv = d.save || {};
       await rankUpsert('speed', '', num(sv.speed), num(sv.wins), num(d.level) || 1);
