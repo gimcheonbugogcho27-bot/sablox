@@ -171,7 +171,7 @@ button.pu{background:#9b4dff;box-shadow:0 3px 0 #5b21a8}
 <div id="lvl"><div id="lvlF"></div><div id="lvlT">Lv.1</div></div>
 <div id="modal"><div id="mc"></div></div><div id="eduQuiz" style="display:none;position:absolute;inset:0;z-index:1000;background:#140d25ee;align-items:center;justify-content:center;padding:16px"><div style="max-width:520px;width:100%;background:#30204d;border:2px solid #b99cff;border-radius:20px;padding:22px;text-align:center"><h2 id="eduTitle">🧠 IB 학습자상 퀴즈</h2><p id="eduQuestion" style="margin:18px 0;font-size:19px"></p><div id="eduOptions" style="display:grid;gap:10px"></div><p id="eduFeedback" style="margin-top:12px"></p></div></div>
 </div></div>
-<script src="/js/avatar-items.js?v=4"></script>
+<script src="/js/avatar-items.js?v=5"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 "use strict";
@@ -631,11 +631,18 @@ function sfx(type){
 
 /* ============ Three.js 기본 ============ */
 const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2.5));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+// 월드에 들어가는 불투명 메쉬는 모두 그림자를 만들고 받는다
+(function(){const _add=THREE.Object3D.prototype.add;THREE.Object3D.prototype.add=function(){for(let i=0;i<arguments.length;i++){const o=arguments[i];if(o&&o.isMesh&&o.material&&!Array.isArray(o.material)&&!o.material.isMeshBasicMaterial&&!o.material.transparent&&!o.isSprite){o.castShadow=o.receiveShadow=true}}return _add.apply(this,arguments)}})();
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(60,16/9,.1,200);
-scene.add(new THREE.HemisphereLight(0xffffff,0x8888aa,.9));
-const sun=new THREE.DirectionalLight(0xffffff,.7);sun.position.set(10,25,12);scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xeaf2ff,0x8a8aa8,.85));
+const sun=new THREE.DirectionalLight(0xfff6e6,.95);sun.position.set(10,25,12);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;
+{const c=sun.shadow.camera;c.left=-30;c.right=30;c.top=30;c.bottom=-30;c.near=1;c.far=110}
+scene.add(sun);scene.add(sun.target);
+const rimL=new THREE.DirectionalLight(0xa8c4ff,.35);rimL.position.set(-12,10,-14);scene.add(rimL);
 function resize(){const w=box.clientWidth||960,h=box.clientHeight||540;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 window.addEventListener('resize',resize);
 if(window.ResizeObserver)new ResizeObserver(resize).observe(box);
@@ -643,7 +650,7 @@ resize();
 
 const TOR=new THREE.TorusGeometry(1,.07,6,48),CIR=new THREE.CircleGeometry(1,28),BOX=new THREE.BoxGeometry(1,1,1),SPH=new THREE.SphereGeometry(1,16,12),CON=new THREE.ConeGeometry(1,1,8),CYL=new THREE.CylinderGeometry(1,1,1,14),PLN=new THREE.PlaneGeometry(1,1);
 const matCache={};
-function mat(c,o){const k='L'+c+(o?JSON.stringify(o):'');return matCache[k]||(matCache[k]=new THREE.MeshLambertMaterial(Object.assign({color:c},o||{})))}
+function mat(c,o){const k='L'+c+(o?JSON.stringify(o):'');return matCache[k]||(matCache[k]=new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:0},o||{})))}
 function bmat(c,o){const k='B'+c+(o?JSON.stringify(o):'');return matCache[k]||(matCache[k]=new THREE.MeshBasicMaterial(Object.assign({color:c},o||{})))}
 function mk(geo,m,sx,sy,sz,x,y,z){const o=new THREE.Mesh(geo,m);o.scale.set(sx,sy,sz);o.position.set(x,y,z);return o}
 const letTex={};
@@ -690,7 +697,7 @@ function slideUpd(p){const s=p.sl,nc=s.c+Math.sin(time*s.sp+s.ph)*s.amp;p.dx=p.c
 let HZ_OZ=0,HZ_DT=0;
 const RAD={v:0};
 const hzA=(c,op,o)=>new THREE.MeshBasicMaterial(Object.assign({color:c,transparent:true,opacity:op===undefined?.6:op,depthWrite:false},o||{}));
-const hzL=(c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:c},o||{}));
+const hzL=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:0},o||{}));
 const hzX=(zc,h)=>Math.abs(P.z-zc)<h||(HZ_OZ-zc)*(P.z-zc)<0;
 const hzNear=q=>P.z<q.z1+4&&P.z>q.z0-4;
 function envPush(dx,dz){if(AD.fly||AD.noclip)return;P.x+=dx;P.z+=dz;if(antiJumpStart){antiJumpStart.lastX+=dx;antiJumpStart.lastZ+=dz}}
@@ -2892,6 +2899,7 @@ function loop(now){
   updateHud();
  }
  if(!CUT.on&&!XC.on)sync(paused?0:dt);
+ if(P){sun.position.set(P.x+10,P.y+25,P.z+12);sun.target.position.set(P.x,P.y,P.z)}
  renderer.render(scene,camera);
  ACH.integrity();ACH.stats();updTimers();
  saveT+=dt;if(saveT>5){saveT=0;save()}

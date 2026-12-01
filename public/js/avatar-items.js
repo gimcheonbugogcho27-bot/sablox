@@ -676,8 +676,8 @@
       s.geoOf = shape => {
         if (!shape || shape === 'box') return s.box;
         if (!s.geo[shape]) {
-          const mk = { cyl: () => new THREE.CylinderGeometry(.5, .5, 1, 14), cone: () => new THREE.ConeGeometry(.5, 1, 14), sph: () => new THREE.SphereGeometry(.5, 14, 10),
-            oct: () => new THREE.OctahedronGeometry(.5), ico: () => new THREE.IcosahedronGeometry(.5, 0), tor: () => new THREE.TorusGeometry(.5, .14, 8, 28),
+          const mk = { cyl: () => new THREE.CylinderGeometry(.5, .5, 1, 32), cone: () => new THREE.ConeGeometry(.5, 1, 32), sph: () => new THREE.SphereGeometry(.5, 32, 22),
+            oct: () => new THREE.OctahedronGeometry(.5), ico: () => new THREE.IcosahedronGeometry(.5, 0), tor: () => new THREE.TorusGeometry(.5, .14, 16, 56),
             pyr: () => new THREE.ConeGeometry(.5, 1, 4), cyl6: () => new THREE.CylinderGeometry(.5, .5, 1, 6) }[shape];
           s.geo[shape] = addGrad(THREE, (mk || (() => new THREE.BoxGeometry(1, 1, 1)))());
         }
@@ -768,7 +768,7 @@
       const k = 8, cv = document.createElement('canvas'); cv.width = w * k; cv.height = h * k; const g = cv.getContext('2d');
       g.imageSmoothingEnabled = true; g.scale(k, k);
       draw(g); finish(g, w, h);
-      const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
+      const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 16;
       if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
       s.tex[key] = t;
     }

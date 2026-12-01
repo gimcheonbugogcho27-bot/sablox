@@ -363,7 +363,7 @@ body.flying #btnLock { display: none; }
 
 <div id="modalBg"><div id="modal" class="modal"></div></div>
 
-<script src="/js/avatar-items.js?v=4"></script>
+<script src="/js/avatar-items.js?v=5"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
 <script>window.SUPA_CONFIG=(function(){try{var c=window.parent&&window.parent.SABLOX_CONFIG;if(c&&c.url&&c.key)return{url:c.url,key:c.key};}catch(e){}return null;})();</script>
 <script>
@@ -1380,7 +1380,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   function buildLights(scene) {
     W.hemi = new T.HemisphereLight(0xdff0ff, 0x4a6a3a, 0.9); scene.add(W.hemi);
     W.sun = new T.DirectionalLight(0xfff4dc, 2.6);
-    W.sun.castShadow = true; { const ms = G.quality === 'high' ? 2048 : 1024; W.sun.shadow.mapSize.set(ms, ms); }
+    W.sun.castShadow = true; { const ms = G.quality === 'high' ? 3072 : 1024; W.sun.shadow.mapSize.set(ms, ms); }
     const sc = W.sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 220;
     W.sun.shadow.bias = -0.0006; W.sun.shadow.normalBias = 0.04;
     scene.add(W.sun); scene.add(W.sun.target);
@@ -2996,9 +2996,9 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   };
 
   function initRender() {
-    G.quality = G.ls.get('egg_q') || (matchMedia('(pointer:coarse)').matches ? 'mid' : 'high');
+    G.quality = G.ls.get('egg_q') || 'high';
     renderer = new T.WebGLRenderer({ antialias: G.quality !== 'low', powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, G.quality === 'high' ? 2 : G.quality === 'mid' ? 1.4 : 1));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, G.quality === 'high' ? 2.5 : G.quality === 'mid' ? 1.4 : 1));
     renderer.setSize(innerWidth, innerHeight);
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
