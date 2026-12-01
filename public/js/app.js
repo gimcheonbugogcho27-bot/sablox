@@ -39,7 +39,7 @@
 
   /* ---------- 로비 ---------- */
   function renderLobby() {
-    $('me-name').textContent = (profile && profile.display_name) || '';
+    $('me-name').textContent = ((profile && profile.display_name) || '') + (isAdmin() ? ' · 관리자' : '');
     $('robux').textContent = ((profile && profile.robux) || 0).toLocaleString('ko-KR');
     const list = $('game-list');
     list.innerHTML = '';
