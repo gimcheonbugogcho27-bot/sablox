@@ -325,7 +325,7 @@
     $('signup-form').onsubmit = e => { e.preventDefault(); signUp(); };
     $('to-signup').onclick = () => showAuth('signup');
     $('to-login').onclick = () => showAuth('login');
-    $('btn-logout').onclick = async () => { await sb.auth.signOut(); user = profile = null; avatar = AV.normalize({}); showAuth('login'); };
+    $('btn-logout').onclick = async () => { await sb.auth.signOut(); if (adminCh) { try { sb.removeChannel(adminCh); } catch (x) {} adminCh = null; } user = profile = null; avatar = AV.normalize({}); showAuth('login'); };
     $('btn-avatar').onclick = openAvatar;
     $('btn-avatar-back').onclick = () => enterLobby();
     $('av-save').onclick = saveAvatar;
