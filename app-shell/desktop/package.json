@@ -1,0 +1,19 @@
+{
+  "name": "sablox-desktop",
+  "version": "1.0.0",
+  "description": "SABLOX desktop app (loads the SABLOX website)",
+  "main": "main.js",
+  "author": "SABLOX",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": { "start": "electron .", "dist": "electron-builder --win portable --x64" },
+  "devDependencies": { "electron": "^31.0.0", "electron-builder": "^24.13.3" },
+  "build": {
+    "appId": "com.sablox.desktop",
+    "productName": "SABLOX",
+    "files": ["main.js", "icon.png"],
+    "directories": { "output": "dist" },
+    "win": { "target": [{ "target": "portable", "arch": ["x64"] }], "icon": "icon.png" },
+    "portable": { "artifactName": "SABLOX.exe" }
+  }
+}
