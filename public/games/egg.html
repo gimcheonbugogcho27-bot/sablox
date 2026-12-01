@@ -1536,7 +1536,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     W.fuseRings = [];
     for (let k = 0; k < 3; k++) { const r = add('torus', M.glowMat(['#c084fc', '#38bdf8', '#f472b6'][k], 0.9), 0, 3.4, 0, 3 + k * 0.5); r.rotation.x = k; W.fuseRings.push(r); }
     for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; add('cyl', M.mat('#2a2d40', { m: 0.6 }), Math.cos(a) * 2.6, 2.6, Math.sin(a) * 2.6, 0.4, 4, 0.4); }
-    const fs = M.label([{ t: '퓨즈 머신', c: '#e6d0ff' }, { t: '같은 등급 3개 → 상위 등급!', c: '#ffffff' }], { s: 1.1, fs: 40 }); fs.position.set(0, 7.2, 0); f.add(fs);
+    const fs = M.label([{ t: '퓨즈 머신', c: '#e6d0ff' }, { t: '같은 등급 3개 → 상위 등급! (가끔 더 큰 알)', c: '#ffffff' }], { s: 1.1, fs: 40 }); fs.position.set(0, 7.2, 0); f.add(fs);
     W.circles.push({ x: -15, z: -30, r: 2.9 });
     W.interact.push({ x: -15, z: -30, r: 6, kind: 'fuse', label: '퓨즈 머신 열기' });
     // 판매소
@@ -2452,7 +2452,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       const total = G.ZONES.length * 8, got = Object.keys(S.found).length;
       let h = `<div class="prog"><div style="width:${got / total * 100}%"></div><span>${got} / ${total} 발견</span></div>`;
       h += `<div class="ztabs">${G.ZONES.map((Z, i) => { const n = Z.pets.filter((_, r) => S.found[i + '-' + r]).length; return `<button data-z="${i}" class="${i === zi ? 'on' : ''}" style="--c:${Z.ac}">${esc(Z.n)}<small>${n}/8</small></button>`; }).join('')}</div>`;
-      h += `<p class="hint">새로운 펫을 처음 얻으면 <b>속도</b>와 <b>돈</b>을 받아요. 알을 기지에 두면 부화해요.</p><div class="pets">`;
+      h += `<p class="hint">새로운 펫을 처음 얻으면 <b>속도</b>와 <b>돈</b>을 받아요. 한 구역 8칸을 모두 채우면 <b>완성 보너스</b>도 있어요.</p><div class="pets">`;
       G.ZONES[zi].pets.forEach((name, r) => {
         const f = S.found[zi + '-' + r], R = G.RAR[r];
         h += `<div class="pet ${f ? '' : 'lock'}" style="--c:${R.c}"><div class="pic"><img src="${petThumb(zi, r)}" alt=""></div><b>${f ? esc(name) : '???'}</b><small style="color:${R.c}">${R.n}</small><small>${f ? '$' + G.fmt(G.incomeOf({ z: zi, r, h: true })) + '/s' : `보상 속도+${R.spd}`}</small></div>`;
@@ -3160,6 +3160,12 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     S.found[key] = 1;
     const R = G.RAR[it.r], money = Math.max(150, G.RAR[it.r].inc * G.zoneMult(it.z) * 120);
     S.speed += R.spd; S.money += money;
+    // 구역 도감 8칸을 모두 채우면 완성 보너스
+    if (G.ZONES[it.z].pets.every((_, r) => S.found[it.z + '-' + r])) {
+      const zs = 100 * (it.z + 1), zm = Math.max(5000, G.RAR[7].inc * G.zoneMult(it.z) * 300);
+      S.speed += zs; S.money += zm;
+      if (!silent) setTimeout(() => { try { G.ui.popup('🏅 ' + G.ZONES[it.z].n + ' 도감 완성!', `8칸을 모두 채웠어요<br>속도 +${G.fmt(zs)} · $${G.fmt(zm)} 보너스`, '#ffd84a'); G.sfx('discover'); } catch (e) { } }, 2200);
+    }
     if (!silent) { G.ui.popup('새로운 펫 발견!', `${G.petName(it.z, it.r)} (${G.ZONES[it.z].n} · ${R.n})<br>속도 +${R.spd} · $${G.fmt(money)} 보너스`, R.c, it); G.sfx('discover'); }
     return { spd: R.spd, money };
   }
@@ -3571,7 +3577,9 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       W.fuseBusy = false;
       const z = Math.max(...its.map(i => i.z)), r = its[0].r + 1;
       const tr = [...new Set(its.flatMap(i => i.tr || []))].slice(0, 3);
-      const it = { id: G.uid(), z, r, tr, sz: Math.max(...its.map(i => i.sz || 1)), h: false, t: 0 };
+      let sz = Math.max(...its.map(i => i.sz || 1));
+      if (Math.random() < 0.3) { sz = Math.min(Math.max(sz, 3), Math.round(sz * (1.15 + Math.random() * 0.35) * 10) / 10); if (sz > Math.max(...its.map(i => i.sz || 1))) G.ui.toast('🍀 행운! 알이 더 크게 나왔어요', '#7dffb0'); }
+      const it = { id: G.uid(), z, r, tr, sz, h: false, t: 0 };
       S.bag.push(it); G.ui.bag(); saveLocal();
       W.emit(-15, 4, -30, G.RAR[r].c, 80, 12); G.sfx('discover');
       res(it);
