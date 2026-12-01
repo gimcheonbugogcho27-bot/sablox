@@ -112,3 +112,15 @@ button.link{background:none;border:0;box-shadow:none;padding:0;color:#4da3ff;fon
 .av-card.tier-rare{border-color:#60a5fa;box-shadow:inset 0 0 10px rgba(96,165,250,.35)}
 .av-card.tier-epic{border-color:#c084fc;box-shadow:inset 0 0 12px rgba(192,132,252,.5)}
 .av-card.tier-legend{border-color:#fbbf24;box-shadow:inset 0 0 14px rgba(251,191,36,.6);background:linear-gradient(135deg,rgba(251,191,36,.25),rgba(244,114,182,.2))}
+
+#fr-strip{padding:0 18px;margin:-2px 0 4px}
+.fr-title{font-size:13px;font-weight:700;opacity:.9;margin:0 4px 6px}
+.fr-row{display:flex;gap:12px;align-items:flex-start;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch}
+.fr-bar{display:flex;gap:12px}
+.fr-item{flex:0 0 auto;width:62px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;box-shadow:none;padding:0;color:var(--text)}
+.fr-item small{font-size:11px;max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.9}
+.fr-face{position:relative;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:300;line-height:1}
+.fr-face svg{width:100%;height:100%;border-radius:50%}
+.fr-face em{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#ef4444;color:#fff;font-size:11px;font-style:normal;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.fr-face i{position:absolute;right:0;bottom:0;width:14px;height:14px;border-radius:50%;background:#22c55e;border:2px solid #1e2340}
+.fr-item.off .fr-face{opacity:.55}

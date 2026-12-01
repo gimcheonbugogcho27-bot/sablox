@@ -438,12 +438,35 @@
     msg('fr-msg', error ? (/no such user/.test(error.message) ? '그런 유저가 없어요.' : '실패: ' + error.message) : (okText || ''));
     await loadFriends(); if ($('fr-q').value.trim()) searchFriends();
   }
+  function faceSvg(skin, hair) {
+    const sk = skin || AV.DEFAULT_SKIN, p = AV.parse(hair), cat = AV.CATS.find(c => c.key === 'hair');
+    const hc = p && cat ? (AV.colorsOf(cat, cat.designs[p.d])[p.c] || {}).hex : '#3b2a1c';
+    return `<svg viewBox="0 0 52 52"><rect width="52" height="52" fill="#3a4478"/><rect x="12" y="10" width="28" height="28" rx="4" fill="${sk}"/><rect x="11" y="8" width="30" height="10" rx="3" fill="${hc || '#3b2a1c'}"/><rect x="19" y="24" width="4" height="5" fill="#1f2937"/><rect x="29" y="24" width="4" height="5" fill="#1f2937"/><rect x="22" y="32" width="8" height="2" fill="#7c2d12"/><rect x="14" y="40" width="24" height="12" rx="4" fill="#6b7280"/></svg>`;
+  }
+  function renderStrip(fr) {
+    $('fr-count').textContent = fr.length; $('fr-on').textContent = fr.filter(u => u.online).length;
+    const bar = $('fr-bar'); bar.innerHTML = '';
+    fr.forEach(u => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'fr-item' + (u.online ? '' : ' off');
+      b.title = u.online && u.game ? `${gameTitle(u.game)} 하는 중` : '오프라인';
+      b.innerHTML = `<span class="fr-face">${faceSvg(u.skin, u.hair)}${u.online ? '<i></i>' : ''}</span><small></small>`;
+      b.querySelector('small').textContent = u.display_name || u.username;
+      b.onclick = () => {
+        const nm = u.display_name || u.username;
+        if (u.online && u.game) { if (confirm(`${nm} 님이 ${gameTitle(u.game)} 하는 중이에요. 함께할까요?`)) joinFriend(u); }
+        else openFriends();
+      };
+      bar.appendChild(b);
+    });
+  }
   async function loadFriends() {
     if (!user) return;
     const { data, error } = await sb.rpc('friend_list');
     if (error) return;
     const list = data || [], inc = list.filter(x => x.rel === 'received'), fr = list.filter(x => x.rel === 'friend'), out = list.filter(x => x.rel === 'sent');
     const bd = $('fr-badge'); bd.textContent = inc.length; bd.classList.toggle('hidden', !inc.length);
+    renderStrip(fr);
     const ci = $('fr-in'), cl = $('fr-list'); ci.innerHTML = ''; cl.innerHTML = '';
     if (!inc.length) ci.innerHTML = '<small style="opacity:.6">없음</small>';
     inc.forEach(u => {

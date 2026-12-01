@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#0b0d12">
   <title>사블록스 · SABLOX</title>
-  <link rel="stylesheet" href="/css/style.css?v=11">
+  <link rel="stylesheet" href="/css/style.css?v=12">
 <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
 </head>
 <body>
@@ -46,12 +46,18 @@
       <div class="top-right">
         <span class="robux">R$ <b id="robux">0</b></span>
         <span id="me-name" class="me"></span>
-        <button id="btn-friends" class="ghost">친구<span id="fr-badge" class="hidden" style="margin-left:6px;background:#ef4444;border-radius:10px;padding:0 6px;font-size:11px">0</span></button>
         <button id="btn-grant" class="ghost hidden">로벅스 지급</button>
         <button id="btn-avatar" class="ghost">아바타</button>
         <button id="btn-logout" class="ghost">로그아웃</button>
       </div>
     </header>
+    <div id="fr-strip">
+      <div class="fr-title">친구 <b id="fr-count">0</b>명 · 접속 <b id="fr-on">0</b>명</div>
+      <div class="fr-row">
+        <button id="btn-friends" class="fr-item" type="button"><span class="fr-face fr-plus">+<em id="fr-badge" class="hidden">0</em></span><small>친구 추가</small></button>
+        <div id="fr-bar" class="fr-bar"></div>
+      </div>
+    </div>
     <main class="games">
       <h2>게임 고르기</h2>
       <div id="game-list" class="grid"></div>
@@ -119,6 +125,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/config.js"></script>
   <script src="/js/avatar-items.js?v=2"></script>
-  <script src="/js/app.js?v=23"></script>
+  <script src="/js/app.js?v=24"></script>
 </body>
 </html>
