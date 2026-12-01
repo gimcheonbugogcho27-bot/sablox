@@ -2717,6 +2717,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   A.apply = (c, from) => {
     const S = G.S();
     switch (c.cmd) {
+      case 'cut': { if (G.Cut) G.Cut.play(String(c.id || ''), c.text); return; }
       case 'money': S.money += +c.n || 0; break;
       case 'double': S.money *= 2; break;
       case 'speed': S.speed = Math.max(0, +c.n || 0); break;
@@ -2738,12 +2739,14 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   };
 
   // 대상: 'me' 내 기기, 'all' 전체 서버, 그 밖에는 플레이어 sid
+  window.addEventListener('message', e => { const d = e.data; if (e.source === window.parent && e.isTrusted && d && d.type === 'sablox-admin-cmd' && d.cmd && d.cmd.cmd === 'cut') A.apply(d.cmd, true); });
   function send(to, c) {
     if (to === 'me') return A.apply(c);
+    if (to === 'all' && c.cmd === 'cut' && window.parent !== window) { window.parent.postMessage({ type: 'sablox-admin-cast', cmd: c }, '*'); G.ui.toast('전체 서버에 컷신을 보냈어요', '#7dffb0'); return; }
     if (!G.MP || !G.MP.ok) return G.ui.toast('온라인 연결이 없어요. 전체/개별 지급은 연결 후 가능해요', '#ff5a6a');
     G.MP.send('admin', Object.assign({ to }, c));
     if (to === 'all') A.apply(c);
-    G.ui.toast('지급했어요', '#7dffb0');
+    G.ui.toast(c.cmd === 'cut' ? '컷신을 보냈어요' : '지급했어요', '#7dffb0');
   }
 
   A.open = () => {
@@ -2785,6 +2788,10 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
           </div>
           <small>비행: 스페이스 위 · Shift 아래 · 벽 통과 중에는 벽·장애물을 무시해요</small>
         </div>
+        <div class="f">🎬 컷신 (위의 "대상"으로 전송)
+          <div class="seg" id="admCuts">${(G.CUTS || []).map(c => `<button data-cut="${c.id}">${c.name}</button>`).join('')}</div>
+          <input id="admCutTxt" type="text" maxlength="40" placeholder="공지 타이틀 문구 (📢 공지 타이틀용)">
+        </div>
         <button class="ghost" id="admRefresh">접속자 목록 새로고침</button>
       </div>`;
     $('#modal .x').onclick = G.ui.close;
@@ -2801,6 +2808,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     $('#admSpeedMax').onclick = () => send('me', { cmd: 'speed', n: 1e6 });
     $('#admFly').onclick = () => { G.fly = !G.fly; document.body.classList.toggle('flying', G.fly); A.panel(); };
     $('#admNoclip').onclick = () => { G.noclip = !G.noclip; A.panel(); };
+    $('#admCuts').querySelectorAll('button').forEach(b => b.onclick = () => send(val('#admTo'), { cmd: 'cut', id: b.dataset.cut, text: val('#admCutTxt') }));
     $('#admRefresh').onclick = () => A.panel();
   };
 
@@ -3338,6 +3346,61 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     av.userData.bubbleT = setTimeout(() => { av.remove(b); if (av.userData.bubble === b) av.userData.bubble = null; }, 4500);
   };
   G.chat = i => { const txt = G.CHAT[i]; if (!txt) return; G.bubble(avatar, txt); if (G.MP) G.MP.send('chat', { i }); G.sfx('pop'); };
+
+  // ---------- 컷신 (관리자가 전체 서버에 보내는 연출) ----------
+  G.CUTS = [
+    { id: 'gold', name: '🌟 황금 알 비', title: '황금 알이 쏟아진다!', sub: '하늘에서 행운이 내려와요', col: '#ffd84a', rain: ['🥚', '✨', '🪙'], sfx: ['discover', 'coin', 'coin'], dur: 6.5, spin: 0.35, dist: 22, reward: 30 },
+    { id: 'giant', name: '🐲 거대 알 등장', title: '거대한 알이 깨어난다…', sub: '모두 조심하세요!', col: '#ff7a3d', rain: ['🔥', '💥'], sfx: ['roar', 'thunder'], dur: 6, spin: -0.25, dist: 30, shake: 3.5 },
+    { id: 'alarm', name: '🚨 알 도둑 경보', title: '도둑 경보!', sub: '알을 지켜라! 누군가 노리고 있어요', col: '#ff3b4a', rain: ['🚨'], sfx: ['no', 'hit', 'no'], dur: 5.5, spin: 0.5, dist: 12, flash: true },
+    { id: 'party', name: '🎉 부화 파티', title: '부화 파티 시작!', sub: '다 같이 축하해요', col: '#8be9ff', rain: ['🎉', '🐣', '🎊', '🥚'], sfx: ['hatch', 'reveal', 'pop'], dur: 6, spin: 0.4, dist: 18 },
+    { id: 'title', name: '📢 공지 타이틀', title: '선생님 공지', sub: '', col: '#c8d4ff', rain: [], sfx: ['zone'], dur: 5, spin: 0, dist: 0 }
+  ];
+  (() => {
+    const st = document.createElement('style');
+    st.textContent = '#cutOv{position:fixed;inset:0;z-index:300;pointer-events:none;display:none}#cutOv.on{display:block}#cutOv .bar{position:absolute;left:0;right:0;height:13vh;background:#000;transition:transform .6s ease}#cutOv .b1{top:0;transform:translateY(-100%)}#cutOv .b2{bottom:0;transform:translateY(100%)}#cutOv.on .bar{transform:none}#cutOv .tt{position:absolute;left:0;right:0;top:38%;text-align:center;color:#fff;opacity:0;transform:scale(.8);transition:all .7s ease;padding:0 16px}#cutOv.show .tt{opacity:1;transform:none}#cutOv h1{margin:0;font-size:clamp(28px,7vw,64px);font-weight:900;text-shadow:0 4px 18px rgba(0,0,0,.8)}#cutOv p{margin:8px 0 0;font-size:clamp(14px,3vw,24px);text-shadow:0 2px 10px rgba(0,0,0,.8)}#cutOv .fl{position:absolute;inset:0;opacity:0}#cutOv .fl.go{animation:cutfl .5s ease 6}@keyframes cutfl{0%,100%{opacity:0}50%{opacity:.35}}#cutOv .em{position:absolute;top:-8vh;font-size:28px;animation:cutfall linear forwards}@keyframes cutfall{to{transform:translateY(115vh) rotate(360deg)}}';
+    document.head.appendChild(st);
+    const ov = document.createElement('div'); ov.id = 'cutOv';
+    ov.innerHTML = '<div class="fl"></div><div class="bar b1"></div><div class="bar b2"></div><div class="tt"><h1></h1><p></p></div>';
+    document.body.appendChild(ov);
+    let cur = null, rafId = 0, timers = [];
+    const end = () => {
+      if (!cur) return; const c = cur; cur = null; cancelAnimationFrame(rafId); timers.forEach(clearTimeout); timers = [];
+      ov.classList.remove('show'); setTimeout(() => { if (!cur) { ov.classList.remove('on'); ov.querySelectorAll('.em').forEach(e => e.remove()); } }, 700);
+      cam.dist = c.d0; cam.pitch = c.p0;
+    };
+    G.Cut = {
+      get on() { return !!cur; },
+      play(id, text) {
+        const def = G.CUTS.find(c => c.id === id); if (!def) return;
+        if (cur) end();
+        const title = id === 'title' ? (String(text || '').slice(0, 40) || def.title) : def.title;
+        const c = cur = { def, t: 0, d0: cam.dist, p0: cam.pitch };
+        ov.querySelector('h1').textContent = title; ov.querySelector('h1').style.color = def.col;
+        ov.querySelector('p').textContent = def.sub; ov.querySelector('.fl').style.background = def.col;
+        ov.classList.add('on'); try { G.ui.close && G.ui.close(); } catch (e) { }
+        setTimeout(() => ov.classList.add('show'), 50);
+        if (def.flash) { const f = ov.querySelector('.fl'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
+        def.sfx.forEach((k, i) => timers.push(setTimeout(() => G.sfx(k), i * 900)));
+        if (def.shake) G.shakeT = def.shake;
+        if (def.rain.length) for (let i = 0; i < 28; i++) timers.push(setTimeout(() => {
+          if (!cur) return; const e = document.createElement('div'); e.className = 'em'; e.textContent = def.rain[i % def.rain.length];
+          e.style.left = Math.random() * 100 + 'vw'; e.style.animationDuration = (2.4 + Math.random() * 2) + 's'; ov.appendChild(e); setTimeout(() => e.remove(), 4800);
+        }, i * (def.dur * 700 / 28)));
+        if (def.reward) { try { const S = G.S(); S.money += Math.max(500, G.totalIncome() * def.reward); G.ui.toast('🌟 컷신 보너스를 받았어요!', '#ffd84a'); G.saveNow(); } catch (e) { } }
+        let last = performance.now();
+        const loop = now => {
+          if (!cur) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; c.t += dt;
+          if (def.spin) cam.yaw += def.spin * dt;
+          if (def.dist) cam.dist += (def.dist - cam.dist) * Math.min(1, dt * 1.2);
+          cam.pitch += (0.5 - cam.pitch) * Math.min(1, dt);
+          if (c.t >= def.dur) { end(); return; }
+          rafId = requestAnimationFrame(loop);
+        };
+        rafId = requestAnimationFrame(loop);
+      },
+      stop: end
+    };
+  })();
   G.emote = k => { if (P.carry) { G.ui.toast('알을 들고는 이모트를 할 수 없어요', '#ffb020'); return; } P.emote = { e: k, t: G.DANCE && G.DANCE[k] ? 8 : 4 }; };
 
   // ---------- 공유 도로 알 ----------

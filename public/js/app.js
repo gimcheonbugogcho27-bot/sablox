@@ -66,7 +66,7 @@
       adminCh = sb.channel('speed-admin', { config: { broadcast: { self: true } } });
       adminCh.on('broadcast', { event: 'a' }, ({ payload }) => {
         const fr = $('game-frame');
-        if (!payload || curGame !== 'speed' || !fr || !fr.contentWindow) return;
+        if (!payload || curGame !== (payload.g || 'speed') || !fr || !fr.contentWindow) return;
         const k = payload.k, m = payload.m || {};
         if (k === 'reset' && payload.target !== user.id) return;
         fr.contentWindow.postMessage(m, '*');
@@ -75,7 +75,7 @@
   }
   function adminSend(m, extra) {
     if (!isAdmin() || !adminCh) return;
-    adminCh.send({ type: 'broadcast', event: 'a', payload: Object.assign({ k: m.type, m }, extra || {}) });
+    adminCh.send({ type: 'broadcast', event: 'a', payload: Object.assign({ k: m.type, m, g: curGame }, extra || {}) });
   }
   function handleSpeedAdmin(d) {
     const t = d.type;
@@ -149,6 +149,7 @@
       const rows = (data || []).map(r => ({ user_id: r.user_id, name: r.name, speed: r.n1, wins: r.n2, level: r.n3 }));
       e.source.postMessage({ type: 'bw2:leaderboard', sort: d.sort, rows, me: user.id, req: d.req, mini: d.mini }, '*');
     }
+    else if (d.type === 'sablox-admin-cast' && curGame === 'egg' && d.cmd) adminSend({ type: 'sablox-admin-cmd', cmd: d.cmd });
     else if (d.type === 'sablox-rank-submit' && user && d.game === 'egg' && curGame === 'egg') {
       const st = d.stats || {};
       await rankUpsert('egg', d.room, num(st.income), num(st.money), num(st.discovered), d.name);
