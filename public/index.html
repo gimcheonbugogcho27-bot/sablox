@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#0b0d12">
   <title>사블록스 · SABLOX</title>
-  <link rel="stylesheet" href="/css/style.css?v=10">
+  <link rel="stylesheet" href="/css/style.css?v=11">
 <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
 </head>
 <body>
@@ -60,7 +60,7 @@
   <section id="avatar" class="screen hidden">
     <header class="topbar">
       <div class="brand">아바타 꾸미기</div>
-      <div class="top-right"><span id="av-count" class="robux"></span><button id="btn-avatar-back" class="ghost">로비로</button></div>
+      <div class="top-right"><span class="robux">R$ <b id="av-robux">0</b></span><span id="av-count" class="robux"></span><button id="btn-avatar-back" class="ghost">로비로</button></div>
     </header>
     <main class="av-wrap">
       <div class="av-preview">
@@ -71,7 +71,7 @@
           <button id="av-reset" type="button" class="ghost">처음으로</button>
           <button id="av-save" type="button">저장</button>
         </div>
-        <p id="avatar-msg" class="msg"></p>
+        <p id="avatar-msg" class="msg"></p><p id="daily-msg" class="msg"></p>
       </div>
       <div class="av-panel">
         <div id="av-tabs" class="av-tabs"></div>
@@ -94,7 +94,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/config.js"></script>
-  <script src="/js/avatar-items.js?v=1"></script>
-  <script src="/js/app.js?v=16"></script>
+  <script src="/js/avatar-items.js?v=2"></script>
+  <script src="/js/app.js?v=17"></script>
 </body>
 </html>

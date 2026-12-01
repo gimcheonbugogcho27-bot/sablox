@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><body style="margin:0;background:#223"><canvas id=c width=1200 height=800 style="width:1200px;height:800px"></canvas><pre id=o style="color:#fff;position:fixed;top:0;left:0;font-size:11px"></pre>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="/js/avatar-items.js?v=2"></script>
+<script>
+const AV=SABLOX_AV,out=[];const r=new THREE.WebGLRenderer({canvas:c,antialias:true});r.setSize(1200,800,false);
+const sc=new THREE.Scene();sc.add(new THREE.AmbientLight(0xffffff,.85));const l=new THREE.DirectionalLight(0xffffff,.9);l.position.set(3,6,5);sc.add(l);
+const cam=new THREE.PerspectiveCamera(35,1.5,.1,100);cam.position.set(0,2.4,10.5);cam.lookAt(0,2.2,0);
+const q=new URLSearchParams(location.search),cat=q.get('cat')||'hat',N=12;
+const items=[];AV.CATS.find(x=>x.key==cat).designs.forEach((d,i)=>{if(d.price)items.push(i)});
+const figs=items.slice(0,N).map((d,j)=>{const f=AV.makeFigure(THREE);f.root.position.set((j%6-2.5)*2.2,0,0);f.root.scale.setScalar(.5);f.root.position.y=j<6?1.6:-1.2;f.root.position.x*=1.5;sc.add(f.root);
+ try{const cfg=AV.normalize({});cfg[cat]=AV.idOf(cat,d,0);AV.apply(THREE,f.rig,cfg)}catch(e){out.push(cat+d+' ERR '+e.message)}return f});
+cam.position.set(0,.8,22);cam.lookAt(0,.4,0);
+function loop(){figs.forEach(f=>f.root.rotation.y=Math.sin(Date.now()/1500)*.6);r.render(sc,cam);requestAnimationFrame(loop)}loop();
+o.textContent=out.join('\n')||'ok '+items.length;
+</script>

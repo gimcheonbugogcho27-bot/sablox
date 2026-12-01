@@ -105,3 +105,10 @@ button.link{background:none;border:0;box-shadow:none;padding:0;color:#4da3ff;fon
 .logo-img{width:64px;height:auto}
 .logo-sm{width:20px;height:auto;vertical-align:-4px;margin-right:8px;-webkit-text-fill-color:initial}
 #game-btns #btn-back img{width:22px;height:auto;display:block}
+
+.av-card{position:relative}
+.av-tag{display:block;font-style:normal;font-size:10px;font-weight:800;opacity:.9;margin-left:auto;white-space:nowrap}
+.av-buy{position:absolute;right:6px;bottom:6px;text-decoration:none;background:#fbbf24;color:#3b2a00;border-radius:8px;padding:2px 8px;font-size:11px;font-weight:900}
+.av-card.tier-rare{border-color:#60a5fa;box-shadow:inset 0 0 10px rgba(96,165,250,.35)}
+.av-card.tier-epic{border-color:#c084fc;box-shadow:inset 0 0 12px rgba(192,132,252,.5)}
+.av-card.tier-legend{border-color:#fbbf24;box-shadow:inset 0 0 14px rgba(251,191,36,.6);background:linear-gradient(135deg,rgba(251,191,36,.25),rgba(244,114,182,.2))}

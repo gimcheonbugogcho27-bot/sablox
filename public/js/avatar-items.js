@@ -213,7 +213,11 @@
   ].map((s, i) => ({ name: s[0], h: s[1], draw: s[2], i }));
 
   /* ---------- 등 (몸통 좌표: 폭 1, 앞쪽 +z, 뒷면 z = -dd) ---------- */
-  const mirror = bs => bs.concat(bs.map(b => [b[0], b[1], b[2], -b[3], b[4], b[5], b[6]]));
+  const mirror = bs => bs.map(b => b[7] && b[7].an ? [b[0], b[1], b[2], b[3], b[4], b[5], b[6], Object.assign({}, b[7], { sg: b[3] >= 0 ? 1 : -1 })] : b).concat(bs.map(b => {
+    const o = b[7] ? Object.assign({}, b[7]) : null;
+    if (o) { if (o.an) o.sg = b[3] >= 0 ? -1 : 1; if (o.pv) o.pv = [-o.pv[0], o.pv[1], o.pv[2]]; if (o.r) o.r = [o.r[0], -o.r[1], -o.r[2]]; }
+    return o ? [b[0], b[1], b[2], -b[3], b[4], b[5], b[6], o] : [b[0], b[1], b[2], -b[3], b[4], b[5], b[6]];
+  }));
   const BACKI = [
     ['배낭', c => [[.8, 1.0, .3, 0, .05, -c.dd - .15, 'm'], [.7, .3, .12, 0, -.25, -c.dd - .35, 'a'], [.1, .9, .06, -.3, .2, c.dd + .02, 'a'], [.1, .9, .06, .3, .2, c.dd + .02, 'a']]],
     ['망토', c => [[1.0, 1.6, .08, 0, -.25, -c.dd - .04, 'm'], [1.1, .12, c.dd * 2 + .12, 0, c.hh, 0, 'a']]],
@@ -269,6 +273,333 @@
     ['긴 목도리', c => [[1.12, .24, c.dd * 2 + .1, 0, c.hh + .05, 0, 'm'], [.22, 1.0, .08, -.3, c.hh - .6, c.dd + .06, 'm'], [.22, .2, .08, -.3, c.hh - 1.2, c.dd + .06, 'a']]]
   ].map(n => ({ name: n[0], boxes: n[1] }));
 
+  /* =====================================================================
+   * 프리미엄 아이템 — 로벅스로 사는 고급 아이템
+   * 상자 = [w,h,d,x,y,z,색,옵션]  옵션: s 도형(cyl cone sph oct ico tor pyr cyl6), e 발광, mt 금속, rg 거칠기,
+   *   r 회전[x,y,z], an 움직임(flap sway spin bob pulse flick twinkle rise), pv 회전축, sp 속도, amp 크기, ph 위상
+   * ===================================================================== */
+  const TIER = { rare: 300, epic: 800, legend: 2000 };
+  const TIER_NAME = { rare: '레어', epic: '에픽', legend: '레전드' };
+  const pal = a => a.map(([name, hex]) => ({ name, hex }));
+  const PAL = {
+    metal: pal([['황금', '#f5c542'], ['은빛', '#cbd5e1'], ['로즈골드', '#f4a58a'], ['흑철', '#4b5563'], ['청동', '#b87333']]),
+    fire: pal([['주황 불꽃', '#ff7a1a'], ['푸른 불꽃', '#3aa0ff'], ['보라 불꽃', '#a855f7'], ['초록 불꽃', '#22d36b'], ['분홍 불꽃', '#ff5fa8']]),
+    ice: pal([['얼음', '#9fe8ff'], ['심해', '#4f8cff'], ['오로라', '#5eead4'], ['달빛', '#e0e7ff']]),
+    neon: pal([['핑크 네온', '#ff3dac'], ['시안 네온', '#22e5ff'], ['라임 네온', '#a3ff3d'], ['퍼플 네온', '#b04dff'], ['오렌지 네온', '#ff9a1f']]),
+    royal: pal([['로열 레드', '#c1121f'], ['로열 블루', '#2447c9'], ['에메랄드', '#0f9d6b'], ['로열 퍼플', '#7a2fd0'], ['블랙', '#262a33']]),
+    holy: pal([['순백', '#ffffff'], ['황금빛', '#ffe9a3'], ['하늘빛', '#bfe3ff'], ['분홍빛', '#ffd0e6']]),
+    star: pal([['노란 별', '#ffe45c'], ['하늘 별', '#7fd8ff'], ['분홍 별', '#ff8fd0'], ['보라 별', '#c09bff'], ['초록 별', '#7dffb0']])
+  };
+  const MT = { mt: .6, rg: .3 }, GL = e => ({ e }), O = (...a) => Object.assign({}, ...a);
+  const D = (name, tier, colors, boxes) => ({ name, boxes, price: TIER[tier], tier, colors: colors });
+  const T = Math.PI * 2;
+  // 날개·깃털 부채꼴 (오른쪽 한 쪽만 만들고 mirror 로 반대쪽을 만든다)
+  function fan(n, P, th0, th1, L0, L1, w, colf, o) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const u = n > 1 ? i / (n - 1) : 0, th = (th0 + (th1 - th0) * u) * Math.PI / 180, L = L0 + (L1 - L0) * u;
+      out.push([w, L, .05, P[0] + Math.cos(th) * L / 2, P[1] + Math.sin(th) * L / 2, P[2] + (i % 2 ? .015 : 0), colf(i, u),
+        O({ r: [0, 0, th - Math.PI / 2], pv: [P[0], P[1], P[2]], an: 'flap', sp: 3, amp: .3, base: .12 }, o)]);
+    }
+    return out;
+  }
+  // 둘레를 도는 장식
+  const orbit = (n, rad, y, size, shape, colf, sp, o, tilt) => {
+    const a = [];
+    for (let i = 0; i < n; i++) a.push([size, size, size, rad, y + (tilt ? Math.sin(i * 2.1) * tilt : 0), 0, colf(i), O({ s: shape, e: 1.3, an: 'spin', pv: [0, y, 0], sp, ph: i / n * T }, o)]);
+    return a;
+  };
+  const flame = (x, y, z, w, h, c, i, e) => [w, h, w, x, y, z, c, { s: 'cone', e: e || 1.1, an: 'flick', pv: [x, y - h / 2, z], amp: .28, sp: 4 + (i % 3) * 1.3, ph: i * 1.7 }];
+
+  /* ---------- 모자 (프리미엄) ---------- */
+  const HATS_P = [
+    D('황금 왕관', 'rare', PAL.metal, () => {
+      const a = [[1.14, .2, 1.14, 0, .6, 0, 'm', MT], [1.2, .06, 1.2, 0, .5, 0, 'a', MT]];
+      for (let i = 0; i < 8; i++) { const t = i / 8 * T, h = i % 2 ? .26 : .4; a.push([.22, h, .22, Math.cos(t) * .5, .7 + h / 2, Math.sin(t) * .5, 'm', O({ s: 'pyr' }, MT)]); }
+      [0, 2, 4, 6].forEach(i => { const t = i / 8 * T; a.push([.1, .1, .1, Math.cos(t) * .5, 1.12, Math.sin(t) * .5, '#ff2d55', { s: 'sph', e: 1.2 }]); });
+      a.push([.2, .24, .08, 0, .6, .58, '#3be3ff', { s: 'oct', e: 1.3 }]); return a;
+    }),
+    D('용기사 투구', 'epic', PAL.metal, () => [
+      [1.16, .5, 1.16, 0, .62, 0, 'm', MT], [.96, .22, .96, 0, 1.0, 0, 'm', MT], [1.2, .12, 1.2, 0, .4, 0, 'a', MT],
+      [.1, .3, .7, 0, 1.2, 0, 'a', MT], [.1, .22, .5, 0, 1.4, -.05, 'a', MT],
+      [.86, .08, .06, 0, .4, .6, '#ff3b3b', { e: 1.6 }],
+      [.12, .6, .12, -.6, .78, 0, '#efe6cc', O({ s: 'cone', r: [0, 0, .5] }, MT)], [.12, .6, .12, .6, .78, 0, '#efe6cc', O({ s: 'cone', r: [0, 0, -.5] }, MT)],
+      [.1, .6, .5, -.6, .05, .1, 'm', MT], [.1, .6, .5, .6, .05, .1, 'm', MT]
+    ]),
+    D('불꽃 왕관', 'legend', PAL.fire, () => {
+      const a = [[1.12, .16, 1.12, 0, .6, 0, '#2b2b33', MT], [1.16, .05, 1.16, 0, .7, 0, 'm', { e: 1.2 }], [1.16, .05, 1.16, 0, .52, 0, 'm', { e: 1.2 }]];
+      for (let i = 0; i < 8; i++) { const t = i / 8 * T; a.push(flame(Math.cos(t) * .47, .98, Math.sin(t) * .47, .26, .6, 'm', i)); }
+      a.push(flame(0, 1.1, 0, .3, .8, '#fff2a0', 9, 1.4)); a.push(flame(.2, 1.0, .1, .2, .5, 'l', 3, 1.2)); a.push(flame(-.2, 1.0, -.1, .2, .5, 'l', 5, 1.2)); return a;
+    }),
+    D('천사 후광', 'epic', PAL.holy, () => [
+      [.95, .95, .38, 0, 1.0, 0, 'm', { s: 'tor', r: [Math.PI / 2, 0, 0], e: 1.5, an: 'bob', pv: [0, 1.0, 0], amp: .05, sp: 2 }],
+      [.7, .7, .3, 0, 1.0, 0, 'w', { s: 'tor', r: [Math.PI / 2, 0, 0], e: .8, an: 'bob', pv: [0, 1.0, 0], amp: .05, sp: 2, ph: .4 }],
+      [.1, .1, .1, .55, 1.2, 0, 'w', { s: 'oct', e: 1.5, an: 'twinkle', sp: 4 }], [.08, .08, .08, -.5, 1.28, .1, 'w', { s: 'oct', e: 1.5, an: 'twinkle', sp: 3.3, ph: 1 }], [.08, .08, .08, .1, 1.35, -.5, 'w', { s: 'oct', e: 1.5, an: 'twinkle', sp: 5, ph: 2 }]
+    ]),
+    D('마법사 별모자', 'rare', PAL.royal, () => [
+      [1.55, .07, 1.55, 0, .52, 0, 'a', { s: 'cyl' }], [1.05, .95, 1.05, 0, .98, 0, 'm', { s: 'cone' }], [.5, .55, .5, .13, 1.55, 0, 'm', { s: 'cone', r: [0, 0, -.45] }],
+      [1.06, .13, 1.06, 0, .62, 0, '#ffd54a', O({ s: 'cyl' }, MT)], [.15, .15, .05, .3, .95, .42, '#ffe45c', { s: 'oct', e: 1.1 }], [.12, .12, .05, -.25, .78, .45, '#ffe45c', { s: 'oct', e: 1.1 }],
+      [.1, .1, .05, .1, 1.15, .3, '#ffe45c', { s: 'oct', e: 1.1 }], [.16, .16, .16, .5, 1.5, 0, '#ffe45c', { s: 'oct', e: 1.4, an: 'spin', pv: [0, 1.5, 0], sp: 2.5 }]
+    ]),
+    D('사이버 헤드셋', 'rare', PAL.neon, () => [
+      [1.14, .09, .22, 0, .56, 0, '#1f2937', MT], [.14, .5, .5, -.6, 0, 0, '#111827', MT], [.14, .5, .5, .6, 0, 0, '#111827', MT],
+      [.18, .34, .34, -.67, 0, 0, 'm', { s: 'cyl', r: [0, 0, Math.PI / 2], e: 1.3 }], [.18, .34, .34, .67, 0, 0, 'm', { s: 'cyl', r: [0, 0, Math.PI / 2], e: 1.3 }],
+      [.05, .05, .5, .64, -.3, .3, '#1f2937'], [.1, .1, .1, .64, -.3, .58, 'm', { s: 'sph', e: 1.4 }], [.9, .05, .05, 0, .38, .53, 'm', { e: 1.3 }]
+    ]),
+    D('유니콘 뿔', 'rare', pal([['하양', '#ffffff'], ['분홍', '#ffb6e1'], ['하늘', '#aee4ff'], ['보라', '#d3b8ff']]), () => [
+      [1.1, .1, 1.1, 0, .55, 0, 'm'], [.3, .45, .3, 0, .78, .1, '#ffffff', { s: 'cone', r: [.18, 0, 0] }], [.22, .42, .22, 0, 1.05, .16, 'm', { s: 'cone', r: [.18, 0, 0], e: .5 }],
+      [.12, .32, .12, 0, 1.3, .21, '#fff5c0', { s: 'cone', r: [.18, 0, 0], e: 1 }], [.14, .32, .1, -.34, .75, -.1, '#ffffff', { s: 'cone', r: [0, 0, .2] }], [.14, .32, .1, .34, .75, -.1, '#ffffff', { s: 'cone', r: [0, 0, -.2] }],
+      [.08, .08, .08, .4, 1.1, .1, '#ff9bd6', { s: 'oct', e: 1.4, an: 'twinkle', sp: 4 }], [.08, .08, .08, -.4, 1.2, 0, '#9be4ff', { s: 'oct', e: 1.4, an: 'twinkle', sp: 3, ph: 1.5 }], [.08, .08, .08, .1, 1.45, .3, '#ffe45c', { s: 'oct', e: 1.4, an: 'twinkle', sp: 5, ph: 3 }]
+    ]),
+    D('우주 유리 헬멧', 'epic', pal([['흰색', '#f1f5f9'], ['주황', '#ff7a1a'], ['파랑', '#3b82f6'], ['검정', '#2b2f3a']]), () => [
+      [1.5, 1.5, 1.5, 0, .05, 0, 'T', { s: 'sph', ds: 1 }], [1.28, .22, 1.28, 0, -.68, 0, 'm', O({ s: 'cyl' }, MT)], [.12, .12, .12, -.62, -.62, .3, '#3bff8a', { s: 'sph', e: 1.5 }], [.12, .12, .12, -.62, -.62, .05, '#ff4466', { s: 'sph', e: 1.5 }],
+      [.04, .45, .04, .5, .85, 0, '#9aa4b2'], [.12, .12, .12, .5, 1.1, 0, '#ff3b3b', { s: 'sph', e: 1.6, an: 'pulse', amp: .25, sp: 4 }]
+    ]),
+    D('닌자 머리띠', 'rare', pal([['검정', '#1f2937'], ['빨강', '#dc2626'], ['파랑', '#2563eb'], ['흰색', '#f1f5f9']]), () => [
+      [1.14, .2, 1.14, 0, .3, 0, 'm'], [.46, .2, .06, 0, .3, .58, '#cbd5e1', MT], [.16, .16, .05, 0, .3, .62, '#334155'], [.22, .22, .3, .3, .3, -.62, 'm'],
+      [.12, .6, .06, .25, 0, -.7, 'm', { an: 'sway', pv: [.25, .28, -.7], amp: .5, sp: 3 }], [.12, .6, .06, .38, -.02, -.68, 'm', { an: 'sway', pv: [.38, .28, -.68], amp: .5, sp: 3.4, ph: 1 }]
+    ]),
+    D('해적 선장 모자', 'epic', pal([['검정', '#1f2430'], ['진홍', '#8f1d2c'], ['남색', '#1e2f6b'], ['갈색', '#5b3a1e']]), () => [
+      [1.5, .14, 1.0, 0, .6, 0, 'm'], [1.1, .4, .9, 0, .85, 0, 'm'], [.3, .28, 1.0, -.72, .78, 0, 'm', { r: [0, 0, .35] }], [.3, .28, 1.0, .72, .78, 0, 'm', { r: [0, 0, -.35] }],
+      [1.54, .05, 1.04, 0, .6, 0, '#ffd54a', MT], [.3, .3, .06, 0, .82, .47, '#f8fafc'], [.1, .1, .07, -.06, .85, .5, '#111'], [.1, .1, .07, .06, .85, .5, '#111'],
+      [.1, .5, .08, -.3, 1.15, -.1, '#ffffff', { s: 'cone', r: [0, 0, .5], an: 'sway', pv: [-.3, .95, -.1], amp: .2, sp: 2.2 }], [.1, .6, .08, -.12, 1.2, -.12, '#ff5a5a', { s: 'cone', r: [0, 0, .3], an: 'sway', pv: [-.12, .95, -.12], amp: .2, sp: 2.5, ph: 1 }]
+    ])
+  ];
+
+  /* ---------- 머리 (프리미엄) ---------- */
+  const HAIR_P = [
+    D('불꽃 머리', 'epic', PAL.fire, () => {
+      const a = [[1.06, .3, 1.06, 0, .5, 0, '#2a1f1f'], [1.06, .6, .2, 0, .2, -.45, '#2a1f1f']];
+      for (let i = 0; i < 7; i++) { const t = i / 7 * T; a.push(flame(Math.cos(t) * .36, .9, Math.sin(t) * .36, .28, .75, 'm', i)); }
+      a.push(flame(0, 1.0, 0, .32, .9, 'l', 8, 1.3)); return a;
+    }),
+    D('은하 긴머리', 'epic', pal([['은하 보라', '#4c2a8a'], ['은하 파랑', '#1d3a8a'], ['은하 핑크', '#8a2a6a'], ['오로라', '#1f7a6a']]), () => {
+      const a = [[1.06, .3, 1.06, 0, .5, 0, 'm'], [1.06, 1.4, .2, 0, -.15, -.45, 'm'], [.12, .95, .5, -.5, 0, -.1, 'm'], [.12, .95, .5, .5, 0, -.1, 'm']];
+      for (let i = 0; i < 9; i++) a.push([.07, .07, .07, ((i * 37) % 9 - 4) * .11, -.55 + (i * 53 % 10) * .1, -.57, ['#ffffff', '#a8c8ff', '#ffd6f5'][i % 3], { s: 'oct', e: 1.6, an: 'twinkle', sp: 3 + i % 4, ph: i * 1.3 }]);
+      a.push([.1, .1, .1, .5, .5, .1, '#ffe45c', { s: 'oct', e: 1.6, an: 'twinkle', sp: 4 }]); return a;
+    }),
+    D('레인보우 스파이크', 'rare', pal([['레인보우', '#ff5a5a'], ['파스텔', '#ffb3c7']]), () => {
+      const cs = ['#ff3b3b', '#ff9a1f', '#ffe14d', '#3bd16f', '#3b9bff', '#8b5cf6'], a = [[1.06, .3, 1.06, 0, .5, 0, '#2a2a33'], [1.06, .5, .2, 0, .25, -.45, '#2a2a33']];
+      for (let i = 0; i < 6; i++) a.push([.2, .75, .2, (i - 2.5) * .18, .95 + (i % 2) * .12, (i % 3 - 1) * .1, cs[i], { s: 'cone', e: .35 }]);
+      return a;
+    }),
+    D('얼음 크리스탈', 'rare', PAL.ice, () => {
+      const a = [[1.06, .3, 1.06, 0, .5, 0, 'a'], [1.06, .6, .2, 0, .2, -.45, 'a']];
+      for (let i = 0; i < 6; i++) { const t = i / 6 * T, h = .6 + (i % 3) * .25; a.push([.22, h, .22, Math.cos(t) * .3, .62 + h / 2, Math.sin(t) * .3, 'm', { s: 'pyr', e: .55, r: [Math.sin(t) * .4, 0, -Math.cos(t) * .4] }]); }
+      a.push([.26, 1.0, .26, 0, 1.15, 0, 'l', { s: 'pyr', e: .8 }]); return a;
+    }),
+    D('인어 웨이브', 'rare', pal([['바다', '#2ec4b6'], ['산호', '#ff7f8a'], ['진주', '#f4e7ff'], ['심해', '#2a4fd6']]), () => [
+      [1.06, .3, 1.06, 0, .5, 0, 'm'], [1.06, 1.1, .2, 0, -.05, -.45, 'm'],
+      [.18, .9, .5, -.54, 0, -.05, 'm'], [.18, .9, .5, .54, 0, -.05, 'm'],
+      [.2, .7, .32, -.56, -.75, .02, 'a', { an: 'sway', pv: [-.56, -.4, .02], amp: .13, sp: 1.8 }], [.2, .7, .32, .56, -.75, .02, 'a', { an: 'sway', pv: [.56, -.4, .02], amp: .13, sp: 1.8, ph: 1.2 }],
+      [.7, .6, .2, 0, -.85, -.5, 'a', { an: 'sway', pv: [0, -.5, -.5], amp: .14, sp: 1.6 }],
+      [.14, .14, .08, .3, .42, .56, '#fff3d6', { s: 'sph', e: .6 }], [.16, .16, .1, .5, .3, .3, '#ff9bd0', { s: 'oct', e: .8 }]
+    ]),
+    D('로즈 트윈테일', 'rare', pal([['핑크', '#ff6fb5'], ['금발', '#f2cf63'], ['밤색', '#7a3b21'], ['라벤더', '#a78bfa']]), () => [
+      [1.06, .3, 1.06, 0, .5, 0, 'm'], [1.06, .55, .2, 0, .22, -.45, 'm'], [1.06, .22, .12, 0, .38, .5, 'm'],
+      [.3, .3, .3, -.68, .3, -.1, 'm', { s: 'sph' }], [.3, .3, .3, .68, .3, -.1, 'm', { s: 'sph' }],
+      [.26, 1.0, .26, -.7, -.35, -.1, 'm', { an: 'sway', pv: [-.7, .2, -.1], amp: .12, sp: 2 }], [.26, 1.0, .26, .7, -.35, -.1, 'm', { an: 'sway', pv: [.7, .2, -.1], amp: .12, sp: 2, ph: 1 }],
+      [.3, .12, .3, -.7, .12, -.1, '#ff3d6e', { e: .5 }], [.3, .12, .3, .7, .12, -.1, '#ff3d6e', { e: .5 }]
+    ])
+  ];
+
+  /* ---------- 얼굴 (프리미엄) ---------- */
+  const FACE_P = [
+    D('사이버 바이저', 'rare', PAL.neon, () => [[1.1, .34, .08, 0, .05, .5, '#1b2030', MT], [1.0, .2, .06, 0, .05, .54, 'm', { e: 1.3 }], [.08, .34, .5, -.54, .05, .25, '#1b2030', MT], [.08, .34, .5, .54, .05, .25, '#1b2030', MT], [.12, .12, .1, .5, .05, .5, 'w', { s: 'sph', e: 1.5, an: 'pulse', amp: .3, sp: 3 }]]),
+    D('악마의 눈', 'rare', pal([['붉은 눈', '#ff2b2b'], ['푸른 눈', '#2bb6ff'], ['금빛 눈', '#ffd23b'], ['보라 눈', '#c04dff'], ['녹색 눈', '#3dff7a']]), () => [
+      [.26, .1, .05, -.22, .04, .52, 'm', { e: 1.8, r: [0, 0, -.2] }], [.26, .1, .05, .22, .04, .52, 'm', { e: 1.8, r: [0, 0, .2] }],
+      [.3, .06, .06, -.22, .18, .52, '#111111', { r: [0, 0, -.25] }], [.3, .06, .06, .22, .18, .52, '#111111', { r: [0, 0, .25] }],
+      [.1, .06, .05, -.22, .04, .55, '#ffffff', { e: 2 }], [.1, .06, .05, .22, .04, .55, '#ffffff', { e: 2 }]
+    ]),
+    D('황금 가면', 'epic', PAL.metal, () => [
+      [1.04, .5, .08, 0, .02, .54, 'm', MT], [.24, .13, .1, -.22, .06, .56, '#0b0b10'], [.24, .13, .1, .22, .06, .56, '#0b0b10'], [.1, .34, .1, 0, -.06, .6, 'a', MT],
+      [.14, .14, .08, 0, .3, .6, '#ff2d55', { s: 'oct', e: 1.1 }], [.26, .05, .1, -.3, -.16, .58, 'a', MT], [.26, .05, .1, .3, -.16, .58, 'a', MT], [.7, .1, .08, 0, -.22, .58, 'm', MT]
+    ]),
+    D('오로라 페이스페인트', 'rare', PAL.neon, () => {
+      const a = []; [-1, 1].forEach(sx => { for (let i = 0; i < 3; i++) a.push([.26, .045, .03, sx * .33, -.02 - i * .09, .52, 'm', { e: 1.5, r: [0, 0, sx * (-.3 + i * .05)] }]); a.push([.07, .07, .03, sx * .15, .14, .52, 'w', { s: 'oct', e: 1.8, an: 'twinkle', sp: 3, ph: sx }]); });
+      return a;
+    }),
+    D('레이저 고글', 'epic', PAL.neon, () => [
+      [.5, .5, .1, -.25, .05, .52, '#2b2f3a', O({ s: 'cyl', r: [Math.PI / 2, 0, 0] }, MT)], [.5, .5, .1, .25, .05, .52, '#2b2f3a', O({ s: 'cyl', r: [Math.PI / 2, 0, 0] }, MT)],
+      [.38, .38, .12, -.25, .05, .56, 'm', { s: 'cyl', r: [Math.PI / 2, 0, 0], e: 1.4 }], [.38, .38, .12, .25, .05, .56, 'm', { s: 'cyl', r: [Math.PI / 2, 0, 0], e: 1.4 }],
+      [.14, .14, .06, -.25, .05, .62, 'w', { s: 'sph', e: 2, an: 'pulse', amp: .3, sp: 4 }], [.14, .14, .06, .25, .05, .62, 'w', { s: 'sph', e: 2, an: 'pulse', amp: .3, sp: 4 }],
+      [1.1, .14, 1.1, 0, .06, 0, '#2b2f3a']
+    ])
+  ];
+
+  /* ---------- 옷 무늬 그리기 도구 (프리미엄은 고해상도 텍스처) ---------- */
+  const vgrad = (g, c1, c2, x, y, w, h) => { const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(x, y, w, h); };
+  const glowR = (g, c, x, y, w, h, b) => { g.save(); g.shadowColor = c; g.shadowBlur = b || 3; g.fillStyle = c; g.fillRect(x, y, w, h); g.restore(); };
+  const scales = (g, A, w, h, s) => {
+    vgrad(g, shade(A, .1), shade(A, -.35), 0, 0, w, h);
+    for (let y = 0, r = 0; y < h + s; y += s * .55, r++) for (let x = (r % 2) * s / 2 - s / 2; x < w + s / 2; x += s) {
+      const gr = g.createRadialGradient(x + s / 2, y, 0, x + s / 2, y, s * .7); gr.addColorStop(0, shade(A, .4)); gr.addColorStop(1, shade(A, -.2));
+      g.fillStyle = gr; g.beginPath(); g.arc(x + s / 2, y, s * .5, 0, Math.PI); g.fill(); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = .5; g.stroke();
+    }
+  };
+  const gem = (g, cx, cy, r, c) => {
+    const gr = g.createRadialGradient(cx - r * .3, cy - r * .3, 0, cx, cy, r * 1.2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.35, c); gr.addColorStop(1, shade(c, -.5));
+    g.fillStyle = gr; g.beginPath(); g.moveTo(cx, cy - r); g.lineTo(cx + r * .8, cy); g.lineTo(cx, cy + r); g.lineTo(cx - r * .8, cy); g.closePath(); g.fill();
+  };
+  const flames = (g, A, w, y0, hmax, n) => {
+    const r = rng(5);
+    for (let i = 0; i < n; i++) {
+      const cx = (i + .5) * w / n, h = hmax * (.5 + r() * .5), gr = g.createLinearGradient(0, y0, 0, y0 - h); gr.addColorStop(0, A); gr.addColorStop(.6, shade(A, .35)); gr.addColorStop(1, '#fff1a8');
+      g.fillStyle = gr; g.beginPath(); g.moveTo(cx - w / n * .6, y0); g.quadraticCurveTo(cx - w / n * .2, y0 - h * .5, cx, y0 - h); g.quadraticCurveTo(cx + w / n * .2, y0 - h * .5, cx + w / n * .6, y0); g.closePath(); g.fill();
+    }
+  };
+  const stars = (g, w, h, n, seed) => {
+    const r = rng(seed || 3);
+    for (let i = 0; i < n; i++) { const x = r() * w, y = r() * h, s = r() < .2 ? 1.6 : .8; g.fillStyle = ['#ffffff', '#cfe3ff', '#ffe9b0'][i % 3]; g.globalAlpha = .6 + r() * .4; g.fillRect(x, y, s, s); }
+    g.globalAlpha = 1;
+  };
+  const GOLD = '#f5c542';
+  const DRAGONC = pal([['적룡', '#b91c1c'], ['청룡', '#1d4ed8'], ['녹룡', '#15803d'], ['금룡', '#c9971a'], ['흑룡', '#374151']]);
+  const GALAXYC = pal([['은하 보라', '#6d28d9'], ['은하 파랑', '#2563eb'], ['은하 핑크', '#db2777'], ['심야', '#312e81']]);
+  const NINJAC = pal([['검정', '#2b2f3a'], ['남색', '#1e2a5a'], ['진홍', '#7a1d2b'], ['숲', '#1f3d2a']]);
+  const TOP_P = [
+    ['황금 갑옷', 1, (g, A, B, k) => {
+      vgrad(g, shade(A, .4), shade(A, -.4), 0, 0, 32, 32);
+      [10, 21].forEach(y => { R(g, 'rgba(0,0,0,.3)', 0, y, 32, 1); R(g, 'rgba(255,255,255,.35)', 0, y + 1, 32, 1); });
+      if (k === 'front') { R(g, 'rgba(0,0,0,.28)', 15, 0, 2, 32); gem(g, 16, 8, 4, '#ff2d55'); R(g, shade(A, .5), 6, 14, 20, 1); }
+      [[3, 3], [27, 3], [3, 28], [27, 28]].forEach(p => { R(g, shade(A, .65), p[0], p[1], 2, 2); R(g, 'rgba(0,0,0,.4)', p[0] + 1, p[1] + 1, 1, 1); });
+      if (k === 'arm') { R(g, shade(A, .55), 0, 6, 32, 2); R(g, 'rgba(0,0,0,.3)', 0, 15, 32, 1); R(g, shade(A, .55), 0, 22, 32, 2); }
+    }, 'epic', PAL.metal],
+    ['사이버 재킷', 1, (g, A, B, k) => {
+      vgrad(g, '#1a1f2e', '#0b0e16', 0, 0, 32, 32);
+      if (k === 'front') { glowR(g, A, 15, 0, 2, 32); glowR(g, A, 4, 9, 9, 1); glowR(g, A, 19, 9, 9, 1); glowR(g, A, 6, 9, 1, 8); glowR(g, A, 25, 9, 1, 8); glowR(g, A, 8, 22, 5, 1); glowR(g, A, 19, 22, 5, 1); glowR(g, 'white', 5, 16, 2, 2, 2); glowR(g, 'white', 25, 16, 2, 2, 2); }
+      else if (k === 'side') { glowR(g, A, 15, 0, 2, 32); glowR(g, A, 4, 14, 24, 1); }
+      else { glowR(g, A, 4, 0, 1, 32); glowR(g, A, 27, 0, 1, 32); glowR(g, A, 0, 12, 32, 1); glowR(g, A, 0, 24, 32, 1); }
+    }, 'rare', PAL.neon],
+    ['우주 전사복', 1, (g, A, B, k) => {
+      vgrad(g, '#f6f8fc', '#c3cbdb', 0, 0, 32, 32);
+      if (k === 'front') {
+        R(g, A, 2, 2, 9, 7); R(g, A, 21, 2, 9, 7); R(g, 'rgba(0,0,0,.2)', 0, 20, 32, 1); R(g, '#8a94a7', 11, 22, 10, 6);
+        const gr = g.createRadialGradient(16, 11, 0, 16, 11, 6); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.35, A); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(8, 3, 16, 16);
+        g.strokeStyle = '#6b7280'; g.lineWidth = 1; g.beginPath(); g.arc(16, 11, 5, 0, 7); g.stroke();
+      } else if (k === 'arm') { R(g, A, 0, 0, 32, 4); R(g, '#8a94a7', 0, 24, 32, 6); R(g, 'rgba(0,0,0,.2)', 0, 14, 32, 1); } else R(g, A, 0, 0, 32, 3);
+    }, 'epic', pal([['스타 블루', '#3b82f6'], ['스타 레드', '#ef4444'], ['스타 그린', '#22c55e'], ['스타 골드', '#f59e0b'], ['스타 퍼플', '#8b5cf6']])],
+    ['은하 후드', 1, (g, A, B, k) => {
+      vgrad(g, shade(A, -.6), A, 0, 0, 32, 32); stars(g, 32, 32, 40, 9);
+      R(g, 'rgba(0,0,0,.35)', 0, 0, 32, 4); if (k === 'front') { R(g, 'rgba(0,0,0,.25)', 6, 20, 20, 8); R(g, 'rgba(255,255,255,.7)', 11, 4, 1, 9); R(g, 'rgba(255,255,255,.7)', 20, 4, 1, 9); glowR(g, '#ffffff', 15, 12, 2, 2, 4); }
+    }, 'rare', GALAXYC],
+    ['로열 코트', 1, (g, A, B, k) => {
+      vgrad(g, shade(A, .12), shade(A, -.3), 0, 0, 32, 32); vgrad(g, '#ffe27a', '#b8860b', 0, 0, 2, 32); vgrad(g, '#ffe27a', '#b8860b', 30, 0, 2, 32); R(g, GOLD, 0, 29, 32, 3);
+      if (k === 'front') { [6, 12, 18, 24].forEach(y => { gem(g, 12, y, 1.8, GOLD); gem(g, 20, y, 1.8, GOLD); }); R(g, GOLD, 4, 2, 6, 3); R(g, GOLD, 22, 2, 6, 3); R(g, 'rgba(0,0,0,.25)', 15, 0, 2, 29); }
+      if (k === 'arm') { vgrad(g, '#ffe27a', '#b8860b', 0, 22, 32, 6); R(g, 'rgba(0,0,0,.2)', 0, 14, 32, 1); }
+    }, 'epic', PAL.royal],
+    ['닌자복', 1, (g, A, B, k) => {
+      vgrad(g, shade(A, .1), shade(A, -.45), 0, 0, 32, 32); g.strokeStyle = 'rgba(190,198,215,.7)'; g.lineWidth = 1.4;
+      if (k === 'front') { g.beginPath(); g.moveTo(0, 2); g.lineTo(32, 26); g.moveTo(32, 2); g.lineTo(0, 26); g.stroke(); R(g, '#e11d48', 0, 24, 32, 4); R(g, '#9f1239', 14, 24, 4, 6); }
+      else if (k === 'arm') { for (let y = 4; y < 32; y += 6) { g.beginPath(); g.moveTo(0, y + 3); g.lineTo(32, y); g.stroke(); } } else R(g, '#e11d48', 0, 24, 32, 4);
+    }, 'rare', NINJAC],
+    ['불꽃 재킷', 1, (g, A, B, k) => {
+      vgrad(g, '#2a1d2b', '#120d16', 0, 0, 32, 32); flames(g, A, 32, 32, 22, 6); if (k === 'front') { R(g, 'rgba(255,255,255,.18)', 15, 0, 2, 14); R(g, 'rgba(255,255,255,.18)', 4, 4, 6, 1); }
+    }, 'rare', PAL.fire],
+    ['용비늘 갑옷', 1, (g, A, B, k) => {
+      scales(g, A, 32, 32, 5); if (k === 'front') { vgrad(g, shade(A, .65), shade(A, .1), 11, 3, 10, 26); for (let y = 6; y < 28; y += 4) R(g, 'rgba(0,0,0,.25)', 11, y, 10, 1); }
+      if (k === 'arm') { R(g, shade(A, -.5), 0, 0, 32, 2); R(g, shade(A, -.5), 0, 20, 32, 2); }
+    }, 'epic', DRAGONC],
+    ['천사 로브', 1, (g, A, B, k) => {
+      vgrad(g, shade(A, .1), shade(A, -.18), 0, 0, 32, 32); vgrad(g, '#ffe27a', '#d4a017', 0, 0, 2, 32); vgrad(g, '#ffe27a', '#d4a017', 30, 0, 2, 32);
+      if (k === 'front') { g.fillStyle = GOLD; g.beginPath(); g.moveTo(8, 0); g.lineTo(16, 12); g.lineTo(24, 0); g.lineTo(21, 0); g.lineTo(16, 7); g.lineTo(11, 0); g.fill(); R(g, GOLD, 0, 20, 32, 3); gem(g, 16, 21, 2.4, '#8be9ff'); }
+      if (k === 'arm') vgrad(g, '#ffe27a', '#d4a017', 0, 24, 32, 5);
+    }, 'epic', PAL.holy]
+  ];
+  TOP_P.forEach(t => TOP.push({ name: t[0], len: t[1], draw: t[2], hd: true, price: TIER[t[3]], tier: t[3], colors: t[4], i: TOP.length }));
+
+  const BOT_P = [
+    ['황금 레깅 갑옷', 1, (g, A) => {
+      vgrad(g, shade(A, .4), shade(A, -.4), 0, 0, 16, 32); R(g, 'rgba(0,0,0,.3)', 0, 10, 16, 1); gem(g, 8, 14, 3, '#ff2d55'); R(g, shade(A, .55), 0, 22, 16, 2); R(g, 'rgba(0,0,0,.3)', 7, 0, 2, 9);
+      [[2, 12], [12, 12]].forEach(p => R(g, shade(A, .65), p[0], p[1], 2, 2));
+    }, 'epic', PAL.metal],
+    ['네온 라인 팬츠', 1, (g, A) => { vgrad(g, '#1a1f2e', '#0b0e16', 0, 0, 16, 32); glowR(g, A, 1, 0, 1.5, 32); glowR(g, A, 13.5, 0, 1.5, 32); glowR(g, A, 0, 14, 16, 1); glowR(g, 'white', 7, 6, 2, 2, 3); }, 'rare', PAL.neon],
+    ['용비늘 바지', 1, (g, A) => { scales(g, A, 16, 32, 5); R(g, shade(A, -.5), 0, 14, 16, 1); }, 'epic', DRAGONC],
+    ['로열 바지', 1, (g, A) => { vgrad(g, shade(A, .12), shade(A, -.3), 0, 0, 16, 32); vgrad(g, '#ffe27a', '#b8860b', 0, 0, 2, 32); vgrad(g, '#ffe27a', '#b8860b', 14, 0, 2, 32); R(g, 'rgba(0,0,0,.18)', 7, 8, 1, 20); R(g, GOLD, 0, 29, 16, 3); }, 'rare', PAL.royal],
+    ['은하 레깅스', 1, (g, A) => { vgrad(g, shade(A, -.6), A, 0, 0, 16, 32); stars(g, 16, 32, 22, 4); R(g, 'rgba(255,255,255,.18)', 7, 0, 1, 32); }, 'rare', GALAXYC],
+    ['닌자 바지', 1, (g, A) => { vgrad(g, shade(A, .1), shade(A, -.45), 0, 0, 16, 32); g.strokeStyle = 'rgba(190,198,215,.7)'; g.lineWidth = 1.3; for (let y = 18; y < 32; y += 4) { g.beginPath(); g.moveTo(0, y + 2); g.lineTo(16, y); g.stroke(); } R(g, 'rgba(255,255,255,.2)', 3, 8, 10, 4); }, 'rare', NINJAC],
+    ['플레임 팬츠', 1, (g, A) => { vgrad(g, '#2a1d2b', '#120d16', 0, 0, 16, 32); flames(g, A, 16, 32, 18, 4); }, 'rare', PAL.fire]
+  ];
+  BOT_P.forEach(b => BOT.push({ name: b[0], len: b[1], draw: b[2], skirt: 0, hd: true, price: TIER[b[3]], tier: b[3], colors: b[4], i: BOT.length }));
+
+  const SHOE_P = [
+    ['불꽃 부츠', .3, (g, y, h, c) => { vgrad(g, '#35252c', '#17101a', 0, y, 16, h); flames(g, c, 16, y + 5, 6, 4); glowR(g, c, 0, 29, 16, 3, 4); }, 'epic', PAL.fire],
+    ['황금 부츠', .28, (g, y, h, c) => { vgrad(g, shade(c, .4), shade(c, -.4), 0, y, 16, h); R(g, shade(c, .6), 0, y, 16, 3); gem(g, 8, y + 7, 2.5, '#ff2d55'); R(g, shade(c, -.5), 0, 29, 16, 3); }, 'epic', PAL.metal],
+    ['네온 스니커즈', .18, (g, y, h, c) => { vgrad(g, '#222836', '#10131c', 0, y, 16, h); glowR(g, c, 0, y + 2, 16, 1.5); glowR(g, c, 0, 29, 16, 3, 4); R(g, 'rgba(255,255,255,.4)', 4, y + 5, 8, 1); }, 'rare', PAL.neon],
+    ['천사 샌들', .16, (g, y, h, c) => { vgrad(g, '#ffffff', shade(c, -.1), 0, y, 16, h); R(g, GOLD, 0, y + 3, 16, 1.5); R(g, GOLD, 0, 30, 16, 2); g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.moveTo(1, y + 8); g.quadraticCurveTo(7, y - 2, 14, y + 6); g.quadraticCurveTo(8, y + 10, 1, y + 8); g.fill(); }, 'rare', PAL.holy],
+    ['용 발톱 부츠', .28, (g, y, h, c) => { scales(g, c, 16, 32, 4); R(g, 'rgba(0,0,0,.45)', 0, y, 16, 2); R(g, '#f5ecd0', 1, 29, 3, 3); R(g, '#f5ecd0', 6, 29, 3, 3); R(g, '#f5ecd0', 11, 29, 3, 3); }, 'epic', DRAGONC]
+  ];
+  SHOE_P.forEach(s => SHOE.push({ name: s[0], h: s[1], draw: s[2], hd: true, price: TIER[s[3]], tier: s[3], colors: s[4], i: SHOE.length }));
+
+  /* ---------- 등 (프리미엄) ---------- */
+  const WINGC = pal([['순백', '#ffffff'], ['황금', '#ffe08a'], ['하늘', '#bfe3ff'], ['분홍', '#ffc9e3']]);
+  const zb = c => -c.dd - .1;
+  const BACK_P = [
+    D('대천사 날개', 'legend', WINGC, c => mirror([].concat(
+      fan(7, [.5, .45, zb(c)], 40, -10, 1.5, .8, .24, (i, u) => i % 2 ? 'm' : 'w', { e: .35 }),
+      fan(6, [.5, .3, zb(c) - .02], 20, -50, 1.2, .6, .22, () => 'w', { e: .25 }),
+      [[.12, .9, .12, .52, .45, zb(c), '#ffe08a', { e: 1 }]]))),
+    D('불사조 날개', 'legend', PAL.fire, c => mirror([].concat(
+      fan(8, [.5, .45, zb(c)], 50, -25, 1.6, .7, .22, (i, u) => u < .5 ? 'm' : '#fff1a8', { e: 1.1 }),
+      [flame(.9, .9, zb(c), .3, .6, 'm', 2), flame(1.3, .5, zb(c), .26, .5, 'l', 4)]))),
+    D('사이버 날개', 'epic', PAL.neon, c => mirror([].concat(
+      fan(5, [.5, .4, zb(c)], 50, -10, 1.3, .9, .12, () => '#1b2030', MT),
+      fan(5, [.5, .4, zb(c) - .03], 50, -10, 1.3, .9, .05, () => 'm', { e: 1.5 })))),
+    D('악마 대마왕 날개', 'epic', pal([['진홍', '#8f1020'], ['흑자', '#3b1b5a'], ['암청', '#1b2a5a']]), c => mirror([].concat(
+      fan(5, [.5, .45, zb(c)], 55, -5, 1.6, 1.0, .14, () => '#1c1018', MT),
+      [[.7, .9, .04, .95, .4, zb(c) - .02, 'm', { an: 'flap', pv: [.5, .45, zb(c)], sp: 2.5, amp: .18 }], [.14, .5, .14, 1.15, .95, zb(c), '#e8dcc0', { s: 'cone' }]]))),
+    D('수정 날개', 'epic', PAL.ice, c => mirror(fan(6, [.5, .4, zb(c)], 55, -20, 1.3, .8, .2, (i) => i % 2 ? 'm' : 'l', { s: 'pyr', e: .6 }))),
+    D('제트 부스터', 'rare', PAL.neon, c => [
+      [.34, .95, .34, -.3, .05, -c.dd - .22, '#9aa4b2', { s: 'cyl', mt: .6, rg: .3 }], [.34, .95, .34, .3, .05, -c.dd - .22, '#9aa4b2', { s: 'cyl', mt: .6, rg: .3 }],
+      [.38, .12, .38, -.3, .5, -c.dd - .22, 'm', { s: 'cyl', e: 1 }], [.38, .12, .38, .3, .5, -c.dd - .22, 'm', { s: 'cyl', e: 1 }],
+      flame(-.3, -.7, -c.dd - .22, .26, .6, '#ffb03a', 1, 1.5), flame(.3, -.7, -c.dd - .22, .26, .6, '#ffb03a', 2, 1.5), flame(-.3, -.8, -c.dd - .22, .16, .5, '#fff2a0', 3, 1.8), flame(.3, -.8, -c.dd - .22, .16, .5, '#fff2a0', 4, 1.8)].map((b, i) => (i > 3 ? [b[0], b[1], b[2], b[3], b[4] + .1, b[5], b[6], O({}, b[7], { s: 'cone', r: [Math.PI, 0, 0] })] : b)).map(b => b)),
+    D('왕의 망토', 'epic', PAL.royal, c => [
+      [1.1, 1.8, .08, 0, -.3, -c.dd - .05, 'm', { an: 'sway', pv: [0, .7, -c.dd], amp: .06, sp: 1.6 }], [1.14, .16, .1, 0, -1.15, -c.dd - .05, '#ffe27a', { e: .2 }], [1.2, .28, c.dd * 2 + .16, 0, c.hh + .02, 0, '#f8f5ee'], [.18, .18, .1, -.4, c.hh, c.dd + .08, GOLD, MT], [.18, .18, .1, .4, c.hh, c.dd + .08, GOLD, MT]]),
+    D('마법 책 정령', 'rare', PAL.holy, c => [
+      [.5, .62, .12, .75, .95, -c.dd - .4, '#5a2d82', { an: 'bob', pv: [.75, .95, -c.dd - .4], amp: .1, sp: 1.8 }], [.44, .56, .08, .75, .95, -c.dd - .46, 'w', { an: 'bob', pv: [.75, .95, -c.dd - .4], amp: .1, sp: 1.8 }],
+      [.14, .14, .14, .55, 1.4, -c.dd - .4, 'm', { s: 'oct', e: 1.5, an: 'twinkle', sp: 4 }], [.1, .1, .1, .95, 1.3, -c.dd - .4, 'm', { s: 'oct', e: 1.5, an: 'twinkle', sp: 3, ph: 1 }]])
+  ];
+
+  /* ---------- 손 (프리미엄) ---------- */
+  const HAND_P = [
+    D('불꽃 검', 'legend', PAL.fire, () => [[.12, .3, .12, 0, 0, 0, '#3a2418'], [.4, .09, .14, 0, .2, 0, 'm', MT], [.14, 1.2, .05, 0, .85, 0, '#e9edf3', O({ e: .15 }, MT)], [.08, 1.2, .07, 0, .85, 0, 'm', { e: 1.2 }], [.12, .2, .06, 0, 1.55, 0, '#e9edf3', { s: 'cone' }], flame(.08, 1.2, 0, .14, .4, 'm', 1), flame(-.08, 1.0, 0, .14, .4, 'm', 2), flame(.0, 1.5, 0, .14, .4, 'l', 3)]),
+    D('얼음 검', 'epic', PAL.ice, () => [[.12, .3, .12, 0, 0, 0, '#2a3b55'], [.44, .09, .14, 0, .2, 0, 'm', O({ e: .5 }, MT)], [.16, 1.25, .06, 0, .88, 0, 'm', { s: 'pyr', e: .7 }], [.08, 1.1, .08, 0, .88, 0, 'w', { e: .9 }], [.08, .08, .08, .2, 1.3, 0, 'w', { s: 'oct', e: 1.6, an: 'twinkle', sp: 4 }], [.08, .08, .08, -.18, .9, 0, 'w', { s: 'oct', e: 1.6, an: 'twinkle', sp: 3, ph: 1 }]]),
+    D('레이저 검', 'epic', PAL.neon, () => [[.14, .4, .14, 0, 0, 0, '#2b2f3a', { s: 'cyl', mt: .6, rg: .3 }], [.2, .1, .2, 0, .24, 0, '#9aa4b2', { s: 'cyl', mt: .6, rg: .3 }], [.12, 1.3, .12, 0, .95, 0, 'm', { s: 'cyl', e: 1.8 }], [.06, 1.3, .06, 0, .95, 0, 'w', { s: 'cyl', e: 2.2 }], [.12, .12, .12, 0, 1.6, 0, 'm', { s: 'sph', e: 1.8 }]]),
+    D('용의 지팡이', 'legend', PAL.royal, () => [[.08, 1.5, .08, 0, .65, 0, '#3a2418'], [.32, .1, .32, 0, 1.4, 0, 'a', MT], [.34, .34, .34, 0, 1.65, 0, 'w', { s: 'ico', e: 1.4, an: 'bob', pv: [0, 1.65, 0], amp: .06, sp: 2 }], ...orbit(3, .32, 1.65, .09, 'oct', i => ['#ffe45c', '#7fd8ff', '#ff8fd0'][i], 2.5)]),
+    D('황금 트로피', 'rare', PAL.metal, () => [[.4, .08, .4, 0, .04, 0, '#3a2418'], [.1, .35, .1, 0, .24, 0, 'm', MT], [.5, .36, .4, 0, .62, 0, 'm', O({ s: 'cyl' }, MT)], [.1, .3, .1, -.34, .62, 0, 'm', O({ s: 'tor' }, MT)], [.1, .3, .1, .34, .62, 0, 'm', O({ s: 'tor' }, MT)], [.12, .12, .12, 0, .95, 0, '#ff2d55', { s: 'sph', e: 1 }]]),
+    D('기사의 방패', 'epic', PAL.metal, () => [[.9, 1.0, .12, 0, .4, .2, 'm', MT], [.2, .8, .14, 0, .4, .2, 'a', MT], [.7, .2, .14, 0, .5, .2, 'a', MT], [.2, .2, .16, 0, .5, .24, '#ff2d55', { s: 'oct', e: 1 }]]),
+    D('무지개 풍선', 'rare', pal([['레인보우', '#ff5a5a']]), () => [[.02, .9, .02, 0, .45, 0, '#dddddd'], [.5, .62, .5, -.2, 1.2, 0, '#ff3b3b', { s: 'sph', an: 'bob', pv: [0, .9, 0], amp: .05, sp: 1.5 }], [.5, .62, .5, .2, 1.25, 0, '#3b9bff', { s: 'sph', an: 'bob', pv: [0, .9, 0], amp: .05, sp: 1.8, ph: 1 }], [.5, .62, .5, 0, 1.55, 0, '#ffe14d', { s: 'sph', an: 'bob', pv: [0, .9, 0], amp: .05, sp: 1.3, ph: 2 }]]),
+    D('전기 기타', 'epic', PAL.neon, () => [[.1, 1.1, .08, 0, .85, 0, '#3a2418'], [.7, .8, .16, 0, .15, 0, 'm', MT], [.2, .2, .18, 0, .15, 0, '#111111'], [.5, .06, .18, 0, .3, 0, 'w', { e: .6 }], [.14, .26, .1, 0, 1.5, 0, '#3a2418']])
+  ];
+
+  /* ---------- 목 (프리미엄) ---------- */
+  const NECK_P = [
+    D('다이아 목걸이', 'rare', pal([['다이아', '#bff3ff'], ['루비', '#ff4d6d'], ['에메랄드', '#2ee59d'], ['사파이어', '#4d7cff']]), c => [[.82, .04, c.dd * 2 + .04, 0, c.hh - .12, 0, 'a', MT], [.2, .26, .1, 0, c.hh - .32, c.dd + .05, 'm', { s: 'oct', e: .9, an: 'twinkle', sp: 3 }], [.1, .12, .08, -.22, c.hh - .2, c.dd + .04, 'm', { s: 'oct', e: .7 }], [.1, .12, .08, .22, c.hh - .2, c.dd + .04, 'm', { s: 'oct', e: .7 }]]),
+    D('용사 메달', 'rare', PAL.metal, c => [[.9, .08, c.dd * 2 + .06, 0, c.hh - .08, 0, '#c1121f'], [.1, .5, .05, 0, c.hh - .3, c.dd + .04, '#c1121f'], [.34, .34, .08, 0, c.hh - .62, c.dd + .06, 'm', O({ s: 'cyl', r: [Math.PI / 2, 0, 0] }, MT)], [.14, .14, .1, 0, c.hh - .62, c.dd + .1, '#ff2d55', { s: 'oct', e: 1 }]]),
+    D('불꽃 머플러', 'epic', PAL.fire, c => [[1.14, .26, c.dd * 2 + .12, 0, c.hh + .05, 0, 'm', { e: .5 }], [.24, .8, .08, .3, c.hh - .4, c.dd + .06, 'm', { e: .6, an: 'sway', pv: [.3, c.hh, c.dd + .06], amp: .15, sp: 3 }], flame(-.35, c.hh + .3, 0, .22, .45, 'l', 1), flame(0, c.hh + .32, .1, .24, .5, 'm', 2), flame(.35, c.hh + .3, 0, .22, .45, 'l', 3)]),
+    D('별빛 스카프', 'rare', PAL.star, c => [[1.12, .24, c.dd * 2 + .1, 0, c.hh + .05, 0, '#2a2f5a'], [.24, .9, .08, -.3, c.hh - .45, c.dd + .06, '#2a2f5a', { an: 'sway', pv: [-.3, c.hh, c.dd + .06], amp: .12, sp: 2 }], [.1, .1, .1, -.3, c.hh - .3, c.dd + .12, 'm', { s: 'oct', e: 1.5, an: 'twinkle', sp: 3 }], [.08, .08, .1, -.3, c.hh - .6, c.dd + .12, 'm', { s: 'oct', e: 1.5, an: 'twinkle', sp: 4, ph: 1 }], [.08, .08, .08, .4, c.hh + .05, c.dd + .1, 'm', { s: 'oct', e: 1.5, an: 'twinkle', sp: 5, ph: 2 }]]),
+    D('사이버 칼라', 'rare', PAL.neon, c => [[1.16, .18, c.dd * 2 + .14, 0, c.hh + .04, 0, '#1b2030', MT], [1.18, .04, c.dd * 2 + .16, 0, c.hh + .14, 0, 'm', { e: 1.4 }], [.2, .2, .06, 0, c.hh - .1, c.dd + .1, 'm', { s: 'sph', e: 1.6, an: 'pulse', amp: .25, sp: 3 }]]),
+    D('황금 체인 왕', 'epic', PAL.metal, c => [[1.0, .1, c.dd * 2 + .12, 0, c.hh - .08, 0, 'm', MT], [1.04, .08, c.dd * 2 + .16, 0, c.hh - .26, 0, 'm', MT], [.3, .3, .1, 0, c.hh - .55, c.dd + .08, 'm', O({ s: 'cyl', r: [Math.PI / 2, 0, 0] }, MT)], [.16, .16, .12, 0, c.hh - .55, c.dd + .12, '#ff2d55', { s: 'oct', e: 1.2 }]])
+  ];
+
+  /* ---------- 오라 (몸 주위를 도는 효과, 새 카테고리) ---------- */
+  const AURA = [
+    D('불꽃 오라', 'legend', PAL.fire, c => [].concat([0, 1, 2, 3, 4, 5, 6, 7].map(i => { const t = i / 8 * T; return flame(Math.cos(t) * .85, -.9, Math.sin(t) * (c.dd + .5), .26, .8, i % 2 ? 'm' : 'l', i); }), orbit(3, .95, .1, .14, 'sph', i => 'm', 2, { e: 1.6 }))),
+    D('얼음 오라', 'legend', PAL.ice, c => [].concat(orbit(6, .95, .2, .18, 'pyr', i => i % 2 ? 'm' : 'w', 1.4, { e: .8 }, .5), orbit(4, .75, -.5, .12, 'oct', () => 'w', -1.8, { e: 1.4 }, .3))),
+    D('별빛 오라', 'epic', PAL.star, c => [].concat(orbit(5, .95, .35, .16, 'oct', i => 'm', 1.6, { e: 1.5 }, .4), orbit(4, .8, -.4, .12, 'oct', () => 'w', -2.2, { e: 1.5 }, .3), orbit(3, 1.05, 0, .1, 'oct', () => 'm', 1.1, { e: 1.5 }, .6))),
+    D('네온 링', 'epic', PAL.neon, c => [
+      [2.1, 2.1, .08, 0, -.6, 0, 'm', { s: 'tor', r: [Math.PI / 2, 0, 0], e: 1.6, an: 'bob', pv: [0, -.6, 0], amp: .5, sp: 1.2 }],
+      [1.7, 1.7, .08, 0, 0, 0, 'm', { s: 'tor', r: [Math.PI / 2, 0, 0], e: 1.6, an: 'bob', pv: [0, 0, 0], amp: .5, sp: 1.2, ph: 2 }],
+      [1.3, 1.3, .08, 0, .6, 0, 'm', { s: 'tor', r: [Math.PI / 2, 0, 0], e: 1.6, an: 'bob', pv: [0, .6, 0], amp: .5, sp: 1.2, ph: 4 }]]),
+    D('하트 오라', 'rare', pal([['핑크', '#ff4d94'], ['빨강', '#ff2d3d'], ['보라', '#b04dff']]), c => orbit(6, .95, .1, .2, 'sph', () => 'm', 1.2, { e: .9 }, .8).concat(orbit(4, .8, -.5, .14, 'sph', () => 'w', -1.6, { e: .9 }, .4))),
+    D('반딧불 오라', 'rare', pal([['연두', '#c6ff3d'], ['노랑', '#ffe45c'], ['하늘', '#7fe8ff']]), c => [].concat(orbit(7, .9, 0, .1, 'sph', () => 'm', 1.0, { e: 1.8, an: 'twinkle' }, .9), orbit(5, .75, -.4, .08, 'sph', () => 'w', -1.4, { e: 1.8 }, .6))),
+    D('번개 오라', 'epic', pal([['전기 파랑', '#4db8ff'], ['전기 노랑', '#ffe14d'], ['전기 보라', '#c04dff']]), c => [].concat(orbit(4, .9, .3, .07, 'cone', () => 'm', 3.4, { e: 2 }, .5), orbit(4, .75, -.3, .07, 'cone', () => 'w', -3.0, { e: 2 }, .4), orbit(2, 1.0, 0, .12, 'sph', () => 'm', 2, { e: 2, an: 'pulse' }))),
+    D('어둠의 오라', 'legend', pal([['흑자', '#7a2fd0'], ['암적', '#c1121f'], ['심청', '#2447c9']]), c => [].concat([0, 1, 2, 3, 4, 5].map(i => { const t = i / 6 * T; return [.3, 1.1, .3, Math.cos(t) * .9, -.4, Math.sin(t) * (c.dd + .45), 'm', { s: 'cone', e: .9, an: 'flick', pv: [Math.cos(t) * .9, -.95, Math.sin(t) * (c.dd + .45)], amp: .25, sp: 2 + i % 3, ph: i }]; }), orbit(3, 1.0, .6, .16, 'oct', () => 'w', 2.4, { e: 1.8 })))
+  ];
+  AURA.forEach(a => { const f = a.boxes; a.boxes = c => f(c); });
+  BACKI.push(...BACK_P); HAND.push(...HAND_P); NECK.push(...NECK_P);
+  HATS.push(...HATS_P); HAIR.push(...HAIR_P); FACE.push(...FACE_P);
+
   /* ---------- 카테고리 표 ---------- */
   const hatC = pick('red', 'yellow', 'green', 'blue', 'pink', 'black');
   const faceC = pick('black', 'red', 'blue', 'pink', 'green', 'gold');
@@ -278,6 +609,7 @@
   const backC = pick('red', 'blue', 'green', 'yellow', 'purple', 'black');
   const handC = pick('red', 'blue', 'green', 'yellow');
   const neckC = pick('red', 'blue', 'green', 'yellow', 'pink', 'black');
+  const auraC = pick('yellow', 'sky', 'pink', 'green');
   const CATS = [
     { key: 'hat', label: '모자', icon: '🎩', designs: HATS, colors: hatC },
     { key: 'hair', label: '머리', icon: '💇', designs: HAIR, colors: HAIRC },
@@ -287,22 +619,27 @@
     { key: 'shoes', label: '신발', icon: '👟', designs: SHOE, colors: shoeC },
     { key: 'back', label: '등', icon: '🪽', designs: BACKI, colors: backC },
     { key: 'hand', label: '손', icon: '⚔️', designs: HAND, colors: handC },
-    { key: 'neck', label: '목', icon: '🧣', designs: NECK, colors: neckC }
+    { key: 'neck', label: '목', icon: '🧣', designs: NECK, colors: neckC },
+    { key: 'aura', label: '오라', icon: '✨', designs: AURA, colors: auraC }
   ];
   const BY = {}; CATS.forEach(c => { BY[c.key] = c; });
   const KEYS = CATS.map(c => c.key);
 
   /* ---------- 아이템 ID ---------- */
+  const colorsOf = (cat, design) => (design && design.colors) || cat.colors;
   const idOf = (k, d, c) => k + '.' + d + '.' + c;
+  const designKey = (k, d) => k + '.' + d;
   function parse(id) {
     if (typeof id !== 'string') return null;
     const p = id.split('.'); const cat = BY[p[0]]; if (!cat) return null;
     const d = +p[1], c = +p[2];
-    if (!(d >= 0 && d < cat.designs.length && c >= 0 && c < cat.colors.length)) return null;
-    return { key: cat.key, d, c, design: cat.designs[d], hex: cat.colors[c].hex, colorName: cat.colors[c].name };
+    if (!(d >= 0 && d < cat.designs.length)) return null;
+    const cols = colorsOf(cat, cat.designs[d]);
+    if (!(c >= 0 && c < cols.length)) return null;
+    return { key: cat.key, d, c, design: cat.designs[d], hex: cols[c].hex, colorName: cols[c].name, price: cat.designs[d].price || 0, tier: cat.designs[d].tier || '' };
   }
   const nameOf = id => { const p = parse(id); return p ? p.colorName + ' ' + p.design.name : ''; };
-  const total = () => CATS.reduce((a, c) => a + c.designs.length * c.colors.length, 0);
+  const total = () => CATS.reduce((a, c) => a + c.designs.reduce((b, d) => b + colorsOf(c, d).length, 0), 0);
   const designTotal = () => CATS.reduce((a, c) => a + c.designs.length, 0);
   function normalize(cfg) {
     const out = {}; cfg = cfg || {};
@@ -310,15 +647,44 @@
     out.skin = SKINS.includes(cfg.skin) ? cfg.skin : (typeof cfg.skin === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.skin) ? cfg.skin : null);
     return out;
   }
-  function randomItem(k) { const c = BY[k]; return idOf(k, Math.floor(Math.random() * c.designs.length), Math.floor(Math.random() * c.colors.length)); }
+  function randomItem(k, owned) {
+    const c = BY[k], ok = []; c.designs.forEach((d, i) => { if (!d.price || (owned && owned.has(k + '.' + i))) ok.push(i); });
+    const d = ok[Math.floor(Math.random() * ok.length)], cols = colorsOf(c, c.designs[d]);
+    return idOf(k, d, Math.floor(Math.random() * cols.length));
+  }
 
   /* ---------- 3D 장착 ---------- */
   const stores = new WeakMap();
+  function addGrad(THREE, geo) {
+    geo.computeBoundingBox(); const bb = geo.boundingBox, pos = geo.attributes.position, arr = new Float32Array(pos.count * 3), hgt = (bb.max.y - bb.min.y) || 1;
+    for (let i = 0; i < pos.count; i++) { const v = .72 + .28 * ((pos.getY(i) - bb.min.y) / hgt); arr[i * 3] = arr[i * 3 + 1] = arr[i * 3 + 2] = v; }
+    geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo;
+  }
   function store(THREE) {
     let s = stores.get(THREE);
     if (!s) {
-      s = { box: new THREE.BoxGeometry(1, 1, 1), mats: {}, tex: {} };
-      s.mat = (hex, a) => { const k = hex + '|' + a; return s.mats[k] || (s.mats[k] = new THREE.MeshLambertMaterial({ color: hex, transparent: a < 1, opacity: a, depthWrite: a >= 1 })); };
+      s = { box: addGrad(THREE, new THREE.BoxGeometry(1, 1, 1)), geo: {}, mats: {}, tex: {} };
+      s.geoOf = shape => {
+        if (!shape || shape === 'box') return s.box;
+        if (!s.geo[shape]) {
+          const mk = { cyl: () => new THREE.CylinderGeometry(.5, .5, 1, 14), cone: () => new THREE.ConeGeometry(.5, 1, 14), sph: () => new THREE.SphereGeometry(.5, 14, 10),
+            oct: () => new THREE.OctahedronGeometry(.5), ico: () => new THREE.IcosahedronGeometry(.5, 0), tor: () => new THREE.TorusGeometry(.5, .14, 8, 28),
+            pyr: () => new THREE.ConeGeometry(.5, 1, 4), cyl6: () => new THREE.CylinderGeometry(.5, .5, 1, 6) }[shape];
+          s.geo[shape] = addGrad(THREE, (mk || (() => new THREE.BoxGeometry(1, 1, 1)))());
+        }
+        return s.geo[shape];
+      };
+      s.mat = (hex, a, o) => {
+        const k = hex + '|' + a + '|' + (o ? [o.e || 0, o.mt || 0, o.rg == null ? '' : o.rg, o.ec || '', o.ds ? 1 : 0].join(',') : '');
+        if (s.mats[k]) return s.mats[k];
+        let m;
+        if (o && (o.e || o.mt || o.rg != null)) {
+          m = new THREE.MeshStandardMaterial({ color: hex, emissive: o.e ? (o.ec || hex) : '#000000', emissiveIntensity: o.e || 0, metalness: o.mt || 0, roughness: o.rg == null ? .6 : o.rg,
+            vertexColors: true, transparent: a < 1, opacity: a, depthWrite: a >= 1 });
+        } else m = new THREE.MeshLambertMaterial({ color: hex, vertexColors: true, transparent: a < 1, opacity: a, depthWrite: a >= 1 });
+        if (o && o.ds) m.side = THREE.DoubleSide;
+        return (s.mats[k] = m);
+      };
       stores.set(THREE, s);
     }
     return s;
@@ -329,23 +695,71 @@
     if (c === 'a') return [shade(m, -.3), 1];
     if (c === 'l') return [shade(m, .35), 1];
     if (c === 'w') return ['#ffffff', 1];
+    if (c === 'g') return ['#ffd54a', 1];
+    if (c === 's') return ['#d5dde8', 1];
     if (c === 'T') return ['#bfe8ff', .3];
     return [c, 1];
   }
+
+  /* ---------- 움직임 (날개 퍼덕임·망토 흔들림·떠도는 구슬 …) ---------- */
+  const animGroups = new Set(); let animRun = false;
+  const nowSec = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+  function animTick() {
+    const t = nowSec();
+    animGroups.forEach(g => {
+      if (!g.parent) { animGroups.delete(g); return; }
+      (g.userData.anims || []).forEach(a => {
+        const o = a.o, sp = o.sp || 2, am = o.amp == null ? .4 : o.amp, ph = o.ph || 0, w = Math.sin(t * sp + ph), n = a.n, sg = o.sg || 1;
+        switch (o.an) {
+          case 'flap': n.rotation.z = sg * (am * w + (o.base || 0)); break;
+          case 'sway': n.rotation.x = am * w + (o.base || 0); n.rotation.z = am * .3 * Math.sin(t * sp * .7 + ph); break;
+          case 'spin': n.rotation.y = t * sp + ph; break;
+          case 'spinx': n.rotation.x = t * sp + ph; break;
+          case 'bob': n.position.y = a.y0 + am * w; break;
+          case 'pulse': { const k = 1 + am * w; n.scale.set(k, k, k); break; }
+          case 'flick': { const k = 1 + am * (w + .5 * Math.sin(t * sp * 2.3 + ph * 1.7)); n.scale.set(1 - (k - 1) * .35, k, 1 - (k - 1) * .35); break; }
+          case 'twinkle': { const k = .55 + .6 * Math.abs(Math.sin(t * sp + ph)); n.scale.set(k, k, k); break; }
+          case 'rise': { const u = ((t * sp * .25 + ph) % 1 + 1) % 1; n.position.y = a.y0 + u * am; const k = 1 - u * .85; n.scale.set(k, k, k); break; }
+          default: break;
+        }
+      });
+    });
+    if (animGroups.size && typeof requestAnimationFrame === 'function') requestAnimationFrame(animTick); else animRun = false;
+  }
+  function animStart(g) {
+    animGroups.add(g);
+    if (!animRun && typeof requestAnimationFrame === 'function') { animRun = true; requestAnimationFrame(animTick); }
+  }
   function addBoxes(THREE, parent, boxes, m, f, scale, pos) {
-    const s = store(THREE), g = new THREE.Group();
+    const s = store(THREE), g = new THREE.Group(), anims = [];
     boxes.forEach(b => {
-      const cc = col(b[6], m), mesh = new THREE.Mesh(s.box, s.mat(cc[0], cc[1]));
-      mesh.scale.set(b[0], b[1], b[2]); mesh.position.set(b[3], b[4], b[5] * f); g.add(mesh);
+      const cc = col(b[6], m), o = b[7] || null, mesh = new THREE.Mesh(s.geoOf(o && o.s), s.mat(cc[0], cc[1], o));
+      mesh.scale.set(b[0], b[1], b[2]);
+      if (o && o.r) mesh.rotation.set(o.r[0] * f, o.r[1] * f, o.r[2]);
+      if (o && o.an) {
+        const pv = o.pv || [b[3], b[4], b[5]], pg = new THREE.Group();
+        pg.position.set(pv[0], pv[1], pv[2] * f); mesh.position.set(b[3] - pv[0], b[4] - pv[1], (b[5] - pv[2]) * f);
+        pg.add(mesh); g.add(pg); anims.push({ n: pg, o, y0: pg.position.y });
+      } else { mesh.position.set(b[3], b[4], b[5] * f); g.add(mesh); }
     });
     g.scale.setScalar(scale); g.position.set(pos[0], pos[1], pos[2]); g.userData.sbxItem = true;
+    if (anims.length) { g.userData.anims = anims; animStart(g); }
     parent.add(g); return g;
   }
-  function texOf(THREE, key, w, h, draw) {
+  function finish(g, w, h) {
+    const r = rng(h * 31 + w * 7); g.globalAlpha = .07;
+    for (let i = 0; i < w * h / 5; i++) { g.fillStyle = r() < .5 ? '#000' : '#fff'; g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 1, 1); }
+    g.globalAlpha = 1;
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,.12)'); gr.addColorStop(.45, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.2)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(0, 0, 1, h); g.fillRect(w - 1, 0, 1, h);
+  }
+  function texOf(THREE, key, w, h, draw, hd) {
     const s = store(THREE);
     if (!s.tex[key]) {
-      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'));
-      const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+      const k = hd ? 3 : 1, cv = document.createElement('canvas'); cv.width = w * k; cv.height = h * k; const g = cv.getContext('2d');
+      if (k > 1) g.scale(k, k);
+      draw(g); finish(g, w, h);
+      const t = new THREE.CanvasTexture(cv); t.magFilter = hd ? THREE.LinearFilter : THREE.NearestFilter; t.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter; t.generateMipmaps = false;
       if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
       s.tex[key] = t;
     }
@@ -386,11 +800,11 @@
 
     if (it.top) {
       const d = it.top.design, A = it.top.hex, B = sec(A), k = 'top' + d.i + A;
-      const tf = texOf(THREE, k + 'f', 32, 32, g => d.draw(g, A, B, 'front'));
-      const ts = texOf(THREE, k + 's', 32, 32, g => d.draw(g, A, B, 'side'));
+      const tf = texOf(THREE, k + 'f', 32, 32, g => d.draw(g, A, B, 'front'), d.hd);
+      const ts = texOf(THREE, k + 's', 32, 32, g => d.draw(g, A, B, 'side'), d.hd);
       const sl = Math.round(d.sleeve * 32);
-      const ta = texOf(THREE, k + 'a' + skin, 32, 32, g => { d.draw(g, A, B, 'arm'); R(g, skin, 0, sl, 32, 32 - sl); });
-      const tu = texOf(THREE, k + 'u', 32, 32, g => d.draw(g, A, B, 'arm'));
+      const ta = texOf(THREE, k + 'a' + skin, 32, 32, g => { d.draw(g, A, B, 'arm'); R(g, skin, 0, sl, 32, 32 - sl); }, d.hd);
+      const tu = texOf(THREE, k + 'u', 32, 32, g => d.draw(g, A, B, 'arm'), d.hd);
       (M.torso || []).forEach(mesh => {
         if (M.torsoSingle) setMat(mesh, texMat(mesh.material, tf));
         else { const ms = []; for (let i = 0; i < 6; i++) ms.push(texMat(mesh.material, i === M.frontIdx ? tf : ts)); setMat(mesh, ms); }
@@ -409,7 +823,7 @@
         else if (bd) R(g, skin, 0, 0, 16, 32);
         else R(g, A, 0, 0, 16, 32);
         if (sd && sd.h > 0) { const hp = Math.round(sd.h * 32); sd.draw(g, 32 - hp, hp, sc, sec(sc), skin); }
-      });
+      }, (bd && bd.hd) || (sd && sd.hd));
       (M.legs || []).forEach(mesh => setMat(mesh, texMat(mesh.material, tl)));
       (M.shoeMeshes || []).forEach(mesh => { if (sd && sd.h > 0) setMat(mesh, recolor(mesh.material, sc)); else if (sd) setVis(mesh, false); });
       if (bd && bd.skirt && rig.body) {
@@ -429,7 +843,7 @@
     const Bd = rig.body;
     if (Bd) {
       const ctx = { hh: Bd.hh, dd: Bd.dd };
-      ['back', 'neck'].forEach(k => { if (it[k]) st.groups.push(addBoxes(THREE, Bd.parent, it[k].design.boxes(ctx), it[k].hex, f, Bd.u, Bd.pos)); });
+      ['back', 'neck', 'aura'].forEach(k => { if (it[k]) st.groups.push(addBoxes(THREE, Bd.parent, it[k].design.boxes(ctx), it[k].hex, f, Bd.u, Bd.pos)); });
     }
     if (it.hand && rig.hand) st.groups.push(addBoxes(THREE, rig.hand.parent, it.hand.design.boxes(), it.hand.hex, f, rig.hand.u, rig.hand.pos));
   }
@@ -454,5 +868,5 @@
     return { root: g, rig };
   }
 
-  root.SABLOX_AV = { CATS, KEYS, SKINS, DEFAULT_SKIN, total, designTotal, parse, nameOf, idOf, normalize, randomItem, apply, makeFigure, shade, _draw: { TOP, BOT, SHOE } };
+  root.SABLOX_AV = { TIER_NAME, CATS, KEYS, SKINS, DEFAULT_SKIN, total, designTotal, parse, nameOf, idOf, colorsOf, designKey, normalize, randomItem, apply, makeFigure, shade, _draw: { TOP, BOT, SHOE } };
 })(typeof window !== 'undefined' ? window : globalThis);

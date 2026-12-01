@@ -28,11 +28,13 @@
     const { data: { user: u } } = await sb.auth.getUser();
     user = u || null;
     if (!user) return false;
-    const [{ data: p }, { data: a }] = await Promise.all([
+    const [{ data: p }, { data: a }, { data: ow }] = await Promise.all([
       sb.from('profiles').select('username,display_name,robux').eq('id', user.id).maybeSingle(),
-      sb.from('avatars').select('config').eq('user_id', user.id).maybeSingle()
+      sb.from('avatars').select('config').eq('user_id', user.id).maybeSingle(),
+      sb.from('owned_items').select('item_id').eq('user_id', user.id)
     ]);
     profile = p;
+    owned = new Set((ow || []).map(r => r.item_id));
     avatar = AV.normalize(a && a.config);
     return true;
   }
@@ -40,7 +42,8 @@
   /* ---------- 로비 ---------- */
   function renderLobby() {
     $('me-name').textContent = ((profile && profile.display_name) || '') + (isAdmin() ? ' · 관리자' : '');
-    $('robux').textContent = ((profile && profile.robux) || 0).toLocaleString('ko-KR');
+    setRobux();
+    claimDaily();
     const list = $('game-list');
     list.innerHTML = '';
     GAMES.forEach(g => {
@@ -210,6 +213,23 @@
   }
 
   /* ---------- 아바타 꾸미기 ---------- */
+  let owned = new Set();
+  const has = (k, d) => !AV.CATS.find(c => c.key === k).designs[d].price || owned.has(k + '.' + d) || isAdmin();
+  const lockedNow = () => AV.KEYS.filter(k => { const c = AV.parse(avatar[k]); return c && !has(k, c.d); });
+  const setRobux = () => { $('robux').textContent = ((profile && profile.robux) || 0).toLocaleString('ko-KR'); const e = $('av-robux'); if (e) e.textContent = $('robux').textContent; };
+  async function buyItem(k, d) {
+    const cat = AV.CATS.find(c => c.key === k), des = cat.designs[d];
+    if (!confirm(`${des.name} (${AV.TIER_NAME[des.tier]}) 을(를) R$ ${des.price.toLocaleString('ko-KR')} 에 구매할까요?`)) return;
+    const { data, error } = await sb.rpc('buy_item', { p_item: k + '.' + d });
+    if (error) { msg('avatar-msg', /not enough/.test(error.message) ? '로벅스가 부족해요.' : '구매 실패: ' + error.message); return; }
+    profile.robux = data; owned.add(k + '.' + d); setRobux();
+    msg('avatar-msg', `${des.name} 구매 완료! 이제 입을 수 있어요.`); renderPanel();
+  }
+  async function claimDaily() {
+    const { data, error } = await sb.rpc('claim_daily');
+    if (error) return;
+    if (data >= 0) { profile.robux = data; setRobux(); const m = $('daily-msg'); if (m) m.textContent = '출석 보너스 +R$ 50!'; }
+  }
   let tab = 'hat';
   const colorPick = {};
   let pv = null; // 3D 미리보기
@@ -252,7 +272,8 @@
     const cur = AV.parse(avatar[tab]);
     const ci = cur ? cur.c : (colorPick[tab] || 0);
     $('av-now').textContent = cur ? AV.nameOf(avatar[tab]) : '없음';
-    cat.colors.forEach((c, i) => {
+    const dcols = AV.colorsOf(cat, cur ? cat.designs[cur.d] : null);
+    dcols.forEach((c, i) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'av-chip' + (i === ci ? ' on' : ''); b.style.background = c.hex; b.title = c.name;
       b.onclick = () => { colorPick[tab] = i; if (cur) setItem(tab, cur.d, i); else renderPanel(); };
@@ -262,12 +283,26 @@
     none.type = 'button'; none.className = 'av-card' + (!cur ? ' on' : ''); none.textContent = '없음 (기본)';
     none.onclick = () => clearItem(tab);
     designs.appendChild(none);
-    cat.designs.forEach((d, i) => {
+    const order = cat.designs.map((d, i) => i).sort((a, b) => (!!cat.designs[a].price - !!cat.designs[b].price) || (cat.designs[b].price || 0) - (cat.designs[a].price || 0) || a - b);
+    order.forEach(i => {
+      const d = cat.designs[i], cs = AV.colorsOf(cat, d), cx = Math.min(ci, cs.length - 1);
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'av-card' + (cur && cur.d === i ? ' on' : '');
-      b.innerHTML = `<i style="background:${cat.colors[ci].hex}"></i><span></span>`;
+      b.type = 'button'; b.className = 'av-card' + (cur && cur.d === i ? ' on' : '') + (d.tier ? ' tier-' + d.tier : '');
+      b.innerHTML = `<i style="background:${cs[cx].hex}"></i><span></span>`;
       b.querySelector('span').textContent = d.name;
-      b.onclick = () => setItem(tab, i, ci);
+      if (d.price) {
+        const t = document.createElement('em');
+        t.className = 'av-tag';
+        t.textContent = has(tab, i) ? (owned.has(tab + '.' + i) ? '보유' : AV.TIER_NAME[d.tier]) : `🔒 R$ ${d.price.toLocaleString('ko-KR')}`;
+        b.appendChild(t);
+      }
+      b.onclick = () => { setItem(tab, i, cx); };
+      if (d.price && !has(tab, i)) {
+        const buy = document.createElement('u');
+        buy.className = 'av-buy'; buy.textContent = '구매';
+        buy.onclick = ev => { ev.stopPropagation(); buyItem(tab, i); };
+        b.appendChild(buy);
+      }
       designs.appendChild(b);
     });
   }
@@ -304,6 +339,7 @@
   }
   function openAvatar() {
     show('avatar');
+    setRobux();
     renderAvatarUI();
     const ok = initPreview();
     $('av-fallback').classList.toggle('hidden', ok);
@@ -311,11 +347,13 @@
     if (ok) { refreshPreview(); if (!pv.raf) pv.raf = requestAnimationFrame(previewLoop); }
   }
   async function saveAvatar() {
+    const lk = lockedNow();
+    if (lk.length) { lk.forEach(k => { avatar[k] = null; }); renderAvatarUI(); refreshPreview(); msg('avatar-msg', '아직 사지 않은 프리미엄 아이템은 빼고 저장했어요.'); }
     const { error } = await sb.from('avatars').upsert({ user_id: user.id, config: avatar, updated_at: new Date().toISOString() });
-    msg('avatar-msg', error ? '저장 실패: ' + error.message : '저장했어요! 이제 게임에서 이 모습으로 나와요.');
+    if (error) msg('avatar-msg', '저장 실패: ' + error.message); else if (!lk.length) msg('avatar-msg', '저장했어요! 이제 게임에서 이 모습으로 나와요.');
   }
   function randomAvatar() {
-    AV.KEYS.forEach(k => { avatar[k] = Math.random() < 0.7 ? AV.randomItem(k) : null; });
+    AV.KEYS.forEach(k => { avatar[k] = Math.random() < 0.7 ? AV.randomItem(k, owned) : null; });
     avatar.skin = AV.SKINS[Math.floor(Math.random() * AV.SKINS.length)];
     renderAvatarUI(); refreshPreview();
   }
