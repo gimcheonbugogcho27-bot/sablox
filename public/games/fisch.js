@@ -16,7 +16,7 @@ const MUT_ORD=MUT.slice().sort((a,b)=>b.m-a.m);
 /* ================= 저장 ================= */
 const OLDRODP=[0,400,2200,9000,36000,140000,260000,550000,1100000,2000000,4000000,8000000,16000000,40000000];
 const OLDBAITP=[0,160,1400,7000,45000,150000,600000,2500000,12000000];
-const defaultSave=()=>({rv:3,coins:0,xp:0,lv:1,rod:0,rods:[0],bait:-1,bi:{},bag:[],dex:{},mdex:{},q:null,ench:{},rel:0,relX:0,boats:[],boat:-1,gear:{},items:{},spears:[],spear:-1,bobs:[0],bob:0,titles:['t0'],title:'t0',cnt:{perfect:0,dives:0,glides:0,spear:0,myth:0,sec:0,zeus:0,vis:{0:1}},cages:[],st:{caught:0,earned:0,big:0,rare:0}});
+const defaultSave=()=>({rv:3,coins:0,xp:0,lv:1,rod:0,rods:[0],bait:-1,bi:{},bag:[],dex:{},mdex:{},q:null,ench:{},rel:0,relX:0,boats:[],boat:-1,gear:{},items:{},spears:[],spear:-1,bobs:[0],bob:0,titles:['t0'],title:'t0',cnt:{perfect:0,dives:0,glides:0,spear:0,myth:0,sec:0,zeus:0,boss:0,daily:0,vis:{0:1}},cages:[],nq:{},daily:null,st:{caught:0,earned:0,big:0,rare:0}});
 let S=defaultSave(), user=null, ready=false, lastSave=0, inFrame=window.parent!==window;
 function mergeSave(sv){
   const d=defaultSave();
@@ -95,7 +95,10 @@ const ISL=[
  {n:'스노우캡 섬',x:120,z:-30,r:16,top:'#f1f5f9',rim:'#cbd5e1'},
  {n:'머쉬그로브 늪',x:-120,z:15,r:16,top:'#3f6b3a',rim:'#5a4a2e'},
  {n:'선스톤 사막',x:65,z:115,r:16,top:'#e9c46a',rim:'#d4a85a'},
- {n:'로슬릿 화산섬',x:-85,z:-105,r:16,top:'#3a3f4a',rim:'#2b2f38'}];
+ {n:'로슬릿 화산섬',x:-85,z:-105,r:16,top:'#3a3f4a',rim:'#2b2f38'},
+ {n:'고대 섬',x:130,z:-135,r:16,top:'#6b8f5a',rim:'#8a8f94'},
+ {n:'버려진 해안',x:-175,z:120,r:16,top:'#8a7a5a',rim:'#4a3b28'},
+ {n:'테라핀 산호섬',x:-40,z:185,r:16,top:'#f3e3b5',rim:'#f5d7a1'}];
 const PIERS=ISL.map(i=>({x0:i.x-1.6,x1:i.x+1.6,z0:i.z+i.r-7,z1:i.z+i.r+26,x:i.x}));
 function onIsland(x,z){for(const i of ISL)if(Math.hypot(x-i.x,z-i.z)<=i.r-1.4)return true;return false}
 function onPier(x,z,m){m=m||0;for(const p of PIERS)if(x>=p.x0+.2-m&&x<=p.x1-.2+m&&z>=p.z0&&z<=p.z1-.4)return true;return false}
@@ -143,13 +146,36 @@ function build(i,k){
     const py=mesh(CON,mat('#d9b25e',{flatShading:true}),7,6.5,7,-1,3.4,-6,G);py.rotation.y=Math.PI/4;
     mesh(BOX,mat('#c28f4a'),1.6,3.5,1.6,6,2,-1,G);mesh(BOX,mat('#c28f4a'),1.6,3.5,1.6,9.2,2,-1,G);mesh(BOX,mat('#c28f4a'),4.8,1.2,1.7,7.6,4,-1,G);
     mesh(CYL,mat('#38bdf8',{emissive:'#0c4a6e',emissiveIntensity:.3}),2,.06,2,-5,.4,4,G,false);mesh(CYL,mat('#2f8f4a'),.3,3,.3,-5.8,1.8,4,G);
-  }else{
+  }else if(k===4){
     const v=mesh(CON,mat('#2b2f38',{flatShading:true}),11,15,10,0,7.5,-5,G);
     mesh(CYL,new THREE.MeshBasicMaterial({color:0xff5a1a}),3.2,.5,3.2,0,15,-5,G,false);mesh(CON,new THREE.MeshBasicMaterial({color:0xffb347}),.8,2,.8,0,16.5,-5,G,false);
     for(let q=0;q<10;q++){const a=rnd(-1.2,1.2)+Math.PI,d=rnd(3,R-2),x=Math.cos(a)*d,z=Math.sin(a)*d-2;mesh(BOX,new THREE.MeshBasicMaterial({color:q%3?0xff4a12:0xff9a2e}),.35,.1,rnd(2,4),x*.6,.4+.4,z-3,G,false)}
     for(let q=0;q<9;q++){const a=rnd(0,6.28),d=rnd(4,R-2),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.abs(x)<2.3&&z>0)continue;const s=rnd(.6,1.4);mesh(SPH,mat('#4b5160',{flatShading:true}),s,s*.8,s,x,s*.4,z,G)}
     mesh(BOX,mat('#6b4a3a'),3.4,2,3,6,1.3,3,G);const r=mesh(CON,mat('#7f1d1d'),3.1,1.4,3.1,6,3,3,G);r.rotation.y=Math.PI/4;
   }
+  else if(k===5){
+    for(let q=0;q<4;q++)mesh(BOX,mat(q%2?'#7d8590':'#8b949e'),10-q*2.2,1.1,10-q*2.2,0,1+q*1.1,-5,G);
+    mesh(BOX,mat('#6b7280'),1.6,5,1.6,0,6,-5,G);mesh(SPH,mat('#6b7280'),1.1,1,1.1,0,8.9,-5,G);
+    mesh(BOX,new THREE.MeshBasicMaterial({color:0x5eead4}),.5,.5,.1,0,8.9,-4.1,G,false);
+    for(let q=0;q<8;q++){const a=q/8*6.28,x=Math.cos(a)*9,z=Math.sin(a)*9-1;if(Math.abs(x)<2.3&&z>0)continue;const h=rnd(2,4.5);mesh(BOX,mat('#8b949e'),1,h,1,x,h/2,z,G);mesh(BOX,mat('#3f7d3a'),1.1,.3,1.1,x,h,z,G)}
+    for(let q=0;q<10;q++){const a=rnd(0,6.28),d=rnd(4,R-2.5),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.abs(x)<2.3&&z>0)continue;mesh(SPH,mat('#3f7d3a'),rnd(.6,1.3),.6,rnd(.6,1.3),x,.4,z,G)}
+  }else if(k===6){
+    const hull=mesh(BOX,mat('#4a3320'),4,2.2,11,-3,1.6,-5,G);hull.rotation.z=.25;hull.rotation.y=.4;
+    const m1=mesh(CYL,mat('#3b2a1a'),.25,7,.25,-2,5,-5,G);m1.rotation.z=-.35;mesh(BOX,mat('#d6d3d1'),.05,2.5,2.4,-3.6,6,-5,G).rotation.z=-.35;
+    for(let q=0;q<6;q++){const a=rnd(0,6.28),d=rnd(5,R-2.5),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.abs(x)<2.3&&z>0||Math.hypot(x+3,z+5)<5)continue;mesh(CYL,mat('#6b4423'),.6,.9,.6,x,.8,z,G)}
+    for(let q=0;q<6;q++){const a=rnd(0,6.28),d=rnd(4,R-2.5),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.abs(x)<2.3&&z>0)continue;const h=rnd(2,3.5);const t=mesh(CYL,mat('#3b2f25'),.18,h,.18,x,h/2,z,G);t.rotation.z=rnd(-.4,.4)}
+    mesh(BOX,mat('#111827'),1.6,1,.1,6,3.4,4,G,false);mesh(CYL,mat('#6b4423'),.12,3,.12,6,1.7,4,G);
+  }else{
+    for(let q=0;q<13;q++){const a=rnd(0,6.28),d=rnd(3,R-2.5),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.abs(x)<2.3&&z>0)continue;const c=['#fb7185','#fb923c','#f472b6','#facc15','#a78bfa'][q%5];if(q%3===0){mesh(SPH,mat(c),rnd(.7,1.4),rnd(.5,1),rnd(.7,1.4),x,.5,z,G)}else{const h=rnd(.8,2);mesh(CYL,mat(c),.28,h,.28,x,h/2,z,G);mesh(CYL,mat(c),.2,h*.7,.2,x+.35,h*.6,z,G)}}
+    for(let q=0;q<6;q++){const a=rnd(0,6.28),d=rnd(5,R-3),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.abs(x)<2.3&&z>0)continue;const h=rnd(3.5,5.5);const t=mesh(CYL,mat('#8a6a3a'),.25,h,.25,x,h/2,z,G);t.rotation.z=rnd(-.3,.3);for(let l=0;l<5;l++){const aa=l/5*6.28;const lf=mesh(BOX,mat('#2f9e5a'),.2,.08,2,x+Math.cos(aa)*.9,h,z+Math.sin(aa)*.9,G);lf.rotation.y=-aa+Math.PI/2}}
+    mesh(BOX,mat('#e0f2fe'),3.4,2,3,6,1.3,3,G);const r=mesh(CON,mat('#0ea5e9'),3.1,1.4,3.1,6,3,3,G);r.rotation.y=Math.PI/4;
+  }
+  // NPC
+  {const n=new THREE.Group();n.position.set(k===0?5.5:4.5,.35,k===0?1:2.5);G.add(n);
+   const col=['#16a34a','#0ea5e9','#7c3aed','#d97706','#dc2626','#0d9488','#1f2937','#db2777'][k];
+   mesh(BOX,mat(col),.9,1.3,.55,0,.95,0,n);mesh(BOX,mat('#f1c27d'),.6,.6,.6,0,1.95,0,n);mesh(BOX,mat('#3b2f25'),.66,.2,.66,0,2.3,0,n);
+   const c3=document.createElement('canvas');c3.width=256;c3.height=64;const x3=c3.getContext('2d');x3.fillStyle='#0b1830dd';x3.fillRect(0,0,256,64);x3.fillStyle='#fde68a';x3.font='bold 34px sans-serif';x3.textAlign='center';x3.textBaseline='middle';x3.fillText('NPC '+['마리','한','모나','라시드','불카','이안','블랙','코랄'][k],128,34);
+   const tg=new THREE.Mesh(new THREE.PlaneGeometry(2.2,.55),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c3),transparent:true}));tg.position.set(0,3,0);tg.rotation.y=Math.PI;n.add(tg)}
   // 부두
   for(let z=i.r-7;z<i.r+26;z+=1.25)mesh(BOX,mat(z%2.5<1.25?'#9a6b3a':'#a8763f'),3.4,.18,1.15,0,.25,z+.6,G);
   for(let z=i.r-5;z<i.r+26;z+=6){mesh(BOX,mat('#6b4423'),.28,2,.28,-1.75,-.4,z,G);mesh(BOX,mat('#6b4423'),.28,2,.28,1.75,-.4,z,G);mesh(SPH,mat('#fff2b0',{emissive:'#ffd54a',emissiveIntensity:.5}),.22,.22,.22,-1.75,.75,z,G,false)}
@@ -218,7 +244,7 @@ function allowed(x,z){return onIsland(x,z)||onPier(x,z)}
 function dist2land(x,z){let m=1e9;for(const i of ISL)m=Math.min(m,Math.hypot(x-i.x,z-i.z)-i.r);return m}
 function zoneAt(x,z){const d=dist2land(x,z);return d<30?0:(d<62?1:2)}
 const F={st:'idle',power:0,dir:1,t:0,target:null,zone:0,isl:0,fish:null,pre:null,s:null,biteT:0,wait:0,from:null,reel:null,keyDown:false,dist:10};
-const W={rain:0,wind:0,fog:0,aurora:0,eclipse:0,meteor:0,blizz:0,storm:0,poseidon:0,dawn:0,rainbow:0,blue:0,lightning:0};
+const W={gold:0,rain:0,wind:0,fog:0,aurora:0,eclipse:0,meteor:0,blizz:0,storm:0,poseidon:0,dawn:0,rainbow:0,blue:0,lightning:0};
 const POT={luck:0,lure:0,xp:0,big:0,ctl:0,sell:0};
 let clock=300*(Math.PI/2+.6)/(Math.PI*2);
 const DAY=300;
@@ -254,14 +280,14 @@ function stats(){
 /* ===== 물고기 선택 (구역·섬·날씨·미끼 선호) ===== */
 function candidates(zone,isl,maxRar){
   const night=isNight();
-  return FISH.filter(f=>!f.cr&&f.zone===zone&&(!f.night||night)&&(f.reg<0||f.reg===isl)&&(!f.wx||W[f.wx]>0)&&(!maxRar&&maxRar!==0||f.rar<=maxRar));
+  return FISH.filter(f=>!f.cr&&!f.boss&&f.zone===zone&&(!f.night||night)&&(f.reg<0||f.reg===isl)&&(!f.wx||W[f.wx]>0)&&(!maxRar&&maxRar!==0||f.rar<=maxRar));
 }
 function pickFish(zone,isl,s,maxRar){
   s=s||stats();
   if(!(maxRar>=0)&&s.e.worm&&Math.random()<s.e.worm)zone=[0,1,2].filter(z=>z!==zone)[Math.floor(Math.random()*2)];
   let pool=candidates(zone,isl,maxRar);
   if(!pool.length)pool=candidates(zone,-1,maxRar);
-  if(!pool.length)pool=FISH.filter(f=>!f.cr&&f.zone===zone&&f.rar===0&&f.reg<0);
+  if(!pool.length)pool=FISH.filter(f=>!f.cr&&!f.boss&&f.zone===zone&&f.rar===0&&f.reg<0);
   const cnt={};pool.forEach(f=>cnt[f.rar]=(cnt[f.rar]||0)+1);
   const b=s.b;let tot=0;
   const ws=pool.map(f=>{
@@ -285,7 +311,7 @@ function mutP(m,s,isl){
     case 'abyss':return s.e.abyss||0;
     case 'quantum':return s.e.quantum||0;
     case 'isl2':case 'isl3':case 'isl4':if(isl!==+m.k[3])return 0;break;
-    case 'blue':case 'eclipse':case 'meteor':case 'lightning':if(!(W[m.k]>0))return 0;break;
+    case 'gold':case 'blue':case 'eclipse':case 'meteor':case 'lightning':if(!(W[m.k]>0))return 0;break;
   }
   p*=s.mut*(1+Math.max(0,s.L)*.06);
   if(m.n==='찬란한')p+=s.e.blessed||0;
@@ -300,7 +326,7 @@ function rollCatch(f,s,isl,opt){
   if(mut)wm*=mut.w;
   weight*=wm;if(opt.maxkg)weight=Math.min(weight,opt.maxkg);
   weight=Math.round(weight*100)/100;
-  const v=Math.round(f.base*(.7+.6*clamp(weight/f.wmax,0,1.6))*(mut?mut.m:1)*s.val*(opt.val||1));
+  const v=Math.round(f.base*(.7+.6*clamp(weight/f.wmax,0,1.6))*(mut?mut.m:1)*s.val*(opt.val||1)*(W.gold>0?1.5:1));
   return {w:weight,m:mut?MUT.indexOf(mut):-1,v:Math.max(1,v)};
 }
 
@@ -386,7 +412,7 @@ const CRATE={name:'보물 상자',em:'🧰',rar:2,diff:.3,wmin:0,wmax:0,crate:tr
 function onBite(){
   const s=F.s,T=F.target;
   const cp=.03*(s.r.pk==='crate'?s.r.pv:1);
-  F.fish=Math.random()<cp?CRATE:pickFish(F.zone,F.isl,s);
+  F.fish=Math.random()<cp?CRATE:((BOSS.active&&F.zone>=1&&Math.random()<.3)?BOSS.active:pickFish(F.zone,F.isl,s));
   F.st='bite';F.biteT=1.6*(1+s.insight);
   $('bite').style.color=F.fish.crate?'#fde68a':RAR[F.fish.rar].c;$('bite').classList.add('on');
   sfx(1320,.12);ring(T.x,T.z,F.fish.crate?0xfde68a:0xffe14d);setUi();
@@ -397,6 +423,7 @@ function hook(){
   const heavy=F.pre.w>s.maxkg;
   F.reel={fp:.5,ft:.5,fv:0,bp:.5,bv:0,w:s.ctl*(heavy?.65:1),prog:.32,tt:0,spd:.12+f.diff*.28,jit:.05+f.diff*.18,perfect:true,heavy,
     gain:.3*s.str*(1+s.swift),drain:.2/s.str*(1-s.unb)*(heavy?1.6:1)};
+  if(f.boss){F.reel.w*=.78;F.reel.spd*=1.15;F.reel.drain*=1.25;F.reel.prog=.22;F.reel.heavy=true}
   F.st='reel';$('reel').style.display='block';$('reel').querySelector('.fishi').textContent=f.em;
   $('reel').querySelector('small').textContent=heavy?'⚠️ 너무 무거워요! 낚싯대 한계를 넘었어요':'화면 아무 곳이나 누르고 있으면 초록 칸이 오른쪽으로, 떼면 왼쪽으로!';
   setUi();sfx(660,.08);
@@ -421,6 +448,7 @@ function addFish(f,roll,extra){
   S.bag.push(item);S.st.caught++;S.st.rare+=f.rar>=2?1:0;if(roll.w>S.st.big)S.st.big=roll.w;
   const d=S.dex[f.id]||(S.dex[f.id]={n:0,best:0});d.n++;if(roll.w>d.best)d.best=roll.w;
   if(roll.m>=0)S.mdex[roll.m]=(S.mdex[roll.m]||0)+1;
+  npcProgress(f,roll);
   if(f.rar>=4)S.cnt.myth=(S.cnt.myth||0)+1;if(f.rar>=6)S.cnt.sec=(S.cnt.sec||0)+1;
   return item;
 }
@@ -441,6 +469,7 @@ function catchFish(){
 }
 function rollDrops(f){
   const out=[],night=isNight(),isl=F.isl;
+  if(f.boss){BOSS.active=null;BOSS.next=rnd(240,420);S.cnt.boss++;const bc=Math.round(rnd(80000,200000));S.coins+=bc;S.st.earned+=bc;S.rel+=2;out.push('🪙 보스 보상 '+fmt(bc),'🔮 인챈트 유물 ×2');if(Math.random()<.3){S.relX++;out.push('💎 엑살티드 유물 ×1')}S.items.chest=(S.items.chest||0)+2;out.push('🧰 보물 상자 ×2');award(50);toast('🏆 보스를 잡았어요!',3000)}
   if(isl>0&&Math.random()<.05){const id=REGBAIT[isl];S.bi[id]=(S.bi[id]||0)+3;out.push(BAITS[id].em+' '+BAITS[id].n+' ×3')}
   if(night&&Math.random()<.08){S.bi[18]=(S.bi[18]||0)+2;out.push('🦐 밤 새우 ×2')}
   if(night&&Math.random()<.03){S.bi[15]=(S.bi[15]||0)+1;out.push('🌙 달빛 헤이즈 ×1')}
@@ -476,6 +505,7 @@ const TCOND={
  t7:()=>S.cnt.perfect>=50,t8:()=>Object.keys(S.dex).length>=40,t9:()=>Object.keys(S.dex).length>=90,
  t10:()=>S.cnt.myth>=1,t11:()=>S.cnt.sec>=1,t12:()=>Object.keys(S.mdex).length>=8,t13:()=>S.cnt.zeus>=1,
  t14:()=>S.st.earned>=1e6,t15:()=>S.st.earned>=1e8,t16:()=>Object.keys(S.cnt.vis).length>=5,
+ t21:()=>S.cnt.boss>=1,t22:()=>S.cnt.boss>=5,t23:()=>S.cnt.daily>=10,t24:()=>Object.keys(S.cnt.vis).length>=8,t25:()=>(S.nq[0]||{}).s>=3,t26:()=>(S.nq[1]||{}).s>=3,t27:()=>(S.nq[2]||{}).s>=3,t28:()=>(S.nq[3]||{}).s>=3,t29:()=>(S.nq[4]||{}).s>=3,t30:()=>(S.nq[5]||{}).s>=3,t31:()=>(S.nq[6]||{}).s>=3,t32:()=>(S.nq[7]||{}).s>=3,
  t17:()=>S.cnt.dives>=10,t18:()=>S.cnt.glides>=10,t19:()=>S.cnt.spear>=50,t20:()=>S.boats.length>=3
 };
 function checkTitles(){
@@ -774,6 +804,89 @@ function updateSky(){
   wm.color.setHex(DV.on?0x0e6fa8:(ph>0?(W.storm>0?0x3a6d8f:0x2a8fc7):0x123a66));
 }
 
+/* ================= 보스 · 이벤트 ================= */
+const BOSS={active:null,t:0,next:150};
+const BOSSES=FISH.filter(f=>f.boss);
+function startEvent(){
+  if(Math.random()<.65){
+    const f=pick(BOSSES);BOSS.active=f;BOSS.t=240;
+    toast(`${f.em} 보스 출현! ${f.name} — 먼바다·심해에서 낚시해 보세요 (4분)`,4000);sfx(110,.6,'sawtooth');
+  }else{W.gold=150;toast('🌅 황금 조수! 2분 동안 가격 ×1.5 · 황금 조수 변이가 나와요',3500);sfx(1500,.4)}
+  setUi();
+}
+function updateEvents(dt){
+  if(BOSS.active){BOSS.t-=dt;if(BOSS.t<=0){toast(BOSS.active.em+' '+BOSS.active.name+'가 사라졌어요…',2500);BOSS.active=null;BOSS.next=rnd(240,420);setUi()}}
+  else if(W.gold<=0&&S.lv>=5){BOSS.next-=dt;if(BOSS.next<=0){BOSS.next=rnd(300,480);startEvent()}}
+  const el=$('evt'),b=BOSS.active;
+  if(b){el.style.display='block';el.textContent=`${b.em} 보스 ${b.name} · ${Math.ceil(BOSS.t)}초 · 바다에서 낚시!`}
+  else if(W.gold>0){el.style.display='block';el.textContent=`🌅 황금 조수 · ${Math.ceil(W.gold)}초 · 가격 ×1.5`}
+  else el.style.display='none';
+}
+
+/* ================= NPC 퀘스트 ================= */
+const NPC=[
+ {n:'낚시꾼 마리',em:'👩‍🌾',say:'무스우드에 온 걸 환영해! 낚시의 기본부터 시작해 볼까?',st:[['any',0,8,'물고기 8마리 잡기',500],['rar',2,6,'희귀 이상 6마리',2000],['zone',1,5,'바다 구역 물고기 5마리',6000]]},
+ {n:'눈의 노인 한',em:'🧓',say:'이 추위 속에서도 얼음 물고기는 살아 있지. 좀 잡아 오겠나?',st:[['isl',1,6,'스노우캡 물고기 6마리',2500],['mut',0,3,'변이 물고기 3마리',8000],['kg',50,2,'50kg 이상 대어 2마리',20000]]},
+ {n:'늪의 마녀 모나',em:'🧙‍♀️',say:'밤의 늪에는 재료가 많단다… 낚아 와 보렴.',st:[['isl',2,6,'머쉬그로브 물고기 6마리',3500],['night',0,4,'밤에 물고기 4마리',12000],['rar',3,3,'전설 이상 3마리',30000]]},
+ {n:'상인 라시드',em:'🧔',say:'사막의 물고기는 비싸게 팔리지! 값어치 있는 걸 가져와.',st:[['isl',3,6,'선스톤 물고기 6마리',5000],['rar',2,8,'희귀 이상 8마리',18000],['kg',100,2,'100kg 이상 2마리',45000]]},
+ {n:'대장장이 불카',em:'🧑‍🏭',say:'용암 속에서 자란 놈들이 최고의 재료야.',st:[['isl',4,6,'로슬릿 물고기 6마리',8000],['mut',0,4,'변이 물고기 4마리',30000],['rar',4,2,'신화 이상 2마리',80000]]},
+ {n:'고고학자 이안',em:'🧑‍🔬',say:'고대 유적 곁의 물고기가 오래된 비밀을 알고 있을지도 몰라.',st:[['isl',5,6,'고대 섬 물고기 6마리',15000],['zone',2,4,'심해 물고기 4마리',50000],['rar',4,3,'신화 이상 3마리',140000]]},
+ {n:'선장 블랙',em:'🏴‍☠️',say:'어이, 신입! 저주받은 바다에서 살아남아 보겠나?',st:[['isl',6,6,'버려진 해안 물고기 6마리',22000],['night',0,5,'밤에 물고기 5마리',70000],['rar',4,3,'신화 이상 3마리',200000]]},
+ {n:'해양학자 코랄',em:'🧜‍♀️',say:'산호초 보호를 위해 희귀한 기록이 필요해요!',st:[['isl',7,6,'테라핀 물고기 6마리',30000],['wx',0,3,'날씨 전용 물고기 3마리',100000],['rar',5,1,'비밀 등급 1마리',400000]]}
+];
+function nqState(k){return S.nq[k]||null}
+function npcOk(q,f,roll){
+  const [kd,v]=q;
+  switch(kd){case 'any':return true;case 'rar':return f.rar>=v;case 'zone':return f.zone===v;case 'mut':return roll.m>=0;case 'night':return isNight();case 'isl':return f.reg===v;case 'wx':return !!f.wx;case 'kg':return roll.w>=v}
+  return false;
+}
+function npcProgress(f,roll){
+  for(let k=0;k<NPC.length;k++){const st=S.nq[k];if(!st||st.s>=3)continue;const q=NPC[k].st[st.s];if(st.g<q[2]&&npcOk(q,f,roll)){st.g++;if(st.g>=q[2])toast('🧑 '+NPC[k].n+' 퀘스트 목표 달성! NPC에게 돌아가요 ('+ISLN[k]+')',2800)}}
+}
+function npcHtml(){
+  const k=curIsl,n=NPC[k];if(!S.nq[k])S.nq[k]={s:0,g:0};const st=S.nq[k];
+  let h=`<div class="row"><div class="em">${n.em}</div><div class="tx"><b>${n.n} (${ISLN[k]})</b><small>${n.say}</small></div></div>`;
+  if(st.s>=3)return h+'<p style="text-align:center;margin:10px 0">✅ 이 섬의 퀘스트를 모두 완료했어요!</p>';
+  const q=n.st[st.s],done=st.g>=q[2],rw=Math.round(q[4]*(1+S.lv*.02));
+  h+=`<div class="row"><div class="em">📜</div><div class="tx"><b>퀘스트 ${st.s+1}/3 · ${q[3]}</b><small>진행 ${Math.min(st.g,q[2])}/${q[2]} · 보상 🪙 ${fmt(rw)}${st.s===2?' + 인챈트 유물 + 칭호':''}</small></div><button data-npc="1" class="${done&&allowed(P.x,P.z)?'':'dis'}">보상</button></div>`;
+  return h+'<p style="text-align:center;font-size:12px;opacity:.8">NPC가 있는 섬에서 보상을 받을 수 있어요 · 퀘스트는 어디서든 진행돼요</p>';
+}
+function npcClaim(){
+  const k=curIsl,st=S.nq[k];if(!st||st.s>=3||!allowed(P.x,P.z))return;
+  const q=NPC[k].st[st.s];if(st.g<q[2])return toast('아직 목표를 못 채웠어요');
+  const rw=Math.round(q[4]*(1+S.lv*.02));S.coins+=rw;S.st.earned+=rw;gainXp(Math.round(rw/8));
+  if(st.s===2){S.rel+=1+(k>=5?1:0);if(k===7)S.relX++}
+  st.s++;st.g=0;sfx(1400,.3);toast('🎁 보상 🪙 '+fmt(rw)+(st.s===3?' + 인챈트 유물!':''),2600);checkTitles();afterEco();
+}
+
+/* ================= 일일 미션 ================= */
+const DQ=[
+ {id:'caught',t:n=>`물고기 ${n}마리 잡기`,get:()=>S.st.caught,n:[8,15,25]},
+ {id:'rare',t:n=>`희귀 이상 ${n}마리 잡기`,get:()=>S.st.rare,n:[2,4,7]},
+ {id:'perfect',t:n=>`완벽한 포획 ${n}번`,get:()=>S.cnt.perfect,n:[2,4,7]},
+ {id:'spear',t:n=>`작살로 ${n}마리`,get:()=>S.cnt.spear,n:[3,6,10]},
+ {id:'dives',t:n=>`다이빙 ${n}번`,get:()=>S.cnt.dives,n:[1,2,3]},
+ {id:'earned',t:n=>`코인 ${fmt(n)} 벌기`,get:()=>S.st.earned,n:[3000,15000,60000]}
+];
+function dayKey(){return new Date().toISOString().slice(0,10)}
+function ensureDaily(){
+  if(S.daily&&S.daily.d===dayKey())return;
+  const pool=DQ.slice().sort(()=>Math.random()-.5).slice(0,3);
+  S.daily={d:dayKey(),m:pool.map(q=>{const i=ri(0,2);return {id:q.id,i,base:q.get(),done:0}})};
+}
+function dailyHtml(){
+  ensureDaily();
+  let h='<p style="text-align:center;margin:0 0 6px;font-size:12px;opacity:.85">매일 새로 바뀌어요 · 완료하면 상자와 코인!</p>';
+  h+=S.daily.m.map((m,idx)=>{const q=DQ.find(x=>x.id===m.id),need=q.n[m.i],cur=clamp(q.get()-m.base,0,need),ok=cur>=need,rw=Math.round((m.i+1)*400*(1+S.lv*.08));
+    return `<div class="row"><div class="em">📅</div><div class="tx"><b>${q.t(need)}</b><small>${fmt(cur)}/${fmt(need)} · 🪙 ${fmt(rw)} + 📦 상자</small></div>${m.done?'<button class="dis">완료</button>':`<button data-dq="${idx}" class="${ok?'':'dis'}">받기</button>`}</div>`}).join('');
+  return h;
+}
+function dailyClaim(idx){
+  ensureDaily();const m=S.daily.m[idx];if(!m||m.done)return;const q=DQ.find(x=>x.id===m.id),need=q.n[m.i];
+  if(q.get()-m.base<need)return toast('아직 달성하지 못했어요');
+  const rw=Math.round((m.i+1)*400*(1+S.lv*.08));S.coins+=rw;S.st.earned+=rw;m.done=1;S.items.crate2=(S.items.crate2||0)+1;S.cnt.daily++;sfx(1300,.25);toast('🎁 일일 미션 완료! 🪙 '+fmt(rw)+' + 고급 미끼 상자',2500);checkTitles();afterEco();
+}
+
 /* ================= UI ================= */
 let shopTab='sell',bagTab='fish';
 const effMul=()=>POT.sell>0?1.25:1;
@@ -836,7 +949,7 @@ function fishRow(it,i,sellBtn){
 const rodLine=r=>`행운 ${Math.round(r.luck*100)}% · 조작 ${Math.round(r.ctl*100)} · 입질 ${Math.round((1/r.lure-1)*100)}% · 사거리 ${r.rng}m · 한계 ${r.maxkg==null?'∞':fmtKg(r.maxkg)}`;
 function buyBtn(price,attrs,ok){return `<button ${attrs} class="${(ok===undefined?S.coins>=price:ok)?'':'dis'}">🪙 ${fmt(price)}</button>`}
 function renderShop(){
-  const tabs=[['sell','판매'],['rod','🎣 낚싯대'],['bait','🪱 미끼'],['totem','🗿 토템'],['boat','⛵ 배'],['gear','🎒 장비'],['pot','🧪 포션'],['spear','🔱 작살'],['bob','🔴 찌'],['altar','🔮 제단'],['quest','📜 퀘스트']];
+  const tabs=[['sell','판매'],['rod','🎣 낚싯대'],['bait','🪱 미끼'],['totem','🗿 토템'],['boat','⛵ 배'],['gear','🎒 장비'],['pot','🧪 포션'],['spear','🔱 작살'],['bob','🔴 찌'],['altar','🔮 제단'],['npc','🧑 NPC'],['daily','📅 일일'],['quest','📜 낚시꾼']];
   $('shopTabs').innerHTML=tabs.map(([k,n])=>`<button data-t="${k}" class="${k===shopTab?'on':''}">${n}</button>`).join('');
   $('shopTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{shopTab=b.dataset.t;renderShop()});
   const body=$('shopBody');let h='';
@@ -879,7 +992,9 @@ function renderShop(){
     <div class="row"><div class="em">💎</div><div class="tx"><b>엑살티드 유물 ×${S.relX}</b><small>7종 엑살티드 인챈트 중 하나 (레벨 30+에서 낚시 중 아주 드물게 발견)</small></div><button data-alt="2" class="${S.relX>0&&here?'':'dis'}">부여</button></div>
     <div class="row"><div class="em">🪙</div><div class="tx"><b>유물 구매</b><small>레벨 20 이상 · 인챈트 유물 1개</small></div>${buyBtn(11000,'data-relbuy="1"',S.coins>=11000&&S.lv>=20)}</div>
     <p style="font-size:12px;opacity:.8;margin:8px 0 2px">인챈트 목록</p><p style="font-size:12px;opacity:.85;margin:0;line-height:1.6">${ENCH.map(e=>e.n+': '+e.d).join('<br>')}<br><b>엑살티드</b><br>${EXA.map(e=>e.n+': '+e.d).join('<br>')}</p>`;
-  }else if(shopTab==='quest'){
+  }else if(shopTab==='npc'){h=npcHtml()}
+  else if(shopTab==='daily'){h=dailyHtml()}
+  else if(shopTab==='quest'){
     if(!S.q)newQuest();const q=S.q;
     h=`<div class="row"><div class="em">🧑‍🌾</div><div class="tx"><b>낚시꾼 퀘스트</b><small>${RAR[q.r].n} 이상 물고기 ${q.need}마리 (${q.got}/${q.need})<br>보상 🪙 ${fmt(q.reward)} + 가끔 행맨 훅</small></div></div><button class="btn" id="qNew">퀘스트 바꾸기</button>`;
   }
@@ -911,6 +1026,7 @@ function renderShop(){
     else{if(S.relX<1)return toast('엑살티드 유물이 없어요');S.relX--;const i=ri(0,EXA.length-1);S.ench[S.rod]=100+i;toast('💎 엑살티드 '+EXA[i].n+'! '+EXA[i].d,3500)}
     sfx(1500,.3);afterEco()});
   q('[data-relbuy]').forEach(b=>b.onclick=()=>{if(S.lv<20)return toast('레벨 20부터 살 수 있어요');if(spend(11000)){S.rel++;afterEco()}});
+  q('[data-npc]').forEach(b=>b.onclick=npcClaim);q('[data-dq]').forEach(b=>b.onclick=()=>dailyClaim(+b.dataset.dq));
   const qn=$('qNew');if(qn)qn.onclick=()=>{newQuest();renderShop()};
   const ac=$('admCoin');if(ac)ac.onclick=()=>{S.coins+=100000;afterEco()};
 }
@@ -1015,13 +1131,13 @@ function naturalWeather(dt){
 /* ================= 루프 ================= */
 function begin(){
   if(ready)return;ready=true;
-  if(!S.q)newQuest();
+  if(!S.q)newQuest();ensureDaily();
   cold=100;syncCageMarks();setUi();setCtx();checkTitles();
   toast('🎣 부두 끝으로 걸어가서 낚시해요! 상점에서 배·작살·글라이더도 살 수 있어요',3600);
 }
 function update(dt){
   clock+=dt;P.t+=dt;GL.cd=Math.max(0,GL.cd-dt);
-  updateWeather(dt);if(ready)naturalWeather(dt);
+  updateWeather(dt);if(ready){naturalWeather(dt);updateEvents(dt)}
   let mx=0,mz=0;
   if(keys.KeyW||keys.ArrowUp)mz-=1;if(keys.KeyS||keys.ArrowDown)mz+=1;if(keys.KeyA||keys.ArrowLeft)mx-=1;if(keys.KeyD||keys.ArrowRight)mx+=1;
   mx+=joy.dx;mz+=joy.dy;
@@ -1104,5 +1220,5 @@ setUi();
 if(inFrame){parent.postMessage({type:'sablox-ready'},'*');setTimeout(()=>{if(!ready){S=mergeSave(null);begin()}},4000)}
 else{try{S=mergeSave(JSON.parse(localStorage.getItem('fisch_save')||'null'))}catch(e){}begin()}
 requestAnimationFrame(loop);
-window.__fisch={step:dt=>update(dt),S:()=>S,F,P,B,DV,GL,SP,W,POT,FISH,pickFish,hook,doCast,catchFish,stats,rollCatch,renderShop,setTab:t=>{shopTab=t},openPanel,toggleBoat,toggleDive,toggleSpear,launchGlide,placeCage,collectCage,useTotem,cam,setClock:c=>{clock=c},shoot,endDive,diveChest,openItem,checkTitles,sSet:o=>{S=Object.assign(S,o)}};
+window.__fisch={step:dt=>update(dt),S:()=>S,F,P,B,DV,GL,SP,W,POT,FISH,pickFish,hook,doCast,catchFish,stats,rollCatch,renderShop,setTab:t=>{shopTab=t},openPanel,toggleBoat,toggleDive,toggleSpear,launchGlide,placeCage,collectCage,useTotem,BOSS,startEvent,npcClaim,S2:()=>S,cam,setClock:c=>{clock=c},shoot,endDive,diveChest,openItem,checkTitles,sSet:o=>{S=Object.assign(S,o)}};
 })();
