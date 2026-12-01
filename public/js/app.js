@@ -50,6 +50,8 @@
     setRobux();
     claimDaily();
     $('btn-grant').classList.toggle('hidden', !isAdmin());
+    $('btn-switch').classList.toggle('hidden', !isAdmin());
+    $('btn-back-admin').classList.toggle('hidden', !hasBak());
     loadFriends();
     const list = $('game-list');
     list.innerHTML = '';
@@ -229,6 +231,8 @@
   }
 
   /* ---------- 아바타 꾸미기 ---------- */
+  const BAK = 'sablox_admin_bak';
+  const hasBak = () => { try { return !!localStorage.getItem(BAK); } catch (e) { return false; } };
   let owned = new Set();
   const has = (k, d) => !AV.CATS.find(c => c.key === k).designs[d].price || owned.has(k + '.' + d) || isAdmin();
   const lockedNow = () => AV.KEYS.filter(k => { const c = AV.parse(avatar[k]); return c && !has(k, c.d); });
@@ -380,8 +384,48 @@
     $('signup-form').onsubmit = e => { e.preventDefault(); signUp(); };
     $('to-signup').onclick = () => showAuth('signup');
     $('to-login').onclick = () => showAuth('login');
-    $('btn-logout').onclick = async () => { await sb.auth.signOut(); if (adminCh) { try { sb.removeChannel(adminCh); } catch (x) {} adminCh = null; } user = profile = null; avatar = AV.normalize({}); showAuth('login'); };
+    $('btn-logout').onclick = async () => { try { localStorage.removeItem(BAK); } catch (x) {} await sb.auth.signOut(); if (adminCh) { try { sb.removeChannel(adminCh); } catch (x) {} adminCh = null; } user = profile = null; avatar = AV.normalize({}); showAuth('login'); };
     $('btn-avatar').onclick = openAvatar;
+    let swUsers = [];
+    const swFill = () => {
+      const q = $('sw-find').value.trim().toLowerCase(), sel = $('sw-user');
+      sel.innerHTML = '';
+      swUsers.filter(u => u.username !== profile.username && (!q || (u.username || '').toLowerCase().includes(q) || (u.display_name || '').toLowerCase().includes(q))).forEach(u => {
+        const o = document.createElement('option'); o.value = u.username; o.textContent = `${u.display_name || u.username} (${u.username})`; sel.appendChild(o);
+      });
+    };
+    $('sw-find').oninput = swFill;
+    $('btn-switch').onclick = async () => {
+      $('switch-box').style.display = 'flex'; msg('sw-msg', '불러오는 중...');
+      const { data, error } = await sb.rpc('admin_list_users');
+      if (error) return msg('sw-msg', '목록 실패: ' + error.message);
+      swUsers = data || []; $('sw-find').value = ''; swFill(); msg('sw-msg', '');
+    };
+    $('sw-close').onclick = () => { $('switch-box').style.display = 'none'; };
+    $('sw-go').onclick = async () => {
+      const u = $('sw-user').value; if (!u) return msg('sw-msg', '목록에서 유저를 골라 주세요.');
+      msg('sw-msg', '전환 중...');
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        const r = await fetch('/api/admin-switch', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ username: u }) });
+        const j = await r.json();
+        if (!r.ok) return msg('sw-msg', j.error || '전환 실패');
+        localStorage.setItem(BAK, JSON.stringify({ access_token: session.access_token, refresh_token: session.refresh_token }));
+        const { error } = await sb.auth.verifyOtp({ token_hash: j.token_hash, type: 'magiclink' });
+        if (error) { localStorage.removeItem(BAK); return msg('sw-msg', '전환 실패: ' + error.message); }
+        location.reload();
+      } catch (e) { msg('sw-msg', '전환 실패'); }
+    };
+    $('btn-back-admin').onclick = async () => {
+      try {
+        const b = JSON.parse(localStorage.getItem(BAK) || 'null');
+        if (!b) return;
+        const { error } = await sb.auth.setSession(b);
+        if (error) { localStorage.removeItem(BAK); alert('관리자 로그인이 만료됐어요. 다시 로그인해 주세요.'); await sb.auth.signOut(); }
+        else localStorage.removeItem(BAK);
+      } catch (e) { /* ignore */ }
+      location.reload();
+    };
     $('btn-friends').onclick = openFriends;
     $('fr-close').onclick = () => { $('friends-box').style.display = 'none'; clearInterval(frTimer); };
     $('fr-q').oninput = () => { clearTimeout(frSearchT); frSearchT = setTimeout(searchFriends, 300); };

@@ -45,6 +45,31 @@ app.post('/api/signup', async (req, res) => {
   }
 });
 const BUILD = process.env.RENDER_GIT_COMMIT || String(Date.now());
+// 관리자(kimjiyoo0412) 전용: 다른 계정으로 전환할 로그인 토큰 발급
+app.post('/api/admin-switch', async (req, res) => {
+  try {
+    const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    if (!url || !key) return res.status(500).json({ error: '서버 설정이 없어요.' });
+    const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!token) return res.status(401).json({ error: '로그인이 필요해요.' });
+    const admin = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+    const { data: me, error: e1 } = await admin.auth.getUser(token);
+    if (e1 || !me?.user) return res.status(401).json({ error: '로그인이 필요해요.' });
+    const { data: mp } = await admin.from('profiles').select('username').eq('id', me.user.id).maybeSingle();
+    if (!mp || String(mp.username).toLowerCase() !== 'kimjiyoo0412') return res.status(403).json({ error: '관리자만 가능해요.' });
+    const target = String(req.body?.username || '').trim();
+    const { data: tp } = await admin.from('profiles').select('id,username').eq('username', target).maybeSingle();
+    if (!tp) return res.status(404).json({ error: '그런 유저가 없어요.' });
+    const { data: tu, error: e2 } = await admin.auth.admin.getUserById(tp.id);
+    if (e2 || !tu?.user?.email) return res.status(500).json({ error: '계정을 찾지 못했어요.' });
+    const { data: link, error: e3 } = await admin.auth.admin.generateLink({ type: 'magiclink', email: tu.user.email });
+    if (e3 || !link?.properties?.hashed_token) return res.status(500).json({ error: e3?.message || '전환 실패' });
+    res.json({ token_hash: link.properties.hashed_token });
+  } catch (e) {
+    res.status(500).json({ error: e.message || '전환 실패' });
+  }
+});
 app.get('/api/version', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ v: BUILD }); });
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.use(express.static(pub, {

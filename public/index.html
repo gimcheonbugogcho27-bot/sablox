@@ -46,6 +46,8 @@
       <div class="top-right">
         <span class="robux">R$ <b id="robux">0</b></span>
         <span id="me-name" class="me"></span>
+        <button id="btn-switch" class="ghost hidden">계정 전환</button>
+        <button id="btn-back-admin" class="ghost hidden">관리자로 복귀</button>
         <button id="btn-grant" class="ghost hidden">로벅스 지급</button>
         <button id="btn-avatar" class="ghost">아바타</button>
         <button id="btn-logout" class="ghost">로그아웃</button>
@@ -72,6 +74,15 @@
       <p id="fr-msg" class="msg"></p>
       <b style="font-size:13px;opacity:.8">받은 요청</b><div id="fr-in" style="display:grid;gap:6px"></div>
       <b style="font-size:13px;opacity:.8">내 친구</b><div id="fr-list" style="display:grid;gap:6px"></div>
+    </div>
+  </div>
+  <div id="switch-box" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center">
+    <div style="background:#1e2340;border:1px solid var(--edge);border-radius:16px;padding:20px;width:min(340px,90vw);display:grid;gap:10px">
+      <b>계정 전환 (관리자)</b>
+      <input id="sw-find" placeholder="유저 검색 (이름·아이디)" autocomplete="off">
+      <select id="sw-user" size="8" style="width:100%;border-radius:10px;padding:6px;background:#12162c;color:#fff;border:1px solid var(--edge)"></select>
+      <p id="sw-msg" class="msg"></p>
+      <div style="display:flex;gap:8px"><button id="sw-go" type="button">이 계정으로 전환</button><button id="sw-close" type="button" class="ghost">닫기</button></div>
     </div>
   </div>
   <div id="grant-box" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center">
@@ -125,6 +136,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/config.js"></script>
   <script src="/js/avatar-items.js?v=2"></script>
-  <script src="/js/app.js?v=25"></script>
+  <script src="/js/app.js?v=26"></script>
 </body>
 </html>
