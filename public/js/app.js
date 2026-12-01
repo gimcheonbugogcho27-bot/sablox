@@ -336,8 +336,17 @@
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
       camera.position.set(0, 2.4, 10.5); camera.lookAt(0, 2.2, 0);
-      scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-      const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.position.set(3, 6, 5); scene.add(sun);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
+      scene.add(new THREE.HemisphereLight(0xdfeaff, 0x3a3f66, 0.75));
+      const sun = new THREE.DirectionalLight(0xffffff, 0.95); sun.position.set(3, 6, 5); scene.add(sun);
+      const rim = new THREE.DirectionalLight(0x9db8ff, 0.55); rim.position.set(-4, 3, -5); scene.add(rim);
+      const fill = new THREE.DirectionalLight(0xffe6d0, 0.3); fill.position.set(-3, 1, 4); scene.add(fill);
+      try {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+        const sh = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
+        sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; scene.add(sh);
+      } catch (e) { /* 그림자 없이 진행 */ }
       const fig = AV.makeFigure(THREE);
       scene.add(fig.root);
       pv = { renderer, scene, camera, root: fig.root, rig: fig.rig, drag: null, raf: 0 };
@@ -352,7 +361,8 @@
   function previewLoop() {
     if (!pv || $('avatar').classList.contains('hidden')) { if (pv) pv.raf = 0; return; }
     const c = $('av-canvas'), w = c.clientWidth, h = c.clientHeight;
-    if (c.width !== w || c.height !== h) { pv.renderer.setSize(w, h, false); pv.camera.aspect = w / h; pv.camera.updateProjectionMatrix(); }
+    const pr = pv.renderer.getPixelRatio();
+    if (c.width !== Math.round(w * pr) || c.height !== Math.round(h * pr)) { pv.renderer.setSize(w, h, false); pv.camera.aspect = w / h; pv.camera.updateProjectionMatrix(); }
     if (!pv.drag) pv.root.rotation.y += 0.008;
     pv.renderer.render(pv.scene, pv.camera);
     pv.raf = requestAnimationFrame(previewLoop);

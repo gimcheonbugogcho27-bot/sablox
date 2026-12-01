@@ -663,7 +663,16 @@
   function store(THREE) {
     let s = stores.get(THREE);
     if (!s) {
-      s = { box: addGrad(THREE, new THREE.BoxGeometry(1, 1, 1)), geo: {}, mats: {}, tex: {} };
+      const rb = () => { // 모서리가 둥근 블록 (로블록스의 부드러운 플라스틱 느낌)
+        const g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), p = g.attributes.position, n = g.attributes.normal, R = .14, I = .5 - R;
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i), y = p.getY(i), z = p.getZ(i), cx = Math.max(-I, Math.min(I, x)), cy = Math.max(-I, Math.min(I, y)), cz = Math.max(-I, Math.min(I, z));
+          let dx = x - cx, dy = y - cy, dz = z - cz; const l = Math.hypot(dx, dy, dz);
+          if (l > 1e-6) { dx /= l; dy /= l; dz /= l; p.setXYZ(i, cx + dx * R, cy + dy * R, cz + dz * R); n.setXYZ(i, dx, dy, dz); }
+        }
+        return g;
+      };
+      s = { box: addGrad(THREE, rb()), geo: {}, mats: {}, tex: {} };
       s.geoOf = shape => {
         if (!shape || shape === 'box') return s.box;
         if (!s.geo[shape]) {
@@ -681,7 +690,7 @@
         if (o && (o.e || o.mt || o.rg != null)) {
           m = new THREE.MeshStandardMaterial({ color: hex, emissive: o.e ? (o.ec || hex) : '#000000', emissiveIntensity: o.e || 0, metalness: o.mt || 0, roughness: o.rg == null ? .6 : o.rg,
             vertexColors: true, transparent: a < 1, opacity: a, depthWrite: a >= 1 });
-        } else m = new THREE.MeshLambertMaterial({ color: hex, vertexColors: true, transparent: a < 1, opacity: a, depthWrite: a >= 1 });
+        } else m = new THREE.MeshStandardMaterial({ color: hex, roughness: .55, metalness: 0, vertexColors: true, transparent: a < 1, opacity: a, depthWrite: a >= 1 });
         if (o && o.ds) m.side = THREE.DoubleSide;
         return (s.mats[k] = m);
       };
