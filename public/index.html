@@ -46,6 +46,7 @@
       <div class="top-right">
         <span class="robux">R$ <b id="robux">0</b></span>
         <span id="me-name" class="me"></span>
+        <button id="btn-friends" class="ghost">친구<span id="fr-badge" class="hidden" style="margin-left:6px;background:#ef4444;border-radius:10px;padding:0 6px;font-size:11px">0</span></button>
         <button id="btn-grant" class="ghost hidden">로벅스 지급</button>
         <button id="btn-avatar" class="ghost">아바타</button>
         <button id="btn-logout" class="ghost">로그아웃</button>
@@ -57,6 +58,16 @@
     </main>
   </section>
 
+  <div id="friends-box" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center">
+    <div style="background:#1e2340;border:1px solid var(--edge);border-radius:16px;padding:18px;width:min(420px,94vw);max-height:86vh;overflow:auto;display:grid;gap:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>친구</b><button id="fr-close" class="ghost">닫기</button></div>
+      <input id="fr-q" placeholder="유저 검색 (이름·아이디)" autocomplete="off">
+      <div id="fr-results" style="display:grid;gap:6px"></div>
+      <p id="fr-msg" class="msg"></p>
+      <b style="font-size:13px;opacity:.8">받은 요청</b><div id="fr-in" style="display:grid;gap:6px"></div>
+      <b style="font-size:13px;opacity:.8">내 친구</b><div id="fr-list" style="display:grid;gap:6px"></div>
+    </div>
+  </div>
   <div id="grant-box" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center">
     <form id="grant-form" class="card" style="background:#1e2340;border:1px solid var(--edge);border-radius:16px;padding:20px;width:min(340px,90vw);display:grid;gap:10px">
       <b>로벅스 지급 (관리자)</b>
@@ -108,6 +119,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/config.js"></script>
   <script src="/js/avatar-items.js?v=2"></script>
-  <script src="/js/app.js?v=22"></script>
+  <script src="/js/app.js?v=23"></script>
 </body>
 </html>

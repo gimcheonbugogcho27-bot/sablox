@@ -45,6 +45,7 @@
     setRobux();
     claimDaily();
     $('btn-grant').classList.toggle('hidden', !isAdmin());
+    loadFriends();
     const list = $('game-list');
     list.innerHTML = '';
     GAMES.forEach(g => {
@@ -99,8 +100,16 @@
   }
 
   /* ---------- 게임 실행 + 게임과 대화 (아바타·저장) ---------- */
-  function launch(g) {
+  const eggRoom = () => { try { return localStorage.getItem('egg_room') || ''; } catch (e) { return ''; } };
+  const curRoom = () => (curGame === 'egg' ? eggRoom() : '');
+  let presT = null;
+  function pingPresence() { if (user && curGame) sb.rpc('set_presence', { p_game: curGame, p_room: curRoom() }).then(() => {}, () => {}); }
+  function startPresence() { clearInterval(presT); pingPresence(); presT = setInterval(pingPresence, 20000); }
+  function stopPresence() { clearInterval(presT); presT = null; if (user) sb.rpc('set_presence', { p_game: null, p_room: '' }).then(() => {}, () => {}); }
+  function launch(g, room) {
+    if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
+    startPresence();
     $('game-frame').src = `/games/${g.key}.html?v=${Date.now()}`;
     show('game');
     goFullscreen();
@@ -175,6 +184,7 @@
   function leaveGame() {
     const fr = $('game-frame');
     try { fr.contentWindow.postMessage({ type: 'sablox-flush' }, '*'); } catch (e) { /* ignore */ }
+    stopPresence();
     setTimeout(() => { fr.src = 'about:blank'; curGame = null; }, 700);
     exitFullscreen();
     enterLobby();
@@ -367,6 +377,9 @@
     $('to-login').onclick = () => showAuth('login');
     $('btn-logout').onclick = async () => { await sb.auth.signOut(); if (adminCh) { try { sb.removeChannel(adminCh); } catch (x) {} adminCh = null; } user = profile = null; avatar = AV.normalize({}); showAuth('login'); };
     $('btn-avatar').onclick = openAvatar;
+    $('btn-friends').onclick = openFriends;
+    $('fr-close').onclick = () => { $('friends-box').style.display = 'none'; clearInterval(frTimer); };
+    $('fr-q').oninput = () => { clearTimeout(frSearchT); frSearchT = setTimeout(searchFriends, 300); };
     const gb = $('grant-box');
     let gUsers = [];
     const fillUsers = () => {
@@ -406,6 +419,77 @@
     $('btn-back').onclick = leaveGame;
     $('btn-respawn').onclick = respawn;
   }
+
+  /* ---------- 친구 ---------- */
+  const gameTitle = k => (GAMES.find(g => g.key === k) || {}).title || k;
+  let frTimer = null, frSearchT = null;
+  function frBtn(label, fn, cls) { const b = document.createElement('button'); b.type = 'button'; b.className = cls || 'ghost'; b.textContent = label; b.style.padding = '4px 10px'; b.onclick = fn; return b; }
+  function frRow(title, sub) {
+    const r = document.createElement('div');
+    r.style.cssText = 'display:flex;align-items:center;gap:8px;justify-content:space-between;background:rgba(255,255,255,.08);border-radius:10px;padding:8px 10px';
+    const t = document.createElement('div'); t.style.cssText = 'min-width:0;font-size:13px';
+    const b = document.createElement('b'); b.textContent = title; t.appendChild(b);
+    if (sub) { const s2 = document.createElement('div'); s2.style.cssText = 'font-size:11px;opacity:.8'; s2.textContent = sub; t.appendChild(s2); }
+    const act = document.createElement('div'); act.style.cssText = 'display:flex;gap:6px;flex:0 0 auto';
+    r.appendChild(t); r.appendChild(act); r.act = act; return r;
+  }
+  async function frMsgAct(promise, okText) {
+    const { error } = await promise;
+    msg('fr-msg', error ? (/no such user/.test(error.message) ? '그런 유저가 없어요.' : '실패: ' + error.message) : (okText || ''));
+    await loadFriends(); if ($('fr-q').value.trim()) searchFriends();
+  }
+  async function loadFriends() {
+    if (!user) return;
+    const { data, error } = await sb.rpc('friend_list');
+    if (error) return;
+    const list = data || [], inc = list.filter(x => x.rel === 'received'), fr = list.filter(x => x.rel === 'friend'), out = list.filter(x => x.rel === 'sent');
+    const bd = $('fr-badge'); bd.textContent = inc.length; bd.classList.toggle('hidden', !inc.length);
+    const ci = $('fr-in'), cl = $('fr-list'); ci.innerHTML = ''; cl.innerHTML = '';
+    if (!inc.length) ci.innerHTML = '<small style="opacity:.6">없음</small>';
+    inc.forEach(u => {
+      const r = frRow(u.display_name || u.username, '@' + u.username);
+      r.act.appendChild(frBtn('수락', () => frMsgAct(sb.rpc('friend_respond', { p_username: u.username, p_accept: true }), '친구가 되었어요!'), 'primary'));
+      r.act.appendChild(frBtn('거절', () => frMsgAct(sb.rpc('friend_respond', { p_username: u.username, p_accept: false }))));
+      ci.appendChild(r);
+    });
+    if (!fr.length && !out.length) cl.innerHTML = '<small style="opacity:.6">아직 친구가 없어요. 위에서 검색해 보세요.</small>';
+    fr.forEach(u => {
+      const r = frRow((u.online ? '🟢 ' : '⚪ ') + (u.display_name || u.username), u.online ? `${gameTitle(u.game)} 하는 중${u.room ? ' · ' + u.room : ''}` : '오프라인');
+      if (u.online && u.game) r.act.appendChild(frBtn('함께하기', () => joinFriend(u), 'primary'));
+      r.act.appendChild(frBtn('삭제', () => { if (confirm((u.display_name || u.username) + ' 님을 친구에서 삭제할까요?')) frMsgAct(sb.rpc('friend_remove', { p_username: u.username })); }));
+      cl.appendChild(r);
+    });
+    out.forEach(u => {
+      const r = frRow(u.display_name || u.username, '요청 보냄 · 수락 대기 중');
+      r.act.appendChild(frBtn('취소', () => frMsgAct(sb.rpc('friend_remove', { p_username: u.username }))));
+      cl.appendChild(r);
+    });
+  }
+  async function searchFriends() {
+    const q = $('fr-q').value.trim(), box = $('fr-results'); box.innerHTML = '';
+    if (!q) return;
+    const { data, error } = await sb.rpc('search_users', { p_q: q });
+    if (error) return msg('fr-msg', '검색 실패');
+    if (!(data || []).length) box.innerHTML = '<small style="opacity:.6">검색 결과가 없어요.</small>';
+    (data || []).forEach(u => {
+      const r = frRow(u.display_name || u.username, '@' + u.username);
+      if (u.rel === 'none') r.act.appendChild(frBtn('친구 추가', () => frMsgAct(sb.rpc('friend_request', { p_username: u.username }), '친구 요청을 보냈어요.'), 'primary'));
+      else if (u.rel === 'received') r.act.appendChild(frBtn('수락', () => frMsgAct(sb.rpc('friend_respond', { p_username: u.username, p_accept: true }), '친구가 되었어요!'), 'primary'));
+      else { const t = document.createElement('small'); t.textContent = u.rel === 'friend' ? '친구' : '요청 보냄'; r.act.appendChild(t); }
+      box.appendChild(r);
+    });
+  }
+  function joinFriend(u) {
+    const g = GAMES.find(x => x.key === u.game);
+    if (!g) return msg('fr-msg', '이 게임으로는 이동할 수 없어요.');
+    $('friends-box').style.display = 'none'; clearInterval(frTimer);
+    launch(g, g.key === 'egg' ? (u.room || '') : undefined);
+  }
+  function openFriends() {
+    $('friends-box').style.display = 'flex'; msg('fr-msg', ''); $('fr-q').value = ''; $('fr-results').innerHTML = '';
+    loadFriends(); clearInterval(frTimer); frTimer = setInterval(loadFriends, 10000);
+  }
+  setInterval(() => { if (user && !$('lobby').classList.contains('hidden') && $('friends-box').style.display !== 'flex') loadFriends(); }, 30000);
 
   /* ---------- 새 버전 자동 확인 (20초마다) ---------- */
   let buildId = null, reloading = false;
