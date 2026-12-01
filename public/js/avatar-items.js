@@ -748,7 +748,7 @@
   }
   function finish(g, w, h) {
     const r = rng(h * 31 + w * 7); g.globalAlpha = .07;
-    for (let i = 0; i < w * h / 5; i++) { g.fillStyle = r() < .5 ? '#000' : '#fff'; g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 1, 1); }
+    for (let i = 0; i < w * h * 3; i++) { g.fillStyle = r() < .5 ? '#000' : '#fff'; g.fillRect(r() * w, r() * h, .28, .28); }
     g.globalAlpha = 1;
     const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,.12)'); gr.addColorStop(.45, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.2)');
     g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(0, 0, 1, h); g.fillRect(w - 1, 0, 1, h);
@@ -756,10 +756,10 @@
   function texOf(THREE, key, w, h, draw, hd) {
     const s = store(THREE);
     if (!s.tex[key]) {
-      const k = hd ? 3 : 1, cv = document.createElement('canvas'); cv.width = w * k; cv.height = h * k; const g = cv.getContext('2d');
-      if (k > 1) g.scale(k, k);
+      const k = 8, cv = document.createElement('canvas'); cv.width = w * k; cv.height = h * k; const g = cv.getContext('2d');
+      g.imageSmoothingEnabled = true; g.scale(k, k);
       draw(g); finish(g, w, h);
-      const t = new THREE.CanvasTexture(cv); t.magFilter = hd ? THREE.LinearFilter : THREE.NearestFilter; t.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter; t.generateMipmaps = false;
+      const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
       if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
       s.tex[key] = t;
     }
