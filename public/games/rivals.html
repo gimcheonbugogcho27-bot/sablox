@@ -115,6 +115,7 @@ let weapon='rifle',mapK='ind',shirt=SK[0],botN=1,mode='lobby';
 let sbxAvatar=null;
 function rivalsRig(g){const by=n=>g.getObjectByName(n),arms=g.children.filter(o=>o.name==='armG');return{front:-1,pants:'#2b3a55',head:{parent:g,pos:[0,2.22,0],size:.62},body:{parent:g,pos:[0,1.4,0],u:.95,hh:.5/.95,dd:.25/.95},hand:null,meshes:{skin:[by('head')].concat(arms.map(a=>a.children[0])),torso:[by('body')],frontIdx:5,armsFull:arms.map(a=>a.children[0]),armsUpper:arms.map(a=>a.children[1]),legs:[by('l1'),by('r1')],hideHair:[by('hair'),by('hairb')]}}}
 function applySbx(){if(window.SABLOX_AV&&sbxAvatar&&typeof lch!=='undefined'&&lch)SABLOX_AV.apply(THREE,rivalsRig(lch),sbxAvatar)}
+window.addEventListener('message',e=>{if(e.source===parent&&e.data&&e.data.type==='sablox-init'){window.SBX_ADMIN=!!(e.data.user&&e.data.user.isAdmin);var nb=$('nbtn');if(nb)nb.style.display=window.SBX_ADMIN?'':'none'}});
 window.addEventListener('message',e=>{if(e.data&&e.data.type==='sablox-avatar'&&e.data.avatar){sbxAvatar=e.data.avatar;applySbx()}});
 if(window.parent!==window)window.parent.postMessage({type:'sablox-ready'},'*');
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;document.body.prepend(R.domElement);
@@ -328,10 +329,10 @@ const NK=[['fly','FLY','스페이스 상승 · Shift 하강'],['noclip','NOCLIP'
 function nrender(){$('ntg').innerHTML=NK.map(k=>`<div class="tg${C[k[0]]?' on':''}" data-k="${k[0]}"><span>${k[1]}<small>${k[2]}</small></span><i></i></div>`).join('')}
 $('ntg').addEventListener('click',e=>{const t=e.target.closest('[data-k]');if(!t)return;const k=t.dataset.k;C[k]^=1;nrender();applyInvis();$('bd').style.display=C.fly&&mode=='game'?'flex':'none';
  if(k=='bhp')bots.forEach(b=>{b.max=C.bhp?50000:100;b.hp=b.max;drawBar(b)})});
-function nopen(){nosOpen=1;$('npw').style.display='none';$('nos').style.display='block';nrender();document.exitPointerLock&&document.exitPointerLock()}
+function nopen(){if(!window.SBX_ADMIN)return;nosOpen=1;$('npw').style.display='none';$('nos').style.display='block';nrender();document.exitPointerLock&&document.exitPointerLock()}
 function nclose(){$('nos').style.display='none';nosOpen=0;if(mode=='game'&&!TOUCH&&$('pause').style.display!='flex')R.domElement.requestPointerLock&&R.domElement.requestPointerLock()}
 function chk(){if($('pwi').value=='0000')nopen();else{$('pwi').value='';$('pwi').placeholder='WRONG'}}
-$('nbtn').onclick=()=>{if($('nos').style.display=='block'){nclose();return}nosOpen=1;$('npw').style.display='block';$('pwi').value='';$('pwi').placeholder='PASSWORD';$('pwi').focus();document.exitPointerLock&&document.exitPointerLock()};
+$('nbtn').onclick=()=>{if(!window.SBX_ADMIN)return;if($('nos').style.display=='block'){nclose();return}nosOpen=1;$('npw').style.display='block';$('pwi').value='';$('pwi').placeholder='PASSWORD';$('pwi').focus();document.exitPointerLock&&document.exitPointerLock()};
 $('pwok').onclick=chk;$('pwi').onkeydown=e=>{if(e.key=='Enter')chk()};
 $('pwx').onclick=()=>{$('npw').style.display='none';nosOpen=0};$('nx').onclick=nclose;
 addEventListener('keydown',e=>{if(document.activeElement===$('pwi'))return;if(e.key>='0'&&e.key<='9'){kb=(kb+e.key).slice(-4);if(kb=='0000'){kb='';nopen()}}});

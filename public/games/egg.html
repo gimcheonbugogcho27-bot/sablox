@@ -2748,6 +2748,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   }
 
   A.open = () => {
+    if (!G.isAdminAcct) { G.sfx('no'); G.ui.toast('관리자 계정만 사용할 수 있어요', '#ff5a6a'); return; }
     if (A.unlocked) return A.panel();
     $('#modal').innerHTML = `<header><h2>관리자</h2><button class="x" aria-label="닫기">✕</button></header>
       <div class="body"><label class="f">비밀번호<input id="admPw" type="password" inputmode="numeric" maxlength="8"></label>
@@ -2755,7 +2756,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     $('#modal .x').onclick = G.ui.close;
     $('#modalBg').classList.add('show');
     const go = () => {
-      if ($('#admPw').value === PW) { A.unlocked = true; A.panel(); }
+      if (G.isAdminAcct && $('#admPw').value === PW) { A.unlocked = true; A.panel(); }
       else { G.sfx('no'); G.ui.toast('비밀번호가 틀려요', '#ff5a6a'); }
     };
     $('#admGo').onclick = go;
@@ -3539,6 +3540,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       if (!d || d.type !== 'sablox-init' || started || !d.user || !window.THREE) return;
       started = true;
       try {
+        G.isAdminAcct = !!d.user.isAdmin;
         G.setAccount({ id: d.user.id, sid: 'u' + String(d.user.id).replace(/-/g, '').slice(0, 24), name: d.user.name || d.user.username || '알도둑', save: d.save });
         G.acctAvatar = d.avatar;
         G.room = G.cleanRoom(G.ls.get('egg_room') || '');

@@ -78,6 +78,8 @@
   function respawn() {
     try { $('game-frame').contentWindow.postMessage({ type: 'sablox-respawn' }, '*'); } catch (e) { /* ignore */ }
   }
+  const ADMIN_USER = 'kimjiyoo0412';
+  function isAdmin() { return !!(profile && profile.username && String(profile.username).toLowerCase() === ADMIN_USER); }
   async function sendInit(win) {
     if (!win || !user || !curGame) return;
     let save = null;
@@ -86,7 +88,8 @@
       save = data ? data.data : null;
     } catch (e) { /* 저장이 없어도 게임은 시작 */ }
     const name = (profile && profile.display_name) || '';
-    win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username }, avatar, save }, '*');
+    win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username, isAdmin: isAdmin() }, avatar, save }, '*');
+    win.postMessage({ type: 'bw2:account', isAdmin: isAdmin(), towerAdmin: isAdmin(), players: [] }, '*');
     win.postMessage({ type: 'sablox-avatar', avatar, name }, '*');
   }
   window.addEventListener('message', async e => {
