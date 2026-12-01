@@ -36,7 +36,6 @@ jobs:
         with: { node-version: 20 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - uses: android-actions/setup-android@v3
       - name: Build Android apk
         working-directory: app-shell/mobile
         run: |
