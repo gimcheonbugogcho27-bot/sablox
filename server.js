@@ -44,6 +44,8 @@ app.post('/api/signup', async (req, res) => {
     res.status(500).json({ error: e.message || '가입 실패' });
   }
 });
+const BUILD = process.env.RENDER_GIT_COMMIT || String(Date.now());
+app.get('/api/version', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ v: BUILD }); });
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.use(express.static(pub, {
   maxAge: '1h',

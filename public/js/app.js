@@ -388,6 +388,27 @@
     $('btn-respawn').onclick = respawn;
   }
 
+  /* ---------- 새 버전 자동 확인 (20초마다) ---------- */
+  let buildId = null, reloading = false;
+  async function checkVersion() {
+    if (reloading) return;
+    try {
+      const r = await fetch('/api/version?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const v = (await r.json()).v;
+      if (buildId === null) { buildId = v; return; }
+      if (v && v !== buildId) {
+        reloading = true;
+        const fr = $('game-frame');
+        try { if (fr && fr.contentWindow) fr.contentWindow.postMessage({ type: 'sablox-flush' }, '*'); } catch (e) { /* ignore */ }
+        setTimeout(() => location.reload(), 1200);
+      }
+    } catch (e) { /* 오프라인이면 다음에 */ }
+  }
+  setInterval(checkVersion, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+  checkVersion();
+
   function init() {
     if (!cfg.url || !cfg.key || !window.supabase) {
       showAuth('login');
