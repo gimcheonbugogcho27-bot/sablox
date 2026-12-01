@@ -437,7 +437,10 @@ G.TRAITS = [
   { n: '무지개', c: 'rainbow', m: 8,   cost: 1.5e8 },
   { n: '은하',   c: '#b98cff', m: 10,  cost: 7e8 },
   { n: '천상',   c: '#fff8d0', m: 15,  cost: 3e9 },
-  { n: '혼돈',   c: '#ff2e88', m: 25,  cost: 1.5e10 }
+  { n: '혼돈',   c: '#ff2e88', m: 25,  cost: 1.5e10 },
+  { n: '오로라', c: '#5affc8', m: 40,  cost: 1e18, rb: 60 },
+  { n: '블랙홀', c: '#1a0030', m: 80,  cost: 1e18, rb: 200 },
+  { n: '신',     c: '#fffbe0', m: 150, cost: 1e18, rb: 500 }
 ];
 
 // 트레일 (12종)
@@ -453,7 +456,10 @@ G.TRAILS = [
   { n: '천사깃털', c: '#ffffff', b: 0.10, cost: 2.5e8 },
   { n: '은하수',   c: '#b07cff', b: 0.12, cost: 1e9 },
   { n: '무지개',   c: 'rainbow', b: 0.15, cost: 5e9 },
-  { n: '공허',     c: '#2a0a3a', b: 0.20, cost: 2.5e10 }
+  { n: '공허',     c: '#2a0a3a', b: 0.20, cost: 2.5e10 },
+  { n: '다이아 가루', c: '#7fe7ff', b: 0.25, cost: 1e18, rb: 150 },
+  { n: '황금 번개',   c: '#ffd54a', b: 0.35, cost: 1e18, rb: 400 },
+  { n: '은하 폭풍',   c: 'rainbow', b: 0.50, cost: 1e18, rb: 1000 }
 ];
 
 // 러닝머신 13단계: g = 초당 속도 증가, cost = 해금 비용
@@ -2416,24 +2422,33 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     open('상점', '', 'shop');
     const render = () => {
       S = G.S();
-      let h = `<div class="tabs"><button data-t="trait" class="${tab === 'trait' ? 'on' : ''}">변이 (알·펫에 바르기)</button><button data-t="trail" class="${tab === 'trail' ? 'on' : ''}">트레일</button></div>${money()}`;
+      let h = `<div class="tabs"><button data-t="trait" class="${tab === 'trait' ? 'on' : ''}">변이 (알·펫에 바르기)</button><button data-t="trail" class="${tab === 'trail' ? 'on' : ''}">트레일</button><button data-t="rb" class="${tab === 'rb' ? 'on' : ''}" style="background:#6d28d9;color:#fff">💎 R$</button></div>${money()}`;
       if (tab === 'trait') {
         h += `<p class="hint">구매한 변이는 <b>펫</b> 버튼에서 펫에 바를 수 있어요. 한 마리에 최대 3개, 배수는 곱해져요.<br><b>최종 수익 = 기본 수익 × 변이 배수 × 크기 배수</b></p><div class="grid">`;
         G.TRAITS.forEach((T, i) => {
+          if (T.rb) return;
           const bg = T.c === 'rainbow' ? 'linear-gradient(135deg,#ff5a5a,#ffd84a,#5aff9a,#5ac8ff,#b45aff)' : `radial-gradient(circle at 35% 30%,#fff8,${T.c} 45%,#0004)`;
           h += `<div class="card"><div class="orb" style="background:${bg}"></div><b>${esc(T.n)}</b><small>수익 ×${T.m}</small><small>보유 ${S.inv[i]}개</small><button class="buy" data-i="${i}" ${S.money < T.cost ? 'disabled' : ''}>$${G.fmt(T.cost)}</button></div>`;
         });
+      } else if (tab === 'rb') {
+        h += `<div class="wallet" style="color:#c4b5fd">내 로벅스 <b>${G.RBADMIN ? '∞' : 'R$ ' + G.fmt(G.RB)}</b></div><p class="hint">로벅스는 사블록스 로비에서 확인해요. 영구 혜택은 한 번만 사면 계속돼요.</p>`;
+        let gname = '';
+        G.rbItems().forEach(it => { if (it.g !== gname) { gname = it.g; h += `<p class="hint" style="margin:10px 0 2px;font-weight:bold;color:#c4b5fd">${gname}</p>`; } h += `<div class="penRow"><span><b>${esc(it.n)}</b><br><small>${esc(it.t)}</small></span>${it.own ? '<button class="buy" disabled>보유</button>' : `<button class="buy rbb" data-k="${it.k}" style="background:#8b5cf6;color:#fff">R$ ${G.fmt(it.pr)}</button>`}</div>`; });
+        h += '<div>';
       } else {
         h += `<p class="hint">트레일은 달릴 때 뒤에 남는 빛이에요. 이동 속도 보너스도 있어요.</p><div class="grid">`;
         G.TRAILS.forEach((T, i) => {
           const own = S.trails[i], eq = S.trail === i;
+          if (T.rb && !own) return;
           const bg = T.c === 'rainbow' ? 'linear-gradient(90deg,#ff5a5a,#ffd84a,#5aff9a,#5ac8ff,#b45aff)' : `linear-gradient(90deg,transparent,${T.c})`;
           h += `<div class="card ${eq ? 'eq' : ''}"><div class="streak" style="background:${bg}"></div><b>${esc(T.n)}</b><small>속도 +${Math.round(T.b * 100)}%</small><button class="buy" data-i="${i}" ${!own && S.money < T.cost ? 'disabled' : ''}>${own ? (eq ? '장착 해제' : '장착') : '$' + G.fmt(T.cost)}</button></div>`;
         });
       }
       body().innerHTML = h + '</div>';
       body().querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
-      body().querySelectorAll('.buy').forEach(b => b.onclick = () => {
+      UI.rbRefresh = () => { if (tab === 'rb' && $('#modal .tabs')) render(); };
+      body().querySelectorAll('.rbb').forEach(b => b.onclick = () => G.rbBuy(b.dataset.k, render));
+      body().querySelectorAll('.buy:not(.rbb)').forEach(b => b.onclick = () => {
         const i = +b.dataset.i;
         const ok = tab === 'trait' ? G.buyTrait(i) : G.buyTrail(i);
         if (!ok) { G.sfx('no'); UI.toast('돈이 부족해요', '#ff5a6a'); }
@@ -2847,7 +2862,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   function defSave() {
     return { v: 1, id: G.uid() + G.uid(), name: '알도둑' + Math.floor(100 + Math.random() * 900), money: 150, speed: 10,
       slots: Array(G.SLOTS).fill(null), inv: Array(G.TRAITS.length).fill(0), trails: Array(G.TRAILS.length).fill(false), trail: -1,
-      mills: G.MILLS.map((m, i) => i === 0), found: {}, bag: [], pets: [], penCap: 12, penLv: 0, lastT: Date.now(), best: 0, steals: 0 };
+      mills: G.MILLS.map((m, i) => i === 0), found: {}, bag: [], pets: [], penCap: 12, penLv: 0, lastT: Date.now(), best: 0, steals: 0, rb: {} };
   }
   function fix(s) {
     const d = defSave();
@@ -2857,6 +2872,9 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     s.slots = s.slots.map(it => { if (it && it.h) { it.eq = s.pets.filter(p => p.eq).length < G.EQUIP_MAX; s.pets.push(it); return null; } return it; });
     s.bag = s.bag.filter(it => { if (it.h) { s.pets.push(it); return false; } return true; });
     s.penCap = Math.max(s.penCap, s.pets.length);
+    while (s.inv.length < G.TRAITS.length) s.inv.push(0);
+    while (s.trails.length < G.TRAILS.length) s.trails.push(false);
+    if (!s.rb || typeof s.rb !== 'object') s.rb = {};
     return s;
   }
   function loadLocal() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return s && s.v ? fix(s) : null; } catch (e) { return null; } }
@@ -2922,13 +2940,16 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
 
   // ---------- 계산 ----------
   // 수익은 장착한 펫만
-  function totalIncome() { return S.pets.reduce((a, p) => a + (p.eq ? G.fullIncome(p) : 0), 0); }
+  const boostOn = () => !!(S && S.rb && (S.rb.until || 0) > Date.now());
+  const rbInc = () => ((S.rb && S.rb.inc) || 1) * (boostOn() ? 2 : 1);
+  function totalIncome() { return S.pets.reduce((a, p) => a + (p.eq ? G.fullIncome(p) : 0), 0) * rbInc(); }
   const eqCount = () => S.pets.filter(p => p.eq).length;
   G.eqCount = eqCount;
   G.totalIncome = totalIncome;
   function moveSpeed() {
     let v = G.moveFor(S.speed);
     if (S.trail >= 0) v *= 1 + G.TRAILS[S.trail].b;
+    if (S.rb && S.rb.spd) v *= S.rb.spd;
     if (P.carry) v *= G.carryPen(P.carry.item);
     return v;
   }
@@ -3294,7 +3315,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     if (t - lastHatch > 0.5) {
       lastHatch = t;
       const hdt = Math.min(5, (now - (G.lastHatchNow || now)) / 1000); G.lastHatchNow = now;
-      const mult = G.isNight(now) ? G.NIGHT.boost : 1;
+      const mult = (G.isNight(now) ? G.NIGHT.boost : 1) * ((S.rb && S.rb.hatch) ? 2 : 1) * (boostOn() ? 2 : 1);
       let changed = false;
       S.slots.forEach((it, k) => {
         if (!it) return;
@@ -3564,6 +3585,41 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   }
 
   // ---------- 상점/퓨즈/판매 동작 (UI에서 호출) ----------
+
+  // ---------- 로벅스(R$) 전용 상점 ----------
+  G.RB = 0; G.RBADMIN = false;
+  const rbPend = {}; let rbSeq = 0;
+  G.rbItems = () => {
+    const rb = S.rb || (S.rb = {}), L = [];
+    const tierNext = (key, tiers, label, desc) => { const cur = rb[key] || 1, nx = tiers.find(t => t[0] > cur); if (nx) L.push({ k: key + nx[0], g: '♾️ 영구 혜택', n: label(nx[0]), t: desc(nx[0]), pr: nx[1], ap: () => { rb[key] = nx[0]; } }); else L.push({ k: key + 'max', g: '♾️ 영구 혜택', n: label(tiers[tiers.length - 1][0]), t: '최고 단계 보유 중', pr: 0, own: true }); };
+    tierNext('inc', [[1.5, 300], [2, 800], [3, 2000], [5, 5000]], v => '💰 수익 ×' + v + ' (영구)', v => '모든 펫 수익과 오프라인 수익이 ×' + v);
+    tierNext('spd', [[1.3, 400], [1.6, 1200]], v => '👟 이동속도 ×' + v + ' (영구)', v => '달리기가 ×' + v + ' 빨라져요');
+    L.push({ k: 'hatch', g: '♾️ 영구 혜택', n: '🥚 부화 속도 ×2 (영구)', t: '알이 2배 빨리 부화해요', pr: 500, own: !!rb.hatch, ap: () => { rb.hatch = 1; } });
+    L.push({ k: 'boost', g: '⚡ 부스트·소모품', n: '⚡ 슈퍼 부스트 30분', t: '수익 ×2 · 부화 ×2 (접속 안 해도 시간은 흘러요)', pr: 40, ap: () => { rb.until = Math.max(Date.now(), rb.until || 0) + 1800000; } });
+    L.push({ k: 'pen', g: '⚡ 부스트·소모품', n: '🐾 펫 우리 +8칸', t: '여러 번 살 수 있어요', pr: 60, ap: () => { S.penCap += 8; } });
+    L.push({ k: 'cash1', g: '⚡ 부스트·소모품', n: '💵 돈 주머니', t: '약 20분치 수익 (최소 $100,000)', pr: 30, ap: () => { S.money += Math.max(1e5, totalIncome() * 1200); } });
+    L.push({ k: 'cash2', g: '⚡ 부스트·소모품', n: '💰 돈 상자', t: '약 2시간 반치 수익 (최소 $1,000,000)', pr: 150, ap: () => { S.money += Math.max(1e6, totalIncome() * 9000); } });
+    G.TRAITS.forEach((T, i) => { if (T.rb) L.push({ k: 'tr' + i, g: '🧬 전용 변이 (1개)', n: T.n + ' 변이 ×' + T.m, t: '펫·알에 바르면 수익 ×' + T.m + ' (여러 번 구매 가능)', pr: T.rb, ap: () => { S.inv[i]++; } }); });
+    G.TRAILS.forEach((T, i) => { if (T.rb) L.push({ k: 'tl' + i, g: '✨ 전용 트레일', n: T.n + ' 트레일', t: '이동 속도 +' + Math.round(T.b * 100) + '%', pr: T.rb, own: !!S.trails[i], ap: () => { S.trails[i] = true; S.trail = i; } }); });
+    return L;
+  };
+  G.rbBuy = (k, cb) => {
+    const it = G.rbItems().find(x => x.k === k); if (!it || it.own) return;
+    if (window.parent === window) return G.ui.toast('로벅스 상품은 사블록스에서 접속해야 살 수 있어요', '#ff5a6a');
+    if (!G.RBADMIN && G.RB < it.pr) { G.sfx('no'); return G.ui.toast('로벅스가 부족해요 (R$ ' + G.fmt(it.pr) + ')', '#ff5a6a'); }
+    const id = ++rbSeq; rbPend[id] = { it, cb, t: setTimeout(() => { if (rbPend[id]) { delete rbPend[id]; G.ui.toast('응답이 없어요. 다시 시도해 주세요', '#ff5a6a'); } }, 8000) };
+    try { window.parent.postMessage({ type: 'sablox-spend', game: 'egg', item: k, amount: it.pr, reqId: id }, '*'); } catch (e) { G.ui.toast('결제 실패', '#ff5a6a'); }
+  };
+  window.addEventListener('message', e => {
+    const d = e.data || {};
+    if (d.type === 'sablox-init') { G.RB = d.robux | 0; G.RBADMIN = !!(d.user && d.user.isAdmin); }
+    else if (d.type === 'sablox-robux') { G.RB = d.balance | 0; if (d.admin) G.RBADMIN = true; if (G.ui && G.ui.rbRefresh) G.ui.rbRefresh(); }
+    else if (d.type === 'sablox-spend-result') {
+      const p = rbPend[d.reqId]; if (!p) return; clearTimeout(p.t); delete rbPend[d.reqId];
+      if (!d.ok) { G.ui.toast(d.error === 'not enough' ? '로벅스가 부족해요' : '결제 실패: ' + d.error, '#ff5a6a'); return; }
+      G.RB = d.balance | 0; if (d.admin) G.RBADMIN = true; p.it.ap(); G.sfx('buy'); G.ui.toast('💎 구매 완료! ' + p.it.n, '#c4b5fd'); G.saveNow(); if (p.cb) p.cb();
+    }
+  });
   G.buyTrait = i => { const c = G.TRAITS[i].cost; if (S.money < c) return false; S.money -= c; S.inv[i]++; G.sfx('buy'); G.saveNow(); return true; };
   G.buyTrail = i => { if (S.trails[i]) { S.trail = S.trail === i ? -1 : i; G.saveNow(); return true; } const c = G.TRAILS[i].cost; if (S.money < c) return false; S.money -= c; S.trails[i] = true; S.trail = i; G.sfx('buy'); G.saveNow(); return true; };
   // 특성: 펫(id) 또는 둥지 알

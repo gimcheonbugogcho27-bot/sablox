@@ -193,7 +193,7 @@ const SRV=(()=>{
 })();
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SAVE='speed_keyboard_escape_v1';
-const DEF={speed:0,coins:0,wins:0,rebirths:0,items:{},potions:0,cleared:{},codes:{},gift:false,muted:false,deaths:0,cos:{own:{},trail:'',aura:''},cs:75,csOn:true};
+const DEF={speed:0,coins:0,wins:0,rebirths:0,items:{},potions:0,cleared:{},codes:{},gift:false,muted:false,deaths:0,cos:{own:{},trail:'',aura:''},cs:75,csOn:true,rb:{own:{}}};
 function loadSave(){const s=JSON.parse(JSON.stringify(DEF));try{Object.assign(s,JSON.parse(localStorage.getItem(SAVE)||'{}'))}catch(e){}return s}
 function save(){try{localStorage.setItem(SAVE,JSON.stringify(S))}catch(e){}try{if(parent!==window)parent.postMessage({type:'bw2:save',save:S},'*')}catch(e){}}
 let S=loadSave();
@@ -548,11 +548,12 @@ const ITEMS=[
  {id:'galaxy50',name:'갤럭시 오버로드',desc:'걸음당 스피드 획득량 +27.5% · 영구 적용',price:7245508719655,icon:'🏆',nw:3,boost:0.275}
 ];
 /* 신규 아이템 효과 헬퍼 */
-const winItemM=()=>S.items.winx8?8:S.items.winx4?4:S.items.winx2?2:1;
+const winItemM=()=>(S.items.winx8?8:S.items.winx4?4:S.items.winx2?2:1)*((S.rb&&S.rb.win)||1);
 const treadM=()=>S.items.tread25?25:S.items.tread12?12:S.items.tread6?6:3;
 const luckyRoll=()=>{const r=Math.random();return S.items.lucky2&&r<.25?10:S.items.lucky&&r<.1?5:1};
 const shMax=()=>S.items.shield3?3:S.items.shield2?2:S.items.shield?1:0;
-const coinMul=()=>(S.items.coin10?10:S.items.coin5?5:S.items.coin3?3:S.items.coin2?2:1)*(XB.coin>0?XB.coinM:1);
+const coinMul=()=>(S.items.coin10?10:S.items.coin5?5:S.items.coin3?3:S.items.coin2?2:1)*(XB.coin>0?XB.coinM:1)*((S.rb&&S.rb.coin)||1)*(rbBoost()?2:1);
+const rbBoost=()=>!!(S&&S.rb&&(S.rb.until||0)>Date.now());
 const TRAILS=[
  {id:'t_flame',name:'불꽃 트레일',icon:'🔥',price:3,mult:1.5,cols:['#ff4a1a','#ff9a1a','#ffd24d']},
  {id:'t_thunder',name:'번개 트레일',icon:'⚡',price:10,mult:2,cols:['#fff35c','#ffffff','#7fd0ff']},
@@ -560,7 +561,9 @@ const TRAILS=[
  {id:'t_galaxy',name:'은하 트레일',icon:'🌌',price:60,mult:5,cols:['#8a5cff','#ff5ce1','#5cc8ff','#ffffff']},
  {id:'t_tick',name:'틱피니티 트레일',icon:'♾️',price:150,mult:20,rainbow:1,inf:1},
  {id:'t_meteor',name:'유성 트레일',icon:'🌠',price:500,mult:40,cols:['#ff9a1a','#ffd24d','#ffffff','#7fe6ff']},
- {id:'t_king',name:'갤럭시 킹 트레일',icon:'👑',price:2000,mult:100,rainbow:1,inf:1}
+ {id:'t_king',name:'갤럭시 킹 트레일',icon:'👑',price:2000,mult:100,rainbow:1,inf:1},
+ {id:'t_rb1',name:'다이아 트레일',icon:'💎',price:0,rb:400,mult:150,cols:['#7fe7ff','#ffffff','#b9f2ff']},
+ {id:'t_rb2',name:'신의 트레일',icon:'🌟',price:0,rb:1200,mult:400,rainbow:1,inf:1}
 ];
 const AURAS=[
  {id:'a_glow',name:'빛 아우라',icon:'✨',price:3,mult:1.5,col:'#fff2a0',orbs:4},
@@ -569,7 +572,9 @@ const AURAS=[
  {id:'a_void',name:'공허 아우라',icon:'🕳️',price:60,mult:5,col:'#a040ff',orbs:8},
  {id:'a_tick',name:'틱피니티 아우라',icon:'♾️',price:150,mult:20,rainbow:1,orbs:12,inf:1},
  {id:'a_nebula',name:'성운 아우라',icon:'🌌',price:500,mult:40,col:'#b06bff',orbs:14},
- {id:'a_bang',name:'빅뱅 아우라',icon:'☄️',price:2000,mult:100,rainbow:1,orbs:16,inf:1}
+ {id:'a_bang',name:'빅뱅 아우라',icon:'☄️',price:2000,mult:100,rainbow:1,orbs:16,inf:1},
+ {id:'a_rb1',name:'다이아 아우라',icon:'💎',price:0,rb:400,mult:150,col:'#7fe7ff',orbs:12},
+ {id:'a_rb2',name:'황제 아우라',icon:'👑',price:0,rb:1200,mult:400,rainbow:1,orbs:18,inf:1}
 ];
 const cosDef=(list,id)=>list.find(x=>x.id===id);
 function cosMult(){let m=1;const t=cosDef(TRAILS,S.cos.trail),a=cosDef(AURAS,S.cos.aura);if(t&&S.cos.own[t.id])m*=t.mult;if(a&&S.cos.own[a.id])m*=a.mult;return m}
@@ -1489,7 +1494,7 @@ function hurt(){
  cv.style.filter='brightness(1.8) saturate(1.5)';setTimeout(()=>cv.style.filter='',120);
 }
 const AD={autoReb:false,abuse:false,unlocked:false,fly:false,noclip:false,tread:false,step:{on:false,mult:10,time:60,left:0},win:{on:false,mult:10,time:60,left:0}};
-function mult(){let m=1;if(S.items.steps2)m*=2;if(S.items.steps3)m*=2;if(S.items.steps8)m*=2;if(S.items.steps16)m*=2;if(S.items.steps32)m*=2;if(S.items.steps64)m*=2;if(S.items.steps128)m*=2;if(S.items.steps256)m*=2;for(const it of ITEMS)if(it.boost&&S.items[it.id])m*=1+it.boost;m*=1+(S.items.rebirthx?.75:.5)*S.rebirths;m*=cosMult();if(AE.lucky>0)m*=20*ADMIN_EVENT_CONFIG.intensity;if(potionT>0)m*=S.items.potion3?4:2;if(ev&&ev.id==='rain')m*=ev.intensity||3;if(AD.abuse&&AD.step.on)m*=AD.step.mult;if(XB.step>0)m*=XB.stepM;return m}
+function mult(){let m=1;if(S.items.steps2)m*=2;if(S.items.steps3)m*=2;if(S.items.steps8)m*=2;if(S.items.steps16)m*=2;if(S.items.steps32)m*=2;if(S.items.steps64)m*=2;if(S.items.steps128)m*=2;if(S.items.steps256)m*=2;for(const it of ITEMS)if(it.boost&&S.items[it.id])m*=1+it.boost;m*=1+(S.items.rebirthx?.75:.5)*S.rebirths;m*=cosMult();if(AE.lucky>0)m*=20*ADMIN_EVENT_CONFIG.intensity;if(potionT>0)m*=S.items.potion3?4:2;if(ev&&ev.id==='rain')m*=ev.intensity||3;if(AD.abuse&&AD.step.on)m*=AD.step.mult;if(XB.step>0)m*=XB.stepM;m*=((S.rb&&S.rb.step)||1)*(rbBoost()?5:1);return m}
 function naturalSpeed(){return 5.5+7.5*(1-Math.exp(-S.speed/3000))}
 /* 커스텀 속도: 레벨 10마다 최대치 +1 m/s (기본 13 → 최대 300) */
 /* 레벨 1 = 25 m/s, Lv.93까지 레벨마다 +3 (300 m/s), 그 뒤 레벨마다 +10 → Lv.1863에서 최대 18000 m/s */
@@ -2595,6 +2600,7 @@ $('modal').addEventListener('click',e=>{
  else if(a==='cbuy')cosBuy(e.target.dataset.k,e.target.dataset.id);
  else if(a==='ceq')cosEquip(e.target.dataset.k,e.target.dataset.id);
  else if(a==='potion'){if(S.coins>=POTION_PRICE){ACH.grace(1.5);S.coins-=POTION_PRICE;S.potions++;sfx('buy');save();showShop()}}
+ else if(a==='rbbuy')rbBuy(e.target.dataset.k);
  else if(a==='reb')doRebirth();
  else if(a==='code')redeem($('codeIn').value);
  else if(a==='gift')claimGift();
@@ -2640,6 +2646,7 @@ function showSpeedSet(){
 }
 function showShop(){
  let h=`<p>🪙 보유 코인: <b>${fmt(S.coins)}</b></p>`;
+ h+=rbShopHtml();
  let nwH=false,nwH2=false,nwH3=false;
  for(const it of ITEMS){
   if(it.nw===1&&!nwH){nwH=true;h+='<h3 style="margin:12px 0 4px">🆕 신규 아이템 20종</h3>'}
@@ -2654,12 +2661,64 @@ function showShop(){
  for(const [kind,list] of [['trail',TRAILS],['aura',AURAS]]){
   for(const it of list){
    const own=S.cos.own[it.id],eq=S.cos[kind]===it.id;
+   if(it.rb&&!own)continue;
    h+=`<div class="row"><div>${it.icon} <b>${it.name}</b><small>걸음 배수 x${it.mult}${it.inf?' · ♾️ 최상위 등급':''}</small></div>
    <button class="${eq?'b':own?'g':'g'}" data-a="${own?'ceq':'cbuy'}" data-k="${kind}" data-id="${it.id}" ${!own&&S.wins<it.price?'disabled':''}>${eq?'장착중 (해제)':own?'장착':'🏆 '+fmt(it.price)}</button></div>`;
   }
  }
  openModal('🛒 상점',h);
 }
+
+/* ============ 로벅스(R$) 전용 상점 ============ */
+let RB=0,RBADMIN=false;const rbPend={};let rbSeq=0;
+function rbItems(){
+ const rb=S.rb||(S.rb={own:{}});rb.own=rb.own||{};const L=[];
+ const tier=(key,tiers,label,desc)=>{const cur=rb[key]||1,nx=tiers.find(t=>t[0]>cur);if(nx)L.push({k:key+nx[0],g:'♾️ 영구 혜택',n:label(nx[0]),t:desc(nx[0]),pr:nx[1],ap:()=>{rb[key]=nx[0]}});else L.push({k:key+'max',g:'♾️ 영구 혜택',n:label(tiers[tiers.length-1][0]),t:'최고 단계 보유 중',pr:0,own:true})};
+ tier('step',[[2,200],[5,600],[10,1500],[25,4000],[100,10000]],v=>'👣 걸음 배수 ×'+v+' (영구)',v=>'모든 걸음 획득이 ×'+v+' (다른 배수와 곱해져요)');
+ tier('coin',[[2,300],[5,1000]],v=>'🪙 코인 ×'+v+' (영구)',v=>'코인 획득이 ×'+v);
+ tier('win',[[2,500],[4,1500]],v=>'🏆 승수 ×'+v+' (영구)',v=>'클리어 승수 획득이 ×'+v);
+ L.push({k:'boost',g:'⚡ 부스트·소모품',n:'⚡ 슈퍼 부스트 30분',t:'걸음 ×5 · 코인 ×2 (접속 안 해도 시간은 흘러요)',pr:40,ap:()=>{rb.until=Math.max(Date.now(),rb.until||0)+1800000}});
+ L.push({k:'pot10',g:'⚡ 부스트·소모품',n:'🧪 스피드 포션 ×10',t:'Q 키로 사용',pr:30,ap:()=>{S.potions+=10}});
+ L.push({k:'win10',g:'⚡ 부스트·소모품',n:'🏆 승수 +10',t:'트레일·아우라를 사는 데 쓰는 🏆',pr:40,ap:()=>{S.wins+=10}});
+ L.push({k:'win60',g:'⚡ 부스트·소모품',n:'🏆 승수 +60',t:'트레일·아우라를 사는 데 쓰는 🏆',pr:200,ap:()=>{S.wins+=60}});
+ L.push({k:'win300',g:'⚡ 부스트·소모품',n:'🏆 승수 +300',t:'트레일·아우라를 사는 데 쓰는 🏆',pr:900,ap:()=>{S.wins+=300}});
+ L.push({k:'spd1',g:'⚡ 부스트·소모품',n:'🚀 스피드 +10%',t:'현재 스피드의 10% (최소 5,000)',pr:50,ap:()=>{S.speed+=Math.max(5000,S.speed*.1)}});
+ L.push({k:'spd2',g:'⚡ 부스트·소모품',n:'🚀 스피드 +50%',t:'현재 스피드의 50% (최소 25,000)',pr:200,ap:()=>{S.speed+=Math.max(25000,S.speed*.5)}});
+ for(const [kind,list] of [['trail',TRAILS],['aura',AURAS]])for(const it of list)if(it.rb)L.push({k:'c'+it.id,g:'🌟 전용 트레일·아우라',n:it.icon+' '+it.name,t:'걸음 배수 ×'+it.mult+(it.inf?' · ♾️ 최상위':''),pr:it.rb,own:!!S.cos.own[it.id],ap:()=>{S.cos.own[it.id]=true;S.cos[kind]=it.id;rb.own[it.id]=true}});
+ return L;
+}
+function rbShopHtml(){
+ let h=`<div class="row" style="background:#2e1a5a"><div>💎 <b>R$ 전용 상점</b> · 내 로벅스 <b>${RBADMIN?'∞':'R$ '+fmt(RB)}</b><small>${parent!==window?'영구 혜택은 한 번만 사면 계속돼요 (계정에 저장)':'사블록스에서 접속하면 살 수 있어요'}</small></div></div>`;
+ let g='';
+ for(const it of rbItems()){
+  if(it.g!==g){g=it.g;h+=`<h3 style="margin:10px 0 4px;color:#c4b5fd">${g}</h3>`}
+  h+=`<div class="row"><div><b>${it.n}</b><small>${it.t}</small></div><button class="${it.own?'x':'g'}" ${it.own?'disabled':''} data-a="rbbuy" data-k="${it.k}" style="${it.own?'':'background:#8b5cf6;color:#fff'}">${it.own?'보유중':'R$ '+fmt(it.pr)}</button></div>`;
+ }
+ return h;
+}
+function rbBuy(k){
+ const it=rbItems().find(x=>x.k===k);if(!it||it.own)return;
+ if(parent===window){toast('로벅스 상품은 사블록스에서 접속해야 살 수 있어요');return}
+ if(!RBADMIN&&RB<it.pr){toast('로벅스가 부족해요 (R$ '+fmt(it.pr)+')');return}
+ const id=++rbSeq;rbPend[id]={it,t:setTimeout(()=>{if(rbPend[id]){delete rbPend[id];toast('응답이 없어요. 다시 시도해 주세요')}},8000)};
+ try{parent.postMessage({type:'sablox-spend',game:'speed',item:k,amount:it.pr,reqId:id},'*')}catch(e){toast('결제 실패')}
+}
+function rbCloudSave(){try{if(parent!==window)parent.postMessage({type:'sablox-save',game:'speed',data:{rb:S.rb}},'*')}catch(e){}}
+function rbMerge(c){
+ if(!c||typeof c!=='object')return;const rb=S.rb||(S.rb={own:{}});rb.own=rb.own||{};
+ for(const k of ['step','coin','win','until'])if(+c[k]>(+rb[k]||0))rb[k]=+c[k];
+ if(c.own&&typeof c.own==='object')for(const id in c.own){if(c.own[id]){rb.own[id]=true;S.cos.own[id]=true}}
+}
+addEventListener('message',e=>{
+ if(parent===window||e.source!==parent)return;const d=e.data||{};
+ if(d.type==='sablox-init'){RB=d.robux|0;RBADMIN=!!(d.user&&d.user.isAdmin);if(d.save&&d.save.rb){rbMerge(d.save.rb);save();updateHud()}rbCloudSave()}
+ else if(d.type==='sablox-robux'){RB=d.balance|0;if(d.admin)RBADMIN=true}
+ else if(d.type==='sablox-spend-result'){
+  const p=rbPend[d.reqId];if(!p)return;clearTimeout(p.t);delete rbPend[d.reqId];
+  if(!d.ok){toast(d.error==='not enough'?'로벅스가 부족해요':'결제 실패: '+d.error);return}
+  RB=d.balance|0;if(d.admin)RBADMIN=true;ACH.grace(1.5);p.it.ap();sfx('buy');save();rbCloudSave();updateHud();toast('💎 구매 완료! '+p.it.n);if($('modal').style.display==='flex')showShop();
+ }
+});
 function cosBuy(kind,id){
  const it=cosDef(kind==='trail'?TRAILS:AURAS,id);if(!it||S.cos.own[id]||S.wins<it.price)return;
  ACH.grace(1.5);S.wins-=it.price;S.cos.own[id]=true;S.cos[kind]=id;sfx('buy');save();toast('✅ '+it.name+' 구매! 걸음 x'+it.mult);showShop();
