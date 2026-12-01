@@ -204,15 +204,15 @@
       const rows = (data || []).map(r => ({ nickname: r.name, income: r.n1, money: r.n2, discovered: r.n3 }));
       e.source.postMessage({ type: 'sablox-rank', game: 'egg', rows }, '*');
     }
-    else if (d.type === 'sablox-spend' && user && d.game === 'fisch' && curGame === 'fisch') {
+    else if (d.type === 'sablox-spend' && user && d.game === curGame) {
       const amt = Math.max(1, Math.min(5000, Math.floor(Number(d.amount) || 0)));
       const { data, error } = await sb.rpc('spend_robux', { p_item: String(d.item || '').slice(0, 40), p_amount: amt });
       if (error) e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: false, error: /not enough/.test(error.message) ? 'not enough' : error.message }, '*');
       else { if (!isAdmin()) { profile.robux = data; setRobux(); } e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: true, balance: data, admin: isAdmin() }, '*'); }
     }
-    else if (d.type === 'sablox-award' && user && d.game === 'fisch' && curGame === 'fisch') {
+    else if (d.type === 'sablox-award' && user && d.game === curGame) {
       const amt = Math.max(1, Math.min(50, Math.floor(Number(d.amount) || 0)));
-      const { data, error } = await sb.rpc('award_robux', { p_game: 'fisch', p_amount: amt });
+      const { data, error } = await sb.rpc('award_robux', { p_game: curGame, p_amount: amt });
       if (!error && data > 0) { profile.robux = (profile.robux || 0) + data; setRobux(); pushRobux(); }
     }
     else if (d.type === 'sablox-rank-submit' && user && d.game === 'fisch' && curGame === 'fisch') {
