@@ -270,5 +270,18 @@ const TITLES=[
 {id:'t23',n:'성실한 낚시꾼',d:'일일 미션 10개 완료'},{id:'t24',n:'8섬 정복자',d:'8개 섬 모두 방문'},
 {id:'t25',n:'무스우드의 벗',d:'무스우드 NPC 퀘스트 완료'},{id:'t26',n:'설원의 벗',d:'스노우캡 NPC 퀘스트 완료'},{id:'t27',n:'늪지의 벗',d:'머쉬그로브 NPC 퀘스트 완료'},{id:'t28',n:'사막의 벗',d:'선스톤 NPC 퀘스트 완료'},{id:'t29',n:'화산의 벗',d:'로슬릿 NPC 퀘스트 완료'},{id:'t30',n:'고대의 벗',d:'고대 섬 NPC 퀘스트 완료'},{id:'t31',n:'해적의 벗',d:'버려진 해안 NPC 퀘스트 완료'},{id:'t32',n:'산호의 벗',d:'테라핀 NPC 퀘스트 완료'}
 ];
+
+/* ---- 로벅스 전용 (rb = R$ 가격) ---- */
+RODS.push(
+ {n:'💎 다이아 낚싯대',rb:300,p:0,luck:2.2,ctl:.28,lure:.35,str:1.3,rng:70,col:'#67e8f9',pas:'행운·입질이 아주 좋아요',maxkg:null},
+ {n:'🐲 황금 용 낚싯대',rb:800,p:0,luck:3.5,ctl:.3,lure:.15,str:1.5,rng:90,col:'#facc15',pas:'판매 가격 +50%',pk:'val',pv:1.5,maxkg:null},
+ {n:'🌌 은하 낚싯대',rb:1500,p:0,luck:4.5,ctl:.3,lure:.1,str:1.6,rng:100,col:'#a78bfa',pas:'변이 확률 ×2',pk:'mut',pv:2,maxkg:null},
+ {n:'👑 신의 낚싯대',rb:3000,p:0,luck:6,ctl:.3,lure:.08,str:2,rng:120,col:'#f0abfc',pas:'무게 +40%',pk:'wt',pv:1.4,maxkg:null});
+BOATS.push(
+ {n:'🛥️ 황금 요트',rb:500,p:0,sp:140,st:70,ac:.5,lv:0,cg:6,col:'#facc15',em:'🛥️'},
+ {n:'🚀 로켓 보트',rb:1200,p:0,sp:200,st:85,ac:.8,lv:0,cg:8,col:'#ef4444',em:'🚀'});
+SPEARS.push({n:'🔱 신의 작살포',em:'🔱',rb:700,p:0,maxRar:6,range:60,hit:5,cd:.25,val:2,maxkg:1e9});
+BOBS.push({id:'flame',n:'🔥 불꽃 찌',rb:80,p:0,c:0xff6a00},{id:'galaxy',n:'🌌 은하 찌',rb:150,p:0,c:0x8b5cf6},{id:'dragon',n:'🐲 용 찌',rb:300,p:0,c:0x22c55e});
+TITLES.push({id:'r1',n:'💎 VIP 낚시꾼',d:'R$ 전용 칭호',rb:100},{id:'r2',n:'👑 낚시 황제',d:'R$ 전용 칭호',rb:400},{id:'r3',n:'🌟 전설의 후원자',d:'R$ 전용 칭호',rb:1000});
 return {RAR,ZONES,ISLN,ISLE,BAITS,REGBAIT,FISH,RODS,ENCH,EXA,MUT,TOT,BOATS,GEAR,POTS,ITEMS,SPEARS,BOBS,TITLES};
 })();

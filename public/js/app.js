@@ -142,6 +142,28 @@
       await sb.from('leaderboard').upsert({ user_id: user.id, game_key: game, room: String(room || '').slice(0, 30), name: nm, n1, n2, n3, updated_at: new Date().toISOString() });
     } catch (err) { /* 다음에 다시 */ }
   }
+  /* ---------- 로벅스 즉시 동기화 (관리자 지급 등) ---------- */
+  function pushRobux() {
+    const fr = $('game-frame');
+    if (fr && fr.contentWindow && curGame) { try { fr.contentWindow.postMessage({ type: 'sablox-robux', balance: (profile && profile.robux) || 0, admin: isAdmin() }, '*'); } catch (x) {} }
+  }
+  let robuxBusy = false;
+  async function refreshRobux() {
+    if (!sb || !user || !profile || robuxBusy || document.hidden) return;
+    robuxBusy = true;
+    try {
+      const { data } = await sb.from('profiles').select('robux').eq('id', user.id).maybeSingle();
+      if (data && typeof data.robux === 'number' && data.robux !== profile.robux) {
+        const gain = data.robux - (profile.robux || 0);
+        profile.robux = data.robux; setRobux(); pushRobux();
+        if (gain > 0 && !isAdmin()) { const t = document.createElement('div'); t.textContent = '🎁 R$ ' + gain.toLocaleString('ko-KR') + ' 받았어요!'; t.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#16a34a;color:#fff;font-weight:900;padding:10px 18px;border-radius:14px;z-index:99999;box-shadow:0 6px 20px #0006'; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
+      }
+    } catch (x) {}
+    robuxBusy = false;
+  }
+  setInterval(refreshRobux, 3000);
+  document.addEventListener('visibilitychange', refreshRobux);
+  window.addEventListener('focus', refreshRobux);
   const ADMIN_USER = 'kimjiyoo0412';
   function isAdmin() { return !!(profile && profile.username && String(profile.username).toLowerCase() === ADMIN_USER); }
   async function sendInit(win) {
@@ -152,7 +174,7 @@
       save = data ? data.data : null;
     } catch (e) { /* 저장이 없어도 게임은 시작 */ }
     const name = (profile && profile.display_name) || '';
-    win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username, isAdmin: isAdmin() }, avatar, save }, '*');
+    win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username, isAdmin: isAdmin() }, avatar, save, robux: (profile && profile.robux) || 0 }, '*');
     win.postMessage({ type: 'bw2:account', isAdmin: isAdmin(), towerAdmin: isAdmin(), players: [] }, '*');
     win.postMessage({ type: 'sablox-avatar', avatar, name }, '*');
   }
@@ -182,10 +204,16 @@
       const rows = (data || []).map(r => ({ nickname: r.name, income: r.n1, money: r.n2, discovered: r.n3 }));
       e.source.postMessage({ type: 'sablox-rank', game: 'egg', rows }, '*');
     }
+    else if (d.type === 'sablox-spend' && user && d.game === 'fisch' && curGame === 'fisch') {
+      const amt = Math.max(1, Math.min(5000, Math.floor(Number(d.amount) || 0)));
+      const { data, error } = await sb.rpc('spend_robux', { p_item: String(d.item || '').slice(0, 40), p_amount: amt });
+      if (error) e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: false, error: /not enough/.test(error.message) ? 'not enough' : error.message }, '*');
+      else { if (!isAdmin()) { profile.robux = data; setRobux(); } e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: true, balance: data, admin: isAdmin() }, '*'); }
+    }
     else if (d.type === 'sablox-award' && user && d.game === 'fisch' && curGame === 'fisch') {
       const amt = Math.max(1, Math.min(50, Math.floor(Number(d.amount) || 0)));
       const { data, error } = await sb.rpc('award_robux', { p_game: 'fisch', p_amount: amt });
-      if (!error && data > 0) { profile.robux = (profile.robux || 0) + data; setRobux(); }
+      if (!error && data > 0) { profile.robux = (profile.robux || 0) + data; setRobux(); pushRobux(); }
     }
     else if (d.type === 'sablox-rank-submit' && user && d.game === 'fisch' && curGame === 'fisch') {
       const st = d.stats || {};
