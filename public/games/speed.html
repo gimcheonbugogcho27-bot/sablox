@@ -2714,12 +2714,12 @@ function showRank(t){
  openModal('🌐 전체 서버 TOP10 랭킹',`<p style="opacity:.85">모든 방 · 모든 플레이어 기준 순위예요. (15초마다 자동 갱신)</p><div class="qb">${[['speed','⚡ 스피드(레벨)'],['wins','🏆 승리']].map(([k,n])=>`<button class="${k===lbType?'b':'x'}" data-a="rank" data-t="${k}">${n}</button>`).join('')} <button class="g" data-a="rank" data-t="${lbType}">🔄 새로고침</button></div><div id="lbBox"><p style="margin-top:8px">불러오는 중…</p></div>`);
  const id=++lbReq;clearTimeout(lbTimer);
  if(parent===window){renderRank({error:'standalone'});return}
- try{parent.postMessage({type:'bw2:leaderboard-request',sort:lbType,save:S,req:id},'*')}catch(e){renderRank({error:e.message});return}
+ try{parent.postMessage({type:'bw2:leaderboard-request',sort:lbType,save:S,level:levelOf(S.speed),req:id},'*')}catch(e){renderRank({error:e.message});return}
  lbTimer=setTimeout(()=>{if(id===lbReq)renderRank({error:'timeout'})},5000);
 }
 /* 화면 왼쪽 아래 상시 랭킹판 (전체 서버, 스피드 기준) */
 let srvRows=null,srvMe=null,miniWait=false;
-function reqMini(){if(parent===window){renderMini({error:'standalone'});return}if(miniWait)return;miniWait=true;setTimeout(()=>{miniWait=false},8000);try{parent.postMessage({type:'bw2:leaderboard-request',sort:'speed',save:S,mini:1},'*')}catch(e){}}
+function reqMini(){if(parent===window){renderMini({error:'standalone'});return}if(miniWait)return;miniWait=true;setTimeout(()=>{miniWait=false},8000);try{parent.postMessage({type:'bw2:leaderboard-request',sort:'speed',save:S,level:levelOf(S.speed),mini:1},'*')}catch(e){}}
 function renderMini(d){
  const b=$('srvRankB');miniWait=false;
  if(!d||d.error||!Array.isArray(d.rows)){if(!srvRows)b.innerHTML='<small style="color:#ff9">플랫폼 로그인 후 표시돼요</small>';return}

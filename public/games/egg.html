@@ -2873,8 +2873,9 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   function acctSave(force) {
     if (!G.acct || !owner || window.parent === window) return;
     const n = Date.now(); if (!force && n - lastAcct < 8000) return; lastAcct = n;
-    try { window.parent.postMessage({ type: 'sablox-save', game: 'egg', data: S }, '*'); } catch (e) { }
+    try { window.parent.postMessage({ type: 'sablox-save', game: 'egg', data: S }, '*'); window.parent.postMessage({ type: 'sablox-rank-submit', game: 'egg', room: G.room || '', name: S.name, stats: rankStats() }, '*'); } catch (e) { }
   }
+  function rankStats() { return { income: totalIncome(), money: S.money, discovered: Object.keys(S.found).length }; }
   function saveLocal() { if (!owner) return; S.lastT = Date.now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { } acctSave(false); }
   G.saveNow = () => { saveLocal(); acctSave(true); G.cloud.save(); };
   window.addEventListener('message', e => { if (e.data && e.data.type === 'sablox-flush' && S) { saveLocal(); acctSave(true); } });
@@ -2885,6 +2886,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     ok: !!(G.SUPA && G.SUPA.url),
     h() { return { apikey: G.SUPA.key, Authorization: 'Bearer ' + G.SUPA.key, 'Content-Type': 'application/json' }; },
     async save() {
+      if (G.acct && window.parent !== window) { if (S && owner) { try { window.parent.postMessage({ type: 'sablox-rank-submit', game: 'egg', room: G.room || '', name: S.name, stats: rankStats() }, '*'); } catch (e) { } } return; }
       if (!this.ok || !S || !owner) return;
       try {
         await fetch(G.SUPA.url + '/rest/v1/egg_players', { method: 'POST', headers: { ...this.h(), Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -2897,6 +2899,14 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       try { const r = await fetch(G.SUPA.url + '/rest/v1/egg_players?select=data,updated_at&id=eq.' + encodeURIComponent(id), { headers: this.h() }); const j = await r.json(); return j[0] ? j[0].data : null; } catch (e) { return null; }
     },
     async top() {
+      if (G.acct && window.parent !== window) {
+        return new Promise(res => {
+          const h = e => { if (e.data && e.data.type === 'sablox-rank' && e.data.game === 'egg') { removeEventListener('message', h); clearTimeout(t); res(Array.isArray(e.data.rows) ? e.data.rows : []); } };
+          const t = setTimeout(() => { removeEventListener('message', h); res([]); }, 6000);
+          addEventListener('message', h);
+          try { window.parent.postMessage({ type: 'sablox-rank-request', game: 'egg', room: G.room || '', name: S.name, stats: rankStats() }, '*'); } catch (e) { clearTimeout(t); res([]); }
+        });
+      }
       if (!this.ok) return [];
       try { const r = await fetch(G.SUPA.url + '/rest/v1/egg_players?select=nickname,income,money,discovered&order=income.desc&limit=20&room=eq.' + encodeURIComponent(G.room), { headers: this.h() }); const j = await r.json(); return Array.isArray(j) ? j : []; } catch (e) { return []; }
     }

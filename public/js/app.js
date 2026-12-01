@@ -78,6 +78,13 @@
   function respawn() {
     try { $('game-frame').contentWindow.postMessage({ type: 'sablox-respawn' }, '*'); } catch (e) { /* ignore */ }
   }
+  const num = v => { v = Number(v); return isFinite(v) ? Math.min(Math.max(v, 0), 1e300) : 0; };
+  async function rankUpsert(game, room, n1, n2, n3, name) {
+    try {
+      const nm = String(name || (profile && profile.display_name) || '').slice(0, 20);
+      await sb.from('leaderboard').upsert({ user_id: user.id, game_key: game, room: String(room || '').slice(0, 30), name: nm, n1, n2, n3, updated_at: new Date().toISOString() });
+    } catch (err) { /* 다음에 다시 */ }
+  }
   const ADMIN_USER = 'kimjiyoo0412';
   function isAdmin() { return !!(profile && profile.username && String(profile.username).toLowerCase() === ADMIN_USER); }
   async function sendInit(win) {
@@ -97,6 +104,25 @@
     if (!fr || e.source !== fr.contentWindow) return;
     const d = e.data || {};
     if (d.type === 'sablox-ready') sendInit(e.source);
+    else if (d.type === 'bw2:leaderboard-request' && user && curGame === 'speed') {
+      const sv = d.save || {};
+      await rankUpsert('speed', '', num(sv.speed), num(sv.wins), num(d.level) || 1);
+      const col = d.sort === 'wins' ? 'n2' : 'n1';
+      const { data } = await sb.from('leaderboard').select('user_id,name,n1,n2,n3').eq('game_key', 'speed').order(col, { ascending: false }).limit(10);
+      const rows = (data || []).map(r => ({ user_id: r.user_id, name: r.name, speed: r.n1, wins: r.n2, level: r.n3 }));
+      e.source.postMessage({ type: 'bw2:leaderboard', sort: d.sort, rows, me: user.id, req: d.req, mini: d.mini }, '*');
+    }
+    else if (d.type === 'sablox-rank-submit' && user && d.game === 'egg' && curGame === 'egg') {
+      const st = d.stats || {};
+      await rankUpsert('egg', d.room, num(st.income), num(st.money), num(st.discovered), d.name);
+    }
+    else if (d.type === 'sablox-rank-request' && user && d.game === 'egg' && curGame === 'egg') {
+      const st = d.stats || {};
+      await rankUpsert('egg', d.room, num(st.income), num(st.money), num(st.discovered), d.name);
+      const { data } = await sb.from('leaderboard').select('name,n1,n2,n3').eq('game_key', 'egg').eq('room', String(d.room || '')).order('n1', { ascending: false }).limit(20);
+      const rows = (data || []).map(r => ({ nickname: r.name, income: r.n1, money: r.n2, discovered: r.n3 }));
+      e.source.postMessage({ type: 'sablox-rank', game: 'egg', rows }, '*');
+    }
     else if (d.type === 'sablox-save' && user && d.game === curGame && d.data) {
       try {
         if (JSON.stringify(d.data).length > 400000) return;
