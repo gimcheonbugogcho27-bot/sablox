@@ -217,10 +217,10 @@
   let owned = new Set();
   const has = (k, d) => !AV.CATS.find(c => c.key === k).designs[d].price || owned.has(k + '.' + d) || isAdmin();
   const lockedNow = () => AV.KEYS.filter(k => { const c = AV.parse(avatar[k]); return c && !has(k, c.d); });
-  const setRobux = () => { $('robux').textContent = ((profile && profile.robux) || 0).toLocaleString('ko-KR'); const e = $('av-robux'); if (e) e.textContent = $('robux').textContent; };
+  const setRobux = () => { $('robux').textContent = isAdmin() ? '∞' : ((profile && profile.robux) || 0).toLocaleString('ko-KR'); const e = $('av-robux'); if (e) e.textContent = $('robux').textContent; };
   async function buyItem(k, d) {
     const cat = AV.CATS.find(c => c.key === k), des = cat.designs[d];
-    if (!confirm(`${des.name} (${AV.TIER_NAME[des.tier]}) 을(를) R$ ${des.price.toLocaleString('ko-KR')} 에 구매할까요?`)) return;
+    if (!isAdmin() && !confirm(`${des.name} (${AV.TIER_NAME[des.tier]}) 을(를) R$ ${des.price.toLocaleString('ko-KR')} 에 구매할까요?`)) return;
     const { data, error } = await sb.rpc('buy_item', { p_item: k + '.' + d });
     if (error) { msg('avatar-msg', /not enough/.test(error.message) ? '로벅스가 부족해요.' : '구매 실패: ' + error.message); return; }
     profile.robux = data; owned.add(k + '.' + d); setRobux();
