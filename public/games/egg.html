@@ -387,7 +387,7 @@ G.RAR = [
   { n: '디바인', c: '#fff3b0', inc: 20000,  hatch: 1200, w: 0.01, pen: 0.68, spd: 120 }
 ];
 
-// 지역 (16곳) — 각 지역마다 등급별 펫 8마리
+// 지역 (17곳) — 각 지역마다 등급별 펫 8마리
 // g: 땅, rd: 길, st/sb: 하늘 위/아래, fog, sun: 햇빛색, si: 햇빛세기, pt: 날리는 입자, pc: 입자색, prop: 소품 종류, ac: 알 기본색
 G.ZONES = [
   { n: '숲', g: '#5a9b3c', rd: '#a98b5c', st: '#6fb7ff', sb: '#d9f1ff', fog: '#cfe9ff', sun: '#fff4dc', si: 2.6, pt: 'leaf', pc: '#9be26a', prop: 'forest', ac: '#8bc46a',
@@ -421,7 +421,9 @@ G.ZONES = [
   { n: '에일리언 행성', g: '#5d2f73', rd: '#3c7a6a', st: '#0c2a26', sb: '#68ffb0', fog: '#2e5a4a', sun: '#c0ffd8', si: 1.8, pt: 'spore', pc: '#9dff6a', prop: 'alien', ac: '#7dff8a',
     pets: ['초록외계인', '말랑슬라임', '촉수펫', '우주벌레', 'UFO펫', '외계여왕', '행성파괴자', '에일리언갓'] },
   { n: '툰드라', g: '#a9bcc4', rd: '#d6e2e8', st: '#203a5a', sb: '#9be7d0', fog: '#b7cad4', sun: '#eaf6ff', si: 1.9, pt: 'snow', pc: '#ffffff', prop: 'tundra', ac: '#bfe6ff',
-    pets: ['순록', '북극늑대', '털코뿔소', '바다코끼리', '눈표범', '북극곰왕', '오로라정령', '툰드라타이탄'] }
+    pets: ['순록', '북극늑대', '털코뿔소', '바다코끼리', '눈표범', '북극곰왕', '오로라정령', '툰드라타이탄'] },
+  { n: '할로윈', g: '#2a1a33', rd: '#4a3a52', st: '#120a24', sb: '#ff8a2a', fog: '#2a1a38', sun: '#ffb36a', si: 1.6, pt: 'ember', pc: '#ff9a2a', prop: 'halloween', ac: '#ff7a1a',
+    pets: ['아기유령', '박쥐날개냥', '꼬마호박', '해골강아지', '마녀고양이', '좀비곰', '호박마왕', '할로윈드래곤'] }
 ];
 G.LOBBY = { g: '#7ec850', rd: '#d8d0bc', st: '#58a8ff', sb: '#dff2ff', fog: '#d6ecff', sun: '#fff6e4', si: 2.8, pt: 'none', pc: '#ffffff' };
 
@@ -527,10 +529,11 @@ G.BOSSES = [
   { n: '천사악마 에테론', t: 'demon', c: '#ffffff', c2: '#c4102a', e: '#ffe680' },
   { n: '마법의 사자',     t: 'cat',   c: '#e0b04a', c2: '#8a4aff', e: '#7affea', mane: true, magic: true },
   { n: '에일리언 사자',   t: 'cat',   c: '#5adf6a', c2: '#3a1a6a', e: '#ff4af0', mane: true, alien: true },
-  { n: '북극곰',          t: 'bear',  c: '#f6fbff', c2: '#2a2a32', e: '#4ad8ff' }
+  { n: '북극곰',          t: 'bear',  c: '#f6fbff', c2: '#2a2a32', e: '#4ad8ff' },
+  { n: '호박마녀 잭',     t: 'cat',   c: '#2a1a33', c2: '#ff7a1a', e: '#7aff3a', horns: true, mane: true }
 ];
 // 지역별 권장 속도(스탯)
-G.REC = [100, 1e4, 5e4, 1e5, 2.5e5, 7.5e5, 5e6, 2e7, 2.5e8, 7e8, 2.5e9, 7e9, 2e10, 5e10, 2.5e11, 3e11];
+G.REC = [100, 1e4, 5e4, 1e5, 2.5e5, 7.5e5, 5e6, 2e7, 2.5e8, 7e8, 2.5e9, 7e9, 2e10, 5e10, 2.5e11, 3e11, 6e11];
 // 속도 스탯 → 실제 이동 속도(m/s): 로그 곡선이라 스탯이 커져도 천천히 빨라짐 (10→12, 1만→36, 3000억→96)
 G.moveFor = stat => 12 + 8 * Math.log10(Math.max(stat, 10) / 10);
 // 보스 속도: 권장 속도에서 평균적인 알(×0.85)을 들고도 보스보다 15% 빠르게
@@ -1588,6 +1591,15 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     temple(b, x, z) { const k = rnd(); if (k < 0.45) { const h = rr(6, 10); b.put('cyl', M.mat('#e8dcb8'), x, h / 2, z, 1.2, h, 1.2); b.put('box', M.mat('#d6c69a'), x, h + 0.3, z, 2, 0.6, 2); b.put('box', M.mat('#d6c69a'), x, 0.3, z, 2, 0.6, 2); } else if (k < 0.7) { b.put('box', M.mat('#c9b688'), x, 1, z, 2, 2, 2); b.put('box', M.mat('#c9b688'), x, 3, z, 1.4, 2, 1.4); b.put('box', M.mat('#ffd84a', { m: 0.8, r: 0.3, e: '#aa7700', ei: 0.3 }), x, 4.6, z, 1, 1.2, 1); } else if (k < 0.85) b.put('cone4', M.mat('#ffd84a', { m: 0.7, r: 0.3 }), x, 3, z, 1.2, 6, 1.2, 0, Math.PI / 4, 0); else rock(b, x, z, rr(1, 2), '#b8a070'); },
     angeldevil(b, x, z) { if (x < 0) { const k = rnd(); if (k < 0.5) for (let i = 0; i < 4; i++) b.put('sph', M.mat('#ffffff', { e: '#ffffff', ei: 0.2 }), x + rr(-1.5, 1.5), rr(0.6, 2) + (rnd() < 0.3 ? 8 : 0), z + rr(-1.5, 1.5), rr(1.6, 2.8)); else { b.put('cyl', M.mat('#fff8e0'), x, 3, z, 0.9, 6, 0.9); b.put('torus', M.mat('#ffe680', { e: '#ffcc00', ei: 1.2 }), x, 7, z, 1.6, 1.6, 2, Math.PI / 2, 0, 0); } } else { const k = rnd(); if (k < 0.5) b.put('cone', M.mat('#3a0a12', { flat: true }), x, 2, z, rr(1, 2), rr(3, 6), rr(1, 2), rr(-0.2, 0.2), 0, rr(-0.2, 0.2)); else if (k < 0.75) b.put('cyl', M.mat('#ff2a1a', { e: '#ff2000', ei: 1.5 }), x, 0.04, z, rr(2, 4), 0.06, rr(2, 4)); else rock(b, x, z, rr(1, 2), '#5a1a1a'); } },
     magic(b, x, z) { const k = rnd(); const cc = ['#6ff0ff', '#c084fc', '#ff7ad9', '#7aff9a'][(rnd() * 4) | 0]; if (k < 0.45) { const s = rr(1, 2.4); b.put('cyl', M.mat('#efe6d6'), x, s, z, 0.5 * s, 2 * s, 0.5 * s); b.put('sph', M.mat(cc, { e: cc, ei: 0.9 }), x, 2 * s, z, 2.4 * s, 1.2 * s, 2.4 * s); } else if (k < 0.7) { b.put('cyl', M.mat('#3a2a5a'), x, 2.5, z, 0.6, 5, 0.6, 0, 0, 0.15); b.put('sphLo', M.mat('#4a2a7a', { flat: true, e: '#6a3aff', ei: 0.2 }), x + 0.5, 5.6, z, 3.4); } else b.put('oct', M.mat(cc, { e: cc, ei: 1.2 }), x, 1.4, z, 0.8, 2.6, 0.8, 0, rnd(), 0.2); },
+    halloween(b, x, z) {
+      const k = rnd();
+      if (k < 0.3) { const s = rr(0.9, 1.9); b.put('sphLo', M.mat('#ff7a1a', { flat: true, e: '#ff5a00', ei: 0.35 }), x, 0.6 * s, z, 1.5 * s, 1.2 * s, 1.5 * s); b.put('cyl', M.mat('#3a6a2a'), x, 1.35 * s, z, 0.18 * s, 0.35 * s, 0.18 * s); b.put('box', M.mat('#ffe14a', { e: '#ffcc00', ei: 1.2 }), x, 0.7 * s, z + 0.7 * s, 0.9 * s, 0.25 * s, 0.1); }
+      else if (k < 0.5) { b.put('box', M.mat('#7a7f8c', { flat: true, r: 0.9 }), x, 1, z, 1.3, 2, 0.4); b.put('cyl', M.mat('#7a7f8c', { flat: true }), x, 2, z, 1.3, 0.4, 0.4); }
+      else if (k < 0.7) { const h = rr(4, 7); b.put('cyl', M.mat('#2a1c22'), x, h / 2, z, 0.5, h, 0.5); for (let i = 0; i < 4; i++) b.put('box', M.mat('#2a1c22'), x + rr(-1.4, 1.4), h * rr(0.6, 0.95), z + rr(-0.6, 0.6), 0.14, rr(1.5, 2.6), 0.14, 0, 0, rr(-0.9, 0.9)); }
+      else if (k < 0.82) { b.put('cyl', M.mat('#3a3a44'), x, 1.8, z, 0.12, 3.6, 0.12); b.put('sph', M.mat('#9dff6a', { e: '#7aff3a', ei: 1.4 }), x, 3.8, z, 0.7, 0.7, 0.7); }
+      else if (k < 0.92) { b.put('sphLo', M.mat('#f2efff', { flat: true, e: '#cfc8ff', ei: 0.5 }), x, 2.2 + Math.sin(x) * 0.4, z, 1.5, 1.9, 1.5); b.put('sph', M.mat('#1a1a2a'), x - 0.25, 2.4, z + 0.62, 0.22, 0.28, 0.1); b.put('sph', M.mat('#1a1a2a'), x + 0.25, 2.4, z + 0.62, 0.22, 0.28, 0.1); }
+      else { b.put('box', M.mat('#5a4a62', { flat: true }), x, 2.2, z, 3, 4.4, 3); b.put('cone4', M.mat('#3a2a44', { flat: true }), x, 5.6, z, 3.6, 2.6, 3.6, 0, 0.78, 0); b.put('box', M.mat('#ffcc4a', { e: '#ffb020', ei: 1.3 }), x, 2.6, z + 1.52, 0.7, 0.9, 0.1); }
+    },
     alien(b, x, z) { const k = rnd(); const cc = ['#7dff8a', '#c06aff', '#ff6ad5'][(rnd() * 3) | 0]; if (k < 0.35) { for (let i = 0; i < 4; i++) b.put('cone', M.mat(i % 2 ? cc : '#4a2a6a', { e: cc, ei: i % 2 ? 0.6 : 0, flat: true }), x, 1 + i * 1.6, z, 2 - i * 0.4, 1.8, 2 - i * 0.4); } else if (k < 0.55) { b.put('torus', M.mat('#4a2a5a'), x, 0.05, z, rr(3, 5), rr(3, 5), 6, Math.PI / 2, 0, 0); } else if (k < 0.7) { const y = rr(8, 14); b.put('sph', M.mat('#c0c8d8', { m: 0.8, r: 0.2 }), x, y, z, 5, 1, 5); b.put('sph', M.mat('#7dffea', { op: 0.6, e: '#4affd0', ei: 0.6 }), x, y + 0.6, z, 2); } else { for (let i = 0; i < 3; i++) b.put('cyl', M.mat(cc, { e: cc, ei: 0.4 }), x + rr(-0.6, 0.6), 1.5, z + rr(-0.6, 0.6), 0.3, 3, 0.3, rr(-0.5, 0.5), 0, rr(-0.5, 0.5)); b.put('sph', M.mat('#fff36a', { e: '#ffff00', ei: 1 }), x, 3.2, z, 0.6); } },
     tundra(b, x, z) { const k = rnd(); if (k < 0.35) b.put('ico', M.mat('#dff6ff', { r: 0.15, m: 0.1, flat: true }), x, 1, z, rr(3, 7), rr(3, 8), rr(3, 7), 0, rnd() * 6, 0); else if (k < 0.6) rock(b, x, z, rr(0.8, 1.8), '#6a7a84'); else if (k < 0.8) { for (let i = 0; i < 5; i++) b.put('cone', M.mat('#a89a6a'), x + rr(-0.6, 0.6), 0.3, z + rr(-0.6, 0.6), 0.12, 0.7, 0.12); } else pine(b, x, z, rr(0.7, 1), '#3a5a4a', true); }
   };
@@ -1724,7 +1736,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     if (!isFinite(W.sunI) || W.sunI < 0 || W.sunI > 6) W.sunI = Z.si;
     W.sunI = W.sunI + (Z.si - W.sunI) * k;
     W.hemi.color.lerp(cTmp.set(Z.sb), k); W.hemi.groundColor.lerp(cTmp2.set(Z.g), k);
-    const night = zi >= 0 && ['cosmic', 'thunder', 'magic', 'alien', 'deepsea', 'tundra'].includes(Z.prop);
+    const night = zi >= 0 && ['cosmic', 'thunder', 'magic', 'alien', 'deepsea', 'halloween', 'tundra'].includes(Z.prop);
     W.stars.material.opacity += (Math.max(night && Z.prop !== 'deepsea' ? 1 : 0, nk) - W.stars.material.opacity) * k;
     const aur = zi >= 0 && (Z.prop === 'tundra' || Z.prop === 'magic') ? 0.55 : 0;
     W.aurora.children.forEach((m, i) => { m.material.opacity += (aur - m.material.opacity) * k; m.position.z = pz + 160 + i * 40; m.position.x = Math.sin(t * 0.1 + i) * 30; const pa = m.geometry.attributes.position; for (let v = 0; v < pa.count; v++) pa.setY(v, (v < pa.count / 2 ? 30 : -30) + Math.sin(pa.getX(v) * 0.02 + t * 0.6 + i) * 10); pa.needsUpdate = true; });
