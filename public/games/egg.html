@@ -488,7 +488,7 @@ G.SLOTS = 10;
 G.BOT_NAMES = ['냥냥봇', '멍멍봇', '꿀벌봇', '고래봇', '여우봇'];
 G.BOT_COLORS = ['#ff8fab', '#ffb020', '#facc15', '#38bdf8', '#fb923c'];
 
-G.EVZ = (G.ZONES.length - 1) * G.ZONE_LEN; // 별도 입장 이벤트 월드(할로윈) 시작 z
+G.EVZ = 6000; // 별도 입장 이벤트 월드(할로윈) 시작 z
 G.zoneMult = z => Math.pow(1.7, z >= G.ZONES.length - 1 ? 7 : z);
 G.traitMult = tr => (tr || []).reduce((m, t) => m * G.TRAITS[t].m, 1);
 // 부화 전 알은 돈을 벌지 않음
@@ -1627,7 +1627,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   };
 
   function buildZone(scene, zi) {
-    const Z = G.ZONES[zi], z0 = zi * ZL, z1 = z0 + ZL;
+    const Z = G.ZONES[zi], z0 = zi === G.ZONES.length - 1 ? G.EVZ : zi * ZL, z1 = z0 + ZL;
     const grp = new T.Group(); scene.add(grp); W.zoneGroups.push(grp);
     const gTex = M.noiseTex(Z.g, 22, [12, 4]);
     if (Z.prop === 'angeldevil') {
@@ -1717,7 +1717,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   };
 
   function buildEnd(scene) {
-    const zEnd = G.ZONES.length * ZL;
+    const zEnd = (G.ZONES.length - 1) * ZL;
     const wall = new T.Mesh(M.geo.box, M.mat('#ffffff', { e: '#ffe680', ei: 0.6 })); wall.scale.set(30, 12, 1); wall.position.set(0, 6, zEnd + 0.5); scene.add(wall);
     const s = M.signPlane('끝! 최강의 알 도둑', 24, 4, '#7a3cff', '#fff6c8', 100); s.position.set(0, 7, zEnd - 0.1); s.rotation.y = Math.PI; scene.add(s);
     W.zEnd = zEnd;
@@ -1755,7 +1755,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   // ---------- 매 프레임 ----------
   const cTmp = new T.Color(), cTmp2 = new T.Color();
   const FOGFAR = { deepsea: 110, volcano: 160, thunder: 150, magic: 170, cosmic: 220 };
-  W.zoneAt = z => z < 0 ? -1 : Math.min(G.ZONES.length - 1, Math.floor(z / ZL));
+  W.zoneAt = z => z < 0 ? -1 : z >= 3000 ? G.ZONES.length - 1 : Math.min(G.ZONES.length - 2, Math.floor(z / ZL));
   W.update = (dt, t, px, pz, cam) => {
     const zi = W.zoneAt(pz);
     const Z = zi < 0 ? G.LOBBY : G.ZONES[zi];
@@ -1849,10 +1849,8 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     if (p.z < 0) { p.x = Math.max(-46, Math.min(46, p.x)); p.z = Math.max(-82, p.z); }
     else {
       if (Math.abs(p.x) > 13.5) { if (oldZ < 0) p.z = -0.01; else p.x = Math.sign(p.x) * 13.5; }
-      p.z = Math.min(p.z, W.zEnd - 1);
-      // 이벤트 월드는 로비 포탈로만 드나들어요
-      if (oldZ < G.EVZ && p.z > G.EVZ - 0.8) p.z = G.EVZ - 0.8;
-      else if (oldZ >= G.EVZ && p.z < G.EVZ + 0.8) p.z = G.EVZ + 0.8;
+      if (p.z >= 3000 || oldZ >= 3000) p.z = Math.max(G.EVZ + 1, Math.min(p.z, G.EVZ + ZL - 1));
+      else p.z = Math.min(p.z, W.zEnd - 1);
     }
     for (const b of W.boxes) {
       const cx = Math.max(b.x0, Math.min(p.x, b.x1)), cz = Math.max(b.z0, Math.min(p.z, b.z1));
@@ -2342,7 +2340,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     $('#money').textContent = '$' + G.fmt(S.money);
     $('#inc').textContent = '+$' + G.fmt(inc) + '/s';
     $('#spd').textContent = G.fmt(S.speed) + ' (' + G.moveSpeed().toFixed(0) + 'm/s)';
-    const P = G.P, pct = Math.max(0, Math.min(1, P.z / (G.ZONES.length * G.ZONE_LEN)));
+    const P = G.P, pct = Math.max(0, Math.min(1, P.z / ((G.ZONES.length - 1) * G.ZONE_LEN)));
     $('#trackMe').style.left = (pct * 100) + '%';
     const c = P.ctx, act = $('#btnAct');
     if (c) { act.classList.remove('off'); act.querySelector('span').textContent = c.label; } else act.classList.add('off');
