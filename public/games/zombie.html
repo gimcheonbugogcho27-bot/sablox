@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🧟 좀비 아레나</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#1c1917;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+#box{position:fixed;inset:0}
+canvas#cv{display:block;width:100%;height:100%;cursor:none}
+body.touch canvas#cv{cursor:default}
+.chip{background:#0f172ad9;border:2px solid #ffffff2a;border-radius:12px;padding:5px 10px;font-weight:800;font-size:13px;text-shadow:0 1px 2px #000}
+
+/* ---------- 매치 HUD ---------- */
+#hudWrap{display:none}
+#hudL{position:absolute;left:10px;top:10px;z-index:5;display:flex;flex-direction:column;gap:5px;width:min(260px,46vw);pointer-events:none}
+.bar{position:relative;height:18px;background:#0008;border:2px solid #ffffff44;border-radius:10px;overflow:hidden}
+.bar b{position:absolute;left:0;top:0;bottom:0;transition:width .15s}
+#hpFill{background:linear-gradient(90deg,#dc2626,#f87171)}
+#hpTxt{position:absolute;inset:0;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px #000}
+#arWrap{height:8px;display:none}
+#arFill{background:linear-gradient(90deg,#0284c7,#7dd3fc)}
+#chips{display:flex;gap:5px;flex-wrap:wrap}
+#coins{color:#fde047}
+#timers{display:flex;gap:4px;flex-wrap:wrap}
+#timers span{background:#7c2d12cc;border-radius:9px;padding:3px 7px;font-size:12px;font-weight:900}
+#perks{display:flex;gap:3px}
+#perks span{width:24px;height:24px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:14px;border:2px solid #fff6}
+#waveTxt{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:5;text-align:center;font-size:18px;pointer-events:none;white-space:nowrap}
+#waveTxt b{font-size:22px;color:#fde047}
+#waveTxt small{display:block;font-size:12px;opacity:.9}
+#readyBtn{position:absolute;left:50%;top:62px;transform:translateX(-50%);z-index:6;display:none;border:2px solid #fff;border-radius:12px;padding:7px 14px;font-weight:900;font-size:13px;color:#fff;background:linear-gradient(180deg,#22c55e,#15803d);cursor:pointer}
+#combo{position:absolute;left:50%;top:104px;transform:translateX(-50%);z-index:5;font-weight:900;font-size:20px;color:#fb923c;text-shadow:0 2px 3px #000;display:none;pointer-events:none}
+#tip{position:absolute;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:5;background:#0f172ad0;border:2px solid #bef26466;border-radius:12px;padding:7px 12px;font-size:13px;font-weight:800;max-width:86vw;text-align:center;opacity:0;transition:opacity .5s;pointer-events:none}
+.lockrow{opacity:.55}
+#topR{position:absolute;right:10px;top:10px;z-index:6;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#minimap{width:120px;height:120px;border-radius:50%;border:2px solid #ffffff55}
+#topBtns{display:flex;gap:5px}
+#topBtns button{background:#0f172ae0;color:#fff;border:2px solid #ffffff44;border-radius:10px;padding:6px 9px;font-weight:900;font-size:13px;cursor:pointer}
+#feed{position:absolute;right:10px;top:178px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:3px;pointer-events:none;font-size:12px;font-weight:800;text-shadow:0 1px 3px #000}
+#feed div{background:#0007;border-radius:8px;padding:3px 8px;transition:opacity .3s}
+#bossBar{position:absolute;left:50%;top:70px;transform:translateX(-50%);width:min(420px,70vw);z-index:6;display:none;pointer-events:none;text-align:center}
+#bossName{font-weight:900;font-size:15px;text-shadow:0 2px 3px #000}
+#bossBar .bar{height:16px;border-color:#fca5a5}
+#bossFill{background:linear-gradient(90deg,#7f1d1d,#ef4444)}
+
+/* 무기 · 버튼 */
+#wepBox{position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;display:flex;flex-direction:column;align-items:center;gap:4px}
+#weps{display:flex;gap:5px}
+#weps button{position:relative;background:#0f172ad0;border:2px solid #ffffff33;border-radius:12px;color:#fff;padding:4px 8px;min-width:64px;cursor:pointer;display:flex;flex-direction:column;align-items:center;font-weight:800}
+#weps button span{font-size:20px;line-height:1.1}
+#weps button small{font-size:10px;white-space:nowrap;max-width:80px;overflow:hidden;text-overflow:ellipsis}
+#weps button i{position:absolute;top:1px;left:5px;font-size:9px;font-style:normal;opacity:.6}
+#weps button.on{border-color:#fde047;background:#713f12e0}
+#ammo{font-size:16px;font-weight:900;text-shadow:0 2px 3px #000;background:#0008;border-radius:10px;padding:2px 12px;min-width:110px;text-align:center;position:relative;overflow:hidden}
+#reloadBar{position:absolute;left:0;bottom:0;height:3px;background:#fde047;width:0}
+#act{position:absolute;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:8;display:grid;grid-template-columns:repeat(3,62px);gap:7px}
+#act button{width:62px;height:62px;border-radius:50%;border:3px solid #fff;color:#fff;font-size:24px;font-weight:900;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;touch-action:manipulation;box-shadow:0 4px 0 #0006}
+#act button small{font-size:10px;margin-top:2px}
+#act button.cd{filter:grayscale(1) brightness(.7)}
+#grenBtn{background:radial-gradient(circle at 40% 35%,#84cc16,#3f6212)}
+#dashBtn{background:radial-gradient(circle at 40% 35%,#7dd3fc,#0369a1)}
+#abBtn{background:radial-gradient(circle at 40% 35%,#c084fc,#6d28d9)}
+#shopBtn{background:radial-gradient(circle at 40% 35%,#fde047,#ca8a04)}
+#reloadBtn{background:radial-gradient(circle at 40% 35%,#94a3b8,#334155)}
+#swapBtn{background:radial-gradient(circle at 40% 35%,#fb923c,#c2410c)}
+body:not(.touch) #reloadBtn,body:not(.touch) #swapBtn{display:none}
+body:not(.touch) #act{grid-template-columns:repeat(4,56px)}
+body:not(.touch) #act button{width:56px;height:56px;font-size:21px}
+#rotBtns{position:absolute;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:7;display:flex;gap:6px}
+#rotBtns button{width:40px;height:40px;border-radius:50%;border:2px solid #fff8;background:#0f172ac0;color:#fff;font-size:18px;font-weight:900;cursor:pointer}
+body.touch #rotBtns{bottom:auto;top:46%;flex-direction:column}
+.stick{position:absolute;width:130px;height:130px;border-radius:50%;background:#ffffff18;border:3px solid #ffffff55;z-index:9;display:none;pointer-events:none}
+.stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#ffffff88}
+#aimJoy{border-color:#fca5a5aa}
+#aimJoy i{background:#f87171aa}
+#cross{position:absolute;width:30px;height:30px;margin:-15px;z-index:9;pointer-events:none;display:none}
+#cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 3px #000}
+#cross:before{left:14px;top:0;width:2px;height:30px}
+#cross:after{top:14px;left:0;height:2px;width:30px}
+#hitmark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:30px;font-weight:900;z-index:9;pointer-events:none;opacity:0;text-shadow:0 0 4px #000}
+#vign{position:absolute;inset:0;pointer-events:none;z-index:4;background:radial-gradient(circle,transparent 45%,#dc2626cc 100%);opacity:0}
+#flash{position:absolute;inset:0;pointer-events:none;z-index:15;opacity:0}
+#downBox{position:absolute;inset:0;z-index:25;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#450a0acc}
+#downBox h2{margin:0;font-size:32px}
+#downCnt{font-size:48px;font-weight:900;color:#fde047}
+#downBox button{border:0;border-radius:14px;padding:12px 20px;font-weight:900;font-size:16px;cursor:pointer}
+#downRevive{background:linear-gradient(180deg,#fde047,#ca8a04);color:#422006}
+#downGive{background:#334155;color:#fff}
+
+#toast{position:absolute;left:50%;top:24%;transform:translateX(-50%);background:#0f172aee;padding:9px 16px;border-radius:14px;font-weight:800;font-size:15px;opacity:0;transition:opacity .25s;z-index:30;pointer-events:none;text-align:center;max-width:90vw;border:2px solid #ffffff44}
+#banner{position:absolute;left:50%;top:30%;transform:translateX(-50%);font-size:clamp(26px,6.5vw,54px);font-weight:900;text-align:center;opacity:0;transition:opacity .5s;z-index:12;pointer-events:none;text-shadow:0 0 18px #000,0 4px 0 #0007;white-space:nowrap}
+#banner small{display:block;font-size:clamp(13px,3vw,18px);color:#fff;margin-top:4px}
+#floaters{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+.flt{position:absolute;font-weight:900;font-size:14px;text-shadow:0 2px 3px #000;transform:translate(-50%,-50%);white-space:nowrap}
+
+/* ---------- 로비 ---------- */
+#lobby{position:absolute;inset:0;z-index:10;display:none;pointer-events:none}
+#lbTop{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:auto;align-items:center}
+#lbTitle{font-size:clamp(22px,4.5vw,34px);font-weight:900;text-shadow:0 3px 0 #14532d,0 0 16px #84cc16;color:#d9f99d;margin-right:6px}
+#lbLvl i{display:inline-block;width:60px;height:7px;background:#ffffff33;border-radius:4px;vertical-align:middle;margin-left:4px;overflow:hidden}
+#lbLvl i b{display:block;height:100%;background:#fde047}
+#lbGems{color:#67e8f9}
+#lbPanel{position:absolute;right:10px;top:56px;bottom:10px;width:min(440px,calc(100vw - 20px));background:#0f172ae8;border:2px solid #ffffff22;border-radius:18px;display:flex;flex-direction:column;pointer-events:auto;overflow:hidden}
+#lbTabs{display:flex;gap:5px;padding:8px;overflow-x:auto;scrollbar-width:none;flex:0 0 auto}
+#lbTabs::-webkit-scrollbar{display:none}
+#lbTabs button{flex:0 0 auto;padding:8px 11px;border:0;border-radius:10px;background:#1e293b;color:#fff;font-weight:800;font-size:12px;cursor:pointer;white-space:nowrap}
+#lbTabs button.on{background:#84cc16;color:#1a2e05}
+#lbTabs button.rb{background:#6d28d9}
+#lbTabs button.rb.on{background:#a78bfa;color:#1e1b4b}
+#lbBody{flex:1;overflow:auto;padding:0 10px 12px;touch-action:pan-y}
+@media (max-aspect-ratio:1/1){#lbPanel{top:auto;height:58vh}}
+
+.ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#1e293bcc,#020617f0);z-index:20;padding:12px;touch-action:none}
+.ov.on{display:flex}
+.card{background:#0f172a;border:2px solid #ffffff33;border-radius:22px;padding:16px;max-width:560px;width:100%;box-shadow:0 20px 60px #0008;max-height:92vh;overflow:auto;touch-action:pan-y}
+.card h2{margin:0 0 8px;font-size:22px;text-align:center}
+h3{margin:12px 0 5px;font-size:14px;color:#bef264}
+.hint{font-size:12px;opacity:.8;margin:4px 0 8px;line-height:1.5}
+.tabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:0 0 auto;padding:9px 12px;border:0;border-radius:10px;background:#1e293b;color:#fff;font-weight:800;font-size:12px;cursor:pointer;white-space:nowrap}
+.tabs button.on{background:#84cc16;color:#1a2e05}
+.row{display:flex;align-items:center;gap:10px;background:#1e293b;border-radius:14px;padding:9px 10px;margin:6px 0;font-size:13px}
+.row .em{font-size:26px;flex:0 0 38px;text-align:center;line-height:38px}
+.row .tx{flex:1;min-width:0}
+.row .tx b{display:block;font-size:14px}
+.row .tx small{opacity:.85}
+.row button{border:0;border-radius:10px;padding:8px 11px;font-weight:900;cursor:pointer;background:#facc15;color:#422006;white-space:nowrap}
+.row button.dis{background:#334155;color:#94a3b8}
+.row button.eq{background:#0ea5e9;color:#fff}
+.row button.rb{background:#8b5cf6;color:#fff}
+.btn{display:block;width:100%;margin-top:10px;padding:13px;border:0;border-radius:14px;font-size:16px;font-weight:900;cursor:pointer;color:#fff;background:#334155}
+.btn.g{background:linear-gradient(180deg,#22c55e,#15803d)}
+.btn.y{background:linear-gradient(180deg,#fde047,#ca8a04);color:#422006}
+.btn.r{background:linear-gradient(180deg,#ef4444,#991b1b)}
+.btn.p{background:linear-gradient(180deg,#a78bfa,#6d28d9)}
+.btn.big{font-size:22px;padding:16px;box-shadow:0 5px 0 #14532d}
+.stats{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0}
+.stats span{background:#0006;border-radius:10px;padding:5px 9px;font-weight:800;font-size:12px}
+.mapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:7px}
+.mapc{border-radius:14px;padding:9px 6px;text-align:center;cursor:pointer;border:3px solid transparent;text-shadow:0 1px 3px #000}
+.mapc .e{font-size:30px}
+.mapc b{display:block;font-size:13px}
+.mapc small{font-size:10px;opacity:.95}
+.mapc.on{border-color:#fde047;box-shadow:0 0 14px #fde04788}
+.mapc.lock{filter:grayscale(.8) brightness(.6)}
+.diffs{display:flex;gap:6px;flex-wrap:wrap}
+.diffs button{flex:1 1 70px;border:2px solid var(--c);background:#1e293b;color:#fff;border-radius:12px;padding:8px 4px;font-weight:900;font-size:13px;cursor:pointer}
+.diffs button small{display:block;font-size:10px;opacity:.8}
+.diffs button.on{background:var(--c);color:#111}
+.loadout{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.loadout span{background:#334155;border-radius:9px;padding:5px 8px;font-size:12px;font-weight:800}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.ac{background:#1e293b;border:2px solid #ffffff1a;border-radius:14px;padding:7px 4px;text-align:center;font-size:11px;position:relative;cursor:pointer}
+.ac .e{font-size:26px;line-height:1.2}
+.ac b{display:block;font-size:12px}
+.ac.lock{opacity:.5}
+.ac.sel{border-color:#fde047}
+.ac .tag{position:absolute;top:3px;right:4px;font-size:11px}
+.detail{background:#020617;border-radius:14px;padding:10px;margin-top:8px}
+.detail h3{margin-top:0}
+.camos{display:flex;gap:5px;flex-wrap:wrap}
+.camos button{border:2px solid #ffffff33;background:#1e293b;color:#fff;border-radius:10px;padding:6px 8px;font-weight:800;font-size:12px;cursor:pointer}
+.camos button:first-letter{color:var(--c)}
+.camos button small{display:block;font-size:10px;opacity:.8}
+.camos button.on{border-color:#fde047}
+.camos button.lock{opacity:.4}
+.pips{display:flex;gap:2px;margin-top:4px}
+.pips i{flex:1;height:5px;border-radius:3px;background:#334155}
+.pips i.on{background:#84cc16}
+.row .bar{height:8px;border:0;margin:4px 0 2px;background:#334155}
+.row .bar b{background:linear-gradient(90deg,#84cc16,#fde047)}
+.tier{font-size:11px;letter-spacing:-1px}
+.t0,.t1{color:#cbd5e1}.t2{color:#4ade80}.t3{color:#60a5fa}.t4{color:#c084fc}.t5{color:#fde047}
+#results{position:absolute;inset:0;z-index:26;display:none;align-items:center;justify-content:center;background:#020617dd;padding:12px}
+#results.on{display:flex}
+#results .big,#infoCard .big{font-size:70px;text-align:center;line-height:1.1}
+.reward{text-align:center;font-size:18px;font-weight:900;color:#67e8f9;background:#0006;border-radius:12px;padding:10px;margin:8px 0}
+.tut p{font-size:14px;line-height:1.6;margin:6px 0}
+#wheelCv{display:block;margin:0 auto;width:min(300px,70vw);height:auto}
+#wheelRes{text-align:center;font-weight:900;font-size:18px;color:#fde047;min-height:26px;margin-top:8px}
+@media (max-height:520px){#minimap{width:90px;height:90px}#feed{top:140px}#act{grid-template-columns:repeat(6,52px)}#act button{width:52px;height:52px;font-size:20px}}
+</style>
+</head>
+<body>
+<div id="box"><canvas id="cv"></canvas></div>
+<div id="floaters"></div>
+<div id="vign"></div>
+<div id="flash"></div>
+
+<div id="hudWrap">
+  <div id="hudL">
+    <div class="bar"><b id="hpFill" style="width:100%"></b><span id="hpTxt">❤️ 100</span></div>
+    <div class="bar" id="arWrap"><b id="arFill"></b></div>
+    <div id="chips"><span class="chip" id="coins">🪙 0</span><span class="chip" id="killTxt">🧟 0</span></div>
+    <div id="perks"></div>
+    <div id="timers"></div>
+  </div>
+  <div class="chip" id="waveTxt">🌊 <b>0</b>웨이브</div>
+  <button id="readyBtn">⏩ 바로 시작 (F)</button>
+  <div id="combo"></div>
+  <div id="tip"></div>
+  <div id="bossBar"><div id="bossName"></div><div class="bar"><b id="bossFill"></b></div></div>
+  <div id="topR">
+    <canvas id="minimap" width="160" height="160"></canvas>
+    <div id="topBtns"><button id="pauseBtn">⏸️</button></div>
+  </div>
+  <div id="feed"></div>
+  <div id="wepBox"><div id="ammo"><span id="ammoT">0 / 0</span><i id="reloadBar"></i></div><div id="weps"></div></div>
+  <div id="rotBtns"><button id="rotL">⟲</button><button id="rotR">⟳</button></div>
+  <div id="act">
+    <button id="reloadBtn">🔄<small>장전</small></button>
+    <button id="swapBtn">🔁<small>무기</small></button>
+    <button id="shopBtn">🛒<small>상점</small></button>
+    <button id="grenBtn">💣<small>2</small></button>
+    <button id="dashBtn">💨<small>대시</small></button>
+    <button id="abBtn">⭐<small>스킬</small></button>
+  </div>
+  <div class="stick" id="joy"><i></i></div>
+  <div class="stick" id="aimJoy"><i></i></div>
+  <div id="cross"></div>
+  <div id="hitmark">✕</div>
+</div>
+
+<div id="lobby">
+  <div id="lbTop"><span id="lbTitle">🧟 좀비 아레나</span><span class="chip" id="lbGems">💎 0</span><span class="chip" id="lbLvl">⭐ Lv.1</span><span class="chip" id="lbBest">🏆 최고 0웨이브</span><span id="lbRank"></span></div>
+  <div id="lbPanel"><div id="lbTabs"></div><div id="lbBody"></div></div>
+</div>
+
+<div id="downBox"><h2>💀 쓰러졌어요!</h2><div id="downCnt">8</div><div id="downTxt"></div><button id="downRevive">😇 부활하기</button><button id="downGive">포기하기</button></div>
+<div id="results"></div>
+<div id="toast"></div>
+<div id="banner"></div>
+
+<div class="ov" id="ovShop"><div class="card"><h2>🛒 상점</h2><div id="shopBody"></div><button class="btn" data-close>닫기 (B)</button></div></div>
+<div class="ov" id="ovPause"><div class="card"><h2>⏸️ 일시정지</h2><div id="pauseBody"></div></div></div>
+<div class="ov" id="ovInfo"><div class="card" id="infoCard"></div></div>
+<div class="ov" id="ovWheel"><div class="card"><h2>🎡 행운의 룰렛</h2><canvas id="wheelCv" width="320" height="320"></canvas><div id="wheelRes"></div><button class="btn y" id="wheelBtn">🎡 돌리기!</button><button class="btn" data-close>닫기</button></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/js/avatar-items.js?v=5"></script>
+<script src="/games/zombie-data.js?v=1"></script>
+<script src="/games/zombie.js?v=1"></script>
+</body>
+</html>

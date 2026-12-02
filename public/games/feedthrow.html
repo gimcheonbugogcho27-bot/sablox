@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🥕 동물에게 먹이 던지기</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#9fd4f5;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+#box{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%}
+.chip{background:#14532dd9;border:2px solid #ffffff3a;border-radius:14px;padding:6px 10px;font-weight:800;font-size:13px;text-shadow:0 1px 2px #0008}
+
+/* ---------- HUD ---------- */
+#hud{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:5px;pointer-events:none;z-index:5;width:min(250px,48vw)}
+#money{font-size:18px;color:#fef08a}
+#money small{display:block;font-size:12px;color:#bbf7d0}
+#lvl small{display:block;font-size:11px;opacity:.9;font-weight:700}
+.xp{height:8px;background:#ffffff33;border-radius:5px;margin-top:4px;overflow:hidden}
+.xp i{display:block;height:100%;width:0;background:linear-gradient(90deg,#fde047,#f97316)}
+#luck{display:none;background:#065f46d9;color:#a7f3d0}
+#evt{display:none;background:linear-gradient(90deg,#7c2d12,#b45309);border-color:#fde68a}
+#topR{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:6}
+#bar{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;max-width:58vw}
+#bar button{background:#14532de0;color:#fff;border:2px solid #ffffff44;border-radius:12px;padding:7px 9px;font-weight:800;font-size:12px;cursor:pointer;position:relative}
+#bar button.rb{background:linear-gradient(180deg,#a78bfa,#6d28d9)}
+#bar button .dot{position:absolute;top:-5px;right:-5px;width:14px;height:14px;border-radius:50%;background:#ef4444;border:2px solid #fff;display:none}
+#bar button .dot.on{display:block}
+
+/* ---------- 던지기 ---------- */
+#throwWrap{position:absolute;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:9;display:flex;flex-direction:column;align-items:center;gap:8px}
+#throwBtn{width:112px;height:112px;border-radius:50%;border:4px solid #fff;font-size:44px;font-weight:900;color:#fff;cursor:pointer;background:radial-gradient(circle at 40% 35%,#fb923c,#c2410c);box-shadow:0 8px 0 #7c2d12,0 10px 24px #0006;touch-action:manipulation;line-height:1}
+#throwBtn small{display:block;font-size:13px;margin-top:2px}
+#throwBtn:active{transform:translateY(4px);box-shadow:0 4px 0 #7c2d12}
+#throwBtn.busy{filter:grayscale(.7);opacity:.75}
+#autoBtn{display:none;border:2px solid #fff;border-radius:12px;padding:7px 10px;font-weight:900;font-size:12px;color:#fff;background:#334155;cursor:pointer}
+#autoBtn.on{background:#16a34a}
+#trainBtn{border:2px solid #fff;border-radius:14px;padding:9px 12px;font-weight:900;font-size:14px;color:#fff;background:linear-gradient(180deg,#60a5fa,#1d4ed8);cursor:pointer;box-shadow:0 4px 0 #1e3a8a}
+#trainBtn.on{background:linear-gradient(180deg,#f87171,#b91c1c);box-shadow:0 4px 0 #7f1d1d}
+
+#meter{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(480px,86vw);height:46px;z-index:10;display:none}
+#meter .track{position:absolute;inset:0;border-radius:24px;border:3px solid #fff;overflow:hidden;background:linear-gradient(90deg,#22c55e 0%,#eab308 55%,#f97316 85%,#ef4444 94%,#fde047 95%,#fde047 100%);box-shadow:0 6px 20px #0006}
+#meter .ticks{position:absolute;inset:0;display:flex;justify-content:space-between;padding:0 10px;align-items:flex-end;font-size:11px;font-weight:900;color:#0009}
+#meter .needle{position:absolute;top:-10px;bottom:-10px;width:8px;margin-left:-4px;background:#fff;border-radius:4px;box-shadow:0 0 10px #000a,0 0 0 2px #111;left:0}
+#meter .perfect{position:absolute;right:6px;top:-26px;font-weight:900;font-size:13px;color:#fde047;text-shadow:0 2px 3px #000}
+#meter .val{position:absolute;left:50%;top:-34px;transform:translateX(-50%);font-size:24px;font-weight:900;text-shadow:0 2px 4px #000}
+#flight{position:absolute;left:50%;top:13%;transform:translateX(-50%);z-index:8;display:none;text-align:center;pointer-events:none}
+#flight b{font-size:clamp(34px,8vw,60px);font-weight:900;text-shadow:0 4px 0 #0007,0 0 20px #f97316}
+#flight small{display:block;font-size:16px;font-weight:900;text-shadow:0 2px 3px #000}
+
+/* ---------- 훈련 ---------- */
+#trainHud{position:absolute;left:50%;bottom:calc(160px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;display:none;text-align:center;pointer-events:none}
+#trainHud b{font-size:30px;text-shadow:0 3px 0 #0008}
+#trainHud small{display:block;font-weight:800;text-shadow:0 2px 2px #000}
+#bonus{position:absolute;z-index:11;display:none;width:84px;height:84px;border-radius:50%;border:4px solid #fff;background:radial-gradient(circle,#fde047,#f59e0b);font-size:34px;font-weight:900;cursor:pointer;box-shadow:0 0 30px #fde047;animation:pulse .6s infinite alternate;touch-action:manipulation}
+@keyframes pulse{from{transform:scale(.9)}to{transform:scale(1.08)}}
+
+#toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:#14532dee;padding:9px 16px;border-radius:14px;font-weight:800;font-size:15px;opacity:0;transition:opacity .25s;z-index:30;pointer-events:none;text-align:center;max-width:90vw;border:2px solid #ffffff44}
+#banner{position:absolute;left:50%;top:30%;transform:translateX(-50%);font-size:clamp(28px,7vw,58px);font-weight:900;text-align:center;opacity:0;transition:opacity .5s;z-index:12;pointer-events:none;text-shadow:0 0 18px #000,0 4px 0 #0007;white-space:nowrap}
+#joy{position:absolute;width:130px;height:130px;border-radius:50%;background:#ffffff22;border:3px solid #ffffff66;z-index:9;display:none;pointer-events:none}
+#joy i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#ffffff88}
+#use{position:absolute;left:50%;bottom:calc(140px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;display:none;flex-direction:column;gap:6px;align-items:center}
+#use button{border:0;border-radius:16px;padding:11px 18px;font-size:15px;font-weight:900;color:#14532d;background:linear-gradient(180deg,#fef08a,#f59e0b);box-shadow:0 5px 0 #92400e;cursor:pointer;min-width:180px;touch-action:manipulation}
+#floaters{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+.flt{position:absolute;font-weight:900;font-size:15px;color:#fef08a;text-shadow:0 2px 3px #000;transform:translate(-50%,-50%);white-space:nowrap}
+
+/* ---------- 창 ---------- */
+.ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#14532dcc,#052e16f0);z-index:20;padding:12px;touch-action:none}
+.ov.on{display:flex}
+.card{background:#14532d;border:2px solid #ffffff33;border-radius:22px;padding:16px;max-width:560px;width:100%;box-shadow:0 20px 60px #0008;max-height:92vh;overflow:auto;touch-action:pan-y}
+.card h2{margin:0 0 8px;font-size:22px;text-align:center}
+.card h3{margin:12px 0 4px;font-size:15px;color:#fde68a}
+.tabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:0 0 auto;padding:9px 12px;border:0;border-radius:10px;background:#166534;color:#fff;font-weight:800;font-size:12px;cursor:pointer;white-space:nowrap}
+.tabs button.on{background:#f59e0b;color:#1c1917}
+.row{display:flex;align-items:center;gap:10px;background:#052e16;border-radius:14px;padding:9px 10px;margin:6px 0;font-size:13px}
+.row .em{font-size:28px;flex:0 0 36px;text-align:center}
+.row .tx{flex:1;min-width:0}
+.row .tx b{display:block;font-size:14px}
+.row .tx small{opacity:.85}
+.row button{border:0;border-radius:10px;padding:8px 11px;font-weight:900;cursor:pointer;background:#facc15;color:#422006;white-space:nowrap}
+.row button.dis{background:#334155;color:#94a3b8;cursor:default}
+.row button.eq{background:#0ea5e9;color:#fff}
+.row button.rb{background:#8b5cf6;color:#fff}
+.row button.red{background:#ef4444;color:#fff}
+.btn{display:block;width:100%;margin-top:10px;padding:13px;border:0;border-radius:14px;font-size:16px;font-weight:900;cursor:pointer;color:#fff;background:#334155}
+.btn.g{background:linear-gradient(180deg,#22c55e,#15803d)}
+.btn.y{background:linear-gradient(180deg,#fde047,#ca8a04);color:#422006}
+.btn.r{background:linear-gradient(180deg,#ef4444,#991b1b)}
+.btn.p{background:linear-gradient(180deg,#a78bfa,#6d28d9)}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:7px}
+.ac{background:#052e16;border:2px solid #ffffff1a;border-radius:14px;padding:7px 4px;text-align:center;font-size:11px;position:relative;cursor:pointer}
+.ac .e{font-size:28px;line-height:1.2}
+.ac b{display:block;font-size:12px}
+.ac.lock{opacity:.4}
+.ac .tag{position:absolute;top:3px;right:4px;font-size:11px}
+.stats{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0}
+.stats span{background:#0006;border-radius:10px;padding:5px 9px;font-weight:800;font-size:13px}
+.rar{display:inline-block;padding:2px 10px;border-radius:9px;font-weight:900;color:#111}
+#catchCard{text-align:center}
+#catchCard .big{font-size:90px;line-height:1.1;animation:pop .6s ease}
+@keyframes pop{0%{transform:scale(.2) rotate(-25deg)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+.rainbowT{background:linear-gradient(90deg,#ef4444,#f59e0b,#eab308,#22c55e,#3b82f6,#a855f7);-webkit-background-clip:text;background-clip:text;color:transparent}
+</style>
+</head>
+<body>
+<div id="box"><canvas id="cv"></canvas></div>
+<div id="floaters"></div>
+<div id="hud">
+  <div class="chip" id="money">💵 $0<small>+$0/초</small></div>
+  <div class="chip" id="lvl">💪 Lv.1<small></small><div class="xp"><i></i></div></div>
+  <div class="chip" id="foodChip">🥕 당근</div>
+  <div class="chip" id="luck"></div>
+  <div class="chip" id="evt"></div>
+</div>
+<div id="topR">
+  <div id="bar">
+    <button id="bShop">🏪 상점</button><button id="bBase">🏡 기지</button><button id="bEgg">🥚 알</button><button id="bDex">📖 도감</button><button id="bQuest">📜 퀘스트<i class="dot" id="qDot"></i></button><button id="bRank">🏆 순위</button><button id="bMenu">⚙️ 메뉴</button><button id="bRb" class="rb">💎 R$</button>
+  </div>
+</div>
+<div id="toast"></div>
+<div id="banner"></div>
+<div id="flight"><b id="flDist">0</b><small id="flArea"></small></div>
+<div id="meter"><div class="track"></div><div class="ticks"><span>0</span><span>5</span><span>10</span><span>15</span><span>20</span></div><div class="needle"></div><div class="perfect">🎯 완벽!</div><div class="val">0</div></div>
+<div id="trainHud"><b id="repTxt">💪 0</b><small id="repSub"></small></div>
+<button id="bonus">⭐</button>
+<div id="joy"><i></i></div>
+<div id="use"></div>
+<div id="throwWrap">
+  <button id="autoBtn">🤖 자동 OFF</button>
+  <button id="trainBtn">💪 운동하기</button>
+  <button id="throwBtn">🥕<small>던지기</small></button>
+</div>
+
+<div class="ov" id="ovShop"><div class="card"><h2>🏪 상점</h2><div id="shopBody"></div><button class="btn" data-close>닫기</button></div></div>
+<div class="ov" id="ovBase"><div class="card"><h2>🏡 내 기지</h2><div id="baseBody"></div><button class="btn" data-close>닫기</button></div></div>
+<div class="ov" id="ovEgg"><div class="card"><h2>🥚 알</h2><div id="eggBody"></div><button class="btn" data-close>닫기</button></div></div>
+<div class="ov" id="ovDex"><div class="card"><h2>📖 동물 도감</h2><div id="dexBody"></div><button class="btn" data-close>닫기</button></div></div>
+<div class="ov" id="ovQuest"><div class="card"><h2>📜 퀘스트 · 업적</h2><div id="questBody"></div><button class="btn" data-close>닫기</button></div></div>
+<div class="ov" id="ovRank"><div class="card"><h2>🏆 순위</h2><div id="rankBody"></div><button class="btn" data-close>닫기</button></div></div>
+<div class="ov" id="ovMenu"><div class="card"><h2>⚙️ 메뉴</h2><div id="menuBody"></div><button class="btn" data-close>닫기</button></div></div>
+<div class="ov" id="ovRb"><div class="card"><h2>💎 로벅스 상점</h2><div id="rbBody"></div><button class="btn" data-close>닫기</button></div></div>
+<div class="ov" id="ovInfo"><div class="card" id="catchCard"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/js/avatar-items.js?v=5"></script>
+<script src="/games/feedthrow-data.js?v=1"></script>
+<script src="/games/feedthrow.js?v=1"></script>
+</body>
+</html>
