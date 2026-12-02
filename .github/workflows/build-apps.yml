@@ -45,7 +45,7 @@ jobs:
           python3 make_icons.py ../icon.png android/app/src/main/res
           sed -i 's/targetSdkVersion = .*/targetSdkVersion = 35/;s/compileSdkVersion = .*/compileSdkVersion = 35/' android/variables.gradle
           cat android/variables.gradle
-          cp ../sablox.keystore android/app/sablox.keystore
+          cp sablox.keystore android/app/sablox.keystore
           python3 - <<'PY'
           p='android/app/build.gradle'; t=open(p).read()
           t=t.replace('android {','android {\n    signingConfigs { debug { storeFile file("sablox.keystore"); storePassword "sablox123"; keyAlias "sablox"; keyPassword "sablox123" } }',1)
