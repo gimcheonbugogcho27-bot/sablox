@@ -13,7 +13,8 @@
     { key: 'petride', title: '펫 타기 월드', desc: '알을 부화해 펫을 키우고 타고 날아요 (3D)' },
     { key: 'forest99', title: '99일의 밤 (99 Nights)', desc: '모닥불을 지키며 숲에서 99번의 밤 버티기 (3D)' },
     { key: 'feedthrow', title: '동물에게 먹이 던지기', desc: '먹이를 멀리 던져 동물을 모으고 돈 벌기 (3D)' },
-    { key: 'zombie', title: '좀비 아레나', desc: '웨이브마다 몰려오는 좀비와 보스를 막아내요 (3D)' }
+    { key: 'zombie', title: '좀비 아레나', desc: '웨이브마다 몰려오는 좀비와 보스를 막아내요 (3D)' },
+    { key: 'toh', title: '지옥의 탑', desc: '매번 새로 생기는 탑을 시간 안에 꼭대기까지! (3D)' }
   ];
   const EMAIL_DOMAIN = 'sablox.invalid';
 
@@ -229,13 +230,13 @@
       const rows = (data || []).map(r => ({ name: r.name, earned: r.n1, caught: r.n2, big: r.n3 }));
       e.source.postMessage({ type: 'sablox-rank', game: 'fisch', rows }, '*');
     }
-    else if ((d.type === 'sablox-rank-submit' || d.type === 'sablox-rank-request') && user && d.game === curGame && (curGame === 'forest99' || curGame === 'petride' || curGame === 'feedthrow' || curGame === 'zombie')) {
+    else if ((d.type === 'sablox-rank-submit' || d.type === 'sablox-rank-request') && user && d.game === curGame && (curGame === 'forest99' || curGame === 'petride' || curGame === 'feedthrow' || curGame === 'zombie' || curGame === 'toh')) {
       const st = d.stats || {};
-      const v = curGame === 'forest99' ? [num(st.best), num(st.kids), num(st.dia)] : curGame === 'feedthrow' ? [num(st.inc), num(st.best), num(st.caught)] : curGame === 'zombie' ? [num(st.wave), num(st.kills), num(st.lvl)] : [num(st.pets), num(st.leg), num(st.lv)];
+      const v = curGame === 'forest99' ? [num(st.best), num(st.kids), num(st.dia)] : curGame === 'feedthrow' ? [num(st.inc), num(st.best), num(st.caught)] : curGame === 'zombie' ? [num(st.wave), num(st.kills), num(st.lvl)] : curGame === 'toh' ? [num(st.wins), num(st.sec), num(st.lvl)] : [num(st.pets), num(st.leg), num(st.lv)];
       await rankUpsert(curGame, '', v[0], v[1], v[2], d.name);
       if (d.type === 'sablox-rank-request') {
         const { data } = await sb.from('leaderboard').select('name,n1,n2,n3').eq('game_key', curGame).order('n1', { ascending: false }).limit(15);
-        const rows = (data || []).map(r => curGame === 'forest99' ? { name: r.name, best: r.n1, kids: r.n2, dia: r.n3 } : curGame === 'feedthrow' ? { name: r.name, inc: r.n1, best: r.n2, caught: r.n3 } : curGame === 'zombie' ? { name: r.name, wave: r.n1, kills: r.n2, lvl: r.n3 } : { name: r.name, pets: r.n1, leg: r.n2, lv: r.n3 });
+        const rows = (data || []).map(r => curGame === 'forest99' ? { name: r.name, best: r.n1, kids: r.n2, dia: r.n3 } : curGame === 'feedthrow' ? { name: r.name, inc: r.n1, best: r.n2, caught: r.n3 } : curGame === 'zombie' ? { name: r.name, wave: r.n1, kills: r.n2, lvl: r.n3 } : curGame === 'toh' ? { name: r.name, wins: r.n1, sec: r.n2, lvl: r.n3 } : { name: r.name, pets: r.n1, leg: r.n2, lv: r.n3 });
         e.source.postMessage({ type: 'sablox-rank', game: curGame, rows }, '*');
       }
     }
