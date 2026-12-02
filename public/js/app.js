@@ -14,7 +14,10 @@
     { key: 'forest99', title: '99일의 밤 (99 Nights)', desc: '모닥불을 지키며 숲에서 99번의 밤 버티기 (3D)' },
     { key: 'feedthrow', title: '동물에게 먹이 던지기', desc: '먹이를 멀리 던져 동물을 모으고 돈 벌기 (3D)' },
     { key: 'zombie', title: '좀비 아레나', desc: '웨이브마다 몰려오는 좀비와 보스를 막아내요 (3D)' },
-    { key: 'toh', title: '지옥의 탑', desc: '매번 새로 생기는 탑을 시간 안에 꼭대기까지! (3D)' }
+    { key: 'toh', title: '지옥의 탑', desc: '매번 새로 생기는 탑을 시간 안에 꼭대기까지! (3D)' },
+    { key: 'mm2', title: '머더 미스터리', desc: '살인자·보안관·시민! 정체를 숨기고 끝까지 살아남기 (3D)' },
+    { key: 'doors', title: '도어즈', desc: '방을 지나 100번째 문까지! 괴물이 오면 옷장에 숨어요 (3D)' },
+    { key: 'garden', title: '정원 가꾸기', desc: '씨앗을 심고 키워 수확해 팔고 밭을 넓혀요 (3D)' }
   ];
   const EMAIL_DOMAIN = 'sablox.invalid';
 

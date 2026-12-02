@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🔪 머더 미스터리</title>
+</head><body>
+<canvas id="cv"></canvas>
+<div class="chip" id="cRole" style="left:10px;top:10px">대기 중…</div>
+<div class="chip" id="cCoin" style="left:10px;top:46px">🪙 0</div>
+<div class="chip" id="cTime" style="left:50%;top:10px;transform:translateX(-50%);font-size:20px">--</div>
+<div class="chip" id="cAlive" style="left:50%;top:50px;transform:translateX(-50%)">생존 8</div>
+<button class="btn" id="bShop" style="position:absolute;right:10px;top:10px;z-index:7;padding:6px 10px">🛒 칼 상점</button>
+<div id="toast"></div><div id="banner"></div>
+<div class="panel" id="shop"><div><h3 style="margin:0 0 8px">🔪 칼 스킨 <button class="btn r" id="shopX" style="float:right;padding:4px 10px">닫기</button></h3><div id="shopList"></div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/js/mp.js?v=2"></script>
+<script src="/games/sbxlib.js?v=1"></script>
+<script>
+const T = THREE, $ = SBX.$;
+const SKINS = [{ n: '기본 칼', c: 0xcfd8dc, p: 0 }, { n: '빨간 칼', c: 0xff3b3b, p: 60 }, { n: '황금 칼', c: 0xffd54a, p: 200 }, { n: '푸른 칼', c: 0x4ac3ff, p: 400 }, { n: '보라 칼', c: 0xb36bff, p: 800 }, { n: '무지개 칼', c: 0xff66cc, p: 2000 }];
+let S = { coins: 0, wins: 0, rounds: 0, kills: 0, own: [0], skin: 0 };
+const renderer = new T.WebGLRenderer({ canvas: $('cv'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true;
+const scene = new T.Scene(); scene.background = new T.Color(0x1a1530); scene.fog = new T.Fog(0x1a1530, 30, 90);
+const cam = new T.PerspectiveCamera(65, 1, 0.1, 200);
+function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); } addEventListener('resize', resize); resize();
+scene.add(new T.HemisphereLight(0xb8a8ff, 0x302040, 0.9));
+const sun = new T.DirectionalLight(0xfff0d0, 0.8); sun.position.set(20, 40, 10); sun.castShadow = true; sun.shadow.camera.left = sun.shadow.camera.bottom = -40; sun.shadow.camera.right = sun.shadow.camera.top = 40; sun.shadow.mapSize.set(1024, 1024); scene.add(sun);
+const AR = 30;
+const floor = new T.Mesh(new T.PlaneGeometry(AR * 2, AR * 2), new T.MeshLambertMaterial({ color: 0x3a3358 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const walls = [];
+function addBox(x, z, w, d, h, col) { const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshLambertMaterial({ color: col })); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m); walls.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }); }
+addBox(0, -AR - 1, AR * 2 + 4, 2, 5, 0x241c3c); addBox(0, AR + 1, AR * 2 + 4, 2, 5, 0x241c3c); addBox(-AR - 1, 0, 2, AR * 2, 5, 0x241c3c); addBox(AR + 1, 0, 2, AR * 2, 5, 0x241c3c);
+let sd = 7; const rs = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+for (let i = 0; i < 16; i++) { const x = (rs() * 2 - 1) * 24, z = (rs() * 2 - 1) * 24; if (Math.hypot(x, z) < 5) continue; addBox(x, z, 2 + rs() * 5, 2 + rs() * 5, 2.2 + rs() * 2, [0x6b4a8a, 0x4a6b8a, 0x8a4a5a, 0x5a8a6b][i % 4]); }
+// 기둥 장식 조명
+for (let i = 0; i < 6; i++) { const l = new T.PointLight(0xffb060, 0.7, 24); const a = i / 6 * 6.283; l.position.set(Math.cos(a) * 18, 4, Math.sin(a) * 18); scene.add(l); }
+function free(x, z, r) { for (const b of walls) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return false; return true; }
+function randPos() { for (let k = 0; k < 60; k++) { const x = (Math.random() * 2 - 1) * (AR - 3), z = (Math.random() * 2 - 1) * (AR - 3); if (free(x, z, 1)) return { x, z }; } return { x: 0, z: 0 }; }
+function label(txt, col) { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d'); g.font = 'bold 32px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#0008'; g.fillRect(0, 8, 256, 48); g.fillStyle = col || '#fff'; g.fillText(txt, 128, 44); const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false })); s.scale.set(3, 0.75, 1); s.position.y = 2.9; s.renderOrder = 9; return s; }
+const NAMES = ['민준', '서연', '하준', '지우', '도현', '수아', '예준', '하은', '시우', '유나', '지호', '채원'];
+const players = []; let me = null;
+function mkPlayer(name, isMe) { const hue = SBX.hueOf(name), mesh = SBX.mkChar(hue, T); scene.add(mesh); const lb = label(name); mesh.add(lb); const p = { name, isMe, mesh, x: 0, y: 0, z: 0, vy: 0, role: 'in', alive: true, cd: 0, cd2: 0, face: 0, lb, tgt: null, tt: 0, spd: 0, coins: 0, hero: false }; players.push(p); return p; }
+const coins = [], proj = [], fx = [];
+let gun = null, state = 'lobby', st = 5, alert = false, roundCoins = 0, killsR = 0;
+const cm = new T.MeshLambertMaterial({ color: 0xffd54a, emissive: 0x886600 }), cg = new T.CylinderGeometry(0.4, 0.4, 0.12, 14);
+function clearRound() { coins.forEach(c => scene.remove(c.m)); coins.length = 0; proj.forEach(p => scene.remove(p.m)); proj.length = 0; if (gun) { scene.remove(gun.m); gun = null; } }
+function newRound() {
+  clearRound(); alert = false; roundCoins = 0; killsR = 0;
+  const ids = players.map((_, i) => i).sort(() => Math.random() - 0.5);
+  players.forEach(p => { p.alive = true; p.role = 'in'; p.hero = false; p.cd = 0; p.cd2 = 0; p.mesh.rotation.set(0, 0, 0); p.mesh.visible = true; const q = randPos(); p.x = q.x; p.z = q.z; p.y = 0; p.vy = 0; p.tt = 0; p.coins = 0; p.lb.material.map && 0; });
+  players[ids[0]].role = 'mu'; players[ids[1]].role = 'sh';
+  for (let i = 0; i < 26; i++) { const q = randPos(), m = new T.Mesh(cg, cm); m.rotation.x = Math.PI / 2; m.position.set(q.x, 0.9, q.z); scene.add(m); coins.push({ m, x: q.x, z: q.z }); }
+  state = 'play'; st = 150;
+  const r = me.role; $('cRole').textContent = r === 'mu' ? '🔪 살인자 — 모두를 처치하세요' : r === 'sh' ? '🔫 보안관 — 살인자를 찾아 쏘세요(오발 주의)' : '😇 무고한 시민 — 살아남고 코인을 모으세요';
+  $('cRole').style.background = r === 'mu' ? '#7f1d1dd9' : r === 'sh' ? '#1e3a8ad9' : '#14532dd9';
+  SBX.banner(r === 'mu' ? '🔪 당신은 <span style="color:#f87171">살인자</span>!' : r === 'sh' ? '🔫 당신은 <span style="color:#60a5fa">보안관</span>!' : '😇 당신은 <span style="color:#86efac">시민</span>', 2500);
+  $('btnA1') && ($('btnA1').innerHTML = r === 'mu' ? '🔪<br>찌르기' : r === 'sh' || me.hero ? '🔫<br>발사' : '—'); $('btnA2') && ($('btnA2').innerHTML = r === 'mu' ? '🗡️<br>던지기' : '—');
+}
+function alive() { return players.filter(p => p.alive); }
+function kill(v, by) {
+  if (!v.alive) return; v.alive = false; v.mesh.rotation.x = -Math.PI / 2; v.mesh.position.y = 0.3; alert = true;
+  for (let i = 0; i < 8; i++) fx.push({ x: v.x, y: 1.2, z: v.z, vx: (Math.random() - .5) * 6, vy: Math.random() * 5, vz: (Math.random() - .5) * 6, t: 0.7 });
+  if (by && by.isMe) { S.kills++; killsR++; }
+  if (v === me) SBX.banner('💀 당신은 사망했어요', 2200);
+  if ((v.role === 'sh' || v.hero) && v.role !== 'mu') { const m = new T.Mesh(new T.BoxGeometry(0.6, 0.25, 0.25), new T.MeshLambertMaterial({ color: 0x4da3ff, emissive: 0x113355 })); m.position.set(v.x, 0.3, v.z); scene.add(m); gun = { m, x: v.x, z: v.z }; if (v.isMe === false || v === me) SBX.toast('🔫 총이 떨어졌어요! 시민이 주울 수 있어요'); }
+  if (v.role === 'mu') return endRound('in');
+  if (!alive().some(p => p.role !== 'mu')) endRound('mu');
+}
+function endRound(w) {
+  if (state !== 'play') return; state = 'end'; st = 7; S.rounds++;
+  const won = (w === 'mu') === (me.role === 'mu'); if (won) S.wins++;
+  const bonus = won ? 15 : 3, got = me.coins + bonus; S.coins += got; SBX.award(got); SBX.save(S);
+  const mu = players.find(p => p.role === 'mu'), sh = players.find(p => p.role === 'sh');
+  SBX.banner((w === 'mu' ? '🔪 살인자 승리!' : '😇 시민 승리!') + `<br><small style="font-size:15px">살인자 ${mu.name} · 보안관 ${sh.name}<br>${won ? '승리' : '패배'} 보상 🪙 +${got}</small>`, 6000);
+  $('cCoin').textContent = '🪙 ' + SBX.fmt(S.coins);
+}
+function stab(a) {
+  let best = null, bd = 3.2; alive().forEach(p => { if (p === a) return; const d = Math.hypot(p.x - a.x, p.z - a.z); if (d < bd) { const dx = (p.x - a.x) / d, dz = (p.z - a.z) / d; if (dx * Math.sin(a.face) + dz * Math.cos(a.face) > -0.3) { bd = d; best = p; } } });
+  if (best) kill(best, a); fx.push({ x: a.x + Math.sin(a.face) * 1.2, y: 1.3, z: a.z + Math.cos(a.face) * 1.2, vx: 0, vy: 0, vz: 0, t: 0.15, c: 0xffffff });
+}
+function throwKnife(a) { const m = new T.Mesh(new T.BoxGeometry(0.15, 0.15, 0.7), new T.MeshBasicMaterial({ color: SKINS[a.isMe ? S.skin : 0].c })); m.position.set(a.x, 1.4, a.z); m.rotation.y = a.face; scene.add(m); proj.push({ m, x: a.x, z: a.z, dx: Math.sin(a.face), dz: Math.cos(a.face), t: 0.9, by: a }); }
+function shoot(a) {
+  let best = null, ba = 0.32; alive().forEach(p => { if (p === a) return; const dx = p.x - a.x, dz = p.z - a.z, d = Math.hypot(dx, dz); if (d > 34) return; const ang = Math.acos(Math.max(-1, Math.min(1, (dx * Math.sin(a.face) + dz * Math.cos(a.face)) / d))); if (ang < ba) { ba = ang; best = p; } });
+  fx.push({ x: a.x, y: 1.4, z: a.z, vx: Math.sin(a.face) * 40, vy: 0, vz: Math.cos(a.face) * 40, t: 0.25, c: 0xffff88 });
+  if (best) { if (best.role === 'mu') kill(best, a); else { kill(best, a); if (a.alive) kill(a, null); SBX.toast(a.isMe ? '😱 무고한 사람을 쐈어요!' : ''); } }
+}
+// 입력 + 업데이트
+SBX.controls([{ k: 'a1', t: '—', c: '#dc2626b0', key: 'KeyE' }, { k: 'a2', t: '—', c: '#7c3aedb0', key: 'KeyF' }], $('cv'));
+document.querySelectorAll('.ab').forEach((e, i) => { if (i === 1) e.id = 'btnA1'; if (i === 2) e.id = 'btnA2'; });
+function botAI(p, dt) {
+  const others = alive().filter(o => o !== p); let tx = null, tz = null, sp = 4.6;
+  if (p.role === 'mu') { let b = null, bd = 99; others.forEach(o => { const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < bd) { bd = d; b = o; } }); if (b) { tx = b.x; tz = b.z; sp = 5.2; p.face = Math.atan2(b.x - p.x, b.z - p.z); if (bd < 2.6 && p.cd <= 0) { p.cd = 1.2; stab(p); } else if (bd > 5 && bd < 18 && p.cd2 <= 0 && Math.random() < 0.01) { p.cd2 = 4; throwKnife(p); } } }
+  else if ((p.role === 'sh' || p.hero) && alert) {
+    const mu = others.find(o => o.role === 'mu');
+    if (mu) { const d = Math.hypot(mu.x - p.x, mu.z - p.z); p.face = Math.atan2(mu.x - p.x, mu.z - p.z); if (d < 16) { tx = p.x; tz = p.z; if (p.cd <= 0) { p.cd = 2.2; if (Math.random() < 0.45) shoot(p); } } else { tx = mu.x; tz = mu.z; } }
+  } else {
+    const mu = others.find(o => o.role === 'mu');
+    if (mu && alert && Math.hypot(mu.x - p.x, mu.z - p.z) < 8 && !(p.role === 'sh')) { const dx = p.x - mu.x, dz = p.z - mu.z, l = Math.hypot(dx, dz) || 1; tx = p.x + dx / l * 5; tz = p.z + dz / l * 5; sp = 5; }
+    else { p.tt -= dt; if (!p.tgt || p.tt <= 0) { let b = null, bd = 99; coins.forEach(c => { const d = Math.hypot(c.x - p.x, c.z - p.z) + Math.random() * 6; if (d < bd) { bd = d; b = c; } }); p.tgt = b ? { x: b.x, z: b.z } : randPos(); p.tt = 2 + Math.random() * 2; } tx = p.tgt.x; tz = p.tgt.z; }
+    if (gun && p.role === 'in' && !p.hero && Math.hypot(gun.x - p.x, gun.z - p.z) < 1.5) { p.hero = true; scene.remove(gun.m); gun = null; }
+  }
+  if (tx !== null) { const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz); if (d > 0.4) { const nx = p.x + dx / d * sp * dt, nz = p.z + dz / d * sp * dt; const pr = { x: nx, z: nz }; SBX.collide(pr, walls, 0.6); p.spd = sp; if (!(p.role === 'mu')) p.face = Math.atan2(dx, dz); p.x = pr.x; p.z = pr.z; } else p.spd = 0; }
+}
+SBX.start('mm2', (save) => {
+  if (save && typeof save === 'object') { S = Object.assign(S, save); if (!Array.isArray(S.own)) S.own = [0]; }
+  const nm = (SBX.user && SBX.user.name) || '나';
+  me = mkPlayer(nm, true); const used = {}; for (let i = 0; i < 7; i++) { let n; do n = NAMES[Math.floor(Math.random() * NAMES.length)]; while (used[n] || n === nm); used[n] = 1; mkPlayer(n, false); }
+  me.lb.visible = false; window.SBX_POS = () => [me.x, me.y, me.z, me.face];
+  $('cCoin').textContent = '🪙 ' + SBX.fmt(S.coins);
+  state = 'lobby'; st = 4; SBX.banner('🔪 머더 미스터리<br><small style="font-size:15px">곧 시작합니다…</small>', 3000);
+  SBX.onFlush = () => SBX.save(S);
+  let shopOpen = false;
+  function renderShop() { $('shopList').innerHTML = SKINS.map((k, i) => `<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><b style="color:#${k.c.toString(16).padStart(6, '0')}">${k.n}</b>` + (S.own.includes(i) ? `<button class="btn ${S.skin === i ? 'g' : ''}" data-e="${i}">${S.skin === i ? '사용 중' : '장착'}</button>` : `<button class="btn o" data-b="${i}" ${S.coins < k.p ? 'disabled' : ''}>🪙 ${k.p}</button>`) + '</div>').join('') + `<p style="opacity:.7;font-size:12px">보유 🪙 ${S.coins} · 승리 ${S.wins} · 처치 ${S.kills}</p>`; $('shopList').querySelectorAll('[data-e]').forEach(b => b.onclick = () => { S.skin = +b.dataset.e; SBX.save(S); renderShop(); }); $('shopList').querySelectorAll('[data-b]').forEach(b => b.onclick = () => { const i = +b.dataset.b; if (S.coins >= SKINS[i].p) { S.coins -= SKINS[i].p; S.own.push(i); S.skin = i; SBX.save(S); $('cCoin').textContent = '🪙 ' + SBX.fmt(S.coins); } renderShop(); }); }
+  $('bShop').onclick = () => { $('shop').style.display = 'flex'; renderShop(); }; $('shopX').onclick = () => $('shop').style.display = 'none';
+  let tAcc = 0;
+  SBX.loop(dt => {
+    st -= dt; $('cTime').textContent = state === 'play' ? Math.max(0, Math.ceil(st)) + 's' : state === 'lobby' ? '시작 ' + Math.ceil(st) : '다음 라운드 ' + Math.ceil(st);
+    if (state === 'lobby' && st <= 0) newRound();
+    else if (state === 'end' && st <= 0) { state = 'lobby'; st = 0.2; }
+    else if (state === 'play' && st <= 0) endRound('in');
+    $('cAlive').textContent = '생존 ' + alive().length;
+    players.forEach(p => { p.cd -= dt; p.cd2 -= dt; });
+    // 나
+    const mv = SBX.move(), canAct = state === 'play' && me.alive;
+    if (me.alive) {
+      const sp = me.role === 'mu' ? 6.4 : 6; let nx = me.x + mv.x * sp * dt, nz = me.z + mv.z * sp * dt; const pr = { x: nx, z: nz }; SBX.collide(pr, walls, 0.6); me.x = Math.max(-AR + 1, Math.min(AR - 1, pr.x)); me.z = Math.max(-AR + 1, Math.min(AR - 1, pr.z)); me.spd = mv.mag * sp;
+      me.face = SBX.yaw + Math.PI; if (mv.mag > 0.1) me.mface = Math.atan2(mv.x, mv.z);
+      if (SBX.jumpHeld() && me.y <= 0.01) me.vy = 7.5; me.vy -= 20 * dt; me.y = Math.max(0, me.y + me.vy * dt); if (me.y === 0) me.vy = 0;
+      if (canAct) {
+        if (SBX.eat('a1')) { if (me.role === 'mu' && me.cd <= 0) { me.cd = 0.8; stab(me); } else if ((me.role === 'sh' || me.hero) && me.cd <= 0) { me.cd = 1.8; shoot(me); } }
+        if (SBX.eat('a2')) { if (me.role === 'mu' && me.cd2 <= 0) { me.cd2 = 3; throwKnife(me); } }
+        if (gun && me.role === 'in' && !me.hero && Math.hypot(gun.x - me.x, gun.z - me.z) < 1.6) { me.hero = true; scene.remove(gun.m); gun = null; SBX.toast('🔫 총을 주웠어요! 살인자를 쏘세요'); $('btnA1') && ($('btnA1').innerHTML = '🔫<br>발사'); }
+      } else { SBX.in.a1 = SBX.in.a2 = false; }
+    }
+    if (state === 'play') players.forEach(p => { if (!p.isMe && p.alive) botAI(p, dt); });
+    // 코인 수집
+    for (let i = coins.length - 1; i >= 0; i--) { const c = coins[i]; c.m.rotation.z += dt * 3; let got = null; for (const p of alive()) if (Math.hypot(p.x - c.x, p.z - c.z) < 1.2) { got = p; break; } if (got) { got.coins++; scene.remove(c.m); coins.splice(i, 1); if (got.isMe) { $('cCoin').textContent = '🪙 ' + SBX.fmt(S.coins) + ' (+' + me.coins + ')'; } } }
+    if (gun) gun.m.rotation.y += dt * 2;
+    // 던진 칼
+    for (let i = proj.length - 1; i >= 0; i--) { const p = proj[i]; p.t -= dt; p.x += p.dx * 34 * dt; p.z += p.dz * 34 * dt; p.m.position.set(p.x, 1.4, p.z); let hit = false; for (const o of alive()) if (o !== p.by && Math.hypot(o.x - p.x, o.z - p.z) < 1.1) { kill(o, p.by); hit = true; break; } if (!hit) for (const b of walls) if (p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1) hit = true; if (hit || p.t <= 0) { scene.remove(p.m); proj.splice(i, 1); } }
+    fx.forEach(f => { f.t -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; });
+    // 메시 갱신
+    players.forEach(p => { if (p.alive) { p.mesh.position.set(p.x, p.y, p.z); p.mesh.rotation.y = p.isMe ? (p.mface !== undefined ? p.mface : 0) : p.face; p.mesh.userData.walk(dt, p.spd || 0); } else p.mesh.position.set(p.x, 0.3, p.z); });
+    // 카메라
+    const d = 9, cx = me.x + Math.sin(SBX.yaw) * Math.cos(SBX.pitch) * d, cz = me.z + Math.cos(SBX.yaw) * Math.cos(SBX.pitch) * d, cy = me.y + 2 + Math.sin(SBX.pitch) * d;
+    cam.position.set(cx, Math.max(0.6, cy), cz); cam.lookAt(me.x, me.y + 1.6, me.z);
+    renderer.render(scene, cam);
+  });
+});
+</script></body></html>
