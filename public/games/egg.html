@@ -442,7 +442,17 @@ G.TRAITS = [
   { n: '혼돈',   c: '#ff2e88', m: 25,  cost: 1.5e10 },
   { n: '오로라', c: '#5affc8', m: 40,  cost: 1e18, rb: 60 },
   { n: '블랙홀', c: '#1a0030', m: 80,  cost: 1e18, rb: 200 },
-  { n: '신',     c: '#fffbe0', m: 150, cost: 1e18, rb: 500 }
+  { n: '신',     c: '#fffbe0', m: 150, cost: 1e18, rb: 500 },
+  { n: '묘지',   c: '#6affb0', m: 200, cost: 1e18, ev: 1 }
+];
+G.EVSPEED = 3.5e6;
+G.RODS = [
+  { n: '낡은 낚싯대', c: '#b0a090', luck: 1, cost: 0 },
+  { n: '대나무 낚싯대', c: '#7dd87d', luck: 1.5, cost: 5e7 },
+  { n: '은빛 낚싯대', c: '#cfe3ff', luck: 2.5, cost: 8e8 },
+  { n: '황금 낚싯대', c: '#ffd54a', luck: 5, cost: 1e10, drop: 8 },
+  { n: '유령 낚싯대', c: '#b98cff', luck: 12, cost: 1e18, drop: 2 },
+  { n: '호박마왕 낚싯대', c: '#ff7a1a', luck: 30, cost: 1e18, drop: 0.5 }
 ];
 
 // 트레일 (12종)
@@ -1671,6 +1681,9 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       const xd = new T.Mesh(new T.CircleGeometry(2, 28), new T.MeshBasicMaterial({ color: 0x46ff7a, transparent: true, opacity: 0.55, side: T.DoubleSide })); xd.position.set(0, 2.8, z0 + 4); grp.add(xd);
       const xs = M.signPlane('🏠 로비로 나가기', 8, 2, '#1a5a2a', '#e8ffd8', 70); xs.position.set(0, 6, z0 + 4); xs.rotation.y = Math.PI; grp.add(xs);
       const xs2 = xs.clone(); xs2.rotation.y = 0; grp.add(xs2);
+      const pd = new T.Mesh(new T.CircleGeometry(5.5, 32), new T.MeshBasicMaterial({ color: 0x2a6a5a, transparent: true, opacity: 0.85 })); pd.rotation.x = -Math.PI / 2; pd.position.set(14, 0.06, z0 + 18); grp.add(pd);
+      const ps = M.signPlane('🎣 유령 연못 (낚시)', 8, 2, '#1a3a4a', '#d8fff0', 70); ps.position.set(14, 5, z0 + 18); grp.add(ps); const ps2 = ps.clone(); ps2.rotation.y = Math.PI; grp.add(ps2);
+      W.interact.push({ x: 14, z: z0 + 18, r: 8, kind: 'fish', label: '🎣 낚시하기' });
     }
     // 알 받침대
     for (let k = 0; k < 5; k++) {
@@ -2315,7 +2328,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     $('#btnSet').onclick = () => UI.openSettings();
     const press = (el, fn) => el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); });
     press($('#btnJump'), () => G.jump());
-    press($('#btnAct'), () => G.action());
+    press($('#btnAct'), () => G.action()); addEventListener('pointerup', () => { G.P.hold = 0; }); addEventListener('keyup', e => { if (e.code === 'KeyE') G.P.hold = 0; });
     $('#modalBg').addEventListener('click', e => { if (e.target.id === 'modalBg') UI.close(); });
     // 지역 트랙
     $('#track').innerHTML = G.ZONES.map((z, i) => `<i style="background:${z.ac}" title="${esc(z.n)}"></i>`).join('') + '<b id="trackMe"></b>';
@@ -2462,7 +2475,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       if (tab === 'trait') {
         h += `<p class="hint">구매한 변이는 <b>펫</b> 버튼에서 펫에 바를 수 있어요. 한 마리에 최대 3개, 배수는 곱해져요.<br><b>최종 수익 = 기본 수익 × 변이 배수 × 크기 배수</b></p><div class="grid">`;
         G.TRAITS.forEach((T, i) => {
-          if (T.rb) return;
+          if (T.rb || T.ev) return;
           const bg = T.c === 'rainbow' ? 'linear-gradient(135deg,#ff5a5a,#ffd84a,#5aff9a,#5ac8ff,#b45aff)' : `radial-gradient(circle at 35% 30%,#fff8,${T.c} 45%,#0004)`;
           h += `<div class="card"><div class="orb" style="background:${bg}"></div><b>${esc(T.n)}</b><small>수익 ×${T.m}</small><small>보유 ${S.inv[i]}개</small><button class="buy" data-i="${i}" ${S.money < T.cost ? 'disabled' : ''}>$${G.fmt(T.cost)}</button></div>`;
         });
@@ -2573,6 +2586,18 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   UI.openBase = UI.openPets;
 
   // 판매
+  UI.openFish = () => {
+    const render = () => {
+      S = G.S(); const R = G.RODS[S.rod] || G.RODS[0], luck = R.luck;
+      let h = `<p class="hint">행운 ×${luck} · 좋은 낚싯대일수록 묘지 디바인알(0.005%)과 할로윈알(25%) 확률이 올라가요. 낚시 중 희귀 낚싯대도 낚여요!</p><button class="big best" id="cast">🎣 낚시하기 (${esc(R.n)})</button><div id="fres" class="hint">&nbsp;</div><h4 class="sub">낚싯대</h4>`;
+      G.RODS.forEach((r, i) => { const own = S.rods[i]; h += `<div class="row"><span style="color:${r.c}"><b>${esc(r.n)}</b> 행운 ×${r.luck}</span>` + (own ? `<button class="buy eqbtn ${S.rod === i ? 'on' : ''}" data-i="${i}">${S.rod === i ? '사용 중' : '장착'}</button>` : (r.cost < 1e18 ? `<button class="buy" data-b="${i}" ${S.money < r.cost ? 'disabled' : ''}>$${G.fmt(r.cost)}</button>` : '<small>낚시로만 획득</small>')) + '</div>'; });
+      open('🎣 낚시', h, '');
+      $('#cast').onclick = () => { const b = $('#cast'); b.disabled = true; b.textContent = '찌를 던졌어요… 🌊'; setTimeout(() => { const r = G.doFish(); render(); $('#fres').innerHTML = r; }, 1500); };
+      body().querySelectorAll('[data-i]').forEach(b => b.onclick = () => { S.rod = +b.dataset.i; G.saveNow(); render(); });
+      body().querySelectorAll('[data-b]').forEach(b => b.onclick = () => { const r = G.RODS[+b.dataset.b]; if (S.money >= r.cost) { S.money -= r.cost; S.rods[+b.dataset.b] = true; S.rod = +b.dataset.b; G.sfx('buy'); G.saveNow(); } render(); });
+    };
+    render();
+  };
   UI.openSell = () => {
     open('판매소', '', 'sell');
     const render = () => {
@@ -2898,7 +2923,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   function defSave() {
     return { v: 1, id: G.uid() + G.uid(), name: '알도둑' + Math.floor(100 + Math.random() * 900), money: 150, speed: 10,
       slots: Array(G.SLOTS).fill(null), inv: Array(G.TRAITS.length).fill(0), trails: Array(G.TRAILS.length).fill(false), trail: -1,
-      mills: G.MILLS.map((m, i) => i === 0), found: {}, bag: [], pets: [], penCap: 12, penLv: 0, lastT: Date.now(), best: 0, steals: 0, rb: {} };
+      mills: G.MILLS.map((m, i) => i === 0), found: {}, bag: [], pets: [], rods: [true], rod: 0, penCap: 12, penLv: 0, lastT: Date.now(), best: 0, steals: 0, rb: {} };
   }
   function fix(s) {
     const d = defSave();
@@ -3263,7 +3288,9 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       P.yaw = Math.atan2(dx, dz);
       G.MP.send('slap', { to: o.sid, dx: +(dx / d).toFixed(2), dz: +(dz / d).toFixed(2) });
       W.emit(o.x, 2.5, o.z, '#ffffff', 25, 7); G.sfx('slap');
-    } else if (c.kind === 'fuse') G.ui.openFuse();
+    } else if (c.kind === 'fish') G.ui.openFish();
+    else if (c.kind === 'egg') { P.hold = 0.001; }
+    else if (c.kind === 'fuse') G.ui.openFuse();
     else if (c.kind === 'sell') G.ui.openSell();
     else if (c.kind === 'base') G.ui.openPets();
     else if (c.kind === 'mill') {
@@ -3340,7 +3367,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     if (P.carry && P.z < -1) toBag();
     // 이벤트 월드 포탈 (로비 왼쪽 ↔ 할로윈 입구)
     if (P.evCd > 0) P.evCd -= dt;
-    else if (P.z < 0 && Math.hypot(P.x + 20, P.z + 9) < 2.6) { P.x = 0; P.z = G.EVZ + 8; P.evCd = 1.5; G.sfx && G.sfx('hit'); W.emit(P.x, 2, P.z, '#ff9a2a', 60, 10); G.ui.toast('🎃 할로윈 이벤트 월드에 입장했어요! 나가려면 입구의 초록 포탈로', '#ff9a2a'); }
+    else if (P.z < 0 && Math.hypot(P.x + 20, P.z + 9) < 2.6) { if (S.speed < G.EVSPEED) { P.evCd = 1.2; G.ui.toast('🔒 입장하려면 속도 ' + G.fmt(G.EVSPEED) + ' 이상 필요해요', '#ff5a6a'); G.sfx && G.sfx('no'); } else { P.x = 0; P.z = G.EVZ + 8; P.evCd = 1.5; G.sfx && G.sfx('hit'); W.emit(P.x, 2, P.z, '#ff9a2a', 60, 10); G.ui.toast('🎃 할로윈 이벤트 월드에 입장했어요! 나가려면 입구의 초록 포탈로', '#ff9a2a'); } }
     else if (P.z > G.EVZ && Math.hypot(P.x, P.z - (G.EVZ + 4)) < 2.4) { P.x = -17; P.z = -9; P.evCd = 1.5; W.emit(P.x, 2, P.z, '#7aff3a', 60, 10); G.ui.toast('🏠 로비로 돌아왔어요', '#7aff9a'); }
     // 러닝머신
     P.mill = -1;
@@ -3348,6 +3375,22 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     if (P.mill >= 0 && S.mills[P.mill] && !P.carry) { S.speed += G.MILLS[P.mill].g * dt; P.z -= 0; P.millFx = (P.millFx || 0) + dt; if (P.millFx > 0.5) { P.millFx = 0; G.ui.float('+' + G.fmt(G.MILLS[P.mill].g / 2) + ' 속도', '#7dd3fc'); } }
     // 상황별 행동
     P.ctx = findCtx();
+    // 꾹 눌러 변이 바르기: 알이 돌다가 25% 확률로 붙음
+    if (P.hold > 0) {
+      const c = P.ctx;
+      if (!c || c.kind !== 'egg') P.hold = 0;
+      else {
+        P.hold += dt; const sl = myBase().slots[c.k];
+        if (sl.obj) sl.obj.rotation.y += dt * 14;
+        if (Math.floor(P.hold * 8) % 2 === 0 && Math.random() < dt * 8) W.emit(sl.x, 2, sl.z, '#c9a0ff', 3, 3);
+        if (P.hold >= 1.6) {
+          P.hold = 0.001; const it = sl.it, own = []; S.inv.forEach((n, i) => { if (n > 0 && !it.tr.includes(i)) own.push(i); });
+          if (!own.length || it.tr.length >= 3) { P.hold = 0; G.ui.toast('바를 수 있는 변이가 없어요', '#ffb020'); }
+          else if (Math.random() < 0.25) { const ti = own[Math.floor(Math.random() * own.length)]; S.inv[ti]--; it.tr.push(ti); syncBase(); G.saveNow(); G.sfx('buy'); W.emit(sl.x, 2.5, sl.z, G.TRAITS[ti].c === 'rainbow' ? 'rainbow' : G.TRAITS[ti].c, 60, 8); G.ui.toast('✨ ' + G.TRAITS[ti].n + ' 변이가 붙었어요!', '#7dffb0'); P.hold = 0; }
+          else { G.sfx('no'); G.ui.toast('아쉽다! 변이가 안 붙었어요. 계속 꾹 누르세요', '#ffb020'); }
+        }
+      }
+    }
     // 수입
     const inc = totalIncome();
     S.money += inc * dt;
@@ -3598,6 +3641,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       if (best) return best;
       if (P.slapCand) return { kind: 'slap', o: P.slapCand, label: `${P.slapCand.name} 밀치기` };
     }
+    if (S.inv.some(n => n > 0)) { const b = myBase(); if (b) for (let k = 0; k < b.slots.length; k++) { const sl = b.slots[k]; if (sl.it && sl.it.tr.length < 3 && Math.hypot(sl.x - P.x, sl.z - P.z) < 3.2) return { kind: 'egg', k, label: '🧬 꾹 눌러 변이 바르기' }; } }
     if (P.mill >= 0 && !S.mills[P.mill]) { const m = W.mills[P.mill]; return { kind: 'mill', i: P.mill, x: m.x, z: m.z, label: `Lv.${P.mill + 1} 해금 $${G.fmt(G.MILLS[P.mill].cost)}` }; }
     for (const it of W.interact) if (Math.hypot(it.x - P.x, it.z - P.z) < it.r) return { kind: it.kind, label: it.label };
     if (W.inBase(myBase(), P.x, P.z)) return { kind: 'base', label: '펫 관리' };
@@ -3660,6 +3704,18 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       G.RB = d.balance | 0; if (d.admin) G.RBADMIN = true; p.it.ap(); G.sfx('buy'); G.ui.toast('💎 구매 완료! ' + p.it.n, '#c4b5fd'); G.saveNow(); if (p.cb) p.cb();
     }
   });
+  G.doFish = () => {
+    const luck = (G.RODS[S.rod] || G.RODS[0]).luck, zi = G.ZONES.length - 1, r = Math.random() * 100;
+    const mk = (rar, tr) => { const it = { id: G.uid(), z: zi, r: rar, sz: 1, tr: tr || [], h: false, t: 0, p: 0 }; S.bag.push(it); return it; };
+    let msg;
+    // 희귀 낚싯대
+    const rodDrops = G.RODS.map((q, i) => q.drop && !S.rods[i] && Math.random() * 100 < q.drop * 0.15 * Math.sqrt(luck) ? i : -1).filter(i => i >= 0);
+    if (rodDrops.length) { const i = rodDrops[rodDrops.length - 1]; S.rods[i] = true; msg = `🎣 희귀 낚싯대 <b style="color:${G.RODS[i].c}">${G.RODS[i].n}</b> 획득!`; G.ui.toast('희귀 낚싯대 획득! ' + G.RODS[i].n, G.RODS[i].c); }
+    else if (r < 0.005 * luck) { const it = mk(7, [G.TRAITS.length - 1]); msg = '🌟 <b>묘지 특성 디바인알</b> 대박!!'; G.ui.toast('🌟 묘지 디바인알을 낚았어요!', '#fff3b0'); W.emit(P.x, 3, P.z, '#fff3b0', 90, 12); }
+    else if (r < 0.005 * luck + Math.min(60, 25 * luck)) { const it = mk(2); msg = '🎃 기본 할로윈알을 낚았어요! (가방)'; G.ui.toast('🎃 할로윈알 획득!', '#ff9a2a'); }
+    else msg = '👢 낡은 장화를 낚았어요…';
+    G.sfx('coin'); G.saveNow(); G.ui.bag && G.ui.bag(); return msg;
+  };
   G.buyTrait = i => { const c = G.TRAITS[i].cost; if (S.money < c) return false; S.money -= c; S.inv[i]++; G.sfx('buy'); G.saveNow(); return true; };
   G.buyTrail = i => { if (S.trails[i]) { S.trail = S.trail === i ? -1 : i; G.saveNow(); return true; } const c = G.TRAILS[i].cost; if (S.money < c) return false; S.money -= c; S.trails[i] = true; S.trail = i; G.sfx('buy'); G.saveNow(); return true; };
   // 특성: 펫(id) 또는 둥지 알
