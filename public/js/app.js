@@ -139,6 +139,10 @@
       if (!payload || payload.id === me || !Array.isArray(payload.p)) return;
       mpPeers[payload.id] = { id: payload.id, name: String(payload.name || '').slice(0, 14), p: payload.p.slice(0, 4).map(Number), seen: Date.now() };
     });
+    ch.on('broadcast', { event: 'e' }, ({ payload }) => {
+      if (!payload || payload.id === me || !payload.ev || typeof payload.ev !== 'object') return;
+      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-event', from: payload.id, ev: payload.ev }, '*'); } catch (e) { /* 무시 */ }
+    });
     ch.on('presence', { event: 'sync' }, () => {
       if (mpChecked || mpCh !== ch) return;
       mpChecked = true;
@@ -151,6 +155,12 @@
       for (const id in mpPeers) { if (now - mpPeers[id].seen > 5000) delete mpPeers[id]; else list.push(mpPeers[id]); }
       try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-peers', peers: list }, '*'); } catch (e) { /* 무시 */ }
     }, 120);
+  }
+  function mpEvent(d) {
+    if (!mpCh || !user || !d.ev || typeof d.ev !== 'object') return;
+    const ev = {}; // 작은 값만 전달
+    for (const k of Object.keys(d.ev).slice(0, 6)) { const v = d.ev[k]; if (typeof v === 'number' || typeof v === 'string') ev[k] = typeof v === 'string' ? v.slice(0, 30) : v; }
+    try { mpCh.send({ type: 'broadcast', event: 'e', payload: { id: user.id, ev } }); } catch (e) { /* 무시 */ }
   }
   function mpSend(d) {
     if (!mpCh || !user || !Array.isArray(d.p)) return;
@@ -226,6 +236,7 @@
     if (!fr || e.source !== fr.contentWindow) return;
     const d = e.data || {};
     if (d.type === 'sablox-mp-state') mpSend(d);
+    else if (d.type === 'sablox-mp-event') mpEvent(d);
     else if (d.type === 'sablox-ready') sendInit(e.source);
     else if (curGame === 'speed' && typeof d.type === 'string' && d.type.indexOf('bw2:') === 0 && d.type !== 'bw2:leaderboard-request' && d.type.slice(-8) === '-request') handleSpeedAdmin(d);
     else if (d.type === 'bw2:leaderboard-request' && user && curGame === 'speed') {

@@ -824,6 +824,25 @@ function safeR() { return fireLit() ? 8 + R.fire.lv * 2.6 : 0; }
 function inSafe(x, z) { return Math.hypot(x, z) < safeR(); }
 function zoneOf(x, z) { const r = Math.hypot(x, z); return r < 60 ? 0 : r < 120 ? 1 : r < 180 ? 2 : 3; }
 
+/* ---------------- 모닥불 (같은 방 사람들은 레벨을 함께 써요) ---------------- */
+let fireSendT = 0;
+function shareFire() {
+  if (!inFrame || !R) return;
+  try { parent.postMessage({ type: 'sablox-mp-event', game: 'forest99', ev: { k: 'fire', lv: R.fire.lv, grow: Math.round(R.fire.grow) } }, '*'); } catch (e) { /* 무시 */ }
+}
+function onFireShared(ev) {
+  if (!R || !R.alive || ev.k !== 'fire') return;
+  const lv = Math.min(6, ev.lv | 0);
+  if (lv > R.fire.lv) {
+    R.fire.lv = lv;
+    R.fire.grow = Math.max(R.fire.grow, FIRE_GROW[lv] || 0);
+    R.fire.fuel = Math.max(R.fire.fuel, FIRE_MAX[lv] * .6);
+    banner('🔥 모두의 모닥불 Lv.' + lv, '#fdba74');
+    toast('같은 방 친구들과 모닥불 레벨이 같아졌어요 (반경 ' + FIRE_FOG[lv] + 'm)', 3000);
+    sfx(660, .3);
+    updateHud(true);
+  }
+}
 /* ---------------- 모닥불 ---------------- */
 function feedFire() {
   let n = 0, grew = false;
@@ -849,6 +868,7 @@ function feedFire() {
     banner('🔥 모닥불 레벨 ' + R.fire.lv + '!', '#fdba74');
     toast('안개가 걷혀서 더 멀리 탐험할 수 있어요 (반경 ' + FIRE_FOG[R.fire.lv] + 'm)', 3000);
     sfx(660, .4); setTimeout(() => sfx(990, .4), 150);
+    shareFire();
   } else toast('🔥 연료 ' + n + '개를 넣었어요');
   updateHud(true);
 }
@@ -2055,6 +2075,7 @@ function updateCamera() {
 let hudT = 0;
 function updateHud(force) {
   if (!R) return;
+  updateHotbar();
   hudT -= .016;
   if (!force && hudT > 0) return;
   hudT = .12;
@@ -2162,30 +2183,78 @@ function showInfo(html) {
   $('infoCard').innerHTML = html;
   $('ovInfo').classList.add('on');
 }
+let invSel = null;
+function itemTags(d) { return [d.fuel ? '🔥연료 ' + d.fuel : '', d.scrap ? '⚙️고철 ' + d.scrap : '', d.food ? '🍖+' + d.food : '', d.heal ? '❤️+' + d.heal : '', d.bat ? '🔋충전' : '', d.cook ? '모닥불에 구울 수 있어요' : ''].filter(Boolean).join(' · '); }
 function renderBag() {
   const cnt = {};
   R.bag.forEach(k => { cnt[k] = (cnt[k] || 0) + 1; });
-  let h = `<p style="text-align:center;margin:0 0 6px">${SACKS[R.sack].n} · ${R.bag.length}/${sackCap()}칸</p>`;
-  const keysL = Object.keys(cnt);
-  if (!keysL.length) h += '<p style="text-align:center;opacity:.8">비어 있어요. 아이템 가까이 가서 줍기를 눌러요</p>';
-  keysL.forEach(k => {
-    const d = IT[k];
-    const use = d.food ? '먹기' : d.heal ? '치료' : d.bat ? '충전' : d.ammo ? '장전' : d.plant ? '심기' : '';
-    const tags = [d.fuel ? '🔥연료 ' + d.fuel : '', d.scrap ? '⚙️고철 ' + d.scrap : '', d.food ? '🍖+' + d.food : '', d.heal ? '❤️+' + d.heal : '', d.cook ? '모닥불에 구울 수 있어요' : ''].filter(Boolean).join(' · ');
-    h += `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${d.n} ×${cnt[k]}</b><small>${tags}</small></div>${use ? `<button class="eq" data-use="${k}">${use}</button>` : ''}<button class="dis" style="background:#475569;color:#fff;cursor:pointer" data-drop="${k}">버리기</button></div>`;
+  const cap = sackCap(), stacks = Object.keys(cnt);
+  const cells = [];
+  stacks.forEach(k => cells.push({ t: 'item', k, em: IT[k].em, n: cnt[k] }));
+  const total = Math.max(cap, stacks.length);
+  let h = `<p style="text-align:center;margin:0 0 6px">${SACKS[R.sack].n} · ${R.bag.length}/${cap}칸</p><div class="invGrid">`;
+  for (let i = 0; i < total; i++) {
+    const c = cells[i];
+    const locked = i >= cap && !c;
+    h += c ? `<button class="slot ${invSel && invSel.t === c.t && invSel.k === c.k ? 'sel' : ''}" data-s="item:${c.k}">${c.em}<b>${c.n > 1 ? c.n : ''}</b></button>` : `<div class="slot empty${locked ? ' lock' : ''}">${locked ? '🔒' : ''}</div>`;
+  }
+  h += '</div><h3>🧰 장비</h3><div class="invGrid eq">';
+  const eqs = [{ t: 'axe', k: R.axe, em: AXES[R.axe].em }];
+  R.weps.forEach(w => eqs.push({ t: 'wep', k: w, em: WEAPONS[w].em }));
+  eqs.push({ t: 'light', k: R.light, em: '🔦' });
+  eqs.forEach(c => {
+    const on = (c.t === 'axe' && R.hand === 'axe') || (c.t === 'wep' && R.hand === 'wep' && R.wep === c.k);
+    h += `<button class="slot ${on ? 'on' : ''} ${invSel && invSel.t === c.t && invSel.k === c.k ? 'sel' : ''}" data-s="${c.t}:${c.k}">${c.em}${on ? '<b>✋</b>' : ''}</button>`;
   });
-  h += '<h3>🧰 장비</h3>';
-  h += `<div class="row"><div class="em">${AXES[R.axe].em}</div><div class="tx"><b>${AXES[R.axe].n}</b><small>공격 ${AXES[R.axe].dmg} · 벌목 ${AXES[R.axe].chop}</small></div></div>`;
-  R.weps.forEach(w => { const d = WEAPONS[w]; h += `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${d.n}</b><small>공격 ${d.dmg} · 사거리 ${d.range}m${d.ammo ? ' · 탄약 ' + R.ammo[d.ammo] : ''}</small></div>${R.hand === 'wep' && R.wep === w ? '<button class="dis">들고 있음</button>' : `<button class="eq" data-wep="${w}">들기</button>`}</div>`; });
-  h += `<div class="row"><div class="em">🔦</div><div class="tx"><b>${LIGHTS[R.light].n}</b><small>사거리 ${LIGHTS[R.light].range}m · 배터리 ${Math.ceil(R.bat)}/${LIGHTS[R.light].bat}초</small></div></div>`;
-  h += `<p style="font-size:12px;opacity:.8;line-height:1.6">💡 통나무·석탄은 모닥불에, 고철은 제작대에 넣어요. 날고기는 모닥불에서 구워 먹어요. 밤에 사슴이 오면 손전등으로 비춰서 쫓아내요!</p>`;
+  h += '</div><div id="invDet"></div>';
+  h += `<p style="font-size:12px;opacity:.8;line-height:1.6">💡 통나무·석탄은 모닥불에, 고철은 제작대에 넣어요. 날고기는 모닥불에서 구워 먹어요. 1~7번 키(또는 왼쪽 아래 퀵슬롯)로 바로 쓸 수 있어요.</p>`;
   if (R.bag.length) h += '<button class="btn r" id="dropAllB">주머니 모두 비우기</button>';
   $('bagBody').innerHTML = h;
+  $('bagBody').querySelectorAll('[data-s]').forEach(b => { b.onclick = () => { const [t, k] = b.dataset.s.split(':'); invSel = { t, k }; renderBag(); }; });
+  const det = $('invDet');
+  if (invSel) {
+    const { t, k } = invSel;
+    if (t === 'item' && cnt[k]) {
+      const d = IT[k], use = d.food ? '먹기' : d.heal ? '치료' : d.bat ? '충전' : d.ammo ? '장전' : d.plant ? '심기' : '';
+      det.innerHTML = `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${d.n} ×${cnt[k]}</b><small>${itemTags(d) || '재료'}</small></div>${use ? `<button class="eq" data-use="${k}">${use}</button>` : ''}<button class="dis" data-drop="${k}">버리기</button></div>`;
+    } else if (t === 'wep' && WEAPONS[k]) {
+      const d = WEAPONS[k];
+      det.innerHTML = `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${d.n}</b><small>공격 ${d.dmg} · 사거리 ${d.range}m${d.ammo ? ' · 탄약 ' + R.ammo[d.ammo] : ''}</small></div><button class="eq" data-wep="${k}">들기</button></div>`;
+    } else if (t === 'axe') det.innerHTML = `<div class="row"><div class="em">${AXES[R.axe].em}</div><div class="tx"><b>${AXES[R.axe].n}</b><small>공격 ${AXES[R.axe].dmg} · 벌목 ${AXES[R.axe].chop}</small></div><button class="eq" data-axe="1">들기</button></div>`;
+    else if (t === 'light') det.innerHTML = `<div class="row"><div class="em">🔦</div><div class="tx"><b>${LIGHTS[R.light].n}</b><small>사거리 ${LIGHTS[R.light].range}m · 배터리 ${Math.ceil(R.bat)}/${LIGHTS[R.light].bat}초</small></div></div>`;
+    else det.innerHTML = '';
+  } else det.innerHTML = '<p style="text-align:center;opacity:.7;font-size:12px">칸을 눌러 자세히 봐요</p>';
   $('bagBody').querySelectorAll('[data-use]').forEach(b => { b.onclick = () => useItem(b.dataset.use); });
   $('bagBody').querySelectorAll('[data-drop]').forEach(b => { b.onclick = () => dropItem(b.dataset.drop); });
   $('bagBody').querySelectorAll('[data-wep]').forEach(b => { b.onclick = () => { R.wep = b.dataset.wep; R.hand = 'wep'; setToolMesh(); updateHud(true); renderBag(); }; });
+  $('bagBody').querySelectorAll('[data-axe]').forEach(b => { b.onclick = () => { R.hand = 'axe'; setToolMesh(); updateHud(true); renderBag(); }; });
   const da = $('dropAllB');
   if (da) da.onclick = () => { dropAll(); renderBag(); };
+}
+/* 퀵슬롯 (왼쪽 아래) */
+let hotSig = '', hotList = [];
+function updateHotbar() {
+  if (!R) return;
+  const list = [{ t: 'axe', em: AXES[R.axe].em, on: R.hand === 'axe' }];
+  R.weps.forEach(w => list.push({ t: 'wep', k: w, em: WEAPONS[w].em, on: R.hand === 'wep' && R.wep === w }));
+  const cnt = {};
+  R.bag.forEach(k => { const d = IT[k]; if (d.food || d.heal || d.bat || d.ammo || d.plant) cnt[k] = (cnt[k] || 0) + 1; });
+  Object.keys(cnt).forEach(k => list.push({ t: 'item', k, em: IT[k].em, n: cnt[k] }));
+  hotList = list.slice(0, 9);
+  const sig = hotList.map(c => c.t + (c.k || '') + (c.n || '') + (c.on ? '*' : '')).join('|');
+  if (sig === hotSig) return;
+  hotSig = sig;
+  const el = $('hotbar');
+  el.innerHTML = hotList.map((c, i) => `<button class="${c.on ? 'on' : ''}" data-h="${i}"><i>${i + 1}</i>${c.em}${c.n > 1 ? '<b>' + c.n + '</b>' : ''}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => { b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); hotUse(+b.dataset.h); }); });
+}
+function hotUse(i) {
+  const c = hotList[i];
+  if (!c || !R || !R.alive || anyPanel()) return;
+  if (c.t === 'axe') R.hand = 'axe';
+  else if (c.t === 'wep') { R.wep = c.k; R.hand = 'wep'; }
+  else { useItem(c.k); hotSig = ''; return; }
+  setToolMesh(); sfx(600, .05); updateHud(true); hotSig = '';
 }
 function renderCraft() {
   if (!$('ovCraft').classList.contains('on')) return;
@@ -2506,6 +2575,7 @@ function startRun(cont) {
 window.addEventListener('message', e => {
   const d = e.data || {};
   if (inFrame && e.source !== parent) return;
+  if (d.type === 'sablox-mp-event') { if (d.ev) onFireShared(d.ev); return; }
   if (d.type === 'sablox-init') {
     user = d.user || null;
     RB = d.robux | 0;
@@ -2562,6 +2632,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR') eatBest();
   if (e.code === 'KeyB' || e.code === 'Tab') { e.preventDefault(); openPanel('Bag'); }
   if (e.code === 'KeyC') openPanel('Craft');
+  if (/^Digit[1-9]$/.test(e.code)) hotUse(+e.code.slice(5) - 1);
 });
 addEventListener('keyup', e => {
   keys[e.code] = 0;
@@ -2641,6 +2712,7 @@ function update(dt) {
     updateSpawns(dt);
   }
   if (!R) return;
+  fireSendT -= dt; if (fireSendT <= 0) { fireSendT = 3; shareFire(); }
   updatePlayer(dt);
   if (R.alive && !anyPanel()) {
     updateMobs(dt);
