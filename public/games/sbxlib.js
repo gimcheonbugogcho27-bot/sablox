@@ -67,7 +67,7 @@ body.touch #joy{display:block}body.touch .ab{display:flex}
     // 시점 회전(드래그)
     let lid = -1, lx = 0, ly = 0;
     canvas.addEventListener('pointerdown', e => { if (lid >= 0) return; lid = e.pointerId; lx = e.clientX; ly = e.clientY; });
-    addEventListener('pointermove', e => { if (e.pointerId !== lid) return; SBX.yaw -= (e.clientX - lx) * 0.006; SBX.pitch = Math.max(-0.2, Math.min(1.2, SBX.pitch + (e.clientY - ly) * 0.005)); lx = e.clientX; ly = e.clientY; });
+    addEventListener('pointermove', e => { if (e.pointerId !== lid) return; const sn = SBX.sens || 1; SBX.yaw -= (e.clientX - lx) * 0.006 * sn; SBX.pitch = Math.max(-0.2, Math.min(1.2, SBX.pitch + (e.clientY - ly) * 0.005 * sn)); lx = e.clientX; ly = e.clientY; });
     const le = e => { if (e.pointerId === lid) lid = -1; }; addEventListener('pointerup', le); addEventListener('pointercancel', le);
     // 이동 벡터(카메라 기준) 얻기
     SBX.move = function () {
