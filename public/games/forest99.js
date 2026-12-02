@@ -2241,8 +2241,7 @@ function showLobby() {
   R && (R.alive = R.alive && false);
   R = null;
   disposeWorld();
-  $('lobby').classList.add('on');
-  renderLobby();
+  enterHub();
 }
 function renderLobby() {
   const tabs = [['play', '🔥 시작'], ['cls', '🧑 클래스'], ['rb', '💎 R$ 상점'], ['rank', '🏆 순위'], ['help', '❓ 방법']];
@@ -2284,7 +2283,9 @@ function renderLobby() {
       🧒 갇힌 아이 4명을 모닥불까지 데려오면 큰 보상을 받아요.<br>
       🛏️ 침대를 만들면 밤을 빨리 넘기고, 쓰러지면 한 번 다시 일어날 수 있어요.</p>`;
   }
+  if (LB.on) h += '<button class="btn" id="lClose">✖ 닫고 로비 돌아다니기</button>';
   $('lobbyCard').innerHTML = h;
+  if ($('lClose')) $('lClose').onclick = () => { $('lobby').classList.remove('on'); };
   const q = s => $('lobbyCard').querySelectorAll(s);
   q('[data-lt]').forEach(b => { b.onclick = () => { lobbyTab = b.dataset.lt; renderLobby(); if (lobbyTab === 'rank') requestRank(); }; });
   const lc = $('lCont');
@@ -2338,6 +2339,138 @@ function rbBuy(id) {
   try { parent.postMessage({ type: 'sablox-spend', game: 'forest99', item: id, amount: price, reqId: rq }, '*'); } catch (e) { toast('결제 실패'); }
 }
 
+
+/* ---------------- 3D 로비 (텔레포터) ---------------- */
+const HX = 3000, HZ = 3000, HUB_R = 38;
+const LB = { on: false, g: null, tele: 0, t: 0, flames: [], rings: [], portal: null, beam: null, going: false };
+function buildHub() {
+  const g = new THREE.Group();
+  g.position.set(HX, 0, HZ);
+  scene.add(g);
+  LB.g = g;
+  mesh(CYL, mat('#3f6b35'), HUB_R * 2 + 30, .2, HUB_R * 2 + 30, 0, -.15, 0, g);
+  mesh(CYL, mat('#78716c'), 30, .3, 30, 0, 0, 0, g);
+  mesh(CYL, mat('#a8a29e'), 20, .35, 20, 0, 0, 0, g);
+  // 횃불
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2, x = Math.cos(a) * 13, z = Math.sin(a) * 13;
+    mesh(BOX, mat('#57534e'), .3, 2.2, .3, x, 1.1, z, g);
+    const f = mesh(SPH, basic('#fb923c'), .6, .8, .6, x, 2.4, z, g);
+    LB.flames.push(f);
+  }
+  // 모닥불
+  mesh(CYL, mat('#44403c'), 3.2, .4, 3.2, -8, .2, 4, g);
+  for (let i = 0; i < 4; i++) mesh(BOX, mat('#78350f'), .3, .3, 2, -8 + Math.cos(i * 1.57) * .5, .5, 4 + Math.sin(i * 1.57) * .5, g).rotation.y = i * .8;
+  const bf = mesh(SPH, basic('#f97316'), 1.1, 1.6, 1.1, -8, 1.1, 4, g); LB.flames.push(bf);
+  const pl = new THREE.PointLight(0xff8a3c, 1.4, 22); pl.position.set(-8, 2, 4); g.add(pl);
+  // 텔레포터
+  const px = 0, pz = -9;
+  mesh(CYL, mat('#334155'), 7, .5, 7, px, .25, pz, g);
+  mesh(CYL, basic('#38bdf8', { transparent: true, opacity: .5 }), 6, .06, 6, px, .53, pz, g);
+  for (const sx of [-1, 1]) mesh(BOX, mat('#475569'), .9, 6, .9, px + sx * 2.8, 3, pz, g);
+  mesh(BOX, mat('#475569'), 6.6, .9, .9, px, 6.2, pz, g);
+  mesh(BOX, mat('#7dd3fc'), .5, .5, .5, px, 6.9, pz, g).rotation.set(.8, .8, 0);
+  LB.portal = mesh(new THREE.CircleGeometry(2.6, 28), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: .75, side: THREE.DoubleSide }), 1, 1, 1, px, 3.1, pz, g);
+  for (let i = 0; i < 2; i++) { const r = mesh(new THREE.TorusGeometry(2.6 - i * .7, .12, 8, 32), basic(i ? '#c4b5fd' : '#e0f2fe'), 1, 1, 1, px, 3.1, pz + .05, g); LB.rings.push(r); }
+  LB.beam = mesh(CYL, basic('#67e8f9', { transparent: true, opacity: .18 }), 5, 30, 5, px, 15, pz, g);
+  const pl2 = new THREE.PointLight(0x67e8f9, 1.2, 18); pl2.position.set(px, 3, pz + 2); g.add(pl2);
+  const lb = label('🌀 텔레포터 → 숲으로', '#a5f3fc', 5.2); lb.position.set(px, 7.8, pz); g.add(lb);
+  // 안내판 (메뉴)
+  mesh(BOX, mat('#78350f'), .3, 2, .3, 9, 1, 5, g);
+  mesh(BOX, mat('#a16207'), 3.2, 1.6, .25, 9, 2.4, 5, g);
+  const kb = label('📋 메뉴 · 클래스·상점·순위', '#fde68a', 4); kb.position.set(9, 4, 5); g.add(kb);
+  LB.kiosk = { x: HX + 9, z: HZ + 5 };
+  // 나무
+  const rng = mulberry(77);
+  for (let i = 0; i < 40; i++) {
+    const a = rng() * 6.28, r = 20 + rng() * 17, x = Math.cos(a) * r, z = Math.sin(a) * r, s = .8 + rng() * .7;
+    mesh(CYL, mat('#5b3a1e'), .6 * s, 3 * s, .6 * s, x, 1.5 * s, z, g);
+    mesh(new THREE.ConeGeometry(1.8, 4.5, 8), mat(rng() < .5 ? '#1f5130' : '#2a6a3c'), s, s, s, x, 5 * s, z, g);
+  }
+  // 둘레 바위 울타리
+  for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; mesh(BOX, mat('#78716c'), 1.6, 1, 1.2, Math.cos(a) * HUB_R, .5, Math.sin(a) * HUB_R, g).rotation.y = -a; }
+}
+function enterHub() {
+  if (!LB.g) buildHub();
+  LB.g.visible = true; LB.on = true; LB.tele = 0; LB.going = false;
+  document.body.classList.add('inlobby');
+  P.x = HX + 2; P.z = HZ + 7; P.y = 0; P.vy = 0; P.face = Math.PI; P.sleep = 0;
+  avatar.visible = true; avatar.rotation.z = 0; avatar.position.set(P.x, 0, P.z);
+  cam.yaw = 0; cam.pitch = .38; cam.dist = 11;
+  scene.background.set(0x20304a); scene.fog.color.set(0x20304a); scene.fog.near = 40; scene.fog.far = 130;
+  flash.intensity = 0;
+  closeAll(); $('lobby').classList.remove('on');
+  toast('🌀 텔레포터에 걸어 들어가면 숲으로 출발해요!', 3500);
+}
+function leaveHub() {
+  LB.on = false; LB.going = false;
+  if (LB.g) LB.g.visible = false;
+  document.body.classList.remove('inlobby');
+  $('fade').style.opacity = 0;
+}
+function openLobbyMenu() { lobbyTab = lobbyTab || 'play'; $('lobby').classList.add('on'); renderLobby(); }
+function updateLobby(dt) {
+  LB.t += dt;
+  P.t += dt;
+  const busy = anyPanel() || LB.going;
+  let mx = 0, mz = 0;
+  if (keys.KeyW || keys.ArrowUp) mz -= 1;
+  if (keys.KeyS || keys.ArrowDown) mz += 1;
+  if (keys.KeyA || keys.ArrowLeft) mx -= 1;
+  if (keys.KeyD || keys.ArrowRight) mx += 1;
+  mx += joy.dx; mz += joy.dy;
+  if ((mx || mz) && !busy) {
+    const l = Math.hypot(mx, mz), nx = mx / Math.max(1, l), nz = mz / Math.max(1, l);
+    const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+    const wx = nx * cy + nz * sy, wz = -nx * sy + nz * cy, sp = (keys.ShiftLeft ? 11 : 8) * Math.min(1, l);
+    P.x += wx * sp * dt; P.z += wz * sp * dt;
+    P.face += angDiff(P.face, Math.atan2(wx, wz)) * Math.min(1, dt * 12);
+    P.moving = true;
+  } else P.moving = false;
+  const dx = P.x - HX, dz = P.z - HZ, r = Math.hypot(dx, dz);
+  if (r > HUB_R - 2) { P.x = HX + dx / r * (HUB_R - 2); P.z = HZ + dz / r * (HUB_R - 2); }
+  if (keys.Space && P.y <= 0 && !busy) P.vy = 8.5;
+  P.vy -= 24 * dt; P.y += P.vy * dt; if (P.y <= 0) { P.y = 0; P.vy = 0; }
+  avatar.position.set(P.x, P.y, P.z);
+  avatar.rotation.y = P.face + Math.PI;
+  const u = avatar.userData, sw = P.moving ? Math.sin(P.t * 10) * .75 : 0;
+  u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.armL.rotation.x = -sw * .7; u.armR.rotation.x = sw * .7;
+  // 불꽃·포털 효과
+  LB.flames.forEach((f, i) => { const k = 1 + Math.sin(LB.t * 9 + i * 2) * .18; f.scale.y = (i === LB.flames.length - 1 ? 1.6 : .8) * k; });
+  const boost = 1 + LB.tele * 3;
+  LB.portal.rotation.z += dt * 1.5 * boost;
+  LB.rings[0].rotation.z += dt * 2 * boost; LB.rings[1].rotation.z -= dt * 3 * boost;
+  LB.portal.material.opacity = .65 + Math.sin(LB.t * 4) * .15 + LB.tele * .3;
+  LB.beam.material.opacity = .15 + Math.sin(LB.t * 3) * .05 + LB.tele * .35;
+  // 텔레포터에 들어갔는지
+  const pd = Math.hypot(P.x - HX, P.z - (HZ - 9));
+  if (!busy && pd < 2.4) {
+    LB.tele += dt / 1.4;
+    if (LB.tele > .15 && Math.random() < .2) sfx(500 + LB.tele * 900, .08, 'sine', .04);
+    $('fade').style.opacity = clamp(LB.tele - .4, 0, 1);
+    if (LB.tele >= 1) teleportGo();
+  } else if (!LB.going) { LB.tele = Math.max(0, LB.tele - dt * 2); $('fade').style.opacity = clamp(LB.tele - .4, 0, 1); }
+  // 안내판
+  if (LB.kiosk && !busy && Math.hypot(P.x - LB.kiosk.x, P.z - LB.kiosk.z) < 2.4 && !LB.kioskCd) { LB.kioskCd = 1; openLobbyMenu(); }
+  if (LB.kiosk && Math.hypot(P.x - LB.kiosk.x, P.z - LB.kiosk.z) > 3.6) LB.kioskCd = 0;
+  drawFire(P.t);
+  updateCamera();
+}
+function teleportGo() {
+  LB.going = true;
+  sfx(1200, .4, 'triangle', .06); setTimeout(() => sfx(1700, .5, 'sine', .05), 120);
+  if (S.run) {
+    // 이어할지 새로 할지 고르기
+    LB.going = false; LB.tele = 0; $('fade').style.opacity = 0;
+    P.z = HZ - 4;
+    lobbyTab = 'play'; openLobbyMenu();
+    toast('이어하기 / 새 게임을 골라요');
+    return;
+  }
+  $('fade').style.opacity = 1;
+  setTimeout(() => startRun(false), 500);
+}
+
 /* ---------------- 시작 ---------------- */
 let ready = false;
 function startRun(cont) {
@@ -2361,6 +2494,7 @@ function startRun(cont) {
   syncBench();
   setToolMesh();
   $('lobby').classList.remove('on');
+  leaveHub();
   ctxKey = '';
   updateHud(true);
   banner(isNight() ? '🌙 밤 ' + R.night : '☀️ ' + R.night + '일차', '#fff');
@@ -2436,7 +2570,7 @@ addEventListener('keyup', e => {
 });
 function jump() { if (R && R.alive && P.y <= 0 && P.sleep <= 0) { P.vy = 8.5; sfx(400, .06, 'triangle', .04); } }
 cv.addEventListener('pointerdown', e => {
-  if (!R) return;
+  if (!R && !LB.on) return;
   if (e.pointerType === 'touch' && e.clientX < innerWidth * .45 && joy.id < 0) {
     joy.id = e.pointerId; joy.sx = e.clientX; joy.sy = e.clientY; joy.dx = joy.dy = 0;
     const j = $('joy');
@@ -2465,7 +2599,7 @@ function endPtr(e) {
   if (e.pointerId === look.id) {
     look.id = -1;
     // 짧게 누르면 공격
-    if (e.type === 'pointerup' && Math.hypot(e.clientX - look.x0, e.clientY - look.y0) < 10 && performance.now() - look.t0 < 300) attack();
+    if (e.type === 'pointerup' && Math.hypot(e.clientX - look.x0, e.clientY - look.y0) < 10 && performance.now() - look.t0 < 300 && R) attack();
   }
 }
 cv.addEventListener('pointerup', endPtr);
@@ -2489,6 +2623,7 @@ $('bCraft').onclick = () => {
   openPanel('Craft');
 };
 $('bMenu').onclick = () => openPanel('Menu');
+$('lbMenu').onclick = () => openLobbyMenu();
 let mouseAtk = false;
 addEventListener('mousedown', e => { if (e.button === 0 && e.target === cv) mouseAtk = true; });
 addEventListener('mouseup', () => { mouseAtk = false; });
@@ -2496,6 +2631,7 @@ addEventListener('mouseup', () => { mouseAtk = false; });
 /* ---------------- 메인 루프 ---------------- */
 let last = performance.now(), miniT = 0;
 function update(dt) {
+  if (!R && LB.on) { updateLobby(dt); return; }
   if (!R || !W) { drawFire(performance.now() / 1000); return; }
   if (R.alive && !anyPanel()) {
     R.clock += dt;
@@ -2567,5 +2703,5 @@ if (inFrame) {
   boot();
 }
 requestAnimationFrame(loop);
-window.__f99 = { S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
+window.__f99 = { LB, enterHub, updateLobby, teleportGo, S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
 })();
