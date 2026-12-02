@@ -208,6 +208,7 @@ function mkAvatar(){const g=new THREE.Group();
   for(const k of ['legL','legR','armL','armR'])parts[k].geometry=LIMB;
   g.userData=parts;scene.add(g);return g}
 const avatar=mkAvatar();
+window.SBX_POS=()=>({x:avatar.position.x,y:avatar.position.y,z:avatar.position.z,ry:avatar.rotation.y});
 function rig(){const p=avatar.userData;return{front:-1,pants:'#1e3a8a',head:{parent:p.head,pos:[0,0,0],size:1},body:{parent:avatar,pos:[0,1.2,0],u:.78,hh:.4/.78,dd:.21/.78},hand:{parent:avatar,pos:[.52,1.12,-.05],u:.78},meshes:{skin:[p.head,p.armL,p.armR],torso:[p.torso],frontIdx:5,armsFull:[p.armL,p.armR],legs:[p.legL,p.legR]}}}
 let sbxRig=null;
 function applyAvatar(a){if(!window.SABLOX_AV||!a)return;try{sbxRig=sbxRig||rig();SABLOX_AV.apply(THREE,sbxRig,a)}catch(e){}}

@@ -225,6 +225,7 @@ function mkAvatar(sc, tint) {
   return g;
 }
 const avatar = mkAvatar(1);
+window.SBX_POS=()=>({x:avatar.position.x,y:avatar.position.y,z:avatar.position.z,ry:avatar.rotation.y});
 const avP = avatar.userData;
 let sbxRig = null;
 function rigOf() {

@@ -117,11 +117,50 @@
   let presT = null;
   function pingPresence() { if (user && curGame) sb.rpc('set_presence', { p_game: curGame, p_room: curRoom() }).then(() => {}, () => {}); }
   function startPresence() { clearInterval(presT); pingPresence(); presT = setInterval(pingPresence, 20000); }
-  function stopPresence() { clearInterval(presT); presT = null; if (user) sb.rpc('set_presence', { p_game: null, p_room: '' }).then(() => {}, () => {}); }
+  function stopPresence() { mpStop(); clearInterval(presT); presT = null; if (user) sb.rpc('set_presence', { p_game: null, p_room: '' }).then(() => {}, () => {}); }
+
+  /* ---------- 멀티플레이 중계 (Supabase Realtime) ---------- */
+  const MP_MAX = 8;
+  let mpCh = null, mpPeers = {}, mpTimer = null, mpChecked = false;
+  function mpStop() {
+    clearInterval(mpTimer); mpTimer = null; mpPeers = {};
+    if (mpCh) { try { mpCh.unsubscribe(); sb.removeChannel(mpCh); } catch (e) { /* 무시 */ } mpCh = null; }
+  }
+  function mpStart() {
+    mpStop();
+    if (!user || !sb || !curGame || curGame === 'blockblast' || curGame === 'egg') return;
+    mpJoin(1);
+  }
+  function mpJoin(n) {
+    const game = curGame, me = user.id;
+    const ch = sb.channel(`mp:${game}:${curRoom()}:${n}`, { config: { broadcast: { self: false }, presence: { key: me } } });
+    mpCh = ch; mpChecked = false; mpPeers = {};
+    ch.on('broadcast', { event: 's' }, ({ payload }) => {
+      if (!payload || payload.id === me || !Array.isArray(payload.p)) return;
+      mpPeers[payload.id] = { id: payload.id, name: String(payload.name || '').slice(0, 14), p: payload.p.slice(0, 4).map(Number), seen: Date.now() };
+    });
+    ch.on('presence', { event: 'sync' }, () => {
+      if (mpChecked || mpCh !== ch) return;
+      mpChecked = true;
+      if (Object.keys(ch.presenceState()).length > MP_MAX && n < 30) { const c = ch; mpCh = null; try { c.unsubscribe(); sb.removeChannel(c); } catch (e) { /* 무시 */ } mpJoin(n + 1); }
+    });
+    ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ t: Date.now() }); });
+    clearInterval(mpTimer);
+    mpTimer = setInterval(() => {
+      const now = Date.now(), list = [];
+      for (const id in mpPeers) { if (now - mpPeers[id].seen > 5000) delete mpPeers[id]; else list.push(mpPeers[id]); }
+      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-peers', peers: list }, '*'); } catch (e) { /* 무시 */ }
+    }, 120);
+  }
+  function mpSend(d) {
+    if (!mpCh || !user || !Array.isArray(d.p)) return;
+    try { mpCh.send({ type: 'broadcast', event: 's', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', p: d.p.slice(0, 4).map(v => Math.round(Number(v) * 20) / 20) } }); } catch (e) { /* 무시 */ }
+  }
   function launch(g, room) {
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
     startPresence();
+    mpStart();
     $('game-frame').src = `/games/${g.key}.html?v=${Date.now()}`;
     show('game');
     goFullscreen();
@@ -186,7 +225,8 @@
     const fr = $('game-frame');
     if (!fr || e.source !== fr.contentWindow) return;
     const d = e.data || {};
-    if (d.type === 'sablox-ready') sendInit(e.source);
+    if (d.type === 'sablox-mp-state') mpSend(d);
+    else if (d.type === 'sablox-ready') sendInit(e.source);
     else if (curGame === 'speed' && typeof d.type === 'string' && d.type.indexOf('bw2:') === 0 && d.type !== 'bw2:leaderboard-request' && d.type.slice(-8) === '-request') handleSpeedAdmin(d);
     else if (d.type === 'bw2:leaderboard-request' && user && curGame === 'speed') {
       const sv = d.save || {};

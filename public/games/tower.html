@@ -136,6 +136,7 @@ canvas{display:block;width:100%;height:100%}
 
 <script src="/js/avatar-items.js?v=4"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/js/mp.js?v=1"></script>
 <script>
 (function(){
 'use strict';
@@ -304,7 +305,7 @@ function mkAvatar(body,alpha){const g=new THREE.Group(),o=alpha<1?{transparent:t
  for(const pv of [parts.legL,parts.legR,parts.armL,parts.armR]){pv.geometry=LIMB}
  g.userData=parts;scene.add(g);return g}
 const P={x:-10.5,y:0,z:28,vx:0,vy:0,vz:0,on:false,ground:null,coy:0,jb:0,climb:false,face:Math.PI,cp:-1,dead:0,inTower:false};
-const avatar=mkAvatar('#ef4444',1);
+const avatar=mkAvatar('#ef4444',1);window.SBX_POS=()=>({x:avatar.position.x,y:avatar.position.y,z:avatar.position.z,ry:avatar.rotation.y});;
 function towerRig(){const p=avatar.userData;return{front:-1,pants:'#1e3a8a',head:{parent:p.head,pos:[0,0,0],size:1},body:{parent:avatar,pos:[0,1.2,0],u:.78,hh:.4/.78,dd:.21/.78},hand:{parent:avatar,pos:[.52,1.12,-.05],u:.78},meshes:{skin:[p.head,p.armL,p.armR],torso:[p.torso],frontIdx:5,armsFull:[p.armL,p.armR],legs:[p.legL,p.legR]}}}
 let sbxRig=null;
 window.addEventListener('message',e=>{if(e.data&&e.data.type==='sablox-avatar'&&window.SABLOX_AV){sbxRig=sbxRig||towerRig();SABLOX_AV.apply(THREE,sbxRig,e.data.avatar)}});

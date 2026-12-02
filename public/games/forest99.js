@@ -321,6 +321,7 @@ function mkAvatar() {
   return g;
 }
 const avatar = mkAvatar();
+window.SBX_POS=()=>({x:avatar.position.x,y:avatar.position.y,z:avatar.position.z,ry:avatar.rotation.y});
 function rigOf() {
   const p = avatar.userData;
   return {
