@@ -422,7 +422,7 @@ G.ZONES = [
     pets: ['초록외계인', '말랑슬라임', '촉수펫', '우주벌레', 'UFO펫', '외계여왕', '행성파괴자', '에일리언갓'] },
   { n: '툰드라', g: '#a9bcc4', rd: '#d6e2e8', st: '#203a5a', sb: '#9be7d0', fog: '#b7cad4', sun: '#eaf6ff', si: 1.9, pt: 'snow', pc: '#ffffff', prop: 'tundra', ac: '#bfe6ff',
     pets: ['순록', '북극늑대', '털코뿔소', '바다코끼리', '눈표범', '북극곰왕', '오로라정령', '툰드라타이탄'] },
-  { n: '할로윈', g: '#2a1a33', rd: '#4a3a52', st: '#120a24', sb: '#ff8a2a', fog: '#2a1a38', sun: '#ffb36a', si: 1.6, pt: 'ember', pc: '#ff9a2a', prop: 'halloween', ac: '#ff7a1a',
+  { n: '🎃 할로윈 이벤트', g: '#2a1a33', rd: '#4a3a52', st: '#120a24', sb: '#ff8a2a', fog: '#2a1a38', sun: '#ffb36a', si: 1.6, pt: 'ember', pc: '#ff9a2a', prop: 'halloween', ac: '#ff7a1a',
     pets: ['아기유령', '박쥐날개냥', '꼬마호박', '해골강아지', '마녀고양이', '좀비곰', '호박마왕', '할로윈드래곤'] }
 ];
 G.LOBBY = { g: '#7ec850', rd: '#d8d0bc', st: '#58a8ff', sb: '#dff2ff', fog: '#d6ecff', sun: '#fff6e4', si: 2.8, pt: 'none', pc: '#ffffff' };
@@ -478,7 +478,8 @@ G.SLOTS = 10;
 G.BOT_NAMES = ['냥냥봇', '멍멍봇', '꿀벌봇', '고래봇', '여우봇'];
 G.BOT_COLORS = ['#ff8fab', '#ffb020', '#facc15', '#38bdf8', '#fb923c'];
 
-G.zoneMult = z => Math.pow(1.7, z);
+G.EVZ = (G.ZONES.length - 1) * G.ZONE_LEN; // 별도 입장 이벤트 월드(할로윈) 시작 z
+G.zoneMult = z => Math.pow(1.7, z >= G.ZONES.length - 1 ? 7 : z);
 G.traitMult = tr => (tr || []).reduce((m, t) => m * G.TRAITS[t].m, 1);
 // 부화 전 알은 돈을 벌지 않음
 // 알 크기(sz)에 비례해서 수익·펫 크기가 커짐
@@ -533,7 +534,7 @@ G.BOSSES = [
   { n: '호박마녀 잭',     t: 'cat',   c: '#2a1a33', c2: '#ff7a1a', e: '#7aff3a', horns: true, mane: true }
 ];
 // 지역별 권장 속도(스탯)
-G.REC = [100, 1e4, 5e4, 1e5, 2.5e5, 7.5e5, 5e6, 2e7, 2.5e8, 7e8, 2.5e9, 7e9, 2e10, 5e10, 2.5e11, 3e11, 6e11];
+G.REC = [100, 1e4, 5e4, 1e5, 2.5e5, 7.5e5, 5e6, 2e7, 2.5e8, 7e8, 2.5e9, 7e9, 2e10, 5e10, 2.5e11, 3e11, 2.5e5];
 // 속도 스탯 → 실제 이동 속도(m/s): 로그 곡선이라 스탯이 커져도 천천히 빨라짐 (10→12, 1만→36, 3000억→96)
 G.moveFor = stat => 12 + 8 * Math.log10(Math.max(stat, 10) / 10);
 // 보스 속도: 권장 속도에서 평균적인 알(×0.85)을 들고도 보스보다 15% 빠르게
@@ -1436,6 +1437,17 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     for (const x of [14, 24]) { const leg = new T.Mesh(M.geo.box, M.mat('#3b2a1a')); leg.scale.set(0.6, 2, 0.6); leg.position.set(x, 1, -3.7); scene.add(leg); }
     W.boxes.push({ x0: 12.6, x1: 25.4, z0: -4.2, z1: -3.2 });
     W.drawBoard([]);
+    // 🎃 이벤트 월드 포탈
+    {
+      const pg = new T.Group(); pg.position.set(-20, 0, -9); scene.add(pg);
+      const ring = new T.Mesh(new T.TorusGeometry(2.6, 0.35, 12, 40), M.mat('#ff7a1a', { e: '#ff5a00', ei: 1.2 })); ring.position.y = 3.2; pg.add(ring);
+      const disc = new T.Mesh(new T.CircleGeometry(2.4, 32), new T.MeshBasicMaterial({ color: 0x8a2be2, transparent: true, opacity: 0.7, side: T.DoubleSide })); disc.position.y = 3.2; pg.add(disc);
+      const beam = new T.Mesh(new T.CylinderGeometry(1.6, 2.2, 40, 16, 1, true), M.glowMat('#ff9a2a', 0.22)); beam.position.y = 20; pg.add(beam);
+      for (const sx of [-1, 1]) { const pm = new T.Mesh(M.geo.sphLo, M.mat('#ff7a1a', { flat: true, e: '#ff5a00', ei: 0.4 })); pm.scale.set(1.8, 1.5, 1.8); pm.position.set(sx * 3.4, 0.8, 0); pg.add(pm); }
+      const sg = M.signPlane('🎃 할로윈 이벤트 월드\n입장하려면 들어가요!', 11, 3, '#4a1a6a', '#ffcf8a', 70); sg.position.set(0, 7.2, 0); sg.rotation.y = Math.PI; pg.add(sg);
+      const sg2 = sg.clone(); sg2.rotation.y = 0; sg2.position.z = 0.05; pg.add(sg2);
+      W.evPortal = { ring, disc };
+    }
   }
   W.drawBoard = (rows) => {
     const tex = M.canvasTex(640, 480, (g, w, h) => {
@@ -1651,6 +1663,15 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
         }
       }
     }
+    if (zi === G.ZONES.length - 1) {
+      // 이벤트 월드 입구: 막힌 벽 + 로비로 나가는 초록 포탈
+      const wl = new T.Mesh(M.geo.box, M.mat('#3a2a44', { flat: true })); wl.scale.set(32, 12, 1); wl.position.set(0, 6, z0 + 0.1); grp.add(wl);
+      const ws = M.signPlane('🎃 이벤트 월드는 로비 포탈로만 입장해요', 20, 3, '#4a1a6a', '#ffcf8a', 70); ws.position.set(0, 7, z0 - 0.45); ws.rotation.y = Math.PI; grp.add(ws);
+      const xr = new T.Mesh(new T.TorusGeometry(2.2, 0.3, 12, 36), M.mat('#7aff3a', { e: '#4aff00', ei: 1.2 })); xr.position.set(0, 2.8, z0 + 4); grp.add(xr);
+      const xd = new T.Mesh(new T.CircleGeometry(2, 28), new T.MeshBasicMaterial({ color: 0x46ff7a, transparent: true, opacity: 0.55, side: T.DoubleSide })); xd.position.set(0, 2.8, z0 + 4); grp.add(xd);
+      const xs = M.signPlane('🏠 로비로 나가기', 8, 2, '#1a5a2a', '#e8ffd8', 70); xs.position.set(0, 6, z0 + 4); xs.rotation.y = Math.PI; grp.add(xs);
+      const xs2 = xs.clone(); xs2.rotation.y = 0; grp.add(xs2);
+    }
     // 알 받침대
     for (let k = 0; k < 5; k++) {
       const px = rr(-10, 10), pz = z0 + 5 + k * (ZL - 10) / 4 + rr(-1.5, 1.5);
@@ -1816,6 +1837,9 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     else {
       if (Math.abs(p.x) > 13.5) { if (oldZ < 0) p.z = -0.01; else p.x = Math.sign(p.x) * 13.5; }
       p.z = Math.min(p.z, W.zEnd - 1);
+      // 이벤트 월드는 로비 포탈로만 드나들어요
+      if (oldZ < G.EVZ && p.z > G.EVZ - 0.8) p.z = G.EVZ - 0.8;
+      else if (oldZ >= G.EVZ && p.z < G.EVZ + 0.8) p.z = G.EVZ + 0.8;
     }
     for (const b of W.boxes) {
       const cx = Math.max(b.x0, Math.min(p.x, b.x1)), cz = Math.max(b.z0, Math.min(p.z, b.z1));
@@ -3294,7 +3318,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     if (P.hitT > 0) P.hitT -= dt;
     if (!G.noclip) W.collide(P, oldZ);
     // 밤에는 알 훔치는 구역(입구 z>0) 출입 금지: 들어가려 하면 입구에서 밀어냄
-    if (G.isNight(Date.now()) && P.z > 0) { P.z = 0; G.ui.toastOnce('night', '밤에는 알 구역에 들어갈 수 없어요', '#ffb020'); }
+    if (G.isNight(Date.now()) && P.z > 0 && P.z < G.EVZ) { P.z = 0; G.ui.toastOnce('night', '밤에는 알 구역에 들어갈 수 없어요', '#ffb020'); }
     // 장애물
     if (P.z > 0 && P.hitT <= 0) {
       const h = W.hitHazard(P.x, P.y, P.z);
@@ -3314,6 +3338,10 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     }
     // 로비에 들어오면 가방으로 (보스도 더 못 쫓아옴)
     if (P.carry && P.z < -1) toBag();
+    // 이벤트 월드 포탈 (로비 왼쪽 ↔ 할로윈 입구)
+    if (P.evCd > 0) P.evCd -= dt;
+    else if (P.z < 0 && Math.hypot(P.x + 20, P.z + 9) < 2.6) { P.x = 0; P.z = G.EVZ + 8; P.evCd = 1.5; G.sfx && G.sfx('hit'); W.emit(P.x, 2, P.z, '#ff9a2a', 60, 10); G.ui.toast('🎃 할로윈 이벤트 월드에 입장했어요! 나가려면 입구의 초록 포탈로', '#ff9a2a'); }
+    else if (P.z > G.EVZ && Math.hypot(P.x, P.z - (G.EVZ + 4)) < 2.4) { P.x = -17; P.z = -9; P.evCd = 1.5; W.emit(P.x, 2, P.z, '#7aff3a', 60, 10); G.ui.toast('🏠 로비로 돌아왔어요', '#7aff9a'); }
     // 러닝머신
     P.mill = -1;
     for (const m of W.mills) if (Math.abs(P.x - m.x) < 1.3 && Math.abs(P.z - m.z) < 3 && P.y < 0.5) { P.mill = m.i; break; }
