@@ -12,17 +12,23 @@
   let count = 1;
 
   /* 그려지는 큰 화면(장면·카메라)을 알아내요 */
-  const proto = T.WebGLRenderer && T.WebGLRenderer.prototype;
-  if (proto && !proto.__mp) {
-    const orig = proto.render;
-    proto.render = function (scene, camera) {
-      try {
-        const el = this.domElement;
-        if (el && el.clientWidth > innerWidth * .6 && scene && scene.isScene && camera) main = { scene, camera };
-      } catch (e) { /* 무시 */ }
-      return orig.apply(this, arguments);
+  const Orig = T.WebGLRenderer;
+  if (Orig && !Orig.__mp) {
+    const Wrapped = function (opts) {
+      const r = new Orig(opts);
+      const o = r.render;
+      r.render = function (scene, camera) {
+        try {
+          const el = r.domElement;
+          if (el && el.clientWidth > innerWidth * .6 && scene && scene.isScene && camera) main = { scene, camera };
+        } catch (e) { /* 무시 */ }
+        return o.apply(r, arguments);
+      };
+      return r;
     };
-    proto.__mp = 1;
+    Wrapped.prototype = Orig.prototype;
+    Wrapped.__mp = 1;
+    try { T.WebGLRenderer = Wrapped; } catch (e) { /* 무시 */ }
   }
 
   const BOX = new T.BoxGeometry(1, 1, 1);
