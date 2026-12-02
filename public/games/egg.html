@@ -732,6 +732,12 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
           g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s * 0.6, y); g.lineTo(x, y + s); g.lineTo(x - s * 0.6, y); g.closePath(); g.fill();
         }
       }
+      { // 지역 컨셉 무늬
+        const EM = { forest: '🍃🍄', pond: '💧🐟', desert: '🌵☀️', jungle: '🌴🍌', snow: '❄️⛄', volcano: '🔥🌋', deepsea: '🐙🫧', prehistoric: '🦴🦖', thunder: '⚡☁️', cosmic: '⭐🪐', sakura: '🌸🎀', temple: '⛩️🔔', angeldevil: '😇😈', magic: '✨🔮', alien: '👽🛸', tundra: '🧊🐧', halloween: '🎃👻' }[G.ZONES[z].prop] || '';
+        const ch = [...EM.replace(/\uFE0F/g, '')]; g.font = '34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.globalAlpha = 0.9;
+        for (let i = 0; i < 7; i++) g.fillText(ch[i % ch.length] || '', 30 + (i * 83) % (w - 40), 40 + (i * 61) % (h - 60));
+        g.globalAlpha = 1;
+      }
       if (r >= 6) { // 무지개 띠
         const rb = g.createLinearGradient(0, 0, w, 0);
         ['#ff4d4d', '#ffb84d', '#fff04d', '#4dff88', '#4dd2ff', '#b84dff'].forEach((c, i) => rb.addColorStop(i / 5, c));
@@ -1708,14 +1714,6 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     const sign2 = sign.clone(); sign2.rotation.y = 0; sign2.position.z = z0 + 0.6; grp.add(sign2);
     // 장애물
     {
-      if (zi >= 4) {
-        const nr = Math.min(Math.floor((zi - 2) / 3), 3);
-        for (let k = 0; k < nr; k++) {
-          const hz = z0 + 6 + rnd() * (ZL - 12);
-          const ball = new T.Mesh(M.geo.dode, M.mat(M.shade(Z.g, -0.3), { flat: true, r: 0.9 })); ball.scale.setScalar(3.2); ball.position.set(0, 1.6, hz); ball.castShadow = true; grp.add(ball);
-          W.hazards.push({ type: 'ball', x: 0, z: hz, t: rnd() * 10, sp: 0.6 + zi * 0.05, mesh: ball, zone: zi });
-        }
-      }
     }
     if (zi === G.ZONES.length - 1) {
       // 이벤트 월드 입구: 막힌 벽 + 로비로 나가는 초록 포탈
@@ -1730,8 +1728,10 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       W.interact.push({ x: 14, z: z0 + 18, r: 8, kind: 'fish', label: '🎣 낚시하기' });
     }
     // 알 받침대
+    const bhx = zi % 2 ? -8.5 : 8.5, bhz = z0 + ZL - 3.5;
+    const PL = [[-5, -7], [0, -7], [5, -7], [-2.5, -13], [2.5, -13]]; // 보스 앞: 뒤줄 3개, 앞줄 2개
     for (let k = 0; k < 5; k++) {
-      const px = rr(-10, 10), pz = z0 + 5 + k * (ZL - 10) / 4 + rr(-1.5, 1.5);
+      const px = Math.max(-11, Math.min(11, bhx + PL[k][0])), pz = bhz + PL[k][1];
       const pg = new T.Group(); pg.position.set(px, 0, pz); grp.add(pg);
       const st = new T.Mesh(M.geo.cyl6, M.mat(M.shade(Z.ac, -0.25), { flat: true, r: 0.6 })); st.scale.set(2.2, 0.8, 2.2); st.position.y = 0.4; st.castShadow = st.receiveShadow = true; pg.add(st);
       const top = new T.Mesh(M.geo.cyl6, M.mat(M.shade(Z.ac, 0.2), { flat: true })); top.scale.set(2.5, 0.2, 2.5); top.position.y = 0.85; pg.add(top);
@@ -3246,7 +3246,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   }
   function dropCarry() { const c = P.carry; setCarry(null); return c; }
   G.onBossCatch = (b, nx, nz) => {
-    dropCarry(); knock(nx, nz, 24); G.ui.shake(0.6); G.sfx('hit'); W.emit(P.x, 2, P.z, b.def.e, 40, 10);
+    dropCarry(); knock(nx, nz, 34); P.vy = 15; P.hitT = 1.6; P.tumble = 1.6; G.ui.shake(0.9); G.sfx('hit'); W.emit(P.x, 2, P.z, b.def.e, 40, 10);
     const short = Math.max(0, G.recSpeed(b.z) - S.speed);
     G.ui.toast(`보스 「${b.def.n}」에게 잡혀 알을 빼앗겼어요!` + (short > 0 ? ` 권장 속도까지 ${G.fmt(short)} 남음` : ''), '#ff5a6a');
   };
@@ -3467,6 +3467,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     M.poseAvatar(avatar, mode, dt, mode === 'mill' ? 40 : spd, t, P.steal ? P.steal.t / P.steal.dur : P.slapT > 0 ? 0.35 : 0, !!P.carry);
     if (P.carry && P.carry.obj) { if (P.carry.obj.userData.anim) M.animPet(P.carry.obj, t); P.carry.obj.rotation.y += dt * 2; P.carry.obj.position.y = -0.2 + Math.sin(t * 6) * 0.06; }
     if (P.steal && P.steal.c.kind === 'ped' && P.steal.c.ped.obj) { const k = P.steal.t / P.steal.dur; P.steal.c.ped.obj.position.y = 1 + k * 1.5; }
+    if (P.tumble > 0) { P.tumble -= dt; avatar.rotation.x = !P.ground ? avatar.rotation.x + dt * 15 : (P.tumble > 0.25 ? -Math.PI / 2 : -Math.PI / 4); if (P.tumble <= 0) avatar.rotation.x = 0; }
     updateTrail(dt);
     for (const d of drops.values()) { if (now > d.until) { removeDrop(d.id); continue; } d.obj.rotation.y += dt * 1.5; d.obj.position.y = 0.2 + Math.abs(Math.sin(t * 3)) * 0.4; }
     if (P.slapT > 0) P.slapT -= dt;
@@ -3599,7 +3600,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     const obj = M.makeEgg(item.z, item.r); obj.scale.setScalar(Math.min(item.sz || 1, 1.8)); obj.position.set(x, 0, z); scene.add(obj);
     const label = M.label([{ t: '떨어진 ' + G.RAR[item.r].n + ' 알', c: G.RAR[item.r].c }], { s: 0.7, fs: 40 }); label.position.set(x, 3, z); scene.add(label);
     const ring = new T.Mesh(M.geo.ring, M.glowMat(G.RAR[item.r].c, 0.8)); ring.rotation.x = -Math.PI / 2; ring.scale.setScalar(3); ring.position.set(x, 0.06, z); scene.add(ring);
-    drops.set(id, { id, x, z, item, obj, label, ring, until: Date.now() + 40000 });
+    drops.set(id, { id, x, z, item, obj, label, ring, until: Date.now() + 3.6e6 });
   }
   function removeDrop(id) { const d = drops.get(id); if (!d) return; scene.remove(d.obj); scene.remove(d.label); scene.remove(d.ring); drops.delete(id); }
   function cancelSteal(msg) { if (!P.steal) return; if (P.steal.c.kind === 'ped' && P.steal.c.ped.obj) P.steal.c.ped.obj.position.y = 1; P.steal = null; G.ui.toast(msg, '#ffb020'); G.sfx('no'); }
@@ -3663,7 +3664,6 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     G.nightK += ((night ? 1 : 0) - (G.nightK || 0)) * Math.min(1, dt * 2);
     if (cid !== curCycle) {
       const first = curCycle < 0; curCycle = cid;
-      drops.forEach((d, id) => removeDrop(id));
       spawnSpecials(cid, !first || night);
       if (!first) { G.ui.alert('밤이 되었어요! 알이 새로 바뀌고 부화 30배!', '#8fa8ff'); G.sfx('zone'); }
     }
