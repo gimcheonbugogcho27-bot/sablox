@@ -70,7 +70,9 @@ body:not(.touch) #act{grid-template-columns:repeat(4,56px)}
 body:not(.touch) #act button{width:56px;height:56px;font-size:21px}
 #rotBtns{position:absolute;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:7;display:flex;gap:6px}
 #rotBtns button{width:40px;height:40px;border-radius:50%;border:2px solid #fff8;background:#0f172ac0;color:#fff;font-size:18px;font-weight:900;cursor:pointer}
-body.touch #rotBtns{bottom:auto;top:46%;flex-direction:column}
+body.touch #rotBtns{bottom:auto;top:40%;flex-direction:column;gap:4px}
+body.touch #rotBtns button{width:34px;height:34px;font-size:15px}
+@media (max-height:520px){body.touch #rotBtns{top:28%;flex-wrap:wrap;height:62%;width:76px}}
 .stick{position:absolute;width:130px;height:130px;border-radius:50%;background:#ffffff18;border:3px solid #ffffff55;z-index:9;display:none;pointer-events:none}
 .stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#ffffff88}
 #aimJoy{border-color:#fca5a5aa}
@@ -209,7 +211,7 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
   </div>
   <div id="feed"></div>
   <div id="wepBox"><div id="ammo"><span id="ammoT">0 / 0</span><i id="reloadBar"></i></div><div id="weps"></div></div>
-  <div id="rotBtns"><button id="rotL">⟲</button><button id="rotR">⟳</button></div>
+  <div id="rotBtns"><button id="rotL" title="왼쪽으로 돌리기">⟲</button><button id="rotR" title="오른쪽으로 돌리기">⟳</button><button id="tiltUp" title="위에서 보기">⤒</button><button id="tiltDn" title="옆에서 보기">⤓</button><button id="zoomIn" title="확대">＋</button><button id="zoomOut" title="축소">－</button><button id="camHome" title="처음 시점">🎥</button></div>
   <div id="act">
     <button id="reloadBtn">🔄<small>장전</small></button>
     <button id="swapBtn">🔁<small>무기</small></button>
@@ -242,6 +244,6 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/avatar-items.js?v=5"></script>
 <script src="/games/zombie-data.js?v=1"></script>
-<script src="/games/zombie.js?v=1"></script>
+<script src="/games/zombie.js?v=2"></script>
 </body>
 </html>

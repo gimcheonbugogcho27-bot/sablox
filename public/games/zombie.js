@@ -782,7 +782,22 @@ function setGunModel() {
    9. 플레이어 상태
    ===================================================================== */
 const P = { x: 0, z: 0, ax: 0, az: -1, aim: 0, vx: 0, vz: 0, moving: false, t: 0, dashT: 0, dashCd: 0, hurtT: 0, down: false, step: 0, kick: 0, lavaT: 0, regenT: 0, slow: 0, burn: 0, poison: 0 };
-const cam = { yaw: 0, dist: 15, h: 19, shake: 0, x: 0, y: 20, z: 15, lx: 0, lz: 0, zoom: 1 };
+const cam = { yaw: 0, pitch: .9, dist: 24, tPitch: .9, tDist: 24, rotV: 0, shake: 0, x: 0, y: 20, z: 15, lx: 0, lz: 0, zoom: 1, lobbyYaw: 0, lobbyT: 0, lobbyDist: 0 };
+const CAM_MIN_P = .32, CAM_MAX_P = 1.45, CAM_MIN_D = 9, CAM_MAX_D = 42;
+// 시점 돌리기 · 기울이기 · 확대 (언제나 자유롭게)
+function camRotate(dyaw, dpitch) {
+  cam.yaw += dyaw;
+  cam.tPitch = clamp(cam.tPitch + dpitch, CAM_MIN_P, CAM_MAX_P);
+  cam.lobbyYaw += dyaw;
+  cam.lobbyT = 4;
+}
+function camZoom(f) {
+  cam.tDist = clamp(cam.tDist * f, CAM_MIN_D, CAM_MAX_D);
+  cam.lobbyDist = clamp((cam.lobbyDist || 1) * f, .6, 2);
+  cam.lobbyT = 4;
+}
+function camReset() { cam.tPitch = .9; cam.tDist = 24; cam.yaw = 0; }
+function camSave() { S.set.camP = cam.tPitch; S.set.camD = cam.tDist; }
 const keys = {};
 const joy = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0 };
 const aimJoy = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0, on: false };
@@ -966,7 +981,12 @@ function dash() {
 /* ---------- 카메라 ---------- */
 function updateCamera(dt) {
   const tz = MT.on ? cam.zoom : 1;
-  const ox = Math.sin(cam.yaw) * cam.dist * tz, oz = Math.cos(cam.yaw) * cam.dist * tz;
+  // 버튼/키를 누르고 있으면 계속 돌아요
+  if (cam.rotV) cam.yaw += cam.rotV * dt * 2.2;
+  cam.pitch = lerp(cam.pitch, cam.tPitch, Math.min(1, dt * 10));
+  cam.dist = lerp(cam.dist, cam.tDist, Math.min(1, dt * 10));
+  const hz = Math.cos(cam.pitch) * cam.dist * tz;
+  const ox = Math.sin(cam.yaw) * hz, oz = Math.cos(cam.yaw) * hz;
   // 조준하는 쪽을 조금 더 보여줘요
   const lead = MT.on ? 3 : 0;
   const tx = P.x + P.ax * lead, tz2 = P.z + P.az * lead;
@@ -975,7 +995,7 @@ function updateCamera(dt) {
     cam.lz = lerp(cam.lz, tz2, Math.min(1, dt * 6));
   }
   cam.x = cam.lx + ox;
-  cam.y = cam.h * tz;
+  cam.y = 1 + Math.sin(cam.pitch) * cam.dist * tz;
   cam.z = cam.lz + oz;
   camera.position.set(cam.x, cam.y, cam.z);
   if (cam.shake > 0 && S.set.shake) {
@@ -3070,7 +3090,7 @@ function showTutorial() {
   const pc = !isTouch;
   $('infoCard').innerHTML = `<div class="big">🧟</div><h2>좀비 아레나에 온 걸 환영해요!</h2>
     <div class="tut">
-    ${pc ? '<p>🎮 <b>WASD</b>로 움직이고 <b>마우스</b>로 조준, <b>클릭</b>해서 쏴요</p><p>🔢 <b>1·2·3</b> 무기 바꾸기 · <b>R</b> 장전 · <b>G</b> 수류탄</p><p>💨 <b>Shift</b> 대시 · <b>Q</b> 스킬 · <b>B</b> 상점</p>' : '<p>🕹️ 왼쪽 조이스틱으로 움직여요</p><p>🎯 오른쪽 조이스틱으로 조준하고 쏴요<br><small>(자동 사격이 켜져 있으면 가까운 좀비를 알아서 쏴요!)</small></p><p>💣 수류탄 · 💨 대시 · ⭐ 스킬 버튼을 눌러요</p>'}
+    ${pc ? '<p>🎮 <b>WASD</b>로 움직이고 <b>마우스</b>로 조준, <b>클릭</b>해서 쏴요</p><p>🔢 <b>1·2·3</b> 무기 바꾸기 · <b>R</b> 장전 · <b>G</b> 수류탄</p><p>💨 <b>Shift</b> 대시 · <b>Q</b> 스킬 · <b>B</b> 상점</p><p>🎥 <b>오른쪽 버튼 끌기</b>로 시점을 자유롭게 돌리고, <b>휠</b>로 확대해요</p>' : '<p>🕹️ 왼쪽 조이스틱으로 움직여요</p><p>🎯 오른쪽 조이스틱으로 조준하고 쏴요<br><small>(자동 사격이 켜져 있으면 가까운 좀비를 알아서 쏴요!)</small></p><p>💣 수류탄 · 💨 대시 · ⭐ 스킬 버튼을 눌러요</p><p>🎥 화면 <b>위쪽을 끌면</b> 시점이 돌아가요 · 두 손가락으로 확대!</p>'}
     <p>🪙 좀비를 잡으면 동전이 나와요. <b>🛒 상점</b>에서 무기 · 퍼크 · 포탑을 사요</p>
     <p>👑 5웨이브마다 <b>보스</b>가 나와요!</p>
     <p>💎 판이 끝나면 보석을 받아서 로비에서 영구 강화를 해요</p></div>
@@ -3172,9 +3192,14 @@ function setupLobbyScene() {
   setNameTag();
 }
 function updateLobby(dt, t) {
-  const a = t * .15;
-  const r = innerWidth < innerHeight ? 13.5 : 8.5;
-  camera.position.set(Math.sin(a) * r, 3.4, Math.cos(a) * r);
+  // 손으로 돌리면 잠깐 멈췄다가 다시 천천히 돌아요
+  cam.lobbyT = Math.max(0, cam.lobbyT - dt);
+  if (cam.lobbyT <= 0) cam.lobbyYaw += dt * .15;
+  if (cam.rotV) cam.lobbyYaw += cam.rotV * dt * 2;
+  const a = cam.lobbyYaw;
+  const r = (innerWidth < innerHeight ? 13.5 : 8.5) * (cam.lobbyDist || 1);
+  const lp = clamp(cam.tPitch - .9, -.25, .6);
+  camera.position.set(Math.sin(a) * r * Math.cos(lp), 3.4 + Math.sin(lp) * r, Math.cos(a) * r * Math.cos(lp));
   if (innerWidth > innerHeight) camera.setViewOffset(innerWidth, innerHeight, Math.min(innerWidth * .24, 240), 0, innerWidth, innerHeight);
   else camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .26, innerWidth, innerHeight);
   camera.lookAt(0, 1.7, 0);
@@ -3318,7 +3343,7 @@ function lobbyAch() {
   return h + '</div>';
 }
 function lobbySet() {
-  return settingsHtml() + `<h3>ℹ️ 조작법</h3><p class="hint">${isTouch ? '왼쪽 조이스틱: 이동 · 오른쪽 조이스틱: 조준·사격 · 버튼: 수류탄/대시/스킬/상점' : 'WASD 이동 · 마우스 조준 · 클릭 사격 · 1/2/3 무기 · R 장전 · G 수류탄 · Shift 대시 · Q 스킬 · B 상점 · E/X 카메라 회전 · Esc 일시정지'}</p>
+  return settingsHtml() + `<h3>ℹ️ 조작법</h3><p class="hint">${isTouch ? '왼쪽 조이스틱: 이동 · 오른쪽 조이스틱: 조준·사격 · 버튼: 수류탄/대시/스킬/상점<br>🎥 시점: 화면 위쪽을 끌면 돌리기·기울이기 · 두 손가락 벌리기/모으기 = 확대/축소 · 왼쪽 버튼으로도 조절' : 'WASD 이동 · 마우스 조준 · 클릭 사격 · 1/2/3·C 무기 · R 장전 · G/오른쪽 클릭 수류탄 · Shift 대시 · Q 스킬 · B 상점 · Esc 일시정지<br>🎥 시점: 오른쪽 버튼 끌기 = 돌리기·기울이기 · 휠 = 확대/축소 · E/X 누르고 있기 = 돌리기 · Home = 처음 시점'}</p>
     <h3>🎁 코드</h3><div class="row"><input id="codeIn" maxlength="20" placeholder="코드를 입력해요" style="flex:1;min-width:0;padding:9px;border-radius:10px;border:0;font-weight:800;font-size:14px"><button id="codeGo">받기</button></div>
     <button class="btn" id="tutAgain">📖 튜토리얼 다시 보기</button>`;
 }
@@ -4417,25 +4442,69 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyQ') useAbility();
   if (e.code === 'KeyB') openShop();
   if (e.code === 'KeyF') skipPrep();
-  if (e.code === 'KeyE') cam.yaw += Math.PI / 4;
-  if (e.code === 'KeyX') cam.yaw -= Math.PI / 4;
+  if (e.code === 'KeyC') switchWeapon();
+  if (e.code === 'Home') camReset();
 });
-addEventListener('keyup', e => { keys[e.code] = 0; if (e.code === 'Space' || e.code === 'KeyJ') MT.semiLock = false; });
-addEventListener('wheel', e => { if (MT.on && !anyPanel()) switchWeapon(((MT.cur + (e.deltaY > 0 ? 1 : -1)) % MT.weps.length + MT.weps.length) % MT.weps.length); }, { passive: true });
+// E / X(또는 , .) 를 누르고 있으면 시점이 돌아요 · PageUp/PageDown 기울이기 · +/- 확대
+function keyCam() {
+  cam.rotV = (keys.KeyE || keys.Period ? 1 : 0) - (keys.KeyX || keys.Comma ? 1 : 0);
+}
+addEventListener('keydown', e => {
+  if (e.code === 'PageUp') camRotate(0, .12);
+  if (e.code === 'PageDown') camRotate(0, -.12);
+  if (e.code === 'Equal' || e.code === 'NumpadAdd') camZoom(.88);
+  if (e.code === 'Minus' || e.code === 'NumpadSubtract') camZoom(1.14);
+  keyCam();
+});
+addEventListener('keyup', e => { keys[e.code] = 0; keyCam(); if (/Page|Equal|Minus|Numpad/.test(e.code)) camSave(); if (e.code === 'Space' || e.code === 'KeyJ') MT.semiLock = false; });
+// 휠 = 확대/축소 (Shift+휠 = 무기 바꾸기)
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (anyPanel()) return;
+  if (e.shiftKey && MT.on) { switchWeapon(((MT.cur + (e.deltaY > 0 ? 1 : -1)) % MT.weps.length + MT.weps.length) % MT.weps.length); return; }
+  camZoom(e.deltaY > 0 ? 1.1 : .91);
+  camSave();
+}, { passive: false });
+// 오른쪽 버튼(또는 가운데 버튼)으로 끌면 시점이 돌아요 · 그냥 오른쪽 클릭 = 수류탄
+const rdrag = { on: false, x: 0, y: 0, moved: 0, btn: 0 };
 cv.addEventListener('contextmenu', e => e.preventDefault());
-cv.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.has = true; });
+cv.addEventListener('mousemove', e => {
+  if (rdrag.on) {
+    const dx = e.clientX - rdrag.x, dy = e.clientY - rdrag.y;
+    rdrag.moved += Math.abs(dx) + Math.abs(dy);
+    camRotate(-dx * .008, dy * .006);
+    rdrag.x = e.clientX;
+    rdrag.y = e.clientY;
+  }
+  mouse.x = e.clientX; mouse.y = e.clientY; mouse.has = true;
+});
 cv.addEventListener('mousedown', e => {
   if (e.pointerType === 'touch') return;
   try { audio(); } catch (x) { /* 무시 */ }
-  if (e.button === 0) mouse.down = true;
-  if (e.button === 2) throwGrenade();
+  if (e.button === 0 && MT.on) mouse.down = true;
+  if (e.button === 0 && !MT.on) { rdrag.on = true; rdrag.btn = 0; rdrag.x = e.clientX; rdrag.y = e.clientY; rdrag.moved = 0; }
+  if (e.button === 2 || e.button === 1) { e.preventDefault(); rdrag.on = true; rdrag.btn = e.button; rdrag.x = e.clientX; rdrag.y = e.clientY; rdrag.moved = 0; }
 });
-addEventListener('mouseup', e => { if (e.button === 0) { mouse.down = false; MT.semiLock = false; } });
-// 터치: 왼쪽 반 = 이동, 오른쪽 반 = 조준/사격
+addEventListener('mouseup', e => {
+  if (e.button === 0) { mouse.down = false; MT.semiLock = false; }
+  if (rdrag.on && e.button === rdrag.btn) {
+    rdrag.on = false;
+    if (e.button === 2 && rdrag.moved < 6 && MT.on) throwGrenade();
+    camSave();
+  }
+});
+// 터치: 위쪽 = 시점 돌리기(두 손가락 = 확대), 왼쪽 아래 = 이동, 오른쪽 아래 = 조준/사격
+const camT = new Map();
+let pinchD = 0;
+function camTouchZone(t) { return !MT.on || t.clientY < innerHeight * .38; }
 cv.addEventListener('touchstart', e => {
   try { audio(); } catch (x) { /* 무시 */ }
-  if (!MT.on) return;
   for (const t of e.changedTouches) {
+    if (camTouchZone(t) || (joy.id !== -1 && aimJoy.id !== -1)) {
+      camT.set(t.identifier, { x: t.clientX, y: t.clientY });
+      if (camT.size === 2) { const [a, b] = [...camT.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); }
+      continue;
+    }
     if (t.clientX < innerWidth / 2 && joy.id === -1) {
       joy.id = t.identifier; joy.sx = t.clientX; joy.sy = t.clientY; joy.dx = joy.dy = 0;
       const j = $('joy');
@@ -4456,6 +4525,13 @@ cv.addEventListener('touchstart', e => {
 }, { passive: false });
 cv.addEventListener('touchmove', e => {
   for (const t of e.changedTouches) {
+    const c = camT.get(t.identifier);
+    if (c) {
+      if (camT.size === 1) camRotate(-(t.clientX - c.x) * .01, (t.clientY - c.y) * .008);
+      c.x = t.clientX;
+      c.y = t.clientY;
+      continue;
+    }
     const j = t.identifier === joy.id ? joy : t.identifier === aimJoy.id ? aimJoy : null;
     if (!j) continue;
     let dx = (t.clientX - j.sx) / 50, dy = (t.clientY - j.sy) / 50;
@@ -4464,10 +4540,17 @@ cv.addEventListener('touchmove', e => {
     j.dx = dx; j.dy = dy;
     $(j === joy ? 'joy' : 'aimJoy').firstElementChild.style.transform = `translate(${dx * 38}px,${dy * 38}px)`;
   }
+  if (camT.size === 2) {
+    const [a, b] = [...camT.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchD > 0) camZoom(pinchD / d);
+    pinchD = d;
+  }
   e.preventDefault();
 }, { passive: false });
 function touchEnd(e) {
   for (const t of e.changedTouches) {
+    if (camT.delete(t.identifier)) { pinchD = 0; camSave(); continue; }
     if (t.identifier === joy.id) { joy.id = -1; joy.dx = joy.dy = 0; $('joy').style.display = 'none'; }
     if (t.identifier === aimJoy.id) {
       // 살짝 톡 건드리면 그 방향으로 한 번 쏴요
@@ -4486,8 +4569,23 @@ tap('reloadBtn', startReload);
 tap('swapBtn', () => switchWeapon());
 tap('pauseBtn', openPause);
 tap('readyBtn', skipPrep);
-tap('rotL', () => { cam.yaw -= Math.PI / 4; });
-tap('rotR', () => { cam.yaw += Math.PI / 4; });
+// 시점 버튼: 누르고 있으면 계속 돌아요
+function holdBtn(id, down) {
+  const el = $(id);
+  if (!el) return;
+  el.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); down(); });
+  const up = () => { cam.rotV = 0; cam.zoomV = 0; cam.tiltV = 0; camSave(); };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointerleave', up);
+  el.addEventListener('pointercancel', up);
+}
+holdBtn('rotL', () => { cam.rotV = -1; });
+holdBtn('rotR', () => { cam.rotV = 1; });
+holdBtn('zoomIn', () => { cam.zoomV = -1; });
+holdBtn('zoomOut', () => { cam.zoomV = 1; });
+holdBtn('tiltUp', () => { cam.tiltV = 1; });
+holdBtn('tiltDn', () => { cam.tiltV = -1; });
+tap('camHome', camReset);
 $('downRevive').onclick = useReviveToken;
 $('downGive').onclick = () => { $('downBox').style.display = 'none'; endMatch(false); };
 
@@ -4500,6 +4598,8 @@ let rankT = 60;
 function update(dt) {
   gt += dt;
   updateWheel(dt);
+  if (cam.zoomV) camZoom(1 + cam.zoomV * dt * 1.2);
+  if (cam.tiltV) camRotate(0, cam.tiltV * dt * 1.2);
   if (!MT.on) {
     $('cross').style.display = 'none';
     updateLobby(dt, gt);
@@ -4557,6 +4657,8 @@ function boot() {
   if (ready) return;
   ready = true;
   soundOn = !!S.set.sound;
+  if (S.set.camP) cam.tPitch = cam.pitch = clamp(S.set.camP, CAM_MIN_P, CAM_MAX_P);
+  if (S.set.camD) cam.tDist = cam.dist = clamp(S.set.camD, CAM_MIN_D, CAM_MAX_D);
   applyQuality();
   ensureMissions();
   dailyLogin();
