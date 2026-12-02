@@ -3711,7 +3711,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     // 희귀 낚싯대
     const rodDrops = G.RODS.map((q, i) => q.drop && !S.rods[i] && Math.random() * 100 < q.drop * 0.15 * Math.sqrt(luck) ? i : -1).filter(i => i >= 0);
     if (rodDrops.length) { const i = rodDrops[rodDrops.length - 1]; S.rods[i] = true; msg = `🎣 희귀 낚싯대 <b style="color:${G.RODS[i].c}">${G.RODS[i].n}</b> 획득!`; G.ui.toast('희귀 낚싯대 획득! ' + G.RODS[i].n, G.RODS[i].c); }
-    else if (r < 0.005 * luck) { const it = mk(7, [G.TRAITS.length - 1]); msg = '🌟 <b>묘지 특성 디바인알</b> 대박!!'; G.ui.toast('🌟 묘지 디바인알을 낚았어요!', '#fff3b0'); W.emit(P.x, 3, P.z, '#fff3b0', 90, 12); }
+    else if (r < 0.005 * luck) { mk(7); S.inv[G.TRAITS.length - 1]++; msg = '🌟 <b>디바인알</b> + 묘지 특성(인벤토리) 대박!!'; G.ui.toast('🌟 묘지 디바인알을 낚았어요!', '#fff3b0'); W.emit(P.x, 3, P.z, '#fff3b0', 90, 12); }
     else if (r < 0.005 * luck + Math.min(60, 25 * luck)) { const it = mk(2); msg = '🎃 기본 할로윈알을 낚았어요! (가방)'; G.ui.toast('🎃 할로윈알 획득!', '#ff9a2a'); }
     else msg = '👢 낡은 장화를 낚았어요…';
     G.sfx('coin'); G.saveNow(); G.ui.bag && G.ui.bag(); return msg;
