@@ -206,7 +206,7 @@ function defSave() {
     miss: null, ach: {}, daily: '', streak: 0,
     tut: 0, title: '', mode: 'normal', wheelDay: '',
     pet: '', petOwn: {}, petLv: {}, passXp: 0, passGot: {}, titles: {}, wUp: {}, codes: {}, chDone: '', zdex: {},
-    set: { sound: 1, quality: 1, autofire: isTouch ? 1 : 0, assist: 1, shake: 1, dmgNum: 1 }
+    set: { view: 'tp', sound: 1, quality: 1, autofire: isTouch ? 1 : 0, assist: 1, shake: 1, dmgNum: 1 }
   };
 }
 let S = defSave();
@@ -796,6 +796,65 @@ function camZoom(f) {
   cam.lobbyDist = clamp((cam.lobbyDist || 1) * f, .6, 2);
   cam.lobbyT = 4;
 }
+// ---------- 1인칭 / 3인칭 ----------
+const fpOn = () => MT.on && S.set.view === 'fp';
+let fpPitch = 0;
+function applyView() {
+  const u = avatar.userData, fp = fpOn();
+  if (fp) {
+    camera.add(u.gun);
+    u.gun.position.set(.2, -.22, -.35);
+    u.gun.scale.setScalar(.25);
+    scene.add(camera);
+    camera.fov = 74;
+  } else {
+    avatar.add(u.gun);
+    u.gun.position.set(.36, 1.45, -.55);
+    u.gun.scale.setScalar(1);
+    camera.fov = 55;
+  }
+  camera.updateProjectionMatrix();
+  avatar.visible = !fp;
+  if (fp) cam.yaw = P.aim + Math.PI;
+}
+function toggleView() {
+  S.set.view = S.set.view === 'fp' ? 'tp' : 'fp';
+  applyView();
+  saveNow();
+  toast(S.set.view === 'fp' ? '👁️ 1인칭 시점' : '🎥 3인칭 시점', 1200);
+  if (typeof renderLobby === 'function' && $('lobby').style.display !== 'none') renderLobby();
+}
+function updateAimFP(dt) {
+  if (aimJoy.on) {
+    cam.yaw -= aimJoy.dx * dt * 3;
+    fpPitch = clamp(fpPitch - aimJoy.dy * dt * 1.8, -1.1, 1.1);
+  }
+  let a = cam.yaw + Math.PI;
+  MT.autoTarget = null;
+  P.manualAim = false;
+  const w = curW() && WMAP[curW().id];
+  const range = w ? (w.melee ? w.melee + 2 : Math.min(w.range, 30) + 2) : 20;
+  const fx = Math.sin(a), fz = Math.cos(a);
+  if (S.set.assist || S.set.autofire) {
+    let best = null, bs = 1e9;
+    for (const z of ZS) {
+      if (z.dead || z.spawnT > 0) continue;
+      const dx = z.x - P.x, dz = z.z - P.z, d = Math.hypot(dx, dz);
+      if (d > range) continue;
+      const dot = (dx * fx + dz * fz) / (d || 1);
+      if (dot < .93) continue;
+      const sc = (1 - dot) * 40 + d * .2;
+      if (sc < bs) { bs = sc; best = z; }
+    }
+    if (best) {
+      MT.autoTarget = best;
+      if (S.set.assist) a = Math.atan2(best.x - P.x, best.z - P.z);
+    }
+  }
+  P.aim = a;
+  P.ax = Math.sin(a);
+  P.az = Math.cos(a);
+}
 function camReset() { cam.tPitch = .9; cam.tDist = 24; cam.yaw = 0; }
 function camSave() { S.set.camP = cam.tPitch; S.set.camD = cam.tDist; }
 const keys = {};
@@ -911,6 +970,7 @@ function updatePlayer(dt) {
   u.torso.material.emissive && u.torso.material.emissive.setHex(flash ? 0x991b1b : 0x000000);
 }
 function updateAim(dt) {
+  if (fpOn()) { updateAimFP(dt); return; }
   let ax = P.ax, az = P.az, manual = false;
   const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
   if (aimJoy.on && Math.hypot(aimJoy.dx, aimJoy.dy) > .25) {
@@ -980,6 +1040,17 @@ function dash() {
 
 /* ---------- 카메라 ---------- */
 function updateCamera(dt) {
+  if (fpOn()) {
+    if (cam.rotV) cam.yaw += cam.rotV * dt * 2.2;
+    const ey = P.down ? .5 : 1.8, bob = P.moving ? Math.sin(P.step * 2) * .05 : 0;
+    camera.position.set(P.x, ey + bob, P.z);
+    if (cam.shake > 0 && S.set.shake) camera.position.add(new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(cam.shake * .5));
+    cam.shake = Math.max(0, cam.shake - dt * 2.5);
+    const cp = Math.cos(fpPitch);
+    camera.lookAt(P.x - Math.sin(cam.yaw) * cp, camera.position.y + Math.sin(fpPitch), P.z - Math.cos(cam.yaw) * cp);
+    cam.lx = P.x; cam.lz = P.z;
+    return;
+  }
   const tz = MT.on ? cam.zoom : 1;
   // 버튼/키를 누르고 있으면 계속 돌아요
   if (cam.rotV) cam.yaw += cam.rotV * dt * 2.2;
@@ -1884,6 +1955,7 @@ function updateWeapon(dt) {
 const _mz = new THREE.Vector3();
 function muzzlePos() {
   avatar.updateMatrixWorld(true);
+  camera.updateMatrixWorld(true);
   avatar.userData.muzzle.getWorldPosition(_mz);
   return _mz;
 }
@@ -2458,6 +2530,7 @@ function startMatch() {
   P.x = 0; P.z = 0; P.vx = P.vz = 0; P.down = false; P.slow = 0; P.burn = 0; P.poison = 0; P.dashT = 0; P.dashCd = 0;
   avatar.rotation.x = 0;
   avatar.visible = true;
+  applyView();
   // 시작 무기: 클래스 무기 + 고른 무기 + 근접 무기
   const c = CMAP[S.cls];
   const ids = [];
@@ -2658,6 +2731,7 @@ function leaveToLobby() {
   $('hudWrap').style.display = 'none';
   $('lobby').style.display = 'flex';
   $('results').classList.remove('on');
+  applyView();
   P.down = false;
   avatar.rotation.x = 0;
   setupLobbyScene();
@@ -3113,10 +3187,11 @@ function openPause() {
 }
 function settingsHtml() {
   const opt = (k, n) => `<div class="row"><div class="tx"><b>${n}</b></div><button data-set="${k}" class="${S.set[k] ? 'eq' : 'dis'}">${S.set[k] ? '켜짐' : '꺼짐'}</button></div>`;
-  return `<h3>⚙️ 설정</h3>${opt('sound', '🔊 소리')}${opt('autofire', '🎯 자동 사격 (가까운 좀비를 알아서 쏴요)')}${opt('assist', '🧲 조준 보조')}${opt('shake', '📳 화면 흔들림')}${opt('dmgNum', '🔢 피해 숫자')}
+  return `<h3>⚙️ 설정</h3><div class="row"><div class="tx"><b>👁️ 시점</b></div><button data-view="tp" class="${S.set.view !== 'fp' ? 'eq' : 'dis'}">🎥 3인칭</button><button data-view="fp" class="${S.set.view === 'fp' ? 'eq' : 'dis'}">👁️ 1인칭</button></div>${opt('sound', '🔊 소리')}${opt('autofire', '🎯 자동 사격 (가까운 좀비를 알아서 쏴요)')}${opt('assist', '🧲 조준 보조')}${opt('shake', '📳 화면 흔들림')}${opt('dmgNum', '🔢 피해 숫자')}
     <div class="row"><div class="tx"><b>🖼️ 그래픽</b></div>${['낮음', '보통', '높음'].map((n, i) => `<button data-q="${i}" class="${S.set.quality === i ? 'eq' : 'dis'}">${n}</button>`).join('')}</div>`;
 }
 function bindSettings(root) {
+  root.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { if ((S.set.view || 'tp') !== b.dataset.view) toggleView(); root.querySelectorAll('[data-view]').forEach(x => { x.className = (S.set.view || 'tp') === x.dataset.view ? 'eq' : 'dis'; }); }; });
   root.querySelectorAll('[data-set]').forEach(b => {
     b.onclick = () => {
       const k = b.dataset.set;
@@ -3810,7 +3885,12 @@ function updateExtras(dt) {
   hmT -= dt;
   if (hmT <= 0) $('hitmark').style.opacity = 0;
   // 조준점 (컴퓨터)
-  if (!isTouch && mouse.has) {
+  if (fpOn()) {
+    const c = $('cross');
+    c.style.display = 'block';
+    c.style.left = '50%';
+    c.style.top = '50%';
+  } else if (!isTouch && mouse.has) {
     const c = $('cross');
     c.style.display = 'block';
     c.style.left = mouse.x + 'px';
@@ -4377,6 +4457,7 @@ function anyPanel() { return PANELS.some(p => $('ov' + p) && $('ov' + p).classLi
 function openPanel(n) {
   closeAll();
   $('ov' + n).classList.add('on');
+  try { document.exitPointerLock(); } catch (e) { /* 무시 */ }
   mouse.down = false;
   joy.id = -1; joy.dx = joy.dy = 0;
   aimJoy.id = -1; aimJoy.on = false; aimJoy.dx = aimJoy.dy = 0;
@@ -4443,6 +4524,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyB') openShop();
   if (e.code === 'KeyF') skipPrep();
   if (e.code === 'KeyC') switchWeapon();
+  if (e.code === 'KeyV') toggleView();
   if (e.code === 'Home') camReset();
 });
 // E / X(또는 , .) 를 누르고 있으면 시점이 돌아요 · PageUp/PageDown 기울이기 · +/- 확대
@@ -4469,6 +4551,11 @@ cv.addEventListener('wheel', e => {
 const rdrag = { on: false, x: 0, y: 0, moved: 0, btn: 0 };
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('mousemove', e => {
+  if (fpOn() && document.pointerLockElement === cv) {
+    cam.yaw -= e.movementX * .0025;
+    fpPitch = clamp(fpPitch - e.movementY * .0025, -1.1, 1.1);
+    return;
+  }
   if (rdrag.on) {
     const dx = e.clientX - rdrag.x, dy = e.clientY - rdrag.y;
     rdrag.moved += Math.abs(dx) + Math.abs(dy);
@@ -4481,6 +4568,8 @@ cv.addEventListener('mousemove', e => {
 cv.addEventListener('mousedown', e => {
   if (e.pointerType === 'touch') return;
   try { audio(); } catch (x) { /* 무시 */ }
+  if (fpOn() && e.button === 0 && document.pointerLockElement !== cv && !anyPanel()) { try { cv.requestPointerLock(); } catch (x) { /* 무시 */ } return; }
+  if (e.button === 2 && fpOn()) { throwGrenade(); return; }
   if (e.button === 0 && MT.on) mouse.down = true;
   if (e.button === 0 && !MT.on) { rdrag.on = true; rdrag.btn = 0; rdrag.x = e.clientX; rdrag.y = e.clientY; rdrag.moved = 0; }
   if (e.button === 2 || e.button === 1) { e.preventDefault(); rdrag.on = true; rdrag.btn = e.button; rdrag.x = e.clientX; rdrag.y = e.clientY; rdrag.moved = 0; }
@@ -4568,6 +4657,8 @@ tap('shopBtn', openShop);
 tap('reloadBtn', startReload);
 tap('swapBtn', () => switchWeapon());
 tap('pauseBtn', openPause);
+tap('viewBtn', toggleView);
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && fpOn() && !anyPanel() && !MT.ended) openPause(); });
 tap('readyBtn', skipPrep);
 // 시점 버튼: 누르고 있으면 계속 돌아요
 function holdBtn(id, down) {
