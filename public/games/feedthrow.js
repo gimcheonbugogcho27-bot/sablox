@@ -163,6 +163,9 @@ function defSave() {
     eggs: { lucky: 0, rainbow: 0 },
     helpers: [], hown: {}, trail: '', trOwn: { '': 1 }, codes: {}, carnBest: 0, tut: 0,
     pot: {}, star: 0, passGot: {}, passSeen: 0, spins: 0, wheelDay: '', fused: 0, trades: 0,
+    exp: null, expCount: 0, mail: {}, candy: 0, hfood: 0, useHfood: false, duelW: 0, duelP: 0,
+    chal: {},
+    lab: { lv: {}, cur: null, done: 0 }, vis: { n: 0, streak: 0, best: 0, tips: 0 },
     set: { sound: 1, quality: 1, music: 1 }
   };
 }
@@ -172,8 +175,11 @@ function merge(d) {
   const s = defSave();
   if (d && typeof d === 'object' && d.v) {
     for (const k in s) if (d[k] !== undefined) s[k] = d[k];
-    for (const k of ['foods', 'dex', 'dexMut', 'dexClaim', 'perk', 'ach', 'eggs', 'set', 'hown', 'trOwn', 'codes', 'pot', 'passGot']) s[k] = Object.assign(defSave()[k], d[k] || {});
+    for (const k of ['foods', 'dex', 'dexMut', 'dexClaim', 'perk', 'ach', 'eggs', 'set', 'hown', 'trOwn', 'codes', 'pot', 'passGot', 'mail', 'chal']) s[k] = Object.assign(defSave()[k], d[k] || {});
     if (!Array.isArray(s.helpers)) s.helpers = [];
+    s.lab = Object.assign({ lv: {}, cur: null, done: 0 }, d.lab || {});
+    s.lab.lv = Object.assign({}, (d.lab && d.lab.lv) || {});
+    s.vis = Object.assign({ n: 0, streak: 0, best: 0, tips: 0 }, d.vis || {});
     s.animals = (s.animals || []).filter(validAnimal);
     s.store = (s.store || []).filter(validAnimal);
     if (!isFinite(s.money)) s.money = 0;
@@ -221,6 +227,7 @@ function globalMul() {
   m *= 1 + S.reb * .5;
   m *= dexBonus();
   m *= 1 + helperBonus('cash');
+  m *= 1 + resBonus('cash');
   if (potOn('cash')) m *= 1.5;
   if (evt.k === 'gold' && evt.t > 0) m *= 2;
   return m;
@@ -231,8 +238,8 @@ function incomePerSec() {
   for (const an of S.animals) s += baseIncome(an) * happyMul(an);
   return s * globalMul();
 }
-const sellValue = an => baseIncome(an) * 20 * (1 + S.reb * .5);
-function slotCap() { return 6 + S.slotUp * 2 + (S.perk.slots ? 10 : 0); }
+const sellValue = an => baseIncome(an) * 20 * (1 + S.reb * .5) * (1 + resBonus('sell'));
+function slotCap() { return 6 + S.slotUp * 2 + (S.perk.slots ? 10 : 0) + labLv('slots'); }
 const STORE_CAP = 60;
 function slotUpPrice() { return Math.round(200 * Math.pow(9, S.slotUp)); }
 const SLOT_MAX_UP = 17;
@@ -251,6 +258,7 @@ function luck() {
   if (evt.k === 'luck' && evt.t > 0) l *= 3;
   l *= 1 + S.reb * .1;
   l *= 1 + helperBonus('luck');
+  l *= 1 + resBonus('luck');
   if (potOn('luck')) l *= 2;
   return l;
 }
@@ -260,7 +268,7 @@ function xpNeed(L) {
   const g = L < 300 ? (L - 45) / 16 : (300 - 45) / 16 + (L - 300) / 29;
   return Math.max(10, Math.round(120 * Math.pow(2, g)));
 }
-function throwPower() { return Math.round((12 + S.lvl * 5) * (1 + helperBonus('pow') + (potOn('pow') ? .15 : 0))); }
+function throwPower() { return Math.round((12 + S.lvl * 5) * (1 + helperBonus('pow') + resBonus('pow') + (potOn('pow') ? .15 : 0))); }
 function throwDist(meter) { return throwPower() + meter + WX.wind; }
 function areaAt(d) {
   let a = 0;
@@ -1960,7 +1968,7 @@ function updatePlotAnimals(dt, t) {
 function offlineEarn() {
   const away = (Date.now() - (S.lastT || Date.now())) / 1000;
   if (away < 60 || !S.animals.length) return;
-  const cap = (S.perk.offline ? 86400 : 21600) + helperBonus('off');
+  const cap = (S.perk.offline ? 86400 : 21600) + helperBonus('off') + labLv('off') * 3600;
   const sec = Math.min(cap, away);
   const g = incomePerSec() * sec;
   S.money += g;
@@ -2020,7 +2028,7 @@ function addXp(v) {
   return up;
 }
 function rep(bonus) {
-  const xp = BARS[S.bar].xp * (S.perk.x2train ? 2 : 1) * (1 + S.reb * .1) * (1 + helperBonus('xp')) * (potOn('xp') ? 2 : 1) * (evt.k === 'train' && evt.t > 0 ? 2 : 1) * (bonus ? 5 : 1);
+  const xp = BARS[S.bar].xp * (S.perk.x2train ? 2 : 1) * (1 + S.reb * .1) * (1 + helperBonus('xp')) * (1 + resBonus('xp')) * (potOn('xp') ? 2 : 1) * (evt.k === 'train' && evt.t > 0 ? 2 : 1) * (bonus ? 5 : 1);
   addXp(xp);
   S.reps++;
   repCount++;
@@ -2562,6 +2570,7 @@ function renderMenu() {
     <span>⭐ 별 ${fmtInt(S.star || 0)}</span>
     <span>🌈 무지개 ${fmtInt(S.rain)} · 초거대 ${fmtInt(S.gig)} · 신화 ${fmtInt(S.myth)}</span>
   </div>`;
+  h += `<h3>🔬 연구 · 통계</h3><div class="row"><div class="em">🔬</div><div class="tx"><b>연구소</b><small>연구 ${labTotal()}단계 · 영구 보너스</small></div><button id="goLab">열기</button></div><div class="row"><div class="em">📊</div><div class="tx"><b>동물 통계</b><small>등급별 보유와 플레이 기록</small></div><button id="goStat">보기</button></div><div class="row"><div class="em">🏅</div><div class="tx"><b>도전 과제</b><small>${Object.keys(S.chal || {}).length}/${CHAL.length} 달성</small></div><button id="goChal">보기</button></div>`;
   h += renderTourList();
   h += `<h3>❓ 하는 법</h3><p style="font-size:13px;line-height:1.7;margin:0">
     1️⃣ 🥕 <b>던지기</b>를 누르면 파워 게이지가 움직여요. 20 근처(🎯)에서 다시 누르면 완벽한 던지기!<br>
@@ -2579,6 +2588,9 @@ function renderMenu() {
   $('setP').onclick = () => { closeAll(); setTimeout(takePhoto, 100); };
   $('setM').onclick = () => { S.set.music = S.set.music ? 0 : 1; renderMenu(); saveNow(); };
   $('goCarn').onclick = () => startCarnival();
+  $('goLab').onclick = () => labOpen();
+  $('goStat').onclick = () => statsOpen();
+  $('goChal').onclick = () => chalOpen();
   $('codeGo').onclick = () => redeem($('codeIn').value);
   $('codeIn').addEventListener('keydown', e => e.stopPropagation());
 }
@@ -3585,6 +3597,7 @@ function passRewardText(i) {
   return '🍀 행운의 알!';
 }
 function starAdd(v) {
+  v = Math.max(1, Math.round(v * (1 + resBonus('star'))));
   S.star = (S.star || 0) + v;
   const tier = Math.floor(S.star / PASS_STEP);
   S.passGot = S.passGot || {};
@@ -4410,6 +4423,383 @@ $('bMenu').onclick = () => openPanel('Menu');
 $('bRb').onclick = () => openPanel('Rb');
 
 /* =====================================================================
+   50. 🔬 연구소 (돈으로 연구해서 영구 보너스를 얻어요)
+   - 연구는 한 번에 하나만, 시간이 걸려요 (꺼져 있어도 진행돼요)
+   - 비용은 내 초당 수익에 맞춰 커져서 어느 단계에서든 의미 있는 선택이에요
+   ===================================================================== */
+const LAB = [
+  { id: 'cash', n: '사료 배합 연구', e: '🥣', max: 12, per: .12, base: 900, min: 2, d: lv => `모든 수익 +${Math.round(lv * 12)}%` },
+  { id: 'pow', n: '근력 강화 연구', e: '💪', max: 10, per: .06, base: 1400, min: 3, d: lv => `던지기 거리 +${Math.round(lv * 6)}%` },
+  { id: 'luck', n: '동물 행동학', e: '🔭', max: 8, per: .08, base: 2600, min: 4, d: lv => `희귀 동물 운 +${Math.round(lv * 8)}%` },
+  { id: 'xp', n: '운동 과학', e: '🏋️', max: 8, per: .12, base: 1800, min: 3, d: lv => `철봉 경험치 +${Math.round(lv * 12)}%` },
+  { id: 'off', n: '자동 수집기', e: '🧺', max: 6, per: 1, base: 3200, min: 5, d: lv => `오프라인 수익 시간 +${lv}시간` },
+  { id: 'slots', n: '기지 확장 설계', e: '📐', max: 5, per: 1, base: 9000, min: 8, d: lv => `기지 자리 +${lv}칸` },
+  { id: 'sell', n: '중고 거래망', e: '🏷️', max: 6, per: .15, base: 2200, min: 4, d: lv => `동물 판매가 +${Math.round(lv * 15)}%` },
+  { id: 'visit', n: '관광 상품 개발', e: '🎟️', max: 6, per: .2, base: 2000, min: 3, d: lv => `방문객 팁 +${Math.round(lv * 20)}%` },
+  { id: 'star', n: '별 수집 연구', e: '⭐', max: 5, per: .12, base: 4000, min: 6, d: lv => `별 획득량 +${Math.round(lv * 12)}%` },
+  { id: 'cut', n: '연구 단축 기술', e: '⏱️', max: 5, per: .1, base: 6000, min: 6, d: lv => `연구 시간 -${Math.round(lv * 10)}%` }
+];
+const LAB_MAP = {};
+LAB.forEach(l => { LAB_MAP[l.id] = l; });
+const labLv = id => ((S.lab && S.lab.lv && S.lab.lv[id]) | 0);
+const resBonus = id => labLv(id) * (LAB_MAP[id] ? LAB_MAP[id].per : 0);
+// 연구 총 단계가 높을수록 새로운 연구가 열려요 (순서대로 해금)
+const labUnlockNeed = i => i * 3;
+const labTotal = () => LAB.reduce((a, l) => a + labLv(l.id), 0);
+function labCost(l) { return Math.max(1500, incomePerSec() * l.base * Math.pow(1.9, labLv(l.id)) * .05); }
+function labMinutes(l) { return Math.max(.2, l.min * (1 + labLv(l.id) * .8) * (1 - resBonus('cut'))) * (RBADMIN ? .01 : 1); }
+function labSkipPrice(c) { return Math.max(1, Math.ceil((c.until - Date.now()) / 60000 / 5)); }
+function labStart(id) {
+  const l = LAB_MAP[id], i = LAB.indexOf(l);
+  if (S.lab.cur) return toast('🔬 이미 다른 연구를 하고 있어요');
+  if (labTotal() < labUnlockNeed(i)) return toast('🔒 연구 ' + labUnlockNeed(i) + '단계가 필요해요');
+  if (labLv(id) >= l.max) return toast('이미 최고 단계예요');
+  const c = labCost(l);
+  if (!spend(c)) return;
+  S.lab.cur = { id, until: Date.now() + labMinutes(l) * 60000 };
+  toast('🔬 ' + l.n + ' 연구 시작! (' + fmtTime(labMinutes(l) * 60) + ')', 2400);
+  saveNow();
+  renderLab();
+}
+function labFinish() {
+  const c = S.lab.cur;
+  if (!c || c.until > Date.now()) return false;
+  const l = LAB_MAP[c.id];
+  S.lab.lv[c.id] = labLv(c.id) + 1;
+  S.lab.cur = null;
+  S.lab.done = (S.lab.done | 0) + 1;
+  bigJingle();
+  banner('🔬 연구 완료!<br><small>' + l.e + ' ' + l.n + ' Lv.' + labLv(c.id) + ' · ' + l.d(labLv(c.id)) + '</small>', '#a78bfa', 3200);
+  if (c.id === 'slots') rebuildPlot();
+  saveNow();
+  if ($('ovInfo').classList.contains('on') && $('catchCard').querySelector('#labBody')) renderLab();
+  return true;
+}
+function labSkip() {
+  const c = S.lab.cur;
+  if (!c) return;
+  const p = labSkipPrice(c);
+  if (RB < p) return toast('💎 R$ 가 부족해요 (' + p + ' 필요)');
+  if (!inFrame) return toast('💎 플랫폼에서만 쓸 수 있어요');
+  c.until = Date.now();
+  labFinish();
+}
+function renderLab() {
+  let h = `<div id="labBody"><h2>🔬 연구소</h2><p style="text-align:center;font-size:13px">연구 완료 ${fmtInt(S.lab.done | 0)}회 · 총 ${labTotal()}단계 · 연구는 한 번에 하나만 할 수 있어요</p>`;
+  const cur = S.lab.cur;
+  if (cur) {
+    const l = LAB_MAP[cur.id], left = (cur.until - Date.now()) / 1000;
+    const full = labMinutes(l) * 60, pct = clamp(100 - left / full * 100, 0, 100);
+    h += `<div class="row"><div class="em">${l.e}</div><div class="tx"><b>${l.n} → Lv.${labLv(cur.id) + 1}</b><small>${left > 0 ? '⏳ ' + fmtTime(left) + ' 남음' : '✅ 완료!'}</small><div class="xp" style="margin-top:4px"><i style="width:${pct}%"></i></div></div>${left > 0 ? '' : '<button id="labDone">받기</button>'}</div>`;
+  }
+  LAB.forEach((l, i) => {
+    const lv = labLv(l.id), lock = labTotal() < labUnlockNeed(i), max = lv >= l.max;
+    const cost = labCost(l);
+    h += `<div class="row" style="opacity:${lock ? .5 : 1}"><div class="em">${l.e}</div><div class="tx"><b>${l.n} <span style="opacity:.7">Lv.${lv}/${l.max}</span></b><small>${l.d(Math.max(1, lv))}${lock ? ' · 🔒 연구 ' + labUnlockNeed(i) + '단계 필요' : max ? '' : ' · ⏱ ' + fmtTime(labMinutes(l) * 60)}</small></div>${max ? '<button class="dis">최고</button>' : lock || cur ? '<button class="dis">' + money(cost) + '</button>' : `<button data-lab="${l.id}">${money(cost)}</button>`}</div>`;
+  });
+  h += '<button class="btn" id="labClose">닫기</button></div>';
+  $('catchCard').innerHTML = h;
+  $('ovInfo').classList.add('on');
+  $('labClose').onclick = () => $('ovInfo').classList.remove('on');
+  const dn = $('labDone');
+  if (dn) dn.onclick = () => { labFinish(); renderLab(); };
+  $('catchCard').querySelectorAll('[data-lab]').forEach(b => { b.onclick = () => labStart(b.dataset.lab); });
+}
+function labOpen() {
+  if (TH.st !== 'idle') return;
+  closeAll();
+  renderLab();
+}
+let labT = 0;
+function updateLab(dt) {
+  labT -= dt;
+  if (labT > 0) return;
+  labT = 1;
+  if (S.lab.cur) {
+    const left = (S.lab.cur.until - Date.now()) / 1000;
+    labBtn.innerHTML = left > 0 ? '🔬<br>' + fmtTime(left) : '🔬<br>완료!';
+    labBtn.style.animation = left > 0 ? '' : 'pulse .5s infinite alternate';
+    if (left <= 0) labFinish();
+  } else { labBtn.innerHTML = '🔬<br>연구소'; labBtn.style.animation = ''; }
+  if ($('catchCard').querySelector('#labBody') && $('ovInfo').classList.contains('on')) renderLab();
+}
+const labBtn = (() => {
+  const b = document.createElement('button');
+  b.style.cssText = 'position:absolute;left:10px;top:calc(50% + 4px);z-index:6;border:2px solid #fff;border-radius:14px;padding:8px 10px;font-weight:900;font-size:12px;color:#fff;background:linear-gradient(180deg,#a78bfa,#5b21b6);cursor:pointer;text-align:center;line-height:1.3';
+  b.innerHTML = '🔬<br>연구소';
+  b.onclick = () => labOpen();
+  document.body.appendChild(b);
+  return b;
+})();
+
+/* =====================================================================
+   51. 🧑‍🤝‍🧑 방문객 (동물원을 구경하러 온 손님이 팁을 줘요)
+   - 방문객은 보고 싶은 동물의 지역·등급을 말해요 (기지/보관함에 있으면 보여 줄 수 있어요)
+   - 원하는 동물을 보여 주면 팁 + 별, 연속으로 맞히면 보너스
+   ===================================================================== */
+const VIS_KINDS = [
+  { n: '꼬마 관광객', em: '🧒', tip: 1, ask: 'low' },
+  { n: '사진작가', em: '📸', tip: 1.5, ask: 'mid' },
+  { n: '동물 학자', em: '🧑‍🔬', tip: 2.2, ask: 'rare' },
+  { n: '부자 여행자', em: '🤵', tip: 3.2, ask: 'rare' },
+  { n: '왕실 손님', em: '👸', tip: 5, ask: 'epic' }
+];
+const VIS = { cur: null, next: 90, left: 0 };
+function visPick() {
+  const top = Math.min(NA - 1, Math.max(0, S.bestArea));
+  const roll = Math.random();
+  const kind = roll < .38 ? VIS_KINDS[0] : roll < .65 ? VIS_KINDS[1] : roll < .85 ? VIS_KINDS[2] : roll < .96 ? VIS_KINDS[3] : VIS_KINDS[4];
+  const area = clamp(top - ri(0, Math.min(3, top)), 0, NA - 1);
+  const rank = kind.ask === 'low' ? ri(1, 2) : kind.ask === 'mid' ? ri(2, 4) : kind.ask === 'rare' ? ri(4, 6) : ri(6, 8);
+  return { kind, area, rank, until: Date.now() + 100000 };
+}
+function visOwned(v) {
+  const all = S.animals.concat(S.store || []);
+  return all.find(an => an.k !== 'pumpkin' && an.a === v.area && an.r >= v.rank) || null;
+}
+function visTip(v, an) {
+  const base = Math.max(300, incomePerSec() * 90) * v.kind.tip * (1 + resBonus('visit'));
+  return base * (1 + Math.min(10, S.vis.streak) * .1) * (an && an.r >= v.rank + 2 ? 1.5 : 1);
+}
+function visOpen() {
+  if (!VIS.cur) return;
+  if (TH.st !== 'idle') return;
+  closeAll();
+  const v = VIS.cur, a = AREAS[v.area], own = visOwned(v), left = Math.max(0, (v.until - Date.now()) / 1000);
+  let h = `<div class="big">${v.kind.em}</div><h2>${v.kind.n}이(가) 왔어요!</h2>
+    <p style="font-size:15px;line-height:1.7">“<b>${a.em} ${a.n}</b> 지역의 <b style="color:${RANKS[v.rank].c}">${RANKS[v.rank].n}</b> 등급(★${v.rank}) 이상 동물을 보고 싶어요!”</p>
+    <p style="font-size:12px;opacity:.8">연속 성공 ${S.vis.streak}번 (최대 +100%) · ${fmtTime(left)} 안에 보여 주세요</p>`;
+  if (own) {
+    const def = animalDef(own);
+    h += `<div class="row"><div class="em">${def.em}</div><div class="tx"><b>${esc(own.name || def.n)}</b><small>${RANKS[own.r].n} ★${own.r} · 팁 예상 ${money(visTip(v, own))}</small></div><button id="visShow">보여 주기</button></div>`;
+  } else h += '<p style="color:#fca5a5;font-weight:800">아직 그런 동물이 없어요… 던져서 잡아 보세요!</p>';
+  h += '<button class="btn" id="visBye">' + (own ? '나중에' : '닫기') + '</button>';
+  $('catchCard').innerHTML = h;
+  $('ovInfo').classList.add('on');
+  $('visBye').onclick = () => $('ovInfo').classList.remove('on');
+  const sh = $('visShow');
+  if (sh) sh.onclick = () => visShow(own);
+}
+function visShow(an) {
+  const v = VIS.cur;
+  if (!v) return;
+  const tip = visTip(v, an);
+  S.money += tip;
+  S.earned += tip;
+  S.vis.n++;
+  S.vis.streak++;
+  S.vis.best = Math.max(S.vis.best | 0, S.vis.streak);
+  S.vis.tips = (S.vis.tips || 0) + tip;
+  const st = 2 + Math.min(10, S.vis.streak);
+  starAdd(st);
+  VIS.cur = null;
+  VIS.next = rnd(110, 200);
+  visBtn.style.display = 'none';
+  coinSfx();
+  toast(`${v.kind.em} 대만족! 팁 ${money(tip)} · ⭐ ${st}`, 3000);
+  floatAt('+' + money(tip), P.x, 6, P.z, '#fde047', 18);
+  quest('visit', 1);
+  checkAch();
+  saveNow();
+  $('ovInfo').classList.remove('on');
+}
+function visLeave() {
+  if (!VIS.cur) return;
+  const v = VIS.cur;
+  VIS.cur = null;
+  VIS.next = rnd(110, 200);
+  visBtn.style.display = 'none';
+  S.vis.streak = 0;
+  feed(v.kind.em + ' ' + v.kind.n + '이(가) 아쉬워하며 돌아갔어요…', '#fca5a5');
+}
+function updateVisitor(dt) {
+  if (!S.animals.length) return;
+  if (VIS.cur) {
+    if (VIS.cur.until <= Date.now()) { visLeave(); return; }
+    visBtn.innerHTML = VIS.cur.kind.em + '<br>' + fmtTime((VIS.cur.until - Date.now()) / 1000);
+    return;
+  }
+  if (anyPanel() || TH.st !== 'idle') return;
+  VIS.next -= dt;
+  if (VIS.next > 0) return;
+  VIS.cur = visPick();
+  visBtn.style.display = 'block';
+  visBtn.style.animation = 'pulse .5s infinite alternate';
+  feed(VIS.cur.kind.em + ' ' + VIS.cur.kind.n + '이(가) 구경하러 왔어요!', '#fde68a');
+  sfx(660, .08); setTimeout(() => sfx(880, .1), 90);
+}
+const visBtn = (() => {
+  const b = document.createElement('button');
+  b.style.cssText = 'display:none;position:absolute;left:10px;top:calc(50% + 60px);z-index:6;border:2px solid #fff;border-radius:14px;padding:8px 10px;font-weight:900;font-size:12px;color:#fff;background:linear-gradient(180deg,#fb7185,#be123c);cursor:pointer;text-align:center;line-height:1.3';
+  b.onclick = () => visOpen();
+  document.body.appendChild(b);
+  return b;
+})();
+
+/* =====================================================================
+   52. 📊 동물 통계 (보유 동물 분석 · 다음 목표 추천)
+   ===================================================================== */
+function statsOpen() {
+  if (TH.st !== 'idle') return;
+  closeAll();
+  const all = S.animals.concat(S.store || []);
+  const byRank = {};
+  const byArea = {};
+  let topAn = null;
+  all.forEach(an => {
+    if (an.k === 'pumpkin') return;
+    byRank[an.r] = (byRank[an.r] | 0) + 1;
+    byArea[an.a] = (byArea[an.a] | 0) + 1;
+    if (!topAn || baseIncome(an) > baseIncome(topAn)) topAn = an;
+  });
+  let doneAreas = 0;
+  for (let a = 0; a < NA; a++) if (areaDexDone(a)) doneAreas++;
+  const dexN = Object.keys(S.dex).length, dexAll = NA * 8;
+  let h = `<h2>📊 동물 통계</h2><div class="row"><div class="tx"><b>보유</b><small>기지 ${S.animals.length}/${slotCap()} · 보관함 ${(S.store || []).length}/${STORE_CAP} · 초당 ${money(incomePerSec())}</small></div></div>`;
+  if (topAn) { const d = animalDef(topAn); h += `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>최고 수익 동물</b><small>${esc(topAn.name || d.n)} · ${RANKS[topAn.r].n} · 초당 ${money(animalIncome(topAn))}</small></div></div>`; }
+  h += `<div class="row"><div class="tx"><b>도감</b><small>${dexN}/${dexAll}종 (${Math.floor(dexN / dexAll * 100)}%) · 완성 지역 ${doneAreas}/${NA} (수익 +${doneAreas * 5}%)</small></div></div>`;
+  h += '<p style="text-align:center;font-weight:900;margin:8px 0 2px">등급별 보유</p>';
+  for (let r = 1; r <= 8; r++) {
+    const n = byRank[r] | 0, max = Math.max(1, ...Object.values(byRank));
+    h += `<div style="display:flex;align-items:center;gap:6px;font-size:12px;margin:2px 0"><span style="width:62px;color:${RANKS[r].c}">★${r} ${RANKS[r].n}</span><div style="flex:1;height:8px;background:#0005;border-radius:5px"><div style="height:8px;width:${n / max * 100}%;background:${RANKS[r].c};border-radius:5px"></div></div><b style="width:26px;text-align:right">${n}</b></div>`;
+  }
+  h += `<p style="text-align:center;font-weight:900;margin:8px 0 2px">플레이 기록</p>
+    <div class="row"><div class="tx"><small>🥕 던지기 ${fmtInt(S.throws)}번 · 🎯 완벽 ${fmtInt(S.perfects)}번 · 🐾 포획 ${fmtInt(S.caught)}마리<br>💪 운동 ${fmtInt(S.reps)}번 · 🧑‍🤝‍🧑 방문객 ${fmtInt(S.vis.n)}명 (최고 ${S.vis.best | 0}연속) · 🔬 연구 ${fmtInt(S.lab.done | 0)}회<br>💵 누적 수익 ${money(S.earned)} · 🌀 환생 ${S.reb}회</small></div></div>`;
+  h += '<button class="btn" id="stClose">닫기</button>';
+  $('catchCard').innerHTML = h;
+  $('ovInfo').classList.add('on');
+  $('stClose').onclick = () => $('ovInfo').classList.remove('on');
+}
+/* =====================================================================
+   53. 🏅 도전 과제 (연구·방문객·원정·합성 등 새 활동을 위한 추가 업적)
+   - 달성하면 돈과 별을 받아요. 수익이 늘수록 보상도 같이 커져요.
+   ===================================================================== */
+const CHAL = [
+  { id: 'lab1', n: '첫 연구', d: '연구를 1번 완료해요', t: () => (S.lab.done | 0) >= 1, r: 20, s: 3 },
+  { id: 'lab5', n: '연구원', d: '연구를 5번 완료해요', t: () => (S.lab.done | 0) >= 5, r: 60, s: 6 },
+  { id: 'lab15', n: '수석 연구원', d: '연구를 15번 완료해요', t: () => (S.lab.done | 0) >= 15, r: 200, s: 15 },
+  { id: 'lab40', n: '연구소장', d: '연구 총 40단계', t: () => labTotal() >= 40, r: 900, s: 40 },
+  { id: 'labMax', n: '완벽한 설계', d: '연구 하나를 최고 단계로', t: () => LAB.some(l => labLv(l.id) >= l.max), r: 400, s: 25 },
+  { id: 'vis1', n: '첫 손님', d: '방문객에게 동물을 보여 줘요', t: () => S.vis.n >= 1, r: 20, s: 3 },
+  { id: 'vis10', n: '인기 동물원', d: '방문객 10명', t: () => S.vis.n >= 10, r: 100, s: 8 },
+  { id: 'vis50', n: '명소', d: '방문객 50명', t: () => S.vis.n >= 50, r: 500, s: 25 },
+  { id: 'visStreak', n: '단골 맞춤', d: '방문객 5연속 성공', t: () => (S.vis.best | 0) >= 5, r: 250, s: 15 },
+  { id: 'exp5', n: '탐험가', d: '원정 5회', t: () => (S.expCount | 0) >= 5, r: 120, s: 8 },
+  { id: 'exp30', n: '대탐험가', d: '원정 30회', t: () => (S.expCount | 0) >= 30, r: 800, s: 30 },
+  { id: 'fuse5', n: '합성 입문', d: '합성 5번', t: () => (S.fused | 0) >= 5, r: 100, s: 6 },
+  { id: 'fuse30', n: '합성 장인', d: '합성 30번', t: () => (S.fused | 0) >= 30, r: 600, s: 20 },
+  { id: 'trade5', n: '장사꾼', d: '교환 5번', t: () => (S.trades | 0) >= 5, r: 120, s: 8 },
+  { id: 'duel3', n: '도전자', d: '대결 3번 이기기', t: () => (S.duelW | 0) >= 3, r: 150, s: 10 },
+  { id: 'perf50', n: '정확한 손', d: '완벽한 던지기 50번', t: () => S.perfects >= 50, r: 200, s: 12 },
+  { id: 'perf500', n: '신의 손', d: '완벽한 던지기 500번', t: () => S.perfects >= 500, r: 1500, s: 40 },
+  { id: 'throw1k', n: '던지기 천 번', d: '던지기 1,000번', t: () => S.throws >= 1000, r: 600, s: 20 },
+  { id: 'reps2k', n: '근육맨', d: '운동 2,000번', t: () => S.reps >= 2000, r: 500, s: 20 },
+  { id: 'dex40', n: '도감 사냥꾼', d: '도감 40종', t: () => Object.keys(S.dex).length >= 40, r: 300, s: 15 },
+  { id: 'dex100', n: '도감 박사', d: '도감 100종', t: () => Object.keys(S.dex).length >= 100, r: 2500, s: 60 },
+  { id: 'areas5', n: '지역 정복자', d: '지역 5곳의 도감 완성', t: () => { let n = 0; for (let a = 0; a < NA; a++) if (areaDexDone(a)) n++; return n >= 5; }, r: 1200, s: 40 },
+  { id: 'reb3', n: '윤회', d: '환생 3번', t: () => S.reb >= 3, r: 3000, s: 50 },
+  { id: 'zoo20', n: '꽉 찬 동물원', d: '기지 자리 20칸 이상', t: () => slotCap() >= 20, r: 800, s: 25 }
+];
+function chalCheck() {
+  S.chal = S.chal || {};
+  let got = 0;
+  CHAL.forEach(c => {
+    if (S.chal[c.id] || !c.t()) return;
+    S.chal[c.id] = 1;
+    const g = Math.max(500, incomePerSec() * 60 * c.r / 20);
+    S.money += g;
+    S.earned += g;
+    starAdd(c.s);
+    got++;
+    feed('🏅 도전 과제: ' + c.n + ' (+' + money(g) + ' · ⭐' + c.s + ')', '#fde047');
+  });
+  if (got) { coinSfx(); saveNow(); }
+}
+let chalT = 5;
+function updateChal(dt) { chalT -= dt; if (chalT <= 0) { chalT = 6; chalCheck(); } }
+function chalOpen() {
+  if (TH.st !== 'idle') return;
+  closeAll();
+  S.chal = S.chal || {};
+  const done = CHAL.filter(c => S.chal[c.id]).length;
+  let h = `<h2>🏅 도전 과제</h2><p style="text-align:center;font-size:13px">${done}/${CHAL.length} 달성 · 달성하면 돈과 ⭐을 받아요</p>`;
+  CHAL.forEach(c => {
+    const ok = !!S.chal[c.id];
+    h += `<div class="row" style="opacity:${ok ? 1 : .65}"><div class="em">${ok ? '✅' : '⬜'}</div><div class="tx"><b>${c.n}</b><small>${c.d} · ⭐${c.s}</small></div></div>`;
+  });
+  h += '<button class="btn" id="chClose">닫기</button>';
+  $('catchCard').innerHTML = h;
+  $('ovInfo').classList.add('on');
+  $('chClose').onclick = () => $('ovInfo').classList.remove('on');
+}
+
+/* =====================================================================
+   54. 💡 게임 팁 (몇 분마다 알려 줘요 · 아는 기능이 늘면 비슷한 팁은 건너뛰어요)
+   ===================================================================== */
+const TIPS = [
+  { k: 'throw', t: '파워 게이지가 20 근처(🎯)일 때 누르면 완벽한 던지기! 별도 더 많이 받아요.' },
+  { k: 'throw', t: '바람이 뒷바람이면 더 멀리 날아가요. 맞바람일 땐 잠깐 기다려도 좋아요.' },
+  { k: 'throw', t: '슈퍼 던지기는 10번 던지면 충전돼요. 어려운 지역에서 쓰면 좋아요.' },
+  { k: 'food', t: '먹이가 좋을수록 희귀한 동물이 와요. 상점에서 새 먹이를 확인해 보세요.' },
+  { k: 'food', t: '비 오는 날에는 희귀 동물이 조금 더 자주 나타난다고 해요.' },
+  { k: 'train', t: '철봉에서 ⭐ 보너스를 누르면 경험치가 5배예요. 놓치지 마세요!' },
+  { k: 'train', t: '철봉도 레벨이 올라가면 더 좋은 철봉이 열려요. 상점의 철봉 탭을 확인하세요.' },
+  { k: 'base', t: '기지가 가득 차면 새 동물이 보관함으로 가요. 약한 동물은 팔거나 합성하세요.' },
+  { k: 'base', t: '같은 동물 여러 마리를 합치면 한 단계 위로 올라가요 (합성).' },
+  { k: 'base', t: '동물을 탭해서 쓰다듬으면 잠깐 동안 수익이 2배가 돼요.' },
+  { k: 'base', t: '동물의 이름을 지어 주면 방문객과 도감에서 이름으로 보여요.' },
+  { k: 'dex', t: '한 지역의 도감을 모두 채우면 모든 수익이 영구적으로 5% 올라요.' },
+  { k: 'dex', t: '도감을 채우면 보상을 받을 수 있어요. 도감 창에서 확인하세요.' },
+  { k: 'egg', t: '알은 지역마다 달라요. 지금 가장 먼 지역의 알이 제일 좋은 동물을 줘요.' },
+  { k: 'egg', t: '무지개 알과 행운의 알은 R$ 상점이나 원정, 이벤트에서 얻어요.' },
+  { k: 'reb', t: '환생하면 수입 +50%, 운동 +10%, 행운 +10%가 영구적으로 생겨요.' },
+  { k: 'reb', t: '환생 직전에는 돈을 아끼지 말고 쓰는 게 좋아요. 어차피 처음으로 돌아가요.' },
+  { k: 'lab', t: '🔬 연구소 연구는 꺼져 있어도 진행돼요. 접속을 끝내기 전에 하나 시작해 두세요.' },
+  { k: 'lab', t: '연구 단축 기술을 올리면 모든 연구 시간이 줄어요. 먼저 올려 두면 이득이에요.' },
+  { k: 'lab', t: '자동 수집기 연구는 자리를 비운 동안 벌 수 있는 시간을 늘려 줘요.' },
+  { k: 'vis', t: '방문객이 원하는 동물이 없으면 그 지역으로 던져서 잡아 보세요. 팁이 꽤 커요.' },
+  { k: 'vis', t: '방문객을 연속으로 만족시키면 팁이 최대 2배까지 늘어나요.' },
+  { k: 'exp', t: '🧭 원정은 보관함의 동물만 보낼 수 있어요. 기지에 두기 아까운 동물이 아니라 쉬는 동물을 보내세요.' },
+  { k: 'exp', t: '긴 원정에서는 행운의 알이 나올 때도 있어요.' },
+  { k: 'pot', t: '물약은 동시에 여러 개 마실 수 있어요. 큰 던지기 전에 마시면 효과가 좋아요.' },
+  { k: 'helper', t: '도우미 동물은 장착한 것만 도와줘요. 자리를 아껴서 꼭 필요한 종류로 고르세요.' },
+  { k: 'quest', t: '퀘스트와 업적, 별 패스 보상은 📜 퀘스트 창에서 한꺼번에 받을 수 있어요.' },
+  { k: 'sell', t: '동물을 팔면 돈이 생기지만 도감에는 그대로 남아요. 걱정 없이 정리하세요.' },
+  { k: 'event', t: '황금 시간이나 행운 시간 이벤트 중에는 던지기를 아끼지 말고 계속 던지세요.' },
+  { k: 'legend', t: '가끔 하늘에 전설의 동물이 나타나요. 빛줄기를 따라가 보세요.' },
+  { k: 'wheel', t: '하루에 한 번 무료 룰렛을 돌릴 수 있어요. 잊지 말고 눌러 보세요.' },
+  { k: 'night', t: '밤에는 지역의 분위기가 달라져요. 가로등이 켜지는 걸 구경해 보세요.' },
+  { k: 'score', t: '순위는 초당 수익, 최고 거리, 잡은 동물 수로 매겨져요.' },
+  { k: 'chal', t: '🏅 도전 과제를 달성하면 별과 돈을 한꺼번에 받아요. 메뉴에서 목록을 볼 수 있어요.' },
+  { k: 'code', t: '메뉴의 코드 입력 칸에 이벤트 코드를 넣으면 선물을 받아요.' },
+  { k: 'photo', t: '메뉴의 사진 찍기로 멋진 동물 사진을 저장해 보세요 (P 키).' }
+];
+const TIPBOX = { t: 150, i: Math.floor(Math.random() * TIPS.length), seen: {} };
+function nextTip() {
+  for (let k = 0; k < TIPS.length; k++) {
+    TIPBOX.i = (TIPBOX.i + 1) % TIPS.length;
+    const tp = TIPS[TIPBOX.i];
+    if ((TIPBOX.seen[TIPBOX.i] | 0) >= 2) continue;               // 같은 팁은 두 번까지만
+    if (tp.k === 'reb' && S.bestArea < 2) continue;
+    if (tp.k === 'lab' && S.lvl < 20) continue;
+    if (tp.k === 'vis' && !S.animals.length) continue;
+    if (tp.k === 'exp' && !(S.store || []).length) continue;
+    return tp;
+  }
+  return null;
+}
+function updateTips(dt) {
+  if (S.caught < 3) return;                                          // 처음에는 튜토리얼이 먼저예요
+  TIPBOX.t -= dt;
+  if (TIPBOX.t > 0 || anyPanel() || TH.st !== 'idle') return;
+  TIPBOX.t = rnd(150, 240);
+  const tp = nextTip();
+  if (!tp) return;
+  TIPBOX.seen[TIPBOX.i] = (TIPBOX.seen[TIPBOX.i] | 0) + 1;
+  feed('💡 ' + tp.t, '#bae6fd');
+}
+
+/* =====================================================================
    31. 메인 루프
    ===================================================================== */
 let last = performance.now(), gt = 0, showT = 0;
@@ -4438,6 +4828,10 @@ function update(dt) {
   updateDayNight(dt);
   updateIncHist(dt);
   updateMailBtn(dt);
+  updateLab(dt);
+  updateChal(dt);
+  updateTips(dt);
+  updateVisitor(dt);
   animShowcase(gt);
   showT -= dt;
   if (showT <= 0) { showT = 3; updateShowcase(); }
@@ -4513,5 +4907,5 @@ if (inFrame) {
   boot();
 }
 requestAnimationFrame(loop);
-window.__ft = { offerTrade, openWheel, doFuse, fuseGroups, levelUpAnimal, drinkPotion, startTour, claimPass, starAdd, S: () => S, P, cam, TH, step: update, throwPress, releaseThrow, startMeter, startTrain, stopTrain, rep, hitBonus, rollCatch, openPanel, rbApply, RBSHOP, startLegend, LEG, startCarnival, CARN, feedAll, redeem, claimGifts, GIFT, setMoney: v => { S.money = v; }, setLvl: v => { S.lvl = v; }, incomePerSec, renderShop: () => renderShop(), WX, endThrow };
+window.__ft = { chalCheck, chalOpen, CHAL, labStart, labFinish, labCost, labLv, labTotal, LAB, resBonus, VIS, visPick, visOwned, visShow, visOpen, statsOpen, labOpen, offerTrade, openWheel, doFuse, fuseGroups, levelUpAnimal, drinkPotion, startTour, claimPass, starAdd, S: () => S, P, cam, TH, step: update, throwPress, releaseThrow, startMeter, startTrain, stopTrain, rep, hitBonus, rollCatch, openPanel, rbApply, RBSHOP, startLegend, LEG, startCarnival, CARN, feedAll, redeem, claimGifts, GIFT, setMoney: v => { S.money = v; }, setLvl: v => { S.lvl = v; }, incomePerSec, renderShop: () => renderShop(), WX, endThrow };
 })();
