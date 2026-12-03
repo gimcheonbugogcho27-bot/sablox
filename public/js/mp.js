@@ -59,6 +59,9 @@
   }
   const root = new T.Group();
   root.name = 'sbx-peers';
+  // 게임이 직접 그리고 싶을 때: 다른 사람의 위치를 읽고 유령을 숨길 수 있어요
+  window.__sbxPeerPos = id => { const q = peers[id]; return q ? { x: q.tx, y: q.ty, z: q.tz, ry: q.try, name: q.name } : null; };
+  window.__sbxPeerIds = () => Object.keys(peers);
 
   /* 칩 */
   const chip = document.createElement('div');
@@ -76,6 +79,7 @@
     chip.textContent = '👥 ' + count + '명 접속 중';
     const now = performance.now(), seen = {};
     for (const p of d.peers || []) {
+      if (window.SBX_MP_FILTER && !window.SBX_MP_FILTER(p.id, p.name)) continue;
       seen[p.id] = 1;
       let q = peers[p.id];
       if (!q) { q = peers[p.id] = { g: mkGhost(String(p.name || '플레이어').slice(0, 12)), first: true, name: p.name }; root.add(q.g); }
@@ -88,7 +92,7 @@
   /* 내 위치 보내기 */
   let lastSent = '', lastT = 0;
   function myPos() {
-    try { if (window.SBX_POS) { const p = window.SBX_POS(); if (p && isFinite(p.x)) return [p.x, p.y, p.z, p.ry || 0]; } } catch (e) { /* 무시 */ }
+    try { if (window.SBX_POS) { const p = window.SBX_POS(); if (Array.isArray(p) && isFinite(p[0])) return [p[0], p[1] || 0, p[2], p[3] || 0]; if (p && isFinite(p.x)) return [p.x, p.y, p.z, p.ry || 0]; } } catch (e) { /* 무시 */ }
     if (main) {
       const c = main.camera, w = new T.Vector3(); c.getWorldDirection(w);
       return [c.position.x, c.position.y - 1.6, c.position.z, Math.atan2(-w.x, -w.z)];
@@ -111,6 +115,7 @@
   (function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(.1, (now - last) / 1000); last = now;
+    root.visible = !window.SBX_MP_HIDE;
     if (main && root.parent !== main.scene) { if (root.parent) root.parent.remove(root); main.scene.add(root); }
     const k = 1 - Math.exp(-10 * dt);
     for (const id in peers) {

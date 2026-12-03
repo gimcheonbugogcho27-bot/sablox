@@ -2307,6 +2307,7 @@ function renderMenu() {
 /* ---------------- 로비 ---------------- */
 let lobbyTab = 'play';
 function showLobby() {
+  if (window.F99Room) F99Room.onLobby();
   R && (R.alive = R.alive && false);
   R = null;
   disposeWorld();
@@ -2449,6 +2450,14 @@ function buildHub() {
   mesh(BOX, mat('#a16207'), 3.2, 1.6, .25, 9, 2.4, 5, g);
   const kb = label('📋 메뉴 · 클래스·상점·순위', '#fde68a', 4); kb.position.set(9, 4, 5); g.add(kb);
   LB.kiosk = { x: HX + 9, z: HZ + 5 };
+  // 노란 방 만들기 구역: 안에 들어가면 방을 만들거나 참가할 수 있어요
+  const zx = 15, zz = -17, zw = 9, zd = 6;
+  LB.zone = { x: HX + zx, z: HZ + zz, hw: zw / 2, hd: zd / 2 };
+  LB.zoneFill = mesh(BOX, basic('#fde047', { transparent: true, opacity: .28 }), zw, .05, zd, zx, .07, zz, g);
+  for (const sz of [-1, 1]) mesh(BOX, basic('#facc15'), zw + .3, .08, .3, zx, .09, zz + sz * zd / 2, g);
+  for (const sx of [-1, 1]) mesh(BOX, basic('#facc15'), .3, .08, zd, zx + sx * zw / 2, .09, zz, g);
+  const zl = label('🏠 방 만들기 · 참가 (최대 5명)', '#fde047', 5.6); zl.position.set(zx, 3.2, zz); g.add(zl);
+  const zl2 = label('노란 구역에 들어가요', '#fef9c3', 4); zl2.position.set(zx, 2.3, zz); g.add(zl2);
   // 나무
   const rng = mulberry(77);
   for (let i = 0; i < 40; i++) {
@@ -2522,10 +2531,18 @@ function updateLobby(dt) {
   // 안내판
   if (LB.kiosk && !busy && Math.hypot(P.x - LB.kiosk.x, P.z - LB.kiosk.z) < 2.4 && !LB.kioskCd) { LB.kioskCd = 1; openLobbyMenu(); }
   if (LB.kiosk && Math.hypot(P.x - LB.kiosk.x, P.z - LB.kiosk.z) > 3.6) LB.kioskCd = 0;
+  // 노란 방 구역
+  if (LB.zone) {
+    const inZ = Math.abs(P.x - LB.zone.x) < LB.zone.hw && Math.abs(P.z - LB.zone.z) < LB.zone.hd;
+    LB.zoneFill.material.opacity = .22 + Math.sin(LB.t * 3) * .08 + (inZ ? .15 : 0);
+    if (inZ && !busy && !LB.zoneCd && window.F99Room) { LB.zoneCd = 1; F99Room.open(); }
+    if (!inZ) LB.zoneCd = 0;
+  }
   drawFire(P.t);
   updateCamera();
 }
 function teleportGo() {
+  if (window.SBXNet && SBXNet.room) SBXNet.leave();
   LB.going = true;
   sfx(1200, .4, 'triangle', .06); setTimeout(() => sfx(1700, .5, 'sine', .05), 120);
   if (S.run) {
@@ -2542,7 +2559,7 @@ function teleportGo() {
 
 /* ---------------- 시작 ---------------- */
 let ready = false;
-function startRun(cont) {
+function startRun(cont, roomSeed) {
   ac = ac || null;
   if (cont && S.run) {
     R = S.run;
@@ -2552,8 +2569,10 @@ function startRun(cont) {
     R.st = R.st || { kills: 0, chopped: 0, eaten: 0, chests: 0, dia: 0 };
   } else {
     R = newRun(S.sel);
+    if (roomSeed) R.seed = roomSeed;
     S.run = null;
   }
+  if (window.F99Room && !F99Room.run) F99Room.onRunStart(false);
   buildWorld(R.seed);
   P.x = R.px; P.z = R.pz; P.y = 0; P.vy = 0; P.face = Math.PI; P.sleep = 0;
   cam.yaw = Math.atan2(P.x, P.z);
@@ -2575,7 +2594,7 @@ function startRun(cont) {
 window.addEventListener('message', e => {
   const d = e.data || {};
   if (inFrame && e.source !== parent) return;
-  if (d.type === 'sablox-mp-event') { if (d.ev) onFireShared(d.ev); return; }
+  if (d.type === 'sablox-mp-event') { if (d.ev && window.F99Room && F99Room.accept(d.from)) onFireShared(d.ev); return; }
   if (d.type === 'sablox-init') {
     user = d.user || null;
     RB = d.robux | 0;
@@ -2610,6 +2629,7 @@ function boot() {
   if (ready) return;
   ready = true;
   showLobby();
+  if (window.F99Room) F99Room.init();
 }
 
 /* ---------------- 입력 ---------------- */
@@ -2773,6 +2793,125 @@ if (inFrame) {
 } else {
   try { S = mergeMeta(JSON.parse(localStorage.getItem('f99_save') || 'null')); } catch (e) { /* 새 저장 */ }
   boot();
+}
+/* ===== 방 만들기 (노란 구역) ===== */
+{
+  const CD = 10;           // 시작까지 카운트다운(초)
+  const MAXCAP = 5;        // 한 방 최대 인원
+  const F = window.F99Room = {
+    cap: 3, run: null, ready: false,
+    init() {
+      const N = window.SBXNet;
+      if (this.ready || !N || !user) return;
+      this.ready = true;
+      N.init('forest99', user);
+      N.on('room', () => { this.updateChip(); if (isOpen()) F.render(); });
+      N.on('rooms', () => { if (isOpen()) F.render(); });
+      N.on('peers', () => { if (isOpen()) F.render(); });
+      N.on('kicked', m => toast('🚪 ' + m, 2500));
+      N.on('joinFail', m => toast('⚠️ ' + m, 2500));
+      N.on('go', info => F.onGo(info));
+      // 경기 중에는 같은 방 사람만, 로비에서는 로비 사람만 보이게
+      window.SBX_MP_FILTER = id => {
+        const sid = N.sidOf(id);
+        if (F.run) return F.run.members.has(sid);
+        if (R && R.alive) return false;
+        const p = N.peers[sid];
+        return !p || p.st !== 'play';
+      };
+      this.chip = document.createElement('div');
+      this.chip.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:8;background:#854d0ed9;border:2px solid #fde047;border-radius:14px;padding:6px 14px;font-weight:900;font-size:14px;display:none;cursor:pointer;text-align:center';
+      this.chip.onclick = () => F.open();
+      document.body.appendChild(this.chip);
+      setInterval(() => F.updateChip(), 500);
+    },
+    accept(fromId) {
+      // 불 레벨 공유는 같은 방 사람끼리만
+      const N = window.SBXNet;
+      if (!F.run || !N) return false;
+      return F.run.members.has(N.sidOf(fromId));
+    },
+    onRunStart(fromRoom) {
+      const N = window.SBXNet;
+      if (!fromRoom && N && N.ready) N.setState('play');
+    },
+    onLobby() {
+      const N = window.SBXNet;
+      F.run = null;
+      if (N && N.ready) N.backToLobby();
+      this.updateChip();
+    },
+    // 방장이 시작을 눌렀거나 카운트다운이 끝남
+    onGo(info) {
+      const N = window.SBXNet;
+      if (!R && !LB.on) return;
+      F.run = { members: new Set(info.members.map(m => m.sid)), info };
+      closeAll();
+      if (F.chip) F.chip.style.display = 'none';
+      const names = info.members.map(m => m.name).join(', ');
+      toast('🌲 ' + info.members.length + '명이 함께 출발해요! ' + names, 3200);
+      $('fade').style.opacity = 1;
+      setTimeout(() => { F.onRunStart(true); startRun(false, info.seed); }, 700);
+    },
+    updateChip() {
+      const N = window.SBXNet;
+      if (!this.chip) return;
+      const room = N && N.room;
+      if (!room || !LB.on || room.st === 'go') { this.chip.style.display = 'none'; return; }
+      const n = Object.keys(room.members).length;
+      this.chip.style.display = 'block';
+      this.chip.innerHTML = '🏠 방 시작까지 <span style="font-size:20px;color:#fde047">' + room.left + '</span>초<br><small>👥 ' + n + ' / ' + room.cap + '명 · 눌러서 보기</small>';
+    },
+    open() {
+      $('ovRoom').classList.add('on');
+      F.render();
+    },
+    close() { $('ovRoom').classList.remove('on'); },
+    render() {
+      const N = window.SBXNet, card = $('roomCard');
+      if (!card) return;
+      let h = '<h2>🏠 방 만들기</h2>';
+      if (!N || !N.online || !N.ready) {
+        h += '<p style="text-align:center;line-height:1.7;font-size:14px">방 만들기는 <b>사블록스에 로그인해서 접속</b>했을 때 쓸 수 있어요.<br>혼자 하려면 파란 <b>텔레포터</b>로 들어가세요.</p>';
+        card.innerHTML = h + '<button class="btn" id="rmClose">닫기</button>';
+        $('rmClose').onclick = () => F.close();
+        return;
+      }
+      const room = N.room;
+      if (!room) {
+        h += '<p style="text-align:center;font-size:13px;opacity:.85;margin:0 0 8px">함께할 인원을 고르고 방을 만들면 <b>' + CD + '초 뒤</b> 방에 들어온 사람들만 시작해요.</p>';
+        h += '<h3>👥 최대 인원</h3><div style="display:flex;gap:6px;justify-content:center">' +
+          [1, 2, 3, 4, 5].map(n => '<button class="btn ' + (F.cap === n ? 'g' : '') + '" data-cap="' + n + '" style="width:48px;padding:10px 0">' + n + '</button>').join('') + '</div>';
+        h += '<p style="text-align:center;font-size:12px;opacity:.7;margin:6px 0">' + (F.cap === 1 ? '혼자 시작해요' : F.cap + '명까지 들어올 수 있어요') + '</p>';
+        if (S.run) h += '<p style="text-align:center;font-size:12px;color:#fca5a5;margin:4px 0">⚠️ 진행 중인 판이 있으면 새 게임으로 바뀌어 사라져요</p>';
+        h += '<button class="btn g" id="rmMake">🏠 방 만들기</button>';
+        const rooms = N.roomList();
+        h += '<h3>📋 열린 방 (' + rooms.length + ')</h3>';
+        if (!rooms.length) h += '<p style="text-align:center;opacity:.65;font-size:13px">지금 열린 방이 없어요</p>';
+        rooms.forEach(r => {
+          h += '<div class="row"><div class="em">🏠</div><div class="tx"><b>' + esc(r.h) + '님의 방</b><small>👥 ' + r.n + ' / ' + r.cap + ' · ⏱️ ' + r.left + '초 뒤 시작</small></div><button class="eq" data-join="' + r.r + '" ' + (r.n >= r.cap ? 'disabled' : '') + '>참가</button></div>';
+        });
+        h += '<button class="btn" id="rmClose" style="margin-top:8px">닫기</button>';
+      } else {
+        const members = Object.keys(room.members).map(k => room.members[k]).sort((a, b) => a.i - b.i);
+        h += '<div style="text-align:center;font-size:13px;opacity:.85">' + (room.host ? '👑 내가 만든 방' : '🏠 참가한 방') + ' · 👥 ' + members.length + ' / ' + room.cap + '명</div>';
+        h += '<div style="text-align:center;margin:8px 0"><div style="font-size:13px">시작까지</div><div style="font-size:54px;font-weight:900;color:#fde047;line-height:1">' + room.left + '</div></div>';
+        h += '<h3>참가자</h3>' + members.map(m => '<div class="row"><div class="em">' + (m.sid === room.r ? '👑' : '🙂') + '</div><div class="tx"><b>' + esc(m.name) + (m.sid === N.me.sid ? ' (나)' : '') + '</b></div></div>').join('');
+        h += '<p style="text-align:center;font-size:12px;opacity:.7">시간이 끝나면 지금 방에 있는 사람만 함께 시작해요</p>';
+        h += '<button class="btn r" id="rmLeave">' + (room.host ? '방 닫기' : '방 나가기') + '</button> <button class="btn" id="rmClose">닫기</button>';
+      }
+      card.innerHTML = h;
+      card.querySelectorAll('[data-cap]').forEach(b => b.onclick = () => { F.cap = +b.dataset.cap; F.render(); });
+      card.querySelectorAll('[data-join]').forEach(b => b.onclick = () => N.join(b.dataset.join));
+      const mk = $('rmMake');
+      if (mk) mk.onclick = () => { N.createRoom({ cap: F.cap, cd: CD, auto: true, minStart: 1 }); sfx(900, .15, 'triangle', .06); F.render(); };
+      const lv = $('rmLeave');
+      if (lv) lv.onclick = () => { N.leave(); F.render(); };
+      const cl = $('rmClose');
+      if (cl) cl.onclick = () => F.close();
+    }
+  };
+  function isOpen() { const e = $('ovRoom'); return e && e.classList.contains('on'); }
 }
 requestAnimationFrame(loop);
 window.__f99 = { LB, enterHub, updateLobby, teleportGo, S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
