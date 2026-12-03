@@ -87,7 +87,7 @@ function levelOf(xp) {
 // ---------- 저장 ----------
 const DEFAULT_SET = {
   sound: true, music: true, sens: 1, hints: true,
-  quality: 2, camDist: 9, fov: 65, shake: true, minimap: true, bigText: false
+  quality: 2, camDist: 9, fov: 65, shake: true, minimap: true, bigText: false, btnScale: 1, contrast: false
 };
 const DEFAULT_SAVE = {
   coins: 0, wins: 0, rounds: 0, kills: 0, heroKills: 0, deaths: 0, xp: 0,
@@ -102,6 +102,7 @@ const DEFAULT_SAVE = {
   roleStats: { mu: { r: 0, w: 0 }, sh: { r: 0, w: 0 }, in: { r: 0, w: 0 } },
   streak: 0, bestStreak: 0, totalCoins: 0, stabs: 0, shots: 0, throwHits: 0,
   playSec: 0, rolled: {},
+  mastery: {}, skill: 'dash', tutDone: 0, codex: { claimed: {} }, chal: null, newsSeen: 0, recent: [],
   quests: [], questDay: '', ach: {}, set: Object.assign({}, DEFAULT_SET), best: { coins: 0, kills: 0 }
 };
 let S = JSON.parse(JSON.stringify(DEFAULT_SAVE));
@@ -121,6 +122,10 @@ function mergeSave(save) {
   if (!S.mapStats || typeof S.mapStats !== 'object') S.mapStats = {};
   if (!S.modeStats || typeof S.modeStats !== 'object') S.modeStats = {};
   if (!S.rolled || typeof S.rolled !== 'object') S.rolled = {};
+  if (!S.mastery || typeof S.mastery !== 'object') S.mastery = {};
+  if (typeof S.skill !== 'string') S.skill = 'dash';
+  if (!S.codex || typeof S.codex !== 'object') S.codex = {};
+  if (!S.codex.claimed || typeof S.codex.claimed !== 'object') S.codex.claimed = {};
   if (!KNIVES[S.knife]) S.knife = 0;
   if (!GUNS[S.gun]) S.gun = 0;
   if (!TRAILS[S.trail]) S.trail = 0;
@@ -137,6 +142,7 @@ function rollQuests() {
 }
 function questDef(id) { return QUEST_POOL.find(q => q.id === id); }
 function questAdd(kind, n) {
+  if (typeof challengeAdd === 'function') challengeAdd(kind, n);
   S.quests.forEach(q => {
     const d = questDef(q.id);
     if (!d || q.done || d.k !== kind) return;
@@ -1707,6 +1713,96 @@ function clearMarkers() {
   markers.forEach(k => disposeGroup(k.m));
   markers.length = 0;
 }
+/* ============================================================
+   맵 3종 추가: 📚 도서관 · 🚇 지하철역 · 📦 컨테이너 부두
+   (레이아웃 생성기를 직접 만들고 기존 지형 구역을 섞어 썼어요)
+   ============================================================ */
+MAPS.push(
+  {
+    id: 'library', n: '📚 한밤의 도서관', floor: 0x6b4f3a, wall: 0x3a2a1f, fog: 0x1a120c, fogNear: 14, fogFar: 56,
+    accent: [0x8a5a2a, 0x6a3f1f, 0xa8743a, 0x5a3a22], light: 0xffd89a, size: 30, boxes: 0, seed: 113,
+    layout: 'library', zones: [{ t: 'pad', n: 3, r: 1.6 }], decor: ['desk', 'lamp']
+  },
+  {
+    id: 'subway', n: '🚇 지하철역', floor: 0x8a8d94, wall: 0x2f343c, fog: 0x0c0f14, fogNear: 14, fogFar: 60,
+    accent: [0x3b82f6, 0xf59e0b, 0x6b7280, 0x10b981], light: 0xcfe8ff, size: 32, boxes: 0, seed: 127,
+    layout: 'subway', zones: [{ t: 'laser', n: 2 }], decor: ['lamp']
+  },
+  {
+    id: 'harbor', n: '📦 컨테이너 부두', floor: 0x6a7078, wall: 0x2c3a48, fog: 0x1a2a3a, fogNear: 24, fogFar: 90,
+    accent: [0xdc2626, 0x2563eb, 0xf59e0b, 0x16a34a], light: 0xbfdcff, size: 34, boxes: 0, seed: 139,
+    layout: 'harbor', zones: [{ t: 'water', n: 3, r: 4.5 }, { t: 'pad', n: 3, r: 1.6 }], decor: ['lamp', 'rock']
+  }
+);
+
+// 도서관: 책장 줄 + 통로 + 가운데 열람석
+LAYOUTS.library = function (map, rs) {
+  const rows = [-18, -9, 9, 18];
+  rows.forEach((z, ri) => {
+    // 책장 줄은 가운데를 비워서 통로를 만든다
+    const gap = (ri % 2 === 0) ? 4 : -6;
+    addBlock(-15 + gap / 2, z, 15, 1.2, 3.2, map.accent[ri % 4]);
+    addBlock(15 + gap / 2, z, 15, 1.2, 3.2, map.accent[(ri + 1) % 4]);
+  });
+  // 가운데 열람 테이블 3개
+  for (let i = -1; i <= 1; i++) {
+    addBlock(i * 8, 0, 4.4, 2, 0.95, 0x9a6a3a);
+    addBlock(i * 8, -2, 1.2, 0.8, 0.5, 0x5a3a22, false);
+    addBlock(i * 8, 2, 1.2, 0.8, 0.5, 0x5a3a22, false);
+  }
+  // 구석 책상
+  addDeskSet(-24, -24);
+  addDeskSet(24, 24);
+  // 기둥
+  [[-26, 0], [26, 0], [0, -26], [0, 26]].forEach(p => addPillar(p[0], p[1], 0.9, 4, 0x4a3524));
+};
+
+// 지하철역: 양쪽 승강장 + 가운데 선로(레이저) + 기둥 + 멈춘 열차
+LAYOUTS.subway = function (map, rs) {
+  // 선로 양옆 안전 난간
+  addBlock(0, -6, AR * 2 - 6, 0.6, 1.1, map.accent[2]);
+  addBlock(0, 6, AR * 2 - 6, 0.6, 1.1, map.accent[2]);
+  // 승강장 기둥
+  for (let i = -3; i <= 3; i++) {
+    addPillar(i * 8, -12, 0.8, 4.4, 0x9aa0a8);
+    addPillar(i * 8, 12, 0.8, 4.4, 0x9aa0a8);
+  }
+  // 정차한 열차 (가운데 선로를 가로막는 커다란 상자 두 개)
+  addBlock(-14, 0, 18, 5, 3.6, map.accent[0]);
+  addBlock(14, 0, 18, 5, 3.6, map.accent[1]);
+  // 승강장 벤치 / 매표기
+  for (let i = -2; i <= 2; i++) {
+    addBlock(i * 12 + 3, -20, 3, 1, 0.7, 0x6b7280);
+    addBlock(i * 12 - 3, 20, 3, 1, 0.7, 0x6b7280);
+  }
+  addBlock(-26, -16, 2, 4, 2.2, map.accent[3]);
+  addBlock(26, 16, 2, 4, 2.2, map.accent[3]);
+};
+
+// 컨테이너 부두: 컨테이너 더미 + 크레인 다리 + 부두 가장자리
+LAYOUTS.harbor = function (map, rs) {
+  const cols = [map.accent[0], map.accent[1], map.accent[2], map.accent[3]];
+  let n = 0;
+  for (let gx = -2; gx <= 2; gx++) {
+    for (let gz = -2; gz <= 2; gz++) {
+      if (Math.abs(gx) <= 0 && Math.abs(gz) <= 0) continue;   // 가운데는 비운다
+      if (rs() < 0.35) continue;                                // 듬성듬성
+      const horizontal = rs() < 0.5;
+      const x = gx * 11 + (rs() - 0.5) * 3, z = gz * 11 + (rs() - 0.5) * 3;
+      const stack = 1 + Math.floor(rs() * 2);                   // 1~2단
+      for (let s = 0; s < stack; s++) {
+        const m = addBlock(x, z, horizontal ? 7 : 2.8, horizontal ? 2.8 : 7, 2.6, cols[(n++) % 4], s === 0);
+        m.position.y = 1.3 + s * 2.6;
+      }
+    }
+  }
+  // 크레인 다리 두 개
+  [[-24, 0], [24, 0]].forEach(p => {
+    addPillar(p[0], p[1] - 3, 0.5, 9, 0xf59e0b);
+    addPillar(p[0], p[1] + 3, 0.5, 9, 0xf59e0b);
+    addBlock(p[0], p[1], 1, 8, 0.6, 0xf59e0b, false).position.y = 9;
+  });
+};
 
 /* ============================================================
    게임 로직: 라운드 / 전투 / 봇 AI / 파워업
@@ -1788,11 +1884,14 @@ function newRound() {
   });
   assignRoles(ids);
   players.forEach(p => { p.startRole = p.role; applyLook(p); });
-  if (Math.random() < perkLv('guard') * 0.1) givePower(me, POWERS[1]);
+  if (Math.random() < perkLv('guard') * 0.1 + myPet('shield')) givePower(me, POWERS[1]);
 
   for (let i = 0; i < 28; i++) spawnCoin();
   for (let i = 0; i < 4 + perkLv('lucky'); i++) spawnPower();
   modeSetup();
+  codexSee('map', MAPS[mapIndex].id); codexSee('mode', curMode.id);
+  logReset();
+  showRoundTip();
   resetEvents();
   state = 'play';
   stTime = curMode.time;
@@ -1840,6 +1939,9 @@ function kill(victim, by, how) {
   if (by && by.isMe && by.role === 'sh' && victim.role === 'mu') { S.heroKills++; questAdd('hero', 1); }
   if (by && by.isMe && by.hero && victim.role === 'mu') { S.heroKills++; questAdd('hero', 1); }
 
+  afterKill(victim, by, how);
+  logKill(victim, by, how);
+
   // 총 드롭
   if (hasGun(victim) && !isMurderer(victim)) {
     const m = new T.Mesh(new T.BoxGeometry(0.7, 0.25, 0.25), new T.MeshLambertMaterial({ color: GUNS[S.gun].c, emissive: 0x113355 }));
@@ -1880,9 +1982,9 @@ function endRound(winner, who) {
   // 보상: 코인 / 경험치 (퍽 반영)
   const bonus = (won ? 15 : 3) + (me.alive ? 4 : 0) + Math.floor(me.kills * 3);
   let got = me.coins + bonus;
-  got = Math.floor(got * (1 + 0.08 * perkLv('wallet')));
+  got = Math.floor(got * (1 + 0.08 * perkLv('wallet') + myPet('coin')));
   let xp = 10 + (won ? 20 : 5) + me.kills * 5 + Math.floor(me.coins / 2);
-  xp = Math.floor(xp * (1 + 0.08 * perkLv('scholar')));
+  xp = Math.floor(xp * (1 + 0.08 * perkLv('scholar') + myPet('xp')));
   const before = levelOf(S.xp).lvl;
   S.xp += xp;
   S.coins += got;
@@ -1906,6 +2008,7 @@ function endRound(winner, who) {
     winner, won, got, xp, who: who ? who.name : '', mode: curMode.n, map: curMap.n,
     list: players.map(p => ({ name: p.name, role: p.role, alive: p.alive, kills: p.kills, coins: p.coins, me: p.isMe }))
   };
+  lastResult.sum = summaryHtml(lastResult);
   if (won) Snd.win(); else Snd.lose();
   showScoreboard();
   refreshCoinUi();
@@ -1915,7 +2018,7 @@ function endRound(winner, who) {
 function faceDir(p) { return { x: Math.sin(p.face), z: Math.cos(p.face) }; }
 
 function stab(a) {
-  let best = null, bd = 3.3;
+  let best = null, bd = 3.3 + (a.isMe ? masteryRange() : 0);
   alivePlayers().forEach(p => {
     if (p === a) return;
     const d = Math.hypot(p.x - a.x, p.z - a.z);
@@ -1943,7 +2046,7 @@ function throwKnife(a) {
 
 function shoot(a) {
   if (a.ammo <= 0) { if (a.isMe) SBX.toast('🔫 재장전 중…'); return false; }
-  a.ammo--; a.reload = 1.8 * (a.isMe ? 1 - 0.08 * perkLv('reload') : 1);
+  a.ammo--; a.reload = 1.8 * (a.isMe ? (1 - 0.08 * perkLv('reload')) * masteryReload() : 1);
   let best = null, bestAng = 0.34;
   alivePlayers().forEach(p => {
     if (p === a) return;
@@ -1976,11 +2079,11 @@ function dash(a) {
 
 // ---------- 파워업 ----------
 function givePower(p, def) {
-  const dur = def.dur * (p.isMe ? 1 + 0.1 * perkLv('power') : 1);
+  const dur = def.dur * (p.isMe ? 1 + 0.1 * perkLv('power') + myPet('power') : 1);
   if (def.id === 'speed') p.speedT = dur;
   else if (def.id === 'shield') { p.shieldT = dur; p.shieldMesh.visible = true; }
   else if (def.id === 'ghost') p.ghostT = dur;
-  if (p.isMe) { SBX.toast(def.e + ' ' + def.n, '#fde047'); questAdd('power', 1); Snd.power(); }
+  if (p.isMe) { SBX.toast(def.e + ' ' + def.n, '#fde047'); questAdd('power', 1); Snd.power(); codexSee('power', def.id); }
 }
 
 // ---------- 봇 AI 보조 ----------
@@ -1997,7 +2100,7 @@ function updatePickups(dt) {
     c.m.rotation.z += dt * 3;
     let got = null;
     for (const p of alivePlayers()) {
-      const rad = 1.2 * (p.isMe ? 1 + 0.12 * perkLv('magnet') : 1);
+      const rad = 1.2 * (p.isMe ? 1 + 0.12 * perkLv('magnet') + myPet('magnet') : 1);
       if (Math.hypot(p.x - c.x, p.z - c.z) < rad) { got = p; break; }
     }
     if (got) {
@@ -2061,7 +2164,7 @@ function assignRoles(ids) {
     players.forEach(p => { p.role = 'mu'; });
     return;
   }
-  if (rule('coinGoal') || rule('bomb')) return; // 모두 시민
+  if (rule('coinGoal') || rule('bomb') || rule('hill')) return; // 모두 시민
   for (let i = 0; i < curMode.mu; i++) players[ids[k++]].role = 'mu';
   for (let i = 0; i < curMode.sh; i++) players[ids[k++]].role = 'sh';
 }
@@ -2087,6 +2190,7 @@ function modeSetup() {
   if (rule('coinGoal')) {
     for (let i = 0; i < 24; i++) spawnCoin();
   }
+  if (rule('hill')) hillSetup(); else hillTeardown();
 }
 // 모드 때문에 코인 개수를 더 늘릴지
 function modeCoinTarget() { return rule('coinGoal') ? 40 : 12; }
@@ -2130,13 +2234,18 @@ function modeCheckWin() {
     if (alive.length <= 1) { endRound(alive[0] && alive[0].isMe ? 'me' : 'other', alive[0]); return true; }
     return true;
   }
-  if (rule('coinGoal')) return true; // 시간 종료 또는 목표 달성으로 종료
+  if (rule('coinGoal') || rule('hill')) return true; // 시간 종료 또는 목표 달성으로 종료
   return false;
 }
 // 시간 종료 시 승자 (null 이면 기본: 시민 승리)
 function modeTimeUp() {
   if (rule('coinGoal')) {
     const best = players.slice().sort((a, b) => b.coins - a.coins)[0];
+    endRound(best.isMe ? 'me' : 'other', best);
+    return true;
+  }
+  if (rule('hill')) {
+    const best = hillLeader();
     endRound(best.isMe ? 'me' : 'other', best);
     return true;
   }
@@ -2238,6 +2347,7 @@ function modeHudText() {
     const lead = players.slice().sort((a, b) => b.coins - a.coins)[0];
     return '🪙 1위 ' + lead.name + ' ' + lead.coins + ' / 목표 ' + ModeState.coinTarget + ' · 나 ' + me.coins;
   }
+  if (rule('hill')) return hillHud();
   if (rule('infect')) return '🧟 감염자 ' + players.filter(p => p.alive && isMurderer(p)).length + '명';
   if (rule('ffa')) return '⚔️ 남은 인원 ' + alivePlayers().length + ' · 내 처치 ' + me.kills;
   return '';
@@ -2254,7 +2364,8 @@ function modeIntroText() {
     lowg: '점프로 장애물 위를 넘나들 수 있어요.',
     coinrush: '누가 먼저 ' + ModeState.coinTarget + '개를 모을까요?',
     arena: '모두가 적! 칼과 대시를 마음껏 쓰세요.',
-    bomb: '폭탄을 가진 사람은 다른 사람과 닿아서 넘겨요.'
+    bomb: '폭탄을 가진 사람은 다른 사람과 닿아서 넘겨요.',
+    hill: '빛나는 원에 혼자 서면 점수! 겹치면 아무도 못 얻어요.'
   };
   return tips[curMode.id] || '';
 }
@@ -2288,7 +2399,7 @@ function assignPersona(p) {
 function moveBot(p, tx, tz, sp, dt) {
   const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
   if (d < 0.4) { p.spd = 0; return; }
-  const spd = sp * (p.tSpd || 1) * diffDef().speed;
+  const spd = sp * (p.tSpd || 1) * diffDef().speed * (p.slowT > 0 ? 0.45 : 1);
   const ux = dx / d, uz = dz / d;
   let pr = { x: p.x + ux * spd * dt, z: p.z + uz * spd * dt };
   // 용암/레이저로 들어가는 방향이면 옆으로 비껴간다
@@ -2421,7 +2532,14 @@ function botBomb(p, dt) {
 
 // ---------- 총괄 ----------
 function botAI(p, dt) {
+  if (p.blindT > 0 && !isMurderer(p)) {
+    // 연막 속: 앞이 안 보여 허둥댄다
+    p.blindA = (p.blindA === undefined || Math.random() < dt * 0.8) ? rand(0, 6.28) : p.blindA;
+    moveBot(p, p.x + Math.cos(p.blindA) * 3, p.z + Math.sin(p.blindA) * 3, 2.6, dt);
+    return;
+  }
   if (rule('bomb')) botBomb(p, dt);
+  else if (rule('hill')) botHill(p, dt);
   else if (rule('coinGoal')) botInnocent(p, dt);
   else if (isMurderer(p)) botMurderer(p, dt);
   else if (hasGun(p) && (alertFlag || rule('infect'))) botGunner(p, dt);
@@ -2587,6 +2705,449 @@ function clearEventsNow() {
   resetEvents();
   if (EventState.fogBase) { scene.fog.near = EventState.fogBase.near; scene.fog.far = EventState.fogBase.far; EventState.fogBase = null; }
 }
+/* ============================================================
+   살인자 스킬 — 세 번째 버튼(Q)에 장착하는 기술
+   대시 · 순간이동 · 기척 감지 · 연막탄 · 덫
+   레벨이 오르면 하나씩 열려요. 메뉴 ➜ 🧰 스킬·숙련 에서 고릅니다.
+   ============================================================ */
+const SKILLS = [
+  { id: 'dash', n: '대시', e: '💨', cd: 6, lvl: 1, desc: '바라보는 방향으로 빠르게 돌진해요.', net: true },
+  { id: 'blink', n: '순간이동', e: '🌀', cd: 9, lvl: 3, desc: '바라보는 방향으로 최대 7칸 순간이동해요. 벽은 통과하지 못해요.', net: true },
+  { id: 'sense', n: '기척 감지', e: '👁️', cd: 14, lvl: 5, desc: '4초 동안 가까운 사람 3명이 벽 너머로도 보여요.', net: true },
+  { id: 'smoke', n: '연막탄', e: '🌫️', cd: 16, lvl: 7, desc: '6초 동안 연막이 깔려요. 연막 안의 봇은 앞을 보지 못해요. (연습 경기 전용)', net: false },
+  { id: 'trap', n: '덫', e: '🪤', cd: 18, lvl: 9, desc: '바닥에 덫을 놓아요. 밟은 봇은 3초 느려지고 위치가 드러나요. (연습 경기 전용)', net: false }
+];
+const SKILL_MAP = {};
+SKILLS.forEach(s => { SKILL_MAP[s.id] = s; });
+
+const SkillState = { traps: [], smokes: [], marks: [], senseT: 0, senseMarks: [] };
+const skillGeo = {
+  ring: new T.TorusGeometry(0.55, 0.06, 6, 20),
+  smoke: new T.SphereGeometry(1, 14, 10),
+  trap: new T.CylinderGeometry(0.7, 0.7, 0.06, 14)
+};
+
+function skillUnlocked(id) {
+  const s = SKILL_MAP[id];
+  return !!s && levelOf(S.xp).lvl >= s.lvl;
+}
+function currentSkill() {
+  const s = SKILL_MAP[S.skill];
+  return s && skillUnlocked(s.id) ? s : SKILLS[0];
+}
+function skillCooldown(s) {
+  return s.cd * (1 - 0.08 * perkLv('dasher'));
+}
+function skillLabel() {
+  const s = currentSkill();
+  return s.e + '<br>' + s.n;
+}
+function selectSkill(id) {
+  if (!skillUnlocked(id)) { Snd.deny(); return false; }
+  S.skill = id;
+  codexSee('skill', id);
+  refreshRoleUi();
+  persist();
+  Snd.click();
+  return true;
+}
+
+// 내가 쓰는 스킬 (a3 버튼)
+function useSkill(p) {
+  const s = currentSkill();
+  if (netRound && !s.net) {
+    SBX.toast('🚫 친구와 하는 방에서는 쓸 수 없는 스킬이에요 (연습 경기 전용)');
+    p.cd3 = 1;
+    return false;
+  }
+  p.cd3 = skillCooldown(s);
+  codexSee('skill', s.id);
+  questAdd('skill', 1);
+  const f = faceDir(p);
+  if (s.id === 'dash') dash(p);
+  else if (s.id === 'blink') skillBlink(p, f);
+  else if (s.id === 'sense') skillSense(p);
+  else if (s.id === 'smoke') skillSmoke(p);
+  else if (s.id === 'trap') skillTrap(p);
+  return true;
+}
+
+// 순간이동: 0.5칸씩 앞으로 가면서 벽에 닿으면 멈춘다
+function skillBlink(p, f) {
+  const from = { x: p.x, z: p.z };
+  let cur = { x: p.x, z: p.z };
+  for (let i = 0; i < 14; i++) {
+    const next = { x: cur.x + f.x * 0.5, z: cur.z + f.z * 0.5 };
+    const probe = { x: next.x, z: next.z };
+    SBX.collide(probe, walls, 0.6);
+    if (Math.hypot(probe.x - next.x, probe.z - next.z) > 0.02) break;
+    if (Math.abs(next.x) > AR - 1 || Math.abs(next.z) > AR - 1) break;
+    cur = next;
+  }
+  emit(from.x, 1.1, from.z, 0xa855f7, 16, 4, 0.6);
+  p.x = cur.x; p.z = cur.z;
+  emit(p.x, 1.1, p.z, 0xc084fc, 16, 4, 0.6);
+  Snd.tele();
+  if (Math.hypot(cur.x - from.x, cur.z - from.z) < 1) SBX.toast('🌀 바로 앞이 벽이에요');
+}
+
+// 기척 감지: 가장 가까운 3명에게 벽을 뚫고 보이는 고리를 붙인다
+function skillSense(p) {
+  clearSenseMarks();
+  const list = alivePlayers().filter(o => o !== p).sort((a, b) =>
+    Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)).slice(0, 3);
+  list.forEach(o => {
+    const m = new T.Mesh(skillGeo.ring, new T.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.85, depthTest: false }));
+    m.rotation.x = Math.PI / 2;
+    m.renderOrder = 20;
+    scene.add(m);
+    SkillState.senseMarks.push({ m, who: o });
+  });
+  SkillState.senseT = 4;
+  Snd.warn();
+  SBX.toast('👁️ 가까운 ' + list.length + '명의 기척이 느껴져요');
+}
+function clearSenseMarks() {
+  SkillState.senseMarks.forEach(k => { scene.remove(k.m); k.m.material.dispose(); });
+  SkillState.senseMarks.length = 0;
+  SkillState.senseT = 0;
+}
+
+// 연막: 반투명 구. 안에 있는 봇은 blindT 가 계속 갱신된다
+function skillSmoke(p) {
+  const m = new T.Mesh(skillGeo.smoke, new T.MeshBasicMaterial({ color: 0x9ca3af, transparent: true, opacity: 0.5, depthWrite: false }));
+  m.position.set(p.x, 1.4, p.z);
+  m.scale.setScalar(0.4);
+  scene.add(m);
+  SkillState.smokes.push({ m, x: p.x, z: p.z, t: 6, r: 4.2 });
+  emit(p.x, 1.2, p.z, 0xd1d5db, 22, 3, 0.9);
+  Snd.boom();
+}
+
+// 덫: 1초 뒤부터 발동, 20초 뒤 사라짐
+function skillTrap(p) {
+  const m = new T.Mesh(skillGeo.trap, new T.MeshBasicMaterial({ color: 0xb91c1c, transparent: true, opacity: 0.55 }));
+  m.position.set(p.x, 0.05, p.z);
+  scene.add(m);
+  SkillState.traps.push({ m, x: p.x, z: p.z, arm: 1, life: 20 });
+  Snd.pad();
+  SBX.toast('🪤 덫을 놓았어요');
+}
+
+function slowAndMark(o) {
+  o.slowT = 3;
+  addMarkRing(o, 3);
+  emit(o.x, 0.6, o.z, 0xef4444, 14, 4, 0.6);
+}
+function addMarkRing(o, sec) {
+  const m = new T.Mesh(skillGeo.ring, new T.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9, depthTest: false }));
+  m.rotation.x = Math.PI / 2;
+  m.renderOrder = 20;
+  scene.add(m);
+  SkillState.marks.push({ m, who: o, t: sec });
+}
+
+function updateSkills(dt) {
+  if (state !== 'play') { if (SkillState.traps.length || SkillState.smokes.length || SkillState.marks.length || SkillState.senseMarks.length) clearSkillsNow(); return; }
+  // 감지 고리
+  if (SkillState.senseT > 0) {
+    SkillState.senseT -= dt;
+    SkillState.senseMarks.forEach(k => {
+      k.m.visible = k.who.alive;
+      k.m.position.set(k.who.x, 2.5 + Math.sin(performance.now() / 160) * 0.12, k.who.z);
+      k.m.rotation.z += dt * 3;
+    });
+    if (SkillState.senseT <= 0) clearSenseMarks();
+  }
+  // 덫
+  for (let i = SkillState.traps.length - 1; i >= 0; i--) {
+    const tr = SkillState.traps[i];
+    tr.life -= dt;
+    if (tr.arm > 0) { tr.arm -= dt; tr.m.material.opacity = 0.25; } else tr.m.material.opacity = 0.45 + Math.sin(performance.now() / 150) * 0.15;
+    let hit = null;
+    if (tr.arm <= 0) {
+      for (const o of alivePlayers()) {
+        if (isMurderer(o)) continue;
+        if (Math.hypot(o.x - tr.x, o.z - tr.z) < 1.1) { hit = o; break; }
+      }
+    }
+    if (hit) { slowAndMark(hit); Snd.warn(); questAdd('trap', 1); }
+    if (hit || tr.life <= 0) { scene.remove(tr.m); tr.m.material.dispose(); SkillState.traps.splice(i, 1); }
+  }
+  // 연막
+  for (let i = SkillState.smokes.length - 1; i >= 0; i--) {
+    const sm = SkillState.smokes[i];
+    sm.t -= dt;
+    const grow = Math.min(1, (6 - sm.t) / 0.6);
+    sm.m.scale.setScalar(sm.r * (0.4 + 0.6 * grow));
+    sm.m.material.opacity = Math.max(0, Math.min(0.5, sm.t / 1.2 * 0.5));
+    players.forEach(o => {
+      if (o.isMe || !o.alive || o.remote) return;
+      if (Math.hypot(o.x - sm.x, o.z - sm.z) < sm.r) o.blindT = 0.4;
+    });
+    if (sm.t <= 0) { scene.remove(sm.m); sm.m.material.dispose(); SkillState.smokes.splice(i, 1); }
+  }
+  // 표시 고리
+  for (let i = SkillState.marks.length - 1; i >= 0; i--) {
+    const k = SkillState.marks[i];
+    k.t -= dt;
+    k.m.position.set(k.who.x, 2.5, k.who.z);
+    k.m.rotation.z += dt * 4;
+    if (k.t <= 0 || !k.who.alive) { scene.remove(k.m); k.m.material.dispose(); SkillState.marks.splice(i, 1); }
+  }
+  players.forEach(o => { if (o.slowT > 0) o.slowT -= dt; if (o.blindT > 0) o.blindT -= dt; });
+}
+function clearSkillsNow() {
+  SkillState.traps.forEach(t => { scene.remove(t.m); t.m.material.dispose(); });
+  SkillState.smokes.forEach(t => { scene.remove(t.m); t.m.material.dispose(); });
+  SkillState.marks.forEach(t => { scene.remove(t.m); t.m.material.dispose(); });
+  SkillState.traps.length = SkillState.smokes.length = SkillState.marks.length = 0;
+  clearSenseMarks();
+  players.forEach(o => { o.slowT = 0; o.blindT = 0; });
+}
+/* ============================================================
+   무기 숙련도 — 쓰는 칼/총마다 처치 수가 쌓이고 단계가 올라가요
+   칼: 단계마다 찌르기 사거리 +0.04 · 총: 단계마다 장전 −4%
+   단계가 오르면 코인 보상, 최고 단계(10)에는 칭호도 열려요.
+   ============================================================ */
+const MASTERY_STEPS = [3, 8, 15, 25, 40, 60, 85, 115, 150, 200];
+const MASTERY_MAX = MASTERY_STEPS.length;
+const MASTERY_TITLES = { knife: '칼잡이', gun: '명사수' };
+
+function masteryKey(kind, id) { return kind + id; }
+function masteryRec(kind, id) {
+  const k = masteryKey(kind, id);
+  return S.mastery[k] || (S.mastery[k] = { k: 0 });
+}
+function masteryLevelOf(kills) {
+  let lv = 0;
+  while (lv < MASTERY_MAX && kills >= MASTERY_STEPS[lv]) lv++;
+  return lv;
+}
+function masteryInfo(kind, id) {
+  const rec = S.mastery[masteryKey(kind, id)] || { k: 0 };
+  const lv = masteryLevelOf(rec.k);
+  const prev = lv > 0 ? MASTERY_STEPS[lv - 1] : 0;
+  const next = lv < MASTERY_MAX ? MASTERY_STEPS[lv] : null;
+  return { kills: rec.k, lv, prev, next, pct: next ? (rec.k - prev) / (next - prev) * 100 : 100 };
+}
+function masteryRange() { return me ? 0.04 * masteryInfo('knife', S.knife).lv : 0; }
+function masteryReload() { return 1 - 0.04 * masteryInfo('gun', S.gun).lv; }
+
+// 처치할 때 부른다
+function masteryKill(by, how) {
+  if (!by || !by.isMe) return;
+  const kind = how === 'shot' ? 'gun' : (how === 'stab' || how === 'throw') ? 'knife' : null;
+  if (!kind) return;
+  const id = kind === 'gun' ? S.gun : S.knife;
+  const rec = masteryRec(kind, id);
+  const before = masteryLevelOf(rec.k);
+  rec.k++;
+  const after = masteryLevelOf(rec.k);
+  if (after > before) {
+    const reward = 20 * after;
+    S.coins += reward;
+    const nm = (kind === 'gun' ? GUNS[id] : KNIVES[id]).n;
+    SBX.toast('🎖️ ' + nm + ' 숙련 ' + after + '단계! 보너스 🪙 ' + reward, '#fde047');
+    Snd.level();
+    if (after === MASTERY_MAX) SBX.toast('🏅 ' + nm + ' 숙련 완료!', '#fbbf24');
+    refreshCoinUi();
+  }
+}
+function masteryTotals() {
+  let max = 0, total = 0, mastered = 0;
+  Object.keys(S.mastery).forEach(k => {
+    const lv = masteryLevelOf(S.mastery[k].k);
+    max = Math.max(max, lv); total += S.mastery[k].k;
+    if (lv >= MASTERY_MAX) mastered++;
+  });
+  return { max, total, mastered };
+}
+ACHIEVEMENTS.push(
+  { id: 'a_mast3', t: '무기 숙련 3단계', test: s => Object.keys(s.mastery || {}).some(k => masteryLevelOf(s.mastery[k].k) >= 3), r: 200 },
+  { id: 'a_mast7', t: '무기 숙련 7단계', test: s => Object.keys(s.mastery || {}).some(k => masteryLevelOf(s.mastery[k].k) >= 7), r: 600 },
+  { id: 'a_mast10', t: '무기 숙련 10단계', test: s => Object.keys(s.mastery || {}).some(k => masteryLevelOf(s.mastery[k].k) >= MASTERY_MAX), r: 1500 }
+);
+
+// ---------- 처치 뒤 공통 훅 (kill() 끝에서 부름) ----------
+const DeathInfo = { by: null, how: '', t: 0, victimName: '' };
+function afterKill(victim, by, how) {
+  masteryKill(by, how);
+  if (victim.isMe) {
+    DeathInfo.by = by; DeathInfo.how = how; DeathInfo.t = performance.now();
+    DeathInfo.victimName = victim.name;
+  }
+  if (by && by.isMe && how === 'throw') codexSee('misc', 'throw');
+  if (by && isMurderer(by)) codexSee('misc', 'murder');
+}
+function deathCause() {
+  if (!DeathInfo.t) return '';
+  const how = { stab: '칼에 찔렸어요 🔪', shot: '총에 맞았어요 🔫', throw: '날아온 칼에 맞았어요 🗡️', lava: '용암에 빠졌어요 🌋', laser: '레이저에 맞았어요 ⚡', bomb: '폭탄이 터졌어요 💥', meteor: '운석에 맞았어요 ☄️' }[DeathInfo.how] || '쓰러졌어요';
+  return (DeathInfo.by ? DeathInfo.by.name + '에게 ' : '') + how;
+}
+/* ============================================================
+   👑 왕관 언덕 — 새 모드
+   빛나는 원 안에 혼자 서 있으면 1초에 1점! 여럿이 겹치면 아무도 점수를 못 얻어요.
+   18초마다 언덕이 다른 곳으로 옮겨가요. 먼저 40점을 얻거나, 시간이 끝났을 때 1등이 승리!
+   싸움은 금지라서 밀고 당기는 눈치 싸움이에요. (연습 경기에서 나와요)
+   ============================================================ */
+MODES.push({ id: 'hill', n: '👑 왕관 언덕', w: 6, mu: 0, sh: 0, time: 110, spd: 1.1, desc: '원 안에 혼자 서면 점수! 먼저 40점', rules: { hill: true, noKill: true }, special: true });
+const HILL_GOAL = 40, HILL_MOVE = 18, HILL_R = 4.6;
+const Hill = { x: 0, z: 0, t: 0, mesh: null, ring: null, who: null, contested: false };
+
+function hillBuild() {
+  if (Hill.mesh) return;
+  const g = new T.Group();
+  const disc = new T.Mesh(new T.CylinderGeometry(HILL_R, HILL_R, 0.08, 28), new T.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.3 }));
+  const ring = new T.Mesh(new T.TorusGeometry(HILL_R, 0.12, 6, 40), new T.MeshBasicMaterial({ color: 0xfde047 }));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.1;
+  const crown = new T.Mesh(new T.ConeGeometry(0.7, 0.8, 5), new T.MeshBasicMaterial({ color: 0xfbbf24 }));
+  crown.position.y = 3.2;
+  g.add(disc, ring, crown);
+  g.userData = { disc, ring, crown };
+  g.visible = false;
+  scene.add(g);
+  Hill.mesh = g;
+}
+function hillMove() {
+  let tries = 0, q;
+  do { q = randPos(); tries++; } while (tries < 12 && Math.hypot(q.x - Hill.x, q.z - Hill.z) < AR * 0.5);
+  Hill.x = q.x; Hill.z = q.z; Hill.t = HILL_MOVE;
+  emit(Hill.x, 0.8, Hill.z, 0xfde047, 20, 4, 0.8);
+  if (Hill.mesh) Hill.mesh.position.set(Hill.x, 0.05, Hill.z);
+}
+function hillSetup() {
+  hillBuild();
+  players.forEach(p => { p.hillPts = 0; });
+  Hill.who = null; Hill.contested = false;
+  hillMove();
+  Hill.mesh.visible = true;
+}
+function hillTeardown() { if (Hill.mesh) Hill.mesh.visible = false; }
+
+function updateHill(dt) {
+  if (!rule('hill') || state !== 'play') { hillTeardown(); return; }
+  Hill.t -= dt;
+  if (Hill.t <= 0) hillMove();
+  const inside = alivePlayers().filter(p => Math.hypot(p.x - Hill.x, p.z - Hill.z) < HILL_R);
+  Hill.contested = inside.length > 1;
+  Hill.who = inside.length === 1 ? inside[0] : null;
+  const u = Hill.mesh.userData;
+  u.crown.rotation.y += dt * 2;
+  u.crown.position.y = 3.2 + Math.sin(performance.now() / 300) * 0.25;
+  const col = Hill.contested ? 0xef4444 : Hill.who ? 0x22c55e : 0xfacc15;
+  u.disc.material.color.setHex(col);
+  u.ring.material.color.setHex(col);
+  u.disc.material.opacity = 0.25 + (Hill.who ? 0.2 : 0);
+  if (Hill.who) {
+    Hill.who.hillPts += dt;
+    if (Hill.who.isMe && Math.floor(Hill.who.hillPts) !== Math.floor(Hill.who.hillPts - dt)) Snd.tick();
+    if (Hill.who.hillPts >= HILL_GOAL) { if (Hill.who.isMe) questAdd('hillwin', 1); endRound(Hill.who.isMe ? 'me' : 'other', Hill.who); return; }
+  }
+}
+function hillLeader() {
+  return players.slice().sort((a, b) => (b.hillPts || 0) - (a.hillPts || 0))[0];
+}
+function hillHud() {
+  const lead = hillLeader();
+  return '👑 1위 ' + lead.name + ' ' + Math.floor(lead.hillPts || 0) + ' / ' + HILL_GOAL + ' · 나 ' + Math.floor(me.hillPts || 0) +
+    (Hill.contested ? ' · ⚠️ 접전!' : Hill.who ? ' · ' + Hill.who.name + ' 점령 중' : ' · 비어 있어요');
+}
+
+// 봇: 한 명씩 번갈아 언덕을 차지하고, 나머지는 가장자리에서 기회를 노려요.
+// 누군가 혼자 점령 중이면 용감한 봇이 가끔 뛰어들어 접전을 만들어요.
+const HillAI = { holder: null, swapT: 0, rushT: 0, rusher: null };
+function hillAIUpdate(dt) {
+  HillAI.swapT -= dt;
+  HillAI.rushT -= dt;
+  const bots = alivePlayers().filter(p => !p.isMe && !p.remote);
+  if (!bots.length) return;
+  if (!HillAI.holder || !HillAI.holder.alive || HillAI.swapT <= 0) {
+    // 언덕에서 가장 가까운 봇이 다음 주인
+    const sorted = bots.slice().sort((a, b) => Math.hypot(a.x - Hill.x, a.z - Hill.z) - Math.hypot(b.x - Hill.x, b.z - Hill.z));
+    HillAI.holder = sorted[Math.floor(Math.random() * Math.min(3, sorted.length))];
+    HillAI.swapT = 6 + Math.random() * 6;
+  }
+  // 내가 혼자 점령 중이면 가끔 훼방꾼을 보낸다
+  if (Hill.who && Hill.who.isMe && HillAI.rushT <= 0) {
+    const cand = bots.filter(p => p !== HillAI.holder && p.brave > 0.4);
+    HillAI.rusher = cand.length ? cand[Math.floor(Math.random() * cand.length)] : null;
+    HillAI.rushT = 7 + Math.random() * 5;
+    HillAI.rushEnd = 3.5;
+  }
+  if (HillAI.rushEnd > 0) HillAI.rushEnd -= dt; else HillAI.rusher = null;
+}
+function botHill(p, dt) {
+  const sp = 4.8 * curMode.spd * (p.speedT > 0 ? 1.4 : 1);
+  if (p === bots0()) hillAIUpdate(dt);
+  if (p === HillAI.holder || p === HillAI.rusher) {
+    const cx = Hill.who && Hill.who !== p ? Hill.who.x : Hill.x, cz = Hill.who && Hill.who !== p ? Hill.who.z : Hill.z;
+    if (Math.hypot(cx - p.x, cz - p.z) > 1.2) moveBot(p, cx, cz, sp, dt);
+    return;
+  }
+  // 가장자리 빙글빙글
+  p.ang = (p.ang === undefined ? Math.random() * 6.28 : p.ang) + dt * 0.35;
+  const r = HILL_R + 2.6;
+  moveBot(p, Hill.x + Math.cos(p.ang + p.brave * 3) * r, Hill.z + Math.sin(p.ang + p.brave * 3) * r, sp * 0.7, dt);
+}
+// 한 프레임에 한 번만 AI 상태를 갱신하려고, 살아 있는 첫 번째 봇을 기준으로 삼는다
+function bots0() { return alivePlayers().find(p => !p.isMe && !p.remote); }
+/* ============================================================
+   경기 기록 — 한 판 동안 일어난 일을 시간순으로 모아서
+   끝난 뒤 "경기 요약"과 MVP 상을 보여 줘요.
+   ============================================================ */
+const RoundLog = { events: [], t0: 0, coinsAt: [], last: null };
+
+function logReset() {
+  RoundLog.events = [];
+  RoundLog.coinsAt = [];
+  RoundLog.t0 = performance.now();
+}
+function logEvent(kind, text) {
+  if (state !== 'play') return;
+  RoundLog.events.push({ s: Math.round((performance.now() - RoundLog.t0) / 1000), kind, text });
+  if (RoundLog.events.length > 80) RoundLog.events.shift();
+}
+function logKill(victim, by, how) {
+  const verb = { stab: '찔렀어요', shot: '쐈어요', throw: '칼을 던졌어요', lava: '용암에 빠졌어요', laser: '레이저에 맞았어요', bomb: '폭탄에 당했어요', meteor: '운석에 맞았어요', leave: '방을 나갔어요' }[how] || '쓰러졌어요';
+  logEvent('kill', by ? by.name + '이(가) ' + victim.name + '을(를) ' + verb : victim.name + '이(가) ' + verb);
+}
+
+// 한 판이 끝나면 요약 + 상 계산
+function buildSummary(result) {
+  const list = result.list;
+  const awards = [];
+  const topKill = list.slice().sort((a, b) => b.kills - a.kills)[0];
+  if (topKill && topKill.kills > 0) awards.push({ e: '🔪', t: '최다 처치', who: topKill.name, v: topKill.kills + '명' });
+  const topCoin = list.slice().sort((a, b) => b.coins - a.coins)[0];
+  if (topCoin && topCoin.coins > 0) awards.push({ e: '🪙', t: '코인 왕', who: topCoin.name, v: topCoin.coins + '개' });
+  const survivors = list.filter(p => p.alive && p.role !== 'mu');
+  if (survivors.length) awards.push({ e: '😇', t: '끝까지 생존', who: survivors.map(p => p.name).join(', '), v: '' });
+  const mu = list.filter(p => p.role === 'mu');
+  if (mu.length) awards.push({ e: '🔪', t: '살인자', who: mu.map(p => p.name).join(', '), v: '' });
+  const sh = list.filter(p => p.role === 'sh');
+  if (sh.length) awards.push({ e: '🔫', t: '보안관', who: sh.map(p => p.name).join(', '), v: '' });
+  // MVP: 점수 = 처치*5 + 코인 + 생존 보너스 + 승리 편 보너스
+  let mvp = null, best = -1;
+  list.forEach(p => {
+    const side = (result.winner === 'mu') === (p.role === 'mu');
+    const score = p.kills * 5 + p.coins + (p.alive ? 4 : 0) + (side ? 6 : 0);
+    if (score > best) { best = score; mvp = p; }
+  });
+  return { awards, mvp, mvpScore: best, events: RoundLog.events.slice() };
+}
+function summaryHtml(result) {
+  const sm = buildSummary(result);
+  let h = '';
+  if (sm.mvp) h += '<div style="text-align:center;margin:8px 0;padding:6px;border-radius:10px;background:#713f12;font-weight:800">👑 MVP: ' + escapeHtml(sm.mvp.name) + ' <small>(점수 ' + sm.mvpScore + ')</small></div>';
+  h += sm.awards.map(a => '<div style="font-size:13px;margin:3px 0">' + a.e + ' <b>' + a.t + '</b> · ' + escapeHtml(a.who) + (a.v ? ' <small style="opacity:.7">' + a.v + '</small>' : '') + '</div>').join('');
+  if (sm.events.length) {
+    h += '<hr style="opacity:.2"><b style="font-size:13px">📜 경기 흐름</b><div style="max-height:110px;overflow:auto;font-size:12px;line-height:1.6;margin-top:3px">' +
+      sm.events.map(e => '<div><span style="opacity:.55">' + Math.floor(e.s / 60) + ':' + String(e.s % 60).padStart(2, '0') + '</span> ' + escapeHtml(e.text) + '</div>').join('') + '</div>';
+  }
+  return h;
+}
 
 /* ============================================================
    UI: HUD / 상점 / 퀘스트 / 통계 / 설정 / 미니맵 / 스코어보드
@@ -2653,7 +3214,7 @@ function showScoreboard() {
     const role = p.role === 'mu' ? '🔪' : p.role === 'sh' ? '🔫' : '😇';
     return `<tr style="${p.me ? 'background:#a16207aa' : ''}"><td>${role} ${p.name}</td><td>${p.alive ? '생존' : '사망'}</td><td>${p.kills}</td><td>${p.coins}</td></tr>`;
   }).join('');
-  UI.panelBox.innerHTML = `<div style="text-align:center;font-size:22px;font-weight:900">${r.winner === 'mu' ? '🔪 살인자 승리!' : r.winner === 'in' ? '😇 시민 승리!' : '🏆 ' + (r.who || '승자 없음') + ' 승리!'}</div><div style="text-align:center;margin:4px 0 8px">${r.won ? '🏆 승리' : '😢 패배'} · 🪙 +${r.got} · XP +${r.xp}</div><div style="text-align:center;font-size:12px;opacity:.7;margin-bottom:6px">${r.map} · ${r.mode}</div><table style="width:100%;font-size:14px;text-align:center"><tr style="opacity:.7"><td>이름</td><td>상태</td><td>처치</td><td>코인</td></tr>${rows}</table><div style="text-align:center;margin-top:8px"><button class="btn" id="pX">닫기</button></div>`;
+  UI.panelBox.innerHTML = `<div style="text-align:center;font-size:22px;font-weight:900">${r.winner === 'mu' ? '🔪 살인자 승리!' : r.winner === 'in' ? '😇 시민 승리!' : '🏆 ' + (r.who || '승자 없음') + ' 승리!'}</div><div style="text-align:center;margin:4px 0 8px">${r.won ? '🏆 승리' : '😢 패배'} · 🪙 +${r.got} · XP +${r.xp}</div><div style="text-align:center;font-size:12px;opacity:.7;margin-bottom:6px">${r.map} · ${r.mode}</div><table style="width:100%;font-size:14px;text-align:center"><tr style="opacity:.7"><td>이름</td><td>상태</td><td>처치</td><td>코인</td></tr>${rows}</table>${r.sum || ''}<div style="text-align:center;margin-top:8px"><button class="btn" id="pX">닫기</button></div>`;
   UI.panel.style.display = 'flex'; UI.cur = 'score';
   bindClose();
 }
@@ -2666,7 +3227,7 @@ function refreshRoleUi() {
   const b1 = document.getElementById('btnA1'), b2 = document.getElementById('btnA2'), b3 = document.getElementById('btnA3');
   if (b1) b1.innerHTML = r === 'mu' ? '🔪<br>찌르기' : (r === 'sh' || me.hero) ? '🔫<br>발사' : '—';
   if (b2) b2.innerHTML = r === 'mu' ? '🗡️<br>던지기' : '—';
-  if (b3) b3.innerHTML = r === 'mu' ? '💨<br>대시' : '—';
+  if (b3) b3.innerHTML = r === 'mu' ? skillLabel() : '—';
 }
 function refreshCoinUi() {
   const lv = levelOf(S.xp);
@@ -2714,11 +3275,12 @@ const MENU_ITEMS = [
   ['collect', '🎒', '꾸미기'], ['stats', '📊', '기록'], ['history', '🕘', '최근 경기'], ['daily', '🎁', '출석 보상'],
   ['help', '📖', '도움말'], ['set', '⚙️', '설정']
 ];
+const PANEL_EXT = {};
 function openPanel(key) {
   UI.cur = key;
   UI.panel.style.display = 'flex';
   Snd.click();
-  const fn = { menu: renderMenu, room: renderRoom, shop: renderShop, perk: renderPerks, season: renderSeason, quest: renderQuests, collect: renderCollect, stats: renderStats, history: renderHistory, daily: renderDaily, help: renderHelp, set: renderSettings }[key];
+  const fn = PANEL_EXT[key] || { menu: renderMenu, room: renderRoom, shop: renderShop, perk: renderPerks, season: renderSeason, quest: renderQuests, collect: renderCollect, stats: renderStats, history: renderHistory, daily: renderDaily, help: renderHelp, set: renderSettings }[key];
   if (fn) fn();
 }
 function hexOf(c) { return c === null || c === undefined ? '#888' : '#' + c.toString(16).padStart(6, '0'); }
@@ -2734,7 +3296,7 @@ function renderMenu() {
   h += '<div style="margin-bottom:8px"><b>' + SBX.fmt(S.coins) + ' 🪙</b> · Lv.' + lv.lvl + ' · ' + titleName() + (S.perkPts ? ' · <span style="color:#fde047">퍽 포인트 ' + S.perkPts + '</span>' : '') + '</div>';
   h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">';
   MENU_ITEMS.forEach(([k, ic, t]) => {
-    const dot = k === 'daily' && dailyAvailable() ? ' <span style="color:#f87171">●</span>' : k === 'perk' && S.perkPts ? ' <span style="color:#fde047">●</span>' : '';
+    const dot = k === 'daily' && dailyAvailable() ? ' <span style="color:#f87171">●</span>' : k === 'perk' && S.perkPts ? ' <span style="color:#fde047">●</span>' : k === 'challenge' && challengeLeft() ? ' <span style="color:#4ade80">●</span>' : k === 'news' && newsUnread() ? ' <span style="color:#f87171">●</span>' : '';
     h += '<button class="btn" data-m="' + k + '" style="padding:12px;font-size:15px">' + ic + ' ' + t + dot + '</button>';
   });
   h += '</div>';
@@ -2984,6 +3546,10 @@ function renderHelp() {
   UI.panelBox.innerHTML = h;
   bindClose();
   UI.panelBox.querySelectorAll('[data-hp]').forEach(b => b.onclick = () => { helpPage += +b.dataset.hp; renderHelp(); });
+  const tb = document.createElement('button');
+  tb.className = 'btn o'; tb.style.cssText = 'width:100%;margin-top:10px'; tb.textContent = '🎓 튜토리얼 다시 보기';
+  tb.onclick = () => { closePanel(); if (state === 'hub') tutStart(true); else SBX.toast('마을(로비)에서 다시 볼 수 있어요'); };
+  UI.panelBox.appendChild(tb);
 }
 
 // ---------- 설정 ----------
@@ -2997,6 +3563,7 @@ function applySettings() {
   resize();
   if (UI.mini) UI.mini.style.display = S.set.minimap ? 'block' : 'none';
   document.body.style.fontSize = S.set.bigText ? '112%' : '';
+  if (typeof applyExtra === 'function') applyExtra();
   Music.sync();
 }
 function renderSettings() {
@@ -3114,6 +3681,537 @@ addEventListener('keydown', e => {
   const i = '123456'.indexOf(e.key);
   if (i >= 0 && S.emotes[i] >= 0) emoteSay(me, EMOTES[S.emotes[i]].e);
 });
+/* ============================================================
+   패널: 🧰 스킬·숙련 / 🏆 개인 기록 TOP
+   ============================================================ */
+let loadTab = 'skill';
+function renderLoadout() {
+  let h = panelHead('🧰 스킬·숙련');
+  h += '<div style="display:flex;gap:6px;margin-bottom:8px">' +
+    [['skill', '💨 살인자 스킬'], ['mast', '🎖️ 무기 숙련']].map(t =>
+      '<button class="btn ' + (loadTab === t[0] ? 'g' : '') + '" data-lt="' + t[0] + '" style="flex:1;padding:8px 4px">' + t[1] + '</button>').join('') + '</div>';
+  h += loadTab === 'skill' ? skillTabHtml() : masteryTabHtml();
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  UI.panelBox.querySelectorAll('[data-lt]').forEach(b => b.onclick = () => { loadTab = b.dataset.lt; renderLoadout(); });
+  UI.panelBox.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { selectSkill(b.dataset.sk); renderLoadout(); });
+  UI.panelBox.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => {
+    const kind = b.dataset.mk, id = +b.dataset.mi;
+    if (kind === 'knife') S.knife = id; else S.gun = id;
+    persist(); Snd.click(); renderLoadout();
+  });
+}
+function skillTabHtml() {
+  const lv = levelOf(S.xp).lvl, cur = currentSkill();
+  let h = '<div style="font-size:13px;opacity:.85;margin-bottom:6px">살인자일 때 세 번째 버튼(💨 자리)에 장착돼요. 지금 레벨 <b>Lv.' + lv + '</b></div>';
+  SKILLS.forEach(s => {
+    const ok = lv >= s.lvl, on = cur.id === s.id;
+    h += '<div style="display:flex;align-items:center;gap:10px;margin:6px 0;padding:8px;border-radius:10px;background:' + (on ? '#14532d' : '#1e293b') + ';opacity:' + (ok ? 1 : 0.55) + '">' +
+      '<div style="font-size:26px;width:34px;text-align:center">' + s.e + '</div>' +
+      '<div style="flex:1;font-size:13px;line-height:1.5"><b>' + s.n + '</b> <small style="opacity:.75">재사용 ' + Math.round(skillCooldown(s) * 10) / 10 + '초</small><br><span style="opacity:.85">' + s.desc + '</span></div>' +
+      (ok ? '<button class="btn ' + (on ? '' : 'g') + '" data-sk="' + s.id + '" ' + (on ? 'disabled' : '') + ' style="padding:6px 10px">' + (on ? '장착중' : '장착') + '</button>'
+        : '<small style="color:#fde047;white-space:nowrap">Lv.' + s.lvl + ' 필요</small>') + '</div>';
+  });
+  return h;
+}
+function masteryTabHtml() {
+  const tot = masteryTotals();
+  let h = '<div style="font-size:13px;opacity:.85;margin-bottom:6px">쓰는 무기로 처치하면 숙련도가 올라요. 칼 단계마다 사거리 +0.04, 총 단계마다 장전 −4%. 합계 처치 <b>' + tot.total + '</b> · 최고 ' + tot.max + '단계</div>';
+  const row = (kind, list, selId, own) => own.map(id => {
+    const it = list[id], m = masteryInfo(kind, id), on = id === selId;
+    return '<div style="margin:5px 0;padding:7px 9px;border-radius:10px;background:' + (on ? '#1e3a5f' : '#1e293b') + '">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;font-size:13px"><span><b>' + it.n + '</b> <small style="opacity:.7">' + m.lv + '/' + MASTERY_MAX + '단계 · 처치 ' + m.kills + '</small></span>' +
+      '<button class="btn ' + (on ? '' : 'g') + '" data-mk="' + kind + '" data-mi="' + id + '" ' + (on ? 'disabled' : '') + ' style="padding:3px 9px;font-size:12px">' + (on ? '사용중' : '사용') + '</button></div>' +
+      bar(m.pct, kind === 'knife' ? '#f87171' : '#60a5fa') +
+      '<small style="opacity:.65">' + (m.next ? '다음 단계까지 ' + (m.next - m.kills) + '회' : '숙련 완료 ✨') + '</small></div>';
+  }).join('');
+  h += '<b>🔪 칼</b>' + row('knife', KNIVES, S.knife, S.ownK);
+  h += '<b>🔫 총</b>' + row('gun', GUNS, S.gun, S.ownG);
+  return h;
+}
+
+// ---------- 🏆 개인 기록 TOP (최근 경기 20판 기준 + 누적 기록) ----------
+function renderRecords() {
+  let h = panelHead('🏆 개인 기록');
+  const hist = S.history.slice();
+  const top = (key, label, unit) => {
+    const best = hist.slice().sort((a, b) => (b[key] | 0) - (a[key] | 0)).slice(0, 3).filter(r => (r[key] | 0) > 0);
+    return '<b>' + label + '</b>' + (best.length ? best.map((r, i) => {
+      const map = MAPS.find(m => m.id === r.map);
+      return '<div style="font-size:13px;margin:3px 0">' + ['🥇', '🥈', '🥉'][i] + ' ' + r[key] + unit + ' <small style="opacity:.65">· ' + (map ? map.n : '?') + ' · ' + (r.won ? '승리' : '패배') + '</small></div>';
+    }).join('') : '<div style="font-size:12px;opacity:.6;margin:3px 0">아직 기록이 없어요</div>');
+  };
+  h += top('coins', '🪙 한 판 코인', '개') + '<hr style="opacity:.2">' + top('kills', '🔪 한 판 처치', '명') + '<hr style="opacity:.2">' + top('got', '💰 한 판 보상', '코인');
+  const wins = hist.filter(r => r.won).length;
+  h += '<hr style="opacity:.2"><b>최근 ' + hist.length + '판</b><div style="font-size:13px;margin:4px 0">승 ' + wins + ' · 패 ' + (hist.length - wins) + (hist.length ? ' · 승률 ' + Math.round(wins / hist.length * 100) + '%' : '') + '</div>';
+  h += '<div style="display:flex;gap:3px;margin:4px 0">' + hist.slice().reverse().map(r => '<div title="' + (r.won ? '승' : '패') + '" style="flex:1;height:18px;border-radius:3px;background:' + (r.won ? '#22c55e' : '#7f1d1d') + '"></div>').join('') + '</div>';
+  const fav = Object.keys(S.mapStats).sort((a, b) => S.mapStats[b].r - S.mapStats[a].r)[0];
+  const bestMap = Object.keys(S.mapStats).filter(k => S.mapStats[k].r >= 3).sort((a, b) => S.mapStats[b].w / S.mapStats[b].r - S.mapStats[a].w / S.mapStats[a].r)[0];
+  const nameOf = id => { const m = MAPS.find(x => x.id === id); return m ? m.n : '-'; };
+  h += '<hr style="opacity:.2"><div style="font-size:13px;line-height:1.8">🗺️ 가장 많이 한 맵: <b>' + (fav ? nameOf(fav) : '-') + '</b><br>🌟 승률 높은 맵(3판 이상): <b>' + (bestMap ? nameOf(bestMap) : '-') + '</b><br>🔥 최고 연승: <b>' + S.bestStreak + '</b></div>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+}
+
+MENU_ITEMS.splice(5, 0, ['loadout', '🧰', '스킬·숙련']);
+MENU_ITEMS.push(['records', '🏆', '개인 기록']);
+PANEL_EXT.loadout = renderLoadout;
+PANEL_EXT.records = renderRecords;
+/* ============================================================
+   펫 능력 — 장착한 펫이 작은 도움을 줘요
+   (등급이 높을수록 능력이 커져요. 모두 내 캐릭터에게만 적용돼요)
+   ============================================================ */
+// kind: magnet(코인 흡수 범위) · coin(라운드 코인 보너스 %) · xp(경험치 %) · swift(이동 속도 %) · shield(시작 방어막 확률 %) · power(파워업 시간 %)
+const PET_ABILITY_BY_RARITY = {
+  c: { magnet: 0.05 },
+  r: { magnet: 0.08, coin: 0.03 },
+  e: { magnet: 0.1, coin: 0.05, xp: 0.05 },
+  l: { magnet: 0.12, coin: 0.08, xp: 0.08, swift: 0.02 },
+  m: { magnet: 0.15, coin: 0.1, xp: 0.1, swift: 0.03, shield: 0.15 }
+};
+// 이름으로 지정한 특별 능력 (등급 능력에 더해져요)
+const PET_ABILITY_SPECIAL = {
+  '유령': { shield: 0.1 },
+  '로봇 드론': { magnet: 0.1 },
+  '불꽃 정령': { swift: 0.02 },
+  '얼음 정령': { power: 0.1 },
+  '마법 책': { xp: 0.08 },
+  '황금 오리': { coin: 0.08 },
+  '피닉스': { shield: 0.12 },
+  '미니 블랙홀': { magnet: 0.2 }
+};
+const PET_ABILITY_TEXT = {
+  magnet: n => '🧲 코인 흡수 범위 +' + Math.round(n * 100) + '%',
+  coin: n => '🪙 라운드 코인 보상 +' + Math.round(n * 100) + '%',
+  xp: n => '⭐ 경험치 +' + Math.round(n * 100) + '%',
+  swift: n => '👟 이동 속도 +' + Math.round(n * 100) + '%',
+  shield: n => '🛡️ 시작할 때 방어막 확률 ' + Math.round(n * 100) + '%',
+  power: n => '⚡ 파워업 지속 +' + Math.round(n * 100) + '%'
+};
+function petAbility(idx) {
+  const def = PETS[idx];
+  if (!def || !def.body) return {};
+  const out = {};
+  const add = o => Object.keys(o).forEach(k => { out[k] = (out[k] || 0) + o[k]; });
+  add(PET_ABILITY_BY_RARITY[def.r] || {});
+  if (PET_ABILITY_SPECIAL[def.n]) add(PET_ABILITY_SPECIAL[def.n]);
+  return out;
+}
+function myPet(kind) {
+  return petAbility(S.pet)[kind] || 0;
+}
+function petAbilityLines(idx) {
+  const a = petAbility(idx);
+  return Object.keys(a).map(k => PET_ABILITY_TEXT[k](a[k]));
+}
+
+// ---------- 패널 (🐾 펫 능력) ----------
+function renderPetPanel() {
+  let h = panelHead('🐾 펫 능력');
+  h += '<div style="font-size:13px;opacity:.85;margin-bottom:6px">장착한 펫이 도움을 줘요. 지금 장착: <b>' + PETS[S.pet].n + '</b></div>';
+  const lines = petAbilityLines(S.pet);
+  h += '<div style="padding:8px 10px;border-radius:10px;background:#14532d;font-size:13px;line-height:1.7;margin-bottom:8px">' + (lines.length ? lines.join('<br>') : '펫이 없어요. 상점에서 펫을 사서 장착해 보세요.') + '</div>';
+  h += '<b>가진 펫</b>';
+  S.ownP.forEach(i => {
+    const p = PETS[i];
+    if (!p.body) return;
+    const on = S.pet === i;
+    h += '<div style="display:flex;align-items:center;gap:8px;margin:5px 0;padding:7px 9px;border-radius:9px;background:' + (on ? '#1e3a5f' : '#1e293b') + '">' +
+      '<div style="flex:1;font-size:13px;line-height:1.5"><b>' + p.n + '</b> ' + rarityTag(p) + '<br><small style="opacity:.8">' + petAbilityLines(i).join(' · ') + '</small></div>' +
+      '<button class="btn ' + (on ? '' : 'g') + '" data-pet="' + i + '" ' + (on ? 'disabled' : '') + ' style="padding:4px 10px;font-size:12px">' + (on ? '장착중' : '장착') + '</button></div>';
+  });
+  if (S.ownP.length <= 1) h += '<p style="font-size:12px;opacity:.65">아직 펫이 없어요.</p>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  UI.panelBox.querySelectorAll('[data-pet]').forEach(b => b.onclick = () => {
+    S.pet = +b.dataset.pet;
+    applyPet(me, S.pet);
+    persist(); Snd.click(); renderPetPanel();
+  });
+}
+MENU_ITEMS.push(['petab', '🐾', '펫 능력']);
+PANEL_EXT.petab = renderPetPanel;
+/* ============================================================
+   튜토리얼 + 상황별 팁
+   처음 들어오면 마을에서 걷기 · 뛰기 · 둘러보기 · 메뉴 열기를 직접 해보며 배워요.
+   (도움말 ➜ 튜토리얼 다시 보기 로 언제든 다시 할 수 있어요)
+   ============================================================ */
+const TUT_STEPS = [
+  { t: '1/6 · 걸어 보기', body: '왼쪽 아래 조이스틱(PC는 WASD)으로 마을을 걸어 보세요.', done: tc => tc.moved > 6 },
+  { t: '2/6 · 점프', body: '점프 버튼(PC는 스페이스)을 눌러 뛰어 보세요.', done: tc => tc.jumped },
+  { t: '3/6 · 둘러보기', body: '화면을 끌어서(PC는 마우스) 카메라 방향을 돌려 보세요.', done: tc => tc.turned > 1.2 },
+  { t: '4/6 · 메뉴 열기', body: '오른쪽 위 ☰ 메뉴를 눌러 상점, 퀘스트, 도감을 구경해요. 확인했으면 닫아도 돼요.', done: tc => tc.menuOpened },
+  { t: '5/6 · 연습 경기', body: '초록 발판(🤖 연습)에 올라서면 봇과 한 판 해볼 수 있어요. 파란 발판은 친구와 방을 만드는 곳이에요.', done: tc => state === 'play' },
+  { t: '6/6 · 역할 알기', body: '🔪 살인자는 모두를 처치하고, 🔫 보안관은 살인자를 쏘고, 😇 시민은 살아남아요. 코인을 모으면 보상이 커져요!', done: tc => tc.roundSec > 12 }
+];
+const TutState = { on: false, i: 0, moved: 0, jumped: false, turned: 0, menuOpened: false, roundSec: 0, lx: 0, lz: 0, lyaw: 0, ready: false, box: null };
+
+function tutStart(force) {
+  if (!force && S.tutDone) return;
+  TutState.on = true; TutState.i = 0;
+  TutState.moved = 0; TutState.jumped = false; TutState.turned = 0; TutState.menuOpened = false; TutState.roundSec = 0;
+  TutState.ready = false;
+  if (!TutState.box) {
+    TutState.box = el('div', { style: 'position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;width:min(92vw,430px);background:#0b1226f2;border:2px solid #fde047;border-radius:14px;padding:10px 12px;display:none;font-size:14px;line-height:1.55;pointer-events:auto' });
+    document.body.appendChild(TutState.box);
+  }
+  renderTut();
+}
+function tutStop(done) {
+  TutState.on = false;
+  if (TutState.box) TutState.box.style.display = 'none';
+  if (done && !S.tutDone) {
+    S.tutDone = 1; S.coins += 100; persist();
+    SBX.toast('🎓 튜토리얼 완료! 보상 🪙 100', '#fde047');
+    Snd.level();
+    refreshCoinUi();
+  }
+}
+function renderTut() {
+  if (!TutState.on || !TutState.box) return;
+  const st = TUT_STEPS[TutState.i];
+  if (!st) return tutStop(true);
+  TutState.box.style.display = 'block';
+  TutState.box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#fde047">🎓 ' + st.t + '</b><button class="btn" id="tutSkip" style="padding:2px 8px;font-size:12px">건너뛰기</button></div><div style="margin-top:4px">' + st.body + '</div>';
+  const sk = document.getElementById('tutSkip');
+  if (sk) sk.onclick = () => tutStop(false);
+}
+function updateTutorial(dt) {
+  if (!TutState.on || !me) return;
+  if (!TutState.ready) { TutState.lx = me.x; TutState.lz = me.z; TutState.lyaw = SBX.yaw; TutState.ready = true; return; }
+  TutState.moved += Math.hypot(me.x - TutState.lx, me.z - TutState.lz);
+  TutState.lx = me.x; TutState.lz = me.z;
+  if (me.y > 0.3) TutState.jumped = true;
+  TutState.turned += Math.abs(Math.atan2(Math.sin(SBX.yaw - TutState.lyaw), Math.cos(SBX.yaw - TutState.lyaw)));
+  TutState.lyaw = SBX.yaw;
+  if (UI.cur === 'menu') TutState.menuOpened = true;
+  if (state === 'play') TutState.roundSec += dt;
+  const st = TUT_STEPS[TutState.i];
+  if (st && st.done(TutState)) {
+    TutState.i++;
+    Snd.buy();
+    renderTut();
+  }
+}
+
+// ---------- 상황별 팁 ----------
+const TIPS = {
+  mu: [
+    '혼자 있는 사람을 노려요. 여럿이 모여 있으면 보안관이 있을 수 있어요.',
+    '칼 던지기는 멀리서도 맞아요. 하지만 한 번 던지면 3초 동안 못 던져요.',
+    '시간이 짧아요! 너무 숨어만 있으면 시민이 이겨요.',
+    '벽 뒤에서 대시로 튀어나오면 거리를 단번에 좁힐 수 있어요.',
+    '보안관이 쓰러지면 총이 떨어져요. 시민이 줍기 전에 총 근처를 지켜요.',
+    '스킬은 메뉴 ➜ 🧰 스킬·숙련 에서 바꿔요. 레벨이 오르면 새 스킬이 열려요.'
+  ],
+  sh: [
+    '살인자가 확실하지 않으면 쏘지 마세요. 무고한 사람을 쏘면 나도 죽어요!',
+    '총은 한 발 쏘고 장전해야 해요. 신중하게 노려요.',
+    '이모트로 살인자를 찾은 척 시민들을 모아도 좋아요.',
+    '코인을 모으면서 이동하면 살인자를 만날 확률이 늘어요.',
+    '시민에게 가까이 붙어 다니면 살인자가 쉽게 다가오지 못해요.'
+  ],
+  in: [
+    '코인을 모으면 보상이 커져요. 하지만 한곳에 오래 머물지 마세요.',
+    '파워업(⚡🛡️👻)을 챙기면 살아남기 쉬워요.',
+    '보안관이 쓰러지면 총이 떨어져요! 주우면 영웅이 돼요.',
+    '살인자는 가까이 오면 갑자기 움직여요. 거리를 두세요.',
+    '육감 퍽을 올리면 살인자가 가까울 때 경고가 떠요.',
+    '벽 모서리에 몸을 붙이면 멀리서 잘 안 보여요.'
+  ],
+  gen: [
+    '친구와 방을 만들면 같은 맵에서 함께 하는 진짜 대결이 돼요.',
+    '출석 보상을 꼭 챙겨요. 연속으로 받을수록 커져요.',
+    '시즌 패스 40티어에는 멋진 칼이 있어요.',
+    '도감을 모두 채우면 보너스 코인을 받아요.'
+  ]
+};
+let tipT = 0;
+function showRoundTip() {
+  if (!S.set.hints || TutState.on || !me) return;
+  const list = (TIPS[me.role] || []).concat(TIPS.gen);
+  const tip = list[Math.floor(Math.random() * list.length)];
+  if (!UI.tip) {
+    UI.tip = el('div', { className: 'chip', style: 'left:50%;bottom:calc(230px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;font-size:12px;max-width:88vw;text-align:center;background:#1e3a8ad9;z-index:6' });
+    document.getElementById('hud').appendChild(UI.tip);
+  }
+  UI.tip.textContent = '💡 ' + tip;
+  UI.tip.style.display = 'block';
+  tipT = 7;
+}
+function updateTip(dt) {
+  if (tipT > 0) { tipT -= dt; if (tipT <= 0 && UI.tip) UI.tip.style.display = 'none'; }
+  if (state !== 'play' && UI.tip && tipT > 0) { tipT = 0; UI.tip.style.display = 'none'; }
+}
+/* ============================================================
+   관전 화면 — 쓰러진 뒤에도 끝까지 지켜봐요
+   • 맨 위에 어떻게 쓰러졌는지 알려 줘요
+   • ◀ ▶ 로 관전 대상을 바꾸고, 생존자 이름 버튼으로 바로 이동
+   • 라운드가 끝나면 자동으로 사라져요
+   ============================================================ */
+const Spec = { box: null, acc: 0, sig: '' };
+
+function buildSpectateUi() {
+  Spec.box = el('div', { style: 'position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;width:min(94vw,480px);display:none;text-align:center;pointer-events:none' });
+  document.body.appendChild(Spec.box);
+}
+function specList() { return alivePlayers().filter(p => p !== me); }
+function specStep(dir) {
+  const list = specList();
+  if (!list.length) return;
+  const i = list.indexOf(spectateTarget);
+  spectateTarget = list[(i + dir + list.length * 2) % list.length];
+  Snd.click();
+  Spec.sig = '';
+}
+function updateSpectate(dt) {
+  if (!Spec.box) buildSpectateUi();
+  const show = state === 'play' && me && !me.alive;
+  if (!show) { Spec.box.style.display = 'none'; Spec.sig = ''; return; }
+  Spec.acc += dt;
+  if (Spec.acc < 0.25) return;
+  Spec.acc = 0;
+  const list = specList();
+  if (spectateTarget && !spectateTarget.alive) spectateTarget = null;
+  if (!spectateTarget && list.length) spectateTarget = list[0];
+  const sig = list.map(p => p.name).join(',') + '|' + (spectateTarget ? spectateTarget.name : '');
+  Spec.box.style.display = 'block';
+  if (sig === Spec.sig) return;
+  Spec.sig = sig;
+  let h = '<div style="pointer-events:none;background:#7f1d1dd9;border-radius:12px;padding:6px 10px;font-weight:800;font-size:13px;margin-bottom:6px">💀 ' + deathCause() + '</div>';
+  h += '<div style="pointer-events:auto;background:#0b1226e6;border-radius:14px;padding:8px;display:flex;align-items:center;gap:6px">' +
+    '<button class="btn" id="spPrev" style="padding:6px 12px">◀</button>' +
+    '<div style="flex:1;font-size:13px;overflow:hidden"><div style="opacity:.7;font-size:11px">관전 중 · 생존 ' + list.length + '명</div><b style="font-size:15px">' + (spectateTarget ? escapeHtml(spectateTarget.name) : '—') + '</b></div>' +
+    '<button class="btn" id="spNext" style="padding:6px 12px">▶</button></div>';
+  if (list.length > 1) {
+    h += '<div style="pointer-events:auto;margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;justify-content:center">' +
+      list.map((p, i) => '<button class="btn ' + (p === spectateTarget ? 'g' : '') + '" data-sp="' + i + '" style="padding:3px 8px;font-size:12px">' + escapeHtml(p.name) + '</button>').join('') + '</div>';
+  }
+  Spec.box.innerHTML = h;
+  const pv = document.getElementById('spPrev'), nx = document.getElementById('spNext');
+  if (pv) pv.onclick = () => specStep(-1);
+  if (nx) nx.onclick = () => specStep(1);
+  Spec.box.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { spectateTarget = list[+b.dataset.sp]; Spec.sig = ''; Snd.click(); });
+}
+/* ============================================================
+   🎯 오늘의 도전 — 매일 바뀌는 도전 3개
+   날짜로 뽑기 때문에 같은 날에는 누구나 같은 도전이에요.
+   다 끝내면 보너스! (퀘스트와 별개로 쌓여요)
+   ============================================================ */
+const CHALLENGE_POOL = [
+  { id: 'c_kill4', t: '4명 처치하기', k: 'kills', n: 4, r: 90 },
+  { id: 'c_coin60', t: '코인 60개 모으기', k: 'coins', n: 60, r: 80 },
+  { id: 'c_win2', t: '2번 승리하기', k: 'wins', n: 2, r: 100 },
+  { id: 'c_round6', t: '6라운드 플레이', k: 'rounds', n: 6, r: 70 },
+  { id: 'c_surv4', t: '시민으로 4번 생존', k: 'survive', n: 4, r: 110 },
+  { id: 'c_hero2', t: '살인자 2번 처치', k: 'hero', n: 2, r: 130 },
+  { id: 'c_power8', t: '파워업 8개 먹기', k: 'power', n: 8, r: 70 },
+  { id: 'c_stab5', t: '찌르기 5번 성공', k: 'stab', n: 5, r: 90 },
+  { id: 'c_shot3', t: '총으로 3번 명중', k: 'shot', n: 3, r: 100 },
+  { id: 'c_throw2', t: '던진 칼로 2번 처치', k: 'throw', n: 2, r: 120 },
+  { id: 'c_skill8', t: '살인자 스킬 8번 쓰기', k: 'skill', n: 8, r: 80 },
+  { id: 'c_trap3', t: '덫으로 3번 잡기', k: 'trap', n: 3, r: 100 },
+  { id: 'c_special3', t: '특별 모드 3판', k: 'special', n: 3, r: 90 },
+  { id: 'c_hill1', t: '왕관 언덕에서 1승', k: 'hillwin', n: 1, r: 150 },
+  { id: 'c_emote6', t: '이모트 6번 쓰기', k: 'emote', n: 6, r: 50 }
+];
+const CHALLENGE_BONUS = 150;
+function challengeSeed(day) {
+  let h = 2166136261;
+  for (let i = 0; i < day.length; i++) { h ^= day.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function challengeRoll() {
+  const day = today();
+  if (S.chal && S.chal.day === day && Array.isArray(S.chal.items)) return;
+  const rng = (function (a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })(challengeSeed(day));
+  const pool = CHALLENGE_POOL.slice(), items = [];
+  while (items.length < 3 && pool.length) {
+    const i = Math.floor(rng() * pool.length);
+    items.push({ id: pool.splice(i, 1)[0].id, p: 0, c: 0 });
+  }
+  S.chal = { day, items, bonus: 0 };
+}
+function challengeDef(id) { return CHALLENGE_POOL.find(c => c.id === id); }
+function challengeAdd(kind, n) {
+  if (!S.chal || !Array.isArray(S.chal.items)) return;
+  S.chal.items.forEach(it => {
+    const d = challengeDef(it.id);
+    if (!d || it.p >= d.n || d.k !== kind) return;
+    it.p = Math.min(d.n, it.p + n);
+    if (it.p >= d.n) SBX.toast('🎯 오늘의 도전 달성: ' + d.t, '#fde047');
+  });
+}
+function challengeClaim(i) {
+  const it = S.chal.items[i], d = it && challengeDef(it.id);
+  if (!d || it.c || it.p < d.n) return false;
+  it.c = 1;
+  S.coins += d.r;
+  seasonAdd(10);
+  Snd.buy();
+  persist();
+  return true;
+}
+function challengeBonusClaim() {
+  if (S.chal.bonus || !S.chal.items.every(it => it.c)) return false;
+  S.chal.bonus = 1;
+  S.coins += CHALLENGE_BONUS;
+  SBX.toast('🎯 오늘의 도전 모두 완료! 보너스 🪙 ' + CHALLENGE_BONUS, '#fde047');
+  Snd.level();
+  persist();
+  return true;
+}
+function challengeLeft() {
+  return S.chal ? S.chal.items.filter(it => { const d = challengeDef(it.id); return d && it.p >= d.n && !it.c; }).length : 0;
+}
+function renderChallenge() {
+  challengeRoll();
+  let h = panelHead('🎯 오늘의 도전');
+  h += '<div style="font-size:12px;opacity:.7;margin-bottom:6px">' + S.chal.day + ' · 자정이 지나면 새 도전이 나와요</div>';
+  S.chal.items.forEach((it, i) => {
+    const d = challengeDef(it.id), done = it.p >= d.n;
+    h += '<div style="margin:7px 0;padding:8px 10px;border-radius:10px;background:' + (it.c ? '#14532d' : '#1e293b') + '">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;font-size:14px"><b>' + d.t + '</b>' +
+      (it.c ? '<small>완료 ✓</small>' : done ? '<button class="btn g" data-cc="' + i + '" style="padding:3px 10px">🪙 ' + d.r + ' 받기</button>' : '<small style="color:#fde047">🪙 ' + d.r + '</small>') + '</div>' +
+      bar(it.p / d.n * 100, '#f59e0b') + '<small style="opacity:.7">' + it.p + ' / ' + d.n + '</small></div>';
+  });
+  const all = S.chal.items.every(it => it.c);
+  h += '<div style="margin-top:10px;text-align:center">' + (S.chal.bonus ? '🎉 오늘의 보너스를 받았어요' : all ? '<button class="btn g" id="ccBonus">🎁 보너스 🪙 ' + CHALLENGE_BONUS + ' 받기</button>' : '<small style="opacity:.7">3개를 모두 끝내면 보너스 🪙 ' + CHALLENGE_BONUS + '</small>') + '</div>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  UI.panelBox.querySelectorAll('[data-cc]').forEach(b => b.onclick = () => { challengeClaim(+b.dataset.cc); refreshCoinUi(); renderChallenge(); });
+  const bb = document.getElementById('ccBonus');
+  if (bb) bb.onclick = () => { challengeBonusClaim(); refreshCoinUi(); renderChallenge(); };
+}
+MENU_ITEMS.splice(4, 0, ['challenge', '🎯', '오늘의 도전']);
+PANEL_EXT.challenge = renderChallenge;
+/* ============================================================
+   📚 도감 — 만나본 맵 · 모드 · 파워업 · 스킬을 모아 봐요
+   처음 만나면 자동으로 채워지고, 종류별로 다 채우면 보상을 받아요.
+   ============================================================ */
+const CODEX_CATS = {
+  map: { n: '🗺️ 맵', all: () => MAPS.map(m => ({ id: m.id, n: m.n, d: '크기 ' + m.size })) },
+  mode: { n: '🎲 모드', all: () => MODES.map(m => ({ id: m.id, n: m.n, d: m.desc || '' })) },
+  power: { n: '⚡ 파워업', all: () => POWERS.map(p => ({ id: p.id, n: p.e + ' ' + p.n, d: p.dur + '초' })) },
+  skill: { n: '💨 스킬', all: () => SKILLS.map(s => ({ id: s.id, n: s.e + ' ' + s.n, d: s.desc })) }
+};
+const CODEX_REWARD = { map: 300, mode: 250, power: 120, skill: 300 };
+function codexSee(cat, id) {
+  if (!S.codex) return;
+  const c = S.codex[cat] || (S.codex[cat] = {});
+  if (c[id]) return;
+  c[id] = 1;
+  const def = CODEX_CATS[cat] && CODEX_CATS[cat].all().find(x => x.id === id);
+  if (def) SBX.toast('📚 도감에 새로 기록: ' + def.n);
+}
+function codexCount(cat) {
+  const all = CODEX_CATS[cat].all();
+  const seen = all.filter(x => S.codex[cat] && S.codex[cat][x.id]).length;
+  return { seen, total: all.length };
+}
+function codexClaim(cat) {
+  const c = codexCount(cat);
+  if (c.seen < c.total || S.codex.claimed[cat]) return false;
+  S.codex.claimed[cat] = 1;
+  S.coins += CODEX_REWARD[cat];
+  SBX.toast('📚 ' + CODEX_CATS[cat].n + ' 도감 완성! 🪙 ' + CODEX_REWARD[cat], '#fde047');
+  Snd.level();
+  persist();
+  return true;
+}
+let codexTab = 'map';
+function renderCodex() {
+  let h = panelHead('📚 도감');
+  h += '<div style="display:flex;gap:5px;margin-bottom:8px;flex-wrap:wrap">' + Object.keys(CODEX_CATS).map(k => {
+    const c = codexCount(k);
+    return '<button class="btn ' + (codexTab === k ? 'g' : '') + '" data-ct="' + k + '" style="padding:6px 8px;font-size:12px">' + CODEX_CATS[k].n + ' ' + c.seen + '/' + c.total + '</button>';
+  }).join('') + '</div>';
+  const cat = CODEX_CATS[codexTab], c = codexCount(codexTab);
+  h += bar(c.seen / c.total * 100, '#a78bfa');
+  h += '<div style="font-size:12px;opacity:.8;margin:4px 0 8px">모두 만나면 🪙 ' + CODEX_REWARD[codexTab] + ' 보상 ' + (S.codex.claimed[codexTab] ? '(받음 ✓)' : '') + '</div>';
+  cat.all().forEach(x => {
+    const seen = S.codex[codexTab] && S.codex[codexTab][x.id];
+    h += '<div style="margin:5px 0;padding:7px 9px;border-radius:9px;background:' + (seen ? '#1e293b' : '#0f172a') + ';opacity:' + (seen ? 1 : 0.55) + ';font-size:13px">' +
+      (seen ? '<b>' + x.n + '</b>' + (x.d ? '<br><small style="opacity:.75">' + x.d + '</small>' : '') : '❓ ??? <small>(아직 못 만났어요)</small>') + '</div>';
+  });
+  if (c.seen >= c.total && !S.codex.claimed[codexTab]) h += '<button class="btn g" id="cxClaim" style="width:100%;margin-top:6px">🎁 보상 받기</button>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  UI.panelBox.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { codexTab = b.dataset.ct; renderCodex(); });
+  const cl = document.getElementById('cxClaim');
+  if (cl) cl.onclick = () => { codexClaim(codexTab); renderCodex(); };
+}
+MENU_ITEMS.push(['codex', '📚', '도감']);
+PANEL_EXT.codex = renderCodex;
+/* ============================================================
+   📰 업데이트 소식 + 추가 설정(조작 버튼 크기 · 고대비 화면)
+   ============================================================ */
+const NEWS = [
+  { v: '3.0', d: '마을 로비', t: '🏘️ 마을 로비가 생겼어요',
+    body: '게임을 켜면 마을에서 시작해요. 🏠 파란 발판=방 만들기, 🤖 초록 발판=연습 경기, 🛒 노란 발판=상점, 🎁 보라 발판=출석 보상이에요.' },
+  { v: '3.0', d: '방·초대', t: '📨 방을 만들고 친구를 초대해요',
+    body: '방장이 방을 만들고 로비에 있는 사람에게 초대를 보내요. 누가 수락하면 15초 카운트다운이 시작되고, 방에 있는 사람들이 같은 맵·같은 역할 배정으로 함께 해요.' },
+  { v: '3.0', d: '맵 투표', t: '🗳️ 방 안에서 맵 투표',
+    body: '방에 들어가면 가고 싶은 맵에 투표할 수 있어요. 가장 많이 받은 맵으로 시작하고, 표가 없으면 무작위예요.' },
+  { v: '3.0', d: '살인자 스킬', t: '💨 살인자 스킬 5종',
+    body: '대시 · 순간이동 · 기척 감지 · 연막탄 · 덫. 레벨이 오르면 하나씩 열려요. 연막탄과 덫은 연습 경기에서만 쓸 수 있어요.' },
+  { v: '3.0', d: '무기 숙련', t: '🎖️ 무기 숙련도',
+    body: '칼과 총마다 처치 수가 쌓여서 10단계까지 올라요. 칼은 사거리, 총은 장전 속도가 좋아져요.' },
+  { v: '3.0', d: '펫 능력', t: '🐾 펫이 도와줘요',
+    body: '펫마다 코인 흡수, 경험치, 이동 속도, 시작 방어막 같은 능력이 있어요. 등급이 높을수록 커져요.' },
+  { v: '3.0', d: '새 모드', t: '👑 왕관 언덕 모드',
+    body: '빛나는 원 안에 혼자 서 있으면 점수! 여럿이 겹치면 아무도 못 얻어요. 연습 경기에서 나와요.' },
+  { v: '3.0', d: '새 맵', t: '📚🚇📦 새 맵 3개',
+    body: '한밤의 도서관, 지하철역, 컨테이너 부두가 추가됐어요. 맵은 모두 16개예요.' },
+  { v: '3.0', d: '관전', t: '👁️ 관전 화면',
+    body: '쓰러진 뒤에도 ◀ ▶ 와 이름 버튼으로 보고 싶은 사람을 골라서 볼 수 있어요. 어떻게 쓰러졌는지도 알려줘요.' },
+  { v: '3.0', d: '요약', t: '📜 경기 요약과 MVP',
+    body: '한 판이 끝나면 시간순 경기 흐름과 MVP, 최다 처치, 코인 왕이 나와요.' },
+  { v: '3.0', d: '도감', t: '📚 도감과 튜토리얼',
+    body: '맵·모드·파워업·스킬을 처음 만나면 도감에 기록돼요. 다 채우면 보너스! 처음 접속하면 튜토리얼도 있어요.' },
+  { v: '3.0', d: '기록', t: '🏆 개인 기록',
+    body: '최근 20판의 한 판 최고 코인·처치·보상과 승패 흐름을 볼 수 있어요.' }
+];
+let newsSeen = 0;
+function newsUnread() { return Math.max(0, NEWS.length - (S.newsSeen | 0)); }
+function renderNews() {
+  let h = panelHead('📰 업데이트 소식');
+  h += '<div style="font-size:12px;opacity:.7;margin-bottom:6px">머더 미스터리 ' + NEWS[0].v + ' 버전 · 새 소식 ' + NEWS.length + '개</div>';
+  NEWS.forEach((n, i) => {
+    const fresh = i >= (S.newsSeen | 0);
+    h += '<div style="margin:7px 0;padding:8px 10px;border-radius:10px;background:' + (fresh ? '#1e3a5f' : '#1e293b') + '"><b>' + n.t + '</b>' + (fresh ? ' <span style="color:#fde047;font-size:11px">NEW</span>' : '') +
+      '<div style="font-size:13px;line-height:1.6;opacity:.9;margin-top:3px">' + n.body + '</div></div>';
+  });
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  if ((S.newsSeen | 0) < NEWS.length) { S.newsSeen = NEWS.length; persist(); }
+}
+MENU_ITEMS.push(['news', '📰', '소식']);
+PANEL_EXT.news = renderNews;
+
+// ---------- 추가 설정 ----------
+function applyExtra() {
+  const sc = S.set.btnScale || 1;
+  document.querySelectorAll('.ab').forEach(b => { b.style.transform = sc === 1 ? '' : 'scale(' + sc + ')'; b.style.transformOrigin = 'bottom right'; });
+  let st = document.getElementById('hiContrast');
+  if (S.set.contrast) {
+    if (!st) { st = document.createElement('style'); st.id = 'hiContrast'; document.head.appendChild(st); }
+    st.textContent = '.chip{background:#000!important;border:2px solid #fff!important;color:#fff!important}';
+  } else if (st) st.remove();
+}
+const _renderSettingsBase = renderSettings;
+renderSettings = function () {
+  _renderSettingsBase();
+  const box = document.createElement('div');
+  box.innerHTML = '<hr style="opacity:.2"><b>🕹️ 추가 설정</b>' +
+    '<div style="margin:10px 0;display:flex;justify-content:space-between;align-items:center;gap:8px"><span>🔘 조작 버튼 크기</span><input type="range" id="sBtn" min="0.8" max="1.5" step="0.1" value="' + (S.set.btnScale || 1) + '"></div>' +
+    '<div style="margin:10px 0"><label><input type="checkbox" id="sCon" ' + (S.set.contrast ? 'checked' : '') + '> ⬛ 고대비 화면 (글자 칩을 더 또렷하게)</label></div>' +
+    '<button class="btn o" id="sTut" style="width:100%">🎓 튜토리얼 다시 보기</button>';
+  UI.panelBox.appendChild(box);
+  document.getElementById('sBtn').oninput = e => { S.set.btnScale = +e.target.value; applyExtra(); persist(); };
+  document.getElementById('sCon').onchange = e => { S.set.contrast = e.target.checked; applyExtra(); persist(); };
+  document.getElementById('sTut').onclick = () => { closePanel(); if (state === 'hub') tutStart(true); else SBX.toast('마을(로비)에서 다시 볼 수 있어요'); };
+};
 
 /* ============================================================
    마을 로비: 걸어다니는 광장 + 방 만들기 / 초대 / 15초 카운트다운
@@ -3349,6 +4447,7 @@ function renderRoom() {
     const members = Object.keys(R.members).map(k => R.members[k]).sort((a, b) => a.i - b.i);
     h += '<div style="font-size:15px">' + (R.host ? '👑 내가 만든 방' : '🏠 ' + escapeHtml((N.rooms[R.r] && N.rooms[R.r].h) || '방장') + '님의 방') + ' <small style="opacity:.7">👥 ' + members.length + ' / ' + R.cap + '</small></div>';
     h += '<div style="margin:6px 0;font-size:14px">' + (R.st === 'cd' ? '⏱️ <b style="color:#fde047;font-size:20px">' + R.left + '초</b> 뒤 시작!' : '다른 사람이 들어오면 15초 카운트다운이 시작돼요') + '</div>';
+    h += voteHtml(R) + recentHtml(R);
     h += '<b>참가자</b>' + members.map(m => '<div style="margin:3px 0">' + (m.sid === R.r ? '👑 ' : '🙂 ') + escapeHtml(m.name) + (m.sid === N.me.sid ? ' <small>(나)</small>' : '') + '</div>').join('');
     if (R.host) {
       const av = N.available();
@@ -3364,6 +4463,7 @@ function renderRoom() {
   UI.panelBox.innerHTML = h;
   bindClose();
   const q = s => UI.panelBox.querySelectorAll(s);
+  voteBind(); recentBind();
   const cap = document.getElementById('rCap');
   if (cap) cap.oninput = e => { roomCap = +e.target.value; document.getElementById('rCapV').textContent = roomCap + '명'; };
   const mk = document.getElementById('rMake');
@@ -3408,6 +4508,8 @@ function beginNetRound(info) {
 
   // 맵과 모드는 시드로 결정 (모두 같은 결과)
   mapIndex = Math.floor(rng() * MAPS.length);
+  const voted = voteMapFromSeed(info.seed);
+  if (voted >= 0) mapIndex = voted;
   buildMap(MAPS[mapIndex]);
   const allowed = [
     { id: 'classic', w: 50 }, { id: 'rush', w: 14 }, { id: 'dark', w: 12 }, { id: 'lowg', w: 12 }
@@ -3476,6 +4578,10 @@ function beginNetRound(info) {
   for (let i = 0; i < 28; i++) spawnCoin();
   for (let i = 0; i < 4 + perkLv('lucky'); i++) spawnPower();
   modeSetup();
+  codexSee('map', MAPS[mapIndex].id); codexSee('mode', curMode.id);
+  logReset();
+  recentAdd(info.members);
+  showRoundTip();
   resetEvents();
   window.SBX_MP_HIDE = true;
   netRound = { rid: N.room ? N.room.r : '', members: info.members, byId, goneT: {}, startedAt: performance.now() };
@@ -3586,7 +4692,9 @@ function initNet() {
   const N = window.SBXNet;
   if (!N) return;
   N.init('mm2', SBX.user || { id: '', name: '나' });
-  N.on('msg', onNetMsg);
+  N.on('msg', (ev, fs) => { if (!voteOnMsg(ev, fs)) onNetMsg(ev, fs); });
+  N.on('room', r => { if (!r) voteReset(''); else if (Vote.room !== r.r) voteReset(r.r); });
+  N.seedHook = voteSeedHook;
   // 로비에서는 로비 사람들의 유령만, 경기 중인 사람은 숨긴다
   window.SBX_MP_FILTER = (id) => {
     if (netRound) return false;
@@ -3594,6 +4702,113 @@ function initNet() {
     return !p || p.st !== 'play';
   };
   buildNetUi();
+}
+/* ============================================================
+   방 안 맵 투표
+   방에 들어가 있는 사람은 가고 싶은 맵에 투표할 수 있어요.
+   시작 순간 방장이 표를 세어서, 가장 많이 받은 맵을 시드 끝 두 자리에 넣어 보내요.
+   (표가 없으면 기존처럼 시드로 무작위 맵이 정해져요. 모든 사람의 맵이 항상 같아요.)
+   ============================================================ */
+const Vote = { votes: {}, mine: -1, room: '' };
+
+function voteReset(rid) {
+  Vote.votes = {};
+  Vote.mine = -1;
+  Vote.room = rid || '';
+}
+function voteSend(mapIdx) {
+  const N = SBXNet;
+  if (!N.room) return;
+  Vote.mine = mapIdx;
+  Vote.votes[N.me.sid] = mapIdx;
+  N.send({ k: 'mv', r: N.room.r, m: mapIdx });
+}
+function voteOnMsg(ev, fromSid) {
+  const N = SBXNet;
+  if (ev.k !== 'mv' || !N.room || N.room.r !== String(ev.r)) return false;
+  const m = ev.m | 0;
+  if (m < 0 || m >= MAPS.length) return true;
+  if (N.room.members[fromSid]) Vote.votes[fromSid] = m;
+  if (UI.cur === 'room') renderRoom();
+  return true;
+}
+function voteTally(members) {
+  const count = {};
+  members.forEach(m => {
+    const v = Vote.votes[m.sid];
+    if (v !== undefined && v >= 0) count[v] = (count[v] || 0) + 1;
+  });
+  let best = -1, bestN = 0;
+  Object.keys(count).forEach(k => { if (count[k] > bestN) { best = +k; bestN = count[k]; } });
+  return { best, count };
+}
+// 방장이 시작할 때: 시드 끝 두 자리 = (맵 번호+1), 0 이면 무작위
+function voteSeedHook(seed, members) {
+  const r = voteTally(members);
+  const base = Math.floor(seed / 100) * 100;
+  return r.best >= 0 ? base + r.best + 1 : base;
+}
+function voteMapFromSeed(seed) {
+  const code = seed % 100;
+  return code >= 1 && code <= MAPS.length ? code - 1 : -1;
+}
+function voteHtml(R) {
+  const members = Object.keys(R.members).map(k => R.members[k]);
+  const t = voteTally(members);
+  let h = '<hr style="opacity:.2"><b>🗳️ 맵 투표</b> <small style="opacity:.7">(가장 많이 받은 맵으로 시작해요)</small><div style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0">';
+  MAPS.forEach((m, i) => {
+    const c = t.count[i] || 0, mine = Vote.mine === i;
+    h += '<button class="btn ' + (mine ? 'g' : '') + '" data-vote="' + i + '" style="padding:4px 7px;font-size:11px;' + (c && !mine ? 'outline:2px solid #fde047;' : '') + '">' + m.n + (c ? ' <b>×' + c + '</b>' : '') + '</button>';
+  });
+  h += '</div><div style="font-size:12px;opacity:.75">' + (t.best >= 0 ? '현재 1위: ' + MAPS[t.best].n : '아직 투표가 없어서 무작위로 정해져요') + '</div>';
+  return h;
+}
+function voteBind() {
+  UI.panelBox.querySelectorAll('[data-vote]').forEach(b => b.onclick = () => {
+    voteSend(+b.dataset.vote);
+    Snd.click();
+    renderRoom();
+  });
+}
+/* ============================================================
+   최근 함께한 사람 — 방에서 같이 한 사람을 기억해 두었다가
+   로비에 있으면 한 번에 초대할 수 있어요.
+   ============================================================ */
+function recentAdd(members) {
+  const N = SBXNet;
+  if (!N || !N.ready) return;
+  if (!Array.isArray(S.recent)) S.recent = [];
+  members.forEach(m => {
+    if (m.sid === N.me.sid) return;
+    const i = S.recent.findIndex(r => r.sid === m.sid);
+    if (i >= 0) S.recent.splice(i, 1);
+    S.recent.unshift({ sid: m.sid, name: String(m.name || '').slice(0, 12), t: Date.now() });
+  });
+  if (S.recent.length > 12) S.recent.length = 12;
+  persist();
+}
+function recentOnline() {
+  const N = SBXNet;
+  if (!N || !N.ready || !Array.isArray(S.recent)) return [];
+  return S.recent.map(r => ({ r, p: N.peers[r.sid] })).filter(x => x.p && x.p.st === 'lobby');
+}
+function recentHtml(R) {
+  if (!Array.isArray(S.recent) || !S.recent.length) return '';
+  const on = recentOnline();
+  let h = '<hr style="opacity:.2"><b>🤝 최근 함께한 사람</b>';
+  S.recent.slice(0, 6).forEach(r => {
+    const live = on.find(x => x.r.sid === r.sid);
+    const ago = Math.max(1, Math.round((Date.now() - r.t) / 60000));
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0;font-size:13px"><span>' + (live ? '🟢' : '⚪') + ' ' + escapeHtml(r.name) +
+      ' <small style="opacity:.55">' + (ago < 60 ? ago + '분 전' : Math.round(ago / 60) + '시간 전') + '</small></span>' +
+      (R && R.host && live ? '<button class="btn" data-rinv="' + r.sid + '" style="padding:3px 9px;font-size:12px">초대</button>' : '') + '</div>';
+  });
+  return h;
+}
+function recentBind() {
+  UI.panelBox.querySelectorAll('[data-rinv]').forEach(b => b.onclick = () => {
+    if (SBXNet.invite(b.dataset.rinv)) { b.disabled = true; b.textContent = '보냄 ✓'; Snd.click(); }
+  });
 }
 
 /* ============================================================
@@ -3644,7 +4859,7 @@ function updateMe(dt) {
         else if (hasGun(me) && me.cd <= 0) { me.cd = 0.5; shoot(me); }
       }
       if (SBX.eat('a2') && isMurderer(me) && me.cd2 <= 0) { me.cd2 = 3; throwKnife(me); }
-      if (SBX.eat('a3') && isMurderer(me) && me.cd3 <= 0) { me.cd3 = 6 * (1 - 0.08 * perkLv('dasher')); dash(me); }
+      if (SBX.eat('a3') && isMurderer(me) && me.cd3 <= 0) useSkill(me);
       if (gunDrop && me.role === 'in' && !me.hero && Math.hypot(gunDrop.x - me.x, gunDrop.z - me.z) < 1.6) {
         me.hero = true; scene.remove(gunDrop.m); gunDrop = null; netGunPicked();
         SBX.toast('🔫 총을 주웠어요! 살인자를 쏘세요'); refreshRoleUi();
@@ -3706,6 +4921,7 @@ $('cv').addEventListener('pointerup', e => {
 SBX.start('mm2', save => {
   mergeSave(save);
   rollQuests();
+  challengeRoll();
   buildHud();
   refreshTitles();
   const nm = (SBX.user && SBX.user.name) || '나';
@@ -3725,6 +4941,7 @@ SBX.start('mm2', save => {
   initNet();
   enterHub();
   refreshCoinUi();
+  if (!S.tutDone && S.rounds === 0) setTimeout(() => tutStart(false), 4300);
   SBX.banner('🔪 머더 미스터리<br><small style="font-size:15px">🏠 파란 발판에서 방을 만들거나 🤖 초록 발판에서 연습해요</small>', 3600);
   if (S.set.hints && S.rounds === 0) setTimeout(() => SBX.toast('💡 우측 상단 🛒 상점 · 📜 퀘스트 · 📊 기록 · ⚙️ 설정'), 3600);
 
@@ -3738,9 +4955,14 @@ SBX.start('mm2', save => {
     UI.alive.textContent = state === 'hub' ? '👥 접속 ' + (typeof SBXNet !== 'undefined' ? SBXNet.peerList().length + 1 : 1) + '명' : '생존 ' + alivePlayers().length + ' · ' + MAPS[mapIndex].n;
 
     updateTimers(dt);
+    updateSkills(dt);
+    updateTutorial(dt);
+    updateTip(dt);
+    updateSpectate(dt);
     updateZones(dt);
     updateEvents(dt);
     updateBomb(dt);
+    updateHill(dt);
     updateCoinRush();
     updateCosmetics(dt);
     updateEmotes(dt);

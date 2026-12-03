@@ -126,7 +126,8 @@
     R.st = 'go';
     const list = Object.keys(R.members).map(k => R.members[k]).sort((a, b) => a.i - b.i);
     list.forEach((m, i) => { m.i = i; });
-    const seed = Math.floor(Math.random() * 1e9);
+    let seed = Math.floor(Math.random() * 1e9);
+    if (typeof N.seedHook === 'function') { try { seed = N.seedHook(seed, list) | 0 || seed; } catch (e) { /* 무시 */ } }
     const burst = () => {
       list.forEach(m => send({ k: 'mb', r: R.r, i: m.i, s: m.sid, n: m.name, id: m.id.slice(0, 30) }));
       send({ k: 'go', r: R.r, seed, c: list.length });
