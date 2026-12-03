@@ -4614,13 +4614,653 @@ ACHS.push(
   { id: 'as2k', t: '필터·자동 판매로 2,000개 팔기', test: s => !!(s.as && s.as.sold >= 2000), r: 3e8 }
 );
 /* ============================================================
+   🏅 작물 훈장: 같은 작물을 많이 거두면 훈장과 보상을 받아요
+   - 작물마다 수확 횟수로 5단계 (50 · 200 · 1,000 · 5,000 · 20,000)
+   - 가치 보너스는 기존 '숙련도(레벨)'가 맡고, 훈장은 보상 전용이라 값이 이중으로 오르지 않아요
+   ============================================================ */
+const MAS_TIERS = [
+  { n: 50, m: 5000, t: '견습', e: '🥉' },
+  { n: 200, m: 40000, t: '숙련', e: '🥈' },
+  { n: 1000, m: 500000, t: '장인', e: '🥇' },
+  { n: 5000, m: 8000000, t: '명인', e: '💎', sprout: 1 },
+  { n: 20000, m: 200000000, t: '전설', e: '👑', sprout: 3 }
+];
+extendDefault({ mas: { claim: {}, shown: {} } });
+SAVE_FIX.push(s => {
+  if (!s.mas || typeof s.mas !== 'object' || Array.isArray(s.mas)) s.mas = { claim: {}, shown: {} };
+  ['claim', 'shown'].forEach(k => { if (!s.mas[k] || typeof s.mas[k] !== 'object' || Array.isArray(s.mas[k])) s.mas[k] = {}; });
+});
+function masCount(id) { return (S.alm && S.alm.cropH && S.alm.cropH[id]) | 0; }
+function masTier(id) {
+  const c = masCount(id);
+  let t = -1;
+  MAS_TIERS.forEach((x, i) => { if (c >= x.n) t = i; });
+  return t;
+}
+function masNext(id) { const t = masTier(id); return MAS_TIERS[t + 1] || null; }
+function masProgress(id) {
+  const t = masTier(id), c = masCount(id), lo = t < 0 ? 0 : MAS_TIERS[t].n, nx = MAS_TIERS[t + 1];
+  if (!nx) return 1;
+  return Math.max(0, Math.min(1, (c - lo) / (nx.n - lo)));
+}
+function masReady(id, i) { return masCount(id) >= MAS_TIERS[i].n && !S.mas.claim[id + ':' + i]; }
+function masAnyReady() { return CROPS.some(c => MAS_TIERS.some((t, i) => masReady(c.id, i))); }
+function masClaim(id, i) {
+  if (!CMAP[id] || !MAS_TIERS[i] || !masReady(id, i)) return false;
+  const t = MAS_TIERS[i];
+  S.mas.claim[id + ':' + i] = 1;
+  const v = dayMoney(t.m);
+  S.money += v;
+  if (t.sprout) S.sprouts += t.sprout;
+  Snd.hatch(); persist(); refreshBar();
+  SBX.toast(t.e + ' ' + CMAP[id].e + CMAP[id].n + ' ' + t.t + ' 훈장 보상! 💰 ' + SBX.fmt(v) + (t.sprout ? ' · 🌱 +' + t.sprout : ''), '#fde047');
+  return true;
+}
+function masClaimAll() {
+  let n = 0;
+  CROPS.forEach(c => MAS_TIERS.forEach((t, i) => { if (masClaim(c.id, i)) n++; }));
+  return n;
+}
+// 훈장 단계가 오르면 알려 줘요 (수확 가치는 바꾸지 않아요)
+HARVEST_HOOKS.push(function (i, c, m, v) {
+  const t = masTier(c.id);
+  const before = S.mas.shown[c.id];
+  if (t > (before === undefined ? -1 : before)) {
+    S.mas.shown[c.id] = t;
+    if (t >= 0 && before !== undefined) SBX.toast(MAS_TIERS[t].e + ' ' + c.e + c.n + ' ' + MAS_TIERS[t].t + ' 훈장!', '#bef264');
+  }
+});
+function masTotalTiers() { return CROPS.reduce((a, c) => a + masTier(c.id) + 1, 0); }
+PANEL_EXT.mastery = function () {
+  UI.cur = 'mastery'; UI.panel.style.display = 'flex';
+  const total = masTotalTiers(), max = CROPS.length * MAS_TIERS.length;
+  let h = head('🏅 작물 훈장');
+  h += '<div style="font-size:12px;opacity:.8;margin-bottom:6px">등급 ' + total + ' / ' + max + ' · 같은 작물을 많이 거두면 훈장 보상을 받아요 (가치 보너스는 기존 숙련도 레벨이 담당)</div>';
+  h += '<button class="btn o" id="masAll" style="width:100%;margin-bottom:8px" ' + (masAnyReady() ? '' : 'disabled') + '>🎁 받을 보상 모두 받기</button>';
+  CROPS.forEach(c => {
+    const t = masTier(c.id), nx = masNext(c.id), cnt = masCount(c.id);
+    h += '<div style="margin:5px 0;padding:6px 8px;background:#ffffff10;border-radius:10px"><div style="display:flex;justify-content:space-between;font-size:13px"><b>' + c.e + ' ' + c.n + '</b><span>' + (t < 0 ? '미등급' : MAS_TIERS[t].e + ' ' + MAS_TIERS[t].t) + '</span></div>';
+    h += '<div style="height:6px;background:#00000055;border-radius:3px;margin:4px 0;overflow:hidden"><div style="height:100%;width:' + Math.round(masProgress(c.id) * 100) + '%;background:#84cc16"></div></div>';
+    h += '<div style="font-size:11px;opacity:.75;display:flex;justify-content:space-between"><span>수확 ' + SBX.fmt(cnt) + '개' + (nx ? ' / 다음 ' + SBX.fmt(nx.n) : ' · 최고 등급') + '</span><span>';
+    MAS_TIERS.forEach((x, i) => { if (masReady(c.id, i)) h += '<button class="btn g" data-mc="' + c.id + ':' + i + '" style="padding:1px 6px;font-size:11px;margin-left:3px">' + x.e + '받기</button>'; });
+    h += '</span></div></div>';
+  });
+  UI.box.innerHTML = h; bindX();
+  document.getElementById('masAll').onclick = () => { masClaimAll(); PANEL_EXT.mastery(); };
+  UI.box.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => { const p = b.dataset.mc.split(':'); masClaim(p[0], +p[1]); PANEL_EXT.mastery(); });
+};
+HUB_ADD.push(['mastery', '🏅', '작물 훈장', '작물별 5단계 보상']);
+ACHS.push(
+  { id: 'mas5', t: '작물 훈장 합계 5개', test: s => masTotalTiers() >= 5, r: 200000 },
+  { id: 'mas30', t: '작물 훈장 합계 30개', test: s => masTotalTiers() >= 30, r: 60000000 }
+);
+/* ============================================================
+   🥁 수확 콤보: 3초 안에 이어서 수확하면 콤보가 쌓여 수확 가치가 커져요
+   - 콤보 10마다 +5% (최대 +50%) · 콤보가 끊기면 처음부터
+   - 최고 콤보 기록과 마일스톤 보상이 있어요
+   ============================================================ */
+const CB_WINDOW = 3.0, CB_STEP = 10, CB_PER = 0.05, CB_MAX = 0.5;
+const CB_MILES = [
+  { n: 25, m: 30000, t: '콤보 25' },
+  { n: 60, m: 400000, t: '콤보 60' },
+  { n: 120, m: 6000000, t: '콤보 120' },
+  { n: 250, m: 150000000, t: '콤보 250', sprout: 1 }
+];
+extendDefault({ cb: { best: 0, claim: {}, total: 0 } });
+SAVE_FIX.push(s => {
+  if (!s.cb || typeof s.cb !== 'object' || Array.isArray(s.cb)) s.cb = { best: 0, claim: {}, total: 0 };
+  s.cb.best = s.cb.best | 0; s.cb.total = s.cb.total | 0;
+  if (!s.cb.claim || typeof s.cb.claim !== 'object' || Array.isArray(s.cb.claim)) s.cb.claim = {};
+});
+const CB = { n: 0, left: 0, chip: null };
+function cbMul(n) { return 1 + Math.min(CB_MAX, Math.floor(n / CB_STEP) * CB_PER); }
+function cbHit() {
+  CB.n++; CB.left = CB_WINDOW;
+  S.cb.total++;
+  if (CB.n > S.cb.best) S.cb.best = CB.n;
+  return CB.n;
+}
+function cbBreak() {
+  if (CB.n >= 10) SBX.toast('🥁 콤보 ' + CB.n + ' 끝!', '#fcd34d');
+  CB.n = 0; CB.left = 0;
+}
+HARVEST_HOOKS.push(function (i, c, m, v) {
+  const n = cbHit();
+  return v * cbMul(n);
+});
+function cbReady(i) { return S.cb.best >= CB_MILES[i].n && !S.cb.claim[CB_MILES[i].n]; }
+function cbAnyReady() { return CB_MILES.some((x, i) => cbReady(i)); }
+function cbClaim(i) {
+  if (!CB_MILES[i] || !cbReady(i)) return false;
+  const x = CB_MILES[i], v = dayMoney(x.m);
+  S.cb.claim[x.n] = 1; S.money += v;
+  if (x.sprout) S.sprouts += x.sprout;
+  Snd.hatch(); persist(); refreshBar();
+  SBX.toast('🥁 ' + x.t + ' 달성! 💰 ' + SBX.fmt(v) + (x.sprout ? ' · 🌱 +' + x.sprout : ''), '#fde047');
+  return true;
+}
+START_HOOKS.push(function () {
+  CB.chip = el('div', { className: 'chip', style: 'right:10px;top:300px;font-size:13px;display:none;text-align:center;pointer-events:none' }, '');
+  document.getElementById('hud').appendChild(CB.chip);
+});
+TICK_HOOKS.push(function (dt) {
+  if (CB.n > 0) {
+    CB.left -= dt;
+    if (CB.left <= 0) cbBreak();
+  }
+  if (!CB.chip) return;
+  if (CB.n >= 3) {
+    CB.chip.style.display = 'block';
+    const pct = Math.max(0, Math.min(1, CB.left / CB_WINDOW));
+    CB.chip.innerHTML = '🥁 <b>' + CB.n + ' 콤보</b> ×' + cbMul(CB.n).toFixed(2) + '<div style="height:4px;background:#00000066;border-radius:2px;margin-top:3px"><div style="height:100%;width:' + Math.round(pct * 100) + '%;background:#fbbf24;border-radius:2px"></div></div>';
+  } else CB.chip.style.display = 'none';
+});
+PANEL_EXT.combo = function () {
+  UI.cur = 'combo'; UI.panel.style.display = 'flex';
+  let h = head('🥁 수확 콤보');
+  h += '<div style="text-align:center;margin:6px 0"><div style="font-size:36px">🥁</div><div style="font-size:13px">최고 콤보 <b>' + S.cb.best + '</b> · 지금까지 이어 수확 ' + SBX.fmt(S.cb.total) + '번</div><div style="font-size:12px;opacity:.75;margin-top:4px">' + CB_WINDOW + '초 안에 다음 작물을 수확하면 콤보가 이어져요<br>콤보 ' + CB_STEP + '마다 수확 가치 +' + Math.round(CB_PER * 100) + '% (최대 +' + Math.round(CB_MAX * 100) + '%)</div></div>';
+  h += '<div style="font-size:12px;opacity:.7;margin:6px 0 2px">콤보 배율표</div><div style="display:flex;gap:3px;flex-wrap:wrap;margin-bottom:8px">' + [0, 10, 20, 30, 40, 50, 60].map(n => '<span style="padding:2px 6px;border-radius:6px;font-size:11px;background:' + (CB.n >= n && n > 0 ? '#f59e0b55' : '#ffffff14') + '">' + n + '→×' + cbMul(n).toFixed(2) + '</span>').join('') + '</div>';
+  CB_MILES.forEach((x, i) => {
+    const ok = S.cb.best >= x.n, got = S.cb.claim[x.n];
+    h += '<div style="margin:4px 0;padding:6px 8px;background:#ffffff10;border-radius:8px;display:flex;justify-content:space-between;align-items:center;opacity:' + (ok ? 1 : 0.55) + '"><span>' + (got ? '✅' : ok ? '🎁' : '🔒') + ' ' + x.t + '</span>' + (cbReady(i) ? '<button class="btn g" data-cm="' + i + '" style="padding:3px 8px">받기</button>' : '<small style="opacity:.7">💰 ' + SBX.fmt(dayMoney(x.m)) + (x.sprout ? ' · 🌱' + x.sprout : '') + '</small>') + '</div>';
+  });
+  h += '<div style="font-size:11px;opacity:.6;margin-top:8px">tip: 다 자란 밭이 많을 때 한꺼번에 눌러 보세요. 자동 수확(토끼)도 콤보로 계산돼요.</div>';
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { cbClaim(+b.dataset.cm); PANEL_EXT.combo(); });
+};
+HUB_ADD.push(['combo', '🥁', '수확 콤보', '이어 수확 보너스']);
+ACHS.push(
+  { id: 'cb30', t: '수확 콤보 30 달성', test: s => !!(s.cb && s.cb.best >= 30), r: 100000 },
+  { id: 'cb100', t: '수확 콤보 100 달성', test: s => !!(s.cb && s.cb.best >= 100), r: 20000000 }
+);
+/* ============================================================
+   🙏 기우제: 돈을 내고 다음 날씨를 내가 고르는 의식
+   - 맑은 날에만 올릴 수 있고, 날씨마다 값과 기다리는 시간이 달라요
+   - 날씨는 곧 변이! 서리 · 번개 · 달빛 · 유성우로 원하는 변이를 노려 보세요
+   ============================================================ */
+const RIT_LIST = [
+  { id: 'rain', e: '🌧️', n: '기우제', m: 20000, cd: 120, mut: '젖은 ×2 · 성장 ×1.5' },
+  { id: 'frost', e: '❄️', n: '서리 의식', m: 150000, cd: 180, mut: '얼음 ×4' },
+  { id: 'thunder', e: '⛈️', n: '뇌우 의식', m: 1200000, cd: 240, mut: '감전 ×8' },
+  { id: 'moon', e: '🌙', n: '달맞이 의식', m: 9000000, cd: 300, mut: '달빛 ×5' },
+  { id: 'meteor', e: '☄️', n: '별똥별 의식', m: 150000000, cd: 600, mut: '천체 ×15' }
+];
+extendDefault({ rit: { n: 0, cdUntil: 0, per: {}, spent: 0 } });
+SAVE_FIX.push(s => {
+  if (!s.rit || typeof s.rit !== 'object' || Array.isArray(s.rit)) s.rit = { n: 0, cdUntil: 0, per: {}, spent: 0 };
+  s.rit.n = s.rit.n | 0; s.rit.cdUntil = +s.rit.cdUntil || 0; s.rit.spent = +s.rit.spent || 0;
+  if (!s.rit.per || typeof s.rit.per !== 'object' || Array.isArray(s.rit.per)) s.rit.per = {};
+});
+function ritCost(r) { return dayMoney(r.m); }
+function ritCdLeft() { return Math.max(0, Math.ceil((S.rit.cdUntil - Date.now()) / 1000)); }
+function ritCan(id) {
+  const r = RIT_LIST.find(x => x.id === id);
+  if (!r) return '없는 의식이에요';
+  if (!weather || weather.t !== 'clear') return '날씨가 맑을 때만 올릴 수 있어요';
+  if (ritCdLeft() > 0) return '의식이 끝나길 ' + ritCdLeft() + '초 기다려요';
+  if (S.money < ritCost(r)) return '💰이 모자라요';
+  return '';
+}
+function ritPerform(id) {
+  const why = ritCan(id);
+  if (why) return why;
+  const r = RIT_LIST.find(x => x.id === id), cost = ritCost(r);
+  S.money -= cost; S.rit.spent += cost; S.rit.n++;
+  S.rit.per[id] = (S.rit.per[id] | 0) + 1;
+  S.rit.cdUntil = Date.now() + r.cd * 1000;
+  weather.nextType = id;
+  weather.next = Date.now() + 4000;                         // 곧 날씨가 바뀌어요
+  Snd.hatch(); persist(); refreshBar(); checkAch();
+  SBX.toast(r.e + ' ' + r.n + '을 올렸어요! 곧 날씨가 바뀌어요', '#bfdbfe');
+  return '';
+}
+PANEL_EXT.ritual = function () {
+  UI.cur = 'ritual'; UI.panel.style.display = 'flex';
+  const clear = weather && weather.t === 'clear', cd = ritCdLeft();
+  let h = head('🙏 날씨 의식 <small style="opacity:.7">' + S.rit.n + '번</small>');
+  h += '<div style="font-size:12px;opacity:.8;margin-bottom:6px;line-height:1.6">지금 날씨: <b>' + (WEATHERS[weather.t] ? WEATHERS[weather.t].n.split(' (')[0] : '맑음') + '</b>' + (clear ? '' : ' · 맑아질 때까지 기다려요') + (cd ? ' · 🕯️ 재사용 ' + cd + '초' : '') + '</div>';
+  RIT_LIST.forEach(r => {
+    const why = ritCan(r.id);
+    h += '<div style="margin:5px 0;padding:8px;background:#ffffff10;border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>' + r.e + ' ' + r.n + '</b><div style="font-size:11px;opacity:.75">' + r.mut + ' · 올린 횟수 ' + (S.rit.per[r.id] | 0) + '</div></div><button class="btn ' + (why ? '' : 'g') + '" data-rt="' + r.id + '" style="padding:5px 9px;font-size:12px" ' + (why ? 'disabled' : '') + '>💰 ' + SBX.fmt(ritCost(r)) + '</button></div>';
+  });
+  h += '<div style="font-size:11px;opacity:.65;margin-top:8px">의식에 쓴 돈 💰 ' + SBX.fmt(S.rit.spent) + ' · 올리면 4초 뒤 날씨가 바뀌고 그 날씨의 보통 시간만큼 이어져요.</div>';
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { const w = ritPerform(b.dataset.rt); if (w) SBX.toast(w); PANEL_EXT.ritual(); });
+};
+HUB_ADD.push(['ritual', '🙏', '날씨 의식', '다음 날씨 고르기']);
+ACHS.push(
+  { id: 'rit1', t: '날씨 의식 처음 올리기', test: s => !!(s.rit && s.rit.n >= 1), r: 60000 },
+  { id: 'rit30', t: '날씨 의식 30번 올리기', test: s => !!(s.rit && s.rit.n >= 30), r: 80000000 }
+);
+/* ============================================================
+   ⏱️ 3분 수확 도전: 3분 동안 수확으로 얼마나 벌 수 있을까?
+   - 시작하면 3분 타이머가 돌고, 그 안에 수확한 가치를 합쳐요
+   - 등급(동 · 은 · 금 · 백금 · 전설)은 내 환생 단계에 맞춰 달라져요
+   - 하루에 보상은 3번까지, 기록은 언제든 갱신할 수 있어요
+   ============================================================ */
+const CH_TIME = 180, CH_DAILY = 3;
+const CH_GRADES = [
+  { id: 'bronze', e: '🥉', n: '동', need: 3000, m: 15000 },
+  { id: 'silver', e: '🥈', n: '은', need: 20000, m: 80000 },
+  { id: 'gold', e: '🥇', n: '금', need: 120000, m: 400000 },
+  { id: 'plat', e: '💎', n: '백금', need: 800000, m: 2500000, sprout: 1 },
+  { id: 'legend', e: '👑', n: '전설', need: 6000000, m: 15000000, sprout: 2 }
+];
+extendDefault({ ch: { best: 0, runs: 0, day: '', done: 0, gradeBest: -1 } });
+SAVE_FIX.push(s => {
+  const d = { best: 0, runs: 0, day: '', done: 0, gradeBest: -1 };
+  if (!s.ch || typeof s.ch !== 'object' || Array.isArray(s.ch)) s.ch = d;
+  Object.keys(d).forEach(k => { if (typeof s.ch[k] !== typeof d[k]) s.ch[k] = d[k]; });
+});
+const CH = { on: false, left: 0, sum: 0, n: 0, chip: null, last: null };
+function chNeed(g) { return Math.floor(g.need * Math.pow(2.2, Math.min(14, S.rebirth))); }
+function chGradeOf(v) {
+  let gi = -1;
+  CH_GRADES.forEach((g, i) => { if (v >= chNeed(g)) gi = i; });
+  return gi;
+}
+function chRunsToday() { return S.ch.day === today() ? S.ch.done : 0; }
+function chStart() {
+  if (CH.on) return false;
+  CH.on = true; CH.left = CH_TIME; CH.sum = 0; CH.n = 0; CH.last = null;
+  SBX.banner('⏱️ 3분 도전 시작!<br><small style="font-size:14px">최대한 많이 수확해요</small>', 1800);
+  return true;
+}
+function chFinish() {
+  if (!CH.on) return null;
+  CH.on = false;
+  const gi = chGradeOf(CH.sum), res = { sum: CH.sum, n: CH.n, grade: gi, money: 0, sprout: 0, rec: false, paid: false };
+  S.ch.runs++;
+  if (CH.sum > S.ch.best) { S.ch.best = CH.sum; res.rec = true; }
+  if (gi > S.ch.gradeBest) S.ch.gradeBest = gi;
+  if (S.ch.day !== today()) { S.ch.day = today(); S.ch.done = 0; }
+  if (gi >= 0 && S.ch.done < CH_DAILY) {
+    const g = CH_GRADES[gi];
+    res.money = dayMoney(g.m); res.sprout = g.sprout || 0; res.paid = true;
+    S.money += res.money; S.sprouts += res.sprout;
+    S.ch.done++;
+  }
+  CH.last = res;
+  Snd.hatch(); persist(); refreshBar(); checkAch();
+  SBX.banner((gi >= 0 ? CH_GRADES[gi].e + ' ' + CH_GRADES[gi].n + ' 등급!' : '아쉬워요, 등급 없음') + '<br><small style="font-size:14px">' + SBX.fmt(CH.sum) + ' 수확' + (res.rec ? ' · 신기록!' : '') + '</small>', 3000);
+  if (UI.cur === 'challenge') PANEL_EXT.challenge();
+  return res;
+}
+HARVEST_HOOKS.push(function (i, c, m, v) {
+  if (CH.on) { CH.sum += v; CH.n++; }
+});
+START_HOOKS.push(function () {
+  CH.chip = el('div', { className: 'chip', style: 'right:10px;top:250px;font-size:12px;display:none;text-align:center;pointer-events:none' }, '');
+  document.getElementById('hud').appendChild(CH.chip);
+});
+TICK_HOOKS.push(function (dt) {
+  if (CH.on) {
+    CH.left -= dt;
+    if (CH.left <= 0) { chFinish(); }
+  }
+  if (!CH.chip) return;
+  if (CH.on) {
+    CH.chip.style.display = 'block';
+    const gi = chGradeOf(CH.sum), mm = Math.floor(CH.left / 60), ss = ('0' + Math.floor(CH.left % 60)).slice(-2);
+    CH.chip.innerHTML = '⏱️ <b>' + mm + ':' + ss + '</b><br>💰 ' + SBX.fmt(CH.sum) + (gi >= 0 ? ' ' + CH_GRADES[gi].e : '');
+  } else CH.chip.style.display = 'none';
+});
+PANEL_EXT.challenge = function () {
+  UI.cur = 'challenge'; UI.panel.style.display = 'flex';
+  let h = head('⏱️ 3분 수확 도전');
+  h += '<div style="font-size:12px;opacity:.8;margin-bottom:6px">최고 기록 <b>' + SBX.fmt(S.ch.best) + '</b> · 도전 ' + S.ch.runs + '번 · 오늘 보상 ' + chRunsToday() + ' / ' + CH_DAILY + '</div>';
+  if (CH.on) {
+    h += '<div style="text-align:center;padding:14px;background:#ffffff10;border-radius:12px"><div style="font-size:30px">⏱️</div><b>진행 중! ' + Math.ceil(CH.left) + '초 남음</b><div>지금까지 💰 ' + SBX.fmt(CH.sum) + ' (' + CH.n + '개)</div></div>';
+    h += '<button class="btn r" id="chStop" style="width:100%;margin-top:8px">그만하기 (지금 기록으로 끝내기)</button>';
+  } else {
+    h += '<button class="btn g" id="chGo" style="width:100%;padding:12px;font-size:16px">▶ 도전 시작</button>';
+  }
+  if (CH.last && !CH.on) h += '<div style="margin-top:8px;padding:8px;border-radius:10px;background:#16a34a33;font-size:13px">방금 결과: ' + (CH.last.grade >= 0 ? CH_GRADES[CH.last.grade].e + ' ' + CH_GRADES[CH.last.grade].n : '등급 없음') + ' · 💰 ' + SBX.fmt(CH.last.sum) + (CH.last.rec ? ' · 🎉 신기록' : '') + '<br>' + (CH.last.paid ? '보상 💰 ' + SBX.fmt(CH.last.money) + (CH.last.sprout ? ' · 🌱+' + CH.last.sprout : '') : '보상 없음 (등급이 없거나 오늘 보상을 다 받았어요)') + '</div>';
+  h += '<div style="font-size:12px;opacity:.7;margin:10px 0 3px">등급 기준 (환생 단계에 맞춰 올라가요)</div>';
+  CH_GRADES.forEach((g, i) => {
+    h += '<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 6px;opacity:' + (S.ch.gradeBest >= i ? 1 : 0.6) + '"><span>' + g.e + ' ' + g.n + (S.ch.gradeBest >= i ? ' ✔' : '') + '</span><span>' + SBX.fmt(chNeed(g)) + ' 수확 → 💰 ' + SBX.fmt(dayMoney(g.m)) + (g.sprout ? ' · 🌱' + g.sprout : '') + '</span></div>';
+  });
+  UI.box.innerHTML = h; bindX();
+  const go = document.getElementById('chGo'), st = document.getElementById('chStop');
+  if (go) go.onclick = () => { chStart(); closePanel(); };
+  if (st) st.onclick = () => { chFinish(); };
+};
+HUB_ADD.push(['challenge', '⏱️', '3분 도전', '수확 기록 도전']);
+ACHS.push(
+  { id: 'ch1', t: '3분 도전 등급 받기', test: s => !!(s.ch && s.ch.gradeBest >= 0), r: 80000 },
+  { id: 'ch4', t: '3분 도전 백금 등급 이상', test: s => !!(s.ch && s.ch.gradeBest >= 3), r: 90000000 }
+);
+/* ============================================================
+   📊 기록실: 최근 7일 수확 · 수입 그래프와 개인 최고 기록 모음
+   - 날마다 수확량 / 판매 수입 / 수확 가치를 기록해요 (최근 14일만 보관)
+   ============================================================ */
+extendDefault({ rec: { days: {}, bestDayEarn: 0, bestDayH: 0, maxBag: 0 } });
+SAVE_FIX.push(s => {
+  if (!s.rec || typeof s.rec !== 'object' || Array.isArray(s.rec)) s.rec = { days: {}, bestDayEarn: 0, bestDayH: 0, maxBag: 0 };
+  if (!s.rec.days || typeof s.rec.days !== 'object' || Array.isArray(s.rec.days)) s.rec.days = {};
+  s.rec.bestDayEarn = +s.rec.bestDayEarn || 0; s.rec.bestDayH = s.rec.bestDayH | 0; s.rec.maxBag = s.rec.maxBag | 0;
+  recTrim(s.rec);
+});
+function recTrim(r) {
+  const keys = Object.keys(r.days).sort();
+  while (keys.length > 14) delete r.days[keys.shift()];
+}
+function recDay(key) {
+  const k = key || today();
+  if (!S.rec.days[k]) { S.rec.days[k] = { h: 0, earn: 0, val: 0 }; recTrim(S.rec); }
+  return S.rec.days[k];
+}
+function recDateKey(offset) {
+  const d = new Date(Date.now() - offset * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+HARVEST_HOOKS.push(function (i, c, m, v) {
+  const d = recDay();
+  d.h++; d.val += v;
+  if (d.h > S.rec.bestDayH) S.rec.bestDayH = d.h;
+});
+SELL_HOOKS.push(function (v, cnt) {
+  const d = recDay();
+  d.earn += v;
+  if (d.earn > S.rec.bestDayEarn) S.rec.bestDayEarn = d.earn;
+});
+TICK_HOOKS.push(function () {
+  if (S.bag.length > S.rec.maxBag) S.rec.maxBag = S.bag.length;
+});
+function recWeek(field) {
+  const out = [];
+  for (let i = 6; i >= 0; i--) {
+    const k = recDateKey(i), d = S.rec.days[k];
+    out.push({ k, label: k.slice(5).replace('-', '/'), v: d ? d[field] : 0 });
+  }
+  return out;
+}
+function recBars(title, field, color) {
+  const rows = recWeek(field), mx = Math.max(1, ...rows.map(r => r.v));
+  let h = '<div style="font-size:12px;opacity:.8;margin:10px 0 4px">' + title + '</div><div style="display:flex;align-items:flex-end;gap:4px;height:70px">';
+  rows.forEach((r, i) => {
+    const ph = Math.max(2, Math.round(r.v / mx * 60));
+    h += '<div style="flex:1;text-align:center;font-size:9px"><div style="height:' + ph + 'px;background:' + color + ';border-radius:3px 3px 0 0;opacity:' + (i === 6 ? 1 : 0.7) + '"></div></div>';
+  });
+  h += '</div><div style="display:flex;gap:4px">' + rows.map(r => '<div style="flex:1;text-align:center;font-size:9px;opacity:.6">' + r.label + '</div>').join('') + '</div>';
+  h += '<div style="font-size:11px;opacity:.7;margin-top:2px">7일 합계 ' + SBX.fmt(rows.reduce((a, r) => a + r.v, 0)) + '</div>';
+  return h;
+}
+PANEL_EXT.records = function () {
+  UI.cur = 'records'; UI.panel.style.display = 'flex';
+  const t = recDay();
+  let h = head('📊 기록실');
+  h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px">' + [
+    ['오늘 수확', SBX.fmt(t.h) + '개'], ['오늘 수입', '💰 ' + SBX.fmt(t.earn)],
+    ['하루 최고 수확', SBX.fmt(S.rec.bestDayH) + '개'], ['하루 최고 수입', '💰 ' + SBX.fmt(S.rec.bestDayEarn)],
+    ['가방 최대', S.rec.maxBag + '개'], ['총 수확', SBX.fmt(S.harvested)]
+  ].map(x => '<div style="padding:6px 8px;background:#ffffff10;border-radius:8px"><div style="opacity:.7">' + x[0] + '</div><b>' + x[1] + '</b></div>').join('') + '</div>';
+  h += recBars('🌾 최근 7일 수확 개수', 'h', '#84cc16');
+  h += recBars('💰 최근 7일 판매 수입', 'earn', '#fbbf24');
+  h += recBars('✨ 최근 7일 수확 가치', 'val', '#38bdf8');
+  UI.box.innerHTML = h; bindX();
+};
+HUB_ADD.push(['records', '📊', '기록실', '7일 그래프']);
+/* ============================================================
+   🎯 목표 계산기: 모으고 싶은 금액을 정하면 최근 수입으로 얼마나 걸릴지 알려 줘요
+   - 목표: 직접 입력 · 환생 필요 금액 · 다음 큰 장식 값 중에서 고를 수 있어요
+   - 수입은 기록실(최근 7일)의 판매 수입 평균을 써요
+   ============================================================ */
+extendDefault({ goal: { kind: 'rebirth', custom: 0 } });
+SAVE_FIX.push(s => {
+  if (!s.goal || typeof s.goal !== 'object' || Array.isArray(s.goal)) s.goal = { kind: 'rebirth', custom: 0 };
+  if (['rebirth', 'decor', 'custom'].indexOf(s.goal.kind) < 0) s.goal.kind = 'rebirth';
+  s.goal.custom = Math.max(0, +s.goal.custom || 0);
+});
+function goalIncomePerDay() {
+  const rows = recWeek('earn').filter(r => r.v > 0);
+  if (!rows.length) return 0;
+  return rows.reduce((a, r) => a + r.v, 0) / rows.length;
+}
+function goalNextDecor() {
+  const d = DECORS.filter(x => S.decor.indexOf(x.id) < 0).sort((a, b) => a.price - b.price)[0];
+  return d || null;
+}
+function goalTarget() {
+  const g = S.goal;
+  if (g.kind === 'rebirth') return { label: '🔄 다음 환생 조건', v: rebirthNeed(), money: S.earned };
+  if (g.kind === 'decor') {
+    const d = goalNextDecor();
+    return d ? { label: d.e + ' ' + d.n, v: d.price, money: S.money } : { label: '모든 장식을 샀어요', v: 0, money: S.money };
+  }
+  return { label: '✏️ 내가 정한 금액', v: g.custom, money: S.money };
+}
+// 남은 시간을 읽기 쉽게
+function goalEta(left, perDay) {
+  if (left <= 0) return '이미 달성했어요!';
+  if (perDay <= 0) return '최근 수입 기록이 없어서 계산할 수 없어요';
+  const days = left / perDay;
+  if (days < 1 / 24) return '1시간 안에';
+  if (days < 1) return '약 ' + Math.ceil(days * 24) + '시간';
+  if (days < 100) return '약 ' + (days < 10 ? days.toFixed(1) : Math.ceil(days)) + '일';
+  return '100일 넘게 걸려요';
+}
+function goalPct(t) { return t.v > 0 ? Math.max(0, Math.min(1, t.money / t.v)) : 1; }
+function goalParse(txt) {
+  const m = String(txt).replace(/[, ]/g, '').match(/^(\d+(?:\.\d+)?)([kKmMbBtT]?)$/);
+  if (!m) return 0;
+  const mul = { '': 1, k: 1e3, m: 1e6, b: 1e9, t: 1e12 }[m[2].toLowerCase()];
+  return Math.floor(parseFloat(m[1]) * mul);
+}
+PANEL_EXT.goal = function () {
+  UI.cur = 'goal'; UI.panel.style.display = 'flex';
+  const t = goalTarget(), per = goalIncomePerDay(), left = Math.max(0, t.v - t.money);
+  let h = head('🎯 목표 계산기');
+  h += '<div style="display:flex;gap:4px;margin-bottom:8px">' + [['rebirth', '🔄 환생'], ['decor', '🏮 장식'], ['custom', '✏️ 직접']].map(x => '<button class="btn ' + (S.goal.kind === x[0] ? 'g' : '') + '" data-gk="' + x[0] + '" style="flex:1;padding:5px">' + x[1] + '</button>').join('') + '</div>';
+  if (S.goal.kind === 'custom') h += '<div style="display:flex;gap:4px;margin-bottom:8px"><input id="gIn" placeholder="예: 5m, 2b, 300k" value="' + (S.goal.custom || '') + '" style="flex:1;padding:6px;border-radius:8px;border:0"><button class="btn o" id="gSet">정하기</button></div>';
+  h += '<div style="padding:10px;border-radius:12px;background:#ffffff10"><div style="font-size:13px"><b>' + t.label + '</b></div><div style="font-size:12px;opacity:.8;margin:4px 0">' + SBX.fmt(Math.floor(t.money)) + ' / ' + SBX.fmt(t.v) + (S.goal.kind === 'rebirth' ? ' (누적 번 돈 기준)' : '') + '</div>';
+  h += '<div style="height:10px;background:#00000055;border-radius:5px;overflow:hidden"><div style="height:100%;width:' + Math.round(goalPct(t) * 100) + '%;background:linear-gradient(90deg,#22c55e,#facc15)"></div></div>';
+  h += '<div style="font-size:12px;margin-top:6px">남은 금액 💰 ' + SBX.fmt(Math.ceil(left)) + '<br>하루 평균 수입 💰 ' + SBX.fmt(Math.floor(per)) + '<br>예상 도착: <b>' + goalEta(left, per) + '</b></div></div>';
+  h += '<div style="font-size:11px;opacity:.65;margin-top:8px">수입은 기록실의 최근 7일 중 판매한 날만 평균 내요. 오래 켜 둔 날이 많을수록 정확해져요.</div>';
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-gk]').forEach(b => b.onclick = () => { S.goal.kind = b.dataset.gk; persist(); PANEL_EXT.goal(); });
+  const set = document.getElementById('gSet');
+  if (set) set.onclick = () => { const v = goalParse(document.getElementById('gIn').value); if (!v) { SBX.toast('숫자를 입력해 주세요 (예: 5m)'); return; } S.goal.custom = v; persist(); PANEL_EXT.goal(); };
+};
+HUB_ADD.push(['goal', '🎯', '목표 계산기', '도착 예상']);
+/* ============================================================
+   🔔 씨앗 알림: 갖고 싶은 씨앗을 찜해 두면 재입고 때 알려 줘요
+   - 최대 5개까지 찜 · 재입고에서 찜한 씨앗이 들어오면 알림을 띄워요
+   ============================================================ */
+const SW_MAX = 5;
+extendDefault({ sw: { list: [], hits: 0 } });
+SAVE_FIX.push(s => {
+  if (!s.sw || typeof s.sw !== 'object' || Array.isArray(s.sw)) s.sw = { list: [], hits: 0 };
+  if (!Array.isArray(s.sw.list)) s.sw.list = [];
+  s.sw.list = s.sw.list.filter((id, i, a) => CMAP[id] && a.indexOf(id) === i).slice(0, SW_MAX);
+  s.sw.hits = s.sw.hits | 0;
+});
+function swToggle(id) {
+  if (!CMAP[id]) return false;
+  const i = S.sw.list.indexOf(id);
+  if (i >= 0) { S.sw.list.splice(i, 1); persist(); return true; }
+  if (S.sw.list.length >= SW_MAX) return false;
+  S.sw.list.push(id); persist(); return true;
+}
+function swInStock() { return S.sw.list.filter(id => (S.stock[id] | 0) > 0); }
+const _restockSw = restock;
+restock = function () {
+  _restockSw();
+  const got = swInStock();
+  if (got.length) {
+    S.sw.hits += got.length;
+    SBX.toast('🔔 찜한 씨앗 입고: ' + got.map(id => CMAP[id].e + CMAP[id].n).join(' '), '#fde68a');
+    persist();
+  }
+};
+PANEL_EXT.seedwatch = function () {
+  UI.cur = 'seedwatch'; UI.panel.style.display = 'flex';
+  let h = head('🔔 씨앗 알림 <small style="opacity:.7">' + S.sw.list.length + ' / ' + SW_MAX + '</small>');
+  h += '<div style="font-size:12px;opacity:.8;margin-bottom:6px">찜한 씨앗이 재입고되면 알려 줘요. 지금까지 알림 ' + S.sw.hits + '번</div>';
+  h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">' + CROPS.map(c => {
+    const on = S.sw.list.indexOf(c.id) >= 0, st = S.stock[c.id] | 0;
+    return '<button class="btn ' + (on ? 'g' : '') + '" data-sw="' + c.id + '" style="padding:5px 6px;font-size:12px;text-align:left">' + (on ? '🔔' : '🔕') + ' ' + c.e + ' ' + c.n + '<br><small style="opacity:.75">' + (st > 0 ? '재고 ' + st : '품절') + '</small></button>';
+  }).join('') + '</div>';
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { if (!swToggle(b.dataset.sw)) SBX.toast('최대 ' + SW_MAX + '개까지 찜할 수 있어요'); PANEL_EXT.seedwatch(); });
+};
+HUB_ADD.push(['seedwatch', '🔔', '씨앗 알림', '재입고 찜']);
+ACHS.push({ id: 'sw10', t: '씨앗 알림을 10번 받기', test: s => !!(s.sw && s.sw.hits >= 10), r: 40000 });
+/* ============================================================
+   🔍 가방 감정사: 가방 속 물건을 가치 순으로 보여 주고 종류별로 합계를 내요
+   - 가장 비싼 5개 · 종류별 개수와 합계 · 판매 시 예상 수입을 확인해요
+   ============================================================ */
+function apKind(f) {
+  const id = f.id || '';
+  if (id.indexOf('dish:') === 0) return '🍽️ 요리';
+  if (id.indexOf('fish:') === 0) return '🐟 물고기';
+  if (id.indexOf('ins:') === 0 || id.indexOf('bug:') === 0) return '🦋 곤충';
+  const c = CMAP[id];
+  if (c && f.n !== c.n) return '🧬 변이 작물';
+  return c ? '🌾 일반 작물' : '📦 기타';
+}
+function apUnit(f) { return f.v * (f.id ? marketMul(f.id) : 1); }
+function apSummary() {
+  const kinds = {}, top = [];
+  let total = 0;
+  S.bag.forEach(f => {
+    const v = apUnit(f), k = apKind(f);
+    if (!kinds[k]) kinds[k] = { n: 0, v: 0 };
+    kinds[k].n++; kinds[k].v += v; total += v;
+    top.push({ f, v });
+  });
+  top.sort((a, b) => b.v - a.v);
+  return { kinds, top: top.slice(0, 5), total, count: S.bag.length };
+}
+function apExpect(total) {
+  let mul = rebirthBonus(S) * (1 + petBonus('sell'));
+  SELL_MULS.forEach(f => { mul *= f(); });
+  return Math.floor(total * mul);
+}
+PANEL_EXT.appraiser = function () {
+  UI.cur = 'appraiser'; UI.panel.style.display = 'flex';
+  const r = apSummary();
+  let h = head('🔍 가방 감정사');
+  if (!r.count) h += '<p style="opacity:.7;text-align:center;margin:20px 0">가방이 비어 있어요. 수확하고 다시 찾아와요!</p>';
+  else {
+    h += '<div style="padding:10px;border-radius:12px;background:#ffffff10;text-align:center"><div style="font-size:12px;opacity:.75">가방 ' + r.count + '개를 지금 팔면</div><div style="font-size:22px;font-weight:700">💰 ' + SBX.fmt(apExpect(r.total)) + '</div></div>';
+    h += '<div style="font-size:12px;opacity:.8;margin:10px 0 3px">💎 가장 비싼 5개</div>';
+    r.top.forEach((t, i) => { h += '<div style="display:flex;justify-content:space-between;padding:4px 8px;margin:2px 0;background:#ffffff0c;border-radius:6px;font-size:13px"><span>' + (i + 1) + '. ' + t.f.e + ' ' + t.f.n + '</span><span>' + SBX.fmt(Math.floor(t.v)) + '</span></div>'; });
+    h += '<div style="font-size:12px;opacity:.8;margin:10px 0 3px">📦 종류별</div>';
+    Object.keys(r.kinds).sort((a, b) => r.kinds[b].v - r.kinds[a].v).forEach(k => {
+      const x = r.kinds[k], pct = Math.round(x.v / r.total * 100);
+      h += '<div style="margin:3px 0;font-size:12px"><div style="display:flex;justify-content:space-between"><span>' + k + ' ' + x.n + '개</span><span>' + SBX.fmt(Math.floor(x.v)) + ' (' + pct + '%)</span></div><div style="height:5px;background:#00000055;border-radius:3px"><div style="height:100%;width:' + pct + '%;background:#38bdf8;border-radius:3px"></div></div></div>';
+    });
+  }
+  UI.box.innerHTML = h; bindX();
+};
+HUB_ADD.push(['appraiser', '🔍', '가방 감정사', '가치 순 보기']);
+/* ============================================================
+   🧭 작물 추천: 지금 계절과 내 돈으로 어떤 작물이 가장 이득인지 계산해 줘요
+   - 이익 = 판매가 - 씨앗값, 분당 이익 = 이익 / 자라는 시간 (제철이면 더 빨리 자라요)
+   - 정렬 기준: 분당 이익 · 1개 이익 · 가격이 싼 순
+   ============================================================ */
+const ADV = { sort: 'perMin', onlyAfford: true, onlyStock: false };
+function advProfit(c) { return Math.max(0, Math.floor(c.sell * seasonSell(c)) - c.price); }
+function advDur(c) {
+  return c.dur / seasonGrow(c);
+}
+function advRows() {
+  let rows = CROPS.map(c => {
+    const p = advProfit(c), d = advDur(c);
+    return { c, profit: p, dur: d, perMin: p / (d / 60), fit: seasonFit(c), stock: S.stock[c.id] | 0, afford: S.money >= c.price };
+  });
+  if (ADV.onlyAfford) rows = rows.filter(r => r.afford);
+  if (ADV.onlyStock) rows = rows.filter(r => r.stock > 0);
+  const key = ADV.sort;
+  rows.sort((a, b) => key === 'cheap' ? a.c.price - b.c.price : key === 'profit' ? b.profit - a.profit : b.perMin - a.perMin);
+  return rows;
+}
+function advBest() {
+  const r = advRows().filter(x => x.stock > 0);
+  return r.length ? r[0] : null;
+}
+function advTimeText(sec) { return sec < 90 ? Math.round(sec) + '초' : Math.round(sec / 60) + '분'; }
+PANEL_EXT.advisor = function () {
+  UI.cur = 'advisor'; UI.panel.style.display = 'flex';
+  const rows = advRows(), best = advBest();
+  let h = head('🧭 작물 추천');
+  h += '<div style="font-size:12px;opacity:.8;margin-bottom:6px">' + SEASONS[curSeason()].n + ' · 제철은 더 빨리 자라고 비싸게 팔려요 (계절 보정 반영)</div>';
+  if (best) h += '<div style="padding:8px 10px;border-radius:10px;background:#16a34a33;margin-bottom:8px;font-size:13px">👍 지금 가장 좋은 선택: <b>' + best.c.e + ' ' + best.c.n + '</b> (재고 ' + best.stock + ' · 분당 💰 ' + SBX.fmt(Math.floor(best.perMin)) + ')</div>';
+  h += '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">' + [['perMin', '분당 이익'], ['profit', '1개 이익'], ['cheap', '싼 순']].map(x => '<button class="btn ' + (ADV.sort === x[0] ? 'g' : '') + '" data-as="' + x[0] + '" style="padding:3px 8px;font-size:12px">' + x[1] + '</button>').join('') + '</div>';
+  h += '<label style="font-size:12px;margin-right:10px"><input type="checkbox" id="advA" ' + (ADV.onlyAfford ? 'checked' : '') + '> 살 수 있는 것만</label><label style="font-size:12px"><input type="checkbox" id="advS" ' + (ADV.onlyStock ? 'checked' : '') + '> 재고 있는 것만</label>';
+  h += '<div style="margin-top:8px">';
+  rows.slice(0, 12).forEach((r, i) => {
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;margin:2px 0;background:#ffffff0c;border-radius:8px;font-size:12px"><span>' + (i + 1) + '. ' + r.c.e + ' <b>' + r.c.n + '</b>' + (r.fit > 0 ? ' 🌿' : r.fit < 0 ? ' 🥶' : '') + '</span><span style="text-align:right">분당 ' + SBX.fmt(Math.floor(r.perMin)) + '<br><small style="opacity:.7">' + advTimeText(r.dur) + ' · 이익 ' + SBX.fmt(r.profit) + (r.stock > 0 ? '' : ' · 품절') + '</small></span></div>';
+  });
+  if (!rows.length) h += '<p style="opacity:.7;text-align:center">조건에 맞는 작물이 없어요</p>';
+  h += '</div>';
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-as]').forEach(b => b.onclick = () => { ADV.sort = b.dataset.as; PANEL_EXT.advisor(); });
+  document.getElementById('advA').onchange = e => { ADV.onlyAfford = e.target.checked; PANEL_EXT.advisor(); };
+  document.getElementById('advS').onchange = e => { ADV.onlyStock = e.target.checked; PANEL_EXT.advisor(); };
+};
+HUB_ADD.push(['advisor', '🧭', '작물 추천', '이득 순 정렬']);
+/* ============================================================
+   ⚖️ 작물 비교기: 두 작물을 골라 값 · 시간 · 이익 · 내 기록을 나란히 비교해요
+   ============================================================ */
+const CMP = { a: 'carrot', b: 'straw' };
+function cmpRow(c) {
+  const dur = c.dur / seasonGrow(c), sell = Math.floor(c.sell * seasonSell(c) * masteryMul(c.id));
+  const profit = sell - c.price;
+  return {
+    price: c.price, dur, sell, profit,
+    perMin: profit / (dur / 60),
+    roi: c.price > 0 ? profit / c.price : 0,
+    mast: masteryLv(c.id),
+    harvested: S.alm && S.alm.cropH ? (S.alm.cropH[c.id] | 0) : 0,
+    best: S.alm && S.alm.cropBest ? (S.alm.cropBest[c.id] | 0) : 0,
+    season: c.season ? SEASONS[c.season].n : '사계절'
+  };
+}
+const CMP_FIELDS = [
+  ['price', '🌱 씨앗값', r => SBX.fmt(r.price), false],
+  ['dur', '⏳ 자라는 시간', r => advTimeText(r.dur), false],
+  ['sell', '💰 판매가', r => SBX.fmt(r.sell), true],
+  ['profit', '📈 1개 이익', r => SBX.fmt(r.profit), true],
+  ['perMin', '⚡ 분당 이익', r => SBX.fmt(Math.floor(r.perMin)), true],
+  ['roi', '🔁 투자 대비', r => '×' + r.roi.toFixed(1), true],
+  ['mast', '🎓 숙련도 Lv', r => r.mast, true],
+  ['harvested', '🌾 내 수확 수', r => SBX.fmt(r.harvested), true],
+  ['best', '🏆 내 최고 가치', r => SBX.fmt(r.best), true]
+];
+function cmpWinner(field, ra, rb) {
+  const lowerBetter = field === 'price' || field === 'dur';
+  if (ra[field] === rb[field]) return 0;
+  return (ra[field] < rb[field]) === lowerBetter ? 1 : 2;
+}
+function cmpOptions(sel) { return CROPS.map(c => '<option value="' + c.id + '"' + (c.id === sel ? ' selected' : '') + '>' + c.e + ' ' + c.n + '</option>').join(''); }
+PANEL_EXT.compare = function () {
+  UI.cur = 'compare'; UI.panel.style.display = 'flex';
+  const ca = CMAP[CMP.a], cb = CMAP[CMP.b], ra = cmpRow(ca), rb = cmpRow(cb);
+  let h = head('⚖️ 작물 비교기');
+  h += '<div style="display:flex;gap:6px;margin-bottom:8px"><select id="cmA" style="flex:1;padding:6px;border-radius:8px">' + cmpOptions(CMP.a) + '</select><select id="cmB" style="flex:1;padding:6px;border-radius:8px">' + cmpOptions(CMP.b) + '</select></div>';
+  h += '<div style="font-size:12px;display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:3px;text-align:center"><div></div><b>' + ca.e + ' ' + ca.n + '</b><b>' + cb.e + ' ' + cb.n + '</b>';
+  CMP_FIELDS.forEach(f => {
+    const w = f[3] || f[0] === 'price' || f[0] === 'dur' ? cmpWinner(f[0], ra, rb) : 0;
+    h += '<div style="text-align:left;opacity:.8">' + f[1] + '</div><div style="padding:3px;border-radius:6px;background:' + (w === 1 ? '#16a34a55' : '#ffffff0c') + '">' + f[2](ra) + '</div><div style="padding:3px;border-radius:6px;background:' + (w === 2 ? '#16a34a55' : '#ffffff0c') + '">' + f[2](rb) + '</div>';
+  });
+  h += '<div style="text-align:left;opacity:.8">🍂 계절</div><div>' + ra.season + '</div><div>' + rb.season + '</div></div>';
+  h += '<div style="font-size:11px;opacity:.65;margin-top:8px">초록색이 더 유리한 쪽이에요. 씨앗값과 시간은 낮을수록, 나머지는 높을수록 좋아요. (계절 · 숙련도 보정 반영)</div>';
+  UI.box.innerHTML = h; bindX();
+  document.getElementById('cmA').onchange = e => { CMP.a = e.target.value; PANEL_EXT.compare(); };
+  document.getElementById('cmB').onchange = e => { CMP.b = e.target.value; PANEL_EXT.compare(); };
+};
+HUB_ADD.push(['compare', '⚖️', '작물 비교기', '두 작물 비교']);
+/* ============================================================
    허브 메뉴 연결: 03 · 04 모듈이 모아 둔 메뉴 칸을 메뉴(HUB)에 넣어요
    - 받을 보상이 있는 칸에는 빨간 점이 떠요
    ============================================================ */
 HUB_ADD.forEach(x => { if (!HUB.some(h => h[0] === x[0])) HUB.push(x); });
 const HUB_DOTS = {
   almanac: () => almAnyReady(), flv: () => flAnyReady(), mutdex: () => mdAnyReady(), guide: () => gdAnyReady(),
-  special: () => !!specialToday() && !specialDone(), mailbox: () => S.mb.box.length > 0
+  special: () => !!specialToday() && !specialDone(), mailbox: () => S.mb.box.length > 0,
+  mastery: () => masAnyReady(), combo: () => cbAnyReady(), challenge: () => CH.on
 };
 const _hubBase = PANEL_EXT.hub;
 PANEL_EXT.hub = function () {
