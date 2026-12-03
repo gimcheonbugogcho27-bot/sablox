@@ -4952,6 +4952,673 @@ ACH.push(
   { id: 'mbox5', t: '오르골 5번 켜기', test: s => (s.mboxPlays | 0) >= 5, r: 120 },
   { id: 'cook10', t: '요리사에게서 10번 구매', test: s => (s.cookBuys | 0) >= 10, r: 250 }
 );
+/* ============================================================
+   🗓️ 주간 목표: 매주 월요일에 새로 시작하는 8개 목표.
+   - 저장 데이터(S)의 누적 값을 그 주 시작 때 찍어 두고, 차이로 진행도를 계산해요.
+   ============================================================ */
+Object.assign(S, { wk: { key: '', base: {}, claimed: {}, bonus: false }, roomsTotal: 0, deathBy: {}, deathRoom: {}, expClaim: {}, fort: { day: '', pending: false, rerolled: false, used: 0, log: [] } });
+const _mergeSaveW = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveW(save);
+  S.wk = Object.assign({ key: '', base: {}, claimed: {}, bonus: false }, S.wk || {});
+  if (!S.wk.base || typeof S.wk.base !== 'object') S.wk.base = {};
+  if (!S.wk.claimed || typeof S.wk.claimed !== 'object') S.wk.claimed = {};
+  ['deathBy', 'deathRoom', 'expClaim'].forEach(k => { if (!S[k] || typeof S[k] !== 'object') S[k] = {}; });
+  S.fort = Object.assign({ day: '', pending: false, rerolled: false, used: 0, log: [] }, S.fort || {});
+  if (!Array.isArray(S.fort.log)) S.fort.log = [];
+};
+
+function dayStr() { return new Date().toISOString().slice(0, 10); }
+function weekKey() {
+  const d = new Date();
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return t.getUTCFullYear() + '-W' + String(Math.ceil(((t - y0) / 86400000 + 1) / 7)).padStart(2, '0');
+}
+const WEEK_GOALS = [
+  { id: 'wRuns', t: '이번 주 8번 도전하기', k: 'runs', n: 8, r: 250 },
+  { id: 'wRooms', t: '이번 주 방 150개 지나가기', k: 'roomsTotal', n: 150, r: 400 },
+  { id: 'wPuz', t: '이번 주 퍼즐 8개 풀기', k: 'puzzles', n: 8, r: 350 },
+  { id: 'wHide', t: '이번 주 숨기 25번', k: 'hides', n: 25, r: 250 },
+  { id: 'wGold', t: '이번 주 골드 1,500 모으기', k: 'totalGold', n: 1500, r: 400 },
+  { id: 'wItem', t: '이번 주 아이템 12개 쓰기', k: 'itemsUsed', n: 12, r: 250 },
+  { id: 'wRush', t: '이번 주 Rush 15번 피하기', k: 'rushDodged', n: 15, r: 300 },
+  { id: 'wSecret', t: '이번 주 비밀 방 3곳 찾기', k: 'secrets', n: 3, r: 450 }
+];
+function weekRoll() {
+  const k = weekKey();
+  if (S.wk.key === k) return;
+  const base = {};
+  WEEK_GOALS.forEach(g => { base[g.k] = S[g.k] | 0; });
+  S.wk = { key: k, base, claimed: {}, bonus: false };
+  persist();
+}
+function weekProg(g) { weekRoll(); return Math.max(0, Math.min(g.n, (S[g.k] | 0) - (S.wk.base[g.k] | 0))); }
+function weekDone(g) { return weekProg(g) >= g.n; }
+function weekAllClaimed() { return WEEK_GOALS.every(g => S.wk.claimed[g.id]); }
+function weekReady() { weekRoll(); return WEEK_GOALS.some(g => weekDone(g) && !S.wk.claimed[g.id]) || (weekAllClaimed() && !S.wk.bonus); }
+function weekClaim(id) {
+  const g = WEEK_GOALS.find(x => x.id === id);
+  if (!g || !weekDone(g) || S.wk.claimed[id]) return false;
+  S.wk.claimed[id] = 1;
+  S.gold += g.r;
+  Snd.gold();
+  SBX.toast('🗓️ 주간 목표 완료! 💰 +' + g.r, '#fde047');
+  persist(); refreshHud();
+  return true;
+}
+function weekBonus() {
+  if (!weekAllClaimed() || S.wk.bonus) return false;
+  S.wk.bonus = true;
+  S.gold += 1200;
+  S.items.crucifix = (S.items.crucifix | 0) + 1;
+  Snd.win();
+  SBX.toast('🎊 주간 목표 올클리어! 💰 +1200 · ✝️ 십자가 1개', '#fde047');
+  persist(); refreshHud();
+  return true;
+}
+ENTER_HOOKS.push(function (i) {
+  if (P.mods && P.mods.practice) return;
+  if (!(i > (weekSeenMax))) return;
+  weekSeenMax = i;
+  S.roomsTotal = (S.roomsTotal | 0) + 1;
+});
+let weekSeenMax = -1;
+START_HOOKS.push(function () { weekSeenMax = -1; weekRoll(); });
+
+PANEL_EXT.weekly = function () {
+  UI.cur = 'weekly'; UI.panel.style.display = 'flex';
+  weekRoll();
+  const done = WEEK_GOALS.filter(g => S.wk.claimed[g.id]).length;
+  let h = head('🗓️ 주간 목표');
+  h += '<div style="font-size:12px;opacity:.7;margin-bottom:6px">' + S.wk.key + ' · 월요일마다 새로 시작 · ' + done + '/' + WEEK_GOALS.length + ' 완료</div>';
+  h += WEEK_GOALS.map(g => {
+    const v = weekProg(g), claimed = !!S.wk.claimed[g.id];
+    const right = claimed ? '<small>받음 ✅</small>' : weekDone(g) ? btn('💰 ' + g.r, 'g', '', 'data-wc="' + g.id + '" style="padding:3px 8px"') : '<small style="opacity:.7">' + SBX.fmt(v) + '/' + SBX.fmt(g.n) + '</small>';
+    return '<div style="margin:7px 0;padding:8px 10px;background:#ffffff12;border-radius:10px"><div style="display:flex;justify-content:space-between;align-items:center"><span>' + g.t + '</span>' + right + '</div>' +
+      '<div style="height:7px;background:#0006;border-radius:5px;margin-top:5px;overflow:hidden"><div style="height:100%;width:' + Math.round(v / g.n * 100) + '%;background:' + (claimed ? '#64748b' : '#38bdf8') + '"></div></div></div>';
+  }).join('');
+  h += btn(S.wk.bonus ? '올클리어 보상 받음 ✅' : '🎊 올클리어 보상 (💰 1,200 + ✝️)', 'o', 'wkBonus', 'style="width:100%;margin-top:6px" ' + (!weekAllClaimed() || S.wk.bonus ? 'disabled' : ''));
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-wc]').forEach(b => b.onclick = () => { weekClaim(b.dataset.wc); PANEL_EXT.weekly(); });
+  document.getElementById('wkBonus').onclick = () => { weekBonus(); PANEL_EXT.weekly(); };
+};
+ACH.push(
+  { id: 'wk1', t: '주간 목표 올클리어', test: s => !!(s.wk && s.wk.bonus), r: 500 },
+  { id: 'rt500', t: '방 500개 지나가기 (누적)', test: s => (s.roomsTotal | 0) >= 500, r: 300 },
+  { id: 'rt3000', t: '방 3,000개 지나가기 (누적)', test: s => (s.roomsTotal | 0) >= 3000, r: 1200 }
+);
+/* ============================================================
+   🍀 오늘의 행운 부적: 하루에 한 번 부적을 받아 다음 도전에 적용해요.
+   - 부적 종류는 날짜로 정해지고, 100골드를 내면 하루 한 번 바꿀 수 있어요.
+   ============================================================ */
+const FORTUNES = [
+  { id: 'light', e: '🕯️', n: '촛불의 가호', d: '시작할 때 90초 동안 주변이 밝아져요', fx: () => { P.lightT = Math.max(P.lightT || 0, 90); } },
+  { id: 'swift', e: '👟', n: '바람의 신발', d: '시작할 때 25초 동안 빠르게 달려요', fx: () => { P.speedT = Math.max(P.speedT || 0, 25); } },
+  { id: 'hp', e: '💗', n: '튼튼한 심장', d: '이번 도전은 체력이 20 더 많아요', fx: () => { P.maxHp += 20; P.hp = P.maxHp; } },
+  { id: 'gold', e: '🪙', n: '부자의 동전', d: '이번 도전에 골드 80을 미리 받아요', fx: () => { P.run += 80; } },
+  { id: 'bandage', e: '🩹', n: '구급 주머니', d: '붕대를 하나 받아요', fx: () => { addItem('bandage'); } },
+  { id: 'flare', e: '🎇', n: '별빛 신호', d: '조명탄을 하나 받아요', fx: () => { addItem('flare'); } },
+  { id: 'quiet', e: '🤫', n: '고요한 숨', d: '시작할 때 60초 동안 발소리가 작아져요', fx: () => { P.earT = Math.max(P.earT || 0, 60); } },
+  { id: 'lucky', e: '🍀', n: '네잎클로버', d: '이번 도전은 보물이 더 자주 나와요', fx: () => { P.perks = P.perks || {}; P.perks.lucky = (P.perks.lucky | 0) + 1; } }
+];
+function fortuneIndex(rerolled) {
+  let h = 2166136261;
+  const s = 'fort:' + dayStr() + (rerolled ? ':r' : '');
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) % FORTUNES.length;
+}
+function fortuneToday() {
+  if (S.fort.day !== dayStr()) S.fort = Object.assign(S.fort, { day: dayStr(), pending: false, rerolled: false });
+  let i = fortuneIndex(S.fort.rerolled);
+  if (S.fort.rerolled && i === fortuneIndex(false)) i = (i + 1) % FORTUNES.length;
+  return FORTUNES[i];
+}
+function fortuneToggle() {
+  fortuneToday();
+  S.fort.pending = !S.fort.pending;
+  persist();
+  return S.fort.pending;
+}
+function fortuneReroll() {
+  fortuneToday();
+  if (S.fort.rerolled) return SBX.toast('오늘은 이미 바꿨어요');
+  if (S.gold < 100) return SBX.toast('골드가 부족해요');
+  S.gold -= 100;
+  S.fort.rerolled = true;
+  persist(); refreshHud();
+}
+START_HOOKS.push(function () {
+  fortuneToday();
+  if (!S.fort.pending || (P.mods && P.mods.practice)) return;
+  const f = fortuneToday();
+  S.fort.pending = false;
+  S.fort.used = (S.fort.used | 0) + 1;
+  S.fort.log.unshift(f.e + ' ' + f.n + ' · ' + dayStr());
+  if (S.fort.log.length > 6) S.fort.log.length = 6;
+  try { f.fx(); } catch (e) { console.log('fortune', e); }
+  persist(); refreshHud();
+  setTimeout(() => SBX.toast(f.e + ' ' + f.n + ' 적용! ' + f.d, '#86efac'), 900);
+});
+PANEL_EXT.fortune = function () {
+  UI.cur = 'fortune'; UI.panel.style.display = 'flex';
+  const f = fortuneToday();
+  let h = head('🍀 오늘의 행운 부적');
+  h += '<div style="text-align:center;margin:8px 0"><div style="font-size:54px">' + f.e + '</div><div style="font-size:19px;font-weight:900">' + f.n + '</div><div style="font-size:13px;opacity:.85;margin-top:4px">' + f.d + '</div></div>';
+  h += btn(S.fort.pending ? '✅ 다음 도전에 적용돼요 (누르면 취소)' : '🍀 다음 도전에 적용하기', S.fort.pending ? 'g' : 'o', 'ftGo', 'style="width:100%;margin:6px 0"');
+  h += btn(S.fort.rerolled ? '오늘은 이미 바꿨어요' : '🎲 다른 부적으로 바꾸기 (💰 100)', '', 'ftRe', 'style="width:100%" ' + (S.fort.rerolled ? 'disabled' : ''));
+  h += '<div style="font-size:11px;opacity:.7;margin-top:8px;line-height:1.6">연습 모드에서는 적용되지 않아요. 부적은 도전을 시작할 때 한 번 사용돼요.<br>오늘까지 부적으로 시작한 도전: ' + (S.fort.used | 0) + '번</div>';
+  h += '<hr style="opacity:.2"><b>📜 최근에 쓴 부적</b><div style="font-size:12px;line-height:1.7;margin-top:4px">' + (S.fort.log.length ? S.fort.log.join('<br>') : '<span style="opacity:.6">아직 없어요</span>') + '</div>';
+  UI.box.innerHTML = h; bindX();
+  document.getElementById('ftGo').onclick = () => { fortuneToggle(); PANEL_EXT.fortune(); };
+  document.getElementById('ftRe').onclick = () => { fortuneReroll(); PANEL_EXT.fortune(); };
+};
+ACH.push(
+  { id: 'ft5', t: '행운 부적으로 5번 시작', test: s => !!(s.fort && s.fort.used >= 5), r: 200 },
+  { id: 'ft30', t: '행운 부적으로 30번 시작', test: s => !!(s.fort && s.fort.used >= 30), r: 900 }
+);
+/* ============================================================
+   📈 도전 분석 + ☠️ 사망 지도
+   - 최근 12번의 도전으로 승률 · 평균 방 · 흐름을 보여주고,
+   - 어느 구간에서 · 무엇에게 쓰러지는지 기록해서 조언을 해줘요.
+   ============================================================ */
+const KILLER_NAMES = {
+  poison: '☠️ 독', gas: '☠️ 독가스', fire: '🔥 불길', warden: '👮 감시자', twin: '👯 쌍둥이', mimic: '🎁 미믹', surge: '⚡ 전류', wraith: '👻 Wraith',
+  quake: '🌍 지진', slot: '🎰 슬롯머신', rush: '💨 Rush', ambush: '🌀 Ambush', seek: '👁️ Seek', eyes: '👀 Eyes', screech: '😱 Screech', halt: '🛑 Halt',
+  figure: '🧟 Figure', other: '❔ 그 밖에'
+};
+const _dieBase = die;
+die = function (msg) {
+  const wasAlive = !P.dead && !(P.mods && P.mods.practice);
+  const key = P.killedBy || 'other', room = P.cur | 0;
+  _dieBase(msg);
+  if (wasAlive && P.dead) {
+    S.deathBy[key] = (S.deathBy[key] | 0) + 1;
+    const bucket = Math.min(9, Math.floor((room % 100) / 10));
+    S.deathRoom[bucket] = (S.deathRoom[bucket] | 0) + 1;
+    persist();
+  }
+};
+function histStats() {
+  const h = S.hist || [];
+  const n = h.length;
+  if (!n) return null;
+  const sum = k => h.reduce((a, r) => a + (+r[k] || 0), 0);
+  const wins = h.filter(r => r.w).length;
+  const byDiff = {};
+  h.forEach(r => { const d = byDiff[r.d] || (byDiff[r.d] = { n: 0, w: 0, r: 0 }); d.n++; d.w += r.w ? 1 : 0; d.r += +r.r || 0; });
+  const rooms = h.map(r => +r.r || 0).reverse();
+  return { n, wins, rooms: sum('r') / n, gold: sum('g') / n, time: sum('t') / n, best: Math.max(...rooms), worst: Math.min(...rooms), byDiff, series: rooms };
+}
+function spark(vals) {
+  const bars = '▁▂▃▄▅▆▇█';
+  const mx = Math.max(...vals, 1);
+  return vals.map(v => bars[Math.min(7, Math.floor(v / mx * 7.999))]).join('');
+}
+function deathTop() {
+  const e = Object.entries(S.deathBy).sort((a, b) => b[1] - a[1]);
+  return e.slice(0, 5);
+}
+function worstBucket() {
+  let best = -1, n = 0;
+  for (let i = 0; i < 10; i++) if ((S.deathRoom[i] | 0) > n) { n = S.deathRoom[i]; best = i; }
+  return best < 0 ? null : { b: best, n };
+}
+function analysisAdvice(st) {
+  const out = [];
+  if (!st) return ['한 번 도전하면 분석이 시작돼요'];
+  if (st.wins / st.n >= 0.4) out.push('🏆 탈출 성공이 많아요! 어려운 난이도에 도전해 보세요.');
+  if (st.rooms < 20) out.push('🚪 초반에 쓰러지는 편이에요. 옷장 위치를 먼저 봐 두고, 붕대와 라이터를 챙기세요.');
+  else if (st.rooms < 50) out.push('📚 중반 방에서 자주 멈춰요. 퍼즐 방에서는 서두르지 말고 단서를 모아 보세요.');
+  else if (st.wins === 0) out.push('👑 후반까지 와요! 보스 방 전에 십자가와 체력을 꼭 채워 두세요.');
+  if (st.gold < 150) out.push('💰 한 판에 모으는 골드가 적어요. 바닥의 동전과 서랍을 꼼꼼히 열어 보세요.');
+  const wb = worstBucket();
+  if (wb) out.push('☠️ ' + (wb.b * 10 + 1) + '~' + (wb.b * 10 + 10) + '번 방에서 가장 많이 쓰러졌어요 (' + wb.n + '번).');
+  const top = deathTop()[0];
+  if (top) out.push('🎯 가장 많이 쓰러진 이유: ' + (KILLER_NAMES[top[0]] || top[0]) + ' (' + top[1] + '번)');
+  return out;
+}
+PANEL_EXT.analysis = function () {
+  UI.cur = 'analysis'; UI.panel.style.display = 'flex';
+  const st = histStats();
+  let h = head('📈 도전 분석');
+  if (!st) {
+    h += '<div style="opacity:.75;font-size:13px">아직 끝난 도전이 없어요. 한 번 해 보고 다시 와요!</div>';
+    UI.box.innerHTML = h; bindX(); return;
+  }
+  h += '<div style="font-size:12px;opacity:.7">최근 ' + st.n + '번 도전 기준</div>';
+  h += '<table style="width:100%;font-size:14px;line-height:1.9"><tr><td>🏆 탈출</td><td style="text-align:right">' + st.wins + '/' + st.n + ' (' + Math.round(st.wins / st.n * 100) + '%)</td></tr>' +
+    '<tr><td>🚪 평균 방</td><td style="text-align:right">' + st.rooms.toFixed(1) + '번째</td></tr>' +
+    '<tr><td>💰 평균 골드</td><td style="text-align:right">' + Math.round(st.gold) + '</td></tr>' +
+    '<tr><td>⏱️ 평균 시간</td><td style="text-align:right">' + fmtTime(st.time) + '</td></tr>' +
+    '<tr><td>📉 최저 · 📈 최고</td><td style="text-align:right">' + st.worst + ' · ' + st.best + '번째</td></tr></table>';
+  h += '<hr style="opacity:.2"><b>📊 도달 방 흐름 (오래된 것 → 최근)</b><div style="font-size:24px;letter-spacing:2px;color:#38bdf8;margin-top:3px">' + spark(st.series) + '</div>';
+  const dl = Object.keys(st.byDiff).map(k => (DIFFS[k] ? DIFFS[k].n : k) + ' ' + st.byDiff[k].n + '번 · 평균 ' + (st.byDiff[k].r / st.byDiff[k].n).toFixed(1) + '번째');
+  h += '<div style="font-size:12px;opacity:.85;margin-top:4px;line-height:1.7">' + dl.join('<br>') + '</div>';
+  h += '<hr style="opacity:.2"><b>☠️ 사망 지도 (방 번호 구간별)</b>';
+  const mx = Math.max(1, ...Array.from({ length: 10 }, (_, i) => S.deathRoom[i] | 0));
+  h += '<div style="margin-top:4px">' + Array.from({ length: 10 }, (_, i) => {
+    const n = S.deathRoom[i] | 0;
+    return '<div style="display:flex;align-items:center;gap:6px;font-size:11px;line-height:1.6"><span style="width:58px;opacity:.75">' + (i * 10 + 1) + '~' + (i * 10 + 10) + '</span><div style="flex:1;height:8px;background:#0006;border-radius:4px;overflow:hidden"><div style="height:100%;width:' + Math.round(n / mx * 100) + '%;background:#ef4444"></div></div><span style="width:22px;text-align:right">' + n + '</span></div>';
+  }).join('') + '</div>';
+  const top = deathTop();
+  h += '<hr style="opacity:.2"><b>🎯 자주 쓰러진 이유 TOP</b><div style="font-size:13px;line-height:1.8;margin-top:3px">' + (top.length ? top.map(([k, n]) => (KILLER_NAMES[k] || k) + ' <small style="opacity:.7">' + n + '번</small>').join('<br>') : '<span style="opacity:.6">아직 기록이 없어요</span>') + '</div>';
+  h += '<hr style="opacity:.2"><b>💡 조언</b>' + analysisAdvice(st).map(t => '<div style="font-size:13px;line-height:1.6;margin-top:4px">' + t + '</div>').join('');
+  UI.box.innerHTML = h; bindX();
+};
+/* ============================================================
+   🧭 탐험가 등급: 호텔에서 해 온 일을 점수로 모아 등급을 매기고, 등급이 오르면 보상을 받아요.
+   ============================================================ */
+const EXPLORER_RANKS = [
+  { n: '견습 투숙객', em: '🛎️', min: 0, gold: 0 },
+  { n: '방랑자', em: '🚶', min: 150, gold: 200 },
+  { n: '탐험가', em: '🧭', min: 500, gold: 500 },
+  { n: '숙련 탐험가', em: '🔦', min: 1100, gold: 900 },
+  { n: '모험가', em: '🗝️', min: 2000, gold: 1500 },
+  { n: '호텔 정복자', em: '🏨', min: 3500, gold: 2500 },
+  { n: '전설의 투숙객', em: '👑', min: 6000, gold: 5000 }
+];
+const EXPLORER_PARTS = [
+  { n: '🚪 최고 도달 방', v: s => (s.best | 0) * 3, d: '1방당 3점' },
+  { n: '🏆 탈출 성공', v: s => (s.wins | 0) * 100, d: '1번당 100점' },
+  { n: '📖 도감 발견', v: s => Object.keys(s.codex || {}).length * 5, d: '1종당 5점' },
+  { n: '🏛️ 방문한 테마', v: s => Object.keys(s.themesSeen || {}).length * 10, d: '1곳당 10점' },
+  { n: '🧩 푼 퍼즐', v: s => (s.puzzles | 0) * 4, d: '1개당 4점' },
+  { n: '🕳️ 찾은 비밀 방', v: s => (s.secrets | 0) * 8, d: '1곳당 8점' },
+  { n: '👑 쓰러뜨린 보스', v: s => (s.bosses | 0) * 20, d: '1번당 20점' },
+  { n: '🏺 모은 유물', v: s => Object.keys(s.relics || {}).length * 15, d: '1개당 15점' },
+  { n: '📝 읽은 쪽지', v: s => Object.keys(s.notes || {}).length * 3, d: '1장당 3점' },
+  { n: '📋 임무 완료', v: s => (s.questsDone | 0) * 2, d: '1번당 2점' }
+];
+function explorerScore(s) {
+  s = s || S;
+  return EXPLORER_PARTS.reduce((a, p) => a + p.v(s), 0);
+}
+function explorerTier(score) {
+  let t = 0;
+  EXPLORER_RANKS.forEach((r, i) => { if (score >= r.min) t = i; });
+  return t;
+}
+function explorerReady() {
+  const t = explorerTier(explorerScore());
+  for (let i = 1; i <= t; i++) if (!S.expClaim[i]) return true;
+  return false;
+}
+function explorerClaim(i) {
+  if (i < 1 || i > explorerTier(explorerScore()) || S.expClaim[i]) return false;
+  S.expClaim[i] = 1;
+  S.gold += EXPLORER_RANKS[i].gold;
+  Snd.gold();
+  SBX.toast(EXPLORER_RANKS[i].em + ' ' + EXPLORER_RANKS[i].n + ' 등급 보상! 💰 +' + EXPLORER_RANKS[i].gold, '#fde047');
+  persist(); refreshHud();
+  return true;
+}
+PANEL_EXT.explorer = function () {
+  UI.cur = 'explorer'; UI.panel.style.display = 'flex';
+  const score = explorerScore(), t = explorerTier(score), r = EXPLORER_RANKS[t], nx = EXPLORER_RANKS[t + 1];
+  let h = head('🧭 탐험가 등급');
+  h += '<div style="text-align:center;margin:6px 0"><div style="font-size:46px">' + r.em + '</div><div style="font-size:21px;font-weight:900">' + r.n + '</div><small style="opacity:.75">' + SBX.fmt(score) + '점' + (nx ? ' · 다음 등급까지 ' + SBX.fmt(nx.min - score) + '점' : ' · 최고 등급!') + '</small></div>';
+  if (nx) h += '<div style="height:8px;background:#0006;border-radius:5px;overflow:hidden"><div style="height:100%;width:' + Math.round((score - r.min) / (nx.min - r.min) * 100) + '%;background:#f59e0b"></div></div>';
+  h += '<hr style="opacity:.2"><b>🧮 점수 내역</b><table style="width:100%;font-size:13px;line-height:1.8;margin-top:3px">' +
+    EXPLORER_PARTS.map(p => '<tr><td>' + p.n + ' <small style="opacity:.55">' + p.d + '</small></td><td style="text-align:right">' + SBX.fmt(p.v(S)) + '</td></tr>').join('') + '</table>';
+  h += '<hr style="opacity:.2"><b>🎁 등급 보상</b>';
+  EXPLORER_RANKS.forEach((x, i) => {
+    if (!i) return;
+    const got = !!S.expClaim[i], ok = i <= t;
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;margin:5px 0"><span>' + x.em + ' ' + x.n + ' <small style="opacity:.6">' + SBX.fmt(x.min) + '점</small></span>' +
+      (got ? '<small>받음 ✅</small>' : ok ? btn('💰 ' + SBX.fmt(x.gold), 'g', '', 'data-xc="' + i + '" style="padding:3px 8px"') : '<small style="opacity:.55">🔒 💰 ' + SBX.fmt(x.gold) + '</small>') + '</div>';
+  });
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-xc]').forEach(b => b.onclick = () => { explorerClaim(+b.dataset.xc); PANEL_EXT.explorer(); });
+};
+ACH.push(
+  { id: 'xp2', t: '탐험가 등급 달성', test: s => explorerTier(explorerScore(s)) >= 2, r: 300 },
+  { id: 'xp4', t: '모험가 등급 달성', test: s => explorerTier(explorerScore(s)) >= 4, r: 800 },
+  { id: 'xp6', t: '전설의 투숙객 달성', test: s => explorerTier(explorerScore(s)) >= 6, r: 3000 }
+);
+D_TITLES.push(
+  { n: '탐험가', cond: '탐험가 등급', test: s => explorerTier(explorerScore(s)) >= 2 },
+  { n: '호텔 정복자', cond: '호텔 정복자 등급', test: s => explorerTier(explorerScore(s)) >= 5 },
+  { n: '행운아', cond: '행운 부적 10번', test: s => !!(s.fort && s.fort.used >= 10) }
+);
+/* ============================================================
+   🏅 더보기 허브: 임무 · 주간 목표 · 행운 부적 · 도전 분석 · 탐험가 등급을 한곳에서 열어요.
+   - 오른쪽 위 버튼 줄에 🏅 버튼이 생기고, 받을 보상이 있으면 빨간 점이 떠요.
+   ============================================================ */
+const HUB_ITEMS = [
+  ['quests', '📋', '이번 런 임무', () => false],
+  ['weekly', '🗓️', '주간 목표', () => weekReady()],
+  ['fortune', '🍀', '행운 부적', () => { fortuneToday(); return !S.fort.pending && !(P.mods && P.mods.practice); }],
+  ['explorer', '🧭', '탐험가 등급', () => explorerReady()],
+  ['analysis', '📈', '도전 분석', () => false]
+];
+function hubDot() { return HUB_ITEMS.some(it => { try { return it[3](); } catch (e) { return false; } }); }
+PANEL_EXT.hub = function () {
+  UI.cur = 'hub'; UI.panel.style.display = 'flex';
+  let h = head('🏅 더보기');
+  h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + HUB_ITEMS.map(it => {
+    let dot = '';
+    try { if (it[3]()) dot = ' <span style="color:#f87171">●</span>'; } catch (e) { /* 표시만 생략 */ }
+    return btn(it[1] + ' ' + it[2] + dot, '', '', 'data-hub="' + it[0] + '" style="padding:12px;font-size:14px"');
+  }).join('') + '</div>';
+  h += '<div style="font-size:11px;opacity:.65;margin-top:10px;line-height:1.6">🧭 ' + EXPLORER_RANKS[explorerTier(explorerScore())].n + ' · 🗓️ ' + S.wk.key + ' · 🍀 부적 사용 ' + (S.fort.used | 0) + '번</div>';
+  if (typeof hubTip === 'function') h += '<div style="font-size:12px;opacity:.85;margin-top:8px;padding:8px 10px;border-radius:10px;background:#ffffff10;line-height:1.6">💡 ' + hubTip() + '</div>';
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-hub]').forEach(b => b.onclick = () => {
+    const key = b.dataset.hub;
+    UI.cur = key;
+    PANEL_EXT[key]();
+    const x = document.getElementById('pX');
+    if (x) x.onclick = () => { PANEL_EXT.hub(); };
+  });
+};
+const _buildHudExtHub = buildHudExt;
+buildHudExt = function () {
+  _buildHudExtHub();
+  const hud = document.getElementById('hud');
+  const bar = Array.from(hud.children).find(c => /right:\s*8px/.test(c.style.cssText) && /top:\s*8px/.test(c.style.cssText) && /column/.test(c.style.cssText));
+  if (!bar || document.getElementById('hubBtn')) return;
+  const b = el('button', { className: 'btn', id: 'hubBtn', style: 'padding:6px 10px;font-size:16px;position:relative' }, '🏅');
+  b.onclick = () => openPanel('hub');
+  bar.appendChild(b);
+};
+let hubTick = 0;
+UPDATE_HOOKS.push(function (dt) {
+  hubTick += dt;
+  if (hubTick < 2) return;
+  hubTick = 0;
+  const b = document.getElementById('hubBtn');
+  if (!b) return;
+  const on = hubDot();
+  if (b.dataset.dot === (on ? '1' : '0')) return;
+  b.dataset.dot = on ? '1' : '0';
+  b.innerHTML = '🏅' + (on ? '<span style="position:absolute;right:2px;top:2px;width:9px;height:9px;border-radius:50%;background:#ef4444"></span>' : '');
+});
+ACH.push(
+  { id: 'hub1', t: '탐험가 등급 보상 3개 받기', test: s => Object.keys(s.expClaim || {}).length >= 3, r: 400 }
+);
+/* ============================================================
+   상점 확장 2: 새 업그레이드 4종 (방어 부적 · 비상금 · 재활용 · 응급 호흡)
+   - 상점의 ⬆️ 업그레이드 탭에 자동으로 나타나요.
+   ============================================================ */
+UPGRADES.push(
+  { id: 'ward',    n: '🧿 방어 부적',   desc: '받는 피해 -4%',                           max: 4, base: 900 },
+  { id: 'cache',   n: '💼 비상금',      desc: '도전을 시작할 때 골드 +40을 미리 받아요',   max: 3, base: 600 },
+  { id: 'salvage', n: '♻️ 재활용',      desc: '아이템을 쓴 뒤 8% 확률로 다시 돌려받아요',  max: 3, base: 1000 },
+  { id: 'bloom',   n: '🌸 응급 호흡',   desc: '체력이 1/4 아래가 되면 한 번 크게 회복해요 (20% / 35%)', max: 2, base: 1400 }
+);
+const _hurtWard = hurt;
+hurt = function (n, msg, lethalType) {
+  const lv = upLv('ward');
+  return _hurtWard(lv ? n * (1 - 0.04 * lv) : n, msg, lethalType);
+};
+START_HOOKS.push(function () {
+  bloomUsed = false;
+  const c = upLv('cache');
+  if (c && !(P.mods && P.mods.practice)) { P.run += 40 * c; refreshHud(); }
+});
+const _useItemSalvage = useItem;
+useItem = function (i) {
+  const id = P.inv[i], before = id ? S.items[id] | 0 : 0;
+  _useItemSalvage(i);
+  const lv = upLv('salvage');
+  if (!id || !lv || (S.items[id] | 0) >= before || P.dead) return;
+  if (Math.random() < 0.08 * lv && P.inv.length < slots()) {
+    P.inv.push(id);
+    S.items[id] = (S.items[id] | 0) + 1;
+    persist(); refreshInv();
+    SBX.toast('♻️ ' + ITEMS[id].e + ' ' + ITEMS[id].n + '을(를) 되돌려 받았어요!', '#86efac');
+  }
+};
+let bloomUsed = false;
+UPDATE_HOOKS.push(function () {
+  const lv = upLv('bloom');
+  if (!lv || bloomUsed || P.dead || P.hp <= 0 || P.hp > P.maxHp * 0.25) return;
+  bloomUsed = true;
+  P.hp = Math.min(P.maxHp, P.hp + Math.round(P.maxHp * (lv >= 2 ? 0.35 : 0.2)));
+  refreshHud();
+  emitFlash('#fda4af');
+  SBX.toast('🌸 응급 호흡! 체력이 회복됐어요', '#fda4af');
+});
+ACH.push(
+  { id: 'up10', t: '영구 업그레이드 10단계', test: s => Object.values(s.up || {}).reduce((a, b) => a + (+b || 0), 0) >= 10, r: 300 },
+  { id: 'up30', t: '영구 업그레이드 30단계', test: s => Object.values(s.up || {}).reduce((a, b) => a + (+b || 0), 0) >= 30, r: 1200 },
+  { id: 'upall', t: '업그레이드 15종 모두 1단계 이상', test: s => UPGRADES.every(u => (+(s.up || {})[u.id] || 0) >= 1), r: 800 }
+);
+/* ============================================================
+   🎖️ 메달: 탈출에 성공했을 때 "어떻게" 탈출했는지에 따라 한 번씩 받는 특별 보상이에요.
+   ============================================================ */
+const MEDALS = [
+  { id: 'fast30', e: '⏱️', n: '번개 탈출', d: '30분 안에 100번째 방 탈출', r: 400, ok: c => c.time <= 1800 },
+  { id: 'fast15', e: '⚡', n: '초고속 탈출', d: '15분 안에 100번째 방 탈출', r: 1200, ok: c => c.time <= 900 },
+  { id: 'nohide', e: '🙈', n: '대담한 걸음', d: '한 번도 숨지 않고 탈출', r: 600, ok: c => c.hides === 0 },
+  { id: 'lite', e: '🎒', n: '가벼운 가방', d: '아이템을 3개 이하로 쓰고 탈출', r: 500, ok: c => c.items <= 3 },
+  { id: 'clean', e: '✨', n: '무결점', d: '한 번도 다치지 않고 탈출', r: 1500, ok: c => c.hurt === 0 },
+  { id: 'hard', e: '💀', n: '하드코어 생존자', d: '하드코어 난이도로 탈출', r: 1500, ok: c => c.diff === 'hardcore' },
+  { id: 'mods3', e: '🎲', n: '도전자', d: '규칙을 3개 이상 켜고 탈출', r: 900, ok: c => c.mods >= 3 },
+  { id: 'rich', e: '💰', n: '큰손', d: '한 번에 골드 1,500 이상 모으고 탈출', r: 700, ok: c => c.gold >= 1500 }
+];
+let runCtx = { items0: 0, hurt: 0 };
+START_HOOKS.push(function () { runCtx = { items0: S.itemsUsed | 0, hurt: 0 }; });
+const _hurtMedal = hurt;
+hurt = function (n, msg, lethalType) {
+  const hp0 = P.hp;
+  _hurtMedal(n, msg, lethalType);
+  if (P.hp < hp0) runCtx.hurt++;
+};
+const _dotMedal = dot;
+dot = function (n, msg) {
+  const hp0 = P.hp;
+  _dotMedal(n, msg);
+  if (P.hp < hp0) runCtx.hurt++;
+};
+const _onWinMedal = onWin;
+onWin = function () {
+  const ctx = {
+    time: Math.floor(P.runT || 0), hides: P.hidesRun | 0, items: (S.itemsUsed | 0) - runCtx.items0, hurt: runCtx.hurt, diff: S.diff,
+    mods: Object.keys(P.mods || {}).filter(k => P.mods[k] && MODS[k]).length, gold: P.run | 0, practice: !!(P.mods && P.mods.practice)
+  };
+  _onWinMedal();
+  medalAward(ctx);
+};
+function medalAward(ctx) {
+  if (ctx.practice) return [];
+  S.medals = S.medals || {};
+  const got = [];
+  MEDALS.forEach(m => {
+    if (!m.ok(ctx)) return;
+    if (S.medals[m.id]) { S.medals[m.id].n++; return; }
+    S.medals[m.id] = { n: 1, day: new Date().toISOString().slice(0, 10) };
+    S.gold += m.r;
+    got.push(m);
+  });
+  if (got.length) {
+    persist();
+    setTimeout(() => SBX.toast('🎖️ 새 메달! ' + got.map(m => m.e + ' ' + m.n).join(' · ') + ' (💰 +' + got.reduce((a, m) => a + m.r, 0) + ')', '#fde047'), 1200);
+  }
+  return got;
+}
+PANEL_EXT.medals = function () {
+  UI.cur = 'medals'; UI.panel.style.display = 'flex';
+  S.medals = S.medals || {};
+  const n = MEDALS.filter(m => S.medals[m.id]).length;
+  let h = head('🎖️ 메달 <small style="opacity:.7">' + n + '/' + MEDALS.length + '</small>');
+  h += '<div style="font-size:12px;opacity:.7;margin-bottom:6px">100번째 방을 탈출할 때 조건을 채우면 메달과 💰 보상을 한 번씩 받아요. (연습 모드 제외)</div>';
+  h += MEDALS.map(m => {
+    const d = S.medals[m.id];
+    return '<div style="display:flex;justify-content:space-between;align-items:center;margin:7px 0;padding:8px 10px;background:' + (d ? '#14532d66' : '#ffffff10') + ';border-radius:10px">' +
+      '<span>' + (d ? m.e : '🔒') + ' <b>' + m.n + '</b><br><small style="opacity:.75">' + m.d + '</small></span>' +
+      '<span style="text-align:right;font-size:12px">' + (d ? '✅ ' + d.n + '번<br><small style="opacity:.6">' + d.day + '</small>' : '💰 ' + m.r) + '</span></div>';
+  }).join('');
+  UI.box.innerHTML = h; bindX();
+};
+Object.assign(S, { medals: {} });
+const _mergeSaveMedal = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveMedal(save);
+  if (!S.medals || typeof S.medals !== 'object') S.medals = {};
+};
+HUB_ITEMS.push(['medals', '🎖️', '메달', () => false]);
+ACH.push(
+  { id: 'md3', t: '메달 3개 모으기', test: s => Object.keys(s.medals || {}).length >= 3, r: 500 },
+  { id: 'md8', t: '메달 8개 모두 모으기', test: s => Object.keys(s.medals || {}).length >= 8, r: 4000 }
+);
+D_TITLES.push({ n: '메달리스트', cond: '메달 5개', test: s => Object.keys(s.medals || {}).length >= 5 });
+/* ============================================================
+   📖 도감 보상: 만난 몬스터 수가 늘어날 때마다 보상을 받아요.
+   ============================================================ */
+const CODEX_STEPS = [
+  { pct: 25, gold: 200 }, { pct: 50, gold: 500 }, { pct: 75, gold: 900 }, { pct: 100, gold: 2000, item: 'crucifix' }
+];
+function codexTotal() { return Object.keys(ENT_INFO).length; }
+function codexSeen() { return Object.keys(S.codex || {}).filter(k => ENT_INFO[k]).length; }
+function codexPct() { return codexSeen() / Math.max(1, codexTotal()) * 100; }
+function codexReady() { return CODEX_STEPS.some(s => codexPct() >= s.pct && !S.codexClaim[s.pct]); }
+function codexClaim(pct) {
+  const s = CODEX_STEPS.find(x => x.pct === pct);
+  if (!s || codexPct() < pct || S.codexClaim[pct]) return false;
+  S.codexClaim[pct] = 1;
+  S.gold += s.gold;
+  if (s.item) S.items[s.item] = (S.items[s.item] | 0) + 1;
+  Snd.gold();
+  SBX.toast('📖 도감 ' + pct + '% 보상! 💰 +' + s.gold + (s.item ? ' · ' + ITEMS[s.item].e + ' ' + ITEMS[s.item].n : ''), '#fde047');
+  persist(); refreshHud();
+  return true;
+}
+Object.assign(S, { codexClaim: {} });
+const _mergeSaveCodex = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveCodex(save);
+  if (!S.codexClaim || typeof S.codexClaim !== 'object') S.codexClaim = {};
+};
+PANEL_EXT.codexrew = function () {
+  UI.cur = 'codexrew'; UI.panel.style.display = 'flex';
+  const seen = codexSeen(), total = codexTotal(), pct = codexPct();
+  let h = head('📖 도감 보상');
+  h += '<div style="font-size:13px;opacity:.85;margin-bottom:4px">만난 몬스터 ' + seen + ' / ' + total + ' (' + Math.round(pct) + '%)</div>';
+  h += '<div style="height:8px;background:#0006;border-radius:5px;overflow:hidden;margin-bottom:8px"><div style="height:100%;width:' + Math.round(pct) + '%;background:#a78bfa"></div></div>';
+  h += CODEX_STEPS.map(s => {
+    const got = !!S.codexClaim[s.pct], ok = pct >= s.pct;
+    const rw = '💰 ' + SBX.fmt(s.gold) + (s.item ? ' + ' + ITEMS[s.item].e : '');
+    return '<div style="display:flex;justify-content:space-between;align-items:center;margin:7px 0"><span>' + s.pct + '% 발견 <small style="opacity:.6">(' + Math.ceil(total * s.pct / 100) + '종)</small></span>' +
+      (got ? '<small>받음 ✅</small>' : ok ? btn(rw, 'g', '', 'data-cx="' + s.pct + '" style="padding:3px 8px"') : '<small style="opacity:.55">🔒 ' + rw + '</small>') + '</div>';
+  }).join('');
+  h += '<div style="font-size:11px;opacity:.65;margin-top:8px;line-height:1.6">몬스터는 도전 중에 처음 마주칠 때 도감에 기록돼요. 📖 도감 버튼에서 자세한 설명을 볼 수 있어요.</div>';
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-cx]').forEach(b => b.onclick = () => { codexClaim(+b.dataset.cx); PANEL_EXT.codexrew(); });
+};
+HUB_ITEMS.push(['codexrew', '📖', '도감 보상', () => codexReady()]);
+ACH.push(
+  { id: 'cx50', t: '도감 50% 달성', test: s => Object.keys(s.codex || {}).filter(k => ENT_INFO[k]).length >= Math.ceil(Object.keys(ENT_INFO).length / 2), r: 400 },
+  { id: 'cxall', t: '도감 모두 채우기', test: s => Object.keys(s.codex || {}).filter(k => ENT_INFO[k]).length >= Object.keys(ENT_INFO).length, r: 1500 }
+);
+/* ============================================================
+   🏛️ 기록실: 최근 12번만 남는 도전 기록과 달리, 평생 최고 기록을 따로 보관해요.
+   - 도전이 끝날 때마다 (탈출 / 쓰러짐 모두) 기록을 비교해서 갱신해요.
+   ============================================================ */
+Object.assign(S, { rec: { gold: 0, time: 0, rooms: 0, hides: 0, items: 0, fast: 0, plays: 0, goldSum: 0, timeSum: 0 } });
+const _mergeSaveRec = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveRec(save);
+  S.rec = Object.assign({ gold: 0, time: 0, rooms: 0, hides: 0, items: 0, fast: 0, plays: 0, goldSum: 0, timeSum: 0 }, S.rec || {});
+};
+const REC_DEFS = [
+  { k: 'gold', e: '💰', n: '한 판 최다 골드', fmt: v => SBX.fmt(v) },
+  { k: 'time', e: '⏳', n: '가장 오래 버틴 시간', fmt: v => fmtTime(v) },
+  { k: 'rooms', e: '🚪', n: '한 판 최고 방 번호', fmt: v => v + '번째' },
+  { k: 'hides', e: '🙈', n: '한 판 최다 숨기', fmt: v => v + '번' },
+  { k: 'items', e: '🎒', n: '한 판 최다 아이템 사용', fmt: v => v + '개' },
+  { k: 'fast', e: '⚡', n: '가장 빠른 탈출', fmt: v => v ? fmtTime(v) : '-' }
+];
+const _pushHistRec = pushHist;
+pushHist = function (win, rooms_, gold, tm) {
+  _pushHistRec(win, rooms_, gold, tm);
+  if (P.mods && P.mods.practice) return;
+  const r = S.rec, newRecs = [];
+  const upd = (k, v) => { if (v > (r[k] | 0)) { if (r[k]) newRecs.push(k); r[k] = v; } };
+  upd('gold', gold | 0);
+  upd('time', tm | 0);
+  upd('rooms', rooms_ | 0);
+  upd('hides', P.hidesRun | 0);
+  upd('items', Math.max(0, (S.itemsUsed | 0) - ((typeof runCtx === 'object' && runCtx.items0) | 0)));
+  if (win && tm > 0 && (!r.fast || tm < r.fast)) { if (r.fast) newRecs.push('fast'); r.fast = tm; }
+  r.plays = (r.plays | 0) + 1;
+  r.goldSum = (r.goldSum | 0) + (gold | 0);
+  r.timeSum = (r.timeSum | 0) + (tm | 0);
+  if (newRecs.length) {
+    const names = newRecs.map(k => REC_DEFS.find(d => d.k === k)).filter(Boolean).map(d => d.e + ' ' + d.n);
+    setTimeout(() => SBX.toast('🏛️ 새 기록! ' + names.join(' · '), '#fde047'), 700);
+  }
+  persist();
+};
+function recAverage() {
+  const r = S.rec, n = Math.max(1, r.plays | 0);
+  return { gold: Math.round((r.goldSum | 0) / n), time: Math.round((r.timeSum | 0) / n) };
+}
+PANEL_EXT.records = function () {
+  UI.cur = 'records'; UI.panel.style.display = 'flex';
+  const r = S.rec, avg = recAverage();
+  let h = head('🏛️ 기록실');
+  h += '<div style="font-size:12px;opacity:.7;margin-bottom:6px">연습 모드를 뺀 모든 도전 기준 · 총 ' + (r.plays | 0) + '번</div>';
+  h += REC_DEFS.map(d => '<div style="display:flex;justify-content:space-between;align-items:center;margin:7px 0;padding:8px 10px;background:#ffffff12;border-radius:10px"><span>' + d.e + ' ' + d.n + '</span><b>' + (r[d.k] ? d.fmt(r[d.k]) : '-') + '</b></div>').join('');
+  h += '<hr style="opacity:.2"><b>📊 평균</b><table style="width:100%;font-size:13px;line-height:1.8;margin-top:3px"><tr><td>💰 도전당 골드</td><td style="text-align:right">' + SBX.fmt(avg.gold) + '</td></tr><tr><td>⏱️ 도전당 시간</td><td style="text-align:right">' + fmtTime(avg.time) + '</td></tr>' +
+    '<tr><td>🏆 탈출 횟수</td><td style="text-align:right">' + (S.wins | 0) + '번</td></tr><tr><td>💀 쓰러진 횟수</td><td style="text-align:right">' + (S.deaths | 0) + '번</td></tr></table>';
+  UI.box.innerHTML = h; bindX();
+};
+HUB_ITEMS.push(['records', '🏛️', '기록실', () => false]);
+ACH.push(
+  { id: 'rc1', t: '기록실에 20번 기록 남기기', test: s => !!(s.rec && s.rec.plays >= 20), r: 300 },
+  { id: 'rc2', t: '한 판에 골드 1,000 이상', test: s => !!(s.rec && s.rec.gold >= 1000), r: 300 },
+  { id: 'rc3', t: '한 판에 골드 3,000 이상', test: s => !!(s.rec && s.rec.gold >= 3000), r: 1000 },
+  { id: 'rc4', t: '한 판을 20분 이상 버티기', test: s => !!(s.rec && s.rec.time >= 1200), r: 400 }
+);
+ACH.push(
+  { id: 'rc5', t: '한 판에 방 60번째 이상 도달', test: s => !!(s.rec && s.rec.rooms >= 60), r: 400 },
+  { id: 'rc6', t: '도전 100번 기록', test: s => !!(s.rec && s.rec.plays >= 100), r: 1000 }
+);
+/* ============================================================
+   📰 새 소식: 새로 생긴 기능을 한눈에 보여주고, 안 읽은 소식이 있으면 🏅 버튼에 점이 떠요.
+   ============================================================ */
+const DOOR_NEWS = [
+  { t: '🗓️ 주간 목표', b: '매주 월요일마다 새 목표 8개! 모두 채우면 💰 1,200과 십자가를 받아요.' },
+  { t: '🍀 행운 부적', b: '하루에 한 번 부적을 골라 다음 도전에 적용해요. 촛불·신발·심장·네잎클로버 등 8종이에요.' },
+  { t: '🧭 탐험가 등급', b: '지금까지 한 일(방·퍼즐·보스·도감…)이 점수가 되고, 등급이 오를 때마다 보상이 있어요.' },
+  { t: '📈 도전 분석', b: '최근 12번의 흐름과, 어느 방에서 무엇에게 쓰러졌는지 사망 지도로 보여줘요.' },
+  { t: '🎖️ 메달', b: '100번째 방을 탈출할 때 빨리 · 숨지 않고 · 안 다치고 같은 조건을 채우면 메달을 받아요.' },
+  { t: '🛒 새 업그레이드 4종', b: '🧿 방어 부적, 💼 비상금, ♻️ 재활용, 🌸 응급 호흡이 상점에 생겼어요.' },
+  { t: '📖 도감 보상', b: '몬스터를 25% · 50% · 75% · 100% 만날 때마다 보상이 있어요.' },
+  { t: '🏛️ 기록실', b: '한 판 최다 골드 · 가장 빠른 탈출처럼 평생 최고 기록을 따로 보관해요.' }
+];
+Object.assign(S, { newsSeen: 0 });
+function newsUnreadDoors() { return Math.max(0, DOOR_NEWS.length - (S.newsSeen | 0)); }
+PANEL_EXT.dnews = function () {
+  UI.cur = 'dnews'; UI.panel.style.display = 'flex';
+  const seen = S.newsSeen | 0;
+  let h = head('📰 새 소식');
+  h += DOOR_NEWS.map((n, i) => '<div style="margin:7px 0;padding:8px 10px;border-radius:10px;background:' + (i >= seen ? '#1e3a5f' : '#ffffff10') + '"><b>' + n.t + '</b>' + (i >= seen ? ' <span style="color:#fde047;font-size:11px">NEW</span>' : '') +
+    '<div style="font-size:13px;line-height:1.6;opacity:.9;margin-top:3px">' + n.b + '</div></div>').join('');
+  UI.box.innerHTML = h; bindX();
+  if (seen < DOOR_NEWS.length) { S.newsSeen = DOOR_NEWS.length; persist(); }
+};
+HUB_ITEMS.push(['dnews', '📰', '새 소식', () => newsUnreadDoors() > 0]);
+
+// ---------- 오늘의 팁: 날짜마다 하나씩 바뀌어서 허브 아래쪽에 나와요 ----------
+const HUB_TIPS = [
+  '🍀 행운 부적은 도전을 시작할 때 한 번만 쓰여요. 시작 전에 적용해 두세요.',
+  '🧿 방어 부적과 단골 카드는 오래 쓸수록 이득이에요. 먼저 올려 보세요.',
+  '🌸 응급 호흡은 도전마다 한 번만 발동해요. 위험할 때를 위해 아껴 두세요.',
+  '🎖️ 메달은 연습 모드에서는 받을 수 없어요. 진짜 도전에서 노려 보세요.',
+  '📖 몬스터는 마주쳐야 도감에 기록돼요. 위험하지 않은 거리에서 먼저 확인해 보세요.',
+  '🧭 탐험가 점수는 비밀 방과 보스를 찾을수록 크게 올라요.',
+  '🗓️ 주간 목표는 지난주 기록은 이어지지 않으니, 월요일에 새로 시작해요.',
+  '♻️ 재활용을 올리면 붕대·라이터 같은 소모품이 오래가요.'
+];
+function hubTip() {
+  const d = new Date();
+  return HUB_TIPS[(d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate()) % HUB_TIPS.length];
+}
 
 /* ============================================================
    메인: 런 시작/부활/사망 · 조작 · 루프
