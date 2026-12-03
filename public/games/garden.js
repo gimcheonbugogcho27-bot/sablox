@@ -3233,6 +3233,237 @@ PANEL_EXT.dig = function () {
   UI.box.innerHTML = h; bindX();
   const up = document.getElementById('dgUp'); if (up) up.onclick = () => { if (S.money < nx.cost) { Snd.no(); SBX.toast('돈이 부족해요'); return; } S.money -= nx.cost; S.dig.shovel++; persist(); refreshBar(); Snd.hatch(); PANEL_EXT.dig(); };
 };
+/* ============================================================
+   곤충 채집: 정원 위를 날아다니는 곤충을 잠자리채로 잡아요
+   - 곤충 24종: 계절과 시간대마다 나타나는 종류가 달라요
+   - 잠자리채 5단계 / 곤충 도감 / 잡은 곤충은 가방에 들어가 팔 수 있어요
+   - 줍기 시스템(addPickup)을 같이 사용해요
+   ============================================================ */
+extendDefault({ bugDex: {}, bugBest: {}, net: 0, bugCaught: 0, bugMiss: 0 });
+SAVE_FIX.push(s => {
+  if (!s.bugDex || typeof s.bugDex !== 'object' || Array.isArray(s.bugDex)) s.bugDex = {};
+  if (!s.bugBest || typeof s.bugBest !== 'object' || Array.isArray(s.bugBest)) s.bugBest = {};
+  s.net = Math.max(0, Math.min(4, s.net | 0)); s.bugCaught = s.bugCaught | 0; s.bugMiss = s.bugMiss | 0;
+});
+
+// season: 0 봄 1 여름 2 가을 3 겨울 / -1 사계절.  time: day | night | any.  rar 0~3, spd 날아가는 속도, v 판매가
+const INSECTS = [
+  { id: 'ant',       n: '일개미',       e: '🐜', rar: 0, season: -1, time: 'day',   spd: 0.8, v: 60 },
+  { id: 'fly',       n: '파리',         e: '🪰', rar: 0, season: 1,  time: 'day',   spd: 2.2, v: 40 },
+  { id: 'cricket',   n: '귀뚜라미',     e: '🦗', rar: 0, season: 2,  time: 'night', spd: 1.6, v: 120 },
+  { id: 'grasshop',  n: '메뚜기',       e: '🦗', rar: 0, season: 2,  time: 'day',   spd: 1.8, v: 110 },
+  { id: 'worm',      n: '배추벌레',     e: '🐛', rar: 0, season: 0,  time: 'day',   spd: 0.5, v: 90 },
+  { id: 'snail',     n: '달팽이',       e: '🐌', rar: 0, season: 0,  time: 'any',   spd: 0.3, v: 150 },
+  { id: 'ladybug',   n: '무당벌레',     e: '🐞', rar: 1, season: 0,  time: 'day',   spd: 1.0, v: 500 },
+  { id: 'bee',       n: '꿀벌',         e: '🐝', rar: 1, season: 1,  time: 'day',   spd: 2.0, v: 650 },
+  { id: 'butterfly', n: '호랑나비',     e: '🦋', rar: 1, season: 0,  time: 'day',   spd: 1.4, v: 800 },
+  { id: 'dragonfly', n: '잠자리',       e: '🦟', rar: 1, season: 2,  time: 'day',   spd: 2.6, v: 720 },
+  { id: 'beetle',    n: '장수풍뎅이',   e: '🪲', rar: 1, season: 1,  time: 'night', spd: 1.1, v: 1100 },
+  { id: 'mantis',    n: '사마귀',       e: '🦗', rar: 1, season: 2,  time: 'day',   spd: 1.3, v: 900 },
+  { id: 'moth',      n: '불나방',       e: '🦋', rar: 1, season: -1, time: 'night', spd: 1.6, v: 700 },
+  { id: 'cicada',    n: '매미',         e: '🪰', rar: 1, season: 1,  time: 'day',   spd: 1.2, v: 850 },
+  { id: 'firefly',   n: '반딧불이',     e: '✨', rar: 2, season: 1,  time: 'night', spd: 0.9, v: 4800 },
+  { id: 'stagbeet',  n: '사슴벌레',     e: '🪲', rar: 2, season: 1,  time: 'night', spd: 1.0, v: 6200 },
+  { id: 'scorpion',  n: '전갈',         e: '🦂', rar: 2, season: -1, time: 'night', spd: 1.4, v: 7500 },
+  { id: 'spider',    n: '황금 거미',    e: '🕷️', rar: 2, season: 2,  time: 'any',   spd: 1.5, v: 5400 },
+  { id: 'snowfly',   n: '눈벌레',       e: '❄️', rar: 2, season: 3,  time: 'day',   spd: 1.2, v: 6800 },
+  { id: 'blueb',     n: '푸른 나비',    e: '🦋', rar: 2, season: 0,  time: 'day',   spd: 1.5, v: 9500 },
+  { id: 'rainbowb',  n: '무지개 나비',  e: '🌈', rar: 3, season: -1, time: 'day',   spd: 2.4, v: 80000 },
+  { id: 'goldbeet',  n: '황금 풍뎅이',  e: '🟡', rar: 3, season: 1,  time: 'any',   spd: 2.0, v: 150000 },
+  { id: 'moonmoth',  n: '달빛 나방',    e: '🌙', rar: 3, season: -1, time: 'night', spd: 2.2, v: 320000 },
+  { id: 'phoenixf',  n: '불사조 반딧불', e: '🔥', rar: 3, season: 3,  time: 'night', spd: 2.6, v: 1500000 }
+];
+const INS_MAP = {}; INSECTS.forEach(b => { INS_MAP[b.id] = b; });
+const NETS = [
+  { n: '맨손',          cost: 0,         catch: 0.55, size: 1.0 },
+  { n: '대나무 잠자리채', cost: 8000,      catch: 0.68, size: 1.1 },
+  { n: '그물 잠자리채',  cost: 250000,    catch: 0.80, size: 1.25 },
+  { n: '은빛 잠자리채',  cost: 9000000,   catch: 0.90, size: 1.4 },
+  { n: '황금 잠자리채',  cost: 400000000, catch: 0.98, size: 1.6 }
+];
+const BUG = { next: 25 };
+const bugWeight = (b, night, season) => {
+  let w = [10, 5, 1.6, 0.35][b.rar];
+  if (b.season >= 0) w *= b.season === season ? 2.4 : 0.18;
+  if (b.time === 'night') w *= night ? 2.2 : 0.05; else if (b.time === 'day') w *= night ? 0.06 : 1.6;
+  return w;
+};
+function pickInsect() {
+  const night = dayFactor() < 0.35, season = SEASON_ORDER.indexOf(curSeason());
+  const ws = INSECTS.map(b => bugWeight(b, night, season)), tot = ws.reduce((a, b) => a + b, 0);
+  let r = Math.random() * tot;
+  for (let i = 0; i < INSECTS.length; i++) { r -= ws[i]; if (r <= 0) return INSECTS[i]; }
+  return INSECTS[0];
+}
+function insectSize(b) { return Math.round((0.6 + Math.random() * 0.9) * 10) / 10; }   // cm 단위의 몸길이
+function spawnInsect(force) {
+  const b = force ? INS_MAP[force] : pickInsect();
+  const startSide = Math.random() < 0.5 ? -1 : 1;
+  let fleeing = false, escapes = 0;
+  addPickup({ emoji: b.e, x: startSide * rnd(14, 17), z: rnd(-8, 8), y: rnd(1.2, 3.2), ttl: 26, size: 1.0 + NETS[S.net].size * 0.15, float: false, bugId: b.id,
+    move(p, dt) {
+      const t = p.age, sp = b.spd * (fleeing ? 3 : 1);
+      p.mesh.position.x += (Math.sin(t * 0.9 + b.spd) * 1.4 - startSide * 0.45) * dt * sp;
+      p.mesh.position.z += Math.cos(t * 1.3 + b.spd * 2) * dt * sp * 1.2;
+      p.mesh.position.y = Math.max(0.5, 1.8 + Math.sin(t * 2.4 + b.spd) * 0.9 * (b.id === 'snail' || b.id === 'ant' || b.id === 'worm' ? 0.1 : 1));
+      if (Math.abs(p.mesh.position.x) > 22 && p.age > 3) p.age = p.ttl;      // 멀리 날아가면 사라진다
+    },
+    onTap(p) {
+      const ok = Math.random() < NETS[S.net].catch - escapes * 0.12 + (S.pets.indexOf('ladybug') >= 0 ? 0.06 : 0);
+      if (!ok) {
+        S.bugMiss++; escapes++; fleeing = true; Snd.no();
+        if (escapes >= 2) { SBX.toast(b.e + ' ' + b.n + '이(가) 도망갔어요…', '#fca5a5'); return false; }
+        SBX.toast('앗, 놓쳤다! 한 번 더!', '#fde68a'); return true;
+      }
+      catchInsect(b); return false;
+    } });
+}
+function catchInsect(b) {
+  const sz = insectSize(b), first = !(S.bugDex[b.id] | 0);
+  S.bugDex[b.id] = (S.bugDex[b.id] | 0) + 1; S.bugCaught++;
+  const rec = sz > (S.bugBest[b.id] || 0); if (rec) S.bugBest[b.id] = sz;
+  const v = Math.floor(b.v * (0.7 + sz * 0.5) * (1 + 0.15 * S.rebirth));
+  S.bag.push({ n: b.n + ' ' + sz + 'cm', e: b.e, v, id: 'bug:' + b.id });
+  if (S.bag.length > 500) S.bag.splice(0, S.bag.length - 500);
+  (b.rar >= 2 ? Snd.hatch : Snd.harvest).call(Snd);
+  SBX.toast(b.e + ' ' + b.n + ' ' + sz + 'cm 포획!' + (first ? ' ✨신종 발견!' : rec ? ' (신기록)' : ''), b.rar >= 2 ? '#fde047' : '#bbf7d0');
+  if (first) { const bonus = Math.floor(b.v * 4 * (1 + S.rebirth)); S.money += bonus; SBX.toast('도감 등록 보너스 💰' + SBX.fmt(bonus), '#fde047'); }
+  if (b.rar === 3) SBX.banner('🦋 전설의 곤충!<br><small style="font-size:14px">' + b.n + '</small>', 2600);
+  persist(); refreshBar();
+}
+TICK_HOOKS.push(dt => {
+  BUG.next -= dt;
+  if (BUG.next > 0) return;
+  BUG.next = 35 + Math.random() * 55;
+  if (PK.list.filter(p => p.bugId).length >= 3) return;
+  if (!UI.cur) spawnInsect();
+});
+START_HOOKS.push(() => { BUG.next = 12; });
+// 환생 후에도 같은 곤충이 이어서 나오도록 별도 초기화는 하지 않는다
+
+PANEL_EXT.bugs = function () {
+  UI.cur = 'bugs'; UI.panel.style.display = 'flex';
+  const nt = NETS[S.net], nx = NETS[S.net + 1], got = Object.keys(S.bugDex).length;
+  const seasonName = SEASONS[curSeason()].n;
+  let h = head('🦋 곤충 도감 <small style="opacity:.7">' + got + '/' + INSECTS.length + ' · 포획 ' + S.bugCaught + ' · 놓침 ' + S.bugMiss + '</small>');
+  h += '<div style="font-size:12px;opacity:.8;margin-bottom:6px">정원 위를 날아다니는 곤충을 탭하세요. 지금은 ' + seasonName + ' · ' + (dayFactor() < 0.35 ? '밤' : '낮') + '이에요.</div>';
+  h += '<div style="padding:8px;background:#ffffff10;border-radius:8px;margin-bottom:8px">🥅 <b>' + nt.n + '</b> (성공 확률 ' + Math.round(nt.catch * 100) + '%)' + (nx ? ' <button class="btn" id="bgUp" style="padding:4px 8px">업그레이드 💰' + SBX.fmt(nx.cost) + '</button>' : ' <small>최고 단계</small>') + '</div>';
+  h += INSECTS.map(b => {
+    const n = S.bugDex[b.id] | 0, sn = b.season < 0 ? '사계절' : SEASONS[SEASON_ORDER[b.season]].n.replace(/[^가-힣]/g, ''), tm = b.time === 'night' ? '밤' : b.time === 'day' ? '낮' : '언제나';
+    return n ? '<div style="margin:4px 0;padding:5px;background:#ffffff10;border-radius:8px">' + b.e + ' <b style="color:' + RAR_COL[b.rar] + '">' + b.n + '</b> <small>(' + RAR_NAME[b.rar] + ') ×' + n + ' · 최대 ' + S.bugBest[b.id] + 'cm · 💰' + SBX.fmt(b.v) + '</small></div>'
+      : '<div style="margin:4px 0;opacity:.4">❔ ??? <small>(' + RAR_NAME[b.rar] + ' · ' + sn + ' · ' + tm + ')</small></div>';
+  }).join('');
+  UI.box.innerHTML = h; bindX();
+  const up = document.getElementById('bgUp'); if (up) up.onclick = () => { if (S.money < nx.cost) { Snd.no(); SBX.toast('돈이 부족해요'); return; } S.money -= nx.cost; S.net++; persist(); refreshBar(); Snd.hatch(); PANEL_EXT.bugs(); };
+};
+/* ============================================================
+   정원 로봇: 반복 작업을 대신 해 주는 일꾼
+   - 심기 로봇 / 수확 로봇 / 물주기 로봇 / 청소 로봇(잡초·벌레)
+   - 각 로봇은 5단계까지 업그레이드, 배터리가 닳으면 충전이 필요해요
+   - 로봇은 한 번에 한 칸씩, 일정 간격으로 일해요 (직접 하는 것보다 느린 대신 쉬지 않아요)
+   ============================================================ */
+extendDefault({ bots: {}, botWork: 0, botCharge: 0 });
+SAVE_FIX.push(s => {
+  if (!s.bots || typeof s.bots !== 'object' || Array.isArray(s.bots)) s.bots = {};
+  s.botWork = s.botWork | 0; s.botCharge = s.botCharge | 0;
+  Object.keys(s.bots).forEach(k => { const b = s.bots[k]; if (!b || typeof b !== 'object') { delete s.bots[k]; return; } b.lv = Math.max(0, Math.min(5, b.lv | 0)); b.bat = Math.max(0, Math.min(100, +b.bat || 0)); b.on = b.on !== false; });
+});
+const BOTS = [
+  { id: 'planter',   n: '심기 로봇',   e: '🤖', unlock: '심기', base: 100000,   grow: 6, every: [0, 9, 7, 5.5, 4, 3], desc: '빈 밭에 선택한 씨앗을 심어요' },
+  { id: 'harvester', n: '수확 로봇',   e: '🦾', unlock: '수확', base: 250000,   grow: 6, every: [0, 8, 6, 4.5, 3, 2], desc: '다 익은 작물을 거둬요' },
+  { id: 'waterer',   n: '물주기 로봇', e: '🚿', unlock: '물주기', base: 800000, grow: 6, every: [0, 12, 9, 7, 5, 4], desc: '자라는 작물의 성장을 앞당겨요' },
+  { id: 'cleaner',   n: '청소 로봇',   e: '🧹', unlock: '청소', base: 2000000,  grow: 6, every: [0, 14, 10, 7, 5, 4], desc: '잡초를 뽑고 벌레를 잡아요' }
+];
+const BOT_MAP = {}; BOTS.forEach(b => { BOT_MAP[b.id] = b; });
+const botOf = id => { if (!S.bots[id]) S.bots[id] = { lv: 0, bat: 0, on: true, t: 0 }; return S.bots[id]; };
+const botCost = d => Math.floor(d.base * Math.pow(d.grow, botOf(d.id).lv));
+const BATTERY_COST = 40;                         // 작업 1회당 배터리 소모 (100 = 만충)
+const chargeCost = d => Math.floor(d.base * 0.04 * (1 + botOf(d.id).lv));
+function upgradeBot(id) {
+  const d = BOT_MAP[id], b = botOf(id);
+  if (b.lv >= 5) { SBX.toast('최고 단계예요'); return false; }
+  const c = botCost(d);
+  if (S.money < c) { SBX.toast('돈이 부족해요'); Snd.no(); return false; }
+  S.money -= c; b.lv++; if (b.lv === 1) b.bat = 100; Snd.hatch(); persist(); refreshBar(); return true;
+}
+function chargeBot(id) {
+  const d = BOT_MAP[id], b = botOf(id), c = chargeCost(d);
+  if (b.lv < 1) return false;
+  if (b.bat >= 100) { SBX.toast('이미 가득 충전됐어요'); return false; }
+  if (S.money < c) { SBX.toast('돈이 부족해요'); Snd.no(); return false; }
+  S.money -= c; b.bat = 100; S.botCharge++; Snd.plant(); persist(); refreshBar(); return true;
+}
+function botBatteryDrain(b) { b.bat = Math.max(0, b.bat - BATTERY_COST / 20 / (1 + b.lv * 0.35)); }   // 레벨이 높을수록 효율적
+function botTick(d, dt) {
+  const b = botOf(d.id);
+  if (b.lv < 1 || !b.on || b.bat <= 0) return;
+  b.t = (b.t || 0) + dt;
+  if (b.t < d.every[b.lv]) return;
+  b.t = 0;
+  let did = false;
+  if (d.id === 'planter') {
+    let idx = -1;
+    for (let k = 0; k < S.unlocked; k++) { if (!S.plots[k]) { idx = k; break; } }
+    if (idx >= 0 && (S.seeds[S.sel] | 0) > 0) did = !!plantAt(idx, S.sel) || !!S.plots[idx];
+  } else if (d.id === 'harvester') {
+    for (let k = 0; k < S.unlocked; k++) { const p = S.plots[k]; if (p && prog(p) >= 1) { harvest(k); did = true; break; } }
+  } else if (d.id === 'waterer') {
+    for (let k = 0; k < S.unlocked; k++) { const p = S.plots[k]; if (p && prog(p) < 1 && !p.botw) { p.t0 -= (p.rg2 ? CMAP[p.s].rg : CMAP[p.s].dur) * 80; p.botw = true; did = true; break; } }
+  } else if (d.id === 'cleaner') {
+    // 03d_pests 의 pestTap 이 잡초와 벌레를 모두 처리한다 (잡초를 먼저, 그다음 벌레)
+    for (let k = 0; k < S.unlocked && !did; k++) { if (S.weeds[k]) did = !!pestTap(k); }
+    for (let k = 0; k < S.unlocked && !did; k++) { const p = S.plots[k]; if (p && p.bug) did = !!pestTap(k); }
+  }
+  if (did) { botBatteryDrain(b); S.botWork++; botFx(d.id); }
+}
+// 로봇 모양: 정원 앞쪽을 돌아다니는 작은 상자 로봇 (일할 때 반짝)
+const BOTM = {};
+function buildBots() {
+  Object.keys(BOTM).forEach(k => { scene.remove(BOTM[k]); delete BOTM[k]; });
+  BOTS.forEach((d, k) => {
+    const b = botOf(d.id); if (b.lv < 1) return;
+    const g = new T.Group();
+    const body = new T.Mesh(new T.BoxGeometry(0.8, 0.6, 0.8), new T.MeshLambertMaterial({ color: [0x5aa0e0, 0xe08a3a, 0x3ac0a0, 0xb06ae0][k] })); body.position.y = 0.55; g.add(body);
+    const head = new T.Mesh(new T.SphereGeometry(0.28, 10, 8), new T.MeshLambertMaterial({ color: 0xdddddd })); head.position.y = 1.15; g.add(head);
+    const eye = new T.Mesh(new T.SphereGeometry(0.08, 6, 5), new T.MeshBasicMaterial({ color: 0x20ff80 })); eye.position.set(0.15, 1.2, 0.22); g.add(eye); g.userData.eye = eye;
+    [-0.3, 0.3].forEach(x => { const w = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 0.14, 10), new T.MeshLambertMaterial({ color: 0x333333 })); w.rotation.z = Math.PI / 2; w.position.set(x, 0.18, 0); g.add(w); });
+    g.position.set(-7 + k * 4.6, 0, 12.4); g.userData.k = k; scene.add(g); BOTM[d.id] = g;
+  });
+}
+function botFx(id) { const g = BOTM[id]; if (g) g.userData.flash = 0.5; }
+START_HOOKS.push(buildBots);
+let botSave = 0;
+TICK_HOOKS.push(dt => {
+  BOTS.forEach(d => botTick(d, dt));
+  const t = performance.now() / 400;
+  Object.keys(BOTM).forEach(id => {
+    const g = BOTM[id], b = botOf(id), k = g.userData.k;
+    g.position.x = -7 + k * 4.6 + Math.sin(t * 0.5 + k * 2) * (b.on && b.bat > 0 ? 1.4 : 0);
+    g.rotation.y = Math.cos(t * 0.5 + k * 2) * 0.6;
+    if (g.userData.flash > 0) g.userData.flash -= dt;
+    g.userData.eye.material.color.setHex(b.bat <= 0 ? 0xff3030 : g.userData.flash > 0 ? 0xffff40 : 0x20ff80);
+    g.position.y = g.userData.flash > 0 ? 0.15 : 0;
+  });
+  botSave -= dt; if (botSave <= 0) { botSave = 5; if (UI.cur === 'bots') PANEL_EXT.bots(); }
+});
+const _upg = upgradeBot;
+upgradeBot = function (id) { const r = _upg(id); if (r) buildBots(); return r; };
+
+PANEL_EXT.bots = function () {
+  UI.cur = 'bots'; UI.panel.style.display = 'flex';
+  let h = head('🤖 정원 로봇 <small style="opacity:.7">작업 ' + SBX.fmt(S.botWork) + '회 · 충전 ' + S.botCharge + '회</small>');
+  h += '<div style="font-size:12px;opacity:.75;margin-bottom:6px">배터리가 다 닳면 멈춰요. 레벨이 높을수록 작업이 빠르고 배터리도 오래가요.</div>';
+  h += BOTS.map(d => {
+    const b = botOf(d.id), on = b.lv >= 1;
+    return '<div style="margin:7px 0;padding:8px;background:#ffffff10;border-radius:8px"><div style="display:flex;justify-content:space-between;align-items:center"><span>' + d.e + ' <b>' + d.n + '</b> <small>Lv ' + b.lv + '/5' + (on ? ' · ' + d.every[b.lv] + '초마다' : '') + '</small></span>' + (on ? '<label style="font-size:12px"><input type="checkbox" data-bo="' + d.id + '" ' + (b.on ? 'checked' : '') + '> 작동</label>' : '') + '</div><div style="font-size:12px;opacity:.8;margin:3px 0">' + d.desc + '</div>' +
+      (on ? '<div style="height:8px;background:#0006;border-radius:5px"><div style="height:8px;width:' + Math.round(b.bat) + '%;border-radius:5px;background:' + (b.bat > 30 ? '#22c55e' : '#ef4444') + '"></div></div><div style="font-size:11px;opacity:.7">배터리 ' + Math.round(b.bat) + '%</div>' : '') +
+      '<div style="margin-top:4px"><button class="btn ' + (b.lv >= 5 ? '' : 'g') + '" data-bu="' + d.id + '" ' + (b.lv >= 5 ? 'disabled' : '') + ' style="padding:4px 8px;margin-right:4px">' + (b.lv >= 5 ? '최고 단계' : (on ? '업그레이드' : '구입') + ' 💰' + SBX.fmt(botCost(d))) + '</button>' + (on ? '<button class="btn o" data-bc="' + d.id + '" style="padding:4px 8px">🔋 충전 💰' + SBX.fmt(chargeCost(d)) + '</button>' : '') + '</div></div>';
+  }).join('');
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-bu]').forEach(x => x.onclick = () => { upgradeBot(x.dataset.bu); PANEL_EXT.bots(); });
+  UI.box.querySelectorAll('[data-bc]').forEach(x => x.onclick = () => { chargeBot(x.dataset.bc); PANEL_EXT.bots(); });
+  UI.box.querySelectorAll('[data-bo]').forEach(x => x.onchange = () => { botOf(x.dataset.bo).on = x.checked; persist(); });
+};
 
 /* ============================================================
    UI: HUD / 하단 바 / 상점(씨앗·장비·펫) / 퀘스트 / 기록·환생 / 설정
@@ -3437,7 +3668,7 @@ TICK_HOOKS.push(function (dt) {
 const HUB = [
   ['market', '🏪', '시장', '시세·주문'], ['pets', '🐾', '펫', '레벨·먹이'], ['decor', '🏡', '장식', '영구 보너스'],
   ['tree', '🌳', '환생 나무', '새싹 능력'], ['codex', '📗', '작물 도감', '숙련도'], ['quest', '📜', '퀘스트', '업적'],
-  ['npc', '👥', '이웃', '이야기'], ['cook', '🍳', '요리', '레시피'], ['fish', '🎣', '낚시', '도감'], ['tools', '🛠', '도구', '비료·호미'], ['fest', '🎪', '축제', '도장·보상'], ['merch', '🧳', '상인', '특가'], ['daily', '📅', '출석', '룰렛'], ['farm', '🐄', '목장', '동물'], ['dig', '⛏️', '땅 파기', '화석·보물'],
+  ['npc', '👥', '이웃', '이야기'], ['cook', '🍳', '요리', '레시피'], ['fish', '🎣', '낚시', '도감'], ['tools', '🛠', '도구', '비료·호미'], ['fest', '🎪', '축제', '도장·보상'], ['merch', '🧳', '상인', '특가'], ['daily', '📅', '출석', '룰렛'], ['farm', '🐄', '목장', '동물'], ['dig', '⛏️', '땅 파기', '화석·보물'], ['bugs', '🦋', '곤충', '도감'], ['bots', '🤖', '로봇', '자동화'],
   ['stats', '📊', '기록', '환생'], ['help', '❓', '도움말', '팁 모음'], ['set', '⚙️', '설정', '']
 ];
 PANEL_EXT.hub = function () {
