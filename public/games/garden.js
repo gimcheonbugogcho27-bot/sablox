@@ -3464,6 +3464,572 @@ PANEL_EXT.bots = function () {
   UI.box.querySelectorAll('[data-bc]').forEach(x => x.onclick = () => { chargeBot(x.dataset.bc); PANEL_EXT.bots(); });
   UI.box.querySelectorAll('[data-bo]').forEach(x => x.onchange = () => { botOf(x.dataset.bo).on = x.checked; persist(); });
 };
+/* ============================================================
+   📔 농장 일지: 계절 · 날씨 · 작물별로 내가 해 온 일을 기록하고 마일스톤 보상을 줘요
+   - 수확 / 판매는 HARVEST_HOOKS · SELL_HOOKS 로, 날씨 경험 시간은 TICK_HOOKS 로 모아요
+   ============================================================ */
+// 허브 메뉴(HUB)는 04b_ui2 에서 만들어져서, 03 모듈은 여기에 모아 두었다가 04z_hubadd 에서 한 번에 넣어요
+const HUB_ADD = [];
+const ALM_BLANK = () => ({ seasons: {}, weather: {}, cropH: {}, cropBest: {}, claim: {}, days: 0, lastDay: '', bestV: 0, bestN: '' });
+extendDefault({ alm: ALM_BLANK() });
+SAVE_FIX.push(s => {
+  const b = ALM_BLANK();
+  if (!s.alm || typeof s.alm !== 'object' || Array.isArray(s.alm)) s.alm = b;
+  ['seasons', 'weather', 'cropH', 'cropBest', 'claim'].forEach(k => { if (!s.alm[k] || typeof s.alm[k] !== 'object' || Array.isArray(s.alm[k])) s.alm[k] = {}; });
+  s.alm.days = s.alm.days | 0; s.alm.bestV = +s.alm.bestV || 0;
+  if (typeof s.alm.lastDay !== 'string') s.alm.lastDay = '';
+  if (typeof s.alm.bestN !== 'string') s.alm.bestN = '';
+});
+function almSeason(id) { return S.alm.seasons[id] || (S.alm.seasons[id] = { h: 0, earn: 0, sold: 0, mut: 0 }); }
+HARVEST_HOOKS.push(function (i, c, m, v) {
+  const a = S.alm, sn = almSeason(curSeason());
+  sn.h++;
+  if (m && m.k > 1) sn.mut++;
+  a.cropH[c.id] = (a.cropH[c.id] | 0) + 1;
+  if (v > (a.cropBest[c.id] | 0)) a.cropBest[c.id] = v;
+  if (v > a.bestV) { a.bestV = v; a.bestN = (m && m.n ? m.n + ' ' : '') + c.e + c.n; }
+});
+SELL_HOOKS.push(function (v, cnt) {
+  const sn = almSeason(curSeason());
+  sn.earn += v; sn.sold += cnt;
+});
+let almTick = 0;
+TICK_HOOKS.push(function (dt) {
+  almTick += dt;
+  if (almTick < 1) return;
+  const sec = Math.floor(almTick); almTick -= sec;
+  const k = weather && weather.t ? weather.t : 'clear';
+  S.alm.weather[k] = (S.alm.weather[k] | 0) + sec;
+});
+START_HOOKS.push(function () {
+  if (S.alm.lastDay !== today()) { S.alm.lastDay = today(); S.alm.days++; persist(); }
+});
+
+// ---------- 마일스톤: 계절마다 수확 100 · 500 · 2,000 ----------
+const ALM_STEPS = [
+  { n: 100, m: 20000, t: '수확 100개' },
+  { n: 500, m: 150000, t: '수확 500개' },
+  { n: 2000, m: 1200000, t: '수확 2,000개', sprout: 1 }
+];
+function almReady(sid, st) { return (almSeason(sid).h | 0) >= st.n && !S.alm.claim[sid + ':' + st.n]; }
+function almAnyReady() { return SEASON_ORDER.some(sid => ALM_STEPS.some(st => almReady(sid, st))); }
+function almClaim(sid, n) {
+  const st = ALM_STEPS.find(x => x.n === n);
+  if (!st || !almReady(sid, st)) return false;
+  S.alm.claim[sid + ':' + n] = 1;
+  const v = dayMoney(st.m);
+  S.money += v;
+  if (st.sprout) S.sprouts += st.sprout;
+  Snd.hatch(); persist(); refreshBar();
+  SBX.toast('📔 ' + SEASONS[sid].n + ' ' + st.t + '! 💰 ' + SBX.fmt(v) + (st.sprout ? ' · 🌱 +' + st.sprout : ''), '#fde047');
+  return true;
+}
+function almTopCrops(k) {
+  return Object.keys(S.alm.cropH).filter(id => CMAP[id]).sort((a, b) => S.alm.cropH[b] - S.alm.cropH[a]).slice(0, k);
+}
+function almBar(pct, col) {
+  return '<div style="height:7px;background:#0006;border-radius:4px;overflow:hidden"><div style="height:100%;width:' + Math.max(0, Math.min(100, pct)) + '%;background:' + (col || '#22c55e') + '"></div></div>';
+}
+let almTab = 'season';
+PANEL_EXT.almanac = function () {
+  UI.cur = 'almanac'; UI.panel.style.display = 'flex';
+  const a = S.alm;
+  let h = head('📔 농장 일지 <small style="opacity:.7">' + a.days + '일째 접속</small>');
+  h += '<div style="display:flex;gap:5px;margin-bottom:8px">' + [['season', '🍂 계절'], ['weather', '🌦️ 날씨'], ['crop', '🌾 작물'], ['rec', '🏆 기록']].map(([k, t]) => '<button class="btn ' + (almTab === k ? 'g' : '') + '" data-at="' + k + '" style="flex:1;padding:5px 2px;font-size:12px">' + t + '</button>').join('') + '</div>';
+  if (almTab === 'season') {
+    const mx = Math.max(1, ...SEASON_ORDER.map(sid => almSeason(sid).h));
+    SEASON_ORDER.forEach(sid => {
+      const sn = almSeason(sid);
+      h += '<div style="margin:8px 0;padding:8px 10px;border-radius:10px;background:#ffffff10"><div style="display:flex;justify-content:space-between"><b>' + SEASONS[sid].n + (sid === curSeason() ? ' <small style="color:#fde047">지금</small>' : '') + '</b><small>수확 ' + SBX.fmt(sn.h) + ' · 변이 ' + sn.mut + '</small></div>' +
+        almBar(sn.h / mx * 100, '#4ade80') + '<div style="font-size:11px;opacity:.75;margin:3px 0">판매 ' + SBX.fmt(sn.sold) + '개 · 💰 ' + SBX.fmt(sn.earn) + '</div><div style="display:flex;gap:5px;flex-wrap:wrap">' +
+        ALM_STEPS.map(st => {
+          if (S.alm.claim[sid + ':' + st.n]) return '<small style="opacity:.6">' + st.t + ' ✅</small>';
+          if (almReady(sid, st)) return '<button class="btn g" data-ac="' + sid + ':' + st.n + '" style="padding:2px 7px;font-size:11px">' + st.t + ' 받기</button>';
+          return '<small style="opacity:.5">' + st.t + ' 🔒</small>';
+        }).join('') + '</div></div>';
+    });
+  } else if (almTab === 'weather') {
+    const keys = Object.keys(WEATHERS), tot = Math.max(1, keys.reduce((s, k) => s + (a.weather[k] | 0), 0));
+    h += '<div style="font-size:12px;opacity:.7;margin-bottom:4px">날씨를 경험한 시간 (게임을 켜 둔 동안)</div>';
+    h += keys.map(k => {
+      const sec = a.weather[k] | 0;
+      return '<div style="margin:7px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>' + WEATHERS[k].n.split(' (')[0] + '</span><span style="opacity:.8">' + Math.floor(sec / 60) + '분 · ' + Math.round(sec / tot * 100) + '%</span></div>' + almBar(sec / tot * 100, '#38bdf8') + '</div>';
+    }).join('');
+  } else if (almTab === 'crop') {
+    const top = almTopCrops(10);
+    h += top.length ? top.map((id, i) => {
+      const c = CMAP[id];
+      return '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><span>' + (i + 1) + '. ' + c.e + ' <b>' + c.n + '</b></span><span style="font-size:12px;opacity:.85">수확 ' + SBX.fmt(a.cropH[id]) + ' · 최고가 💰 ' + SBX.fmt(a.cropBest[id] | 0) + '</span></div>';
+    }).join('') : '<p style="opacity:.7;font-size:13px">아직 수확 기록이 없어요</p>';
+    h += '<div style="font-size:11px;opacity:.65;margin-top:6px">작물 ' + Object.keys(a.cropH).length + '/' + CROPS.length + '종을 수확해 봤어요</div>';
+  } else {
+    h += '<table style="width:100%;font-size:14px;line-height:2"><tr><td>🏅 한 번에 가장 비싼 수확</td><td style="text-align:right">' + (a.bestV ? SBX.fmt(a.bestV) : '-') + '</td></tr><tr><td colspan="2" style="font-size:12px;opacity:.7;line-height:1.4">' + (a.bestN || '') + '</td></tr>' +
+      '<tr><td>📅 접속한 날</td><td style="text-align:right">' + a.days + '일</td></tr><tr><td>🌾 총 수확</td><td style="text-align:right">' + SBX.fmt(S.harvested) + '</td></tr><tr><td>🌱 총 심은 수</td><td style="text-align:right">' + SBX.fmt(S.planted) + '</td></tr>' +
+      '<tr><td>💰 누적 판매액</td><td style="text-align:right">' + SBX.fmt(S.earned) + '</td></tr><tr><td>🌈 무지개 작물</td><td style="text-align:right">' + (S.rainbow | 0) + '개</td></tr></table>';
+  }
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-at]').forEach(b => b.onclick = () => { almTab = b.dataset.at; PANEL_EXT.almanac(); });
+  UI.box.querySelectorAll('[data-ac]').forEach(b => b.onclick = () => { const [sid, n] = b.dataset.ac.split(':'); almClaim(sid, +n); PANEL_EXT.almanac(); });
+};
+HUB_ADD.push(['almanac', '📔', '농장 일지', '계절·날씨']);
+ACHS.push(
+  { id: 'alm30', t: '30일 접속하기', test: s => !!(s.alm && s.alm.days >= 30), r: 500 },
+  { id: 'almc', t: '작물 20종 수확해 보기', test: s => !!(s.alm && Object.keys(s.alm.cropH).length >= 20), r: 400 }
+);
+/* ============================================================
+   🧑‍🌾 농부 레벨: 심고 · 수확하고 · 팔 때마다 경험치가 쌓여요
+   - 레벨 1~60. 5레벨마다 스킬 포인트 1개 → 성장 / 판매 / 변이 / 행운 스킬에 투자해요
+   - 환생해도 레벨은 유지돼요
+   ============================================================ */
+extendDefault({ fl: { xp: 0, pts: 0, spent: {}, claim: {} } });
+SAVE_FIX.push(s => {
+  if (!s.fl || typeof s.fl !== 'object' || Array.isArray(s.fl)) s.fl = { xp: 0, pts: 0, spent: {}, claim: {} };
+  s.fl.xp = Math.max(0, +s.fl.xp || 0); s.fl.pts = Math.max(0, s.fl.pts | 0);
+  ['spent', 'claim'].forEach(k => { if (!s.fl[k] || typeof s.fl[k] !== 'object' || Array.isArray(s.fl[k])) s.fl[k] = {}; });
+});
+const FL_MAX = 60;
+const flNeed = lv => Math.floor(60 * Math.pow(lv, 1.55));            // lv -> lv+1 에 필요한 경험치
+function flLevelOf(xp) {
+  let lv = 1, left = xp;
+  while (lv < FL_MAX && left >= flNeed(lv)) { left -= flNeed(lv); lv++; }
+  return { lv, cur: left, need: lv >= FL_MAX ? 0 : flNeed(lv) };
+}
+function flInfo() { return flLevelOf(S.fl.xp); }
+let flLast = 0;
+function flAdd(n) {
+  if (n <= 0) return;
+  const before = flInfo().lv;
+  S.fl.xp += n;
+  const after = flInfo().lv;
+  if (after > before) {
+    for (let l = before + 1; l <= after; l++) if (l % 5 === 0) S.fl.pts++;
+    Snd.hatch();
+    SBX.toast('🧑‍🌾 농부 레벨 ' + after + '!' + (after % 5 === 0 ? ' · 스킬 포인트 +1' : ''), '#fde047');
+    persist();
+  }
+}
+PLANT_HOOKS.push(function () { flAdd(1); });
+HARVEST_HOOKS.push(function (i, c, m) {
+  const tier = Math.max(1, CROPS.indexOf(c) / 6 + 1);
+  flAdd(Math.round(tier * (1 + (m && m.k > 1 ? Math.min(4, Math.log2(m.k)) : 0))));
+});
+SELL_HOOKS.push(function (v, cnt) { flAdd(Math.round(cnt * 1.5 + Math.log10(Math.max(10, v)) * 2)); });
+
+// ---------- 스킬 ----------
+const FL_SKILLS = [
+  { id: 'grow', e: '🌱', n: '푸른 손', desc: '작물 성장 속도 +2%', max: 10, per: 0.02 },
+  { id: 'sell', e: '💰', n: '장사 수완', desc: '판매가 +2%', max: 10, per: 0.02 },
+  { id: 'mut', e: '🧬', n: '변이 감각', desc: '황금 변이가 생길 확률 +0.4%p', max: 8, per: 0.004 },
+  { id: 'luck', e: '🍀', n: '행운의 손길', desc: '수확할 때 비싼 크기가 나올 확률 +3%', max: 6, per: 0.03 }
+];
+const FL_SK_MAP = {}; FL_SKILLS.forEach(k => { FL_SK_MAP[k.id] = k; });
+const flSkill = id => Math.min(FL_SK_MAP[id].max, S.fl.spent[id] | 0);
+function flBuy(id) {
+  const k = FL_SK_MAP[id];
+  if (!k || S.fl.pts <= 0 || flSkill(id) >= k.max) return false;
+  S.fl.pts--; S.fl.spent[id] = flSkill(id) + 1;
+  Snd.plant(); persist();
+  return true;
+}
+function flReset() {
+  const used = Object.keys(S.fl.spent).reduce((a, k) => a + (S.fl.spent[k] | 0), 0);
+  const cost = Math.max(1, used) * dayMoney(50000);
+  if (!used || S.money < cost) return false;
+  S.money -= cost; S.fl.pts += used; S.fl.spent = {};
+  persist(); refreshBar();
+  return cost;
+}
+GROW_MULS.push(function () { return 1 + flSkill('grow') * 0.02; });
+SELL_MULS.push(function () { return 1 + flSkill('sell') * 0.02; });
+MUT_HOOKS.push(function (pl, list) {
+  const lv = flSkill('mut');
+  if (lv && list && Math.random() < lv * 0.004 && !list.includes(GOLD_MUT)) list.push(GOLD_MUT);
+});
+HARVEST_HOOKS.push(function (i, c, m, v) {
+  const l = flSkill('luck') * 0.03;
+  if (l && Math.random() < l) return Math.floor(v * 1.25);
+});
+
+// ---------- 레벨 보상 (10레벨마다 1번) ----------
+const FL_REWARDS = [
+  { lv: 5, m: 50000, t: '💰 5만' }, { lv: 10, m: 400000, t: '💰 40만', sprout: 1 }, { lv: 20, m: 6e6, t: '💰 600만', sprout: 1 },
+  { lv: 30, m: 8e7, t: '💰 8천만', sprout: 2 }, { lv: 40, m: 1e9, t: '💰 10억', sprout: 2 }, { lv: 50, m: 2e10, t: '💰 200억', sprout: 3 }, { lv: 60, m: 5e11, t: '💰 5,000억', sprout: 5 }
+];
+function flRewardReady(r) { return flInfo().lv >= r.lv && !S.fl.claim[r.lv]; }
+function flAnyReady() { return FL_REWARDS.some(flRewardReady) || S.fl.pts > 0; }
+function flClaim(lv) {
+  const r = FL_REWARDS.find(x => x.lv === lv);
+  if (!r || !flRewardReady(r)) return false;
+  S.fl.claim[lv] = 1;
+  const v = dayMoney(r.m);
+  S.money += v; if (r.sprout) S.sprouts += r.sprout;
+  Snd.hatch(); persist(); refreshBar();
+  SBX.toast('🧑‍🌾 Lv.' + lv + ' 보상! 💰 ' + SBX.fmt(v) + (r.sprout ? ' · 🌱 +' + r.sprout : ''), '#fde047');
+  return true;
+}
+PANEL_EXT.flv = function () {
+  UI.cur = 'flv'; UI.panel.style.display = 'flex';
+  const it = flInfo();
+  let h = head('🧑‍🌾 농부 레벨');
+  h += '<div style="text-align:center"><div style="font-size:34px;font-weight:900">Lv.' + it.lv + '</div><small style="opacity:.75">' + (it.need ? SBX.fmt(it.cur) + ' / ' + SBX.fmt(it.need) + ' XP' : '최고 레벨!') + '</small></div>';
+  h += '<div style="height:9px;background:#0006;border-radius:5px;overflow:hidden;margin:6px 0"><div style="height:100%;width:' + (it.need ? Math.round(it.cur / it.need * 100) : 100) + '%;background:#fbbf24"></div></div>';
+  h += '<div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0"><b>🎯 스킬 포인트 ' + S.fl.pts + '</b>' + (Object.keys(S.fl.spent).length ? '<button class="btn" id="flRe" style="padding:3px 8px;font-size:11px">다시 배분 (💰)</button>' : '') + '</div>';
+  h += FL_SKILLS.map(k => {
+    const lv = flSkill(k.id), maxed = lv >= k.max;
+    return '<div style="display:flex;justify-content:space-between;align-items:center;margin:7px 0;padding:8px 10px;background:#ffffff10;border-radius:10px"><span>' + k.e + ' <b>' + k.n + '</b> <small style="color:#fde047">' + '●'.repeat(lv) + '○'.repeat(k.max - lv) + '</small><br><small style="opacity:.75">' + k.desc + '</small></span>' +
+      (maxed ? '<small>최대 ✅</small>' : '<button class="btn o" data-fs="' + k.id + '" ' + (S.fl.pts > 0 ? '' : 'disabled') + '>+1</button>') + '</div>';
+  }).join('');
+  h += '<hr style="opacity:.2"><b>🎁 레벨 보상</b>';
+  h += FL_REWARDS.map(r => {
+    const got = S.fl.claim[r.lv], ok = flRewardReady(r);
+    return '<div style="display:flex;justify-content:space-between;align-items:center;margin:5px 0"><span>Lv.' + r.lv + '</span>' + (got ? '<small>받음 ✅</small>' : ok ? '<button class="btn g" data-fr="' + r.lv + '" style="padding:3px 8px">' + r.t + (r.sprout ? ' + 🌱' + r.sprout : '') + '</button>' : '<small style="opacity:.55">🔒 ' + r.t + '</small>') + '</div>';
+  }).join('');
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { flBuy(b.dataset.fs); PANEL_EXT.flv(); });
+  UI.box.querySelectorAll('[data-fr]').forEach(b => b.onclick = () => { flClaim(+b.dataset.fr); PANEL_EXT.flv(); });
+  const re = document.getElementById('flRe');
+  if (re) re.onclick = () => { if (!flReset()) { SBX.toast('돈이 부족해요'); Snd.no(); } PANEL_EXT.flv(); };
+};
+HUB_ADD.push(['flv', '🧑‍🌾', '농부 레벨', '스킬·보상']);
+ACHS.push(
+  { id: 'fl10', t: '농부 레벨 10 달성', test: s => !!(s.fl && flLevelOf(s.fl.xp).lv >= 10), r: 200000 },
+  { id: 'fl30', t: '농부 레벨 30 달성', test: s => !!(s.fl && flLevelOf(s.fl.xp).lv >= 30), r: 40000000 }
+);
+/* ============================================================
+   요리 확장: 새 레시피 16개 + 👨‍🍳 오늘의 특선 요리
+   - 특선 요리는 날짜마다 하나씩 정해져요. 특선으로 만들면 가치가 ×1.6!
+   ============================================================ */
+extendDefault({ spec: { day: '', done: 0, total: 0, streak: 0, lastDone: '' } });
+SAVE_FIX.push(s => {
+  if (!s.spec || typeof s.spec !== 'object' || Array.isArray(s.spec)) s.spec = { day: '', done: 0, total: 0, streak: 0, lastDone: '' };
+  ['done', 'total', 'streak'].forEach(k => { s.spec[k] = s.spec[k] | 0; });
+  ['day', 'lastDone'].forEach(k => { if (typeof s.spec[k] !== 'string') s.spec[k] = ''; });
+});
+[
+  { id: 'letsand', n: '상추 샌드위치', e: '🥪', need: [['lettuce', 2], ['tomato', 1]], mul: 2.0, unlock: 1 },
+  { id: 'cornbread', n: '옥수수빵', e: '🍞', need: [['corn', 3]], mul: 2.1, unlock: 2 },
+  { id: 'garlicbread', n: '마늘빵', e: '🥖', need: [['garlic', 2], ['corn', 1]], mul: 2.3, unlock: 5 },
+  { id: 'cukpickle', n: '오이 피클', e: '🥒', need: [['cucumber', 3], ['onion', 1]], mul: 2.2, unlock: 6 },
+  { id: 'broccsoup', n: '브로콜리 수프', e: '🥣', need: [['broccoli', 2], ['potato', 1]], mul: 2.5, unlock: 8 },
+  { id: 'chestroast', n: '군밤', e: '🌰', need: [['chestnut', 3]], mul: 2.4, unlock: 9 },
+  { id: 'pearjuice', n: '배 주스', e: '🧃', need: [['pear', 2], ['pine', 1]], mul: 2.7, unlock: 11 },
+  { id: 'kiwiyog', n: '키위 요거트', e: '🍨', need: [['kiwi', 2], ['straw', 1]], mul: 2.6, unlock: 12 },
+  { id: 'oliveoil', n: '올리브 오일', e: '🫒', need: [['olive', 3]], mul: 2.5, unlock: 14 },
+  { id: 'peapesto', n: '완두 페스토', e: '🥬', need: [['pea', 2], ['olive', 1], ['garlic', 1]], mul: 3.0, unlock: 16 },
+  { id: 'cherrycake', n: '체리 케이크', e: '🍰', need: [['cherry', 3], ['cacao', 1]], mul: 3.1, unlock: 19 },
+  { id: 'maplesyrup', n: '단풍 시럽', e: '🍁', need: [['maple', 2]], mul: 2.9, unlock: 21 },
+  { id: 'snowdessert', n: '눈꽃 빙수', e: '🍧', need: [['snowfl', 1], ['straw', 2], ['melon', 1]], mul: 3.2, unlock: 25 },
+  { id: 'crystalcandy', n: '수정 사탕', e: '🍬', need: [['crystal', 1], ['sugar', 1]], mul: 3.4, unlock: 30 },
+  { id: 'auroratea', n: '오로라 차', e: '🫖', need: [['aurorafl', 1], ['tea', 2], ['ginger', 1]], mul: 3.6, unlock: 35 },
+  { id: 'cometpie', n: '혜성 파이', e: '🥧', need: [['comet', 1], ['apple', 2], ['cacao', 1]], mul: 3.8, unlock: 40 }
+].forEach(r => { if (!RECIPE_MAP[r.id]) { RECIPES.push(r); RECIPE_MAP[r.id] = r; } });
+
+function specHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+// 오늘 만들 수 있는(해금된) 레시피 중에서 날짜로 하나를 고른다
+function specialToday() {
+  const open = RECIPES.filter(recipeUnlocked);
+  if (!open.length) return null;
+  return open[specHash('spec:' + today()) % open.length];
+}
+function specialDone() { return S.spec.lastDone === today(); }
+const _cookBase = cook;
+cook = function (id) {
+  const sp = specialToday(), wasDone = specialDone();
+  const res = _cookBase(id);
+  if (!res) return res;
+  if (sp && sp.id === id && !wasDone) {
+    const last = S.bag[S.bag.length - 1];
+    if (last && last.id === 'dish:' + id) { last.v = Math.floor(last.v * 1.6); res.v = last.v; }
+    const gap = S.spec.lastDone ? dayNum(today()) - dayNum(S.spec.lastDone) : 1;
+    S.spec.streak = gap === 1 ? S.spec.streak + 1 : 1;
+    S.spec.lastDone = today(); S.spec.done++; S.spec.total++;
+    const bonus = dayMoney(8000 * Math.min(10, S.spec.streak));
+    S.money += bonus;
+    SBX.toast('👨‍🍳 오늘의 특선 완성! 가치 ×1.6 · 보너스 💰 ' + SBX.fmt(bonus) + ' (연속 ' + S.spec.streak + '일)', '#fde047');
+    persist(); refreshBar();
+  }
+  return res;
+};
+function specNeedText(r) {
+  return r.need.map(([nid, n]) => {
+    const have = S.bag.filter(f => matches(f, nid)).length;
+    const nm = nid === 'fish' ? '🐟 물고기' : (CMAP[nid] ? CMAP[nid].e + CMAP[nid].n : nid);
+    return '<span style="color:' + (have >= n ? '#86efac' : '#fca5a5') + '">' + nm + ' ' + have + '/' + n + '</span>';
+  }).join(' · ');
+}
+PANEL_EXT.special = function () {
+  UI.cur = 'special'; UI.panel.style.display = 'flex';
+  const sp = specialToday();
+  let h = head('👨‍🍳 오늘의 특선 요리');
+  if (!sp) h += '<p style="opacity:.75;font-size:13px">요리를 한 번 만들어 레시피를 해금하면 특선이 정해져요. (메뉴 → 요리)</p>';
+  else {
+    const done = specialDone();
+    h += '<div style="text-align:center;margin:8px 0"><div style="font-size:52px">' + sp.e + '</div><div style="font-size:19px;font-weight:900">' + sp.n + '</div><small style="opacity:.8">특선으로 만들면 가치 ×1.6 + 보너스 골드!</small></div>';
+    h += '<div style="font-size:13px;line-height:1.8;text-align:center">' + specNeedText(sp) + '</div>';
+    h += '<button class="btn ' + (done ? '' : 'g') + '" id="spCook" style="width:100%;margin:10px 0;padding:10px" ' + (done || !canCook(sp) ? 'disabled' : '') + '>' + (done ? '오늘 특선은 완료했어요 ✅' : canCook(sp) ? '🍳 지금 만들기' : '재료가 부족해요') + '</button>';
+  }
+  h += '<table style="width:100%;font-size:13px;line-height:1.9;margin-top:6px"><tr><td>🔥 연속 특선</td><td style="text-align:right">' + S.spec.streak + '일</td></tr><tr><td>👨‍🍳 총 특선 횟수</td><td style="text-align:right">' + S.spec.total + '번</td></tr><tr><td>🍳 만든 요리 전체</td><td style="text-align:right">' + (S.cooked | 0) + '번</td></tr></table>';
+  UI.box.innerHTML = h; bindX();
+  const b = document.getElementById('spCook');
+  if (b) b.onclick = () => { const r = cook(sp.id); if (r) SBX.toast(r.r.e + ' ' + r.r.n + ' 완성! 💰 ' + SBX.fmt(r.v)); PANEL_EXT.special(); };
+};
+HUB_ADD.push(['special', '👨‍🍳', '오늘의 특선', '×1.6 보너스']);
+ACHS.push(
+  { id: 'sp1', t: '오늘의 특선 처음 만들기', test: s => !!(s.spec && s.spec.total >= 1), r: 100000 },
+  { id: 'sp10', t: '특선 요리 10번', test: s => !!(s.spec && s.spec.total >= 10), r: 8000000 },
+  { id: 'sp7', t: '특선 7일 연속', test: s => !!(s.spec && s.spec.streak >= 7), r: 30000000 },
+  { id: 'rc40', t: '레시피 40종 해금', test: s => RECIPES.filter(r => (s.cooked | 0) >= r.unlock).length >= 40, r: 2e8 }
+);
+/* ============================================================
+   🧬 변이 도감: 어떤 작물에서 어떤 변이를 얻어 봤는지 모아요
+   - 변이 × 작물 조합마다 한 칸! 조합을 많이 모을수록 보상이 커져요
+   ============================================================ */
+extendDefault({ md: { pairs: {}, cnt: {}, best: {}, claim: {} } });
+SAVE_FIX.push(s => {
+  if (!s.md || typeof s.md !== 'object' || Array.isArray(s.md)) s.md = { pairs: {}, cnt: {}, best: {}, claim: {} };
+  ['pairs', 'cnt', 'best', 'claim'].forEach(k => { if (!s.md[k] || typeof s.md[k] !== 'object' || Array.isArray(s.md[k])) s.md[k] = {}; });
+});
+const mdList = () => [GOLD_MUT, RAINBOW_MUT].concat(Object.values(WEATHERS).filter(w => w.mut).map(w => w.mut)).filter((m, i, a) => a.findIndex(x => x.n === m.n) === i);
+function mdKey(m) { return m.n; }
+HARVEST_HOOKS.push(function (i, c, m, v) {
+  if (!m || !(m.k > 1) || !m.n) return;
+  const key = mdKey(m), md = S.md;
+  const pk = key + '|' + c.id;
+  const fresh = !md.pairs[pk];
+  md.pairs[pk] = 1;
+  md.cnt[key] = (md.cnt[key] | 0) + 1;
+  if (v > (md.best[key] | 0)) md.best[key] = v;
+  if (fresh) {
+    const n = mdPairCount();
+    if (n === 1 || n % 10 === 0) setTimeout(() => SBX.toast('🧬 변이 도감 ' + n + '칸!', '#c4b5fd'), 300);
+  }
+});
+function mdPairCount() { return Object.keys(S.md.pairs).filter(k => CMAP[k.split('|')[1]]).length; }
+function mdKindCount() { return mdList().filter(m => (S.md.cnt[mdKey(m)] | 0) > 0).length; }
+const MD_STEPS = [
+  { n: 5, m: 60000, t: '5칸' }, { n: 15, m: 500000, t: '15칸' }, { n: 40, m: 8e6, t: '40칸' },
+  { n: 90, m: 1.2e8, t: '90칸', sprout: 1 }, { n: 180, m: 2e9, t: '180칸', sprout: 2 }, { n: 320, m: 5e10, t: '320칸', sprout: 4 }
+];
+function mdReady(st) { return mdPairCount() >= st.n && !S.md.claim[st.n]; }
+function mdAnyReady() { return MD_STEPS.some(mdReady); }
+function mdClaim(n) {
+  const st = MD_STEPS.find(x => x.n === n);
+  if (!st || !mdReady(st)) return false;
+  S.md.claim[n] = 1;
+  const v = dayMoney(st.m);
+  S.money += v; if (st.sprout) S.sprouts += st.sprout;
+  Snd.hatch(); persist(); refreshBar();
+  SBX.toast('🧬 변이 도감 ' + st.t + ' 보상! 💰 ' + SBX.fmt(v) + (st.sprout ? ' · 🌱 +' + st.sprout : ''), '#fde047');
+  return true;
+}
+let mdSel = null;
+PANEL_EXT.mutdex = function () {
+  UI.cur = 'mutdex'; UI.panel.style.display = 'flex';
+  const list = mdList(), pairs = mdPairCount();
+  let h = head('🧬 변이 도감 <small style="opacity:.7">' + pairs + '칸 · 변이 ' + mdKindCount() + '/' + list.length + '종</small>');
+  if (mdSel) {
+    const m = list.find(x => mdKey(x) === mdSel);
+    if (m) {
+      const have = CROPS.filter(c => S.md.pairs[mdKey(m) + '|' + c.id]);
+      h += '<button class="btn" id="mdBack" style="margin-bottom:8px;padding:4px 10px">◀ 목록</button>';
+      h += '<div style="text-align:center;margin:6px 0"><div style="font-size:20px;font-weight:900">' + m.n + '</div><small style="opacity:.8">가치 ×' + m.k + ' · 수확 ' + SBX.fmt(S.md.cnt[mdKey(m)] | 0) + '번' + (S.md.best[mdKey(m)] ? ' · 최고 💰 ' + SBX.fmt(S.md.best[mdKey(m)]) : '') + '</small></div>';
+      h += '<div style="font-size:12px;opacity:.7;margin-bottom:4px">얻어 본 작물 ' + have.length + '/' + CROPS.length + '</div><div style="display:flex;flex-wrap:wrap;gap:4px">' +
+        CROPS.map(c => '<span style="font-size:20px;padding:3px 5px;border-radius:8px;background:' + (S.md.pairs[mdKey(m) + '|' + c.id] ? '#14532d88' : '#ffffff0d') + ';opacity:' + (S.md.pairs[mdKey(m) + '|' + c.id] ? 1 : 0.35) + '" title="' + c.n + '">' + c.e + '</span>').join('') + '</div>';
+    }
+  } else {
+    h += list.map(m => {
+      const n = S.md.cnt[mdKey(m)] | 0, kinds = CROPS.filter(c => S.md.pairs[mdKey(m) + '|' + c.id]).length;
+      return '<div data-mm="' + mdKey(m) + '" style="display:flex;justify-content:space-between;align-items:center;margin:6px 0;padding:8px 10px;border-radius:10px;background:' + (n ? '#ffffff14' : '#ffffff08') + ';cursor:pointer;opacity:' + (n ? 1 : 0.55) + '"><span><b>' + (n ? m.n : '❔ ???') + '</b><br><small style="opacity:.7">' + (n ? '가치 ×' + m.k : '아직 못 얻었어요') + '</small></span><span style="text-align:right;font-size:12px">' + kinds + '/' + CROPS.length + '종<br>' + SBX.fmt(n) + '번</span></div>';
+    }).join('');
+    h += '<hr style="opacity:.2"><b>🎁 도감 보상</b>' + MD_STEPS.map(st => {
+      const got = S.md.claim[st.n], ok = mdReady(st);
+      return '<div style="display:flex;justify-content:space-between;align-items:center;margin:5px 0"><span>' + st.t + '</span>' + (got ? '<small>받음 ✅</small>' : ok ? '<button class="btn g" data-mc="' + st.n + '" style="padding:3px 8px">받기</button>' : '<small style="opacity:.55">🔒 ' + (st.n - pairs) + '칸 남음</small>') + '</div>';
+    }).join('');
+  }
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-mm]').forEach(b => b.onclick = () => { mdSel = b.dataset.mm; PANEL_EXT.mutdex(); });
+  UI.box.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => { mdClaim(+b.dataset.mc); PANEL_EXT.mutdex(); });
+  const bk = document.getElementById('mdBack'); if (bk) bk.onclick = () => { mdSel = null; PANEL_EXT.mutdex(); };
+};
+HUB_ADD.push(['mutdex', '🧬', '변이 도감', '조합 수집']);
+ACHS.push(
+  { id: 'md10', t: '변이 도감 10칸', test: s => !!(s.md && Object.keys(s.md.pairs).length >= 10), r: 300000 },
+  { id: 'md90', t: '변이 도감 90칸', test: s => !!(s.md && Object.keys(s.md.pairs).length >= 90), r: 4e8 },
+  { id: 'mdk', t: '변이 종류 모두 한 번씩 얻기', test: s => !!(s.md && Object.keys(s.md.cnt).length >= mdList().length), r: 3e7 }
+);
+/* ============================================================
+   💌 우편함: 이웃들이 편지를 보내고, 편지에는 작은 선물이 들어 있어요
+   - 게임을 켠 채로 20분마다 새 편지가 와요 (우편함에는 최대 6통)
+   - 편지를 읽으면 선물을 받고, 모든 편지를 모으면 특별한 상을 받아요
+   ============================================================ */
+extendDefault({ mb: { box: [], next: 0, got: 0, read: {}, t: 0 } });
+SAVE_FIX.push(s => {
+  if (!s.mb || typeof s.mb !== 'object' || Array.isArray(s.mb)) s.mb = { box: [], next: 0, got: 0, read: {}, t: 0 };
+  if (!Array.isArray(s.mb.box)) s.mb.box = [];
+  s.mb.box = s.mb.box.filter(x => Number.isInteger(x) && x >= 0).slice(0, 6);
+  s.mb.next = s.mb.next | 0; s.mb.got = s.mb.got | 0; s.mb.t = Math.max(0, +s.mb.t || 0);
+  if (!s.mb.read || typeof s.mb.read !== 'object' || Array.isArray(s.mb.read)) s.mb.read = {};
+});
+const addSeeds = (id, n) => { if (CMAP[id]) S.seeds[id] = (S.seeds[id] | 0) + n; return CMAP[id] ? CMAP[id].e + ' ' + CMAP[id].n + ' 씨앗 ×' + n : ''; };
+const LETTERS = [
+  { from: '🧓 이웃 할머니', t: '새 농장 소식을 들었단다. 작은 선물이지만 잘 키워 보렴.', g: () => addSeeds('carrot', 8) },
+  { from: '👨‍🌾 옆 밭 아저씨', t: '올해는 비가 잘 와서 풍년이 들겠구먼. 같이 힘내세.', g: () => { const v = dayMoney(4000); S.money += v; return '💰 ' + SBX.fmt(v); } },
+  { from: '👧 꼬마 농부', t: '언니(오빠)네 당근 정말 맛있어요! 우리 집 지렁이 나눠 드릴게요.', g: () => { S.bait.worm += 6; return '🪱 지렁이 ×6'; } },
+  { from: '🐝 양봉가', t: '꿀벌이 꽃가루를 잔뜩 모았어요. 딸기에 써 보세요.', g: () => addSeeds('straw', 6) },
+  { from: '🍳 마을 요리사', t: '당신의 작물로 만든 수프가 손님들에게 인기였어요!', g: () => { const v = dayMoney(15000); S.money += v; return '💰 ' + SBX.fmt(v); } },
+  { from: '🎣 낚시꾼', t: '어제 큰 놈을 낚았어요. 미끼가 남아서 보내요.', g: () => { S.bait.corn += 8; return '🌽 옥수수 미끼 ×8'; } },
+  { from: '📮 우체부', t: '오늘 우편 배달 중에 정원이 정말 예뻐 보였어요.', g: () => { const v = dayMoney(8000); S.money += v; return '💰 ' + SBX.fmt(v); } },
+  { from: '🧑‍🔬 농업 연구원', t: '새 비료 샘플이에요. 결과를 알려 주세요!', g: () => { S.ferts.gro = (S.ferts.gro | 0) + 2; return '🧪 성장 비료 ×2'; } },
+  { from: '🦊 숲 속 여우', t: '(발자국이 찍힌 쪽지) 버섯 밭 근처에 맛있는 열매가 있어.', g: () => addSeeds('mush', 2) },
+  { from: '👵 시장 상인', t: '요즘 시세가 좋아요. 이번 달 단골 선물이에요.', g: () => { const v = dayMoney(40000); S.money += v; return '💰 ' + SBX.fmt(v); } },
+  { from: '🌾 쌀농사 이모', t: '모내기 철이 다가와요. 벼 모종을 조금 드릴게요.', g: () => addSeeds('rice', 3) },
+  { from: '🧙 정원 요정', t: '달이 밝은 밤에는 작물이 더 반짝인단다. 행운을 빌어!', g: () => { S.ferts.luck = (S.ferts.luck | 0) + 2; return '🍀 행운 비료 ×2'; } },
+  { from: '🏫 학교 선생님', t: '아이들이 정원 견학을 정말 즐거워했어요. 감사의 마음이에요.', g: () => { const v = dayMoney(120000); S.money += v; return '💰 ' + SBX.fmt(v); } },
+  { from: '🚜 농기계 수리공', t: '호미 날을 갈아 두었어요. 퇴비도 조금 얹어 드려요.', g: () => { S.compost += 25 + 5 * S.rebirth; return '🪣 퇴비 ' + (25 + 5 * S.rebirth); } },
+  { from: '☕ 카페 사장님', t: '커피콩 한 줌이에요. 정원에서도 키울 수 있을까요?', g: () => addSeeds('coffee', 2) },
+  { from: '🌸 벚꽃 지기', t: '봄이 오면 벚꽃이 흐드러져요. 꼭 보러 오세요.', g: () => addSeeds('sakura', 2) },
+  { from: '🧑‍🚒 소방관 삼촌', t: '건조한 날에는 불조심! 물뿌리개를 챙겨 두세요.', g: () => { const v = dayMoney(300000); S.money += v; return '💰 ' + SBX.fmt(v); } },
+  { from: '🐉 용 마을 사절', t: '멀리서 용과 씨앗을 전해 드립니다. 귀한 선물입니다.', g: () => addSeeds('dragon', 3) },
+  { from: '📚 도서관 사서', t: '농사 일지를 꾸준히 쓰는 모습이 멋져요.', g: () => { const v = dayMoney(1e6); S.money += v; return '💰 ' + SBX.fmt(v); } },
+  { from: '🌟 별지기', t: '별이 유난히 밝던 밤, 당신 생각이 났어요.', g: () => addSeeds('starf', 1) },
+  { from: '🧑‍🎤 떠돌이 악사', t: '답례로 노래를 지었어요. 골드는 노래값이 아니에요!', g: () => { const v = dayMoney(6e6); S.money += v; return '💰 ' + SBX.fmt(v); } },
+  { from: '🌈 무지개 상인', t: '아주 드문 비료를 구했어요. 소중하게 써 주세요.', g: () => { S.ferts.mega = (S.ferts.mega | 0) + 2; return '⚗️ 초강력 비료 ×2'; } },
+  { from: '👑 정원 협회장', t: '당신의 정원이 이웃 마을까지 소문났습니다. 축하드려요!', g: () => { S.sprouts += 1; return '🌱 환생 새싹 +1'; } },
+  { from: '🌍 세계수의 속삭임', t: '(바람결에 실려 온 목소리) 오래도록 이 정원을 가꿔 주렴.', g: () => { S.sprouts += 2; return '🌱 환생 새싹 +2'; } }
+];
+const MB_MIN = 20 * 60;                      // 편지 간격(초, 게임을 켜 둔 시간)
+const MB_BOX = 6;
+function mbAdd() {
+  if (S.mb.box.length >= MB_BOX) return false;
+  const idx = S.mb.next % LETTERS.length;
+  S.mb.box.push(idx);
+  S.mb.next++;
+  return true;
+}
+let mbTick = 0;
+TICK_HOOKS.push(function (dt) {
+  mbTick += dt;
+  if (mbTick < 1) return;
+  const sec = Math.floor(mbTick); mbTick -= sec;
+  S.mb.t += sec;
+  if (S.mb.t >= MB_MIN) {
+    S.mb.t -= MB_MIN;
+    if (mbAdd()) { SBX.toast('💌 새 편지가 도착했어요! (메뉴 → 우편함)', '#fbcfe8'); persist(); }
+  }
+});
+START_HOOKS.push(function () {
+  if (S.mb.next === 0 && !S.mb.box.length) { mbAdd(); persist(); setTimeout(() => SBX.toast('💌 우편함에 첫 편지가 도착해 있어요!', '#fbcfe8'), 3500); }
+});
+function mbOpen(slot) {
+  const idx = S.mb.box[slot];
+  if (idx === undefined) return null;
+  const L2 = LETTERS[idx];
+  const gift = L2.g();
+  S.mb.box.splice(slot, 1);
+  S.mb.read[idx] = (S.mb.read[idx] | 0) + 1;
+  S.mb.got++;
+  Snd.hatch(); persist(); refreshBar();
+  return { L: L2, gift };
+}
+let mbLast = null;
+PANEL_EXT.mailbox = function () {
+  UI.cur = 'mailbox'; UI.panel.style.display = 'flex';
+  const left = Math.max(0, MB_MIN - S.mb.t);
+  let h = head('💌 우편함 <small style="opacity:.7">' + S.mb.box.length + '/' + MB_BOX + '통</small>');
+  if (mbLast) {
+    h += '<div style="padding:10px;border-radius:10px;background:#831843aa;margin-bottom:8px"><b>' + mbLast.L.from + '</b><div style="font-size:13px;line-height:1.6;margin:4px 0">' + mbLast.L.t + '</div><b style="color:#fde047">🎁 ' + mbLast.gift + '</b></div>';
+  }
+  if (!S.mb.box.length) h += '<p style="opacity:.7;font-size:13px">우편함이 비어 있어요. 다음 편지까지 약 ' + Math.ceil(left / 60) + '분 (게임을 켜 둔 시간)</p>';
+  h += S.mb.box.map((idx, i) => '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0;padding:8px 10px;border-radius:10px;background:#ffffff12"><span>✉️ ' + LETTERS[idx].from + '</span><button class="btn g" data-mo="' + i + '" style="padding:3px 10px">열기</button></div>').join('');
+  const all = Object.keys(S.mb.read).length;
+  h += '<hr style="opacity:.2"><div style="font-size:12px;opacity:.8">📬 받은 편지 ' + S.mb.got + '통 · 서로 다른 편지 ' + all + '/' + LETTERS.length + '종<br>다음 편지 약 ' + Math.ceil(left / 60) + '분 뒤</div>';
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-mo]').forEach(b => b.onclick = () => { mbLast = mbOpen(+b.dataset.mo); PANEL_EXT.mailbox(); });
+};
+HUB_ADD.push(['mailbox', '💌', '우편함', '이웃 편지']);
+ACHS.push(
+  { id: 'mb10', t: '편지 10통 읽기', test: s => !!(s.mb && s.mb.got >= 10), r: 500000 },
+  { id: 'mb24', t: '모든 편지 한 번씩 읽기', test: s => !!(s.mb && Object.keys(s.mb.read).length >= LETTERS.length), r: 8e8 }
+);
+/* ============================================================
+   🎓 농장 입문 가이드: 15단계 체크리스트. 처음 하는 일마다 보상을 받아요
+   - 진행도는 저장 데이터를 보고 계산해서, 이미 해 본 일은 바로 체크돼요
+   - 가이드가 끝나기 전까지 화면 왼쪽에 "다음 목표" 칩이 떠요
+   ============================================================ */
+extendDefault({ gd: { claim: {}, hide: false } });
+SAVE_FIX.push(s => {
+  if (!s.gd || typeof s.gd !== 'object' || Array.isArray(s.gd)) s.gd = { claim: {}, hide: false };
+  if (!s.gd.claim || typeof s.gd.claim !== 'object' || Array.isArray(s.gd.claim)) s.gd.claim = {};
+  s.gd.hide = !!s.gd.hide;
+});
+const GUIDE = [
+  { id: 'plant', e: '🌱', t: '씨앗을 심어 보세요', tip: '밭을 눌러 씨앗을 심어요. 아래 도구 줄에서 씨앗을 고를 수 있어요.', ok: s => s.planted >= 1, r: 200 },
+  { id: 'harv', e: '🥕', t: '처음으로 수확하기', tip: '작물이 다 자라면 밭을 눌러 수확해요. 비가 오면 더 빨리 자라요!', ok: s => s.harvested >= 1, r: 300 },
+  { id: 'sell', e: '💰', t: '수확한 작물 팔기', tip: '가방에 담긴 작물은 🛒 판매 버튼으로 한꺼번에 팔 수 있어요.', ok: s => s.earned > 0, r: 500 },
+  { id: 'plots', e: '🟫', t: '밭을 넓히기', tip: '상점에서 밭을 사면 한 번에 더 많이 심을 수 있어요.', ok: s => s.unlocked > 6, r: 1500 },
+  { id: 'spr', e: '💦', t: '스프링클러 설치하기', tip: '상점에서 스프링클러를 사서 밭에 놓으면 작물이 빨리 자라요.', ok: s => s.sprinklers.length >= 1, r: 3000 },
+  { id: 'pet', e: '🐾', t: '펫 키우기', tip: '상점에서 알을 사서 부화시키면 판매·성장 보너스를 주는 펫이 나와요.', ok: s => s.pets.length >= 1, r: 4000 },
+  { id: 'fert', e: '🧪', t: '비료 써 보기', tip: '메뉴 → 도구에서 비료를 사서 밭에 뿌려 보세요.', ok: s => (s.fertUsed | 0) >= 1, r: 6000 },
+  { id: 'cook', e: '🍳', t: '요리 만들기', tip: '메뉴 → 요리에서 가방의 작물로 값비싼 요리를 만들 수 있어요.', ok: s => (s.cooked | 0) >= 1, r: 9000 },
+  { id: 'fish', e: '🎣', t: '물고기 낚기', tip: '메뉴 → 낚시에서 미끼를 달고 낚싯대를 던져요.', ok: s => (s.fishCaught | 0) >= 1, r: 12000 },
+  { id: 'bug', e: '🦋', t: '곤충 잡기', tip: '정원에 곤충이 날아다니면 잠자리채로 잡아요.', ok: s => (s.bugCaught | 0) >= 1, r: 15000 },
+  { id: 'order', e: '📦', t: '배달 주문 완료하기', tip: '메뉴 → 시장에서 주문을 확인하고 작물을 납품하면 큰 보상을 받아요.', ok: s => (s.orderDone | 0) >= 1, r: 25000 },
+  { id: 'decor', e: '🏡', t: '정원 장식 놓기', tip: '메뉴 → 장식에서 사면 영구 보너스가 생겨요.', ok: s => s.decor.length >= 1, r: 40000 },
+  { id: 'quest', e: '📜', t: '퀘스트 하나 완료하기', tip: '메뉴 → 퀘스트에서 오늘의 퀘스트를 확인해요.', ok: s => (s.questDoneTotal | 0) >= 1, r: 60000 },
+  { id: 'daily', e: '📅', t: '출석 보상 받기', tip: '메뉴 → 출석에서 매일 보상을 받아요.', ok: s => !!(s.cal && s.cal.total >= 1), r: 100000 },
+  { id: 'rebirth', e: '🌳', t: '첫 환생하기', tip: '충분히 벌었다면 환생해서 새싹을 얻고 더 강해져요!', ok: s => s.rebirth >= 1, r: 500000, sprout: 1 }
+];
+function gdDone(g) { try { return !!g.ok(S); } catch (e) { return false; } }
+function gdReady(g) { return gdDone(g) && !S.gd.claim[g.id]; }
+function gdNext() { return GUIDE.find(g => !gdDone(g)); }
+function gdAnyReady() { return GUIDE.some(gdReady); }
+function gdClaim(id) {
+  const g = GUIDE.find(x => x.id === id);
+  if (!g || !gdReady(g)) return false;
+  S.gd.claim[id] = 1;
+  const v = dayMoney(g.r);
+  S.money += v; if (g.sprout) S.sprouts += g.sprout;
+  Snd.hatch(); persist(); refreshBar();
+  SBX.toast('🎓 ' + g.t + ' 완료! 💰 ' + SBX.fmt(v) + (g.sprout ? ' · 🌱 +' + g.sprout : ''), '#fde047');
+  return true;
+}
+function gdClaimAll() { let n = 0; GUIDE.forEach(g => { if (gdClaim(g.id)) n++; }); return n; }
+let gdChip = null, gdT = 0;
+START_HOOKS.push(function () {
+  gdChip = el('div', { className: 'chip', style: 'left:10px;top:246px;font-size:11px;max-width:58vw;line-height:1.45;cursor:pointer;display:none' }, '');
+  document.getElementById('hud').appendChild(gdChip);
+  gdChip.onclick = () => { if (!UI.cur) openPanel('guide'); };
+});
+TICK_HOOKS.push(function (dt) {
+  gdT -= dt;
+  if (gdT > 0 || !gdChip) return;
+  gdT = 2;
+  const nx = gdNext();
+  if (!nx || S.gd.hide) { gdChip.style.display = 'none'; return; }
+  gdChip.style.display = 'block';
+  gdChip.innerHTML = '🎓 <b>다음 목표</b><br>' + nx.e + ' ' + nx.t + (gdAnyReady() ? ' <span style="color:#fde047">· 받을 보상 있음!</span>' : '');
+});
+PANEL_EXT.guide = function () {
+  UI.cur = 'guide'; UI.panel.style.display = 'flex';
+  const done = GUIDE.filter(gdDone).length, got = GUIDE.filter(g => S.gd.claim[g.id]).length;
+  let h = head('🎓 농장 입문 가이드 <small style="opacity:.7">' + done + '/' + GUIDE.length + '</small>');
+  h += '<div style="height:8px;background:#0006;border-radius:5px;overflow:hidden;margin-bottom:8px"><div style="height:100%;width:' + Math.round(done / GUIDE.length * 100) + '%;background:#22c55e"></div></div>';
+  const nx = gdNext();
+  if (nx) h += '<div style="padding:8px 10px;border-radius:10px;background:#1e3a5f;margin-bottom:8px;font-size:13px;line-height:1.6">💡 <b>' + nx.t + '</b><br>' + nx.tip + '</div>';
+  h += GUIDE.map(g => {
+    const d = gdDone(g), c = S.gd.claim[g.id];
+    return '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0;opacity:' + (d ? 1 : 0.6) + '"><span>' + (d ? '✅' : '⬜') + ' ' + g.e + ' ' + g.t + '</span>' + (c ? '<small>받음</small>' : d ? '<button class="btn g" data-gc="' + g.id + '" style="padding:3px 8px;font-size:12px">받기</button>' : '<small style="opacity:.6">🔒</small>') + '</div>';
+  }).join('');
+  if (gdAnyReady()) h += '<button class="btn o" id="gdAll" style="width:100%;margin-top:8px">🎁 받을 보상 모두 받기</button>';
+  h += '<label style="display:block;font-size:12px;opacity:.8;margin-top:10px"><input type="checkbox" id="gdHide" ' + (S.gd.hide ? 'checked' : '') + '> 화면의 "다음 목표" 칩 숨기기</label>';
+  h += '<div style="font-size:11px;opacity:.6;margin-top:4px">보상 받음 ' + got + '/' + GUIDE.length + '</div>';
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-gc]').forEach(b => b.onclick = () => { gdClaim(b.dataset.gc); PANEL_EXT.guide(); });
+  const ga = document.getElementById('gdAll'); if (ga) ga.onclick = () => { gdClaimAll(); PANEL_EXT.guide(); };
+  document.getElementById('gdHide').onchange = e => { S.gd.hide = e.target.checked; persist(); };
+};
+HUB_ADD.push(['guide', '🎓', '입문 가이드', '15단계 보상']);
+ACHS.push({ id: 'gd15', t: '입문 가이드 15단계 모두 달성', test: s => GUIDE.every(g => { try { return !!g.ok(s); } catch (e) { return false; } }), r: 2000000 });
 
 /* ============================================================
    UI: HUD / 하단 바 / 상점(씨앗·장비·펫) / 퀘스트 / 기록·환생 / 설정
@@ -3747,6 +4313,326 @@ renderSet = function () {
   UI.box.appendChild(d);
 };
 PANEL_EXT.help = function () { renderSet(); };
+/* ============================================================
+   🎵 정원 음악: 파일 없이 WebAudio 로 그때그때 만들어 들려주는 잔잔한 배경음악
+   - 계절마다 음계가 다르고(봄 밝게 · 여름 경쾌하게 · 가을 포근하게 · 겨울 맑게)
+   - 낮에는 조금 빠르게, 밤에는 느리고 낮은 소리로, 비가 오면 빗방울 소리가 섞여요
+   ============================================================ */
+const MUS_SCALES = {
+  spring: { steps: [0, 2, 4, 7, 9, 12, 14], root: 60, prog: [0, 5, 3, 4], wave: 'triangle' },     // 장조 펜타토닉
+  summer: { steps: [0, 2, 4, 6, 7, 9, 11], root: 62, prog: [0, 4, 5, 3], wave: 'triangle' },     // 리디안
+  autumn: { steps: [0, 2, 3, 5, 7, 9, 10], root: 57, prog: [0, 3, 5, 4], wave: 'sine' },         // 도리안
+  winter: { steps: [0, 3, 5, 7, 10, 12, 15], root: 55, prog: [0, 5, 2, 4], wave: 'sine' }         // 단조 펜타토닉
+};
+const MUS = { on: false, timer: null, nextT: 0, beat: 0, deg: 2, vol: 0.5, notes: 0 };
+const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
+function musScale() { return MUS_SCALES[curSeason()] || MUS_SCALES.spring; }
+function musIsNight() { return dayFactor() < 0.35; }
+function musBpm() {
+  let b = musIsNight() ? 58 : 82;
+  if (weather && weather.t === 'rain') b -= 8;
+  if (weather && (weather.t === 'thunder' || weather.t === 'meteor')) b -= 4;
+  return b;
+}
+// n번째 음계 음 (옥타브는 음계 길이로 넘어가요)
+function musNote(sc, degree) {
+  const len = sc.steps.length, oct = Math.floor(degree / len), idx = ((degree % len) + len) % len;
+  return sc.root + sc.steps[idx] + oct * 12;
+}
+// 코드 진행: 4마디마다 코드 뿌리음이 바뀌어요
+function musChordRoot(sc, bar) { return sc.prog[bar % sc.prog.length]; }
+function musNextDegree(prev, chordDeg) {
+  const r = Math.random();
+  let d = prev + (r < 0.3 ? -1 : r < 0.6 ? 1 : r < 0.72 ? -2 : r < 0.84 ? 2 : 0);
+  if (d < chordDeg - 2 || d > chordDeg + 9) d = chordDeg + 2 + Math.floor(Math.random() * 3);   // 코드에서 너무 멀어지면 되돌아와요
+  return d;
+}
+function musPlay(freq, when, dur, type, vol) {
+  const c = Snd.ctx;
+  if (!c || !MUS.master) return;
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), when + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  o.connect(g); g.connect(MUS.master);
+  o.start(when); o.stop(when + dur + 0.05);
+  MUS.notes++;
+}
+function musSchedule() {
+  const c = Snd.ctx;
+  if (!c || !MUS.on) return;
+  const spb = 60 / musBpm();
+  while (MUS.nextT < c.currentTime + 0.5) {
+    const sc = musScale(), bar = Math.floor(MUS.beat / 4), inBar = MUS.beat % 4, chord = musChordRoot(sc, bar);
+    const night = musIsNight(), low = night ? -12 : 0;
+    if (inBar === 0) {                                                  // 베이스 + 코드 아르페지오
+      const root = musNote(sc, chord) - 12 + low;
+      musPlay(midiHz(root), MUS.nextT, spb * 3.6, 'sine', 0.045);
+      [0, 2, 4].forEach((k, i) => musPlay(midiHz(musNote(sc, chord + k) + low), MUS.nextT + i * spb * 0.25, spb * 2.2, sc.wave, 0.018));
+    }
+    if (Math.random() < (night ? 0.45 : 0.7)) {                           // 멜로디: 쉬는 박도 있어요
+      MUS.deg = musNextDegree(MUS.deg, chord);
+      musPlay(midiHz(musNote(sc, MUS.deg) + 12 + low), MUS.nextT, spb * (Math.random() < 0.3 ? 1.6 : 0.9), sc.wave, night ? 0.02 : 0.03);
+    }
+    if (weather && weather.t === 'rain' && Math.random() < 0.6) musPlay(midiHz(96 + Math.floor(Math.random() * 12)), MUS.nextT + Math.random() * spb, 0.12, 'sine', 0.012);
+    MUS.nextT += spb;
+    MUS.beat++;
+  }
+}
+function musStart() {
+  if (MUS.on) return true;
+  Snd.init();
+  const c = Snd.ctx;
+  if (!c) return false;
+  try { if (c.state === 'suspended') c.resume(); } catch (e) { /* 일부 브라우저는 터치 뒤에만 켜져요 */ }
+  MUS.master = c.createGain();
+  MUS.master.gain.value = MUS.vol * 0.9;
+  MUS.master.connect(c.destination);
+  MUS.on = true; MUS.nextT = c.currentTime + 0.2; MUS.beat = 0;
+  MUS.timer = setInterval(musSchedule, 120);
+  return true;
+}
+function musStop() {
+  MUS.on = false;
+  if (MUS.timer) { clearInterval(MUS.timer); MUS.timer = null; }
+  if (MUS.master) { try { MUS.master.disconnect(); } catch (e) { /* 이미 끊김 */ } MUS.master = null; }
+}
+function musVolume(v) {
+  MUS.vol = Math.max(0, Math.min(1, v));
+  S.set.musicVol = MUS.vol;
+  if (MUS.master) MUS.master.gain.value = MUS.vol * 0.9;
+}
+START_HOOKS.push(function () {
+  MUS.vol = typeof S.set.musicVol === 'number' ? S.set.musicVol : 0.5;
+  if (S.set.music && S.set.sound) {
+    // 브라우저는 사용자의 첫 터치 뒤에만 소리를 허용해서, 첫 터치를 기다렸다가 시작해요
+    const go = () => { if (S.set.music) musStart(); removeEventListener('pointerdown', go); };
+    addEventListener('pointerdown', go);
+  }
+});
+PANEL_EXT.music = function () {
+  UI.cur = 'music'; UI.panel.style.display = 'flex';
+  const sc = musScale(), sn = SEASONS[curSeason()];
+  let h = head('🎵 정원 음악');
+  h += '<div style="text-align:center;margin:8px 0"><div style="font-size:40px">' + (MUS.on ? '🎶' : '🔇') + '</div><b>' + (MUS.on ? '연주 중' : '꺼져 있어요') + '</b><div style="font-size:12px;opacity:.75;margin-top:4px">' + sn.n + ' · ' + (musIsNight() ? '밤 (느리고 낮게)' : '낮 (경쾌하게)') + ' · ' + musBpm() + ' BPM</div></div>';
+  h += '<button class="btn ' + (MUS.on ? '' : 'g') + '" id="muT" style="width:100%;padding:10px">' + (MUS.on ? '⏹ 음악 끄기' : '▶ 음악 켜기') + '</button>';
+  h += '<div style="margin:12px 0"><div style="font-size:13px;margin-bottom:4px">🔊 음량 ' + Math.round(MUS.vol * 100) + '%</div><input type="range" id="muV" min="0" max="100" value="' + Math.round(MUS.vol * 100) + '" style="width:100%"></div>';
+  h += '<div style="font-size:12px;opacity:.8;line-height:1.7;padding:8px 10px;background:#ffffff10;border-radius:10px">🎼 지금 음계: ' + sc.steps.slice(0, 5).map(x => ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'][x % 12]).join(' · ') + ' …<br>음악은 계절 · 시간 · 날씨에 맞춰 계속 새로 만들어져요. (연주한 음 ' + SBX.fmt(MUS.notes) + '개)</div>';
+  h += '<div style="font-size:11px;opacity:.6;margin-top:6px">효과음이 꺼져 있으면 음악도 나오지 않아요. 설정에서 소리를 켜 주세요.</div>';
+  UI.box.innerHTML = h; bindX();
+  document.getElementById('muT').onclick = () => {
+    if (MUS.on) { musStop(); S.set.music = false; } else { if (!S.set.sound) { SBX.toast('먼저 설정에서 소리를 켜 주세요'); return; } S.set.music = musStart(); }
+    persist(); PANEL_EXT.music();
+  };
+  document.getElementById('muV').oninput = e => { musVolume(+e.target.value / 100); persist(); };
+};
+HUB_ADD.push(['music', '🎵', '정원 음악', '계절별 BGM']);
+/* ============================================================
+   📸 사진 모드: 화면 속 정원을 사진으로 남겨요
+   - 필터 5종 · 액자 3종 · 날짜/계절/레벨 캡션
+   - 사진은 이 기기에만 저장되는 파일로 내려받을 수 있어요 (서버에 올리지 않아요)
+   ============================================================ */
+extendDefault({ photos: 0 });
+SAVE_FIX.push(s => { s.photos = s.photos | 0; });
+const PHOTO_FILTERS = [
+  { id: 'none', n: '기본', css: 'none' },
+  { id: 'warm', n: '따뜻하게', css: 'sepia(0.35) saturate(1.25) brightness(1.04)' },
+  { id: 'cool', n: '시원하게', css: 'saturate(1.1) hue-rotate(12deg) brightness(1.03)' },
+  { id: 'vivid', n: '선명하게', css: 'saturate(1.6) contrast(1.1)' },
+  { id: 'mono', n: '흑백', css: 'grayscale(1) contrast(1.1)' }
+];
+const PHOTO_FRAMES = [{ id: 'none', n: '없음' }, { id: 'polaroid', n: '폴라로이드' }, { id: 'film', n: '필름' }];
+const PHOTO = { filter: 'none', frame: 'polaroid', album: [], busy: false, caption: true };
+function photoCaption() {
+  const sn = SEASONS[curSeason()];
+  const lv = typeof flInfo === 'function' ? ' · Lv.' + flInfo().lv : '';
+  return sn.n + ' · ' + today() + lv;
+}
+function photoCompose(src) {
+  const w = src.width, h = src.height, f = PHOTO.frame;
+  const pad = f === 'polaroid' ? Math.round(w * 0.04) : f === 'film' ? Math.round(w * 0.035) : 0;
+  const bottom = f === 'polaroid' ? Math.round(h * 0.16) : pad;
+  const cv = document.createElement('canvas');
+  cv.width = w + pad * 2; cv.height = h + pad + bottom;
+  const g = cv.getContext('2d');
+  g.fillStyle = f === 'film' ? '#111' : '#fffdf5';
+  g.fillRect(0, 0, cv.width, cv.height);
+  const flt = PHOTO_FILTERS.find(x => x.id === PHOTO.filter);
+  g.filter = flt ? flt.css : 'none';
+  g.drawImage(src, pad, pad);
+  g.filter = 'none';
+  if (f === 'film') {
+    g.fillStyle = '#e5e7eb';
+    for (let y = 8; y < cv.height - 8; y += 26) { g.fillRect(4, y, pad - 8, 14); g.fillRect(cv.width - pad + 4, y, pad - 8, 14); }
+  }
+  if (PHOTO.caption) {
+    g.fillStyle = f === 'film' ? '#e5e7eb' : '#374151';
+    g.font = '600 ' + Math.max(12, Math.round(w * (f === 'polaroid' ? 0.03 : 0.022))) + 'px system-ui, sans-serif';
+    g.textAlign = f === 'polaroid' ? 'center' : 'right';
+    const tx = f === 'polaroid' ? cv.width / 2 : cv.width - pad - 8, ty = f === 'polaroid' ? h + pad + bottom * 0.55 : cv.height - Math.max(8, pad * 0.3);
+    g.fillText('🌱 ' + photoCaption(), tx, ty);
+  }
+  return cv;
+}
+function photoCapture() {
+  if (PHOTO.busy) return null;
+  PHOTO.busy = true;
+  try {
+    renderer.render(scene, cam);                                   // 같은 순간에 그려서 바로 읽어요
+    const shot = document.createElement('canvas');
+    shot.width = renderer.domElement.width; shot.height = renderer.domElement.height;
+    shot.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    const out = photoCompose(shot);
+    const url = out.toDataURL('image/jpeg', 0.92);
+    PHOTO.album.unshift({ url, t: Date.now(), cap: photoCaption(), filter: PHOTO.filter, frame: PHOTO.frame });
+    if (PHOTO.album.length > 6) PHOTO.album.length = 6;
+    S.photos++; persist();
+    return url;
+  } catch (e) {
+    console.log('photo', e);
+    return null;
+  } finally { PHOTO.busy = false; }
+}
+function photoTake() {
+  const hud = document.getElementById('hud'), pn = UI.panel;
+  const hudOld = hud.style.display, pnOld = pn.style.display;
+  hud.style.display = 'none'; pn.style.display = 'none';
+  Snd.hatch();
+  setTimeout(() => {
+    const url = photoCapture();
+    hud.style.display = hudOld; pn.style.display = pnOld === 'none' ? 'flex' : pnOld;
+    if (url) SBX.toast('📸 찰칵! 앨범에 담았어요', '#bfdbfe'); else SBX.toast('사진을 찍지 못했어요');
+    if (UI.cur === 'photo') PANEL_EXT.photo();
+  }, 160);
+}
+PANEL_EXT.photo = function () {
+  UI.cur = 'photo'; UI.panel.style.display = 'flex';
+  let h = head('📸 사진 모드 <small style="opacity:.7">' + S.photos + '장 찍음</small>');
+  h += '<div style="font-size:12px;opacity:.75;margin-bottom:4px">필터</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px">' + PHOTO_FILTERS.map(f => '<button class="btn ' + (PHOTO.filter === f.id ? 'g' : '') + '" data-pf="' + f.id + '" style="padding:4px 8px;font-size:12px">' + f.n + '</button>').join('') + '</div>';
+  h += '<div style="font-size:12px;opacity:.75;margin-bottom:4px">액자</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px">' + PHOTO_FRAMES.map(f => '<button class="btn ' + (PHOTO.frame === f.id ? 'g' : '') + '" data-pr="' + f.id + '" style="padding:4px 8px;font-size:12px">' + f.n + '</button>').join('') + '</div>';
+  h += '<label style="font-size:12px;opacity:.85;display:block;margin-bottom:8px"><input type="checkbox" id="phCap" ' + (PHOTO.caption ? 'checked' : '') + '> 날짜 · 계절 캡션 넣기</label>';
+  h += '<button class="btn g" id="phGo" style="width:100%;padding:12px;font-size:16px">📸 사진 찍기</button>';
+  if (PHOTO.album.length) {
+    h += '<hr style="opacity:.2"><b>🖼️ 앨범 (이번에 켠 동안 최근 ' + PHOTO.album.length + '장)</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">' +
+      PHOTO.album.map((p, i) => '<div style="background:#ffffff10;border-radius:8px;padding:4px"><img src="' + p.url + '" style="width:100%;border-radius:6px;display:block"><div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px"><small style="opacity:.7">' + new Date(p.t).toLocaleTimeString().slice(0, 5) + '</small><a href="' + p.url + '" download="garden-' + p.t + '.jpg" style="color:#7dd3fc;font-size:12px">⬇ 저장</a></div></div>').join('') + '</div>';
+  } else h += '<p style="font-size:12px;opacity:.65;margin-top:10px">사진을 찍으면 앨범에 쌓여요. 앨범은 게임을 끄면 사라지니 마음에 드는 사진은 ⬇ 저장하세요.</p>';
+  UI.box.innerHTML = h; bindX();
+  UI.box.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => { PHOTO.filter = b.dataset.pf; PANEL_EXT.photo(); });
+  UI.box.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { PHOTO.frame = b.dataset.pr; PANEL_EXT.photo(); });
+  document.getElementById('phCap').onchange = e => { PHOTO.caption = e.target.checked; };
+  document.getElementById('phGo').onclick = photoTake;
+};
+HUB_ADD.push(['photo', '📸', '사진 모드', '필터·액자']);
+ACHS.push(
+  { id: 'ph1', t: '사진 1장 찍기', test: s => (s.photos | 0) >= 1, r: 50000 },
+  { id: 'ph20', t: '사진 20장 찍기', test: s => (s.photos | 0) >= 20, r: 5000000 }
+);
+/* ============================================================
+   🧺 자동 판매: 가방이 꽉 차기 전에 알아서 팔아 주고, 아끼는 작물은 남겨 둬요
+   - 지킬 것 고르기: 변이 작물 · 요리 · 물고기 · 비싼 것(1개 가치 기준)
+   - "필터 판매" 버튼으로 지금 바로 조건에 맞는 것만 팔 수도 있어요
+   ============================================================ */
+extendDefault({ as: { on: false, n: 120, keepMut: true, keepDish: true, keepFish: false, keepVal: 0, sold: 0, earned: 0 } });
+SAVE_FIX.push(s => {
+  const d = { on: false, n: 120, keepMut: true, keepDish: true, keepFish: false, keepVal: 0, sold: 0, earned: 0 };
+  if (!s.as || typeof s.as !== 'object' || Array.isArray(s.as)) s.as = d;
+  Object.keys(d).forEach(k => { if (typeof s.as[k] !== typeof d[k]) s.as[k] = d[k]; });
+  s.as.n = Math.max(20, Math.min(480, s.as.n | 0));
+});
+const AS_COUNTS = [40, 80, 120, 200, 300, 450];
+const AS_VALS = [0, 1e4, 1e6, 1e8, 1e10, 1e12];
+function asIsDish(f) { return (f.id || '').indexOf('dish:') === 0; }
+function asIsFish(f) { return (f.id || '').indexOf('fish:') === 0; }
+function asIsMut(f) { const c = CMAP[f.id]; return !!c && f.n !== c.n; }
+function asKeep(f) {
+  const a = S.as;
+  if (a.keepDish && asIsDish(f)) return true;
+  if (a.keepFish && asIsFish(f)) return true;
+  if (a.keepMut && asIsMut(f)) return true;
+  if (a.keepVal > 0 && f.v >= a.keepVal) return true;
+  return false;
+}
+function asUnit() {
+  let mul = rebirthBonus(S) * (1 + petBonus('sell'));
+  SELL_MULS.forEach(f => { mul *= f(); });
+  return mul;
+}
+function asPreview() {
+  const unit = asUnit();
+  let n = 0, v = 0, keep = 0;
+  S.bag.forEach(f => { if (asKeep(f)) keep++; else { n++; v += f.v * (f.id ? marketMul(f.id) : 1) * unit; } });
+  return { n, v: Math.floor(v), keep };
+}
+// 조건에 맞지 않는(= 지키지 않는) 것만 판매해요. sellAll 과 같은 계산식을 써요.
+function sellFiltered() {
+  const unit = asUnit(), rest = [];
+  let n = 0, v = 0;
+  S.bag.forEach(f => { if (asKeep(f)) rest.push(f); else { n++; v += f.v * (f.id ? marketMul(f.id) : 1) * unit; } });
+  if (!n) return 0;
+  v = Math.floor(v);
+  S.bag = rest;
+  S.money += v; S.earned += v; questAdd('earn', v);
+  SELL_HOOKS.forEach(f => f(v, n));
+  S.as.sold += n; S.as.earned += v;
+  SBX.award(Math.min(50, v / 200 + n));
+  Snd.sell(); checkAch(); persist(); refreshBar();
+  return v;
+}
+let asT = 0;
+TICK_HOOKS.push(function (dt) {
+  if (!S.as.on) return;
+  asT -= dt;
+  if (asT > 0) return;
+  asT = 4;
+  if (S.bag.length < S.as.n) return;
+  const v = sellFiltered();
+  if (v) SBX.toast('🧺 자동 판매! 💰 ' + SBX.fmt(v), '#86efac');
+  else if (S.bag.length >= S.as.n) { asT = 30; }                    // 팔 게 없으면 30초 쉬어요
+});
+PANEL_EXT.autosell = function () {
+  UI.cur = 'autosell'; UI.panel.style.display = 'flex';
+  const a = S.as, pv = asPreview();
+  let h = head('🧺 자동 판매');
+  h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>자동 판매 ' + (a.on ? '켜짐' : '꺼짐') + '</b><button class="btn ' + (a.on ? 'g' : '') + '" id="asOn">' + (a.on ? 'ON' : 'OFF') + '</button></div>';
+  h += '<div style="font-size:12px;opacity:.75;margin-bottom:3px">가방이 이만큼 차면 팔아요</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px">' + AS_COUNTS.map(n => '<button class="btn ' + (a.n === n ? 'g' : '') + '" data-an="' + n + '" style="padding:4px 8px;font-size:12px">' + n + '개</button>').join('') + '</div>';
+  h += '<div style="font-size:12px;opacity:.75;margin-bottom:3px">이런 건 팔지 않고 지켜요</div>' + [['keepMut', '🧬 변이 작물'], ['keepDish', '🍽️ 요리'], ['keepFish', '🐟 물고기']].map(([k, t]) => '<label style="display:block;font-size:13px;margin:4px 0"><input type="checkbox" data-ak="' + k + '" ' + (a[k] ? 'checked' : '') + '> ' + t + '</label>').join('');
+  h += '<div style="font-size:12px;opacity:.75;margin:8px 0 3px">1개 가치가 이 이상이면 지켜요</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">' + AS_VALS.map(v => '<button class="btn ' + (a.keepVal === v ? 'g' : '') + '" data-av="' + v + '" style="padding:4px 8px;font-size:12px">' + (v ? SBX.fmt(v) + '↑' : '없음') + '</button>').join('') + '</div>';
+  h += '<div style="padding:8px 10px;border-radius:10px;background:#ffffff10;font-size:13px;line-height:1.7">지금 가방 ' + S.bag.length + '개 중<br>🛒 팔릴 것 <b>' + pv.n + '개</b> (💰 ' + SBX.fmt(pv.v) + ') · 🛡️ 지킬 것 <b>' + pv.keep + '개</b></div>';
+  h += '<button class="btn o" id="asNow" style="width:100%;margin-top:8px" ' + (pv.n ? '' : 'disabled') + '>🧺 지금 필터 판매</button>';
+  h += '<div style="font-size:11px;opacity:.65;margin-top:8px">지금까지 자동·필터 판매로 ' + SBX.fmt(a.sold) + '개 · 💰 ' + SBX.fmt(a.earned) + '</div>';
+  UI.box.innerHTML = h; bindX();
+  document.getElementById('asOn').onclick = () => { S.as.on = !S.as.on; persist(); PANEL_EXT.autosell(); };
+  UI.box.querySelectorAll('[data-an]').forEach(b => b.onclick = () => { S.as.n = +b.dataset.an; persist(); PANEL_EXT.autosell(); });
+  UI.box.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { S.as.keepVal = +b.dataset.av; persist(); PANEL_EXT.autosell(); });
+  UI.box.querySelectorAll('[data-ak]').forEach(b => b.onchange = () => { S.as[b.dataset.ak] = b.checked; persist(); PANEL_EXT.autosell(); });
+  document.getElementById('asNow').onclick = () => { const v = sellFiltered(); if (v) SBX.toast('💰 ' + SBX.fmt(v) + ' 판매!', '#86efac'); PANEL_EXT.autosell(); };
+};
+HUB_ADD.push(['autosell', '🧺', '자동 판매', '가방 정리']);
+ACHS.push(
+  { id: 'as100', t: '필터·자동 판매로 100개 팔기', test: s => !!(s.as && s.as.sold >= 100), r: 1000000 },
+  { id: 'as2k', t: '필터·자동 판매로 2,000개 팔기', test: s => !!(s.as && s.as.sold >= 2000), r: 3e8 }
+);
+/* ============================================================
+   허브 메뉴 연결: 03 · 04 모듈이 모아 둔 메뉴 칸을 메뉴(HUB)에 넣어요
+   - 받을 보상이 있는 칸에는 빨간 점이 떠요
+   ============================================================ */
+HUB_ADD.forEach(x => { if (!HUB.some(h => h[0] === x[0])) HUB.push(x); });
+const HUB_DOTS = {
+  almanac: () => almAnyReady(), flv: () => flAnyReady(), mutdex: () => mdAnyReady(), guide: () => gdAnyReady(),
+  special: () => !!specialToday() && !specialDone(), mailbox: () => S.mb.box.length > 0
+};
+const _hubBase = PANEL_EXT.hub;
+PANEL_EXT.hub = function () {
+  _hubBase();
+  UI.box.querySelectorAll('[data-hub]').forEach(b => {
+    const f = HUB_DOTS[b.dataset.hub];
+    let on = false;
+    try { on = !!(f && f()); } catch (e) { on = false; }
+    if (on) b.insertAdjacentHTML('beforeend', '<span style="position:absolute;right:6px;top:4px;width:9px;height:9px;border-radius:50%;background:#ef4444"></span>');
+    if (on) b.style.position = 'relative';
+  });
+};
 
 /* ============================================================
    메인: 입력 / 시작 / 루프
