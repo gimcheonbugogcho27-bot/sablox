@@ -5005,3 +5005,678 @@ function refreshInstinct() {
   if (near && UI.warn.style.display === 'none') Snd.warn();
   UI.warn.style.display = near ? 'block' : 'none';
 }
+
+/* ============================================================
+   🏅 랭크 · 🗓️ 주간 목표 · 🧩 세트 보상 · 🎰 행운 뽑기 · 📈 분석
+   - 라운드가 끝날 때마다 랭크 점수가 오르내려요 (recordRound 를 감싸서 연결)
+   - 모두 기존 S(저장)와 패널 시스템(MENU_ITEMS / PANEL_EXT)에 끼워 넣었어요
+   ============================================================ */
+Object.assign(S, { rp: 0, rpBest: 0, rpHist: [], wk: { key: '', prog: {}, claimed: {}, bonus: false }, setClaim: {}, spin: { last: '', extra: 0, total: 0, pity: 0, log: [] } });
+const _mergeSaveBase = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveBase(save);
+  S.rp = Math.max(0, S.rp | 0);
+  S.rpBest = Math.max(S.rp, S.rpBest | 0);
+  if (!Array.isArray(S.rpHist)) S.rpHist = [];
+  S.wk = Object.assign({ key: '', prog: {}, claimed: {}, bonus: false }, S.wk || {});
+  if (!S.wk.prog || typeof S.wk.prog !== 'object') S.wk.prog = {};
+  if (!S.wk.claimed || typeof S.wk.claimed !== 'object') S.wk.claimed = {};
+  if (!S.setClaim || typeof S.setClaim !== 'object') S.setClaim = {};
+  S.spin = Object.assign({ last: '', extra: 0, total: 0, pity: 0, log: [] }, S.spin || {});
+  if (!Array.isArray(S.spin.log)) S.spin.log = [];
+};
+
+// ---------- 랭크 ----------
+const RANKS = [
+  { n: '브론즈', em: '🥉', col: '#b45309' }, { n: '실버', em: '🥈', col: '#cbd5e1' }, { n: '골드', em: '🥇', col: '#facc15' },
+  { n: '플래티넘', em: '💠', col: '#22d3ee' }, { n: '다이아', em: '💎', col: '#60a5fa' }, { n: '마스터', em: '👑', col: '#c084fc' },
+  { n: '전설', em: '🔥', col: '#f43f5e' }
+];
+const RP_DIV = 100, RP_DIVS = 3, RP_TIER = RP_DIV * RP_DIVS;
+function rankInfo(rp) {
+  const tier = Math.min(RANKS.length - 1, Math.floor(rp / RP_TIER));
+  const top = tier === RANKS.length - 1;
+  const inTier = top ? rp - tier * RP_TIER : rp % RP_TIER;
+  const div = top ? 0 : RP_DIVS - Math.floor(inTier / RP_DIV);
+  const cur = top ? inTier : inTier % RP_DIV;
+  return { tier, div, cur, need: top ? 0 : RP_DIV, r: RANKS[tier], name: RANKS[tier].n + (top ? '' : ' ' + 'I'.repeat(div)) };
+}
+function rpDelta(info) {
+  const role = info.role;
+  let d;
+  if (info.won) {
+    d = role === 'mu' ? 28 : role === 'sh' ? 26 : 22;
+    d += Math.min(5, S.streak) * 3 + Math.min(6, info.kills | 0) * 2;
+  } else {
+    d = role === 'in' ? -13 : -10;
+    if (info.alive) d += 4;
+    d += Math.min(3, info.kills | 0);
+  }
+  const lv = rankInfo(S.rp).tier;
+  if (d < 0 && lv >= 4) d -= 3;
+  if (d > 0 && lv >= 5) d = Math.round(d * 0.8);
+  return d;
+}
+function rankApply(info) {
+  const before = rankInfo(S.rp);
+  const d = rpDelta(info);
+  S.rp = Math.max(0, S.rp + d);
+  S.rpBest = Math.max(S.rpBest, S.rp);
+  S.rpHist.unshift({ d, rp: S.rp, won: !!info.won, t: Date.now() });
+  if (S.rpHist.length > 15) S.rpHist.length = 15;
+  const after = rankInfo(S.rp);
+  SBX.toast('🏅 랭크 점수 ' + (d >= 0 ? '+' : '') + d + ' · ' + after.r.em + ' ' + after.name, d >= 0 ? '#86efac' : '#fca5a5');
+  if (after.tier > before.tier) {
+    const reward = 150 * after.tier;
+    S.coins += reward;
+    setTimeout(() => SBX.toast('🎉 ' + after.r.em + ' ' + after.r.n + ' 승급! 🪙 +' + reward, '#fde047'), 900);
+    Snd.win();
+  }
+  return d;
+}
+function renderRank() {
+  const ri = rankInfo(S.rp);
+  let h = panelHead('🏅 랭크');
+  h += '<div style="text-align:center;margin:6px 0 10px"><div style="font-size:46px">' + ri.r.em + '</div><div style="font-size:22px;font-weight:900;color:' + ri.r.col + '">' + ri.name + '</div>' +
+    '<small style="opacity:.75">' + S.rp + ' RP · 최고 ' + S.rpBest + ' RP</small></div>';
+  h += ri.need ? bar(ri.cur / ri.need * 100, ri.r.col) + '<small style="opacity:.7">다음 단계까지 ' + (ri.need - ri.cur) + ' RP</small>' : '<small style="opacity:.8">최고 등급이에요! 점수는 계속 쌓여요</small>';
+  h += '<hr style="opacity:.2"><b>📋 점수 규칙</b><div style="font-size:13px;line-height:1.7;opacity:.9;margin-top:4px">' +
+    '이기면 +22 (보안관 +26 · 살인자 +28), 연승 보너스(최대 +15)와 처치 보너스가 붙어요.<br>지면 -13 (살인자·보안관은 -10), 살아남았거나 처치하면 덜 깎여요.<br>다이아 이상은 더 많이 깎이고, 마스터 이상은 점수가 20% 줄어요.<br>새 등급에 처음 오르면 🪙 150 × 등급 번호를 받아요.</div>';
+  h += '<hr style="opacity:.2"><b>📜 최근 점수 변화</b>';
+  if (!S.rpHist.length) h += '<p style="opacity:.7;font-size:13px">아직 랭크 경기가 없어요</p>';
+  h += S.rpHist.map(r => '<div style="display:flex;justify-content:space-between;margin:3px 0;font-size:13px"><span>' + (r.won ? '🏆 승리' : '💀 패배') + '</span><span style="color:' + (r.d >= 0 ? '#86efac' : '#fca5a5') + '">' + (r.d >= 0 ? '+' : '') + r.d + ' → ' + r.rp + '</span></div>').join('');
+  h += '<hr style="opacity:.2"><b>🪜 등급표</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:13px;margin-top:4px">' +
+    RANKS.map((r, i) => '<div style="padding:4px 6px;border-radius:8px;background:' + (i === ri.tier ? '#1e3a5f' : '#1e293b') + '">' + r.em + ' ' + r.n + ' <small style="opacity:.6">' + i * RP_TIER + '~</small></div>').join('') + '</div>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+}
+
+// ---------- 주간 목표 ----------
+function weekKey() {
+  const d = new Date();
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return t.getUTCFullYear() + '-W' + String(Math.ceil(((t - y0) / 86400000 + 1) / 7)).padStart(2, '0');
+}
+const WEEK_GOALS = [
+  { id: 'w_win', t: '이번 주 15번 이기기', k: 'wins', n: 15, r: 500, s: 200 },
+  { id: 'w_round', t: '이번 주 30라운드 플레이', k: 'rounds', n: 30, r: 400, s: 150 },
+  { id: 'w_kill', t: '이번 주 40명 처치', k: 'kills', n: 40, r: 450, s: 150 },
+  { id: 'w_coin', t: '이번 주 코인 900개 모으기', k: 'coins', n: 900, r: 450, s: 150 },
+  { id: 'w_mu', t: '살인자로 4번 이기기', k: 'muWin', n: 4, r: 350, s: 120 },
+  { id: 'w_sh', t: '보안관으로 3번 이기기', k: 'shWin', n: 3, r: 350, s: 120 },
+  { id: 'w_in', t: '시민으로 6번 이기기', k: 'inWin', n: 6, r: 350, s: 120 },
+  { id: 'w_streak', t: '이번 주 3연승 달성', k: 'streak', n: 3, r: 400, s: 130 }
+];
+function weekRoll() {
+  const k = weekKey();
+  if (S.wk.key === k) return;
+  S.wk = { key: k, prog: {}, claimed: {}, bonus: false };
+}
+function weekAdd(info) {
+  weekRoll();
+  const p = S.wk.prog;
+  p.rounds = (p.rounds | 0) + 1;
+  p.kills = (p.kills | 0) + (info.kills | 0);
+  p.coins = (p.coins | 0) + (info.coins | 0);
+  if (info.won) {
+    p.wins = (p.wins | 0) + 1;
+    const key = info.role === 'mu' ? 'muWin' : info.role === 'sh' ? 'shWin' : 'inWin';
+    p[key] = (p[key] | 0) + 1;
+  }
+  p.streak = Math.max(p.streak | 0, S.streak | 0);
+}
+function weekDone(g) { return (S.wk.prog[g.k] | 0) >= g.n; }
+function weekReady() { weekRoll(); return WEEK_GOALS.some(g => weekDone(g) && !S.wk.claimed[g.id]) || (weekAllClaimed() && !S.wk.bonus); }
+function weekAllClaimed() { return WEEK_GOALS.every(g => S.wk.claimed[g.id]); }
+function weekClaim(id) {
+  const g = WEEK_GOALS.find(x => x.id === id);
+  if (!g || !weekDone(g) || S.wk.claimed[id]) return;
+  S.wk.claimed[id] = 1;
+  S.coins += g.r;
+  seasonAdd(g.s);
+  Snd.coin();
+  SBX.toast('🗓️ 주간 목표 완료! 🪙 +' + g.r + ' · 시즌 +' + g.s, '#fde047');
+  persist();
+}
+function weekBonus() {
+  if (!weekAllClaimed() || S.wk.bonus) return;
+  S.wk.bonus = true;
+  S.perkPts += 2;
+  S.coins += 1000;
+  Snd.win();
+  SBX.toast('🎊 주간 목표 올클리어! 퍽 포인트 +2 · 🪙 +1000', '#fde047');
+  persist();
+}
+function renderWeek() {
+  weekRoll();
+  const done = WEEK_GOALS.filter(g => S.wk.claimed[g.id]).length;
+  let h = panelHead('🗓️ 주간 목표');
+  h += '<div style="font-size:12px;opacity:.7;margin-bottom:6px">' + S.wk.key + ' · 매주 월요일에 새로 시작해요 · ' + done + '/' + WEEK_GOALS.length + ' 완료</div>';
+  h += WEEK_GOALS.map(g => {
+    const v = Math.min(g.n, S.wk.prog[g.k] | 0);
+    const claimed = !!S.wk.claimed[g.id];
+    const btn = claimed ? '<small>받음 ✅</small>' : weekDone(g) ? '<button class="btn g" data-wc="' + g.id + '">🪙 ' + g.r + '</button>' : '<small style="opacity:.7">' + v + '/' + g.n + '</small>';
+    return '<div style="margin:7px 0;padding:8px 10px;border-radius:10px;background:#1e293b"><div style="display:flex;justify-content:space-between;align-items:center"><span>' + g.t + '</span>' + btn + '</div>' + bar(v / g.n * 100, claimed ? '#64748b' : '#38bdf8') + '</div>';
+  }).join('');
+  const all = weekAllClaimed();
+  h += '<button class="btn o" id="wkBonus" style="width:100%;margin-top:6px" ' + (!all || S.wk.bonus ? 'disabled' : '') + '>' + (S.wk.bonus ? '올클리어 보상 받음 ✅' : '🎊 올클리어 보상 (퍽 포인트 2 + 🪙 1,000)') + '</button>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  UI.panelBox.querySelectorAll('[data-wc]').forEach(b => b.onclick = () => { weekClaim(b.dataset.wc); renderWeek(); });
+  const wb = document.getElementById('wkBonus');
+  if (wb) wb.onclick = () => { weekBonus(); renderWeek(); };
+}
+
+// ---------- 세트 보상 (수집 완성도) ----------
+const SET_STEPS = [
+  { pct: 30, coins: 200, label: '30%' },
+  { pct: 60, coins: 600, label: '60%' },
+  { pct: 100, coins: 2000, label: '완성', perk: 1 }
+];
+function setStat(cat) {
+  const c = SHOP_CATS[cat];
+  const total = c.list.length;
+  const own = S[c.own].filter(i => c.list[i]).length;
+  return { own, total, pct: total ? own / total * 100 : 0, c };
+}
+function setReady(cat, step) {
+  const st = setStat(cat);
+  return st.pct >= step.pct && !S.setClaim[cat + ':' + step.pct];
+}
+function setAnyReady() { return Object.keys(SHOP_CATS).some(k => SET_STEPS.some(s => setReady(k, s))); }
+function setClaimStep(cat, pct) {
+  const step = SET_STEPS.find(s => s.pct === pct);
+  if (!step || !setReady(cat, step)) return;
+  S.setClaim[cat + ':' + pct] = 1;
+  S.coins += step.coins;
+  if (step.perk) S.perkPts += step.perk;
+  Snd.coin();
+  SBX.toast('🧩 ' + SHOP_CATS[cat].n + ' ' + step.label + ' 보상! 🪙 +' + step.coins + (step.perk ? ' · 퍽 포인트 +' + step.perk : ''), '#fde047');
+  persist();
+}
+function renderSets() {
+  let h = panelHead('🧩 세트 보상');
+  const all = Object.keys(SHOP_CATS).map(setStat);
+  const sumOwn = all.reduce((a, x) => a + x.own, 0), sumAll = all.reduce((a, x) => a + x.total, 0);
+  h += '<div style="font-size:13px;opacity:.8;margin-bottom:6px">전체 수집 ' + sumOwn + '/' + sumAll + ' (' + Math.round(sumOwn / Math.max(1, sumAll) * 100) + '%) · 종류별로 30% · 60% · 완성 보상이 있어요</div>';
+  Object.keys(SHOP_CATS).forEach(cat => {
+    const st = setStat(cat);
+    h += '<div style="margin:8px 0;padding:8px 10px;border-radius:10px;background:#1e293b"><div style="display:flex;justify-content:space-between"><b>' + st.c.n + '</b><small>' + st.own + '/' + st.total + '</small></div>' + bar(st.pct, '#a78bfa') +
+      '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">' + SET_STEPS.map(s => {
+        const got = S.setClaim[cat + ':' + s.pct];
+        if (got) return '<span style="font-size:12px;opacity:.6">' + s.label + ' ✅</span>';
+        if (st.pct >= s.pct) return '<button class="btn g" data-sc="' + cat + ':' + s.pct + '" style="padding:3px 8px;font-size:12px">' + s.label + ' 🪙 ' + s.coins + '</button>';
+        return '<span style="font-size:12px;opacity:.55">' + s.label + ' 🔒</span>';
+      }).join('') + '</div></div>';
+  });
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  UI.panelBox.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { const [cat, pct] = b.dataset.sc.split(':'); setClaimStep(cat, +pct); renderSets(); });
+}
+
+// ---------- 행운 뽑기 (하루 1번 공짜 · 추가 뽑기는 코인) ----------
+const SPIN_PRIZES = [
+  { w: 34, e: '🪙', t: '코인 60', coins: 60 },
+  { w: 24, e: '🪙', t: '코인 140', coins: 140 },
+  { w: 14, e: '💰', t: '코인 320', coins: 320 },
+  { w: 8, e: '💰', t: '코인 700', coins: 700 },
+  { w: 10, e: '🎫', t: '시즌 XP 120', season: 120 },
+  { w: 6, e: '🎫', t: '시즌 XP 300', season: 300 },
+  { w: 3, e: '⭐', t: '퍽 포인트 1', perk: 1 },
+  { w: 1, e: '💎', t: '코인 2,500', coins: 2500 }
+];
+const SPIN_COST = 150, SPIN_EXTRA_MAX = 3, SPIN_PITY = 7;
+function spinFreeLeft() { return S.spin.last === today() ? 0 : 1; }
+function spinExtraLeft() { return S.spin.last === today() ? Math.max(0, SPIN_EXTRA_MAX - (S.spin.extra | 0)) : SPIN_EXTRA_MAX; }
+function spinDay() { if (S.spin.last !== today()) { S.spin.last = ''; S.spin.extra = 0; } }
+function spinRoll() {
+  S.spin.pity++;
+  let prize;
+  if (S.spin.pity >= SPIN_PITY) {
+    prize = weighted(SPIN_PRIZES.filter(p => p.season || p.perk || (p.coins || 0) >= 700));
+    S.spin.pity = 0;
+  } else {
+    prize = weighted(SPIN_PRIZES);
+    if (prize.season || prize.perk || (prize.coins || 0) >= 700) S.spin.pity = 0;
+  }
+  return prize;
+}
+function spinGive(p) {
+  if (p.coins) S.coins += p.coins;
+  if (p.season) seasonAdd(p.season);
+  if (p.perk) S.perkPts += p.perk;
+  S.spin.total++;
+  S.spin.log.unshift(p.e + ' ' + p.t);
+  if (S.spin.log.length > 8) S.spin.log.length = 8;
+}
+function spinPull() {
+  spinDay();
+  if (spinFreeLeft()) { S.spin.last = today(); }
+  else if (spinExtraLeft() > 0 && S.coins >= SPIN_COST) { S.coins -= SPIN_COST; S.spin.extra++; }
+  else return null;
+  if (S.spin.last !== today()) S.spin.last = today();
+  const p = spinRoll();
+  spinGive(p);
+  persist();
+  return p;
+}
+let spinBusy = false;
+function renderSpin() {
+  spinDay();
+  const free = spinFreeLeft(), extra = spinExtraLeft();
+  let h = panelHead('🎰 행운 뽑기 <small style="opacity:.7">🪙 ' + SBX.fmt(S.coins) + '</small>');
+  h += '<div id="spinBox" style="text-align:center;font-size:58px;margin:10px 0;height:72px">🎰</div>';
+  h += '<div id="spinMsg" style="text-align:center;min-height:22px;font-weight:800">' + (free ? '오늘 공짜 뽑기가 남아 있어요!' : extra ? '추가 뽑기 ' + extra + '번 (🪙 ' + SPIN_COST + ')' : '오늘은 모두 뽑았어요') + '</div>';
+  h += '<button class="btn g" id="spinGo" style="width:100%;margin:8px 0" ' + (free || (extra && S.coins >= SPIN_COST) ? '' : 'disabled') + '>' + (free ? '🎁 공짜로 뽑기' : '🎰 ' + SPIN_COST + ' 🪙 으로 뽑기') + '</button>';
+  h += '<small style="opacity:.7">' + SPIN_PITY + '번째 뽑기마다 좋은 상품이 꼭 나와요 (지금까지 ' + S.spin.pity + '/' + SPIN_PITY + ')</small>';
+  h += '<hr style="opacity:.2"><b>🎁 상품표</b><div style="font-size:13px;line-height:1.7;margin-top:4px">' + SPIN_PRIZES.map(p => p.e + ' ' + p.t + ' <small style="opacity:.6">' + Math.round(p.w / SPIN_PRIZES.reduce((a, x) => a + x.w, 0) * 100) + '%</small>').join(' · ') + '</div>';
+  h += '<hr style="opacity:.2"><b>🧾 최근 결과 (총 ' + S.spin.total + '번)</b><div style="font-size:13px;margin-top:4px">' + (S.spin.log.length ? S.spin.log.join('<br>') : '<span style="opacity:.6">아직 없어요</span>') + '</div>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  document.getElementById('spinGo').onclick = () => {
+    if (spinBusy) return;
+    spinBusy = true;
+    const box = document.getElementById('spinBox');
+    let n = 0;
+    const iv = setInterval(() => { box.textContent = SPIN_PRIZES[n++ % SPIN_PRIZES.length].e; Snd.tick(); }, 70);
+    setTimeout(() => {
+      clearInterval(iv);
+      spinBusy = false;
+      const p = spinPull();
+      if (UI.cur !== 'spin') return;
+      if (!p) { renderSpin(); return; }
+      renderSpin();
+      document.getElementById('spinBox').textContent = p.e;
+      document.getElementById('spinMsg').textContent = '🎉 ' + p.t + ' 획득!';
+      Snd.coin();
+    }, 1200);
+  };
+}
+
+// ---------- 분석 (최근 경기로 보는 내 플레이) ----------
+function sparkline(vals) {
+  const bars = '▁▂▃▄▅▆▇█';
+  if (!vals.length) return '';
+  const mx = Math.max(...vals, 1);
+  return vals.map(v => bars[Math.min(7, Math.floor(v / mx * 7.999))]).join('');
+}
+function insightData() {
+  const h = S.history.slice().reverse();
+  const n = h.length;
+  const sum = k => h.reduce((a, r) => a + (+r[k] || 0), 0);
+  const wins = h.filter(r => r.won).length;
+  const roles = { mu: 0, sh: 0, in: 0 };
+  h.forEach(r => { if (roles[r.role] !== undefined) roles[r.role]++; });
+  const surv = h.filter(r => r.alive).length;
+  let bestMap = null, worstMap = null;
+  Object.keys(S.mapStats).forEach(id => {
+    const m = S.mapStats[id];
+    if (m.r < 3) return;
+    const wr = m.w / m.r;
+    if (!bestMap || wr > bestMap.wr) bestMap = { id, wr, r: m.r };
+    if (!worstMap || wr < worstMap.wr) worstMap = { id, wr, r: m.r };
+  });
+  const windows = [];
+  for (let i = 0; i < n; i += 4) {
+    const seg = h.slice(i, i + 4);
+    windows.push(Math.round(seg.filter(r => r.won).length / seg.length * 100));
+  }
+  return { n, wins, coins: n ? sum('coins') / n : 0, kills: n ? sum('kills') / n : 0, got: n ? sum('got') / n : 0, roles, surv, bestMap, worstMap, windows };
+}
+function insightAdvice(d) {
+  const tips = [];
+  if (!d.n) return ['한 판만 해 보면 분석이 시작돼요'];
+  const wr = d.wins / d.n;
+  if (wr < .35) tips.push('😇 시민일 때는 한 곳에 오래 머물지 말고 코인을 모으며 자주 움직여 보세요.');
+  if (wr >= .6) tips.push('🔥 승률이 높아요! 랭크 점수를 노려 볼 만해요.');
+  if (d.surv / d.n < .4) tips.push('🛡️ 살아남은 판이 적어요. 방어막이나 투명화 파워업을 일부러 챙겨 보세요.');
+  if (d.kills < 0.8 && d.roles.mu) tips.push('🔪 살인자일 때는 던진 칼로 멀리 있는 사람부터 노려 보세요.');
+  if (d.coins < 12) tips.push('🪙 코인이 적게 모여요. 코인 비 같은 이벤트를 놓치지 마세요.');
+  if (d.worstMap) { const m = MAPS.find(x => x.id === d.worstMap.id); if (m && d.worstMap.wr < .3) tips.push('🗺️ ' + m.n + '에서 자주 졌어요. 지형을 외워 두면 좋아요.'); }
+  if (!tips.length) tips.push('👍 고르게 잘하고 있어요. 새 스킬이나 모드에 도전해 보세요.');
+  return tips;
+}
+function renderInsight() {
+  const d = insightData();
+  let h = panelHead('📈 플레이 분석');
+  if (!d.n) {
+    h += '<p style="opacity:.75">최근 경기 기록이 아직 없어요. 한 판 하고 다시 와 주세요!</p>';
+    UI.panelBox.innerHTML = h; bindClose(); return;
+  }
+  h += '<div style="font-size:12px;opacity:.7">최근 ' + d.n + '판 기준</div>';
+  h += '<table style="width:100%;font-size:14px;line-height:1.9"><tr><td>📈 승률</td><td style="text-align:right">' + Math.round(d.wins / d.n * 100) + '% (' + d.wins + '/' + d.n + ')</td></tr>' +
+    '<tr><td>🛡️ 생존률</td><td style="text-align:right">' + Math.round(d.surv / d.n * 100) + '%</td></tr>' +
+    '<tr><td>🔪 판당 처치</td><td style="text-align:right">' + d.kills.toFixed(1) + '</td></tr>' +
+    '<tr><td>🪙 판당 코인</td><td style="text-align:right">' + d.coins.toFixed(1) + '</td></tr>' +
+    '<tr><td>🎁 판당 보상</td><td style="text-align:right">' + d.got.toFixed(1) + '</td></tr></table>';
+  h += '<hr style="opacity:.2"><b>📊 승률 흐름 (4판씩)</b><div style="font-size:26px;letter-spacing:3px;margin:4px 0;color:#38bdf8">' + sparkline(d.windows) + '</div><small style="opacity:.65">' + d.windows.map(w => w + '%').join(' → ') + '</small>';
+  h += '<hr style="opacity:.2"><b>🎭 맡은 역할</b><div style="font-size:14px;margin-top:4px">🔪 ' + d.roles.mu + ' · 🔫 ' + d.roles.sh + ' · 😇 ' + d.roles.in + '</div>';
+  const mapLine = (label, x) => x ? '<div style="font-size:14px">' + label + ' ' + ((MAPS.find(m => m.id === x.id) || { n: x.id }).n) + ' <small style="opacity:.7">승률 ' + Math.round(x.wr * 100) + '% (' + x.r + '판)</small></div>' : '';
+  h += '<hr style="opacity:.2"><b>🗺️ 맵</b><div style="margin-top:4px">' + (mapLine('👍 잘하는 맵', d.bestMap) + mapLine('👎 어려운 맵', d.worstMap) || '<small style="opacity:.6">같은 맵 3판 이상 하면 보여요</small>') + '</div>';
+  h += '<hr style="opacity:.2"><b>💡 조언</b>' + insightAdvice(d).map(t => '<div style="font-size:13px;line-height:1.6;margin-top:4px">' + t + '</div>').join('');
+  UI.panelBox.innerHTML = h;
+  bindClose();
+}
+
+// ---------- 연결 ----------
+const _recordRoundBase = recordRound;
+recordRound = function (info) {
+  _recordRoundBase(info);
+  weekAdd(info);
+  try { rankApply(info); } catch (e) { /* 랭크는 부가 기능 */ }
+};
+MENU_ITEMS.push(['rank', '🏅', '랭크'], ['week', '🗓️', '주간 목표'], ['sets', '🧩', '세트 보상'], ['spin', '🎰', '행운 뽑기'], ['insight', '📈', '플레이 분석']);
+PANEL_EXT.rank = renderRank;
+PANEL_EXT.week = renderWeek;
+PANEL_EXT.sets = renderSets;
+PANEL_EXT.spin = renderSpin;
+PANEL_EXT.insight = renderInsight;
+const _renderMenuBase = renderMenu;
+renderMenu = function () {
+  _renderMenuBase();
+  const mark = { week: weekReady(), sets: setAnyReady(), spin: spinDay() || spinFreeLeft() > 0 };
+  UI.panelBox.querySelectorAll('[data-m]').forEach(b => { if (mark[b.dataset.m]) b.insertAdjacentHTML('beforeend', ' <span style="color:#f87171">●</span>'); });
+};
+
+// ---------- 추가 퀘스트 · 업적 · 칭호 · 팁 ----------
+QUEST_POOL.push(
+  { id: 'coin250', t: '코인 250개 모으기', k: 'coins', n: 250, r: 260 },
+  { id: 'win8', t: '8번 승리하기', k: 'wins', n: 8, r: 260 },
+  { id: 'kill16', t: '16명 처치하기', k: 'kills', n: 16, r: 260 },
+  { id: 'round16', t: '16라운드 플레이', k: 'rounds', n: 16, r: 160 },
+  { id: 'power20', t: '파워업 20개 먹기', k: 'power', n: 20, r: 180 },
+  { id: 'stab12', t: '찌르기 12번 성공', k: 'stab', n: 12, r: 150 },
+  { id: 'shot8', t: '총으로 8번 명중', k: 'shot', n: 8, r: 170 }
+);
+ACHIEVEMENTS.push(
+  { id: 'a_rank_s', t: '실버 달성', test: s => s.rpBest >= RP_TIER, r: 200 },
+  { id: 'a_rank_g', t: '골드 달성', test: s => s.rpBest >= RP_TIER * 2, r: 400 },
+  { id: 'a_rank_p', t: '플래티넘 달성', test: s => s.rpBest >= RP_TIER * 3, r: 700 },
+  { id: 'a_rank_d', t: '다이아 달성', test: s => s.rpBest >= RP_TIER * 4, r: 1200 },
+  { id: 'a_rank_m', t: '마스터 달성', test: s => s.rpBest >= RP_TIER * 5, r: 2000 },
+  { id: 'a_rank_l', t: '전설 달성', test: s => s.rpBest >= RP_TIER * 6, r: 4000 },
+  { id: 'a_spin10', t: '행운 뽑기 10번', test: s => s.spin.total >= 10, r: 200 },
+  { id: 'a_spin50', t: '행운 뽑기 50번', test: s => s.spin.total >= 50, r: 700 },
+  { id: 'a_sets1', t: '세트 보상 3개 받기', test: s => Object.keys(s.setClaim).length >= 3, r: 300 },
+  { id: 'a_sets2', t: '세트 보상 10개 받기', test: s => Object.keys(s.setClaim).length >= 10, r: 900 },
+  { id: 'a_week1', t: '주간 목표 올클리어', test: s => s.wk.bonus, r: 600 },
+  { id: 'a_win200', t: '200승 달성', test: s => s.wins >= 200, r: 1500 },
+  { id: 'a_kill600', t: '600명 처치', test: s => s.kills >= 600, r: 1200 },
+  { id: 'a_round500', t: '500라운드 플레이', test: s => s.rounds >= 500, r: 1000 },
+  { id: 'a_streak15', t: '15연승', test: s => s.bestStreak >= 15, r: 1500 },
+  { id: 'a_play10h', t: '플레이 10시간', test: s => s.playSec >= 36000, r: 800 }
+);
+TITLES.push(
+  { n: '랭커', cond: '골드 달성', test: s => (s.rpBest | 0) >= RP_TIER * 2 },
+  { n: '엘리트', cond: '다이아 달성', test: s => (s.rpBest | 0) >= RP_TIER * 4 },
+  { n: '챔피언', cond: '전설 달성', test: s => (s.rpBest | 0) >= RP_TIER * 6 },
+  { n: '행운아', cond: '행운 뽑기 30번', test: s => s.spin.total >= 30 },
+  { n: '꾸준한 사람', cond: '주간 목표 올클리어', test: s => s.wk.bonus }
+);
+TIPS.gen.push(
+  '🏅 이기면 랭크 점수가 올라요. 메뉴의 랭크에서 내 등급을 볼 수 있어요.',
+  '🗓️ 주간 목표는 월요일마다 새로 시작해요. 메뉴에서 진행도를 확인하세요.',
+  '🧩 수집품이 30% · 60% · 완성에 도달하면 세트 보상이 있어요.',
+  '🎰 행운 뽑기는 하루 한 번 공짜! 7번째마다 좋은 상품이 나와요.'
+);
+
+/* ============================================================
+   👗 꾸미기 프리셋 · 🎭 역할 숙련 · 📅 이달의 출석
+   ============================================================ */
+Object.assign(S, { presets: [null, null, null], roleLv: { mu: 0, sh: 0, in: 0 }, month: { key: '', days: [], claimed: {} } });
+const _mergeSaveBase2 = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveBase2(save);
+  if (!Array.isArray(S.presets) || S.presets.length !== 3) S.presets = [null, null, null];
+  S.roleLv = Object.assign({ mu: 0, sh: 0, in: 0 }, S.roleLv || {});
+  S.month = Object.assign({ key: '', days: [], claimed: {} }, S.month || {});
+  if (!Array.isArray(S.month.days)) S.month.days = [];
+  if (!S.month.claimed || typeof S.month.claimed !== 'object') S.month.claimed = {};
+};
+
+// ---------- 꾸미기 프리셋 ----------
+const LOOK_KEYS = [['knife', 'ownK', KNIVES, '🔪'], ['gun', 'ownG', GUNS, '🔫'], ['trail', 'ownT', TRAILS, '✨'], ['hat', 'ownH', HATS, '🎩'], ['aura', 'ownA', AURAS, '💫'], ['pet', 'ownP', PETS, '🐾']];
+function presetSave(i) {
+  const p = {};
+  LOOK_KEYS.forEach(([k]) => { p[k] = S[k] | 0; });
+  S.presets[i] = p;
+  persist();
+}
+function presetApply(i) {
+  const p = S.presets[i];
+  if (!p) return 0;
+  let missing = 0;
+  LOOK_KEYS.forEach(([k, own, list]) => {
+    if (S[own].includes(p[k]) && list[p[k]]) S[k] = p[k];
+    else missing++;
+  });
+  applyLook(me);
+  persist();
+  return missing;
+}
+function presetSummary(p) {
+  return LOOK_KEYS.map(([k, own, list, em]) => {
+    const it = list[p[k]];
+    return it ? em + ' ' + (it.e ? it.e + ' ' : '') + it.n : '';
+  }).filter(Boolean).join(' · ');
+}
+function renderPresets() {
+  let h = panelHead('👗 꾸미기 프리셋');
+  h += '<div style="font-size:13px;opacity:.8;margin-bottom:6px">지금 장착한 모습을 3칸에 저장해 두고 한 번에 바꿀 수 있어요.</div>';
+  h += '<div style="padding:8px 10px;border-radius:10px;background:#0f172a;font-size:13px;margin-bottom:8px"><b>지금 모습</b><br>' + presetSummary(LOOK_KEYS.reduce((o, [k]) => { o[k] = S[k] | 0; return o; }, {})) + '</div>';
+  for (let i = 0; i < 3; i++) {
+    const p = S.presets[i];
+    h += '<div style="margin:7px 0;padding:8px 10px;border-radius:10px;background:#1e293b"><div style="display:flex;justify-content:space-between;align-items:center"><b>프리셋 ' + (i + 1) + '</b><span>' +
+      (p ? '<button class="btn g" data-pa="' + i + '" style="padding:3px 8px">적용</button> ' : '') + '<button class="btn o" data-ps="' + i + '" style="padding:3px 8px">' + (p ? '덮어쓰기' : '저장') + '</button></span></div>' +
+      '<div style="font-size:12px;opacity:.8;margin-top:4px">' + (p ? presetSummary(p) : '비어 있어요') + '</div></div>';
+  }
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  UI.panelBox.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => { presetSave(+b.dataset.ps); SBX.toast('👗 프리셋 ' + (+b.dataset.ps + 1) + ' 저장!'); renderPresets(); });
+  UI.panelBox.querySelectorAll('[data-pa]').forEach(b => b.onclick = () => {
+    const miss = presetApply(+b.dataset.pa);
+    SBX.toast(miss ? '👗 적용했어요 (없는 아이템 ' + miss + '개는 그대로)' : '👗 프리셋을 적용했어요!');
+    Snd.click();
+    renderPresets();
+  });
+}
+
+// ---------- 역할 숙련 (역할별 승리 수로 단계가 올라가요) ----------
+const ROLE_META = { mu: { em: '🔪', n: '살인자' }, sh: { em: '🔫', n: '보안관' }, in: { em: '😇', n: '시민' } };
+const ROLE_STEPS = [3, 8, 15, 25, 40, 60, 90, 130];
+const ROLE_PRIZE = [100, 200, 350, 500, 800, 1200, 1800, 3000];
+function roleWins(r) { return S.roleStats[r] ? S.roleStats[r].w | 0 : 0; }
+function roleReachedLv(r) { const w = roleWins(r); let lv = 0; while (lv < ROLE_STEPS.length && w >= ROLE_STEPS[lv]) lv++; return lv; }
+function roleReady(r) { return roleReachedLv(r) > (S.roleLv[r] | 0); }
+function roleAnyReady() { return Object.keys(ROLE_META).some(roleReady); }
+function roleClaim(r) {
+  if (!roleReady(r)) return;
+  const lv = S.roleLv[r] | 0;
+  S.roleLv[r] = lv + 1;
+  S.coins += ROLE_PRIZE[lv];
+  Snd.coin();
+  SBX.toast(ROLE_META[r].em + ' ' + ROLE_META[r].n + ' 숙련 ' + (lv + 1) + '단계! 🪙 +' + ROLE_PRIZE[lv], '#fde047');
+  persist();
+}
+function renderRoleMastery() {
+  let h = panelHead('🎭 역할 숙련');
+  h += '<div style="font-size:13px;opacity:.8;margin-bottom:6px">역할별로 이길수록 단계가 올라가고 보상을 받아요.</div>';
+  Object.keys(ROLE_META).forEach(r => {
+    const m = ROLE_META[r], w = roleWins(r), cl = S.roleLv[r] | 0;
+    const next = ROLE_STEPS[Math.min(cl, ROLE_STEPS.length - 1)];
+    const maxed = cl >= ROLE_STEPS.length;
+    h += '<div style="margin:8px 0;padding:8px 10px;border-radius:10px;background:#1e293b"><div style="display:flex;justify-content:space-between;align-items:center"><b>' + m.em + ' ' + m.n + ' <small style="opacity:.7">' + cl + '/' + ROLE_STEPS.length + '단계</small></b>' +
+      (roleReady(r) ? '<button class="btn g" data-rc="' + r + '">🪙 ' + ROLE_PRIZE[cl] + '</button>' : maxed ? '<small>완료 ✅</small>' : '<small style="opacity:.7">' + w + '/' + next + '승</small>') + '</div>' +
+      bar(maxed ? 100 : w / next * 100, '#f59e0b') + '<small style="opacity:.6">' + (S.roleStats[r] ? S.roleStats[r].r | 0 : 0) + '판 · 승률 ' + winPct(S.roleStats[r]) + '</small></div>';
+  });
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  UI.panelBox.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { roleClaim(b.dataset.rc); renderRoleMastery(); });
+}
+
+// ---------- 이달의 출석 (그 달에 접속한 날 수로 보상) ----------
+const MONTH_STEPS = [
+  { d: 3, coins: 150 }, { d: 7, coins: 400 }, { d: 12, coins: 700, perk: 1 }, { d: 18, coins: 1000 },
+  { d: 24, coins: 1600, perk: 1 }, { d: 30, coins: 3000, perk: 2 }
+];
+function monthRoll() {
+  const k = today().slice(0, 7);
+  if (S.month.key !== k) S.month = { key: k, days: [], claimed: {} };
+  const t = today();
+  if (!S.month.days.includes(t)) { S.month.days.push(t); persist(); }
+}
+function monthReady() { monthRoll(); return MONTH_STEPS.some(s => S.month.days.length >= s.d && !S.month.claimed[s.d]); }
+function monthClaim(d) {
+  const s = MONTH_STEPS.find(x => x.d === d);
+  if (!s || S.month.days.length < d || S.month.claimed[d]) return;
+  S.month.claimed[d] = 1;
+  S.coins += s.coins;
+  if (s.perk) S.perkPts += s.perk;
+  Snd.coin();
+  SBX.toast('📅 ' + d + '일 출석 보상! 🪙 +' + s.coins + (s.perk ? ' · 퍽 포인트 +' + s.perk : ''), '#fde047');
+  persist();
+}
+function renderMonth() {
+  monthRoll();
+  const n = S.month.days.length;
+  const now = new Date();
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  let h = panelHead('📅 이달의 출석');
+  h += '<div style="font-size:13px;opacity:.8;margin-bottom:6px">' + S.month.key + ' · 이번 달 ' + n + '일 접속 (이 달은 ' + last + '일까지)</div>';
+  h += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:10px">';
+  for (let d = 1; d <= last; d++) {
+    const key = S.month.key + '-' + String(d).padStart(2, '0');
+    const on = S.month.days.includes(key);
+    h += '<div style="text-align:center;padding:4px 0;border-radius:6px;font-size:12px;background:' + (on ? '#166534' : '#1e293b') + ';' + (key === today() ? 'outline:2px solid #fde047;' : '') + '">' + d + '</div>';
+  }
+  h += '</div>';
+  MONTH_STEPS.forEach(s => {
+    const got = !!S.month.claimed[s.d], ok = n >= s.d;
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><span>' + s.d + '일 출석</span>' +
+      (got ? '<small>받음 ✅</small>' : ok ? '<button class="btn g" data-mc="' + s.d + '">🪙 ' + s.coins + (s.perk ? ' + ⭐' + s.perk : '') + '</button>' : '<small style="opacity:.6">🪙 ' + s.coins + (s.perk ? ' + ⭐' + s.perk : '') + ' · ' + (s.d - n) + '일 남음</small>') + '</div>';
+  });
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  UI.panelBox.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => { monthClaim(+b.dataset.mc); renderMonth(); });
+}
+
+// ---------- 연결 ----------
+MENU_ITEMS.push(['presets', '👗', '프리셋'], ['rolem', '🎭', '역할 숙련'], ['month', '📅', '이달의 출석']);
+PANEL_EXT.presets = renderPresets;
+PANEL_EXT.rolem = renderRoleMastery;
+PANEL_EXT.month = renderMonth;
+const _renderMenuBase2 = renderMenu;
+renderMenu = function () {
+  _renderMenuBase2();
+  const mark = { rolem: roleAnyReady(), month: monthReady() };
+  UI.panelBox.querySelectorAll('[data-m]').forEach(b => { if (mark[b.dataset.m]) b.insertAdjacentHTML('beforeend', ' <span style="color:#f87171">●</span>'); });
+};
+ACHIEVEMENTS.push(
+  { id: 'a_role_mu', t: '살인자 숙련 4단계', test: s => (s.roleLv.mu | 0) >= 4, r: 500 },
+  { id: 'a_role_sh', t: '보안관 숙련 4단계', test: s => (s.roleLv.sh | 0) >= 4, r: 500 },
+  { id: 'a_role_in', t: '시민 숙련 4단계', test: s => (s.roleLv.in | 0) >= 4, r: 500 },
+  { id: 'a_role_all', t: '모든 역할 숙련 8단계', test: s => ['mu', 'sh', 'in'].every(r => (s.roleLv[r] | 0) >= 8), r: 5000 },
+  { id: 'a_month12', t: '한 달에 12일 출석', test: s => s.month.days.length >= 12, r: 500 },
+  { id: 'a_month30', t: '한 달 개근', test: s => s.month.days.length >= 30, r: 3000 },
+  { id: 'a_preset3', t: '프리셋 3칸 모두 저장', test: s => s.presets.every(Boolean), r: 200 }
+);
+TITLES.push(
+  { n: '개근상', cond: '한 달에 18일 출석', test: s => s.month.days.length >= 18 },
+  { n: '만능 플레이어', cond: '모든 역할 숙련 4단계', test: s => ['mu', 'sh', 'in'].every(r => (s.roleLv[r] | 0) >= 4) }
+);
+
+/* ============================================================
+   🎯 소원 목록 — 갖고 싶은 아이템을 5개까지 찜해 두고, 얼마나 남았는지 · 몇 판이면 살 수 있는지 봐요
+   ============================================================ */
+Object.assign(S, { wish: [] });
+const _mergeSaveBase3 = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveBase3(save);
+  if (!Array.isArray(S.wish)) S.wish = [];
+  S.wish = S.wish.filter(w => w && SHOP_CATS[w.cat] && SHOP_CATS[w.cat].list[w.i]).slice(0, WISH_MAX);
+};
+const WISH_MAX = 5;
+let wishCat = 'knife', wishPage = 0;
+const WISH_PAGE = 6;
+function wishHas(cat, i) { return S.wish.some(w => w.cat === cat && w.i === i); }
+function wishToggle(cat, i) {
+  const at = S.wish.findIndex(w => w.cat === cat && w.i === i);
+  if (at >= 0) { S.wish.splice(at, 1); persist(); return true; }
+  if (S.wish.length >= WISH_MAX) { SBX.toast('🎯 소원 목록은 ' + WISH_MAX + '개까지예요'); return false; }
+  S.wish.push({ cat, i });
+  persist();
+  return true;
+}
+function avgEarn() {
+  const h = S.history.filter(r => (r.got | 0) > 0);
+  if (h.length < 3) return 25;
+  return Math.max(5, h.reduce((a, r) => a + r.got, 0) / h.length);
+}
+function wishEta(price) {
+  const need = price - S.coins;
+  if (need <= 0) return 0;
+  return Math.ceil(need / avgEarn());
+}
+function wishBuy(cat, i) {
+  const c = SHOP_CATS[cat], it = c.list[i];
+  if (!it || S[c.own].includes(i) || S.coins < it.p) return false;
+  S.coins -= it.p;
+  S[c.own].push(i);
+  if (c.sel) S[c.sel] = i;
+  S.wish = S.wish.filter(w => !(w.cat === cat && w.i === i));
+  if (typeof applyLook === 'function') applyLook(me);
+  Snd.coin();
+  SBX.toast('🎉 ' + (it.e ? it.e + ' ' : '') + it.n + ' 구매!', '#fde047');
+  persist();
+  return true;
+}
+function wishName(it) { return (it.e ? it.e + ' ' : '') + it.n; }
+function renderWish() {
+  const c = SHOP_CATS[wishCat];
+  const notOwned = c.list.map((it, i) => i).filter(i => !S[c.own].includes(i)).sort((a, b) => (c.list[a].p || 0) - (c.list[b].p || 0));
+  const pages = Math.max(1, Math.ceil(notOwned.length / WISH_PAGE));
+  wishPage = Math.min(wishPage, pages - 1);
+  let h = panelHead('🎯 소원 목록 <small style="opacity:.7">🪙 ' + SBX.fmt(S.coins) + '</small>');
+  h += '<div style="font-size:12px;opacity:.7;margin-bottom:6px">판당 평균 보상 약 ' + Math.round(avgEarn()) + ' 🪙 기준으로 예상해요</div>';
+  if (!S.wish.length) h += '<p style="opacity:.7;font-size:13px">아래에서 ⭐ 를 눌러 찜해 보세요!</p>';
+  S.wish.forEach(w => {
+    const cc = SHOP_CATS[w.cat], it = cc.list[w.i];
+    const eta = wishEta(it.p), can = S.coins >= it.p;
+    h += '<div style="margin:6px 0;padding:8px 10px;border-radius:10px;background:#1e293b"><div style="display:flex;justify-content:space-between;align-items:center"><span>' + cc.n.split(' ')[0] + ' <b>' + wishName(it) + '</b> ' + (it.r ? rarityTag(it) : '') + '</span>' +
+      (can ? '<button class="btn g" data-wb="' + w.cat + ':' + w.i + '" style="padding:3px 8px">🪙 ' + SBX.fmt(it.p) + ' 구매</button>' : '<small style="opacity:.75">🪙 ' + SBX.fmt(it.p) + '</small>') + '</div>' +
+      bar(Math.min(100, S.coins / Math.max(1, it.p) * 100), can ? '#22c55e' : '#38bdf8') +
+      '<div style="display:flex;justify-content:space-between;font-size:12px;opacity:.8"><span>' + (can ? '살 수 있어요!' : '부족 ' + SBX.fmt(it.p - S.coins) + ' 🪙 · 약 ' + eta + '판') + '</span><a data-wr="' + w.cat + ':' + w.i + '" style="color:#f87171;cursor:pointer">빼기</a></div></div>';
+  });
+  h += '<hr style="opacity:.2"><div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px">' + Object.keys(SHOP_CATS).map(k => '<button class="btn ' + (wishCat === k ? 'g' : '') + '" data-wt="' + k + '" style="padding:4px 8px;font-size:12px">' + SHOP_CATS[k].n + '</button>').join('') + '</div>';
+  if (!notOwned.length) h += '<p style="opacity:.7;font-size:13px">이 종류는 모두 모았어요! 🎉</p>';
+  notOwned.slice(wishPage * WISH_PAGE, wishPage * WISH_PAGE + WISH_PAGE).forEach(i => {
+    const it = c.list[i], on = wishHas(wishCat, i);
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;margin:5px 0"><span>' + wishName(it) + ' ' + (it.r ? rarityTag(it) : '') + ' <small style="opacity:.7">🪙 ' + SBX.fmt(it.p) + '</small></span><button class="btn ' + (on ? 'g' : '') + '" data-wa="' + i + '" style="padding:3px 9px">' + (on ? '⭐' : '☆') + '</button></div>';
+  });
+  h += '<div style="display:flex;justify-content:center;gap:10px;align-items:center;margin-top:8px"><button class="btn" data-wp="-1" ' + (wishPage === 0 ? 'disabled' : '') + '>◀</button><small>' + (wishPage + 1) + '/' + pages + '</small><button class="btn" data-wp="1" ' + (wishPage >= pages - 1 ? 'disabled' : '') + '>▶</button></div>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  const q = sel => UI.panelBox.querySelectorAll(sel);
+  q('[data-wt]').forEach(b => b.onclick = () => { wishCat = b.dataset.wt; wishPage = 0; renderWish(); });
+  q('[data-wp]').forEach(b => b.onclick = () => { wishPage = Math.max(0, wishPage + +b.dataset.wp); renderWish(); });
+  q('[data-wa]').forEach(b => b.onclick = () => { wishToggle(wishCat, +b.dataset.wa); renderWish(); });
+  q('[data-wr]').forEach(b => b.onclick = () => { const [cat, i] = b.dataset.wr.split(':'); wishToggle(cat, +i); renderWish(); });
+  q('[data-wb]').forEach(b => b.onclick = () => { const [cat, i] = b.dataset.wb.split(':'); wishBuy(cat, +i); renderWish(); });
+}
+MENU_ITEMS.push(['wish', '🎯', '소원 목록']);
+PANEL_EXT.wish = renderWish;
+const _renderMenuBase3 = renderMenu;
+renderMenu = function () {
+  _renderMenuBase3();
+  const ready = S.wish.some(w => { const it = SHOP_CATS[w.cat].list[w.i]; return it && S.coins >= it.p && !S[SHOP_CATS[w.cat].own].includes(w.i); });
+  if (!ready) return;
+  const b = UI.panelBox.querySelector('[data-m="wish"]');
+  if (b) b.insertAdjacentHTML('beforeend', ' <span style="color:#f87171">●</span>');
+};
+ACHIEVEMENTS.push(
+  { id: 'a_wish1', t: '소원 목록에 아이템 찜하기', test: s => s.wish.length >= 1, r: 50 },
+  { id: 'a_wish5', t: '소원 목록 5개 가득 채우기', test: s => s.wish.length >= WISH_MAX, r: 150 }
+);
