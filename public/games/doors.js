@@ -425,6 +425,7 @@ const DEATH_HINTS = {
   mimic: '깊은 방의 상자는 가끔 진짜가 아니에요. 체력이 낮을 땐 조심하세요.',
   surge: '전기 띠는 꺼진 순간에 건너야 해요. 노란색은 곧 켜진다는 신호예요.',
   wraith: 'Wraith는 쳐다보면 멈춰요. 등을 보이지 말고 물러나세요.',
+  fire: '주방의 불길은 피해서 걸어요. 불꽃 옆을 지나갈 때는 거리를 두세요.',
   poison: '독에 중독됐어요. 해독제나 사과가 필요해요.',
   generic: '조심하세요! 다음엔 더 멀리 갈 수 있어요.'
 };
@@ -493,7 +494,7 @@ function goldMul() {
 }
 function speedMul() {
   return (1 + 0.08 * upLv('boots')) * (1 + 0.1 * perkLv('swift')) * (P.speedT > 0 ? 1.5 : 1) * (P.drinkT > 0 ? 1.9 : 1) *
-    (P.crouch ? 0.5 : 1) * (P.slowT > 0 ? 0.5 : 1) * (P.mods.sprint ? 1.25 : 1);
+    (P.crouch ? 0.5 : 1) * (P.slowT > 0 ? 0.5 : 1) * (P.inFlood ? 0.78 : 1) * (P.mods.sprint ? 1.25 : 1);
 }
 function torchSkin() {
   return TORCH_SKINS.find(t => t.id === S.torch) || TORCH_SKINS[0];
@@ -761,6 +762,97 @@ UPDATE_HOOKS.push(function (dt) {
     Amb.hb -= dt;
     if (Amb.hb <= 0) { Amb.hb = 0.85; Snd.heart(); }
   }
+});
+/* ============================================================
+   추가 이야기 데이터: 새 구역·NPC·사건에 얽힌 메모 / 수수께끼 / 팁 / 사망 힌트
+   (LORE는 인덱스로 저장되므로 항상 끝에만 추가한다)
+   ============================================================ */
+LORE.push(
+  // --- 주방 직원 ---
+  { t: '주방장의 쪽지', b: '냉장고 문에 자꾸 손자국이 생긴다. 안에서 찍힌 것 같은데, 열어볼 용기가 나지 않는다.' },
+  { t: '조리 일지', b: '오늘 수프는 열 그릇을 끓였다. 손님은 한 명도 오지 않았는데 냄비는 바닥까지 비어 있었다.' },
+  { t: '식자재 목록', b: '양파 40개, 감자 60개, 그리고 "그것이 먹을 것" 한 상자. 마지막 줄은 누가 적었는지 모르겠다.' },
+  // --- 간호·의무실 ---
+  { t: '의무실 기록 #1', b: '붕대가 하루에 열 롤씩 사라진다. 다친 사람은 없는데 말이다.' },
+  { t: '의무실 기록 #2', b: '의사 선생님은 환자가 올 때만 나타난다. 환자가 없을 때는 어디에 계신지 아무도 모른다.' },
+  { t: '처방전 사본', b: '“하루 세 번, 어둠 속에서는 눈을 감고 복용할 것.” 무엇을 복용하라는 건지는 적혀 있지 않다.' },
+  // --- 카지노 ---
+  { t: '딜러의 메모', b: '슬롯머신은 다섯 번 이후에는 항상 고장난다. 고장난 게 아니라 쉬는 거라고 한다. 무엇이 쉬는 걸까.' },
+  { t: '도박꾼의 유서', b: '7이 세 개 나오던 날 모든 걸 잃었다. 💀이 나오면 그만두라는 말을 믿었어야 했다.' },
+  { t: '금고 관리 지침', b: '카지노 금고는 매주 월요일에 비운다. 하지만 이 호텔에는 월요일이 오지 않는다.' },
+  // --- 예배당 ---
+  { t: '신부의 기도문', b: '이곳에서 기도하는 이에게 평안을. 다만 아무것도 바라지 않는 기도가 가장 잘 들린다.' },
+  { t: '헌금함 안내', b: '헌금은 마음만큼. 그러나 마음이 너무 가벼우면 기도도 가벼워진다.' },
+  { t: '고해소 낙서', b: '“여기 숨으면 아무도 못 찾는다. 하지만 누군가 이미 안에 있을 수도 있다.”' },
+  // --- 온실·정원 ---
+  { t: '정원사의 수첩', b: '분수에 동전을 던지면 소원이 이뤄진다고들 한다. 실은 분수가 동전을 먹고 대신 무언가를 토해낸다.' },
+  { t: '화분 라벨', b: '“빛나는 꽃 — 눈을 오래 맞추지 마시오. 꽃도 당신을 보고 있습니다.”' },
+  // --- 아기방 ---
+  { t: '오르골 사용법', b: '오르골이 울리는 동안에는 이상하게 복도가 조용하다. 그래서 일부러 태엽을 끝까지 감는 이도 있다.' },
+  { t: '아기방 돌봄 일지', b: '아이는 한 번도 울지 않았다. 대신 인형들의 위치가 매일 조금씩 바뀐다.' },
+  // --- 연회장 ---
+  { t: '악단장의 편지', b: '축음기는 태엽을 감으면 사십오 초 동안 왈츠를 튼다. 그 동안만큼은 홀 전체가 숨을 죽인다.' },
+  { t: '무도회 초대장', b: '“정각에 오세요. 늦으면 춤출 상대가 없습니다. 이미 모두 추고 있으니까요.”' },
+  // --- 도서관 ---
+  { t: '사서의 쪽지', b: '펼쳐진 책은 건드리지 마시오. 건드렸다면 최소한 끝까지 읽으시오.' },
+  { t: '대출 카드', b: '이 책을 마지막으로 빌린 사람: 기록 없음. 반납 기한: 이미 지남.' },
+  // --- 실험실·지하 ---
+  { t: '연구 노트 #7', b: '녹색 가스는 환기구가 막히면 고인다. 마스크 없이 들어가는 건 바보짓이다. 그래도 들어가는 이가 있다.' },
+  { t: '연구 노트 #12', b: '반응속도를 시험하는 콘솔은 신입에게 가르치기 위한 것이다. 지금은 아무도 그 신입을 기억하지 못한다.' },
+  { t: '지하 배관 점검표', b: '지하 3층이 물에 잠겼다. 배수는 포기했다. 대신 장화를 지급한다.' },
+  // --- 지진·정전 ---
+  { t: '시설팀 경고문', b: '정전이 나면 가만히 서서 눈이 어둠에 익숙해지기를 기다릴 것. 서두르면 더 길을 잃는다.' },
+  { t: '진동 기록지', b: '호텔 전체가 흔들리는 날이 있다. 그럴 때는 벽 쪽을 피하고 천장에서 먼 곳으로 움직일 것.' },
+  { t: '기상 일지', b: '이 호텔 위에만 먹구름이 낀다. 폭풍이 치는 동안에는 번개가 칠 때마다 불이 깜빡인다. Rush와 헷갈리지 말 것.' },
+  // --- 마지막 부분 ---
+  { t: '지배인의 일기 #11', b: '오늘도 방 번호가 하나 늘어난 것 같다. 아무도 세어보지 않았지만 분명히 그렇다.' },
+  { t: '지배인의 일기 #12', b: '숨는 곳이 많아질수록 숨바꼭질은 길어진다. 그래서 이 호텔에 숨을 곳이 이렇게 많은지도 모른다.' },
+  { t: '지배인의 마지막 메모', b: '끝까지 간 사람은 열쇠를 건넬 것이다. 그 열쇠가 어디 문을 여는지는 나도 모른다.' }
+);
+
+RIDDLES.push(
+  { q: '먹으면 먹을수록 배고파지는 것은?', a: ['불', '빵', '구름'] },
+  { q: '다리는 넷인데 걷지 못하는 것은?', a: ['의자', '고양이', '개미'] },
+  { q: '입은 있는데 말은 못 하고, 물은 마시는데 목은 안 마르는 것은?', a: ['병', '물고기', '컵'] },
+  { q: '뒤집어도 똑같이 읽히는 숫자 중 가장 작은 두 자리 수는?', a: ['11', '10', '12'] },
+  { q: '가지고 있으면 아무도 모르지만 말하면 사라지는 것은?', a: ['비밀', '노래', '그림자'] },
+  { q: '쓰면 쓸수록 짧아지는 것은?', a: ['연필', '노래', '이야기'] },
+  { q: '불 속에서도 타지 않고 물 속에서도 젖지 않는 것은?', a: ['그림자', '얼음', '모래'] },
+  { q: '머리는 있는데 얼굴은 없고, 꼬리는 있는데 몸통은 없는 것은?', a: ['동전', '뱀', '혜성'] },
+  { q: '눈이 하나뿐이지만 아무것도 볼 수 없는 것은?', a: ['바늘', '폭풍', '감자'] },
+  { q: '한 번 깨지면 다시 붙일 수 없는, 눈에 보이지 않는 것은?', a: ['침묵', '유리', '그림자'] },
+  { q: '방은 있는데 문이 없고, 열쇠는 있는데 자물쇠가 없는 것은?', a: ['건반', '지도', '책'] },
+  { q: '밤에 찾아와서 아침에 사라지는 것은?', a: ['꿈', '달', '별'] },
+  { q: '두 사람이 함께 있어야 완성되는 도박은?', a: ['내기', '혼자놀이', '주문'] }
+);
+
+TIPS.push(
+  '슬롯머신은 한 방에서 다섯 번만 당길 수 있어요. 골드가 아깝다면 안 당겨도 돼요.',
+  '소원 분수에는 동전 25개가 필요해요. 가끔은 아무 일도 일어나지 않아요.',
+  '예배당 제단에서 헌금하면 이번 런 동안 받는 피해가 줄어들어요.',
+  '연회장 축음기는 45초 동안 이벤트를 잠잠하게 만들어요.',
+  '아기방 오르골은 켜 둔 방에서 이벤트 타이머를 늘려줘요.',
+  '정전이 나면 라이터나 손전등으로 앞을 비추세요. 가만히 있는 건 가장 나쁜 선택이에요.',
+  '지진 때 바닥에 붉은 원이 보이면 그 자리에서 벗어나세요. 낙하물이 떨어져요.',
+  '번개가 칠 때마다 불이 깜빡이지만, 폭풍우 때는 Rush가 아니에요.',
+  '안내 영혼은 세 가지 축복 중 하나만 줘요. 상황에 맞게 고르세요.',
+  '요리사의 수프는 서서히 체력을 회복시켜 줘요. 전투 전에 먹어 두세요.',
+  '의사는 한 번만 무료로 치료해 줘요. 체력이 꽉 차 있을 땐 반응하지 않아요.',
+  '반응속도 콘솔은 초록불이 켜질 때까지 참으세요. 일찍 누르면 감전돼요.',
+  '주방의 불길은 가까이 가면 큰 피해를 줘요. 멀리 돌아가세요.',
+  '독가스 구역은 가로질러 달리는 게 빨라요. 안에서 숨어 있으면 중독되지 않아요.',
+  '침수된 방에서는 이동이 느려지고 발소리가 커져요.',
+  '새로운 은신처 11종을 모두 써 보면 업적과 칭호를 얻어요.',
+  '탐험 일지에서 본 적 없는 구역·은신처·NPC를 확인할 수 있어요.'
+);
+
+Object.assign(DEATH_HINTS, {
+  quake: '지진이 나면 바닥에 붉은 원이 나타나요. 낙하 위치를 보고 옆으로 피하세요.',
+  slot: '슬롯머신의 💀 두 개 이상은 저주예요. 체력이 낮을 땐 당기지 마세요.',
+  gas: '독가스 안에 오래 머무르면 중독돼요. 해독제를 챙기세요.',
+  flood: '침수된 방은 느려지고 소리가 커져요. 위험한 이벤트가 오기 전에 서두르세요.',
+  blackout: '정전 때는 라이터를 켜세요. 어둠 속에서 서 있는 건 위험해요.',
+  storm: '폭풍우 때문에 불이 깜빡일 땐 침착하게 상황을 확인하세요.'
 });
 
 /* ============================================================
@@ -2015,6 +2107,759 @@ function renderBooks(R, o) {
     renderBooks(R, o);
   });
 }
+/* ============================================================
+   마감 장식: 천장 조명 / 걸레받이 / 문틀 + 기존 테마 5종의 추가 소품
+   ============================================================ */
+ROOM_HOOKS.push(function (R, g, B) {
+  const th = THEMES[R.theme], z0 = R.z0, z1 = R.z1;
+  // 천장 조명 기구
+  const fx = mat(th.lamp, { emissive: th.lamp - 0x303030 });
+  for (let k = 0; k < 2; k++) {
+    const z = z0 + RL * (0.25 + 0.5 * k);
+    cyl(g, mat(0x2a2a2e), 0, RH - 0.1, z, 0.12, 0.2);
+    cyl(g, fx, 0, RH - 0.25, z, 0.5, 0.12);
+  }
+  // 걸레받이
+  const bb = mat(th.wall - 0x181818 > 0 ? th.wall - 0x181818 : th.wall);
+  [-1, 1].forEach(s => bx(g, bb, s * (RW / 2 - 0.02), 0.18, z0 + RL / 2, 0.06, 0.36, RL));
+  // 문틀 (끝 문)
+  const frame = mat(0x2a1a0e);
+  bx(g, frame, -2.15, 2, z1 - 0.35, 0.3, 4, 0.2);
+  bx(g, frame, 2.15, 2, z1 - 0.35, 0.3, 4, 0.2);
+  bx(g, frame, 0, 4.0, z1 - 0.35, 4.6, 0.3, 0.2);
+  // 잠긴 방에는 자물쇠 표시
+  if (R.locked) bx(g, mat(0xff3a3a, { emissive: 0xaa0000 }), 0, 4.45, z1 - 0.3, 0.5, 0.3, 0.1);
+});
+
+// ---------- 복도 ----------
+const THEME_EXTRA = {};
+THEME_EXTRA.hall = function (R, g, B) {
+  // 벽시계
+  const z = R.z0 + 8 + rnd() * 8, s = rnd() < 0.5 ? -1 : 1;
+  const face = new T.Mesh(new T.CircleGeometry(0.55, 20), new T.MeshBasicMaterial({ color: 0xf0e8d0 }));
+  face.position.set(s * (RW / 2 - 0.04), 3.2, z); face.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2; g.add(face);
+  bx(g, mat(0x111111), s * (RW / 2 - 0.06), 3.35, z, 0.03, 0.4, 0.04);
+  bx(g, mat(0x111111), s * (RW / 2 - 0.06), 3.2, z + 0.2, 0.03, 0.04, 0.3);
+  // 작은 협탁과 화분
+  const sp = sideSpot(R, 3);
+  solid(R, g, mat(0x5a3a1a), sp.x, 0.4, sp.z, 0.9, 0.8, 0.9);
+  bx(g, mat(0x2f8a3a), sp.x, 1.1, sp.z, 0.5, 0.6, 0.5);
+};
+// ---------- 침실 ----------
+THEME_EXTRA.bedroom = function (R, g, B) {
+  const sp = sideSpot(R, 3);
+  solid(R, g, mat(0x4a2e18), sp.x, 0.4, sp.z, 0.8, 0.8, 0.8);
+  bx(g, mat(0xffd890, { emissive: 0xaa7a30 }), sp.x, 1.05, sp.z, 0.3, 0.35, 0.3);
+  // 커튼 달린 창
+  addWindowPanel(g, rnd() < 0.5 ? -1 : 1, R.z0 + 6 + rnd() * 10, 0x1a2a4a, 1.4, 2);
+  // 바닥에 흩어진 옷
+  for (let k = 0; k < 3; k++) bx(g, mat([0x8a3a3a, 0x3a5a8a, 0x6a6a3a][k]), rand(-4, 4), 0.04, R.z0 + 3 + rnd() * (RL - 6), 0.6, 0.03, 0.4);
+};
+// ---------- 도서관 ----------
+THEME_EXTRA.library = function (R, g, B) {
+  // 책상과 책
+  const sp = sideSpot(R, 4);
+  addTable(R, g, sp.x, sp.z, 2.2, 1.2, 0.95, 0x4a2e18, false);
+  bx(g, mat(0xb83a3a), sp.x - 0.4, 1.12, sp.z, 0.5, 0.1, 0.4);
+  bx(g, mat(0x3a5ab8), sp.x + 0.3, 1.12, sp.z, 0.45, 0.08, 0.35);
+  // 사다리
+  const lz = R.z0 + 5 + rnd() * 10, ls = rnd() < 0.5 ? -1 : 1;
+  bx(g, mat(0x6a4a2a), ls * (RW / 2 - 1.4), 1.8, lz, 0.1, 3.6, 0.1);
+  bx(g, mat(0x6a4a2a), ls * (RW / 2 - 1.4), 1.8, lz + 0.8, 0.1, 3.6, 0.1);
+  for (let k = 0; k < 6; k++) bx(g, mat(0x6a4a2a), ls * (RW / 2 - 1.4), 0.5 + k * 0.6, lz + 0.4, 0.1, 0.06, 0.8);
+};
+// ---------- 온실 ----------
+THEME_EXTRA.green = function (R, g, B) {
+  // 작은 연못
+  const sp = sideSpot(R, 4);
+  cyl(g, mat(0x5a5a5a), sp.x, 0.12, sp.z, 1.5, 0.24);
+  cyl(g, mat(0x3a8aca, { emissive: 0x103050 }), sp.x, 0.26, sp.z, 1.3, 0.04);
+  R.boxes.push({ x0: sp.x - 1.5, x1: sp.x + 1.5, z0: sp.z - 1.5, z1: sp.z + 1.5 });
+  // 늘어진 덩굴
+  for (let k = 0; k < 7; k++) bx(g, mat(0x2a7a3a), rand(-5.5, 5.5), RH - 1.2, R.z0 + 2 + rnd() * (RL - 4), 0.08, 2.4, 0.08);
+  // 빛나는 꽃
+  for (let k = 0; k < 5; k++) bx(g, mat([0xff7ad0, 0xffd04a, 0x7ad0ff][k % 3], { emissive: 0x442244 }), rand(-6, 6), 0.3, R.z0 + 2 + rnd() * (RL - 4), 0.25, 0.25, 0.25);
+};
+// ---------- 창고 ----------
+THEME_EXTRA.storage = function (R, g, B) {
+  // 철제 선반
+  const sp = sideSpot(R, 4);
+  [-0.8, 0.8].forEach(dz => bx(g, mat(0x6a6a72), sp.x, 1.6, sp.z + dz, 0.1, 3.2, 0.1));
+  for (let k = 0; k < 3; k++) {
+    bx(g, mat(0x7a7a82), sp.x, 0.6 + k * 1.1, sp.z, 0.9, 0.08, 1.8);
+    bx(g, mat(0x8a6a3a), sp.x, 0.95 + k * 1.1, sp.z - 0.4, 0.5, 0.5, 0.5);
+  }
+  R.boxes.push({ x0: sp.x - 0.5, x1: sp.x + 0.5, z0: sp.z - 0.95, z1: sp.z + 0.95 });
+  // 바닥 표시선
+  bx(g, mat(0xd8b02a), 0, 0.045, R.z0 + RL / 2, 0.15, 0.02, RL - 3);
+};
+ROOM_HOOKS.push(function (R, g, B) {
+  if (THEME_EXTRA[R.theme] && !bossKind(R.i)) THEME_EXTRA[R.theme](R, g, B);
+});
+/* ============================================================
+   환경 위험: 독가스 구역 / 침수된 방 / 불길
+   ============================================================ */
+ROOM_HOOKS.push(function (R, g, B) {
+  const i = R.i;
+  if (i < 10 || bossKind(i) || isMerchantRoom(i) || puzzleOf(i)) return;
+  const h = roomHash(i, 300) % 100, h2 = roomHash(i, 317) % 100;
+  if (['basement', 'lab'].indexOf(R.theme) >= 0 && h < 35) addGasCloud(R, g);
+  else if (['basement', 'bathroom', 'green', 'nursery'].indexOf(R.theme) >= 0 && h2 < 40) addFlood(R, g);
+  else if (R.theme === 'kitchen' && h < 45) addFire(R, g);
+});
+
+// ---------- 독가스 ----------
+function addGasCloud(R, g) {
+  const w = rand(3.6, 5.4), d = rand(4, 6), x = rand(-2.5, 2.5), z = R.z0 + 6 + rnd() * (RL - 14);
+  const m = new T.Mesh(new T.BoxGeometry(w, 2.6, d), new T.MeshBasicMaterial({ color: 0x7aff4a, transparent: true, opacity: 0.2, depthWrite: false }));
+  m.position.set(x, 1.3, z); g.add(m);
+  const l = new T.PointLight(0x7aff4a, 0.7, 8); l.position.set(x, 1.6, z); g.add(l);
+  R.gas = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, m, t: 0 };
+}
+// ---------- 침수 ----------
+function addFlood(R, g) {
+  const m = new T.Mesh(new T.PlaneGeometry(RW - 0.5, RL - 0.5), new T.MeshBasicMaterial({ color: 0x3a7aaa, transparent: true, opacity: 0.45, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(0, 0.32, R.z0 + RL / 2); g.add(m);
+  R.flood = { m };
+}
+// ---------- 불길 ----------
+function addFire(R, g) {
+  R.fires = [];
+  const n = 2 + Math.floor(rnd() * 2);
+  for (let k = 0; k < n; k++) {
+    const x = rand(-3, 3), z = R.z0 + 5 + rnd() * (RL - 10);
+    const f = new T.Group();
+    [0, 1, 2].forEach(a => {
+      const c = new T.Mesh(new T.ConeGeometry(0.28 + a * 0.05, 0.9 + a * 0.2, 6), new T.MeshBasicMaterial({ color: [0xff5a1a, 0xff9a2a, 0xffd04a][a] }));
+      c.position.set((a - 1) * 0.25, 0.5, (a % 2) * 0.2); f.add(c);
+    });
+    const l = new T.PointLight(0xff7a2a, 1.1, 9); l.position.y = 1; f.add(l);
+    f.position.set(x, 0, z); g.add(f);
+    R.fires.push({ x, z, g: f, cd: 0 });
+  }
+}
+
+let gasToast = 0;
+UPDATE_HOOKS.push(function (dt) {
+  if (P.dead) return;
+  P.inFlood = false;
+  const R = rooms[P.cur];
+  if (!R) return;
+  if (R.flood) {
+    P.inFlood = true;
+    R.flood.m.position.y = 0.32 + Math.sin(performance.now() / 600) * 0.02;
+    if (!P.hide && SBX.move().mag > 0.1 && Math.random() < dt * 3) Snd.tone(300 + Math.random() * 120, 0.05, 'sine', 0.025);
+  }
+  if (R.gas) {
+    const gs = R.gas;
+    gs.m.material.opacity = 0.17 + Math.sin(performance.now() / 500) * 0.05;
+    if (!P.hide && P.x > gs.x0 && P.x < gs.x1 && P.z > gs.z0 && P.z < gs.z1) {
+      gs.t += dt;
+      if (P.poisonT < 3) { P.poisonT = 3; P.poisonAcc = 0; }
+      P.killedBy = 'gas';
+      gasToast -= dt;
+      if (gasToast <= 0) { gasToast = 2.5; SBX.toast('☠️ 독가스예요! 빨리 벗어나세요', '#86efac'); }
+    }
+  }
+  if (R.fires) R.fires.forEach(f => {
+    f.g.children.forEach((c, k) => { if (c.isMesh) c.scale.y = 1 + Math.sin(performance.now() / 120 + k + f.x) * 0.25; });
+    f.cd -= dt;
+    if (!P.hide && f.cd <= 0 && Math.hypot(P.x - f.x, P.z - f.z) < 1.1) {
+      f.cd = 0.9; P.killedBy = 'fire';
+      emitFlash('#ff7a00');
+      hurt(7, '🔥 불길에 휩싸였어요!');
+    }
+  });
+});
+/* ============================================================
+   NPC와 미니게임: 안내 영혼 / 요리사 / 의사 / 반응속도 콘솔
+   ============================================================ */
+function npcBody(color, hat) {
+  const g = new T.Group();
+  const body = new T.Mesh(new T.BoxGeometry(0.9, 1.5, 0.6), new T.MeshLambertMaterial({ color }));
+  body.position.y = 0.95; g.add(body);
+  const head = new T.Mesh(new T.SphereGeometry(0.38, 10, 8), new T.MeshLambertMaterial({ color: 0xe8c8a0 }));
+  head.position.y = 2.0; g.add(head);
+  if (hat) { const h = new T.Mesh(new T.CylinderGeometry(0.3, 0.38, 0.35, 10), new T.MeshLambertMaterial({ color: hat })); h.position.y = 2.4; g.add(h); }
+  return g;
+}
+
+ROOM_HOOKS.push(function (R, g, B) {
+  const i = R.i;
+  if (i < 8 || bossKind(i) || isMerchantRoom(i)) return;
+  const h = roomHash(i, 400) % 100;
+  if (h < 7) addSpirit(R, g);
+  if (R.theme === 'kitchen' && roomHash(i, 401) % 100 < 35) addCook(R, g);
+  if (i >= 15 && roomHash(i, 402) % 100 < 4) addDoctor(R, g);
+  const rp = { lab: 85, casino: 40, mirror: 35, ballroom: 12 }[R.theme] || 0;
+  if (rp && roomHash(i, 403) % 100 < rp) addReflex(R, g);
+});
+
+// ---------- 안내 영혼 ----------
+function addSpirit(R, g) {
+  const x = (roomHash(R.i, 410) % 2 ? 1 : -1) * 2.6, z = R.z0 + 8 + roomHash(R.i, 411) % 8;
+  const orb = new T.Mesh(new T.SphereGeometry(0.4, 12, 10), new T.MeshBasicMaterial({ color: 0x9ad8ff }));
+  orb.position.set(x, 1.6, z); g.add(orb);
+  const halo = new T.Mesh(new T.SphereGeometry(0.7, 12, 10), new T.MeshBasicMaterial({ color: 0x4a9aff, transparent: true, opacity: 0.25 }));
+  halo.position.copy(orb.position); g.add(halo);
+  const l = new T.PointLight(0x7ac8ff, 1.2, 10); l.position.copy(orb.position); g.add(l);
+  R.inter.push({ type: 'spirit', x, z, m: orb, halo, used: false, r: 3, room: R.i });
+}
+PROMPT_EXT.spirit = '💫 E: 안내 영혼과 대화';
+const BLESSINGS = [
+  { e: '💡', n: '빛의 축복', d: '45초 동안 주변이 밝아져요', fn() { P.lightT = Math.max(P.lightT, 45); } },
+  { e: '👟', n: '바람의 축복', d: '25초 동안 빠르게 달려요', fn() { P.speedT = Math.max(P.speedT, 25); } },
+  { e: '🛡️', n: '수호의 축복', d: '방패 1개를 얻어요', fn() { P.shield = Math.max(P.shield, 1); } },
+  { e: '💰', n: '풍요의 축복', d: '골드를 얻어요', fn() { gainGold(40 + P.cur); } },
+  { e: '💖', n: '치유의 축복', d: '체력 +45, 독 해제', fn() { P.hp = Math.min(P.maxHp, P.hp + 45); P.poisonT = 0; refreshHud(); } }
+];
+INTER_EXT.spirit = function (o) {
+  if (o.used) return;
+  const pool = BLESSINGS.slice(), pickd = [];
+  while (pickd.length < 3) pickd.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  UI.cur = 'spirit'; UI.panel.style.display = 'flex';
+  UI.box.innerHTML = '<div style="text-align:center"><h3 style="margin:0 0 4px">💫 안내 영혼</h3><div style="font-size:13px;opacity:.85;margin-bottom:8px">“길 잃은 이여, 축복 하나를 줄게요.”</div>' +
+    pickd.map((b, k) => '<button class="btn" data-b="' + k + '" style="display:block;width:100%;margin:7px 0;padding:11px;text-align:left;background:#1e3a8a"><span style="font-size:20px">' + b.e + '</span> <b>' + b.n + '</b><br><small style="opacity:.85">' + b.d + '</small></button>').join('') +
+    '<button class="btn" id="spNo" style="margin-top:6px">나중에</button></div>';
+  UI.box.querySelectorAll('[data-b]').forEach(b => b.onclick = () => {
+    o.used = true; closePanel();
+    o.m.visible = false; o.halo.visible = false;
+    const bl = pickd[+b.dataset.b]; bl.fn();
+    Snd.win(); SBX.banner(bl.e + ' ' + bl.n + '!', 2000);
+  });
+  document.getElementById('spNo').onclick = closePanel;
+};
+UPDATE_HOOKS.push(function (dt) {
+  [P.cur, P.cur + 1].forEach(ri => {
+    const R = rooms[ri];
+    if (!R) return;
+    R.inter.forEach(o => { if (o.type === 'spirit' && !o.used) { o.m.position.y = 1.6 + Math.sin(performance.now() / 500 + o.x) * 0.2; o.halo.position.y = o.m.position.y; } });
+  });
+});
+
+// ---------- 요리사 ----------
+function addCook(R, g) {
+  const x = (roomHash(R.i, 420) % 2 ? 1 : -1) * 2.8, z = R.z0 + 13 + roomHash(R.i, 421) % 5;
+  const n = npcBody(0xf2f2f2, 0xf8f8f8); n.position.set(x, 0, z); g.add(n);
+  R.inter.push({ type: 'cook', x, z, r: 3, room: R.i, used: false });
+}
+PROMPT_EXT.cook = '🍳 E: 요리사와 대화';
+INTER_EXT.cook = function (o) {
+  const sold = o.sold || (o.sold = {});
+  const items = [
+    { id: 'soup', e: '🍲', n: '수프 한 그릇', d: '체력 +30, 20초 동안 서서히 회복', price: 35, fn() { P.hp = Math.min(P.maxHp, P.hp + 30); P.regenT = 20; } },
+    { id: 'box', e: '🍱', n: '도시락', d: '체력 가득 + 이번 판 최대 체력 +5', price: 90, fn() { P.maxHp += 5; P.hp = P.maxHp; P.poisonT = 0; } }
+  ];
+  const draw = () => {
+    UI.cur = 'cook'; UI.panel.style.display = 'flex';
+    UI.box.innerHTML = head('🍳 요리사 <small style="opacity:.7">💰 ' + SBX.fmt(S.gold) + '</small>') +
+      '<div style="font-size:13px;opacity:.85;margin-bottom:8px">“냉장고만 안 열면 괜찮아요. 뭐 좀 드실래요?”</div>' +
+      items.map(it => '<div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0"><span>' + it.e + ' <b>' + it.n + '</b><br><small style="opacity:.7">' + it.d + '</small></span>' + (sold[it.id] ? '<small>품절</small>' : '<button class="btn o" data-c="' + it.id + '" ' + (S.gold < it.price ? 'disabled' : '') + '>💰 ' + it.price + '</button>') + '</div>').join('');
+    bindX();
+    UI.box.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+      const it = items.find(x => x.id === b.dataset.c);
+      if (S.gold < it.price) return;
+      S.gold -= it.price; S.cookBuys = (S.cookBuys | 0) + 1; sold[it.id] = true; it.fn(); persist(); refreshHud(); Snd.gold(); draw();
+    });
+  };
+  draw();
+};
+
+// ---------- 의사 ----------
+function addDoctor(R, g) {
+  const x = (roomHash(R.i, 430) % 2 ? 1 : -1) * 3, z = R.z0 + 9 + roomHash(R.i, 431) % 8;
+  const n = npcBody(0x3a8a6a, 0xffffff); n.position.set(x, 0, z); g.add(n);
+  bx(g, mat(0xff3a3a, { emissive: 0xaa1111 }), x, 2.9, z, 0.5, 0.15, 0.05);
+  bx(g, mat(0xff3a3a, { emissive: 0xaa1111 }), x, 2.9, z, 0.15, 0.5, 0.05);
+  R.inter.push({ type: 'doctor', x, z, r: 3, room: R.i, used: false });
+}
+PROMPT_EXT.doctor = '🩺 E: 의사에게 치료받기';
+INTER_EXT.doctor = function (o) {
+  if (o.used) return SBX.toast('이미 치료받았어요');
+  if (P.hp >= P.maxHp && P.poisonT <= 0) return SBX.toast('🩺 “아주 건강해 보이네요. 다음에 오세요.”');
+  o.used = true; P.hp = P.maxHp; P.poisonT = 0; P.slowT = 0;
+  refreshHud(); Snd.win();
+  SBX.banner('🩺 치료 완료!<br><small style="font-size:16px">체력이 가득 찼어요 (무료)</small>', 2200);
+};
+
+// ---------- 반응속도 콘솔 (실험실) ----------
+function addReflex(R, g) {
+  const sp = sideSpot(R, 4);
+  solid(R, g, mat(0x2a3a4a), sp.x, 0.6, sp.z, 1, 1.2, 1);
+  const lamp = bx(g, mat(0xff4a4a, { emissive: 0xaa1111 }), sp.x, 1.3, sp.z, 0.5, 0.2, 0.5);
+  R.inter.push({ type: 'reflex', x: sp.x, z: sp.z, m: lamp, r: 2.6, room: R.i, used: false });
+}
+PROMPT_EXT.reflex = '🔴 E: 반응속도 테스트';
+let reflexToken = 0;
+INTER_EXT.reflex = function (o) {
+  if (o.used) return SBX.toast('이미 사용했어요');
+  const tok = ++reflexToken;
+  let state = 'idle', t0 = 0;
+  const draw = (msg, color) => {
+    UI.cur = 'reflex'; UI.panel.style.display = 'flex';
+    UI.box.innerHTML = head('🔴 반응속도 테스트') + '<div style="font-size:13px;opacity:.85;margin-bottom:8px">초록불이 켜지는 순간 버튼을 누르세요! 너무 일찍 누르면 감전돼요.</div>' +
+      '<button class="btn" id="rfBtn" style="width:100%;height:120px;font-size:26px;background:' + color + '">' + msg + '</button>';
+    bindX();
+    document.getElementById('rfBtn').onclick = press;
+  };
+  const press = () => {
+    if (state === 'idle') {
+      state = 'wait'; draw('…기다리세요…', '#b91c1c');
+      setTimeout(() => { if (tok === reflexToken && UI.cur === 'reflex' && state === 'wait') { state = 'go'; t0 = performance.now(); draw('지금!!', '#16a34a'); } }, 1200 + Math.random() * 2000);
+    } else if (state === 'wait') {
+      state = 'done'; o.used = true; Snd.hurt(); closePanel(); hurt(6, '⚡ 너무 일찍 눌러 감전됐어요');
+    } else if (state === 'go') {
+      const ms = Math.round(performance.now() - t0);
+      state = 'done'; o.used = true; o.m.material = mat(0x4aff6a, { emissive: 0x11aa33 });
+      S.reflexBest = Math.min(S.reflexBest || 9999, ms);
+      let g = ms < 350 ? 45 + P.cur : ms < 600 ? 20 : 6;
+      let extra = '';
+      if (ms < 350 && Math.random() < 0.5) { const id = pick(['battery', 'apple', 'bandage', 'smoke']); addItem(id); extra = ' · ' + ITEMS[id].e + ' ' + ITEMS[id].n; }
+      closePanel(); gainGold(g); Snd.win();
+      SBX.banner('⏱️ ' + ms + 'ms<br><small style="font-size:16px">💰 +' + g + extra + '</small>', 2400);
+    }
+  };
+  draw('▶ 시작', '#2563eb');
+};
+/* ============================================================
+   숨는 곳 종류 늘리기: 통 / 고해소 / 덤웨이터 / 책장 틈 / 화분 뒤 / 피아노 밑 / 목욕통(기존 외)
+   모두 기존 closet 상호작용을 재사용하고 라벨만 다르게 한다.
+   ============================================================ */
+const HIDE_SPOTS = {
+  storage: [
+    { id: 'barrel', label: '🛢️ 통 안에 숨는 중…', prompt: '🛢️ E: 큰 통 안에 숨기', color: 0x6a4a2a, w: 1.3, h: 1.8, shape: 'cyl' },
+    { id: 'crate', label: '📦 상자 사이에 숨는 중…', prompt: '📦 E: 쌓인 상자 사이에 숨기', color: 0x8a6a3a, w: 1.6, h: 2.2, shape: 'box' }
+  ],
+  kitchen: [
+    { id: 'dumb', label: '🛗 덤웨이터에 숨는 중…', prompt: '🛗 E: 음식 승강기에 숨기', color: 0x9a9aa2, w: 1.4, h: 1.5, shape: 'box' },
+    { id: 'fridge', label: '🧊 대형 냉장고 속에 숨는 중…', prompt: '🧊 E: 냉장고 속에 숨기', color: 0xd0d8dc, w: 1.4, h: 2.8, shape: 'box' }
+  ],
+  chapel: [
+    { id: 'confess', label: '⛪ 고해소에 숨는 중…', prompt: '⛪ E: 고해소에 숨기', color: 0x3a2a1a, w: 1.6, h: 3, shape: 'box' }
+  ],
+  library: [
+    { id: 'shelf', label: '📚 책장 틈에 숨는 중…', prompt: '📚 E: 책장 틈에 숨기', color: 0x4a2e18, w: 1.8, h: 3.2, shape: 'box' }
+  ],
+  green: [
+    { id: 'bush', label: '🌿 덤불 뒤에 숨는 중…', prompt: '🌿 E: 덤불 뒤에 숨기', color: 0x2a7a3a, w: 1.8, h: 2.2, shape: 'cyl' }
+  ],
+  ballroom: [
+    { id: 'piano', label: '🎹 피아노 밑에 숨는 중…', prompt: '🎹 E: 그랜드 피아노 밑에 숨기', color: 0x15151a, w: 2.2, h: 1.6, shape: 'box' }
+  ],
+  nursery: [
+    { id: 'toybox', label: '🧸 장난감 상자에 숨는 중…', prompt: '🧸 E: 커다란 장난감 상자에 숨기', color: 0xd88a3a, w: 1.5, h: 1.4, shape: 'box' }
+  ],
+  attic: [
+    { id: 'trunk', label: '🧳 낡은 트렁크에 숨는 중…', prompt: '🧳 E: 낡은 트렁크에 숨기', color: 0x5a4030, w: 1.6, h: 1.3, shape: 'box' }
+  ],
+  mirror: [
+    { id: 'mirrorBox', label: '🪞 거울 뒤에 숨는 중…', prompt: '🪞 E: 거울 뒤 틈에 숨기', color: 0xaad0e0, w: 1.4, h: 3, shape: 'box' }
+  ]
+};
+
+ROOM_HOOKS.push(function (R, g, B) {
+  const spots = HIDE_SPOTS[R.theme];
+  if (!spots || R.i < 3 || bossKind(R.i) || isMerchantRoom(R.i)) return;
+  if (roomHash(R.i, 500) % 100 >= 55) return;
+  const sp = spots[roomHash(R.i, 501) % spots.length];
+  // 이미 옷장이 있는 쪽의 반대편에 둔다
+  const side = R.cs ? -R.cs : (roomHash(R.i, 502) % 2 ? 1 : -1);
+  const x = side * (RW / 2 - 1), z = R.z0 + 6 + (roomHash(R.i, 503) % 100) / 100 * (RL - 12);
+  const mt = mat(sp.color);
+  if (sp.shape === 'cyl') cyl(g, mt, x, 0, z, sp.w / 2, sp.h);
+  else bx(g, mt, x, sp.h / 2, z, sp.w, sp.h, sp.w * 0.85);
+  bx(g, DARK, x - side * (sp.w / 2 + 0.01), sp.h * 0.55, z, 0.04, sp.h * 0.5, sp.w * 0.45);
+  B(x - sp.w / 2, x + sp.w / 2, z - sp.w / 2, z + sp.w / 2);
+  R.inter.push({ type: 'closet', x, z, side, r: 2.4, room: R.i, label: sp.label, prompt: sp.prompt, spot: sp.id });
+});
+
+// 숨은 곳마다 소리 특징 (들어갈 때 소음)
+const HIDE_SND = { barrel: [140, 'sawtooth'], fridge: [90, 'square'], confess: [180, 'sine'], piano: [220, 'triangle'], trunk: [120, 'sawtooth'], dumb: [100, 'square'] };
+let lastHide = null;
+UPDATE_HOOKS.push(function (dt) {
+  if (P.hide && P.hide !== lastHide) {
+    const o = inter.find(it => it.type === 'closet' && it.x === P.hide.x && it.z === P.hide.z);
+    if (o && o.spot) {
+      S.spotsUsed = S.spotsUsed || {};
+      if (!S.spotsUsed[o.spot]) { S.spotsUsed[o.spot] = 1; SBX.toast('🆕 새 은신처 발견: ' + (o.label || '').replace(/…$/, ''), '#a7f3d0'); }
+      const hs = HIDE_SND[o.spot];
+      if (hs) Snd.tone(hs[0], 0.2, hs[1], 0.05);
+    }
+  }
+  lastHide = P.hide;
+});
+/* ============================================================
+   테마별 상호작용 오브젝트
+   카지노 슬롯머신 / 연회장 축음기 / 온실 소원 분수 / 예배당 기도 제단 / 도서관 열람대 / 아기방 오르골
+   ============================================================ */
+function spotOnce(R, key, pct, minRoom) {
+  if (R.i < (minRoom || 6) || bossKind(R.i) || isMerchantRoom(R.i)) return false;
+  return roomHash(R.i, key) % 100 < pct;
+}
+
+ROOM_HOOKS.push(function (R, g, B) {
+  if (R.theme === 'casino' && spotOnce(R, 700, 75)) addSlot(R, g);
+  if (R.theme === 'ballroom' && spotOnce(R, 701, 50)) addGramophone(R, g);
+  if (R.theme === 'green' && spotOnce(R, 702, 45)) addFountain(R, g);
+  if (R.theme === 'chapel' && spotOnce(R, 703, 55)) addAltar(R, g);
+  if (R.theme === 'library' && spotOnce(R, 704, 45)) addReadingDesk(R, g);
+  if (R.theme === 'nursery' && spotOnce(R, 705, 55)) addMusicBox(R, g);
+});
+
+// ---------- 슬롯머신 ----------
+function addSlot(R, g) {
+  const sp = sideSpot(R, 3);
+  solid(R, g, mat(0x8a1a2a), sp.x, 1.1, sp.z, 1.2, 2.2, 1);
+  bx(g, mat(0xffd84a, { emissive: 0x886600 }), sp.x - Math.sign(sp.x) * 0.52, 1.7, sp.z, 0.06, 0.6, 0.9);
+  const lamp = bx(g, mat(0xff3a3a, { emissive: 0xaa1111 }), sp.x, 2.35, sp.z, 0.8, 0.2, 0.2);
+  const l = new T.PointLight(0xff4a6a, 0.8, 7); l.position.set(sp.x, 2.2, sp.z); g.add(l);
+  R.inter.push({ type: 'slot', x: sp.x, z: sp.z, m: lamp, r: 2.6, room: R.i, plays: 0 });
+}
+PROMPT_EXT.slot = '🎰 E: 슬롯머신 당기기';
+const SLOT_SYM = ['🍒', '🍋', '🔔', '💎', '7️⃣', '💀'];
+INTER_EXT.slot = function (o) {
+  const bet = 10 + Math.floor(P.cur / 4) * 5;
+  const draw = (res, msg) => {
+    UI.cur = 'slot'; UI.panel.style.display = 'flex';
+    UI.box.innerHTML = head('🎰 슬롯머신 <small style="opacity:.7">💰 ' + SBX.fmt(S.gold) + '</small>') +
+      '<div style="text-align:center;font-size:44px;letter-spacing:10px;margin:14px 0">' + (res ? res.join(' ') : '❔ ❔ ❔') + '</div>' +
+      '<div style="text-align:center;min-height:22px;font-size:14px;margin-bottom:8px">' + (msg || '세 칸이 같으면 대박! 💀 이 둘 이상이면 저주') + '</div>' +
+      '<div style="text-align:center"><button class="btn o" id="slPull" ' + (S.gold < bet ? 'disabled' : '') + '>🎰 당기기 (💰 ' + bet + ')</button></div>' +
+      '<div style="text-align:center;font-size:11px;opacity:.6;margin-top:8px">이번 방에서 ' + o.plays + '번 당겼어요 · 최대 5번</div>';
+    bindX();
+    const pb = document.getElementById('slPull');
+    if (o.plays >= 5) { pb.disabled = true; pb.textContent = '고장났어요'; }
+    pb.onclick = pull;
+  };
+  const pull = () => {
+    if (S.gold < bet || o.plays >= 5) return;
+    S.gold -= bet; o.plays++; S.slotPulls = (S.slotPulls | 0) + 1;
+    const r = [0, 1, 2].map(() => SLOT_SYM[Math.floor(Math.random() * SLOT_SYM.length)]);
+    const same = r[0] === r[1] && r[1] === r[2];
+    const skulls = r.filter(x => x === '💀').length;
+    let msg = '꽝! 다음 기회에…';
+    if (same && r[0] === '💀') { msg = '💀💀💀 저주!!'; P.poisonT = Math.max(P.poisonT, 8); P.darkT = Math.max(P.darkT, 8); }
+    else if (same) { const win = bet * (r[0] === '7️⃣' ? 20 : r[0] === '💎' ? 10 : 5); S.gold += win; S.totalGold += win; msg = '🎉 대박! 💰 +' + win; Snd.win(); S.slotJackpots = (S.slotJackpots | 0) + 1; }
+    else if (skulls >= 2) { msg = '💀 저주가 스쳐요… 체력 -8'; P.killedBy = 'slot'; hurt(8, '🎰 슬롯머신의 저주'); }
+    else if (r[0] === r[1] || r[1] === r[2] || r[0] === r[2]) { const win = Math.round(bet * 1.5); S.gold += win; S.totalGold += win; msg = '둘이 같아요! 💰 +' + win; Snd.gold(); }
+    persist(); refreshHud();
+    draw(r, msg);
+  };
+  draw();
+};
+
+// ---------- 축음기 (연회장) ----------
+function addGramophone(R, g) {
+  const sp = sideSpot(R, 3);
+  solid(R, g, mat(0x3a2412), sp.x, 0.5, sp.z, 0.9, 1, 0.9);
+  const horn = new T.Mesh(new T.ConeGeometry(0.5, 0.9, 12, 1, true), new T.MeshLambertMaterial({ color: 0xd8b04a, side: T.DoubleSide }));
+  horn.position.set(sp.x, 1.5, sp.z); horn.rotation.z = Math.PI; g.add(horn);
+  R.inter.push({ type: 'gramo', x: sp.x, z: sp.z, m: horn, r: 2.6, room: R.i, used: false });
+}
+PROMPT_EXT.gramo = '🎵 E: 축음기 태엽 감기';
+INTER_EXT.gramo = function (o) {
+  if (o.used) return SBX.toast('태엽이 다 풀렸어요');
+  o.used = true; P.calmT = 45;
+  Snd.tone(392, 0.3, 'triangle', 0.08); setTimeout(() => Snd.tone(494, 0.3, 'triangle', 0.08), 250); setTimeout(() => Snd.tone(587, 0.5, 'triangle', 0.08), 500);
+  SBX.banner('🎵 왈츠가 흘러나와요<br><small style="font-size:16px">45초 동안 이벤트가 잠잠해져요</small>', 2400);
+  if (eventTimer > 0) eventTimer += 30;
+};
+UPDATE_HOOKS.push(function (dt) {
+  if (P.calmT > 0) { P.calmT -= dt; if (eventTimer > 0 && eventTimer < 3) eventTimer = 3; }
+});
+
+// ---------- 소원 분수 (온실) ----------
+function addFountain(R, g) {
+  const x = 0, z = R.z0 + RL * 0.45;
+  cyl(g, mat(0x8a8a92), x, 0.3, z, 1.4, 0.6);
+  cyl(g, mat(0x3a8aca, { emissive: 0x103050 }), x, 0.62, z, 1.2, 0.04);
+  cyl(g, mat(0x9a9aa2), x, 1, z, 0.25, 1.4);
+  R.boxes.push({ x0: x - 1.4, x1: x + 1.4, z0: z - 1.4, z1: z + 1.4 });
+  R.inter.push({ type: 'fountain', x, z, r: 3.4, room: R.i, used: false });
+}
+PROMPT_EXT.fountain = '⛲ E: 분수에 동전 던지기';
+INTER_EXT.fountain = function (o) {
+  if (o.used) return SBX.toast('분수가 조용해졌어요');
+  const cost = 25;
+  if (S.gold < cost) return SBX.toast('💰 동전 ' + cost + '개가 필요해요');
+  S.gold -= cost; o.used = true; persist();
+  const wishes = [
+    { w: 3, t: '💖 체력이 가득 찼어요', fn() { P.hp = P.maxHp; P.poisonT = 0; refreshHud(); } },
+    { w: 3, t: '👟 몸이 가벼워졌어요 (40초)', fn() { P.speedT = 40; } },
+    { w: 2, t: '🛡️ 물의 방패', fn() { P.shield = Math.max(P.shield, 1); } },
+    { w: 2, t: '💰 분수가 금화를 뱉어요!', fn() { gainGold(80 + P.cur); } },
+    { w: 1, t: '🎁 아이템이 떠올랐어요', fn() { addItem(pick(Object.keys(ITEMS))); } },
+    { w: 2, t: '💧 …아무 일도 일어나지 않았어요', fn() { } }
+  ];
+  const tot = wishes.reduce((s, x) => s + x.w, 0);
+  let r = Math.random() * tot, pickd = wishes[0];
+  for (const w of wishes) { r -= w.w; if (r <= 0) { pickd = w; break; } }
+  pickd.fn(); S.wishes = (S.wishes | 0) + 1;
+  Snd.tone(660, 0.2, 'sine', 0.06);
+  SBX.banner('⛲ ' + pickd.t, 2200);
+};
+
+// ---------- 기도 제단 (예배당) ----------
+function addAltar(R, g) {
+  const x = 0, z = R.z0 + RL * 0.6;
+  bx(g, mat(0xe8e0d0), x, 0.6, z, 2.4, 1.2, 1);
+  bx(g, mat(0xffd84a, { emissive: 0x886600 }), x, 1.5, z, 0.12, 0.8, 0.12);
+  bx(g, mat(0xffd84a, { emissive: 0x886600 }), x, 1.65, z, 0.5, 0.12, 0.12);
+  [-0.9, 0.9].forEach(dx => { const c = cyl(g, mat(0xfff0c0, { emissive: 0xaa8830 }), x + dx, 1.35, z, 0.07, 0.4); });
+  const l = new T.PointLight(0xffe0a0, 0.9, 8); l.position.set(x, 2, z); g.add(l);
+  R.boxes.push({ x0: x - 1.2, x1: x + 1.2, z0: z - 0.5, z1: z + 0.5 });
+  R.inter.push({ type: 'altar', x, z, r: 3, room: R.i, used: false });
+}
+PROMPT_EXT.altar = '🕯️ E: 기도하기';
+INTER_EXT.altar = function (o) {
+  if (o.used) return SBX.toast('이미 기도했어요');
+  UI.cur = 'altar'; UI.panel.style.display = 'flex';
+  const gold = Math.max(20, Math.min(S.gold, 100));
+  UI.box.innerHTML = head('🕯️ 기도 제단') + '<div style="font-size:13px;opacity:.85;margin-bottom:10px">“조용히 무릎을 꿇으면 마음이 편해져요.”</div>' +
+    '<button class="btn" id="alPray" style="display:block;width:100%;margin:6px 0;padding:11px">🙏 조용히 기도하기 (무료)<br><small style="opacity:.8">체력 +15</small></button>' +
+    '<button class="btn o" id="alGive" style="display:block;width:100%;margin:6px 0;padding:11px" ' + (S.gold < 20 ? 'disabled' : '') + '>🪙 헌금하기 (💰 ' + gold + ')<br><small style="opacity:.8">체력 가득 + 이번 런 동안 피해 -10%</small></button>';
+  bindX();
+  document.getElementById('alPray').onclick = () => { o.used = true; closePanel(); P.hp = Math.min(P.maxHp, P.hp + 15); refreshHud(); Snd.win(); SBX.toast('🙏 마음이 편안해졌어요', '#fde68a'); };
+  document.getElementById('alGive').onclick = () => {
+    if (S.gold < gold) return;
+    o.used = true; S.gold -= gold; P.hp = P.maxHp; P.blessed = (P.blessed | 0) + 1; closePanel(); refreshHud(); persist(); Snd.win();
+    SBX.banner('✨ 축복을 받았어요<br><small style="font-size:16px">이번 런 동안 피해 10% 감소</small>', 2200);
+  };
+};
+// 축복 피해 감소: hurt를 감싼다
+const _hurtBase = hurt;
+hurt = function (n, msg, lethalType) { return _hurtBase(lethalType ? n : Math.max(1, Math.round(n * (1 - 0.1 * Math.min(3, P.blessed | 0)))), msg, lethalType); };
+START_HOOKS.push(function () { P.blessed = 0; P.calmT = 0; });
+
+// ---------- 열람대 (도서관) ----------
+function addReadingDesk(R, g) {
+  const sp = sideSpot(R, 3);
+  solid(R, g, mat(0x4a2e18), sp.x, 0.55, sp.z, 1.6, 1.1, 1);
+  bx(g, mat(0xf0e8d0), sp.x, 1.15, sp.z, 0.8, 0.06, 0.55);
+  const l = new T.PointLight(0xffe0a0, 0.6, 5); l.position.set(sp.x, 1.8, sp.z); g.add(l);
+  R.inter.push({ type: 'readdesk', x: sp.x, z: sp.z, r: 2.6, room: R.i, used: false });
+}
+PROMPT_EXT.readdesk = '📖 E: 펼쳐진 책 읽기';
+INTER_EXT.readdesk = function (o) {
+  if (o.used) return SBX.toast('이미 읽었어요');
+  o.used = true; S.booksRead = (S.booksRead | 0) + 1;
+  const advice = [
+    '“Rush가 오기 전에는 항상 불이 깜빡인다. 서두르지 말고 가까운 옷장으로 걸어가라.”',
+    '“Screech는 쳐다보면 사라진다. 당황하지 말고 시선만 돌려라.”',
+    '“금고 번호는 호텔 메모 어딘가에 숨어 있다. 서랍을 놓치지 마라.”',
+    '“Halt는 뒤돌아 걷게 만든다. 푸른 복도에서는 방향을 믿지 마라.”',
+    '“Figure에게서는 소리를 낮춰라. 웅크리면 훨씬 조용해진다.”',
+    '“상인 Jeff는 골드를 좋아하지만, 외상은 하지 않는다.”'
+  ];
+  const t = advice[Math.floor(Math.random() * advice.length)];
+  SBX.banner('📖 낡은 책의 한 구절<br><small style="font-size:15px">' + t + '</small>', 4200);
+  if (Math.random() < 0.35) { const ids = Object.keys(LORE); S.notes = S.notes || {}; const k = Math.floor(Math.random() * LORE.length); if (!S.notes[k]) { S.notes[k] = 1; SBX.toast('📜 메모 하나가 책갈피로 끼워져 있었어요', '#fde68a'); } }
+};
+
+// ---------- 오르골 (아기방) ----------
+function addMusicBox(R, g) {
+  const sp = sideSpot(R, 2.5);
+  solid(R, g, mat(0xd89aca), sp.x, 0.5, sp.z, 0.9, 1, 0.9);
+  const top = bx(g, mat(0xfff0f8, { emissive: 0x663366 }), sp.x, 1.12, sp.z, 0.5, 0.25, 0.5);
+  R.inter.push({ type: 'mbox', x: sp.x, z: sp.z, m: top, r: 2.4, room: R.i, used: false, on: false });
+}
+PROMPT_EXT.mbox = '🎶 E: 오르골 켜기/끄기';
+INTER_EXT.mbox = function (o) {
+  o.on = !o.on;
+  if (o.on) { SBX.toast('🎶 오르골이 울려요… 엔티티들이 멀어져요', '#f9a8d4'); S.mboxPlays = (S.mboxPlays | 0) + 1; o.t = 0; }
+  else SBX.toast('오르골이 멈췄어요');
+};
+UPDATE_HOOKS.push(function (dt) {
+  const R = rooms[P.cur];
+  if (!R) return;
+  R.inter.forEach(o => {
+    if (o.type !== 'mbox' || !o.on) return;
+    o.t += dt;
+    const notes = [523, 587, 659, 784, 659, 587];
+    if (Math.floor((o.t - dt) * 2) !== Math.floor(o.t * 2)) Snd.tone(notes[Math.floor(o.t * 2) % notes.length], 0.4, 'sine', 0.04);
+    o.m.rotation.y += dt * 2;
+    // 이 방에 있는 동안은 이벤트 타이머가 늘어난다
+    if (eventTimer > 0 && eventTimer < 4) eventTimer = 4;
+    if (o.t > 40) { o.on = false; SBX.toast('오르골 태엽이 풀렸어요'); }
+  });
+});
+/* ============================================================
+   문패(방 번호 표지판)와 구역 소개 문구
+   ============================================================ */
+const PLAQUE_CACHE = {};
+function plaqueTexture(num, color) {
+  const key = num + ':' + color;
+  if (PLAQUE_CACHE[key]) return PLAQUE_CACHE[key];
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = '#1a120a'; x.fillRect(0, 0, 128, 64);
+  x.strokeStyle = color; x.lineWidth = 4; x.strokeRect(5, 5, 118, 54);
+  x.fillStyle = color; x.font = 'bold 38px serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(String(num).padStart(3, '0'), 64, 34);
+  const t = new T.CanvasTexture(c);
+  PLAQUE_CACHE[key] = t;
+  return t;
+}
+ROOM_HOOKS.push(function (R, g, B) {
+  const th = THEMES[R.theme];
+  const col = '#' + ('000000' + (th.lamp || 0xffc880).toString(16)).slice(-6);
+  const m = new T.Mesh(new T.PlaneGeometry(1.6, 0.8), new T.MeshBasicMaterial({ map: plaqueTexture(R.i + 1, col) }));
+  m.position.set(0, 4.45, R.z1 - 0.6);
+  m.rotation.y = Math.PI;
+  g.add(m);
+  // 보스/상인 방은 문패 아래 작은 표식
+  if (bossKind(R.i)) bx(g, mat(0xff2a2a, { emissive: 0xaa0000 }), 0, 4.0, R.z1 - 0.62, 0.9, 0.06, 0.03);
+  else if (isMerchantRoom(R.i)) bx(g, mat(0xffd84a, { emissive: 0x886600 }), 0, 4.0, R.z1 - 0.62, 0.9, 0.06, 0.03);
+});
+
+// ---------- 구역 소개 문구 (처음 들어가는 구역마다 한 줄) ----------
+const THEME_INTRO = {
+  kitchen: '🍳 기름 냄새가 코를 찌르는 주방이에요. 불길을 조심하세요.',
+  bathroom: '🛁 타일 위로 물방울이 떨어져요. 커튼 뒤가 수상해요.',
+  ballroom: '💃 텅 빈 연회장에 왈츠의 잔향이 남아 있어요.',
+  basement: '🕳️ 지하는 어둡고 습해요. 가스 냄새가 나요.',
+  gallery: '🖼️ 초상화들의 시선이 따라와요.',
+  chapel: '⛪ 조용한 예배당. 촛불이 흔들려요.',
+  lab: '🧪 실험 기구가 어지러이 놓여 있어요. 독가스를 주의하세요.',
+  attic: '📦 먼지 쌓인 다락방. 낡은 트렁크가 눈에 띄어요.',
+  casino: '🎰 번쩍이는 네온 아래 기계들이 윙윙대요.',
+  mirror: '🪞 거울의 방. 반사된 건 정말 당신일까요?',
+  nursery: '🧸 아기방에는 오르골 소리가 날 것만 같아요.',
+  library: '📚 책 냄새가 가득한 도서관이에요.',
+  green: '🌿 유리 지붕 아래 온실. 수풀이 우거졌어요.',
+  storage: '📦 통과 상자가 가득한 창고예요.',
+  bedroom: '🛏️ 누군가 막 일어난 듯한 침실이에요.'
+};
+ENTER_HOOKS.push(function (i) {
+  const R = rooms[i];
+  if (!R || !THEME_INTRO[R.theme]) return;
+  S.introSeen = S.introSeen || {};
+  if (S.introSeen[R.theme]) return;
+  S.introSeen[R.theme] = 1; persist();
+  setTimeout(() => SBX.toast(THEME_INTRO[R.theme], '#e7e5e4'), 900);
+});
+/* ============================================================
+   구역별 움직이는 소품: 초상화의 눈 / 거울 분신 / 수도꼭지 물방울 /
+   룰렛 / 스테인드글라스 / 주방 김
+   각 방의 R.anim 배열에 (dt, t) 함수를 넣고, 플레이어가 있는 방만 갱신한다.
+   ============================================================ */
+function addAnim(R, fn) { (R.anim = R.anim || []).push(fn); }
+
+ROOM_HOOKS.push(function (R, g, B) {
+  const i = R.i;
+  if (bossKind(i)) return;
+  switch (R.theme) {
+    case 'gallery': addPortraits(R, g); break;
+    case 'mirror': addDoppel(R, g); break;
+    case 'bathroom': addFaucet(R, g); break;
+    case 'casino': addRoulette(R, g); break;
+    case 'chapel': addStained(R, g); break;
+    case 'kitchen': addSteam(R, g); break;
+  }
+});
+
+// ---------- 초상화: 눈동자가 플레이어를 따라온다 ----------
+function addPortraits(R, g) {
+  for (let k = 0; k < 4; k++) {
+    const s = k % 2 ? 1 : -1, z = R.z0 + 3 + k * (RL - 6) / 3.2;
+    const fx = s * (RW / 2 - 0.1);
+    bx(g, mat(0x3a2412), fx, 2.6, z, 0.12, 1.9, 1.3);
+    bx(g, mat([0x4a3a5a, 0x5a3a3a, 0x3a4a5a, 0x4a5a3a][k]), fx - s * 0.05, 2.6, z, 0.06, 1.6, 1.0);
+    const eyes = [-0.2, 0.2].map(dz => {
+      const e = new T.Mesh(new T.SphereGeometry(0.07, 8, 6), new T.MeshBasicMaterial({ color: 0xf8f8f8 }));
+      e.position.set(fx - s * 0.12, 2.95, z + dz); g.add(e);
+      const p = new T.Mesh(new T.SphereGeometry(0.035, 6, 6), new T.MeshBasicMaterial({ color: 0x111111 }));
+      p.position.set(fx - s * 0.18, 2.95, z + dz); g.add(p);
+      return p;
+    });
+    addAnim(R, () => {
+      const dz = Math.max(-1, Math.min(1, (P.z - z) / 6)) * 0.045;
+      const dy = Math.max(-1, Math.min(1, (1.7 - 2.95) / 4)) * 0.03;
+      eyes.forEach((p, n) => { p.position.z = z + (n ? 0.2 : -0.2) + dz; p.position.y = 2.95 + dy; });
+    });
+  }
+}
+// ---------- 거울의 방: 반대편 벽에 서 있는 분신 ----------
+function addDoppel(R, g) {
+  if (roomHash(R.i, 800) % 100 > 60) return;
+  const d = new T.Group();
+  const body = new T.Mesh(new T.BoxGeometry(0.7, 1.4, 0.4), new T.MeshBasicMaterial({ color: 0x0a0a14, transparent: true, opacity: 0.8 }));
+  body.position.y = 0.9; d.add(body);
+  const head = new T.Mesh(new T.SphereGeometry(0.3, 10, 8), new T.MeshBasicMaterial({ color: 0x0a0a14, transparent: true, opacity: 0.8 }));
+  head.position.y = 1.9; d.add(head);
+  [-0.1, 0.1].forEach(dx => { const e = new T.Mesh(new T.BoxGeometry(0.06, 0.04, 0.02), new T.MeshBasicMaterial({ color: 0xff4a4a })); e.position.set(dx, 1.95, 0.28); d.add(e); });
+  g.add(d);
+  addAnim(R, () => {
+    d.position.set(-P.x * 0.9, 0, Math.min(R.z1 - 1, Math.max(R.z0 + 1, P.z + 4)));
+    d.rotation.y = Math.PI;
+    d.visible = !P.hide && Math.abs(P.z - d.position.z) < 12;
+  });
+}
+// ---------- 욕실: 떨어지는 물방울 ----------
+function addFaucet(R, g) {
+  const s = roomHash(R.i, 801) % 2 ? 1 : -1, z = R.z0 + 5 + (roomHash(R.i, 802) % 100) / 100 * (RL - 10), x = s * (RW / 2 - 1.3);
+  bx(g, mat(0xb8b8c0), x, 1.2, z, 0.1, 0.1, 0.5);
+  const drop = new T.Mesh(new T.SphereGeometry(0.05, 6, 6), new T.MeshBasicMaterial({ color: 0x8ac8ff }));
+  g.add(drop);
+  let y = 1.15, vy = 0, wait = 0;
+  addAnim(R, dt => {
+    if (wait > 0) { wait -= dt; drop.visible = false; return; }
+    drop.visible = true; vy += 9 * dt; y -= vy * dt;
+    if (y <= 0.1) { y = 1.15; vy = 0; wait = 0.8 + Math.random() * 1.6; Snd.tone(1100 + Math.random() * 200, 0.04, 'sine', Math.abs(P.z - z) < 10 ? 0.025 : 0.005); }
+    drop.position.set(x, y, z + 0.2);
+  });
+}
+// ---------- 카지노: 돌아가는 룰렛 ----------
+function addRoulette(R, g) {
+  const x = (roomHash(R.i, 803) % 2 ? 1 : -1) * 2.2, z = R.z0 + 10 + roomHash(R.i, 804) % 5;
+  cyl(g, mat(0x2a6a3a), x, 0.55, z, 1.1, 0.12);
+  const wheel = new T.Mesh(new T.CylinderGeometry(0.7, 0.7, 0.05, 16), new T.MeshLambertMaterial({ color: 0x8a1a1a }));
+  wheel.position.set(x, 0.65, z); g.add(wheel);
+  for (let k = 0; k < 8; k++) {
+    const a = k / 8 * Math.PI * 2, s = new T.Mesh(new T.BoxGeometry(0.08, 0.06, 0.28), new T.MeshBasicMaterial({ color: k % 2 ? 0x111111 : 0xdddddd }));
+    s.position.set(Math.cos(a) * 0.45, 0.04, Math.sin(a) * 0.45); s.rotation.y = -a; wheel.add(s);
+  }
+  R.boxes.push({ x0: x - 1.1, x1: x + 1.1, z0: z - 1.1, z1: z + 1.1 });
+  addAnim(R, dt => { wheel.rotation.y += dt * 2.5; });
+}
+// ---------- 예배당: 스테인드글라스 빛무늬 ----------
+function addStained(R, g) {
+  const cols = [0xff4a4a, 0x4aff7a, 0x4a8aff, 0xffe04a];
+  const lights = [];
+  for (let k = 0; k < 4; k++) {
+    const s = k % 2 ? 1 : -1, z = R.z0 + 4 + k * (RL - 8) / 3;
+    const w = new T.Mesh(new T.PlaneGeometry(1.2, 2.4), new T.MeshBasicMaterial({ color: cols[k], transparent: true, opacity: 0.55, side: T.DoubleSide }));
+    w.position.set(s * (RW / 2 - 0.05), 2.8, z); w.rotation.y = Math.PI / 2; g.add(w);
+    const l = new T.PointLight(cols[k], 0.35, 6); l.position.set(s * (RW / 2 - 1), 2.4, z); g.add(l); lights.push(l);
+  }
+  addAnim(R, (dt, t) => { lights.forEach((l, k) => { l.intensity = 0.3 + Math.sin(t * 1.3 + k * 1.7) * 0.12; }); });
+}
+// ---------- 주방: 냄비에서 올라오는 김 ----------
+function addSteam(R, g) {
+  const sp = sideSpot(R, 3);
+  solid(R, g, mat(0x5a5a62), sp.x, 0.5, sp.z, 1.2, 1, 1.2);
+  cyl(g, mat(0x8a8a94), sp.x, 1.05, sp.z, 0.4, 0.4);
+  const puffs = [];
+  for (let k = 0; k < 4; k++) {
+    const p = new T.Mesh(new T.SphereGeometry(0.16, 6, 6), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }));
+    g.add(p); puffs.push({ m: p, t: k * 0.6 });
+  }
+  addAnim(R, dt => puffs.forEach(p => {
+    p.t = (p.t + dt) % 2.4;
+    p.m.position.set(sp.x + Math.sin(p.t * 3) * 0.12, 1.3 + p.t * 0.55, sp.z);
+    p.m.material.opacity = 0.35 * (1 - p.t / 2.4); p.m.scale.setScalar(1 + p.t * 0.7);
+  }));
+}
+
+let animClock = 0;
+UPDATE_HOOKS.push(function (dt) {
+  animClock += dt;
+  [P.cur, P.cur + 1].forEach(ri => {
+    const R = rooms[ri];
+    if (R && R.anim) R.anim.forEach(f => f(dt, animClock));
+  });
+});
 
 /* ============================================================
    엔티티: Rush / Ambush / Screech / Seek / Figure
@@ -2917,6 +3762,151 @@ START_HOOKS.push(function () {
   AMBI.t = 25; AMBI.steps = 0;
   if (AMBI.shadow) { scene.remove(AMBI.shadow); AMBI.shadow = null; }
 });
+/* ============================================================
+   새 이벤트: 정전 / 지진 / 저주받은 동전 / 폭풍우
+   ============================================================ */
+const AMB2 = { t: 40, blackoutT: 0, quakeT: 0, quakeAmp: 0, storm: 0 };
+
+UPDATE_HOOKS.push(function (dt) {
+  if (P.dead || P.mods.practice) return;
+  const diffMul = diff().evt || 1;
+  AMB2.t -= dt;
+  if (AMB2.t <= 0) {
+    AMB2.t = rand(55, 110) / diffMul;
+    if (P.cur >= 14 && !P.hide && !bossKind(P.cur) && !(THR && THR.length)) {
+      const r = Math.random();
+      if (r < 0.4) startBlackout();
+      else if (r < 0.75 && P.cur >= 20) startQuake();
+      else if (P.cur >= 10) startStorm();
+    }
+  }
+  // 정전
+  if (AMB2.blackoutT > 0) {
+    AMB2.blackoutT -= dt;
+    P.darkT = Math.max(P.darkT, 0.5);
+    if (AMB2.blackoutT <= 0) { SBX.toast('💡 전기가 돌아왔어요', '#fde68a'); Snd.tone(520, 0.2, 'sine', 0.06); }
+  }
+  // 지진
+  if (AMB2.quakeT > 0) {
+    AMB2.quakeT -= dt;
+    AMB2.quakeAmp = Math.min(1, AMB2.quakeT) * 0.12;
+    if (Math.random() < dt * 2) Snd.tone(55 + Math.random() * 20, 0.25, 'sawtooth', 0.09);
+    if (AMB2.quakeT <= 0) { AMB2.quakeAmp = 0; SBX.toast('🌍 흔들림이 멈췄어요', '#d6d3d1'); }
+  }
+  // 폭풍우
+  if (AMB2.storm > 0) {
+    AMB2.storm -= dt;
+    if (Math.random() < dt * 0.35) { flick = 0.4; Snd.tone(60, 0.6, 'sawtooth', 0.12); }
+    if (AMB2.storm <= 0) SBX.toast('⛈️ 폭풍이 지나갔어요', '#bae6fd');
+  }
+});
+
+function startBlackout() {
+  AMB2.blackoutT = rand(12, 20);
+  SBX.banner('💡 정전! <small style="font-size:16px"><br>손전등이나 라이터를 쓰세요</small>', 2200);
+  Snd.tone(70, 0.5, 'square', 0.1);
+}
+function startQuake() {
+  AMB2.quakeT = rand(5, 8);
+  SBX.banner('🌍 지진! <small style="font-size:16px"><br>바닥에서 떨어지는 것에 주의하세요</small>', 2000);
+  const R = rooms[P.cur];
+  if (!R) return;
+  // 지진 중 떨어지는 파편 (피하지 않으면 피해)
+  for (let k = 0; k < 4; k++) {
+    const dx = rand(-5, 5), dz = P.z + rand(-6, 8);
+    const m = new T.Mesh(new T.BoxGeometry(0.5, 0.5, 0.5), new T.MeshLambertMaterial({ color: 0x777777 }));
+    m.position.set(dx, RH, dz); scene.add(m);
+    const warn = new T.Mesh(new T.CircleGeometry(0.6, 14), new T.MeshBasicMaterial({ color: 0xff3a3a, transparent: true, opacity: 0.35 }));
+    warn.rotation.x = -Math.PI / 2; warn.position.set(dx, 0.05, dz); scene.add(warn);
+    let t = rand(1.2, 3.8) + k * 0.4, vy = 0;
+    addThr({ g: m, upd(dt) {
+      t -= dt;
+      if (t > 0) return false;
+      vy -= 22 * dt; m.position.y += vy * dt; m.rotation.x += dt * 5;
+      if (m.position.y <= 0.3) {
+        scene.remove(warn);
+        if (!P.hide && Math.hypot(P.x - dx, P.z - dz) < 1.1) { P.killedBy = 'quake'; hurt(8, '🪨 떨어진 파편에 맞았어요'); }
+        Snd.tone(90, 0.2, 'square', 0.12);
+        return true;
+      }
+      return false;
+    }, end() { scene.remove(warn); scene.remove(m); } });
+  }
+}
+function startStorm() {
+  AMB2.storm = rand(25, 45);
+  SBX.banner('⛈️ 폭풍우가 몰아쳐요', 1800);
+}
+// 카메라 흔들림 합성
+const _camFx0 = camFx;
+camFx = function () {
+  const b = _camFx0();
+  if (AMB2.quakeAmp > 0) return { x: b.x + (Math.random() - 0.5) * AMB2.quakeAmp, y: b.y + (Math.random() - 0.5) * AMB2.quakeAmp };
+  return b;
+};
+// 런 시작 시 초기화
+START_HOOKS.push(function () { AMB2.t = rand(50, 90); AMB2.blackoutT = 0; AMB2.quakeT = 0; AMB2.quakeAmp = 0; AMB2.storm = 0; });
+
+// ---------- 저주받은 동전 (서랍·상자 대신 바닥에 떨어진 동전) ----------
+ROOM_HOOKS.push(function (R, g, B) {
+  if (R.i < 10 || bossKind(R.i) || isMerchantRoom(R.i)) return;
+  if (roomHash(R.i, 600) % 100 >= 6) return;
+  const x = rand(-4, 4), z = R.z0 + 5 + rnd() * (RL - 10);
+  const c = cyl(g, mat(0xffd84a, { emissive: 0x886600 }), x, 0.05, z, 0.28, 0.06);
+  const l = new T.PointLight(0xffd84a, 0.6, 5); l.position.set(x, 0.8, z); g.add(l);
+  R.inter.push({ type: 'cursed', x, z, m: c, r: 2.2, room: R.i, used: false });
+});
+PROMPT_EXT.cursed = '🪙 E: 빛나는 동전 줍기';
+INTER_EXT.cursed = function (o) {
+  o.used = true; o.m.visible = false;
+  const r = Math.random();
+  if (r < 0.5) { gainGold(60 + P.cur * 2); SBX.banner('🪙 진짜 금화였어요!', 1600); }
+  else if (r < 0.8) { P.poisonT = Math.max(P.poisonT, 6); SBX.banner('🪙 저주받은 동전… ☠️', 1800); }
+  else { P.darkT = Math.max(P.darkT, 10); P.slowT = Math.max(P.slowT, 8); SBX.banner('🪙 어둠이 깔려요…', 1800); }
+  S.cursedCoins = (S.cursedCoins | 0) + 1;
+};
+
+// ---------- 새 도전 모드: 폭풍의 밤 / 흔들리는 호텔 ----------
+Object.assign(MODS, {
+  stormy: { e: '⛈️', n: '폭풍의 밤',   desc: '폭풍우와 정전이 자주 찾아와요',          gold: 1.35 },
+  shaky:  { e: '🌍', n: '흔들리는 호텔', desc: '지진이 자주 일어나요 (10번째 방부터)',   gold: 1.3 }
+});
+UPDATE_HOOKS.push(function (dt) {
+  if (P.dead || P.mods.practice) return;
+  if (P.mods.stormy && AMB2.storm <= 0 && P.cur >= 3 && Math.random() < dt * 0.04) startStorm();
+  if (P.mods.stormy && AMB2.blackoutT <= 0 && P.cur >= 6 && Math.random() < dt * 0.012) startBlackout();
+  if (P.mods.shaky && AMB2.quakeT <= 0 && P.cur >= 9 && !P.hide && Math.random() < dt * 0.02) startQuake();
+});
+/* ============================================================
+   구역별 환경음: 방 안에서 주기적으로 들리는 소리
+   ============================================================ */
+const THEME_SOUNDS = {
+  kitchen:  { every: [4, 9],  fn() { for (let k = 0; k < 5; k++) setTimeout(() => Snd.tone(900 + Math.random() * 900, 0.05, 'sawtooth', 0.02), k * 40); } },
+  bathroom: { every: [3, 7],  fn() { Snd.tone(1200, 0.06, 'sine', 0.03); setTimeout(() => Snd.tone(900, 0.08, 'sine', 0.025), 90); } },
+  ballroom: { every: [9, 16], fn() { [392, 440, 494].forEach((f, k) => setTimeout(() => Snd.tone(f, 0.5, 'triangle', 0.025), k * 300)); } },
+  basement: { every: [6, 12], fn() { Snd.tone(70, 0.5, 'square', 0.05); setTimeout(() => Snd.tone(65, 0.4, 'square', 0.04), 300); } },
+  gallery:  { every: [10, 18], fn() { Snd.tone(210, 0.8, 'sine', 0.025); } },
+  chapel:   { every: [12, 20], fn() { Snd.tone(330, 1.4, 'sine', 0.05); setTimeout(() => Snd.tone(495, 1.2, 'sine', 0.03), 120); } },
+  lab:      { every: [4, 8],  fn() { Snd.tone(1800, 0.05, 'square', 0.02); setTimeout(() => Snd.tone(1500, 0.05, 'square', 0.02), 120); } },
+  attic:    { every: [8, 14], fn() { Snd.tone(120, 0.3, 'sawtooth', 0.04); } },
+  casino:   { every: [5, 10], fn() { [880, 1100, 1320].forEach((f, k) => setTimeout(() => Snd.tone(f, 0.08, 'square', 0.02), k * 70)); } },
+  mirror:   { every: [7, 13], fn() { Snd.tone(2400, 0.4, 'sine', 0.015); } },
+  nursery:  { every: [9, 16], fn() { [660, 784, 988, 784].forEach((f, k) => setTimeout(() => Snd.tone(f, 0.25, 'sine', 0.03), k * 280)); } },
+  library:  { every: [10, 17], fn() { Snd.tone(150, 0.12, 'triangle', 0.03); } },
+  green:    { every: [6, 11], fn() { Snd.tone(1600 + Math.random() * 600, 0.1, 'sine', 0.02); setTimeout(() => Snd.tone(1900, 0.1, 'sine', 0.018), 160); } },
+  storage:  { every: [8, 15], fn() { Snd.tone(100, 0.18, 'square', 0.04); } }
+};
+let themeSndT = 5;
+UPDATE_HOOKS.push(function (dt) {
+  if (P.dead) return;
+  const R = rooms[P.cur];
+  if (!R || !THEME_SOUNDS[R.theme]) return;
+  themeSndT -= dt;
+  if (themeSndT > 0) return;
+  const d = THEME_SOUNDS[R.theme];
+  themeSndT = d.every[0] + Math.random() * (d.every[1] - d.every[0]);
+  try { d.fn(); } catch (e) { }
+});
 
 /* ============================================================
    UI: HUD / 인벤토리 / 상점 / 로비 / 사망 화면 / 설정
@@ -3566,7 +4556,7 @@ const PERKS = [
 ];
 function perkLv(id) { return (P.perks && P.perks[id]) | 0; }
 function lootMul() { return 1 + perkLv('lucky'); }
-function quietMul() { return Math.max(0.2, 1 - 0.15 * upLv('quiet') - 0.3 * perkLv('ghost')); }
+function quietMul() { return Math.max(0.2, 1 - 0.15 * upLv('quiet') - 0.3 * perkLv('ghost') - (P.earT > 0 ? 0.4 : 0)) * (P.inFlood ? 1.25 : 1); }
 
 START_HOOKS.push(function () {
   P.perks = {}; P.perkAsked = {};
@@ -3673,6 +4663,295 @@ addEventListener('keydown', e => {
   if (UI.cur === 'pause') { closePanel(); return; }
   if (!P.dead && !UI.cur) openPanel('pause');
 });
+/* ============================================================
+   탐험 일지: 방문한 테마 / 은신처 / 만난 NPC / 환경 위험 / 이벤트 기록
+   + 이 기능들에 맞는 업적·칭호
+   ============================================================ */
+const SPOT_NAMES = { barrel: '🛢️ 큰 통', crate: '📦 상자 더미', dumb: '🛗 덤웨이터', fridge: '🧊 냉장고', confess: '⛪ 고해소', shelf: '📚 책장 틈', bush: '🌿 덤불', piano: '🎹 피아노 밑', toybox: '🧸 장난감 상자', trunk: '🧳 낡은 트렁크', mirrorBox: '🪞 거울 뒤' };
+const NPC_NAMES = { spirit: '💫 안내 영혼', cook: '🍳 요리사', doctor: '🩺 의사', reflex: '🔴 반응속도 콘솔' };
+const HAZ_NAMES = { gas: '☠️ 독가스', flood: '🌊 침수', fires: '🔥 불길' };
+const EVT2_NAMES = { blackout: '💡 정전', quake: '🌍 지진', storm: '⛈️ 폭풍우' };
+
+function mark(tab, key) {
+  S[tab] = S[tab] || {};
+  if (!S[tab][key]) { S[tab][key] = 0; }
+  S[tab][key]++;
+}
+// NPC 상호작용 집계
+['spirit', 'cook', 'doctor', 'reflex'].forEach(t => {
+  const f = INTER_EXT[t];
+  INTER_EXT[t] = function (o) { mark('npcMet', t); persist(); return f(o); };
+});
+// 위험 구역 최초 진입 기록
+ENTER_HOOKS.push(function (i) {
+  const R = rooms[i];
+  if (!R) return;
+  if (R.gas) mark('hazSeen', 'gas');
+  if (R.flood) mark('hazSeen', 'flood');
+  if (R.fires) mark('hazSeen', 'fires');
+});
+// 이벤트 집계
+['startBlackout', 'startQuake', 'startStorm'].forEach(n => {
+  const f = window[n];
+  const key = { startBlackout: 'blackout', startQuake: 'quake', startStorm: 'storm' }[n];
+  const w = function () { mark('evt2', key); return f.apply(null, arguments); };
+  if (n === 'startBlackout') startBlackout = w; else if (n === 'startQuake') startQuake = w; else startStorm = w;
+});
+
+PANEL_EXT.journal = function () {
+  UI.cur = 'journal'; UI.panel.style.display = 'flex';
+  const section = (title, names, store) => {
+    const have = Object.keys(names).filter(k => (S[store] || {})[k]).length;
+    return '<div style="margin:10px 0 4px;font-weight:bold">' + title + ' <small style="opacity:.6">' + have + ' / ' + Object.keys(names).length + '</small></div>' +
+      Object.keys(names).map(k => {
+        const n = (S[store] || {})[k] | 0;
+        return '<div style="display:flex;justify-content:space-between;font-size:13px;margin:2px 0;opacity:' + (n ? 1 : 0.4) + '"><span>' + (n ? names[k] : '❔ ???') + '</span><span>' + (n ? n + '회' : '') + '</span></div>';
+      }).join('');
+  };
+  const themeNames = {}; THEME_IDS.forEach(t => themeNames[t] = '🏨 ' + (THEMES[t].n || t));
+  let h = head('🧭 탐험 일지');
+  h += '<div style="font-size:12px;opacity:.7;margin-bottom:6px">직접 겪어 본 것들이 기록돼요.</div>';
+  h += section('🏨 방문한 구역', themeNames, 'themesSeen');
+  h += section('🕳️ 은신처', SPOT_NAMES, 'spotsUsed');
+  h += section('🧑 만난 사람들', NPC_NAMES, 'npcMet');
+  h += section('⚠️ 환경 위험', HAZ_NAMES, 'hazSeen');
+  h += section('🌩️ 돌발 사건', EVT2_NAMES, 'evt2');
+  h += '<div style="margin-top:10px;font-size:13px">🪙 주운 저주받은 동전 <b>' + (S.cursedCoins | 0) + '</b>개 · 💰 요리 구매 <b>' + (S.cookBuys | 0) + '</b>회</div>';
+  UI.box.innerHTML = h; bindX();
+};
+
+// 로비에 일지 버튼 추가
+const _showLobby0 = showLobby;
+showLobby = function () {
+  _showLobby0();
+  const box = UI.box.firstElementChild || UI.box;
+  const b = document.createElement('button');
+  b.className = 'btn'; b.id = 'bJr'; b.textContent = '🧭 탐험 일지'; b.style.cssText = 'font-size:12px;margin-top:6px;width:100%';
+  box.appendChild(b);
+  b.onclick = () => { UI.cur = 'journal'; PANEL_EXT.journal(); const x = document.getElementById('pX'); if (x) x.onclick = showLobby; };
+};
+
+// ---------- 업적 / 칭호 ----------
+const _cnt = o => Object.keys(o || {}).length;
+ACH.push(
+  { id: 'spot5', t: '은신처 5종 이용', test: s => _cnt(s.spotsUsed) >= 5, r: 120 },
+  { id: 'spot11', t: '은신처 11종 모두 이용', test: s => _cnt(s.spotsUsed) >= 11, r: 400 },
+  { id: 'npc4', t: 'NPC 4종 모두 만나기', test: s => _cnt(s.npcMet) >= 4, r: 200 },
+  { id: 'hazAll', t: '환경 위험 3종 모두 겪기', test: s => _cnt(s.hazSeen) >= 3, r: 150 },
+  { id: 'evt3', t: '돌발 사건 3종 모두 겪기', test: s => _cnt(s.evt2) >= 3, r: 200 },
+  { id: 'coin5', t: '저주받은 동전 5개 줍기', test: s => (s.cursedCoins | 0) >= 5, r: 120 },
+  { id: 'spirit3', t: '안내 영혼 축복 3번', test: s => ((s.npcMet || {}).spirit | 0) >= 3, r: 100 },
+  { id: 'cook3', t: '요리사에게 3번 말 걸기', test: s => ((s.npcMet || {}).cook | 0) >= 3, r: 100 },
+  { id: 'reflexFast', t: '반응속도 350ms 이내', test: s => (s.reflexBest | 0) > 0 && s.reflexBest < 350, r: 250 },
+  { id: 'themes16', t: '16개 구역 모두 방문', test: s => _cnt(s.themesSeen) >= 16, r: 500 }
+);
+D_TITLES.push(
+  { n: '숨바꼭질 달인', cond: '은신처 11종 이용', test: s => _cnt(s.spotsUsed) >= 11 },
+  { n: '호텔 인맥왕', cond: 'NPC 4종 모두 만나기', test: s => _cnt(s.npcMet) >= 4 },
+  { n: '지도 제작자', cond: '16개 구역 방문', test: s => _cnt(s.themesSeen) >= 16 }
+);
+/* ============================================================
+   런 임무: 런이 시작되면 임무 2개가 주어지고, 달성하면 골드를 받아요.
+   진행도는 저장 데이터(S)와 런 시작 시점의 값을 비교해서 계산한다.
+   ============================================================ */
+const QUEST_POOL = [
+  { id: 'qHide', t: n => '옷장·은신처에 ' + n + '번 숨기', n: [3, 5], r: 60, cnt: () => S.hides },
+  { id: 'qPuz', t: n => '퍼즐 ' + n + '개 풀기', n: [1, 2], r: 90, cnt: () => S.puzzles | 0 },
+  { id: 'qGold', t: n => '이번 런에서 골드 ' + n + ' 모으기', n: [150, 300], r: 80, cnt: () => P.run, abs: true },
+  { id: 'qRoom', t: n => n + '번째 방까지 가기', n: [12, 20], r: 100, cnt: () => P.max + 1, abs: true },
+  { id: 'qItem', t: n => '아이템 ' + n + '개 사용하기', n: [2, 4], r: 70, cnt: () => S.itemsUsed | 0 },
+  { id: 'qEyes', t: n => 'Eyes를 ' + n + '번 피하기', n: [1, 2], r: 110, cnt: () => S.eyesAvoided | 0 },
+  { id: 'qVase', t: n => '꽃병 ' + n + '개 깨기', n: [2, 4], r: 70, cnt: () => S.vases | 0 },
+  { id: 'qSecret', t: n => '비밀 방 ' + n + '곳 찾기', n: [1, 2], r: 130, cnt: () => S.secrets | 0 },
+  { id: 'qCoin', t: n => '바닥 동전 ' + n + '개 줍기', n: [3, 6], r: 60, cnt: () => S.coins | 0 },
+  { id: 'qBook', t: n => '열람대의 책 ' + n + '권 읽기', n: [1, 2], r: 80, cnt: () => S.booksRead | 0 },
+  { id: 'qWish', t: n => '소원 분수에 동전 던지기', n: [1, 1], r: 90, cnt: () => S.wishes | 0 },
+  { id: 'qNpc', t: n => 'NPC ' + n + '명과 대화하기', n: [1, 3], r: 80, cnt: () => Object.values(S.npcMet || {}).reduce((a, b) => a + b, 0) }
+];
+const QST = { list: [], done: false };
+
+function rollQuests() {
+  const pool = QUEST_POOL.slice(), out = [];
+  const q = P.mods.practice ? 0 : 2;
+  for (let k = 0; k < q; k++) {
+    const d = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    const n = d.n[0] === d.n[1] ? d.n[0] : d.n[0] + Math.floor(Math.random() * (d.n[1] - d.n[0] + 1));
+    out.push({ id: d.id, text: d.t(n), need: n, base: d.abs ? 0 : d.cnt(), abs: !!d.abs, reward: Math.round(d.r * (1 + 0.3 * (n - d.n[0]) / Math.max(1, d.n[1] - d.n[0]))), done: false });
+  }
+  QST.list = out;
+}
+function qProgress(q) {
+  const d = QUEST_POOL.find(x => x.id === q.id);
+  const v = d.cnt() - q.base;
+  return Math.max(0, Math.min(q.need, v));
+}
+START_HOOKS.push(function () { rollQuests(); drawQuestChip(); });
+
+let qChip = null, qTick = 0;
+function drawQuestChip() {
+  if (!qChip) {
+    qChip = el('div', { className: 'chip', style: 'left:10px;bottom:130px;font-size:11px;line-height:1.5;max-width:200px;display:none;cursor:pointer;opacity:.9' });
+    document.getElementById('hud').appendChild(qChip);
+    qChip.onclick = () => { if (!UI.cur) openPanel('quests'); };
+  }
+  if (!QST.list.length || P.dead) { qChip.style.display = 'none'; return; }
+  qChip.style.display = 'block';
+  qChip.innerHTML = '<b>📋 임무</b><br>' + QST.list.map(q => (q.done ? '✅ ' : '▫️ ') + q.text + ' <small>(' + qProgress(q) + '/' + q.need + ')</small>').join('<br>');
+}
+UPDATE_HOOKS.push(function (dt) {
+  qTick += dt;
+  if (qTick < 0.8) return;
+  qTick = 0;
+  let changed = false;
+  QST.list.forEach(q => {
+    if (q.done) return;
+    if (qProgress(q) >= q.need) {
+      q.done = true; changed = true;
+      S.gold += q.reward; S.totalGold += q.reward; S.questsDone = (S.questsDone | 0) + 1; persist(); refreshHud();
+      SBX.banner('📋 임무 완료!<br><small style="font-size:16px">' + q.text + '<br>💰 +' + q.reward + '</small>', 2600); Snd.win();
+    }
+  });
+  if (changed || true) drawQuestChip();
+});
+PANEL_EXT.quests = function () {
+  UI.cur = 'quests'; UI.panel.style.display = 'flex';
+  let h = head('📋 이번 런 임무');
+  if (!QST.list.length) h += '<div style="opacity:.7;font-size:13px">이번 런에는 임무가 없어요. (연습 모드)</div>';
+  h += QST.list.map(q => {
+    const p = qProgress(q), pct = Math.round(p / q.need * 100);
+    return '<div style="margin:10px 0;padding:10px;background:#ffffff12;border-radius:10px"><div>' + (q.done ? '✅' : '▫️') + ' <b>' + q.text + '</b></div>' +
+      '<div style="height:8px;background:#0006;border-radius:5px;margin:6px 0;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:' + (q.done ? '#22c55e' : '#f59e0b') + '"></div></div>' +
+      '<div style="font-size:12px;opacity:.8">' + p + ' / ' + q.need + ' · 보상 💰 ' + q.reward + '</div></div>';
+  }).join('');
+  h += '<div style="font-size:12px;opacity:.7;margin-top:6px">누적 임무 완료 ' + (S.questsDone | 0) + '회</div>';
+  UI.box.innerHTML = h; bindX();
+};
+// 일시정지 패널에서도 열 수 있도록 ESC 메뉴에 버튼 추가
+const _pauseDraw = PANEL_EXT.pause;
+if (_pauseDraw) PANEL_EXT.pause = function () {
+  _pauseDraw();
+  const b = document.createElement('button');
+  b.className = 'btn'; b.id = 'psQ'; b.textContent = '📋 임무'; b.style.cssText = 'margin-top:6px;width:100%';
+  UI.box.appendChild(b);
+  b.onclick = () => { UI.cur = 'quests'; PANEL_EXT.quests(); const x = document.getElementById('pX'); if (x) x.onclick = () => { UI.cur = 'pause'; PANEL_EXT.pause(); }; };
+};
+ACH.push(
+  { id: 'q5', t: '임무 5번 완료', test: s => (s.questsDone | 0) >= 5, r: 150 },
+  { id: 'q25', t: '임무 25번 완료', test: s => (s.questsDone | 0) >= 25, r: 600 }
+);
+D_TITLES.push({ n: '심부름꾼', cond: '임무 25번 완료', test: s => (s.questsDone | 0) >= 25 });
+/* ============================================================
+   추가 아이템 5종: 소음 방지 신발 / 진정차 / 랜턴 / 낡은 지도 / 모래시계 조각(정전 방지)
+   ============================================================ */
+Object.assign(ITEMS, {
+  boots:   { e: '🥾', n: '소음 방지 신발', desc: '25초 동안 발소리가 매우 작아져요', price: 130, use: 'boots' },
+  tea:     { e: '🍵', n: '진정차',         desc: '30초 동안 이벤트가 잠잠해지고 체력 +10', price: 110, use: 'tea' },
+  lantern: { e: '🏮', n: '랜턴',           desc: '바닥에 내려놓으면 60초 동안 주변을 밝혀요', price: 90, use: 'lantern' },
+  oldmap:  { e: '🗺️', n: '낡은 지도',      desc: '잠긴 방의 열쇠가 있는 방향과 거리를 알려줘요', price: 160, use: 'oldmap' },
+  fuse:    { e: '🔌', n: '예비 퓨즈',      desc: '정전을 즉시 복구하고 이후 40초는 정전이 안 나요', price: 100, use: 'fuse' }
+});
+ITEM_CATS.escape.ids.push('boots', 'tea');
+ITEM_CATS.utility.ids.push('lantern', 'oldmap', 'fuse');
+
+const _useItemExt0 = useItemExt;
+useItemExt = function (d) {
+  switch (d.use) {
+    case 'boots': P.earT = 25; SBX.banner('🥾 발소리가 작아졌어요', 1400); return true;
+    case 'tea':
+      P.calmT = Math.max(P.calmT | 0, 30); P.hp = Math.min(P.maxHp, P.hp + 10); refreshHud();
+      if (eventTimer > 0) eventTimer += 20;
+      SBX.banner('🍵 마음이 차분해져요', 1400); return true;
+    case 'lantern': placeLantern(); return true;
+    case 'oldmap': return readOldMap();
+    case 'fuse':
+      if (AMB2.blackoutT > 0) { AMB2.blackoutT = 0; P.darkT = 0; }
+      AMB2.t = Math.max(AMB2.t, 40);
+      P.fuseT = 40; SBX.banner('🔌 퓨즈를 갈아 끼웠어요', 1500); return true;
+  }
+  return _useItemExt0(d);
+};
+
+// 상태 타이머
+UPDATE_HOOKS.push(function (dt) {
+  if (P.earT > 0) P.earT -= dt;
+  if (P.fuseT > 0) { P.fuseT -= dt; if (AMB2.blackoutT > 0) { AMB2.blackoutT = 0; } }
+  if (P.calmT > 0 && P.fuseT <= 0) { /* calmT는 02m에서 감소 */ }
+});
+// 상태 표시줄에 새 효과 표시
+const _statusExt1 = statusExt;
+statusExt = function (bits) {
+  _statusExt1(bits);
+  if (P.earT > 0) bits.push('🥾' + Math.ceil(P.earT));
+  if (P.calmT > 0) bits.push('🍵' + Math.ceil(P.calmT));
+  if (P.fuseT > 0) bits.push('🔌' + Math.ceil(P.fuseT));
+};
+
+// ---------- 랜턴 ----------
+const LANTERNS = [];
+function placeLantern() {
+  const m = new T.Group();
+  m.add(Object.assign(new T.Mesh(new T.BoxGeometry(0.3, 0.45, 0.3), new T.MeshBasicMaterial({ color: 0xffd890 })), {}));
+  m.position.set(P.x, 0.25, P.z);
+  const l = new T.PointLight(0xffc870, 1.4, 16); l.position.set(P.x, 1, P.z);
+  scene.add(m); scene.add(l);
+  LANTERNS.push({ m, l, t: 60 });
+  Snd.tone(300, 0.15, 'triangle', 0.05);
+  SBX.toast('🏮 랜턴을 내려놓았어요');
+}
+UPDATE_HOOKS.push(function (dt) {
+  for (let k = LANTERNS.length - 1; k >= 0; k--) {
+    const L2 = LANTERNS[k];
+    L2.t -= dt;
+    L2.l.intensity = 1.4 * Math.min(1, L2.t / 6) * (0.92 + Math.random() * 0.08);
+    if (L2.t <= 0 || Math.abs(L2.m.position.z - P.z) > RL * 2.2) { scene.remove(L2.m); scene.remove(L2.l); LANTERNS.splice(k, 1); }
+  }
+});
+START_HOOKS.push(function () { LANTERNS.forEach(L2 => { scene.remove(L2.m); scene.remove(L2.l); }); LANTERNS.length = 0; P.earT = 0; P.fuseT = 0; });
+
+// ---------- 낡은 지도 ----------
+function readOldMap() {
+  const R = rooms[P.cur];
+  if (!R || !R.locked || R.open || P.key) { SBX.toast('열쇠가 필요한 방이 아니에요'); return false; }
+  const k = R.inter.find(o => o.type === 'key' && !o.used);
+  if (!k) { SBX.toast('이 방에서는 열쇠가 보이지 않아요'); return false; }
+  const dx = k.x - P.x, dz = k.z - P.z, d = Math.round(Math.hypot(dx, dz));
+  const rel = Math.atan2(dx, dz) - (SBX.yaw + Math.PI);
+  const a = ((rel % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+  const dir = Math.abs(a) < Math.PI / 4 ? '앞쪽' : Math.abs(a) > Math.PI * 3 / 4 ? '뒤쪽' : a > 0 ? '오른쪽' : '왼쪽';
+  SBX.banner('🗺️ 열쇠는 ' + dir + ' 약 ' + d + 'm<br><small style="font-size:15px">지도에 별이 표시돼요</small>', 2800);
+  return true;
+}
+/* ============================================================
+   도움말 추가 페이지 + 통계 패널 보강 + 도전 과제
+   ============================================================ */
+HELP_PAGES.push(
+  { t: '🧑 NPC와 오브젝트', b: '• 💫 <b>안내 영혼</b>: 축복 3개 중 하나 선택<br>• 🍳 <b>요리사</b>(주방): 수프·도시락 판매<br>• 🩺 <b>의사</b>: 한 번 무료 치료<br>• 🔴 <b>반응속도 콘솔</b>(실험실 등): 초록불에 누르기<br>• 🎰 <b>슬롯머신</b>(카지노), ⛲ <b>소원 분수</b>(온실), 🕯️ <b>기도 제단</b>(예배당), 🎵 <b>축음기</b>(연회장), 📖 <b>열람대</b>(도서관), 🎶 <b>오르골</b>(아기방)' },
+  { t: '🌩️ 환경 위험과 돌발 사건', b: '• ☠️ <b>독가스</b>: 구역을 빠르게 지나가세요<br>• 🌊 <b>침수</b>: 느려지고 소리가 커져요<br>• 🔥 <b>불길</b>(주방): 닿으면 큰 피해<br>• 💡 <b>정전</b>: 라이터·손전등을 켜세요<br>• 🌍 <b>지진</b>: 바닥의 붉은 원을 피하세요<br>• ⛈️ <b>폭풍우</b>: 번개 때 불이 깜빡여요 (Rush 아님)' },
+  { t: '📋 임무와 은신처', b: '• 런이 시작되면 <b>임무 2개</b>가 주어져요. 달성하면 골드!<br>• 왼쪽 아래 📋 칩을 눌러 진행도를 확인하세요<br>• 은신처는 옷장·침대 말고도 통, 고해소, 냉장고, 피아노 밑 등 <b>11종</b>이 더 있어요<br>• 🧭 탐험 일지에서 발견한 것들을 모아 볼 수 있어요' }
+);
+
+// 통계 패널에 새 항목을 덧붙인다
+const _renderStats0 = renderStats;
+renderStats = function () {
+  _renderStats0();
+  const rows = [
+    ['📋 완료한 임무', S.questsDone | 0], ['🎰 슬롯 당긴 횟수', S.slotPulls | 0], ['🎉 슬롯 대박', S.slotJackpots | 0],
+    ['⛲ 소원 횟수', S.wishes | 0], ['📖 읽은 책', S.booksRead | 0], ['🎶 오르골 사용', S.mboxPlays | 0],
+    ['🪙 저주받은 동전', S.cursedCoins | 0], ['⚡ 최고 반응속도', S.reflexBest ? S.reflexBest + 'ms' : '-'],
+    ['🍳 요리 구매', S.cookBuys | 0], ['🕳️ 이용한 은신처', Object.keys(S.spotsUsed || {}).length + ' / ' + Object.keys(SPOT_NAMES).length]
+  ];
+  const t = document.createElement('div');
+  t.innerHTML = '<hr style="opacity:.2"><b>🆕 새 기능 기록</b><table style="width:100%;font-size:14px;line-height:1.8">' + rows.map(r => '<tr><td>' + r[0] + '</td><td style="text-align:right">' + r[1] + '</td></tr>').join('') + '</table>';
+  UI.box.appendChild(t);
+};
+
+ACH.push(
+  { id: 'jack3', t: '슬롯머신 대박 3번', test: s => (s.slotJackpots | 0) >= 3, r: 400 },
+  { id: 'wish5', t: '소원 분수에 5번 빌기', test: s => (s.wishes | 0) >= 5, r: 150 },
+  { id: 'book10', t: '열람대의 책 10권', test: s => (s.booksRead | 0) >= 10, r: 200 },
+  { id: 'mbox5', t: '오르골 5번 켜기', test: s => (s.mboxPlays | 0) >= 5, r: 120 },
+  { id: 'cook10', t: '요리사에게서 10번 구매', test: s => (s.cookBuys | 0) >= 10, r: 250 }
+);
 
 /* ============================================================
    메인: 런 시작/부활/사망 · 조작 · 루프
