@@ -203,7 +203,7 @@ function defSave() {
     best: {}, bestWave: 0, map: 'city', diff: 1,
     kills: 0, boss: 0, crits: 0, games: 0, coinsTotal: 0, playT: 0, deaths: 0,
     mastery: {}, camoOwn: { '': 1 }, camo: {},
-    miss: null, ach: {}, daily: '', streak: 0,
+    miss: null, ach: {}, daily: '', streak: 0, chests: 0, dm: false, trial: {}, hist: [], evSeen: {}, bestDiff: {},
     tut: 0, title: '', mode: 'normal', wheelDay: '',
     pet: '', petOwn: {}, petLv: {}, passXp: 0, passGot: {}, titles: {}, wUp: {}, codes: {}, chDone: '', zdex: {},
     set: { view: 'tp', sound: 1, quality: 1, autofire: isTouch ? 1 : 0, assist: 1, shake: 1, dmgNum: 1 }
@@ -215,7 +215,9 @@ function merge(d) {
   const s = defSave();
   if (d && typeof d === 'object' && d.v) {
     for (const k in s) if (d[k] !== undefined) s[k] = d[k];
-    for (const k of ['clsOwn', 'wepOwn', 'upg', 'rbp', 'best', 'mastery', 'camoOwn', 'camo', 'ach', 'set', 'petOwn', 'petLv', 'passGot', 'titles', 'wUp', 'codes', 'zdex']) s[k] = Object.assign(defSave()[k], d[k] || {});
+    for (const k of ['clsOwn', 'wepOwn', 'upg', 'rbp', 'best', 'mastery', 'camoOwn', 'camo', 'ach', 'set', 'petOwn', 'petLv', 'passGot', 'titles', 'wUp', 'codes', 'zdex', 'trial', 'evSeen', 'bestDiff']) s[k] = Object.assign(defSave()[k], d[k] || {});
+    if (!Array.isArray(s.hist)) s.hist = [];
+    s.hist = s.hist.slice(0, 12).filter(r => r && typeof r === 'object');
     if (!isFinite(s.gems)) s.gems = 0;
     s.lvl = Math.max(1, s.lvl | 0);
     if (!CMAP[s.cls] || !s.clsOwn[s.cls]) s.cls = 'soldier';
@@ -867,6 +869,7 @@ function playerSpeed() {
   let s = 7.2 * (1 + upLv('speed') * .04);
   if (MT.perks.speed) s *= 1.2;
   if (S.cls === 'ninja') s *= 1.25;
+  s *= mutVal('spd', 1);
   const w = curW() && WMAP[curW().id];
   if (w && (w.id === 'minigun' || w.id === 'goldmini' || w.id === 'lmg')) s *= .85;
   if (P.slow > 0) s *= .55;
@@ -1212,7 +1215,7 @@ function buildZombieMesh(def) {
    11. 좀비 만들기 · 움직이기
    ===================================================================== */
 function zHpMul(w) {
-  return (1 + (w - 1) * .11 + Math.max(0, w - 15) * .05 + Math.max(0, w - 30) * .08) * DIFFS[S.diff].hp;
+  return (1 + (w - 1) * .11 + Math.max(0, w - 15) * .05 + Math.max(0, w - 30) * .08) * DIFFS[S.diff].hp * mutVal('zhp', 1);
 }
 function spawnZombie(type, opt) {
   opt = opt || {};
@@ -1247,7 +1250,7 @@ function spawnZombie(type, opt) {
   z.mesh.position.set(z.x, -2, z.z);
   scene.add(z.mesh);
   ZS.push(z);
-  if (!opt.boss && !opt.minion) applyEventOnSpawn(z);
+  if (!opt.boss && !opt.minion) { applyEventOnSpawn(z); z.spd *= mutVal('zspd', 1); }
   if (opt.boss) { MT.bossZ = z; z.mesh.userData.hb.visible = false; }
   if (!opt.noRise) { const gc = curMap().id === 'grave' ? '#57534e' : '#44403c'; for (let i = 0; i < 4; i++) puff(z.x, .2, z.z, gc, 1.2, .6); }
   return z;
@@ -1452,6 +1455,7 @@ function updateZombies(dt) {
    ===================================================================== */
 function dmgMul() {
   let m = 1 + upLv('dmg') * .06;
+  m *= mutVal('dmg', 1);
   if (S.cls === 'soldier') m *= 1.1;
   if (MT.perks.tap) m *= 1.1;
   return m;
@@ -1531,14 +1535,14 @@ function killZombie(z, o) {
   if (z.elite) pc = .5;
   if (!z.minion && Math.random() < pc) dropPower(z.x, z.z);
   // 보석 (아주 가끔)
-  if (!z.minion && Math.random() < .004 + (z.elite ? .2 : 0)) dropGem(z.x, z.z);
+  if (!z.minion && Math.random() < .004 + (z.elite ? .2 : 0) + (ev2Id() === 'armored' ? .02 : 0)) dropGem(z.x, z.z);
   missionTick('coins', 0);
 }
 function giveCoins(n, x, z, drop) {
   let m = 1 + upLv('coin') * .08;
   if (MT.doubleT > 0) m *= 2;
   if (S.rbp.x2coin) m *= 2;
-  m *= curMap().mul * eventCoinMul();
+  m *= curMap().mul * eventCoinMul() * mutVal('coin', 1);
   if (PET && PET.def.coin) m *= 1 + PET.def.coin;
   const v = Math.ceil(n * m);
   if (drop) {
@@ -1867,7 +1871,7 @@ function newWep(id) {
   const d = WMAP[id];
   const w = { id, pap: 0, ammo: 0, reserve: 0, reloadT: 0 };
   w.ammo = magOf(w);
-  w.reserve = resOf(d, w);
+  w.reserve = Math.round(resOf(d, w) * mutVal('ammo', 1));
   return w;
 }
 function weaponDmg(w) {
@@ -2517,7 +2521,7 @@ function maxHpCalc() {
   let h = 100 + upLv('hp') * 15;
   if (S.cls === 'tank') h += 100;
   if (MT.perks.jug) h += 60;
-  return h;
+  return Math.round(h * mutVal('hp', 1));
 }
 function startMatch() {
   const M = curMap();
@@ -2525,6 +2529,7 @@ function startMatch() {
   closeAll();
   clearMatchObjects();
   MT = newMT();
+  MT.mut = S.dm ? dailyMut() : null;
   MT.on = true;
   MT.state = 'prep';
   buildArena();
@@ -2561,6 +2566,7 @@ function startMatch() {
   if (!S.tut) setTimeout(showTutorial, 600);
 }
 function clearMatchObjects() {
+  ev2End();
   ZS.slice().forEach(removeZombie);
   ZS.length = 0;
   DROPS.forEach(d => scene.remove(d.mesh));
@@ -2613,6 +2619,11 @@ function startWave() {
   MT.state = 'wave';
   const comp = waveComposition(MT.wave);
   MT.queue = comp.list;
+  if (mutVal('more', 1) > 1) {                               // 좀비 대군: 일부를 한 번 더 불러와요
+    const extra = comp.list.filter((q, i) => i % 2 === 0).slice(0, Math.floor(comp.list.length * (mutVal('more', 1) - 1) * 2));
+    MT.queue = comp.list.concat(extra.map(q => Object.assign({}, q)));
+    comp.list = MT.queue;
+  }
   MT.waveTotal = comp.list.length + (comp.boss ? 1 : 0);
   MT.killedThisWave = 0;
   MT.alive = 0;
@@ -2695,6 +2706,7 @@ function waveClear() {
     if ([10, 20, 30, 40, 50].includes(w)) award(w >= 30 ? 10 : 5);
   }
   S.best[S.map] = Math.max(S.best[S.map] | 0, w);
+  milestoneChest(w);
   checkAch();
   updateWaveHud();
   saveNow();
@@ -2714,6 +2726,7 @@ function endMatch(quit) {
   let gems = Math.floor((survived * 2 + MT.kills / 15 + MT.bossKills * 5) * dm.gem * curMap().mul) + MT.gemsFound;
   if (quit && survived < 3) gems = Math.floor(gems / 2);
   if (S.rbp.x2gem) gems *= 2;
+  if (MT.mut) gems = Math.floor(gems * (1 + MT.mut.gem));
   const xp = MT.kills * 2 + survived * 25 + MT.bossKills * 60;
   S.gems += gems;
   const lvUp = addXp(xp);
@@ -2721,10 +2734,12 @@ function endMatch(quit) {
   S.best[S.map] = Math.max(S.best[S.map] | 0, survived);
   S.bestWave = Math.max(S.bestWave, survived);
   S.playT += MT.time;
+  pushHistory({ survived, gems });
+  const newRec = recordDiff(survived);
   checkAch();
   saveNow();
   submitRank();
-  showResults({ survived, gems, xp, lvUp, quit });
+  showResults({ survived, gems, xp, lvUp, quit, newRec });
 }
 function leaveToLobby() {
   MT.on = false;
@@ -2843,6 +2858,16 @@ function achVal(k) {
   if (k === 'maps') return MAPS.filter(m => S.bestWave >= m.need).length;
   if (k === 'weps') return Object.keys(S.wepOwn).length;
   if (k === 'lvl') return S.lvl;
+  if (k === 'games') return S.games;
+  if (k === 'crits') return S.crits;
+  if (k === 'coins') return S.coinsTotal;
+  if (k === 'deaths') return S.deaths;
+  if (k === 'dex') return Object.keys(S.zdex).length;
+  if (k === 'chests') return S.chests | 0;
+  if (k === 'pets') return Object.keys(S.petOwn).length;
+  if (k === 'classes') return Object.keys(S.clsOwn).length;
+  if (k === 'upgs') return Object.values(S.upg).reduce((a, b) => a + b, 0);
+  if (k === 'mastery') return Object.keys(S.mastery).filter(id => mastLv(id) >= 5).length;
   return 0;
 }
 function checkAch() {
@@ -2896,7 +2921,7 @@ function updateHud(dt) {
   if (P.poison > 0) tm.push('🤢');
   $('timers').innerHTML = tm.map(t => '<span>' + t + '</span>').join('');
   $('combo').style.display = MT.combo >= 5 ? 'block' : 'none';
-  if (MT.combo >= 5) $('combo').textContent = '🔥 ' + MT.combo + ' 콤보';
+  if (MT.combo >= 5) $('combo').textContent = '🔥 ' + MT.combo + ' 콤보' + comboLabel();
   const w = curW();
   if (w) {
     const d = WMAP[w.id];
@@ -3149,6 +3174,7 @@ function showResults(r) {
     <div class="stats"><span>🪙 번 동전 ${fmtInt(MT.coinsEarned)}</span><span>💥 피해 ${fmtInt(MT.dmgDealt)}</span><span>⭐ 파워업 ${MT.powers}</span></div>
     <div class="reward">💎 +${r.gems} 보석 &nbsp; ⭐ +${r.xp} 경험치${r.lvUp ? ' &nbsp; 🎉 레벨 업!' : ''}</div>
     ${r.survived >= (S.best[S.map] | 0) && r.survived > 0 ? '<p style="text-align:center;color:#fde047;font-weight:900">🏆 이 경기장 최고 기록!</p>' : ''}
+    ${r.newRec ? '<p style="text-align:center;color:#86efac;font-weight:900">🎚 ' + DIFFS[S.diff].n + ' 난이도 새 기록!</p>' : ''}
     <button class="btn g" id="resAgain">🔁 다시 하기</button>
     <button class="btn" id="resLobby">🏠 로비로</button>
   </div>`;
@@ -3301,7 +3327,7 @@ function renderLobby() {
   $('lbRank').innerHTML = rankChip();
   ensureMissions();
   const missReady = S.miss.list.some(m => !m.claimed && m.p >= MISSIONS.find(x => x.k === m.k).goal[m.tier]);
-  const tabs = [['play', '▶️ 플레이'], ['cls', '🧑 클래스'], ['arm', '🔫 무기고'], ['upg', '⬆️ 강화'], ['miss', '📜 미션' + (missReady ? ' 🔴' : '')], ['pet', '🐶 펫'], ['pass', '🎟️ 패스'], ['dex', '📖 도감'], ['ach', '🏅 업적'], ['stats', '📊 기록'], ['rank', '🏆 순위'], ['rb', '💎 R$ 상점'], ['set', '⚙️ 설정']];
+  const tabs = [['play', '▶️ 플레이'], ['cls', '🧑 클래스'], ['arm', '🔫 무기고'], ['upg', '⬆️ 강화'], ['miss', '📜 미션' + (missReady ? ' 🔴' : '')], ['pet', '🐶 펫'], ['pass', '🎟️ 패스'], ['dex', '📖 도감'], ['ach', '🏅 업적'], ['trial', '🎖 시련' + (trialSummary().ready ? ' 🔴' : '')], ['stats', '📊 기록'], ['rank', '🏆 순위'], ['rb', '💎 R$ 상점'], ['set', '⚙️ 설정']];
   $('lbTabs').innerHTML = tabs.map(([k, n]) => `<button data-t="${k}" class="${lobbyTab === k ? 'on' : ''} ${k === 'rb' ? 'rb' : ''}">${n}</button>`).join('');
   $('lbTabs').querySelectorAll('button').forEach(b => { b.onclick = () => { lobbyTab = b.dataset.t; renderLobby(); if (lobbyTab === 'rank') requestRank(); }; });
   const body = $('lbBody');
@@ -3314,6 +3340,7 @@ function renderLobby() {
   else if (lobbyTab === 'ach') h = lobbyAch();
   else if (lobbyTab === 'pet') h = lobbyPets();
   else if (lobbyTab === 'dex') h = lobbyDex();
+  else if (lobbyTab === 'trial') h = lobbyTrial();
   else if (lobbyTab === 'stats') h = lobbyStats();
   else if (lobbyTab === 'pass') h = lobbyPass();
   else if (lobbyTab === 'rank') h = '<div id="rankBody"><p style="text-align:center;opacity:.8">불러오는 중…</p></div>';
@@ -3336,8 +3363,10 @@ function lobbyPlay() {
   DIFFS.forEach((d, i) => { h += `<button data-diff="${i}" class="${S.diff === i ? 'on' : ''}" style="--c:${d.col}">${d.em} ${d.n}<small>보석 ×${d.gem}</small></button>`; });
   const c = CMAP[S.cls];
   h += `</div><div class="loadout"><span>${c.em} ${esc(c.n)}</span><span>${WMAP[c.start].em} ${esc(WMAP[c.start].n)}</span><span>${WMAP[S.load].em} ${esc(WMAP[S.load].n)}</span><span>${WMAP[S.melee].em} ${esc(WMAP[S.melee].n)}</span></div>
+    <p class="hint" style="text-align:center;margin:6px 0">${nextGoalHint()}</p>
     <button class="btn g big" id="playBtn">▶️ 시작하기!</button>`;
   h += lobbyChallenge();
+  h += lobbyMutator();
   return h;
 }
 function lobbyClass() {
@@ -3442,6 +3471,8 @@ function bindLobby(root) {
   });
   const wb = $('wheelOpen');
   if (wb) wb.onclick = openWheel;
+  bindMutator(root);
+  bindTrial(root);
   const pb = $('playBtn');
   if (pb) pb.onclick = () => { try { audio(); } catch (e) { /* 무시 */ } startMatch(); };
   on('[data-cls]', b => { S.cls = b.dataset.cls; saveNow(); setupLobbyScene(); renderLobby(); });
@@ -3674,6 +3705,7 @@ function rollEvent(w) {
 }
 function applyEventOnSpawn(z) {
   if (!EVT || z.boss) return;
+  ev2Spawn(z);
   if (EVT.id === 'redmoon') { z.spd *= 1.25; }
   if (EVT.id === 'tiny') { z.mesh.scale.multiplyScalar(.6); z.spd *= 1.35; z.hp *= .6; z.maxHp *= .6; z.r *= .7; }
   if (EVT.id === 'giant') { z.mesh.scale.multiplyScalar(1.5); z.hp *= 2; z.maxHp *= 2; z.r *= 1.3; z.spd *= .85; }
@@ -3682,12 +3714,15 @@ function eventStart() {
   const e = rollEvent(MT.wave);
   if (!e) { scene.fog.far = curMap().id === 'grave' ? 80 : 105; return; }
   setTimeout(() => banner(e.n, e.col, 2600, e.d), 2200);
+  seeEvent(e.id);
   if (e.id === 'fog') { scene.fog.near = 6; scene.fog.far = 26; }
   if (e.id === 'rush') MT.queue = MT.queue.map(q => ({ type: 'runner', elite: q.elite }));
   if (e.id === 'golden') setTimeout(spawnGolden, 4000);
   if (e.id === 'redmoon') { scene.fog.color = new THREE.Color('#7f1d1d'); scene.background = new THREE.Color('#450a0a'); }
+  ev2Start(e);
 }
 function eventEnd() {
+  ev2End();
   if (!EVT) return;
   const M = curMap();
   scene.fog.color = new THREE.Color(M.fog);
@@ -3696,7 +3731,7 @@ function eventEnd() {
   scene.fog.far = M.id === 'grave' ? 80 : 105;
   EVT = null;
 }
-function eventCoinMul() { return EVT && EVT.id === 'redmoon' ? 2 : EVT && EVT.id === 'giant' ? 1.5 : 1; }
+function eventCoinMul() { return (EVT && EVT.id === 'redmoon' ? 2 : EVT && EVT.id === 'giant' ? 1.5 : EVT && EVT.id === 'night' ? 1.5 : EVT && EVT.id === 'blizzard' ? 1.2 : 1) * comboMul(); }
 function spawnGolden() {
   if (!MT.on || MT.state !== 'wave') return;
   const z = spawnZombie('runner', { noRise: false, minion: 1 });
@@ -4258,6 +4293,7 @@ function updateMore(dt) {
   updateHeli(dt);
   challengeCheck();
   updatePractice(dt);
+  ev2Update(dt);
   showTip();
 }
 function clearMore() {
@@ -4324,6 +4360,9 @@ function lobbyStats() {
     if (!w) continue;
     h += `<div class="row"><div class="em">${w.em}</div><div class="tx"><b>${esc(w.n)}</b><small>${fmtInt(n)} 처치 · 숙련 Lv.${mastLv(id)}</small></div></div>`;
   }
+  h += lobbyDiffRecords();
+  h += lobbyHistory();
+  h += lobbyEventDex();
   return h;
 }
 
@@ -4743,6 +4782,294 @@ function loop(now) {
 }
 
 /* =====================================================================
+   35. 🌪️ 새 돌발 이벤트 6종 · 마일스톤 상자 · 연속 처치 배수
+   ===================================================================== */
+EVENTS.push(
+  { id: 'blizzard', n: '❄️ 눈보라', d: '좀비가 느려지고 동전 1.2배! 앞이 하얘요', col: '#bae6fd' },
+  { id: 'plague', n: '☣️ 역병', d: '독 웅덩이가 계속 생겨요 · 밟지 마세요', col: '#a855f7' },
+  { id: 'meteor', n: '☄️ 유성우', d: '붉은 원이 보이면 피하세요! 좀비도 같이 맞아요', col: '#f97316' },
+  { id: 'armored', n: '🛡️ 중무장', d: '좀비가 단단해지지만 보석이 더 자주 나와요', col: '#94a3b8' },
+  { id: 'night', n: '🌑 칠흑의 밤', d: '시야가 좁아지지만 동전 1.5배', col: '#6366f1' },
+  { id: 'supply', n: '📦 보급 폭탄', d: '보급 상자가 내려오고 탄약이 가득 차요', col: '#a3e635' }
+);
+const EV2 = { plagueT: 0, meteorT: 2, snowT: 0, meteors: [], hemi0: null };
+function ev2Id() { return EVT ? EVT.id : ''; }
+function ev2Start(e) {
+  EV2.plagueT = 3; EV2.meteorT = 3; EV2.snowT = 0;
+  if (e.id === 'blizzard') { scene.fog.color = new THREE.Color('#dbeafe'); scene.fog.near = 4; scene.fog.far = 34; }
+  if (e.id === 'night') {
+    EV2.hemi0 = hemi.intensity;
+    hemi.intensity = EV2.hemi0 * .35;
+    scene.fog.color = new THREE.Color('#0b1020');
+    scene.fog.near = 3; scene.fog.far = 22;
+  }
+  if (e.id === 'supply') {
+    setTimeout(() => { if (MT.on) dropCrate(); }, 2500);
+    MT.weps.forEach(w => { w.ammo = magOf(w); w.reserve = resOf(WMAP[w.id], w); });
+    MT.grenades += 2;
+    updateWeaponHud();
+  }
+}
+function ev2End() {
+  if (EV2.hemi0 !== null) { hemi.intensity = EV2.hemi0; EV2.hemi0 = null; }
+  EV2.meteors.forEach(m => scene.remove(m.ring));
+  EV2.meteors.length = 0;
+}
+function ev2Spawn(z) {
+  const id = ev2Id();
+  if (id === 'armored') { z.hp *= 1.6; z.maxHp *= 1.6; }
+  if (id === 'blizzard') z.spd *= .8;
+}
+function ev2Update(dt) {
+  const id = ev2Id();
+  if (id === 'plague') {
+    EV2.plagueT -= dt;
+    if (EV2.plagueT <= 0) {
+      EV2.plagueT = rnd(3.5, 6);
+      const a = rnd(0, Math.PI * 2), r = rnd(3, 12);
+      addPool(clamp(P.x + Math.cos(a) * r, -ARENA + 3, ARENA - 3), clamp(P.z + Math.sin(a) * r, -ARENA + 3, ARENA - 3), rnd(2.2, 3.4), 9, 'toxic');
+    }
+  }
+  if (id === 'blizzard') {
+    EV2.snowT -= dt;
+    while (EV2.snowT <= 0) {
+      EV2.snowT += .04;
+      particle(P.x + rnd(-18, 18), rnd(8, 14), P.z + rnd(-18, 18), 0xffffff, .22, 2.4, rnd(-1.5, -.5), rnd(-3, -2), rnd(-.4, .4), 0);
+    }
+  }
+  if (id === 'meteor') {
+    EV2.meteorT -= dt;
+    if (EV2.meteorT <= 0) {
+      EV2.meteorT = Math.max(1.6, 3.6 - MT.wave * .05);
+      const x = clamp(P.x + rnd(-13, 13), -ARENA + 3, ARENA - 3), z = clamp(P.z + rnd(-13, 13), -ARENA + 3, ARENA - 3);
+      const ring = mesh(RING, basic(0xef4444, .55), 4.2, 4.2, 4.2, x, .12, z);
+      ring.rotation.x = -Math.PI / 2;
+      EV2.meteors.push({ x, z, t: 0, ring });
+      sfx(520, .12, 'triangle', .03);
+    }
+  }
+  for (let i = EV2.meteors.length - 1; i >= 0; i--) {
+    const m = EV2.meteors[i];
+    m.t += dt;
+    m.ring.material.opacity = .25 + Math.abs(Math.sin(m.t * 9)) * .45;
+    if (m.t < 1.5) continue;
+    scene.remove(m.ring);
+    EV2.meteors.splice(i, 1);
+    explodeAt(m.x, m.z, 4.2, 70 + MT.wave * 9, 'meteor', 0xf97316, { safe: true });
+    if (d2(P.x, P.z, m.x, m.z) < 4.2) hurtPlayer(22 + MT.wave * .6, 'meteor');
+    shake(.5);
+  }
+}
+
+/* ---------- 마일스톤 상자 (10웨이브마다) ---------- */
+function milestoneChest(w) {
+  if (w % 10 !== 0 || w <= 0) return;
+  S.chests = (S.chests | 0) + 1;
+  const tier = Math.min(5, w / 10);
+  const gem = 4 * tier + ri(0, 4);
+  const coin = 400 * tier + w * 40;
+  S.gems += gem;
+  addCoins(coin);
+  const bonusWep = w >= 20 && Math.random() < .35;
+  if (bonusWep) {
+    const pool = WEAPONS.filter(x => !x.rb && x.tier >= 3 && x.tier <= 5);
+    if (pool.length) giveWeapon(pick(pool).id);
+  }
+  setTimeout(() => {
+    banner('🎁 ' + w + '웨이브 마일스톤!', '#fde047', 2800, '💎 +' + gem + ' · 🪙 +' + coin + (bonusWep ? ' · 🔫 무기 선물' : ''));
+    bigJingle();
+  }, 900);
+}
+
+/* ---------- 연속 처치 배수 (콤보가 높으면 동전을 더 줘요) ---------- */
+const COMBO_TIERS = [[10, 1.1], [25, 1.25], [50, 1.5], [100, 2]];
+function comboMul() {
+  let m = 1;
+  for (const [n, v] of COMBO_TIERS) if (MT.combo >= n) m = v;
+  return m;
+}
+function comboLabel() {
+  const m = comboMul();
+  return m > 1 ? ' ×' + m : '';
+}
+
+/* ---------- 새 팁 ---------- */
+TIPS.push(
+  '💡 눈보라가 오면 좀비가 느려져요. 멀리서 차근차근 잡아요',
+  '💡 ☄️ 유성우의 붉은 원에 서 있으면 큰 피해! 계속 움직이세요',
+  '💡 역병 웅덩이는 좀비를 유인하는 데 써도 좋아요',
+  '💡 중무장 웨이브는 보석이 더 자주 나와요. 관통 무기를 꺼내요',
+  '💡 칠흑의 밤에는 포탑과 용병이 든든해요',
+  '💡 10웨이브마다 마일스톤 상자에서 보석과 동전이 나와요',
+  '💡 연속 처치 25번 이상이면 동전 보너스가 붙어요',
+  '💡 📦 보급 폭탄 웨이브는 탄약을 마음껏 써도 돼요'
+);
+
+/* =====================================================================
+   36. 🎲 오늘의 변형 규칙 (하루마다 바뀌는 특별 규칙 · 켜면 보석 보너스)
+   - 날짜로 정해져서 모두가 같은 규칙으로 플레이해요
+   ===================================================================== */
+const DAILY_MUTS = [
+  { id: 'glass', n: '🔮 유리 대포', d: '체력이 절반이 되지만 공격력 +60%', hp: .5, dmg: 1.6, gem: .4 },
+  { id: 'swift', n: '⚡ 질주', d: '나도 좀비도 25% 빨라요', spd: 1.25, zspd: 1.25, gem: .3 },
+  { id: 'scarce', n: '🎒 탄약 부족', d: '시작할 때 예비 탄약이 적어요 · 동전 +40%', ammo: .5, coin: 1.4, gem: .3 },
+  { id: 'tough', n: '🧱 단단한 좀비', d: '좀비 체력 +40% · 동전 +25%', zhp: 1.4, coin: 1.25, gem: .35 },
+  { id: 'rich', n: '💰 황금 시대', d: '동전 2배, 대신 공격력 -20%', coin: 2, dmg: .8, gem: .2 },
+  { id: 'horde', n: '🌊 좀비 대군', d: '좀비가 더 많이, 더 약하게 와요', zhp: .7, more: 1.5, gem: .45 },
+  { id: 'fragile', n: '🥚 달걀 껍질', d: '체력 30% 감소 · 이동 +15% · 공격력 +25%', hp: .7, spd: 1.15, dmg: 1.25, gem: .35 }
+];
+function hashDay(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); }
+const dailyMut = () => DAILY_MUTS[hashDay('zm:' + today()) % DAILY_MUTS.length];
+const mutOn = () => MT.mut || null;
+const mutVal = (k, d) => { const m = mutOn(); return m && m[k] !== undefined ? m[k] : d; };
+function lobbyMutator() {
+  const m = dailyMut(), on = !!S.dm;
+  return `<h3>🎲 오늘의 변형 규칙</h3><div class="row"><div class="tx"><b>${m.n}</b><small>${esc(m.d)}<br>켜면 보석 +${Math.round(m.gem * 100)}%</small></div><button id="mutToggle" class="${on ? 'on' : ''}">${on ? '켜짐' : '꺼짐'}</button></div>`;
+}
+function bindMutator(root) {
+  const b = root.querySelector('#mutToggle');
+  if (b) b.onclick = () => { S.dm = !S.dm; saveNow(); renderLobby(); };
+}
+
+/* =====================================================================
+   37. 🎖 무기 시련 (무기마다 처치 수를 채우면 보석을 받아요)
+   - 처치 수는 기존 무기 숙련(S.mastery) 기록을 그대로 써서 지금까지 한 것도 인정돼요
+   - 단계마다 보상이 커지고, 모든 단계를 채우면 칭호 😎 무기의 달인
+   ===================================================================== */
+const TRIAL_GOALS = [40, 250, 1000, 4000];
+const TRIAL_GEMS = [4, 12, 30, 80];
+function trialDone(id) { return S.trial && S.trial[id] ? S.trial[id] | 0 : 0; }
+function trialCount(id) { return S.mastery[id] | 0; }
+function trialReady(id) {
+  const t = trialDone(id);
+  return t < TRIAL_GOALS.length && trialCount(id) >= TRIAL_GOALS[t];
+}
+function trialClaim(id) {
+  if (!trialReady(id)) return false;
+  S.trial = S.trial || {};
+  const t = trialDone(id);
+  S.trial[id] = t + 1;
+  S.gems += TRIAL_GEMS[t];
+  jingle();
+  toast('🎖 ' + WMAP[id].n + ' 시련 ' + (t + 1) + '단계 완료! 💎 +' + TRIAL_GEMS[t]);
+  if (WEAPONS.every(w => w.rb || trialDone(w.id) >= TRIAL_GOALS.length)) {
+    S.titles['😎 무기의 달인'] = 1;
+    setTimeout(() => banner('😎 무기의 달인!', '#fde047', 2800, '모든 무기 시련 완료 · 칭호를 얻었어요'), 400);
+  }
+  saveNow();
+  return true;
+}
+function trialSummary() {
+  const list = WEAPONS.filter(w => !w.rb);
+  const done = list.reduce((a, w) => a + trialDone(w.id), 0);
+  return { done, total: list.length * TRIAL_GOALS.length, ready: list.filter(w => trialReady(w.id)).length };
+}
+function lobbyTrial() {
+  const sm = trialSummary();
+  let h = `<div class="stats"><span>🎖 ${sm.done}/${sm.total} 단계</span><span>🎁 받을 수 있는 보상 ${sm.ready}개</span></div><p class="hint">무기로 좀비를 잡을수록 시련이 채워져요. 단계별로 처치 ${TRIAL_GOALS.join(' · ')}마리!</p>`;
+  for (const w of WEAPONS) {
+    if (w.rb) continue;
+    const t = trialDone(w.id), n = trialCount(w.id), owned = !!S.wepOwn[w.id];
+    const goal = TRIAL_GOALS[Math.min(t, TRIAL_GOALS.length - 1)];
+    const full = t >= TRIAL_GOALS.length;
+    const pct = full ? 100 : clamp(n / goal * 100, 0, 100);
+    const btn = full ? '<button class="dis">완료</button>' : trialReady(w.id) ? `<button data-trial="${w.id}" class="y">💎 ${TRIAL_GEMS[t]}</button>` : '<button class="dis">진행 중</button>';
+    h += `<div class="row ${owned ? '' : 'lockrow'}"><div class="em">${owned ? w.em : '🔒'}</div><div class="tx"><b>${esc(w.n)} <span style="opacity:.7">${t}/${TRIAL_GOALS.length}</span></b><small>${fmtInt(n)} / ${full ? '—' : fmtInt(goal)} 처치</small><div style="height:6px;background:#0005;border-radius:4px;margin-top:3px"><div style="height:6px;width:${pct}%;background:#fbbf24;border-radius:4px"></div></div></div>${btn}</div>`;
+  }
+  return h;
+}
+function bindTrial(root) {
+  root.querySelectorAll('[data-trial]').forEach(b => { b.onclick = () => { if (trialClaim(b.dataset.trial)) renderLobby(); }; });
+}
+
+/* =====================================================================
+   38. 📜 최근 판 기록 · 돌발 이벤트 도감
+   - 끝난 판마다 한 줄씩 남겨서 최근 12판을 기록 탭에서 비교할 수 있어요
+   - 이벤트는 만날 때마다 횟수를 세어서 12종을 모두 만나면 칭호를 줘요
+   ===================================================================== */
+const HIST_MAX = 12;
+function pushHistory(r) {
+  if (!Array.isArray(S.hist)) S.hist = [];
+  S.hist.unshift({
+    d: today(), map: S.map, diff: S.diff, cls: S.cls, wave: r.survived | 0, kills: MT.kills | 0,
+    boss: MT.bossKills | 0, gems: r.gems | 0, min: Math.round(MT.time / 60), mut: MT.mut ? MT.mut.id : ''
+  });
+  if (S.hist.length > HIST_MAX) S.hist.length = HIST_MAX;
+}
+function histAverage() {
+  const h = Array.isArray(S.hist) ? S.hist : [];
+  if (!h.length) return null;
+  const sum = k => h.reduce((a, r) => a + (r[k] | 0), 0);
+  return { n: h.length, wave: sum('wave') / h.length, kills: sum('kills') / h.length, gems: sum('gems') / h.length, best: Math.max(...h.map(r => r.wave | 0)) };
+}
+function histRow(r, i) {
+  const m = MAPS.find(x => x.id === r.map) || MAPS[0];
+  const c = CMAP[r.cls] || CLASSES[0];
+  const mu = r.mut ? (DAILY_MUTS.find(x => x.id === r.mut) || { n: '' }).n.split(' ')[0] : '';
+  return `<div class="row"><div class="em">${m.em}</div><div class="tx"><b>${r.wave}웨이브 ${mu}</b><small>${esc(r.d)} · ${c.em} ${esc(c.n)} · 🧟 ${fmtInt(r.kills)} · 👑 ${r.boss} · 💎 ${r.gems} · ⏱ ${r.min}분</small></div><div class="em" style="opacity:.6">#${i + 1}</div></div>`;
+}
+function lobbyHistory() {
+  const h = Array.isArray(S.hist) ? S.hist : [];
+  const avg = histAverage();
+  let out = '<h3>📜 최근 판</h3>';
+  if (!avg) return out + '<p class="hint">아직 끝난 판이 없어요. 한 판 해 보세요!</p>';
+  out += `<div class="stats"><span>평균 ${avg.wave.toFixed(1)}웨이브</span><span>평균 🧟 ${Math.round(avg.kills)}</span><span>평균 💎 ${Math.round(avg.gems)}</span><span>최고 ${avg.best}웨이브</span></div>`;
+  out += h.map(histRow).join('');
+  return out;
+}
+
+const EVENT_NAMES = () => EVENTS.map(e => e.id);
+function seeEvent(id) {
+  S.evSeen = S.evSeen || {};
+  const first = !S.evSeen[id];
+  S.evSeen[id] = (S.evSeen[id] | 0) + 1;
+  if (first) {
+    const e = EVENTS.find(x => x.id === id);
+    if (e) setTimeout(() => toast('📖 새 돌발 이벤트 발견: ' + e.n), 3200);
+  }
+  if (EVENT_NAMES().every(k => S.evSeen[k]) && !S.titles['🌪️ 폭풍을 이겨낸 자']) {
+    S.titles['🌪️ 폭풍을 이겨낸 자'] = 1;
+    setTimeout(() => banner('🌪️ 폭풍을 이겨낸 자', '#fde047', 2800, '돌발 이벤트 12종을 모두 만났어요 · 칭호 획득'), 4200);
+  }
+}
+function lobbyEventDex() {
+  const seen = S.evSeen || {};
+  const got = EVENTS.filter(e => seen[e.id]).length;
+  let h = `<h3>🌪️ 돌발 이벤트 도감 ${got}/${EVENTS.length}</h3>`;
+  for (const e of EVENTS) {
+    const n = seen[e.id] | 0;
+    h += `<div class="row ${n ? '' : 'lockrow'}"><div class="em">${n ? e.n.split(' ')[0] : '❔'}</div><div class="tx"><b>${n ? esc(e.n.split(' ').slice(1).join(' ')) : '???'}</b><small>${n ? esc(e.d) + ' · ' + n + '번 만남' : '10웨이브 안팎에서 가끔 나타나요'}</small></div></div>`;
+  }
+  return h;
+}
+
+/* =====================================================================
+   39. 🎚 난이도별 최고 기록 (난이도마다 따로 기록해서 도전 목표를 보여줘요)
+   ===================================================================== */
+function recordDiff(survived) {
+  S.bestDiff = S.bestDiff || {};
+  const key = S.diff + ':' + S.map;
+  const old = S.bestDiff[key] | 0;
+  if (survived > old) { S.bestDiff[key] = survived; return true; }
+  return false;
+}
+function lobbyDiffRecords() {
+  const bd = S.bestDiff || {};
+  let h = '<h3>🎚 난이도별 최고 기록</h3>';
+  for (let d = 0; d < DIFFS.length; d++) {
+    const cells = MAPS.filter(m => mapOpen(m)).map(m => m.em + (bd[d + ':' + m.id] | 0)).join('  ');
+    h += `<div class="row"><div class="em">${DIFFS[d].em}</div><div class="tx"><b>${esc(DIFFS[d].n || '난이도 ' + (d + 1))}</b><small>${cells || '아직 기록이 없어요'}</small></div></div>`;
+  }
+  return h;
+}
+function nextGoalHint() {
+  const key = S.diff + ':' + S.map;
+  const best = (S.bestDiff && S.bestDiff[key]) | 0;
+  const next = [5, 10, 15, 20, 30, 40, 50, 75, 100].find(g => g > best);
+  return next ? `🎯 이 난이도 다음 목표: ${next}웨이브` : '🎯 이 난이도 완전 정복!';
+}
+
+/* =====================================================================
    34. 시작
    ===================================================================== */
 function boot() {
@@ -4766,7 +5093,7 @@ function boot() {
 window.__za = {
   S: () => S, MT: () => MT, P, ZS, MERCS, TURRETS, step: dt => update(dt), startMatch, endMatch, startWave, spawnZombie,
   giveWeapon, buyItem, buyPerk, useAbility, throwGrenade, renderLobby, openShop, renderShop, leaveToLobby, keys, mouse, closeAll, usePower,
-  setTab: t => { lobbyTab = t; renderLobby(); }, setArm: id => { armSel = id; }, rbApply, openWheel: () => openWheel(), cam
+  setTab: t => { lobbyTab = t; renderLobby(); }, evt: () => EVT, pushHistory, seeEvent, setEvt: id => { eventEnd(); EVT = EVENTS.find(e => e.id === id) || null; if (EVT) ev2Start(EVT); }, ev2: EV2, dailyMut, trialClaim, trialReady, trialSummary, milestoneChest, comboMul, curMapRef: () => curMap(), setArm: id => { armSel = id; }, rbApply, openWheel: () => openWheel(), cam
 };
 if (inFrame) {
   parent.postMessage({ type: 'sablox-ready' }, '*');
