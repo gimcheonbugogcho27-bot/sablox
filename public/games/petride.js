@@ -69,7 +69,7 @@ function defSave() {
     inv: { food: 5, water: 5, toy: 0, ride: 0, fly: 0, age: 0, neonp: 0, grow: 0 },
     acc: {}, eggs: [], dex: {},
     st: { hatched: 0, needs: 0, races: 0, wins: 0, rings: 0, earned: 0, neon: 0, mega: 0, walked: 0 },
-    perk: {}, daily: '', streak: 0, payT: 0, best: 0, starter: 0, q: null
+    perk: {}, daily: '', streak: 0, payT: 0, best: 0, starter: 0, q: null, x: {}
   };
 }
 let S = defSave();
@@ -82,6 +82,7 @@ function merge(d) {
     s.pets = (s.pets || []).filter(p => p && PET[p.k]);
     s.eggs = (s.eggs || []).filter(e => e && EGGS.find(x => x.id === e.e));
   }
+  if (!s.x || typeof s.x !== 'object' || Array.isArray(s.x)) s.x = {};
   return s;
 }
 let lastSave = 0;
@@ -2025,6 +2026,3033 @@ if (inFrame) {
   try { S = merge(JSON.parse(localStorage.getItem('petride_save') || 'null')); } catch (e) { /* 새 저장 */ }
   begin();
 }
+/* =====================================================================
+   확장 모듈 공통: 저장 공간(S.x) · 순간 알림(hook) · '📚 더보기' 창
+   - 새 기능은 S.x.<이름> 아래에 저장해서 예전 저장 파일도 안전해요
+   - 퀘스트가 세는 순간(할 일 · 부화 · 레이스 · 고리 · 이동 · 선물 · 잃어버린 펫 · 동전)에 알려 줘요
+   ===================================================================== */
+const XH = { ev: [], pet: [], age: [], race: [], neon: [], sell: [], egg: [], tick: [] };
+function xfire(name, a, b) {
+  (XH[name] || []).forEach(f => { try { f(a, b); } catch (e) { console.error('PRx', name, e); } });
+}
+function xs(key, def) {
+  if (!S.x || typeof S.x !== 'object') S.x = {};
+  if (!S.x[key] || typeof S.x[key] !== 'object' || Array.isArray(S.x[key])) S.x[key] = {};
+  const o = S.x[key];
+  for (const k in def) {
+    const d = def[k];
+    // 기본값이 null 이면 '비어 있을 수 있는 값'이라 종류를 따지지 않아요
+    const bad = d === null ? o[k] === undefined : (o[k] === undefined || o[k] === null || typeof o[k] !== typeof d || Array.isArray(o[k]) !== Array.isArray(d));
+    if (bad) o[k] = d && typeof d === 'object' ? JSON.parse(JSON.stringify(d)) : d;
+  }
+  return o;
+}
+const xDay = () => new Date().toISOString().slice(0, 10);
+function xHash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function xRand(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+// 보상: { b: 벅스, x: 경험치, inv: { food: 2 } } — 레벨이 높을수록 벅스가 조금 늘어요
+function xScale(b) { return Math.round(b * (1 + Math.min(40, S.lv) * .04)); }
+function xGive(r) {
+  const out = [];
+  if (r.b) { const v = xScale(r.b); S.bucks += v; S.st.earned += v; out.push('💰 ' + fmt(v)); }
+  if (r.x) { addXp(r.x); out.push('⭐ ' + r.x); }
+  if (r.inv) for (const k in r.inv) { S.inv[k] = (S.inv[k] || 0) + r.inv[k]; out.push(({ food: '🍖', water: '💧', toy: '🎾', grow: '🍬', age: '🧪', ride: '🏇', fly: '🕊️', neonp: '✨' }[k] || '🎁') + r.inv[k]); }
+  jingle();
+  saveNow();
+  return out.join(' · ');
+}
+function xRw(r) {
+  const out = [];
+  if (r.b) out.push('💰 ' + fmt(xScale(r.b)));
+  if (r.x) out.push('⭐ ' + r.x);
+  if (r.inv) for (const k in r.inv) out.push(({ food: '🍖', water: '💧', toy: '🎾', grow: '🍬', age: '🧪', ride: '🏇', fly: '🕊️', neonp: '✨' }[k] || '🎁') + r.inv[k]);
+  return out.join(' · ');
+}
+
+// ----- 순간 알림 연결 -----
+const _xQuest = quest;
+quest = function (k, v) { _xQuest(k, v); xfire('ev', k, v); };
+const _xGive = givePet;
+givePet = function (k, opt) {
+  const r = _xGive(k, opt);
+  xfire('pet', r.p, r.first);
+  return r;
+};
+const _xPetXp = petXp;
+petXp = function (p, v) {
+  const a0 = p.age;
+  _xPetXp(p, v);
+  if (p.age > a0) xfire('age', p);
+};
+const _xFinish = finishRace;
+finishRace = function () {
+  const place = race.npcs.filter(n => n.fin && n.fin < race.t).length + 1, t = race.t;
+  _xFinish();
+  xfire('race', { place, t });
+};
+const _xFuse = fuseNeon;
+fuseNeon = function () {
+  const n0 = S.st.neon, m0 = S.st.mega;
+  _xFuse();
+  if (S.st.neon > n0) xfire('neon', 1);
+  if (S.st.mega > m0) xfire('neon', 2);
+};
+const _xSell = sellPet;
+sellPet = function (pid) {
+  const n0 = S.pets.length, p = petById(pid), d = p ? PET[p.k] : null;
+  _xSell(pid);
+  if (S.pets.length < n0 && d) xfire('sell', { p, d });
+};
+const _xBuyEgg = buyEgg;
+buyEgg = function (id, free) {
+  const n0 = S.eggs.length;
+  _xBuyEgg(id, free);
+  if (S.eggs.length > n0) xfire('egg', S.eggs[S.eggs.length - 1]);
+};
+const _xUpdate = update;
+let xTickT = 0;
+update = function (dt) {
+  _xUpdate(dt);
+  xTickT += dt;
+  if (xTickT >= 1) { const s = xTickT; xTickT = 0; xfire('tick', s); }
+};
+
+// ----- '📚 더보기' 창 -----
+const MORE = [];
+let moreSub = '';
+(function buildMoreUi() {
+  const ov = document.createElement('div');
+  ov.className = 'ov'; ov.id = 'ovMore';
+  ov.innerHTML = '<div class="card"><h2>📚 더보기</h2><div id="moreBody"></div><button class="btn" data-close>닫기</button></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('[data-close]').onclick = () => closeAll();
+  const bar = $('bar'), btn = document.createElement('button');
+  btn.id = 'bMore'; btn.textContent = '📚 더보기';
+  btn.onclick = () => openMore();
+  if (bar) bar.appendChild(btn);
+})();
+function openMore() { closeAll(); $('ovMore').classList.add('on'); moreRender(); }
+function moreRender() {
+  const body = $('moreBody');
+  if (!body || !$('ovMore').classList.contains('on')) return;
+  let h;
+  const m = MORE.find(x => x.id === moreSub);
+  if (!m) {
+    moreSub = '';
+    h = '<div class="pgrid">' + MORE.slice().sort((a, b) => (safeBadge(b) ? 1 : 0) - (safeBadge(a) ? 1 : 0)).map(x => `<div class="pc" data-ms="${x.id}"><span class="tag">${x.badge && safeBadge(x) && (typeof optOn !== 'function' || optOn('dots')) ? '🔴' : ''}</span><div class="e">${x.em}</div><b>${x.n}</b>${x.d}</div>`).join('') + '</div>';
+  } else {
+    h = `<button class="btn" data-ms="" style="margin:0 0 6px">◀ 더보기 목록</button><h3 style="margin:6px 0">${m.em} ${m.n}</h3>` + m.html();
+  }
+  body.innerHTML = h;
+  const q = s => body.querySelectorAll(s);
+  q('[data-ms]').forEach(b => { b.onclick = () => { moreSub = b.dataset.ms; moreRender(); }; });
+  if (m && m.bind) m.bind(q);
+}
+function safeBadge(m) { try { return !!m.badge(); } catch (e) { return false; } }
+function moreBadgeCount() { return MORE.filter(m => m.badge && safeBadge(m)).length; }
+XH.tick.push(() => { const b = $('bMore'); if (b) { const n = moreBadgeCount(); const t = '📚 더보기' + (n ? ' 🔴' + n : ''); if (b.textContent !== t) b.textContent = t; } });
+
+/* =====================================================================
+   🏅 도감 보상: 등급별로 모든 펫을 모으거나, 전체 종류 수를 채우면 보상을 받아요
+   ===================================================================== */
+function dxSpecies() { return PETS.filter(p => p.egg !== 'rb'); }
+function dxOwned(k) { return !!S.dex[k]; }
+function dxByRar(r) { return dxSpecies().filter(p => p.r === r); }
+function dxRarDone(r) { const l = dxByRar(r); return l.length > 0 && l.every(p => dxOwned(p.k)); }
+function dxCount() { return dxSpecies().filter(p => dxOwned(p.k)).length; }
+function dxData() { return xs('dx', { claim: {} }); }
+const DX_RAR_REW = [{ b: 1500 }, { b: 4000 }, { b: 9000, inv: { grow: 2 } }, { b: 25000, inv: { age: 1 } }, { b: 80000, inv: { neonp: 1 } }];
+const DX_TOTAL = [
+  { n: 10, r: { b: 2000, inv: { food: 5, water: 5 } } },
+  { n: 20, r: { b: 8000, inv: { grow: 2 } } },
+  { n: 30, r: { b: 30000, inv: { age: 1 } } },
+  { n: 0, r: { b: 120000, inv: { neonp: 2, fly: 1 } } }              // n = 0 이면 전체
+];
+function dxTotalGoal(i) { return DX_TOTAL[i].n || dxSpecies().length; }
+function dxReadyRar(r) { return dxRarDone(r) && !dxData().claim['r' + r]; }
+function dxReadyTot(i) { return dxCount() >= dxTotalGoal(i) && !dxData().claim['t' + i]; }
+function dxAnyReady() { return RAR.some((x, r) => dxReadyRar(r)) || DX_TOTAL.some((x, i) => dxReadyTot(i)); }
+function dxClaimRar(r) { if (!dxReadyRar(r)) return false; dxData().claim['r' + r] = 1; toast('🏅 ' + RAR[r].n + ' 등급 도감 완성! ' + xGive(DX_RAR_REW[r]), 3200); return true; }
+function dxClaimTot(i) { if (!dxReadyTot(i)) return false; dxData().claim['t' + i] = 1; toast('🏅 도감 ' + dxTotalGoal(i) + '종! ' + xGive(DX_TOTAL[i].r), 3200); return true; }
+MORE.push({
+  id: 'dx', em: '🏅', n: '도감 보상', d: '등급별 · 전체 수집',
+  badge: dxAnyReady,
+  html() {
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">모은 펫 ${dxCount()} / ${dxSpecies().length}종 (로열·전설 알 전용 펫 제외)</p><h3>등급별 완성</h3>`;
+    RAR.forEach((r, i) => {
+      const l = dxByRar(i), got = l.filter(p => dxOwned(p.k)).length, done = dxData().claim['r' + i];
+      h += `<div class="row"><div class="tx"><b style="color:${r.c}">${r.n} ${got}/${l.length}</b><small>보상 ${xRw(DX_RAR_REW[i])}</small></div>${dxReadyRar(i) ? `<button data-dxr="${i}">받기</button>` : `<button class="dis">${done ? '받음' : '진행 중'}</button>`}</div>`;
+    });
+    h += '<h3>전체 수집</h3>';
+    DX_TOTAL.forEach((t, i) => {
+      const n = dxTotalGoal(i), done = dxData().claim['t' + i];
+      h += `<div class="row"><div class="tx"><b>${n}종 모으기 <small>(${Math.min(n, dxCount())}/${n})</small></b><small>보상 ${xRw(t.r)}</small></div>${dxReadyTot(i) ? `<button data-dxt="${i}">받기</button>` : `<button class="dis">${done ? '받음' : '진행 중'}</button>`}</div>`;
+    });
+    h += '<h3>아직 못 모은 펫</h3><div class="pgrid">' + dxSpecies().filter(p => !dxOwned(p.k)).slice(0, 12).map(p => `<div class="pc" style="opacity:.6"><div class="e">❔</div><b>${p.n}</b>${RAR[p.r].n} · ${(EGGS.find(e => e.pool === p.egg) || { n: '?' }).n}</div>`).join('') + '</div>';
+    return h;
+  },
+  bind(q) {
+    q('[data-dxr]').forEach(b => { b.onclick = () => { dxClaimRar(+b.dataset.dxr); moreRender(); }; });
+    q('[data-dxt]').forEach(b => { b.onclick = () => { dxClaimTot(+b.dataset.dxt); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🏆 업적: 여러 가지 목표를 이루면 벅스 · 아이템을 받아요
+   ===================================================================== */
+const ST = () => S.st;
+const PR_ACH = [
+  { id: 'h10', em: '🥚', n: '부화 초보', d: '알 10개 부화', v: () => ST().hatched, g: 10, r: { b: 1500 } },
+  { id: 'h50', em: '🥚', n: '부화 달인', d: '알 50개 부화', v: () => ST().hatched, g: 50, r: { b: 8000, inv: { grow: 2 } } },
+  { id: 'h200', em: '🐣', n: '부화 장인', d: '알 200개 부화', v: () => ST().hatched, g: 200, r: { b: 40000, inv: { age: 1 } } },
+  { id: 'n50', em: '✅', n: '친절한 주인', d: '펫 할 일 50번', v: () => ST().needs, g: 50, r: { b: 3000 } },
+  { id: 'n300', em: '✅', n: '다정한 주인', d: '펫 할 일 300번', v: () => ST().needs, g: 300, r: { b: 15000, inv: { food: 10, water: 10 } } },
+  { id: 'n1000', em: '💖', n: '최고의 주인', d: '펫 할 일 1,000번', v: () => ST().needs, g: 1000, r: { b: 60000, inv: { grow: 3 } } },
+  { id: 'r5', em: '🏁', n: '레이서', d: '레이스 5번 완주', v: () => ST().races, g: 5, r: { b: 2000 } },
+  { id: 'r30', em: '🏁', n: '베테랑 레이서', d: '레이스 30번 완주', v: () => ST().races, g: 30, r: { b: 12000 } },
+  { id: 'w3', em: '🥇', n: '우승 맛보기', d: '레이스 3번 우승', v: () => ST().wins, g: 3, r: { b: 4000 } },
+  { id: 'w15', em: '🥇', n: '우승 단골', d: '레이스 15번 우승', v: () => ST().wins, g: 15, r: { b: 25000, inv: { ride: 1 } } },
+  { id: 'w50', em: '🏆', n: '전설의 챔피언', d: '레이스 50번 우승', v: () => ST().wins, g: 50, r: { b: 100000, inv: { fly: 1 } } },
+  { id: 'g30', em: '💫', n: '고리 수집가', d: '하늘 고리 30개', v: () => ST().rings, g: 30, r: { b: 2500 } },
+  { id: 'g200', em: '💫', n: '하늘의 곡예사', d: '하늘 고리 200개', v: () => ST().rings, g: 200, r: { b: 20000 } },
+  { id: 'g1k', em: '🌠', n: '하늘의 지배자', d: '하늘 고리 1,000개', v: () => ST().rings, g: 1000, r: { b: 90000, inv: { fly: 1 } } },
+  { id: 'e1', em: '💰', n: '첫 만 벅스', d: '벅스 1만 모으기(누적)', v: () => ST().earned, g: 1e4, r: { b: 1000 } },
+  { id: 'e2', em: '💰', n: '벅스 부자', d: '벅스 10만 모으기(누적)', v: () => ST().earned, g: 1e5, r: { b: 8000 } },
+  { id: 'e3', em: '💰', n: '벅스 갑부', d: '벅스 100만 모으기(누적)', v: () => ST().earned, g: 1e6, r: { b: 60000 } },
+  { id: 'ne1', em: '✨', n: '첫 네온', d: '네온 펫 1마리 만들기', v: () => ST().neon, g: 1, r: { b: 8000 } },
+  { id: 'ne5', em: '✨', n: '네온 연구가', d: '네온 펫 5마리 만들기', v: () => ST().neon, g: 5, r: { b: 40000, inv: { neonp: 1 } } },
+  { id: 'me1', em: '🌈', n: '메가 네온', d: '메가 네온 펫 1마리', v: () => ST().mega, g: 1, r: { b: 100000, inv: { age: 2 } } },
+  { id: 'wk1', em: '🦮', n: '산책 시작', d: '펫과 10km 이동', v: () => ST().walked, g: 1e4, r: { b: 3000 } },
+  { id: 'wk2', em: '🦮', n: '장거리 산책', d: '펫과 100km 이동', v: () => ST().walked, g: 1e5, r: { b: 25000 } },
+  { id: 'lv10', em: '⭐', n: '레벨 10', d: '레벨 10 달성', v: () => S.lv, g: 10, r: { b: 5000 } },
+  { id: 'lv25', em: '⭐', n: '레벨 25', d: '레벨 25 달성', v: () => S.lv, g: 25, r: { b: 30000, inv: { grow: 3 } } },
+  { id: 'lv50', em: '🌟', n: '레벨 50', d: '레벨 50 달성', v: () => S.lv, g: 50, r: { b: 150000, inv: { age: 2 } } },
+  { id: 'p10', em: '🐾', n: '펫 가족', d: '펫 10마리 보유', v: () => S.pets.length, g: 10, r: { b: 4000 } },
+  { id: 'p30', em: '🐾', n: '펫 동물원', d: '펫 30마리 보유', v: () => S.pets.length, g: 30, r: { b: 30000 } },
+  { id: 'lg1', em: '👑', n: '전설의 주인', d: '전설 펫 1마리 보유', v: () => S.pets.filter(p => PET[p.k].r === 4).length, g: 1, r: { b: 20000 } },
+  { id: 'lg5', em: '👑', n: '전설 수집가', d: '전설 펫 5마리 보유', v: () => S.pets.filter(p => PET[p.k].r === 4).length, g: 5, r: { b: 150000, inv: { neonp: 2 } } },
+  { id: 'rf', em: '🏇', n: '하늘을 나는 탈것', d: '타고 나는 펫 1마리 (탈것 + 날기)', v: () => S.pets.filter(p => p.ride && p.fly).length, g: 1, r: { b: 6000 } }
+];
+function achData() { return xs('ach', { claim: {} }); }
+function achDone(a) { return a.v() >= a.g; }
+function achReady(a) { return achDone(a) && !achData().claim[a.id]; }
+function achAnyReady() { return PR_ACH.some(achReady); }
+function achClaim(id) {
+  const a = PR_ACH.find(x => x.id === id);
+  if (!a || !achReady(a)) return false;
+  achData().claim[id] = 1;
+  banner('🏆 ' + a.n, '#fde047', 2400);
+  toast(a.em + ' 업적 보상! ' + xGive(a.r), 3000);
+  return true;
+}
+function achClaimAll() { let n = 0; PR_ACH.forEach(a => { if (achClaim(a.id)) n++; }); return n; }
+function achCount() { return PR_ACH.filter(a => achData().claim[a.id]).length; }
+MORE.push({
+  id: 'ach', em: '🏆', n: '업적', d: '목표 달성 보상',
+  badge: achAnyReady,
+  html() {
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">보상 받은 업적 ${achCount()} / ${PR_ACH.length}</p><button class="btn p" data-ach-all="1" style="margin-top:0" ${achAnyReady() ? '' : 'style="opacity:.5"'}>🎁 받을 보상 모두 받기</button>`;
+    PR_ACH.slice().sort((a, b) => (achReady(b) ? 1 : 0) - (achReady(a) ? 1 : 0) || (achData().claim[a.id] ? 1 : 0) - (achData().claim[b.id] ? 1 : 0)).forEach(a => {
+      const got = achData().claim[a.id];
+      h += `<div class="row" style="opacity:${got ? .55 : 1}"><div class="em">${got ? '✅' : a.em}</div><div class="tx"><b>${a.n}</b><small>${a.d} · ${fmt(Math.min(a.g, a.v()))}/${fmt(a.g)}<br>보상 ${xRw(a.r)}</small></div>${achReady(a) ? `<button data-ach="${a.id}">받기</button>` : ''}</div>`;
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-ach]').forEach(b => { b.onclick = () => { achClaim(b.dataset.ach); moreRender(); }; });
+    q('[data-ach-all]').forEach(b => { b.onclick = () => { achClaimAll(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   📅 주간 도전: 매주 월요일에 바뀌는 5가지 목표 (주 번호로 정해서 모두가 같아요)
+   ===================================================================== */
+function wkId() {
+  const d = new Date(), t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return Math.floor((t / 864e5 + 3) / 7);          // 월요일 시작 주 번호
+}
+function wkDaysLeft() {
+  const d = new Date(), dow = (d.getUTCDay() + 6) % 7;   // 월=0 … 일=6
+  return 7 - dow;
+}
+const WK_POOL = [
+  { k: 'hatch', n: '알 부화시키기', em: '🥚', ev: 'hatch', goal: [6, 10, 16], rw: { b: 2500, x: 60 } },
+  { k: 'need', n: '펫 할 일 해주기', em: '✅', ev: 'need', goal: [30, 50, 80], rw: { b: 3000, x: 70 } },
+  { k: 'race', n: '레이스 완주', em: '🏁', ev: 'race', goal: [6, 10, 15], rw: { b: 3500, x: 80 } },
+  { k: 'win', n: '레이스 1등', em: '🥇', ev: 'win', goal: [2, 4, 6], rw: { b: 5000, x: 100, inv: { grow: 1 } } },
+  { k: 'ring', n: '하늘 고리 모으기', em: '💫', ev: 'ring', goal: [60, 100, 160], rw: { b: 3000, x: 70 } },
+  { k: 'walk', n: '펫과 함께 이동(m)', em: '🦮', ev: 'walk', goal: [4000, 7000, 10000], rw: { b: 2800, x: 60 } },
+  { k: 'age', n: '펫 성장시키기', em: '🌱', ev: 'age', goal: [3, 5, 8], rw: { b: 3500, x: 80, inv: { grow: 1 } } },
+  { k: 'gift', n: '선물 상자 열기', em: '🎁', ev: 'gift', goal: [4, 7, 10], rw: { b: 2600, x: 60 } },
+  { k: 'coin', n: '벅스 동전 줍기', em: '🪙', ev: 'coin', goal: [60, 100, 150], rw: { b: 2400, x: 50 } },
+  { k: 'neon', n: '네온 펫 만들기', em: '✨', ev: 'neon', goal: [1, 1, 2], rw: { b: 9000, x: 150, inv: { age: 1 } } }
+];
+function wkData() {
+  const d = xs('wk', { id: 0, list: [], bonus: 0 });
+  const id = wkId();
+  if (d.id !== id) {
+    const rnd = xRand(id * 7919 + 13);
+    const pool = WK_POOL.slice();
+    const list = [];
+    while (list.length < 5 && pool.length) {
+      const i = Math.floor(rnd() * pool.length), q = pool.splice(i, 1)[0];
+      const t = Math.floor(rnd() * 3);                                       // 쉬움 · 보통 · 어려움
+      list.push({ k: q.k, need: q.goal[t], got: 0, done: 0, mul: 1 + t * .5 });
+    }
+    d.id = id; d.list = list; d.bonus = 0;
+  }
+  return d;
+}
+function wkDef(k) { return WK_POOL.find(q => q.k === k); }
+function wkAdd(ev, n) {
+  const d = wkData();
+  d.list.forEach(q => {
+    const def = wkDef(q.k);
+    if (!def || def.ev !== ev || q.done) return;
+    const was = q.got;
+    q.got = Math.min(q.need, q.got + n);
+    if (was < q.need && q.got >= q.need) toast('📅 주간 도전 달성: ' + def.em + ' ' + def.n + '!', 2600);
+  });
+}
+function wkReward(q) {
+  const r = wkDef(q.k).rw, m = q.mul, o = {};
+  if (r.b) o.b = Math.round(r.b * m);
+  if (r.x) o.x = Math.round(r.x * m);
+  if (r.inv) o.inv = r.inv;
+  return o;
+}
+function wkReady(q) { return !q.done && q.got >= q.need; }
+function wkClaim(i) {
+  const d = wkData(), q = d.list[i];
+  if (!q || !wkReady(q)) return false;
+  q.done = 1;
+  toast('📅 ' + wkDef(q.k).em + ' 주간 보상! ' + xGive(wkReward(q)), 3000);
+  return true;
+}
+const WK_BONUS = { b: 20000, x: 300, inv: { age: 1, grow: 2 } };
+function wkBonusReady() { const d = wkData(); return !d.bonus && d.list.length > 0 && d.list.every(q => q.done); }
+function wkBonusClaim() {
+  if (!wkBonusReady()) return false;
+  wkData().bonus = 1;
+  banner('📅 주간 도전 완료!', '#fde047', 2800);
+  toast('🎉 이번 주 모두 완료! ' + xGive(WK_BONUS), 3600);
+  award(5);
+  return true;
+}
+function wkAnyReady() { const d = wkData(); return d.list.some(wkReady) || wkBonusReady(); }
+// 순간 알림 → 주간 도전 집계
+XH.ev.push((k, v) => {
+  const map = { need: 'need', hatch: 'hatch', race: 'race', ring: 'ring', walk: 'walk', gift: 'gift', coin: 'coin' };
+  if (map[k]) wkAdd(map[k], v);
+});
+XH.race.push(r => { if (r.place === 1) wkAdd('win', 1); });
+XH.age.push(() => wkAdd('age', 1));
+XH.neon.push(() => wkAdd('neon', 1));
+MORE.push({
+  id: 'wk', em: '📅', n: '주간 도전', d: '매주 월요일 새 목표',
+  badge: wkAnyReady,
+  html() {
+    const d = wkData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">새 목표까지 ${wkDaysLeft()}일 남음 · 모두 끝내면 큰 보너스!</p>`;
+    d.list.forEach((q, i) => {
+      const def = wkDef(q.k), lv = ['쉬움', '보통', '어려움'][Math.round((q.mul - 1) / .5)];
+      h += `<div class="row"><div class="em">${def.em}</div><div class="tx"><b>${def.n} <small>(${lv})</small></b><small>${fmt(q.got)}/${fmt(q.need)} · 보상 ${xRw(wkReward(q))}</small><div class="xp"><i style="width:${Math.min(100, q.got / q.need * 100)}%"></i></div></div>${q.done ? '<button class="dis">완료</button>' : `<button data-wk="${i}" class="${wkReady(q) ? '' : 'dis'}">받기</button>`}</div>`;
+    });
+    h += `<button class="btn ${wkBonusReady() ? 'p' : ''}" data-wkb="1">${d.bonus ? '✅ 주간 보너스 받음' : '🎁 주간 보너스 · ' + xRw(WK_BONUS)}</button>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-wk]').forEach(b => { b.onclick = () => { wkClaim(+b.dataset.wk); moreRender(); }; });
+    q('[data-wkb]').forEach(b => { b.onclick = () => { wkBonusClaim(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🧭 펫 탐험: 메인 펫이 아닌 펫을 탐험대에 보내면 시간이 지난 뒤 보물을 가져와요
+   - 게임을 꺼도 시간은 계속 흘러요 (저장된 시작 시각으로 계산)
+   ===================================================================== */
+const EXP_ZONES = [
+  { id: 'meadow', n: '푸른 들판', em: '🌾', sec: 180, base: 400, lv: 1, inv: ['food', 'water'], t: '가까워서 금방 돌아와요' },
+  { id: 'forest', n: '속삭이는 숲', em: '🌲', sec: 420, base: 1100, lv: 5, inv: ['food', 'toy'], t: '숲 열매와 장난감을 찾아요' },
+  { id: 'cave', n: '반짝 동굴', em: '💎', sec: 900, base: 2800, lv: 10, inv: ['grow'], t: '성장 사탕이 나올 수 있어요' },
+  { id: 'reef', n: '산호 바다', em: '🐚', sec: 1500, base: 5200, lv: 18, inv: ['grow', 'water'], t: '조개 속에 보물이 있어요' },
+  { id: 'cloud', n: '구름 위 신전', em: '☁️', sec: 2400, base: 9500, lv: 28, inv: ['age', 'grow'], t: '아주 먼 곳 · 귀한 포션이 나와요' }
+];
+const EXP_RAR_MUL = [1, 1.35, 1.9, 2.8, 4.2];          // 보내는 펫의 등급에 따라 보물이 커져요
+function expData() { return xs('exp', { list: [], done: 0, best: 0 }); }
+function expSlots() { return 1 + (S.lv >= 15 ? 1 : 0) + (S.lv >= 30 ? 1 : 0) + (S.perk.slots ? 1 : 0); }
+function expZone(id) { return EXP_ZONES.find(z => z.id === id); }
+function expPower(p) {
+  const d = PET[p.k];
+  return EXP_RAR_MUL[d.r] * (1 + p.age * .12) * (p.neon === 2 ? 2.2 : p.neon ? 1.5 : 1) * (p.ride ? 1.1 : 1) * (p.fly ? 1.15 : 1);
+}
+function expBusy(pid) { return expData().list.some(e => e.pid === pid); }
+function expLeft(e) { return Math.max(0, e.sec - (Date.now() - e.t) / 1000); }
+function expCanSend(p) { return !!p && !expBusy(p.id) && !(mainPet && mainPet.p.id === p.id) && p.id !== S.eq2; }
+function expSend(pid, zid) {
+  const d = expData(), p = petById(pid), z = expZone(zid);
+  if (!p || !z) return false;
+  if (S.lv < z.lv) { toast('레벨 ' + z.lv + '부터 갈 수 있어요'); return false; }
+  if (d.list.length >= expSlots()) { toast('탐험대가 가득 찼어요 (' + expSlots() + '팀)'); return false; }
+  if (!expCanSend(p)) { toast('이 펫은 지금 보낼 수 없어요 (꺼내 둔 펫 · 탐험 중인 펫)'); return false; }
+  d.list.push({ pid, z: zid, t: Date.now(), sec: Math.round(z.sec * (RBADMIN ? .02 : 1)) });
+  toast(z.em + ' ' + petName(p) + '이(가) ' + z.n + '로 떠났어요!', 2600);
+  sfx(700, .12);
+  saveNow();
+  return true;
+}
+function expReward(e) {
+  const p = petById(e.pid), z = expZone(e.z);
+  const pw = p ? expPower(p) : 1;
+  const rnd = xRand(xHash(e.pid + ':' + e.t));
+  const r = { b: Math.round(z.base * pw * (.8 + rnd() * .5)), x: Math.round(z.sec / 12), inv: {} };
+  z.inv.forEach(k => { if (rnd() < .55) r.inv[k] = (r.inv[k] || 0) + 1 + (rnd() < .25 ? 1 : 0); });
+  if (z.id === 'cloud' && rnd() < .08 * pw) r.inv.neonp = 1;
+  if (!Object.keys(r.inv).length) delete r.inv;
+  return r;
+}
+function expCollect(i) {
+  const d = expData(), e = d.list[i];
+  if (!e || expLeft(e) > 0) return false;
+  const r = expReward(e), p = petById(e.pid);
+  d.list.splice(i, 1);
+  d.done++;
+  if (p) petXp(p, 40 + Math.round(e.sec / 30));
+  if (r.b > d.best) d.best = r.b;
+  toast('🧭 탐험 성공! ' + xGive(r), 3200);
+  xfire('ev', 'expedition', 1);
+  return true;
+}
+function expCollectAll() { const d = expData(); let n = 0; for (let i = d.list.length - 1; i >= 0; i--) if (expCollect(i)) n++; return n; }
+function expReadyCount() { return expData().list.filter(e => expLeft(e) <= 0).length; }
+// 팔거나 합쳐서 사라진 펫이 탐험 중이면 대원 목록에서 지워 줘요
+function expClean() {
+  const d = expData(), n = d.list.length;
+  d.list = d.list.filter(e => petById(e.pid));
+  return n - d.list.length;
+}
+XH.sell.push(expClean);
+XH.neon.push(expClean);
+let expPick = '';
+MORE.push({
+  id: 'exp', em: '🧭', n: '펫 탐험', d: '보내 놓으면 보물을 가져와요',
+  badge: () => expReadyCount() > 0,
+  html() {
+    const d = expData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">탐험대 ${d.list.length}/${expSlots()}팀 · 성공 ${d.done}번 · 최고 보물 💰 ${fmt(d.best)}</p>`;
+    d.list.forEach((e, i) => {
+      const p = petById(e.pid), z = expZone(e.z), l = expLeft(e);
+      h += `<div class="row"><div class="em">${z.em}</div><div class="tx"><b>${p ? PET[p.k].em + ' ' + esc(petName(p)) : '?'} → ${z.n}</b><small>${l > 0 ? Math.ceil(l / 60) + '분 남음' : '<b style="color:#86efac">돌아왔어요!</b>'}</small></div><button data-ec="${i}" class="${l > 0 ? 'dis' : ''}">받기</button></div>`;
+    });
+    if (d.list.length > 1 && expReadyCount() > 1) h += '<button class="btn p" data-eall="1">🎁 모두 받기</button>';
+    h += '<h3>🗺️ 보낼 곳 고르기</h3>';
+    EXP_ZONES.forEach(z => {
+      h += `<div class="row" style="${expPick === z.id ? 'outline:2px solid #f472b6' : ''}"><div class="em">${z.em}</div><div class="tx"><b>${z.n}</b><small>${Math.round(z.sec / 60)}분 · Lv.${z.lv}+ · ${z.t}</small></div><button data-ez="${z.id}" class="${S.lv >= z.lv ? 'eq' : 'dis'}">${expPick === z.id ? '선택됨' : '선택'}</button></div>`;
+    });
+    if (expPick) {
+      const ps = S.pets.filter(expCanSend).sort((a, b) => expPower(b) - expPower(a)).slice(0, 12);
+      h += '<h3>보낼 펫 (보물이 클수록 위에)</h3>' + (ps.length ? '<div class="pgrid">' + ps.map(p => `<div class="pc" data-ep="${p.id}"><div class="e">${PET[p.k].em}</div><b>${esc(petName(p))}</b>${ageName(p)} · 💰 약 ${fmt(expZone(expPick).base * expPower(p))}</div>`).join('') + '</div>' : '<p style="text-align:center;opacity:.8">보낼 수 있는 펫이 없어요. 펫을 더 모아요!</p>');
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-ec]').forEach(b => { b.onclick = () => { expCollect(+b.dataset.ec); moreRender(); }; });
+    q('[data-eall]').forEach(b => { b.onclick = () => { expCollectAll(); moreRender(); }; });
+    q('[data-ez]').forEach(b => { b.onclick = () => { expPick = expPick === b.dataset.ez ? '' : b.dataset.ez; moreRender(); }; });
+    q('[data-ep]').forEach(b => { b.onclick = () => { if (expSend(b.dataset.ep, expPick)) expPick = ''; moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🌟 재능: 레벨을 올리면 재능 점수를 받아서 여섯 가지 능력을 키워요
+   - 점수는 (레벨 - 1) + 보상 받은 업적 5개마다 1점
+   - 다시 나누고 싶으면 벅스를 내고 초기화할 수 있어요
+   ===================================================================== */
+const TAL = [
+  { id: 'money', em: '💰', n: '벅스 사냥꾼', d: '벅스를 벌 때 +4%', per: .04, max: 8 },
+  { id: 'wise', em: '🧠', n: '영리한 조련사', d: '펫 경험치 +5%', per: .05, max: 8 },
+  { id: 'dash', em: '🏇', n: '질주 본능', d: '탈것 속도 +2%', per: .02, max: 8 },
+  { id: 'hatch', em: '🥚', n: '따뜻한 품', d: '알 부화 시간 -4%', per: .04, max: 6 },
+  { id: 'lucky', em: '🍀', n: '행운의 손길', d: '할 일을 끝내면 6% 확률로 먹이 +1', per: .06, max: 6 },
+  { id: 'trade', em: '🤝', n: '장사 수완', d: '펫을 팔 때 +5%', per: .05, max: 6 }
+];
+function talData() { return xs('tal', { lv: {}, resets: 0 }); }
+function talLv(id) { return talData().lv[id] || 0; }
+function talMul(id) { const t = TAL.find(x => x.id === id); return t ? talLv(id) * t.per : 0; }
+function talTotal() { return Math.max(0, S.lv - 1) + Math.floor(achCount() / 5); }
+function talUsed() { let n = 0; TAL.forEach(t => { n += talLv(t.id); }); return n; }
+function talFree() { return Math.max(0, talTotal() - talUsed()); }
+function talUp(id) {
+  const t = TAL.find(x => x.id === id);
+  if (!t || talLv(id) >= t.max) return false;
+  if (talFree() <= 0) { toast('재능 점수가 없어요 · 레벨을 올려요'); return false; }
+  talData().lv[id] = talLv(id) + 1;
+  sfx(900, .1);
+  saveNow();
+  return true;
+}
+const TAL_RESET_COST = () => 2000 + S.lv * 150;
+function talReset() {
+  if (!talUsed()) return false;
+  const c = TAL_RESET_COST();
+  if (S.bucks < c) { toast('💰 초기화에는 ' + fmt(c) + ' 벅스가 필요해요'); return false; }
+  S.bucks -= c;
+  const d = talData();
+  d.lv = {}; d.resets++;
+  toast('🔄 재능을 모두 되돌렸어요', 2400);
+  saveNow();
+  return true;
+}
+// 능력 적용
+const _tAddBucks = addBucks;
+addBucks = function (n, vipOk) { return _tAddBucks(n > 0 ? n * (1 + talMul('money')) : n, vipOk); };
+const _tPetXp = petXp;
+petXp = function (p, v) { _tPetXp(p, Math.round(v * (1 + talMul('wise')))); };
+const _tRide = rideSpeed;
+rideSpeed = function () { return _tRide() * (1 + talMul('dash')); };
+const _tBuyEgg = buyEgg;
+buyEgg = function (id, free) {
+  const n0 = S.eggs.length;
+  _tBuyEgg(id, free);
+  if (S.eggs.length > n0) { const e = S.eggs[S.eggs.length - 1]; e.need = Math.max(5, e.need * (1 - talMul('hatch'))); }
+};
+const _tComplete = completeNeed;
+completeNeed = function () {
+  _tComplete();
+  if (Math.random() < talMul('lucky')) { S.inv.food++; toast('🍀 행운! 먹이를 하나 주웠어요', 1800); }
+};
+const _tSell = sellPet;
+sellPet = function (pid) {
+  const p = petById(pid), n0 = S.pets.length, v = p ? sellPrice(p) : 0;
+  _tSell(pid);
+  if (S.pets.length < n0 && talMul('trade') > 0) { const e = Math.round(v * talMul('trade')); S.bucks += e; toast('🤝 장사 수완 +💰 ' + fmt(e), 2000); }
+};
+MORE.push({
+  id: 'tal', em: '🌟', n: '재능', d: '점수를 나눠 능력 키우기',
+  badge: () => talFree() > 0,
+  html() {
+    let h = `<p style="text-align:center;font-size:14px"><b>남은 점수 ${talFree()}</b> <small style="opacity:.8">(전체 ${talTotal()} · 레벨 + 업적)</small></p>`;
+    TAL.forEach(t => {
+      const lv = talLv(t.id);
+      h += `<div class="row"><div class="em">${t.em}</div><div class="tx"><b>${t.n} <small>${lv}/${t.max}</small></b><small>${t.d}${lv ? ' · 지금 ' + Math.round(talMul(t.id) * 100) + '%' : ''}</small><div class="xp"><i style="width:${lv / t.max * 100}%"></i></div></div><button data-tu="${t.id}" class="${lv >= t.max || talFree() <= 0 ? 'dis' : ''}">＋</button></div>`;
+    });
+    h += `<button class="btn" data-tr="1" ${talUsed() ? '' : 'style="opacity:.5"'}>🔄 다시 나누기 (💰 ${fmt(TAL_RESET_COST())})</button>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-tu]').forEach(b => { b.onclick = () => { talUp(b.dataset.tu); moreRender(); }; });
+    q('[data-tr]').forEach(b => { b.onclick = () => { talReset(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🧩 펫 퀴즈: 하루 3문제, 맞히면 벅스 · 정답이 틀리면 설명을 알려 줘요
+   - 질문은 날짜로 정해져서 하루에 한 번만 풀 수 있어요
+   ===================================================================== */
+const QZ = [
+  { q: '알을 가장 빨리 부화시키는 방법은?', a: ['부화기에 넣어 두고 기다린다', '알을 던진다', '펫을 판다', '장난감을 산다'], c: 0, e: '알은 게임을 꺼도 계속 부화해요. 시간이 지나면 열 수 있어요.' },
+  { q: '다 자란 같은 펫 몇 마리를 합치면 네온 펫이 될까요?', a: ['2마리', '3마리', '4마리', '10마리'], c: 2, e: '같은 종류 · 같은 등급의 다 자란 펫 4마리가 필요해요.' },
+  { q: '네온 동굴은 어디에서 합칠 수 있을까요?', a: ['놀이터', '네온 동굴', '해변', '학교'], c: 1, e: '네온 동굴에서 4마리를 골라 합쳐요.' },
+  { q: '펫이 "목말라요" 라고 할 때 갈 수 있는 곳은?', a: ['분수대', '캠핑장', '학교', '레이스 트랙'], c: 0, e: '분수대에서 잠깐 머물거나 물병을 주면 돼요.' },
+  { q: '탈것 포션을 쓰면 어떻게 될까요?', a: ['펫이 사라진다', '그 펫을 탈 수 있다', '펫이 커진다', '벅스가 늘어난다'], c: 1, e: '포션을 쓴 펫 1마리를 영구적으로 탈 수 있어요.' },
+  { q: '하늘을 날려면 무엇이 필요할까요?', a: ['날기 포션', '성장 사탕', '장난감', '먹이'], c: 0, e: '날기 포션을 쓴 펫을 타면 하늘을 날 수 있어요.' },
+  { q: '다음 중 가장 높은 등급은?', a: ['일반', '희귀', '전설', '고급'], c: 2, e: '일반 < 고급 < 희귀 < 영웅 < 전설 순서예요.' },
+  { q: '펫을 오래 함께 키우면 무엇이 오를까요?', a: ['나이 단계', '키보드 속도', '날씨', '밤낮'], c: 0, e: '할 일을 도우면 펫 경험치가 쌓여 아기 → 다 자람으로 커져요.' },
+  { q: '레이스에서 꼭 필요한 것은?', a: ['탈 수 있는 펫', '네온 펫', '날개', '알'], c: 0, e: '탈것 포션을 쓴 펫을 타야 레이스를 달릴 수 있어요.' },
+  { q: '"하늘 섬"에는 무엇을 타고 갈 수 있을까요?', a: ['날 수 있는 펫', '아무 펫', '알', '공'], c: 0, e: '날기 포션 펫을 타고 높이 올라가요. 순간 이동도 쓸 수 있어요.' },
+  { q: '마지막 한 마리 펫은…?', a: ['팔 수 없다', '비싸게 팔린다', '알이 된다', '도망간다'], c: 0, e: '펫이 하나도 없으면 안 되기 때문에 마지막 펫은 팔 수 없어요.' },
+  { q: '출석 보상이 가장 커지는 연속 출석일은?', a: ['3일', '5일', '7일', '30일'], c: 2, e: '연속 7일이 최대예요. 하루를 빼먹으면 다시 1일부터!' },
+  { q: '"놀고 싶어요" 를 해결하는 방법이 아닌 것은?', a: ['놀이터 가기', '공 장난감 던지기', '캠핑장에서 잠자기', '둘 다 맞다'], c: 2, e: '잠자기는 "졸려요"를 해결해요.' },
+  { q: '펫을 팔면 무엇을 얻을까요?', a: ['벅스', '알', '포션', '레벨'], c: 0, e: '등급 · 나이 · 네온 · 탈것 · 날기에 따라 값이 달라져요.' },
+  { q: '알 부화 칸은 기본으로 몇 칸일까요?', a: ['1칸', '2칸', '3칸', '10칸'], c: 2, e: '기본 3칸이고 특별 혜택으로 3칸이 더 늘어나요.' },
+  { q: '메가 네온 펫은 어떻게 만들까요?', a: ['네온 펫 4마리를 합친다', '일반 펫 4마리를 합친다', '알을 4개 깬다', '레벨 50 달성'], c: 0, e: '같은 네온 펫 4마리를 한 번 더 합치면 메가 네온!' },
+  { q: '펫 탐험에서 보낼 수 없는 펫은?', a: ['지금 꺼내 둔 펫', '쉬고 있는 펫', '레어 펫', '어린 펫'], c: 0, e: '꺼내서 함께 다니는 펫은 보낼 수 없어요.' },
+  { q: '주간 도전은 언제 바뀔까요?', a: ['매일', '매주 월요일', '매달 1일', '바뀌지 않는다'], c: 1, e: '월요일마다 새로운 다섯 가지 목표가 나와요.' },
+  { q: '"산책하고 싶어요" 를 해결하려면?', a: ['펫과 150m 걷기', '물 주기', '학교 가기', '해변 가기'], c: 0, e: '펫과 함께 150m 걸어요.' },
+  { q: '낮 · 밤 중 반짝이는 가로등이 켜지는 때는?', a: ['밤', '낮', '아침', '하루 종일'], c: 0, e: '밤이 되면 마을 가로등이 켜져요.' },
+  { q: '도감에 처음 등록되는 순간에 나오는 표시는?', a: ['🆕', '💀', '🎵', '🔒'], c: 0, e: '부화할 때 "도감에 새로 등록!" 이라고 알려 줘요.' },
+  { q: '펫에게 물을 주려면 무엇이 필요할까요?', a: ['물병', '먹이', '공', '알'], c: 0, e: '상점에서 물병을 사 두면 편해요.' },
+  { q: '성장 사탕을 먹으면?', a: ['펫 경험치 +100', '벅스 +100', '레벨업', '알 부화'], c: 0, e: '아기 펫을 빨리 키울 때 좋아요.' },
+  { q: '레이스는 몇 바퀴를 달릴까요?', a: ['1바퀴', '2~3바퀴', '10바퀴', '바퀴가 없다'], c: 1, e: '여러 바퀴를 돌아 결승선을 통과하면 돼요.' },
+  { q: '재능 점수는 무엇으로 받을까요?', a: ['레벨업', '장난감', '알 구매', '산책'], c: 0, e: '레벨을 올릴수록 점수가 많아져요.' }
+];
+function qzData() { return xs('qz', { d: '', ids: [], done: [], right: 0, total: 0, streak: 0, best: 0 }); }
+function qzToday() {
+  const d = qzData(), day = xDay();
+  if (d.d !== day) {
+    const rnd = xRand(xHash(day + 'qz'));
+    const pool = QZ.map((x, i) => i);
+    const ids = [];
+    while (ids.length < 3) ids.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+    d.d = day; d.ids = ids; d.done = [0, 0, 0];
+  }
+  return d;
+}
+const QZ_RW = { b: 600, x: 20 };
+function qzAnswer(i, a) {
+  const d = qzToday();
+  if (d.done[i]) return null;
+  const q = QZ[d.ids[i]], ok = a === q.c;
+  d.done[i] = ok ? 1 : 2;
+  d.total++;
+  if (ok) {
+    d.right++; d.streak++;
+    if (d.streak > d.best) d.best = d.streak;
+    toast('🧩 정답! ' + xGive(QZ_RW), 2600);
+  } else { d.streak = 0; sfx(200, .2); saveNow(); }
+  return { ok, e: q.e };
+}
+const QZ_ALL = { b: 2500, x: 60, inv: { grow: 1 } };
+function qzAllReady() { const d = qzToday(); return d.done.every(x => x === 1) && !d.all; }
+function qzAllClaim() { if (!qzAllReady()) return false; qzToday().all = 1; toast('🧩 세 문제 모두 정답! ' + xGive(QZ_ALL), 3200); return true; }
+function qzPending() { return qzToday().done.some(x => x === 0) || qzAllReady(); }
+let qzMsg = '';
+MORE.push({
+  id: 'qz', em: '🧩', n: '펫 퀴즈', d: '하루 3문제',
+  badge: qzPending,
+  html() {
+    const d = qzToday();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">누적 정답 ${d.right}/${d.total} · 연속 정답 ${d.streak} (최고 ${d.best})</p>`;
+    if (qzMsg) h += `<p style="background:#15123a;border-radius:12px;padding:8px;font-size:13px">${qzMsg}</p>`;
+    d.ids.forEach((id, i) => {
+      const q = QZ[id], st = d.done[i];
+      h += `<div class="row" style="flex-direction:column;align-items:stretch"><b>${i + 1}. ${q.q} ${st === 1 ? '✅' : st === 2 ? '❌' : ''}</b>`;
+      h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">' + q.a.map((t, k) => `<button class="${st ? (k === q.c ? '' : 'dis') : 'eq'}" data-qa="${i}:${k}" style="${st && k === q.c ? 'outline:2px solid #86efac' : ''}">${t}</button>`).join('') + '</div></div>';
+    });
+    h += `<button class="btn ${qzAllReady() ? 'p' : ''}" data-qall="1">${d.all ? '✅ 모두 정답 보너스 받음' : '🎁 세 문제 모두 정답 · ' + xRw(QZ_ALL)}</button>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-qa]').forEach(b => {
+      b.onclick = () => {
+        const [i, k] = b.dataset.qa.split(':').map(Number), r = qzAnswer(i, k);
+        if (r) qzMsg = (r.ok ? '⭕ ' : '❌ ') + r.e;
+        moreRender();
+      };
+    });
+    q('[data-qall]').forEach(b => { b.onclick = () => { qzAllClaim(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🧺 세트 수집: 테마별로 펫을 모으면 보상 · 네온으로 모으면 더 큰 보상
+   ===================================================================== */
+const SETS = [
+  { id: 'home', em: '🏠', n: '집 동물 친구들', keys: ['dog', 'cat', 'mouse', 'chick', 'bunny', 'pig', 'fox'], r: { b: 3000, x: 60 }, rn: { b: 15000, inv: { grow: 2 } } },
+  { id: 'farm', em: '🚜', n: '농장 가족', keys: ['cow', 'sheep', 'goat', 'duck', 'horse', 'llama', 'turkey', 'goose'], r: { b: 5000, x: 80 }, rn: { b: 25000, inv: { grow: 3 } } },
+  { id: 'safari', em: '🦒', n: '사파리 대탐험', keys: ['meerkat', 'hyena', 'zebra', 'hippo', 'elephant', 'rhino', 'giraffe', 'cheetah', 'glion'], r: { b: 8000, x: 100 }, rn: { b: 40000, inv: { age: 1 } } },
+  { id: 'jungle', em: '🌴', n: '정글 모험단', keys: ['frog', 'toucan', 'monkey', 'sloth', 'panther', 'croc', 'kingmonkey', 'tiger'], r: { b: 8000, x: 100 }, rn: { b: 40000, inv: { age: 1 } } },
+  { id: 'cats', em: '🐈', n: '고양이과 한자리', keys: ['cat', 'lion', 'cheetah', 'panther', 'tiger', 'glion'], r: { b: 6000, x: 90 }, rn: { b: 30000, inv: { grow: 3 } } },
+  { id: 'birds', em: '🐦', n: '하늘의 새들', keys: ['chick', 'owl', 'parrot', 'toucan', 'duck', 'turkey', 'goose', 'phoenix'], r: { b: 9000, x: 110 }, rn: { b: 45000, inv: { fly: 1 } } },
+  { id: 'big', em: '🐘', n: '덩치 큰 친구들', keys: ['hippo', 'elephant', 'rhino', 'giraffe', 'horse'], r: { b: 5000, x: 80 }, rn: { b: 25000, inv: { ride: 1 } } },
+  { id: 'dragons', em: '🐲', n: '용의 가문', keys: ['dragon', 'shadowdragon', 'batdragon', 'frostdragon'], r: { b: 30000, x: 200, inv: { age: 1 } }, rn: { b: 120000, inv: { neonp: 1 } } },
+  { id: 'magic', em: '🦄', n: '마법의 생물', keys: ['unicorn', 'evilunicorn', 'gunicorn', 'pegasus', 'phoenix', 'griffin'], r: { b: 35000, x: 220, inv: { age: 1 } }, rn: { b: 140000, inv: { neonp: 1 } } },
+  { id: 'gold', em: '🥇', n: '황금 컬렉션', keys: ['glion', 'goose', 'gunicorn'], r: { b: 25000, x: 180 }, rn: { b: 100000, inv: { age: 1, grow: 3 } } }
+];
+function setKeys(s) { return s.keys.filter(k => PET[k]); }
+function setOwned(s) { return setKeys(s).filter(k => !!S.dex[k]); }
+function setNeonOwned(s) { return setKeys(s).filter(k => S.pets.some(p => p.k === k && p.neon >= 1)); }
+function setData() { return xs('sets', { c: {}, cn: {} }); }
+function setDone(s) { return setKeys(s).length > 0 && setOwned(s).length === setKeys(s).length; }
+function setNeonDone(s) { return setKeys(s).length > 0 && setNeonOwned(s).length === setKeys(s).length; }
+function setReady(s) { return setDone(s) && !setData().c[s.id]; }
+function setNeonReady(s) { return setNeonDone(s) && !setData().cn[s.id]; }
+function setAnyReady() { return SETS.some(s => setReady(s) || setNeonReady(s)); }
+function setClaim(id, neon) {
+  const s = SETS.find(x => x.id === id);
+  if (!s) return false;
+  if (neon ? !setNeonReady(s) : !setReady(s)) return false;
+  (neon ? setData().cn : setData().c)[id] = 1;
+  banner(s.em + ' ' + s.n + (neon ? ' (네온)' : ''), '#f0abfc', 2600);
+  toast('🧺 세트 완성! ' + xGive(neon ? s.rn : s.r), 3200);
+  return true;
+}
+function setClaimAll() { let n = 0; SETS.forEach(s => { if (setClaim(s.id, 0)) n++; if (setClaim(s.id, 1)) n++; }); return n; }
+let setOpen = '';
+MORE.push({
+  id: 'sets', em: '🧺', n: '세트 수집', d: '테마별 펫 모으기',
+  badge: setAnyReady,
+  html() {
+    const total = SETS.length, done = SETS.filter(s => setData().c[s.id]).length, nd = SETS.filter(s => setData().cn[s.id]).length;
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">일반 세트 ${done}/${total} · 네온 세트 ${nd}/${total}</p>`;
+    if (setAnyReady()) h += '<button class="btn p" data-sall="1" style="margin-top:0">🎁 받을 수 있는 보상 모두 받기</button>';
+    SETS.forEach(s => {
+      const keys = setKeys(s), got = setOwned(s).length, ng = setNeonOwned(s).length, open = setOpen === s.id;
+      h += `<div class="row" style="flex-wrap:wrap"><div class="em">${s.em}</div><div class="tx" data-so="${s.id}" style="cursor:pointer"><b>${s.n}</b><small>모은 펫 ${got}/${keys.length} · 네온 ${ng}/${keys.length}</small><div class="xp"><i style="width:${got / keys.length * 100}%"></i></div></div>`;
+      h += setData().c[s.id] ? '<button class="dis">받음</button>' : `<button data-sc="${s.id}" class="${setReady(s) ? '' : 'dis'}">받기</button>`;
+      if (open) {
+        h += '<div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' + keys.map(k => `<span style="padding:3px 8px;border-radius:9px;background:${S.dex[k] ? '#14532d' : '#334155'};opacity:${S.dex[k] ? 1 : .6}">${S.dex[k] ? PET[k].em : '❔'} ${PET[k].n}${setNeonOwned(s).includes(k) ? ' ✨' : ''}</span>`).join('') + '</div>';
+        h += `<div style="flex-basis:100%;display:flex;gap:8px;align-items:center;margin-top:4px"><small style="flex:1">일반 ${xRw(s.r)}<br>네온 ${xRw(s.rn)}</small>${setData().cn[s.id] ? '<button class="dis">네온 받음</button>' : `<button data-sn="${s.id}" class="${setNeonReady(s) ? '' : 'dis'}">네온 받기</button>`}</div>`;
+      }
+      h += '</div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-so]').forEach(b => { b.onclick = () => { setOpen = setOpen === b.dataset.so ? '' : b.dataset.so; moreRender(); }; });
+    q('[data-sc]').forEach(b => { b.onclick = () => { setClaim(b.dataset.sc, 0); moreRender(); }; });
+    q('[data-sn]').forEach(b => { b.onclick = () => { setClaim(b.dataset.sn, 1); moreRender(); }; });
+    q('[data-sall]').forEach(b => { b.onclick = () => { setClaimAll(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🏁 레이스 기록실: 레이스 결과 · 종류별 최고 기록 · 도전 과제
+   ===================================================================== */
+function rlData() { return xs('rl', { h: [], by: {}, streak: 0, bestStreak: 0, podium: 0, claim: {} }); }
+function rlLast() { const h = rlData().h; return h.length ? h[h.length - 1] : null; }
+XH.race.push(r => {
+  const d = rlData(), p = mainPet ? mainPet.p : null, k = p ? p.k : '?';
+  d.h.push({ day: xDay(), place: r.place, t: +r.t.toFixed(1), k });
+  if (d.h.length > 40) d.h.shift();
+  const b = d.by[k] || (d.by[k] = { n: 0, win: 0, best: 0 });
+  b.n++;
+  if (r.place === 1) b.win++;
+  if (!b.best || r.t < b.best) b.best = +r.t.toFixed(1);
+  if (r.place === 1) { d.streak++; if (d.streak > d.bestStreak) d.bestStreak = d.streak; } else d.streak = 0;
+  if (r.place <= 3) d.podium++;
+});
+const RL_GOALS = [
+  { id: 'p5', n: '시상대 5번', d: '3등 안에 5번 들기', v: () => rlData().podium, g: 5, r: { b: 3000, x: 50 } },
+  { id: 'p25', n: '시상대 25번', d: '3등 안에 25번 들기', v: () => rlData().podium, g: 25, r: { b: 15000, x: 150 } },
+  { id: 's2', n: '2연승', d: '1등을 연속 2번', v: () => rlData().bestStreak, g: 2, r: { b: 4000, x: 60 } },
+  { id: 's4', n: '4연승', d: '1등을 연속 4번', v: () => rlData().bestStreak, g: 4, r: { b: 20000, x: 160, inv: { grow: 2 } } },
+  { id: 's7', n: '7연승', d: '1등을 연속 7번', v: () => rlData().bestStreak, g: 7, r: { b: 70000, x: 300, inv: { age: 1 } } },
+  { id: 'sp3', n: '여러 펫으로', d: '서로 다른 펫 3종류로 레이스', v: () => Object.keys(rlData().by).length, g: 3, r: { b: 6000, x: 80 } },
+  { id: 'sp8', n: '레이스 만능', d: '서로 다른 펫 8종류로 레이스', v: () => Object.keys(rlData().by).length, g: 8, r: { b: 40000, x: 200, inv: { ride: 1 } } }
+];
+function rlReady(g) { return g.v() >= g.g && !rlData().claim[g.id]; }
+function rlAnyReady() { return RL_GOALS.some(rlReady); }
+function rlClaim(id) {
+  const g = RL_GOALS.find(x => x.id === id);
+  if (!g || !rlReady(g)) return false;
+  rlData().claim[id] = 1;
+  toast('🏁 ' + g.n + '! ' + xGive(g.r), 3000);
+  return true;
+}
+function rlWinRate() { const h = rlData().h; return h.length ? Math.round(h.filter(x => x.place === 1).length / h.length * 100) : 0; }
+function rlAvg() { const h = rlData().h; return h.length ? h.reduce((a, b) => a + b.t, 0) / h.length : 0; }
+MORE.push({
+  id: 'rl', em: '🏁', n: '레이스 기록실', d: '기록 · 도전',
+  badge: rlAnyReady,
+  html() {
+    const d = rlData();
+    let h = `<div class="pgrid" style="margin-bottom:8px"><div class="pc"><div class="e">🥇</div><b>우승률 ${rlWinRate()}%</b>최근 ${d.h.length}번</div><div class="pc"><div class="e">⏱️</div><b>최고 ${S.best ? S.best + '초' : '-'}</b>평균 ${d.h.length ? rlAvg().toFixed(1) + '초' : '-'}</div><div class="pc"><div class="e">🔥</div><b>연승 ${d.streak}</b>최고 ${d.bestStreak}</div></div><h3>도전 과제</h3>`;
+    RL_GOALS.forEach(g => {
+      h += `<div class="row"><div class="tx"><b>${g.n}</b><small>${g.d} · ${Math.min(g.g, g.v())}/${g.g} · ${xRw(g.r)}</small></div>${d.claim[g.id] ? '<button class="dis">받음</button>' : `<button data-rg="${g.id}" class="${rlReady(g) ? '' : 'dis'}">받기</button>`}</div>`;
+    });
+    const ks = Object.keys(d.by).sort((a, b) => d.by[a].best - d.by[b].best);
+    h += '<h3>펫별 최고 기록</h3>' + (ks.length ? ks.map(k => `<div class="row"><div class="em">${PET[k] ? PET[k].em : '❔'}</div><div class="tx"><b>${PET[k] ? PET[k].n : k}</b><small>${d.by[k].best}초 · ${d.by[k].n}번 중 ${d.by[k].win}번 우승</small></div></div>`).join('') : '<p style="text-align:center;opacity:.8">아직 기록이 없어요. 레이스 트랙으로 가요!</p>');
+    const rec = d.h.slice(-8).reverse();
+    if (rec.length) h += '<h3>최근 결과</h3>' + rec.map(x => `<div class="row" style="padding:6px 10px"><div class="tx"><b>${['🥇', '🥈', '🥉', '4등'][x.place - 1]} ${x.t}초</b><small>${PET[x.k] ? PET[x.k].n : ''} · ${x.day}</small></div></div>`).join('');
+    return h;
+  },
+  bind(q) { q('[data-rg]').forEach(b => { b.onclick = () => { rlClaim(b.dataset.rg); moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🔬 알 연구소: 부화 운 기록 · 천장(보장) 시스템 · 확률표
+   - 영웅(★4) 이상이 25번 연속 안 나오면 다음 부화는 영웅 이상이 보장돼요
+   ===================================================================== */
+const LAB_PITY = 25;
+function labData() { return xs('lab', { miss: 0, n: 0, by: [0, 0, 0, 0, 0], eggs: {}, pity: 0, lastBig: '' }); }
+const _lRoll = rollPet;
+rollPet = function (eggId) {
+  const d = labData(), egg = EGGS.find(x => x.id === eggId);
+  let def = null, forced = false;
+  if (egg && d.miss >= LAB_PITY - 1 && !egg.rbOnly) {
+    const pool = PETS.filter(p => p.egg !== 'rb' && (egg.pool === 'all' || p.egg === egg.pool) && p.r >= 3);
+    if (pool.length) { def = pick(pool); forced = true; }
+  }
+  if (!def) def = _lRoll(eggId);
+  d.n++; d.by[def.r]++; d.eggs[eggId] = (d.eggs[eggId] || 0) + 1;
+  if (def.r >= 3) { d.miss = 0; d.lastBig = def.k; } else d.miss++;
+  if (forced) { d.pity++; setTimeout(() => toast('🔬 연구소 보장! 높은 등급이 나왔어요', 2600), 600); }
+  return def;
+};
+function labProb(egg, r) { const s = egg.odds.reduce((a, b) => a + b, 0); return s ? egg.odds[r] / s : 0; }
+function labPerPet(egg, def) {
+  const pool = PETS.filter(p => p.egg !== 'rb' && (egg.pool === 'all' || p.egg === egg.pool) && p.r === def.r);
+  return pool.length ? labProb(egg, def.r) / pool.length : 0;
+}
+function labLuck() {
+  const d = labData();
+  if (d.n < 5) return null;
+  // 기대 영웅 이상 수 대비 실제 수
+  let exp = 0;
+  Object.keys(d.eggs).forEach(id => { const e = EGGS.find(x => x.id === id); if (e) exp += d.eggs[id] * (labProb(e, 3) + labProb(e, 4)); });
+  const real = d.by[3] + d.by[4];
+  return exp ? real / exp : null;
+}
+function labLuckText(v) {
+  if (v === null) return '5번 이상 부화하면 알 수 있어요';
+  if (v >= 1.6) return '🍀 엄청난 행운! (' + v.toFixed(1) + '배)';
+  if (v >= 1.1) return '😊 운이 좋은 편 (' + v.toFixed(1) + '배)';
+  if (v >= .8) return '🙂 평균 (' + v.toFixed(1) + '배)';
+  return '😢 조금 아쉬운 편 (' + v.toFixed(1) + '배) · 보장이 도와줄 거예요';
+}
+let labEgg = 'pet';
+MORE.push({
+  id: 'lab', em: '🔬', n: '알 연구소', d: '확률표 · 부화 운 · 보장',
+  html() {
+    const d = labData(), egg = EGGS.find(x => x.id === labEgg) || EGGS[0];
+    let h = `<div class="pgrid" style="margin-bottom:8px"><div class="pc"><div class="e">🥚</div><b>부화 ${d.n}번</b>보장 ${d.pity}번 발동</div><div class="pc"><div class="e">🎯</div><b>보장까지 ${Math.max(0, LAB_PITY - d.miss)}번</b>영웅 이상</div></div>`;
+    h += `<p style="text-align:center;font-size:13px">운 점수: ${labLuckText(labLuck())}</p><div class="xp"><i style="width:${Math.min(100, d.miss / LAB_PITY * 100)}%;background:linear-gradient(90deg,#fde047,#f97316)"></i></div>`;
+    h += '<h3>등급별 나온 횟수</h3><div style="display:flex;gap:6px;flex-wrap:wrap">' + RAR.map((r, i) => `<span style="padding:4px 10px;border-radius:10px;background:${r.c};color:#111;font-weight:900">${r.n} ${d.by[i] || 0}</span>`).join('') + '</div>';
+    h += '<h3>알 확률표</h3><div class="tabs">' + EGGS.filter(e => !e.rbOnly).map(e => `<button data-le="${e.id}" class="${e.id === egg.id ? 'on' : ''}">${e.em} ${e.n}</button>`).join('') + '</div>';
+    RAR.forEach((r, i) => {
+      const p = labProb(egg, i) * 100;
+      if (p <= 0) return;
+      h += `<div class="row" style="padding:6px 10px"><div class="tx"><b style="color:${r.c}">${r.n}</b><div class="xp"><i style="width:${Math.min(100, p * 2)}%;background:${r.c}"></i></div></div><b>${p.toFixed(p < 10 ? 1 : 0)}%</b></div>`;
+    });
+    h += `<p style="font-size:12px;opacity:.8;text-align:center">${egg.n}: ${fmt(egg.price)}벅스 · 부화 ${egg.hatch}초</p>`;
+    return h;
+  },
+  bind(q) { q('[data-le]').forEach(b => { b.onclick = () => { labEgg = b.dataset.le; moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🗓️ 출석 달력: 이번 달에 접속한 날마다 도장을 찍고, 7 · 14 · 21 · 28일에 보상
+   ===================================================================== */
+const CAL_MILES = [
+  { n: 3, r: { b: 1200, inv: { food: 3 } } },
+  { n: 7, r: { b: 3500, x: 60, inv: { grow: 1 } } },
+  { n: 14, r: { b: 9000, x: 120, inv: { grow: 2 } } },
+  { n: 21, r: { b: 18000, x: 200, inv: { age: 1 } } },
+  { n: 28, r: { b: 45000, x: 400, inv: { neonp: 1 } } }
+];
+function calMonthKey() {
+  return xDay().slice(0, 7);
+}
+function calData() {
+  const d = xs('cal', { m: '', days: [], claim: {} });
+  const mk = calMonthKey();
+  if (d.m !== mk) {
+    d.m = mk;
+    d.days = [];
+    d.claim = {};
+  }
+  return d;
+}
+function calStamp() {
+  const d = calData(), today = +xDay().slice(8, 10);
+  if (d.days.indexOf(today) >= 0) return false;
+  d.days.push(today);
+  d.days.sort((a, b) => a - b);
+  saveNow();
+  return true;
+}
+function calDaysInMonth() {
+  const y = +calMonthKey().slice(0, 4), m = +calMonthKey().slice(5, 7);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+function calFirstDow() {
+  const y = +calMonthKey().slice(0, 4), m = +calMonthKey().slice(5, 7);
+  return new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+}
+function calReady(i) {
+  const d = calData(), m = CAL_MILES[i];
+  return d.days.length >= m.n && !d.claim[i];
+}
+function calAnyReady() {
+  return CAL_MILES.some((m, i) => calReady(i));
+}
+function calClaim(i) {
+  if (!calReady(i)) return false;
+  calData().claim[i] = 1;
+  toast('🗓️ 출석 ' + CAL_MILES[i].n + '일 보상! ' + xGive(CAL_MILES[i].r), 3200);
+  return true;
+}
+XH.tick.push(function () {
+  const d = calData();
+  const today = +xDay().slice(8, 10);
+  if (d.days.indexOf(today) < 0) calStamp();
+});
+MORE.push({
+  id: 'cal', em: '🗓️', n: '출석 달력', d: '이번 달 도장 모으기',
+  badge: calAnyReady,
+  html() {
+    const d = calData(), n = calDaysInMonth(), first = calFirstDow(), today = +xDay().slice(8, 10);
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">${calMonthKey()} · 도장 ${d.days.length}개</p>`;
+    h += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:12px">';
+    ['일', '월', '화', '수', '목', '금', '토'].forEach(function (w) {
+      h += `<b style="opacity:.7">${w}</b>`;
+    });
+    for (let i = 0; i < first; i++) h += '<span></span>';
+    for (let day = 1; day <= n; day++) {
+      const on = d.days.indexOf(day) >= 0, isToday = day === today;
+      h += `<span style="padding:6px 0;border-radius:8px;background:${on ? '#db2777' : '#15123a'};${isToday ? 'outline:2px solid #fde047;' : ''}opacity:${day > today ? .45 : 1}">${on ? '🐾' : day}</span>`;
+    }
+    h += '</div><h3>도장 보상</h3>';
+    CAL_MILES.forEach(function (m, i) {
+      h += `<div class="row"><div class="tx"><b>도장 ${m.n}개</b><small>${xRw(m.r)}</small></div>`;
+      h += d.claim[i] ? '<button class="dis">받음</button>' : `<button data-cc="${i}" class="${calReady(i) ? '' : 'dis'}">${Math.min(m.n, d.days.length)}/${m.n}</button>`;
+      h += '</div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-cc]').forEach(function (b) {
+      b.onclick = function () { calClaim(+b.dataset.cc); moreRender(); };
+    });
+  }
+});
+
+/* =====================================================================
+   🏷️ 오늘의 특가: 날짜마다 바뀌는 5가지 상품 · 하루에 한 번씩만 살 수 있어요
+   ===================================================================== */
+const DEAL_POOL = [
+  { id: 'food20', em: '🍖', n: '펫 먹이 ×20', price: 220, inv: { food: 20 }, t: '평소보다 20% 싸요' },
+  { id: 'water20', em: '💧', n: '물병 ×20', price: 150, inv: { water: 20 }, t: '평소보다 25% 싸요' },
+  { id: 'grow1', em: '🍬', n: '성장 사탕 ×2', price: 800, inv: { grow: 2 }, t: '한 개 값에 두 개에 가까워요' },
+  { id: 'grow5', em: '🍬', n: '성장 사탕 ×5', price: 1800, inv: { grow: 5 }, t: '대용량 특가' },
+  { id: 'toy', em: '🎾', n: '공 장난감 ×3', price: 260, inv: { toy: 3 }, t: '던지기 놀이용' },
+  { id: 'age1', em: '🧪', n: '성장 포션 ×1', price: 5000, inv: { age: 1 }, t: '아기 펫을 단번에 다 자라게' },
+  { id: 'ride1', em: '🏇', n: '탈것 포션 ×1', price: 1500, inv: { ride: 1 }, t: '평소보다 300벅스 싸요' },
+  { id: 'fly1', em: '🕊️', n: '날기 포션 ×1', price: 3000, inv: { fly: 1 }, t: '평소보다 500벅스 싸요' },
+  { id: 'mix', em: '🎒', n: '돌봄 세트', price: 520, inv: { food: 8, water: 8, toy: 1 }, t: '먹이 · 물 · 장난감' },
+  { id: 'xp', em: '⭐', n: '경험치 주머니', price: 700, xp: 200, t: '레벨 경험치 +200' }
+];
+function dealData() {
+  const d = xs('deal', { d: '', ids: [], bought: {}, saved: 0 });
+  const day = xDay();
+  if (d.d !== day) {
+    const rnd = xRand(xHash(day + 'deal'));
+    const pool = DEAL_POOL.slice();
+    const ids = [];
+    while (ids.length < 5) ids.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0].id);
+    d.d = day;
+    d.ids = ids;
+    d.bought = {};
+  }
+  return d;
+}
+function dealDef(id) {
+  return DEAL_POOL.find(function (x) { return x.id === id; });
+}
+function dealBuy(id) {
+  const d = dealData(), def = dealDef(id);
+  if (!def || d.ids.indexOf(id) < 0) return false;
+  if (d.bought[id]) { toast('오늘은 이미 샀어요'); return false; }
+  if (S.bucks < def.price) { toast('💰 벅스가 부족해요'); return false; }
+  S.bucks -= def.price;
+  d.bought[id] = 1;
+  if (def.inv) for (const k in def.inv) S.inv[k] = (S.inv[k] || 0) + def.inv[k];
+  if (def.xp) addXp(def.xp);
+  sfx(1000, .1);
+  toast('🏷️ ' + def.n + ' 구매!', 2000);
+  saveNow();
+  return true;
+}
+function dealLeftCount() {
+  const d = dealData();
+  return d.ids.filter(function (id) { return !d.bought[id]; }).length;
+}
+MORE.push({
+  id: 'deal', em: '🏷️', n: '오늘의 특가', d: '날마다 바뀌는 5가지',
+  html() {
+    const d = dealData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">남은 특가 ${dealLeftCount()}개 · 💰 ${fmt(S.bucks)}</p>`;
+    d.ids.forEach(function (id) {
+      const def = dealDef(id), got = d.bought[id];
+      h += `<div class="row" style="opacity:${got ? .55 : 1}"><div class="em">${def.em}</div><div class="tx"><b>${def.n}</b><small>${def.t}</small></div>`;
+      h += got ? '<button class="dis">품절</button>' : `<button data-db="${id}" class="${S.bucks >= def.price ? '' : 'dis'}">💰 ${fmt(def.price)}</button>`;
+      h += '</div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-db]').forEach(function (b) {
+      b.onclick = function () { dealBuy(b.dataset.db); moreRender(); };
+    });
+  }
+});
+
+/* =====================================================================
+   💞 친밀도: 함께 다니고 도와주고 간식을 주면 펫과 더 가까워져요
+   - 친밀도가 오르면 그 펫이 받는 경험치가 늘고, 특별한 단계에서 선물을 받아요
+   ===================================================================== */
+const BOND_NEED = [0, 30, 80, 150, 250, 400, 600, 850, 1150, 1500, 2000];  // 단계별 필요한 누적 점수
+const BOND_GIFT = {
+  3: { b: 800 },
+  5: { b: 2500, inv: { grow: 1 } },
+  7: { b: 6000, x: 80 },
+  9: { b: 14000, inv: { grow: 2 } },
+  10: { b: 30000, x: 200, inv: { age: 1 } }
+};
+const BOND_TREAT_PER_DAY = 5;
+function bondData() {
+  return xs('bond', { p: {}, treat: {}, day: '', gift: {} });
+}
+function bondDayReset() {
+  const d = bondData(), day = xDay();
+  if (d.day !== day) { d.day = day; d.treat = {}; }
+}
+function bondPts(pid) {
+  return bondData().p[pid] || 0;
+}
+function bondLv(pid) {
+  const v = bondPts(pid);
+  let lv = 0;
+  for (let i = 1; i < BOND_NEED.length; i++) if (v >= BOND_NEED[i]) lv = i;
+  return lv;
+}
+function bondAdd(pid, n) {
+  if (!pid) return;
+  const d = bondData(), before = bondLv(pid);
+  d.p[pid] = (d.p[pid] || 0) + n;
+  const after = bondLv(pid);
+  if (after > before) {
+    const p = petById(pid);
+    toast('💞 ' + (p ? petName(p) : '펫') + '와(과) 친밀도 ' + after + '단계!', 2600);
+    sfx(1000, .1);
+  }
+}
+function bondGiftReady(pid, lv) {
+  return BOND_GIFT[lv] && bondLv(pid) >= lv && !bondData().gift[pid + ':' + lv];
+}
+function bondGiftClaim(pid, lv) {
+  if (!bondGiftReady(pid, lv)) return false;
+  bondData().gift[pid + ':' + lv] = 1;
+  toast('💞 친밀도 ' + lv + '단계 선물! ' + xGive(BOND_GIFT[lv]), 3000);
+  return true;
+}
+function bondAnyReady() {
+  return S.pets.some(function (p) {
+    return Object.keys(BOND_GIFT).some(function (lv) { return bondGiftReady(p.id, +lv); });
+  });
+}
+function bondTreat(pid) {
+  bondDayReset();
+  const d = bondData();
+  if ((d.treat[pid] || 0) >= BOND_TREAT_PER_DAY) { toast('오늘은 간식을 충분히 먹었어요'); return false; }
+  if ((S.inv.food || 0) < 1) { toast('먹이가 없어요'); return false; }
+  S.inv.food--;
+  d.treat[pid] = (d.treat[pid] || 0) + 1;
+  bondAdd(pid, 8);
+  sfx(880, .08);
+  saveNow();
+  return true;
+}
+function bondXpBonus(p) {
+  return 1 + bondLv(p.id) * .02;
+}
+// 능력 연결: 경험치 보너스 · 도움을 줄 때, 함께 달릴 때 점수 쌓기
+const _bPetXp = petXp;
+petXp = function (p, v) {
+  _bPetXp(p, Math.round(v * bondXpBonus(p)));
+};
+XH.ev.push(function (k, v) {
+  if (!mainPet) return;
+  const id = mainPet.p.id;
+  if (k === 'need') bondAdd(id, 3);
+  else if (k === 'race') bondAdd(id, 5);
+  else if (k === 'walk') bondAdd(id, Math.max(1, Math.round(v / 120)));
+  else if (k === 'ring') bondAdd(id, 1);
+});
+XH.race.push(function (r) {
+  if (mainPet) bondAdd(mainPet.p.id, r.place === 1 ? 6 : 2);
+});
+XH.age.push(function (p) {
+  bondAdd(p.id, 12);
+});
+XH.sell.push(function (a) {
+  const d = bondData();
+  delete d.p[a.p.id];
+  delete d.treat[a.p.id];
+});
+let bondSel = '';
+MORE.push({
+  id: 'bond', em: '💞', n: '친밀도', d: '간식 · 선물 · 경험치 보너스',
+  badge: bondAnyReady,
+  html() {
+    bondDayReset();
+    const list = S.pets.slice().sort(function (a, b) { return bondPts(b.id) - bondPts(a.id); });
+    let h = '<p style="text-align:center;font-size:13px;opacity:.85">할 일을 돕고 함께 달리면 오르고, 먹이로 간식도 줄 수 있어요 (하루 ' + BOND_TREAT_PER_DAY + '번)<br>🍖 ' + (S.inv.food || 0) + '</p>';
+    list.slice(0, 15).forEach(function (p) {
+      const lv = bondLv(p.id), pts = bondPts(p.id), nxt = BOND_NEED[Math.min(10, lv + 1)];
+      const cur = BOND_NEED[lv], open = bondSel === p.id, left = BOND_TREAT_PER_DAY - (bondData().treat[p.id] || 0);
+      h += `<div class="row" style="flex-wrap:wrap"><div class="em">${PET[p.k].em}</div><div class="tx" data-bs="${p.id}" style="cursor:pointer"><b>${esc(petName(p))} <small>친밀도 ${lv}/10</small></b><small>${lv >= 10 ? '최고 단계!' : pts + '/' + nxt + ' · 경험치 +' + lv * 2 + '%'}</small><div class="xp"><i style="width:${lv >= 10 ? 100 : (pts - cur) / (nxt - cur) * 100}%;background:linear-gradient(90deg,#f472b6,#fb7185)"></i></div></div><button data-bt="${p.id}" class="${left > 0 && S.inv.food > 0 ? 'eq' : 'dis'}">🍖 간식 ${left}</button>`;
+      if (open) {
+        h += '<div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">';
+        Object.keys(BOND_GIFT).forEach(function (g) {
+          const done = bondData().gift[p.id + ':' + g], ready = bondGiftReady(p.id, +g);
+          h += `<button data-bg="${p.id}:${g}" class="${ready ? '' : 'dis'}" style="padding:6px 8px;border:0;border-radius:9px;font-weight:800;background:${ready ? '#22c55e' : '#334155'};color:${ready ? '#052e16' : '#94a3b8'}">${g}단계 ${done ? '✅' : xRw(BOND_GIFT[g])}</button>`;
+        });
+        h += '</div>';
+      }
+      h += '</div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-bs]').forEach(function (b) { b.onclick = function () { bondSel = bondSel === b.dataset.bs ? '' : b.dataset.bs; moreRender(); }; });
+    q('[data-bt]').forEach(function (b) { b.onclick = function () { bondTreat(b.dataset.bt); moreRender(); }; });
+    q('[data-bg]').forEach(function (b) {
+      b.onclick = function () {
+        const a = b.dataset.bg.split(':');
+        bondGiftClaim(a[0], +a[1]);
+        moreRender();
+      };
+    });
+  }
+});
+
+/* =====================================================================
+   📘 펫 백과: 모든 펫의 정보 · 이야기 · 나오는 알 · 나올 확률 · 팔 때 값
+   ===================================================================== */
+const LORE = {
+  dog: '사람과 가장 오래 함께 살아온 친구예요. 주인이 오면 꼬리를 흔들어요.',
+  cat: '높은 곳을 좋아하고 햇볕 아래 낮잠을 즐겨요. 도도하지만 속은 따뜻해요.',
+  mouse: '작지만 날쌔고 호기심이 많아서 좁은 틈도 쏙쏙 들어가요.',
+  chick: '막 알에서 나온 노란 솜털 친구예요. 삐약삐약 졸졸 따라와요.',
+  bunny: '긴 귀로 멀리 있는 소리도 들어요. 당근을 보면 눈이 반짝여요.',
+  pig: '깨끗한 걸 좋아하고 영리해요. 진흙 목욕을 아주 좋아해요.',
+  fox: '꾀가 많고 재빠른 숲의 친구예요. 푹신한 꼬리는 겨울에도 따뜻해요.',
+  unicorn: '이마의 뿔이 반짝이는 마법의 말이에요. 착한 마음을 가진 사람 곁에 머물러요.',
+  owl: '밤에도 잘 보는 커다란 눈을 가진 지혜로운 새예요.',
+  deer: '조용한 숲을 사뿐사뿐 걷는 우아한 친구예요.',
+  parrot: '들은 말을 따라 하는 알록달록 수다쟁이예요.',
+  lion: '초원의 왕이에요. 큰 갈기와 우렁찬 울음소리를 가졌어요.',
+  dragon: '불을 뿜는 전설의 생물이에요. 용기 있는 주인과 함께 날아다녀요.',
+  griffin: '독수리의 머리와 사자의 몸을 가진 하늘의 수호자예요.',
+  meerkat: '두 발로 서서 망을 보는 사막의 파수꾼이에요.',
+  hyena: '무리 지어 다니며 웃음소리 같은 울음을 내요.',
+  zebra: '줄무늬는 모두 달라서 세상에 같은 얼룩말은 없어요.',
+  hippo: '커다란 입으로 하품하는 물가의 느긋한 친구예요.',
+  elephant: '긴 코로 물도 뿌리고 친구와 인사도 해요. 기억력이 아주 좋아요.',
+  rhino: '단단한 뿔을 가졌지만 마음은 순해요.',
+  giraffe: '키가 가장 큰 동물이에요. 높은 나뭇잎도 쉽게 먹어요.',
+  cheetah: '땅에서 가장 빠르게 달리는 친구예요. 달릴 때 바람 소리가 나요.',
+  glion: '온몸이 황금빛으로 빛나는 사자예요. 햇빛 아래서는 눈이 부셔요.',
+  frog: '비 오는 날이 가장 신나요. 폴짝폴짝 멀리 뛰어요.',
+  toucan: '커다란 주황 부리가 멋진 정글의 새예요.',
+  monkey: '나무를 타고 장난치기를 좋아하는 개구쟁이예요.',
+  sloth: '느릿느릿 움직이지만 언제나 평화로워요.',
+  panther: '어둠 속에서도 반짝이는 눈을 가진 조용한 사냥꾼이에요.',
+  croc: '강가에서 눈만 빼꼼 내놓고 기다리는 느긋한 친구예요.',
+  kingmonkey: '정글의 모든 원숭이가 따르는 왕이에요. 작은 왕관을 쓰고 있어요.',
+  tiger: '멋진 줄무늬의 힘센 친구예요. 헤엄도 아주 잘 쳐요.',
+  evilunicorn: '검은 뿔을 가진 장난꾸러기 유니콘이에요. 알고 보면 외로움을 타요.',
+  cow: '아침마다 우유를 나눠 주는 농장의 든든한 친구예요.',
+  sheep: '폭신폭신한 털이 구름 같아요. 졸리면 꾸벅꾸벅해요.',
+  goat: '바위 위에서도 균형을 잘 잡는 산의 곡예사예요.',
+  duck: '뒤뚱뒤뚱 걷고 물에서는 우아하게 헤엄쳐요.',
+  horse: '바람처럼 달리는 믿음직한 친구예요. 주인과 마음이 잘 통해요.',
+  llama: '긴 목과 곱슬곱슬한 털이 매력적이에요. 가끔 침을 뱉기도 해요.',
+  turkey: '화려하게 펼친 깃털로 멋을 부리는 농장의 신사예요.',
+  goose: '황금알을 낳는다고 전해지는 신비한 거위예요.',
+  pegasus: '하얀 날개로 구름 위를 달리는 하늘의 말이에요.',
+  shadowdragon: '그림자 속에서 나타나는 어둠의 용이에요. 한밤중에 가장 강해요.',
+  batdragon: '박쥐 같은 날개를 가진 작은 용이에요. 동굴을 좋아해요.',
+  frostdragon: '차가운 숨결로 눈보라를 일으키는 서리의 용이에요.',
+  gunicorn: '온몸이 금빛으로 반짝이는 전설의 유니콘이에요.',
+  phoenix: '불꽃 속에서 다시 태어나는 불사의 새예요.'
+};
+function wikiLore(k) {
+  return LORE[k] || '아직 알려지지 않은 신비한 친구예요.';
+}
+function wikiEggs(k) {
+  const d = PET[k], out = [];
+  EGGS.forEach(function (e) {
+    if (e.rbOnly) return;
+    const pool = PETS.filter(function (p) { return p.egg !== 'rb' && (e.pool === 'all' || p.egg === e.pool) && p.r === d.r; });
+    if (!pool.some(function (p) { return p.k === k; })) return;
+    const pr = labProb(e, d.r) / pool.length * 100;
+    if (pr > 0) out.push({ e, pr });
+  });
+  return out;
+}
+function wikiSellTable(k) {
+  const base = RAR[PET[k].r].sell;
+  return {
+    baby: base,
+    grown: Math.round(base * (1 + 5 * .12)),
+    neon: Math.round(base * 4 * (1 + 5 * .12)),
+    mega: Math.round(base * 16 * (1 + 5 * .12))
+  };
+}
+function wikiSpeed(k) {
+  const d = PET[k];
+  return { baby: 12 + d.r * 1.8, grown: 12 + d.r * 1.8 + 5 * .7, neon: 12 + d.r * 1.8 + 5 * .7 + 1.5 };
+}
+let wikiFilter = -1, wikiOpen = '';
+MORE.push({
+  id: 'wiki', em: '📘', n: '펫 백과', d: '모든 펫의 정보',
+  html() {
+    let h = '<div class="tabs"><button data-wf="-1" class="' + (wikiFilter === -1 ? 'on' : '') + '">전체</button>' + RAR.map(function (r, i) { return `<button data-wf="${i}" class="${wikiFilter === i ? 'on' : ''}">${r.n}</button>`; }).join('') + '</div>';
+    const list = PETS.filter(function (p) { return p.egg !== 'rb' && (wikiFilter < 0 || p.r === wikiFilter); });
+    h += '<div class="pgrid">' + list.map(function (p) {
+      const got = !!S.dex[p.k];
+      return `<div class="pc ${wikiOpen === p.k ? 'on' : ''}" data-wo="${p.k}" style="${got ? '' : 'opacity:.7'}"><div class="e">${got ? p.em : '❔'}</div><b style="color:${RAR[p.r].c}">${got ? p.n : '???'}</b>${RAR[p.r].n}</div>`;
+    }).join('') + '</div>';
+    if (wikiOpen && PET[wikiOpen]) {
+      const k = wikiOpen, d = PET[k], got = !!S.dex[k], sp = wikiSpeed(k), sl = wikiSellTable(k), eg = wikiEggs(k);
+      h += `<div class="row" style="flex-direction:column;align-items:stretch;margin-top:10px"><div style="text-align:center;font-size:44px">${got ? d.em : '❔'}</div><b style="text-align:center;font-size:16px;color:${RAR[d.r].c}">${got ? d.n : '아직 만나지 못했어요'} · ${RAR[d.r].n}</b>`;
+      h += `<p style="margin:6px 0">${got ? wikiLore(k) : '이 펫을 부화시키면 이야기를 알 수 있어요!'}</p>`;
+      h += `<small>🏇 탈 때 속도: 아기 ${sp.baby.toFixed(1)} · 다 자람 ${sp.grown.toFixed(1)} · 네온 ${sp.neon.toFixed(1)}</small>`;
+      h += `<small>💰 팔 때 값(다 자람): 일반 ${fmt(sl.grown)} · 네온 ${fmt(sl.neon)} · 메가 ${fmt(sl.mega)}</small>`;
+      h += '<small>🥚 나오는 알: ' + (eg.length ? eg.map(function (x) { return x.e.n + ' ' + x.pr.toFixed(x.pr < 10 ? 2 : 1) + '%'; }).join(' · ') : '특별한 방법으로만 얻어요') + '</small></div>';
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-wf]').forEach(function (b) { b.onclick = function () { wikiFilter = +b.dataset.wf; moreRender(); }; });
+    q('[data-wo]').forEach(function (b) { b.onclick = function () { wikiOpen = wikiOpen === b.dataset.wo ? '' : b.dataset.wo; moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🧩 퀴즈 문제 추가 + 🏆 업적 추가 (앞 모듈의 목록에 이어서 붙여요)
+   ===================================================================== */
+[
+  { q: '펫을 꺼내 두는 이유는?', a: ['함께 다니려고', '벅스가 줄어서', '알이 깨져서', '레벨이 오르려고'], c: 0, e: '꺼낸 펫과 함께 다니며 할 일을 도와요.' },
+  { q: '다 자란 펫은 무엇이 달라질까요?', a: ['값이 오른다', '사라진다', '알이 된다', '이름이 바뀐다'], c: 0, e: '나이가 많을수록 팔 때 값이 높아져요.' },
+  { q: '같은 종류의 펫 4마리를 합칠 때 꼭 같아야 하는 것은?', a: ['종류와 등급', '이름', '색깔', '나이만'], c: 0, e: '종류가 같고 네온 등급이 같아야 하고, 모두 다 자라야 해요.' },
+  { q: '알을 부화기에 넣고 게임을 끄면?', a: ['계속 부화한다', '멈춘다', '깨진다', '사라진다'], c: 0, e: '시작한 시각을 저장해서 시간이 계속 흘러요.' },
+  { q: '"학교 가고 싶어요" 는 어디에서 해결할까요?', a: ['학교', '놀이터', '캠핑장', '분수대'], c: 0, e: '학교 건물 근처에 잠깐 머물러요.' },
+  { q: '"졸려요" 를 해결할 수 있는 곳은?', a: ['집이나 캠핑장', '분수대', '레이스 트랙', '네온 동굴'], c: 0, e: '집 침대나 캠핑장에서 쉬어요.' },
+  { q: '"씻고 싶어요" 를 해결할 수 있는 곳은?', a: ['집 욕조나 해변', '학교', '놀이터', '펫 상점'], c: 0, e: '집이나 남쪽 해변의 물가로 가요.' },
+  { q: '다음 중 새는?', a: ['앵무새', '하마', '호랑이', '악어'], c: 0, e: '앵무새는 말을 따라 하는 새예요.' },
+  { q: '다음 중 농장 알에서 나오는 펫은?', a: ['젖소', '코끼리', '개구리', '호랑이'], c: 0, e: '젖소 · 양 · 염소 · 오리 같은 농장 친구들이 나와요.' },
+  { q: '다음 중 사파리 알에서 나오는 펫은?', a: ['기린', '여우', '사슴', '돼지'], c: 0, e: '기린 · 코끼리 · 치타 같은 초원의 친구들이 나와요.' },
+  { q: '다음 중 정글 알에서 나오는 펫은?', a: ['호랑이', '고양이', '양', '병아리'], c: 0, e: '호랑이 · 원숭이 · 악어 같은 정글 친구들이 나와요.' },
+  { q: '친밀도를 올리는 방법이 아닌 것은?', a: ['펫을 판다', '간식을 준다', '함께 달린다', '할 일을 도와준다'], c: 0, e: '펫을 팔면 친밀도 기록도 함께 사라져요.' },
+  { q: '펫 탐험이 끝나면?', a: ['돌아와서 보물을 받는다', '펫이 사라진다', '레벨이 내려간다', '알이 깨진다'], c: 0, e: '탐험이 끝나면 받기 버튼으로 보물을 받아요.' },
+  { q: '재능을 다시 나누려면?', a: ['벅스를 내고 초기화', '새 계정을 만든다', '펫을 판다', '불가능하다'], c: 0, e: '벅스를 내면 재능을 되돌리고 다시 정할 수 있어요.' },
+  { q: '출석 달력에서 도장은 언제 찍힐까요?', a: ['그날 접속하면', '레이스 1등', '알 부화', '펫 판매'], c: 0, e: '하루 한 번 접속하면 자동으로 도장이 찍혀요.' },
+  { q: '오늘의 특가는 얼마나 자주 바뀔까요?', a: ['하루마다', '일주일마다', '한 달마다', '바뀌지 않는다'], c: 0, e: '날짜가 바뀌면 새로운 다섯 가지 상품이 나와요.' },
+  { q: '알 연구소의 보장은 무엇일까요?', a: ['영웅 이상이 안 나오면 다음엔 보장', '알이 공짜', '펫이 두 마리', '레벨이 오른다'], c: 0, e: '25번 연속 못 나오면 다음 부화는 영웅 이상이에요.' },
+  { q: '하늘 고리를 모으려면?', a: ['하늘을 나는 펫을 탄다', '걷는다', '알을 깬다', '펫을 판다'], c: 0, e: '날 수 있는 펫을 타고 고리를 통과해요.' },
+  { q: '메가 네온을 더 합칠 수 있을까요?', a: ['없어요', '있어요', '한 번 더', '벅스를 내면'], c: 0, e: '메가 네온이 가장 높은 단계예요.' },
+  { q: '펫이 하는 말풍선에 나오는 것은?', a: ['필요한 것', '노래 가사', '날씨', '순위'], c: 0, e: '펫이 원하는 것을 알려 줘요. 도와주면 보상을 받아요.' }
+].forEach(function (x) { QZ.push(x); });
+[
+  { id: 'q10', em: '🧩', n: '퀴즈 새싹', d: '퀴즈 정답 10번', v: () => qzData().right, g: 10, r: { b: 3000 } },
+  { id: 'q50', em: '🧩', n: '퀴즈 박사', d: '퀴즈 정답 50번', v: () => qzData().right, g: 50, r: { b: 20000, inv: { grow: 2 } } },
+  { id: 'qs5', em: '🔥', n: '연속 정답 5', d: '퀴즈 5문제 연속 정답', v: () => qzData().best, g: 5, r: { b: 8000 } },
+  { id: 'ex5', em: '🧭', n: '탐험 대장', d: '탐험 5번 성공', v: () => expData().done, g: 5, r: { b: 5000 } },
+  { id: 'ex30', em: '🧭', n: '탐험왕', d: '탐험 30번 성공', v: () => expData().done, g: 30, r: { b: 50000, inv: { age: 1 } } },
+  { id: 'bd1', em: '💞', n: '절친', d: '친밀도 5단계 펫 만들기', v: () => S.pets.filter(p => bondLv(p.id) >= 5).length, g: 1, r: { b: 8000 } },
+  { id: 'bd2', em: '💞', n: '영원한 친구', d: '친밀도 10단계 펫 만들기', v: () => S.pets.filter(p => bondLv(p.id) >= 10).length, g: 1, r: { b: 60000, inv: { neonp: 1 } } },
+  { id: 'st3', em: '🧺', n: '세트 수집가', d: '일반 세트 3개 완성', v: () => SETS.filter(s => setDone(s)).length, g: 3, r: { b: 12000 } },
+  { id: 'st8', em: '🧺', n: '세트 마스터', d: '일반 세트 8개 완성', v: () => SETS.filter(s => setDone(s)).length, g: 8, r: { b: 80000, inv: { age: 2 } } },
+  { id: 'cal2', em: '🗓️', n: '개근상', d: '이번 달 도장 20개', v: () => calData().days.length, g: 20, r: { b: 15000 } },
+  { id: 'tl5', em: '🌟', n: '재능 부자', d: '재능 점수 20점 쓰기', v: () => talUsed(), g: 20, r: { b: 12000 } },
+  { id: 'lb1', em: '🔬', n: '연구소 단골', d: '알 100번 부화', v: () => labData().n, g: 100, r: { b: 50000, inv: { grow: 3 } } }
+].forEach(function (x) { PR_ACH.push(x); });
+
+/* =====================================================================
+   🏋️ 훈련소: 펫에게 속도 · 체력 · 매력을 훈련시켜요 (시간이 걸리는 훈련)
+   - 속도: 탈 때 속도 증가   - 체력: 탐험 보물 증가   - 매력: 팔 때 값 증가
+   ===================================================================== */
+const TR_STATS = [
+  { id: 'spd', em: '💨', n: '속도', per: .015, d: '탈 때 속도 +1.5%/단계' },
+  { id: 'sta', em: '💪', n: '체력', per: .03, d: '탐험 보물 +3%/단계' },
+  { id: 'chm', em: '💖', n: '매력', per: .025, d: '팔 때 값 +2.5%/단계' }
+];
+const TR_MAX = 10;
+function trCost(lv) {
+  return Math.round(300 * Math.pow(1.45, lv));
+}
+function trSec(lv) {
+  return 60 + lv * 45;
+}
+function trData() {
+  return xs('tr', { st: {}, job: null, done: 0, slots: 1 });
+}
+function trLv(pid, id) {
+  const s = trData().st[pid];
+  return s && s[id] ? s[id] : 0;
+}
+function trMul(pid, id) {
+  const def = TR_STATS.find(function (x) { return x.id === id; });
+  return def ? trLv(pid, id) * def.per : 0;
+}
+function trLeft(j) {
+  return Math.max(0, j.sec - (Date.now() - j.t) / 1000);
+}
+function trStart(pid, id) {
+  const d = trData(), p = petById(pid);
+  if (!p) return false;
+  if (d.job) { toast('이미 훈련 중이에요'); return false; }
+  const lv = trLv(pid, id);
+  if (lv >= TR_MAX) { toast('이미 최고 단계예요'); return false; }
+  const c = trCost(lv);
+  if (S.bucks < c) { toast('💰 ' + fmt(c) + ' 벅스가 필요해요'); return false; }
+  S.bucks -= c;
+  d.job = { pid: pid, id: id, t: Date.now(), sec: Math.round(trSec(lv) * (RBADMIN ? .02 : 1)) };
+  toast('🏋️ ' + petName(p) + ' 훈련 시작!', 2200);
+  sfx(600, .1);
+  saveNow();
+  return true;
+}
+function trFinish() {
+  const d = trData(), j = d.job;
+  if (!j || trLeft(j) > 0) return false;
+  const p = petById(j.pid);
+  if (p) {
+    const s = d.st[j.pid] || (d.st[j.pid] = {});
+    s[j.id] = (s[j.id] || 0) + 1;
+    petXp(p, 25);
+    toast('🏋️ 훈련 성공! ' + TR_STATS.find(function (x) { return x.id === j.id; }).n + ' ' + s[j.id] + '단계', 2800);
+    bondAdd(p.id, 6);
+  }
+  d.job = null;
+  d.done++;
+  jingle();
+  saveNow();
+  return true;
+}
+function trReady() {
+  const j = trData().job;
+  return !!j && trLeft(j) <= 0;
+}
+// 능력 연결: 속도 · 팔 때 값 · 탐험 보물
+const _trRide = rideSpeed;
+rideSpeed = function () {
+  const v = _trRide();
+  return mainPet ? v * (1 + trMul(mainPet.p.id, 'spd')) : v;
+};
+const _trSell = sellPet;
+sellPet = function (pid) {
+  const p = petById(pid), n0 = S.pets.length, base = p ? sellPrice(p) : 0, m = p ? trMul(pid, 'chm') : 0;
+  _trSell(pid);
+  if (S.pets.length < n0 && m > 0) {
+    const e = Math.round(base * m);
+    S.bucks += e;
+    toast('💖 매력 보너스 +💰 ' + fmt(e), 2000);
+  }
+  if (S.pets.length < n0) delete trData().st[pid];
+};
+const _trExpReward = expReward;
+expReward = function (e) {
+  const r = _trExpReward(e), m = trMul(e.pid, 'sta');
+  if (m > 0) r.b = Math.round(r.b * (1 + m));
+  return r;
+};
+XH.tick.push(function () {
+  const d = trData();
+  if (d.job && trLeft(d.job) <= 0 && !d.job.told) {
+    d.job.told = 1;
+    toast('🏋️ 훈련이 끝났어요! 훈련소에서 확인해요', 2600);
+  }
+});
+let trSel = '';
+MORE.push({
+  id: 'tr', em: '🏋️', n: '훈련소', d: '속도 · 체력 · 매력',
+  badge: trReady,
+  html() {
+    const d = trData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">훈련 ${d.done}번 · 한 번에 한 마리</p>`;
+    if (d.job) {
+      const p = petById(d.job.pid), l = trLeft(d.job), def = TR_STATS.find(function (x) { return x.id === d.job.id; });
+      h += `<div class="row" style="outline:2px solid #fde047"><div class="em">${def.em}</div><div class="tx"><b>${p ? esc(petName(p)) : '?'} · ${def.n} 훈련</b><small>${l > 0 ? Math.ceil(l) + '초 남음' : '<b style="color:#86efac">끝났어요!</b>'}</small></div><button data-tf="1" class="${l > 0 ? 'dis' : ''}">받기</button></div>`;
+    }
+    h += '<h3>훈련할 펫</h3><div class="pgrid">' + S.pets.slice(0, 18).map(function (p) {
+      return `<div class="pc ${trSel === p.id ? 'on' : ''}" data-tp="${p.id}"><div class="e">${PET[p.k].em}</div><b>${esc(petName(p))}</b>💨${trLv(p.id, 'spd')} 💪${trLv(p.id, 'sta')} 💖${trLv(p.id, 'chm')}</div>`;
+    }).join('') + '</div>';
+    if (trSel && petById(trSel)) {
+      h += '<h3>' + esc(petName(petById(trSel))) + '의 능력</h3>';
+      TR_STATS.forEach(function (s) {
+        const lv = trLv(trSel, s.id);
+        h += `<div class="row"><div class="em">${s.em}</div><div class="tx"><b>${s.n} <small>${lv}/${TR_MAX}</small></b><small>${s.d}${lv ? ' · 지금 +' + (trMul(trSel, s.id) * 100).toFixed(1) + '%' : ''}</small><div class="xp"><i style="width:${lv / TR_MAX * 100}%"></i></div></div><button data-ts="${s.id}" class="${lv >= TR_MAX || d.job ? 'dis' : ''}">${lv >= TR_MAX ? '최고' : '💰 ' + fmt(trCost(lv))}</button></div>`;
+      });
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-tp]').forEach(function (b) { b.onclick = function () { trSel = b.dataset.tp; moreRender(); }; });
+    q('[data-ts]').forEach(function (b) { b.onclick = function () { trStart(trSel, b.dataset.ts); moreRender(); }; });
+    q('[data-tf]').forEach(function (b) { b.onclick = function () { trFinish(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   📮 펫 의뢰: 마을 사람들이 원하는 펫을 구해 주면 큰 보상을 받아요
+   - 날마다 의뢰가 바뀌고, 완료하면 해당 펫이 사라지지 않고 '보여 주기'만 해요 (가진 펫 확인)
+   ===================================================================== */
+const ORD_NPCS = [
+  { n: '농부 하늘', em: '🧑‍🌾' },
+  { n: '모험가 보람', em: '🧗' },
+  { n: '요리사 다온', em: '🧑‍🍳' },
+  { n: '선생님 마루', em: '🧑‍🏫' },
+  { n: '마법사 이든', em: '🧙' },
+  { n: '화가 새봄', em: '🧑‍🎨' },
+  { n: '어부 바다', em: '🎣' },
+  { n: '과학자 나래', em: '🧑‍🔬' }
+];
+const ORDER_KINDS = [
+  { id: 'rar', t: (n, r) => `${RAR[r].n} 등급 펫을 ${n}마리 보여 주세요`, pick: rnd => ({ r: 1 + Math.floor(rnd() * 3), n: 1 + Math.floor(rnd() * 3) }), ok: o => S.pets.filter(p => PET[p.k].r >= o.r).length >= o.n, rw: o => ({ b: 1500 * o.n * (o.r + 1), x: 30 * o.n }) },
+  { id: 'age', t: (n) => `다 자란 펫을 ${n}마리 보여 주세요`, pick: rnd => ({ n: 1 + Math.floor(rnd() * 4) }), ok: o => S.pets.filter(p => p.age >= 5).length >= o.n, rw: o => ({ b: 1800 * o.n, x: 30 * o.n }) },
+  { id: 'ride', t: (n) => `탈 수 있는 펫을 ${n}마리 보여 주세요`, pick: rnd => ({ n: 1 + Math.floor(rnd() * 2) }), ok: o => S.pets.filter(p => p.ride).length >= o.n, rw: o => ({ b: 3500 * o.n, x: 40 * o.n }) },
+  { id: 'fly', t: (n) => `날 수 있는 펫을 ${n}마리 보여 주세요`, pick: rnd => ({ n: 1 }), ok: o => S.pets.filter(p => p.fly).length >= o.n, rw: o => ({ b: 6000, x: 60 }) },
+  { id: 'neon', t: (n) => `네온 펫을 ${n}마리 보여 주세요`, pick: rnd => ({ n: 1 }), ok: o => S.pets.filter(p => p.neon >= 1).length >= o.n, rw: o => ({ b: 10000, x: 100, inv: { grow: 1 } }) },
+  { id: 'cnt', t: (n) => `펫을 모두 ${n}마리 가지고 있어야 해요`, pick: rnd => ({ n: 5 + Math.floor(rnd() * 4) * 3 }), ok: o => S.pets.length >= o.n, rw: o => ({ b: 200 * o.n, x: 20 }) },
+  { id: 'dex', t: (n) => `도감을 ${n}종 채워 주세요`, pick: rnd => ({ n: 6 + Math.floor(rnd() * 5) * 3 }), ok: o => dxCount() >= o.n, rw: o => ({ b: 350 * o.n, x: 30 }) },
+  { id: 'bond', t: (n) => `친밀도 ${n}단계 이상의 펫을 보여 주세요`, pick: rnd => ({ n: 2 + Math.floor(rnd() * 3) }), ok: o => S.pets.some(p => bondLv(p.id) >= o.n), rw: o => ({ b: 2500 * o.n, x: 40 * o.n }) }
+];
+function ordData() {
+  const d = xs('ord', { d: '', list: [], done: 0 });
+  const day = xDay();
+  if (d.d !== day) {
+    const rnd = xRand(xHash(day + 'ord'));
+    const kinds = ORDER_KINDS.slice();
+    const list = [];
+    for (let i = 0; i < 3; i++) {
+      const k = kinds.splice(Math.floor(rnd() * kinds.length), 1)[0];
+      const npc = ORD_NPCS[Math.floor(rnd() * ORD_NPCS.length)];
+      list.push({ k: k.id, a: k.pick(rnd), npc: npc.n, em: npc.em, got: 0 });
+    }
+    d.d = day;
+    d.list = list;
+  }
+  return d;
+}
+function ordKind(id) {
+  return ORDER_KINDS.find(function (x) { return x.id === id; });
+}
+function ordText(o) {
+  const k = ordKind(o.k);
+  return k.t(o.a.n, o.a.r || 0);
+}
+function ordReward(o) {
+  return ordKind(o.k).rw(o.a);
+}
+function ordReady(o) {
+  return !o.got && ordKind(o.k).ok(o.a);
+}
+function ordAnyReady() {
+  return ordData().list.some(ordReady);
+}
+function ordClaim(i) {
+  const d = ordData(), o = d.list[i];
+  if (!o || !ordReady(o)) return false;
+  o.got = 1;
+  d.done++;
+  toast('📮 ' + o.npc + '이(가) 기뻐해요! ' + xGive(ordReward(o)), 3200);
+  xfire('ev', 'order', 1);
+  return true;
+}
+MORE.push({
+  id: 'ord', em: '📮', n: '펫 의뢰', d: '마을 사람들의 부탁',
+  badge: ordAnyReady,
+  html() {
+    const d = ordData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">오늘의 의뢰 3건 · 지금까지 ${d.done}건 완료</p>`;
+    d.list.forEach(function (o, i) {
+      h += `<div class="row"><div class="em">${o.em}</div><div class="tx"><b>${o.npc}</b><small>${ordText(o)}<br>보상 ${xRw(ordReward(o))}</small></div>`;
+      h += o.got ? '<button class="dis">완료</button>' : `<button data-od="${i}" class="${ordReady(o) ? '' : 'dis'}">${ordReady(o) ? '완료!' : '아직'}</button>`;
+      h += '</div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-od]').forEach(function (b) { b.onclick = function () { ordClaim(+b.dataset.od); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🗺️ 보물 지도: 오늘 숨겨진 장소 세 곳을 찾아가면 보물을 받아요
+   - 장소는 날짜로 정해지고, 단서를 읽고 마을을 돌아다녀요 (순간 이동도 OK)
+   ===================================================================== */
+const TS_SPOTS = [
+  { id: 'fountain', clue: '물이 시원하게 솟는 곳 근처에 반짝이는 게 있대요', r: { b: 800, x: 20 } },
+  { id: 'nursery', clue: '알을 파는 가게 앞에 뭔가 묻혀 있어요', r: { b: 1000, x: 20 } },
+  { id: 'shop', clue: '펫 용품이 가득한 가게 뒤쪽을 찾아봐요', r: { b: 1000, x: 20 } },
+  { id: 'home', clue: '내 집 마당에서 오래된 상자를 발견했다는 소문이 있어요', r: { b: 800, x: 20, inv: { food: 2 } } },
+  { id: 'school', clue: '학교 운동장 한가운데에 비밀 주머니가 있어요', r: { b: 1200, x: 25 } },
+  { id: 'park', clue: '미끄럼틀 아래 모래 속을 파 보세요', r: { b: 1200, x: 25, inv: { toy: 1 } } },
+  { id: 'camp', clue: '캠핑장 모닥불 옆에 은빛 상자가 있어요', r: { b: 1500, x: 30, inv: { water: 3 } } },
+  { id: 'beach', clue: '남쪽 바닷가 모래에 조개 보물이 있대요', r: { b: 1800, x: 35, inv: { grow: 1 } } },
+  { id: 'race', clue: '레이스 트랙 출발선 근처에서 금빛이 보였대요', r: { b: 1800, x: 35 } },
+  { id: 'neon', clue: '네온 동굴 입구에서 형형색색 빛나는 돌이 있어요', r: { b: 2200, x: 45, inv: { grow: 1 } } }
+];
+function tsData() {
+  const d = xs('ts', { d: '', ids: [], found: [], total: 0, all: 0 });
+  const day = xDay();
+  if (d.d !== day) {
+    const rnd = xRand(xHash(day + 'ts'));
+    const pool = TS_SPOTS.map(function (s) { return s.id; });
+    const ids = [];
+    while (ids.length < 3) ids.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+    d.d = day;
+    d.ids = ids;
+    d.found = [];
+    d.all = 0;
+  }
+  return d;
+}
+function tsSpot(id) {
+  return TS_SPOTS.find(function (s) { return s.id === id; });
+}
+function tsFind(id) {
+  const d = tsData();
+  if (d.ids.indexOf(id) < 0 || d.found.indexOf(id) >= 0) return false;
+  const s = tsSpot(id);
+  d.found.push(id);
+  d.total++;
+  banner('🗺️ 보물 발견!', '#fde047', 2200);
+  toast(PLACES[id].em + ' ' + PLACES[id].n + ' 보물! ' + xGive(s.r), 3200);
+  xfire('ev', 'treasure', 1);
+  if (d.found.length === 3) setTimeout(tsAllCheck, 600);
+  return true;
+}
+const TS_ALL = { b: 5000, x: 100, inv: { grow: 1 } };
+function tsAllCheck() {
+  const d = tsData();
+  if (d.found.length < 3 || d.all) return false;
+  d.all = 1;
+  toast('🗺️ 오늘의 보물 모두 찾았어요! ' + xGive(TS_ALL), 3400);
+  award(2);
+  return true;
+}
+XH.tick.push(function () {
+  if (!P || typeof inPlace !== 'function') return;
+  const d = tsData();
+  for (let i = 0; i < d.ids.length; i++) {
+    const id = d.ids[i];
+    if (d.found.indexOf(id) < 0 && inPlace(id)) tsFind(id);
+  }
+});
+MORE.push({
+  id: 'ts', em: '🗺️', n: '보물 지도', d: '오늘의 숨은 장소 3곳',
+  badge: function () { return tsData().found.length < 3; },
+  html() {
+    const d = tsData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">찾은 보물 ${d.found.length}/3 · 지금까지 ${d.total}개</p>`;
+    d.ids.forEach(function (id) {
+      const s = tsSpot(id), got = d.found.indexOf(id) >= 0;
+      h += `<div class="row" style="opacity:${got ? .6 : 1}"><div class="em">${got ? '✅' : '🗺️'}</div><div class="tx"><b>${got ? PLACES[id].em + ' ' + PLACES[id].n : '숨겨진 장소'}</b><small>${s.clue}<br>보상 ${xRw(s.r)}</small></div></div>`;
+    });
+    h += `<p style="text-align:center;font-size:12px;opacity:.8">세 곳을 모두 찾으면 보너스 ${xRw(TS_ALL)}</p>`;
+    return h;
+  }
+});
+
+/* =====================================================================
+   🎪 주간 이벤트: 주마다 바뀌는 특별 혜택 (벅스 · 경험치 · 부화 · 판매)
+   ===================================================================== */
+const EVENTS = [
+  { id: 'coin', em: '💰', n: '벅스 축제', d: '벅스를 벌 때 +25%', m: { b: .25 } },
+  { id: 'study', em: '📚', n: '펫 학교 주간', d: '펫 경험치 +30%', m: { p: .3 } },
+  { id: 'warm', em: '🔥', n: '따뜻한 봄바람', d: '알 부화 시간 -20%', m: { h: .2 } },
+  { id: 'market', em: '🛍️', n: '큰 장터', d: '펫을 팔 때 +20%', m: { s: .2 } },
+  { id: 'party', em: '🎉', n: '펫 파티', d: '벅스 +10% · 경험치 +10%', m: { b: .1, p: .1 } },
+  { id: 'race', em: '🏁', n: '레이스 대회', d: '레이스 보상 +50%', m: { r: .5 } },
+  { id: 'quiet', em: '🌙', n: '고요한 주간', d: '탐험 보물 +30%', m: { e: .3 } }
+];
+function evOfWeek(w) {
+  const rnd = xRand(xHash('ev' + w));
+  return EVENTS[Math.floor(rnd() * EVENTS.length)];
+}
+function evNow() {
+  return evOfWeek(wkId());
+}
+function evM(key) {
+  const e = evNow();
+  return e.m[key] || 0;
+}
+const _evAddBucks = addBucks;
+addBucks = function (n, vipOk) {
+  return _evAddBucks(n > 0 ? n * (1 + evM('b')) : n, vipOk);
+};
+const _evPetXp = petXp;
+petXp = function (p, v) {
+  _evPetXp(p, Math.round(v * (1 + evM('p'))));
+};
+const _evBuyEgg = buyEgg;
+buyEgg = function (id, free) {
+  const n0 = S.eggs.length;
+  _evBuyEgg(id, free);
+  if (S.eggs.length > n0 && evM('h') > 0) {
+    const e = S.eggs[S.eggs.length - 1];
+    e.need = Math.max(5, e.need * (1 - evM('h')));
+  }
+};
+const _evSell = sellPet;
+sellPet = function (pid) {
+  const p = petById(pid), n0 = S.pets.length, v = p ? sellPrice(p) : 0;
+  _evSell(pid);
+  if (S.pets.length < n0 && evM('s') > 0) {
+    const e = Math.round(v * evM('s'));
+    S.bucks += e;
+    toast('🛍️ 장터 보너스 +💰 ' + fmt(e), 2000);
+  }
+};
+XH.race.push(function (r) {
+  if (evM('r') <= 0) return;
+  const base = [300, 160, 90, 40][r.place - 1] || 0;
+  const e = Math.round(base * evM('r'));
+  if (e > 0) {
+    S.bucks += e;
+    S.st.earned += e;
+    toast('🏁 대회 보너스 +💰 ' + fmt(e), 2200);
+  }
+});
+const _evExp = expReward;
+expReward = function (e) {
+  const r = _evExp(e);
+  if (evM('e') > 0) r.b = Math.round(r.b * (1 + evM('e')));
+  return r;
+};
+let evToldWeek = 0;
+XH.tick.push(function () {
+  const w = wkId();
+  if (evToldWeek !== w && $('ovInfo') && !$('ovInfo').classList.contains('on')) {
+    evToldWeek = w;
+    const e = evNow();
+    setTimeout(function () { toast(e.em + ' 이번 주 이벤트: ' + e.n + ' · ' + e.d, 4200); }, 2500);
+  }
+});
+MORE.push({
+  id: 'event', em: '🎪', n: '주간 이벤트', d: '이번 주 특별 혜택',
+  html() {
+    const w = wkId(), e = evNow();
+    let h = `<div class="row" style="outline:2px solid #fde047"><div class="em">${e.em}</div><div class="tx"><b>${e.n}</b><small>${e.d} · ${wkDaysLeft()}일 남음</small></div></div><h3>앞으로의 이벤트</h3>`;
+    for (let i = 1; i <= 4; i++) {
+      const n = evOfWeek(w + i);
+      h += `<div class="row" style="padding:6px 10px;opacity:.85"><div class="em" style="font-size:22px">${n.em}</div><div class="tx"><b>${i}주 뒤: ${n.n}</b><small>${n.d}</small></div></div>`;
+    }
+    return h;
+  }
+});
+
+/* =====================================================================
+   🐷 저금통 + 🎡 행운의 룰렛
+   - 저금통: 맡긴 벅스에 하루 1% 이자 (이자는 저금액의 10%까지만 쌓여요)
+   - 룰렛: 하루에 한 번 무료, 추가는 벅스로
+   ===================================================================== */
+function pgData() {
+  return xs('pg', { amt: 0, last: '', earned: 0 });
+}
+function pgDays(last) {
+  if (!last) return 0;
+  const a = Date.parse(last + 'T00:00:00Z'), b = Date.parse(xDay() + 'T00:00:00Z');
+  return Math.max(0, Math.round((b - a) / 864e5));
+}
+function pgCap() {
+  return Math.round(pgData().amt * .1);
+}
+function pgInterest() {
+  const d = pgData();
+  if (!d.amt || !d.last) return 0;
+  const days = Math.min(30, pgDays(d.last));
+  return Math.min(pgCap(), Math.floor(d.amt * .01 * days));
+}
+function pgDeposit(n) {
+  const d = pgData();
+  n = Math.min(Math.floor(n), Math.floor(S.bucks));
+  if (n <= 0) { toast('맡길 벅스가 없어요'); return false; }
+  pgCollect(true);
+  S.bucks -= n;
+  d.amt += n;
+  if (!d.last) d.last = xDay();
+  sfx(900, .1);
+  saveNow();
+  return true;
+}
+function pgCollect(silent) {
+  const d = pgData(), i = pgInterest();
+  if (i > 0) {
+    S.bucks += i;
+    d.earned += i;
+    if (!silent) toast('🐷 이자 💰 ' + fmt(i), 2400);
+  }
+  if (d.amt) d.last = xDay();
+  saveNow();
+  return i;
+}
+function pgWithdraw(n) {
+  const d = pgData();
+  pgCollect(true);
+  n = Math.min(Math.floor(n), d.amt);
+  if (n <= 0) return false;
+  d.amt -= n;
+  S.bucks += n;
+  if (!d.amt) d.last = '';
+  sfx(700, .1);
+  saveNow();
+  return true;
+}
+const WHEEL = [
+  { n: '💰 벅스 500', w: 26, r: { b: 500 } },
+  { n: '💰 벅스 1,500', w: 18, r: { b: 1500 } },
+  { n: '🍖 먹이 5', w: 16, r: { inv: { food: 5 } } },
+  { n: '💧 물 5', w: 14, r: { inv: { water: 5 } } },
+  { n: '🎾 장난감 1', w: 8, r: { inv: { toy: 1 } } },
+  { n: '🍬 성장 사탕 1', w: 7, r: { inv: { grow: 1 } } },
+  { n: '⭐ 경험치 150', w: 6, r: { x: 150 } },
+  { n: '💰 벅스 8,000', w: 3, r: { b: 8000 } },
+  { n: '🧪 성장 포션 1', w: 1.5, r: { inv: { age: 1 } } },
+  { n: '🏇 탈것 포션 1', w: .8, r: { inv: { ride: 1 } } },
+  { n: '✨ 네온 포션 1', w: .3, r: { inv: { neonp: 1 } } }
+];
+function whData() {
+  const d = xs('wh', { d: '', free: 0, n: 0, last: '' });
+  const day = xDay();
+  if (d.d !== day) { d.d = day; d.free = 0; }
+  return d;
+}
+function whCost() {
+  return 400 + Math.min(10, S.lv) * 40;
+}
+function whRoll() {
+  const sum = WHEEL.reduce(function (a, b) { return a + b.w; }, 0);
+  let x = Math.random() * sum;
+  for (let i = 0; i < WHEEL.length; i++) {
+    x -= WHEEL[i].w;
+    if (x <= 0) return WHEEL[i];
+  }
+  return WHEEL[0];
+}
+function whSpin() {
+  const d = whData();
+  if (d.free) {
+    const c = whCost();
+    if (S.bucks < c) { toast('💰 ' + fmt(c) + ' 벅스가 필요해요'); return null; }
+    S.bucks -= c;
+  } else d.free = 1;
+  const p = whRoll();
+  d.n++;
+  d.last = p.n;
+  toast('🎡 ' + p.n + '! ' + xGive(p.r), 3000);
+  return p;
+}
+MORE.push({
+  id: 'pig', em: '🐷', n: '저금통 · 룰렛', d: '이자 받기 · 하루 한 번 룰렛',
+  badge: function () { return !whData().free; },
+  html() {
+    const d = pgData(), w = whData(), i = pgInterest();
+    let h = `<h3>🐷 저금통</h3><div class="row"><div class="tx"><b>맡긴 벅스 💰 ${fmt(d.amt)}</b><small>받을 이자 💰 ${fmt(i)} (하루 1% · 최대 ${fmt(pgCap())}) · 지금까지 이자 ${fmt(d.earned)}</small></div><button data-pc="1" class="${i > 0 ? '' : 'dis'}">이자 받기</button></div>`;
+    h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn" data-pd="1000" style="margin:0;font-size:13px">＋ 1,000 맡기기</button><button class="btn" data-pd="10000" style="margin:0;font-size:13px">＋ 10,000 맡기기</button><button class="btn" data-pw="1000" style="margin:0;font-size:13px">－ 1,000 찾기</button><button class="btn" data-pw="999999999" style="margin:0;font-size:13px">－ 전부 찾기</button></div>';
+    h += `<h3>🎡 행운의 룰렛</h3><div class="row"><div class="tx"><b>${w.free ? '오늘 무료는 사용함' : '오늘 무료 1번!'}</b><small>${w.last ? '마지막 결과: ' + w.last : '당첨 후보: 벅스 · 먹이 · 사탕 · 포션 …'}<br>추가 돌리기 💰 ${fmt(whCost())}</small></div><button data-ws="1" class="p">돌리기</button></div>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-pc]').forEach(function (b) { b.onclick = function () { pgCollect(); moreRender(); }; });
+    q('[data-pd]').forEach(function (b) { b.onclick = function () { pgDeposit(+b.dataset.pd); moreRender(); }; });
+    q('[data-pw]').forEach(function (b) { b.onclick = function () { pgWithdraw(+b.dataset.pw); moreRender(); }; });
+    q('[data-ws]').forEach(function (b) { b.onclick = function () { whSpin(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🃏 짝 맞추기: 펫 카드 8쌍을 뒤집어서 짝을 찾아요 (적게 뒤집을수록 큰 보상)
+   - 하루 3번까지 보상을 받을 수 있고, 연습은 얼마든지 가능해요
+   ===================================================================== */
+const MM_PAIRS = 8;
+function mmData() {
+  const d = xs('mm', { d: '', plays: 0, best: 0, wins: 0 });
+  const day = xDay();
+  if (d.d !== day) { d.d = day; d.plays = 0; }
+  return d;
+}
+let mm = null;
+function mmStart() {
+  const pool = PETS.filter(function (p) { return p.egg !== 'rb'; }).map(function (p) { return p.em; });
+  const picks = [];
+  while (picks.length < MM_PAIRS) picks.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  const cards = picks.concat(picks).map(function (e, i) { return { e: e, open: 0, done: 0, id: i }; });
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1)), t = cards[i];
+    cards[i] = cards[j];
+    cards[j] = t;
+  }
+  mm = { cards: cards, first: -1, lock: 0, moves: 0, found: 0, rewarded: 0 };
+}
+function mmRewardFor(moves) {
+  if (moves <= 12) return { b: 1500, x: 40, inv: { grow: 1 } };
+  if (moves <= 16) return { b: 900, x: 30 };
+  if (moves <= 22) return { b: 500, x: 20 };
+  return { b: 250, x: 10 };
+}
+function mmFlip(i) {
+  if (!mm || mm.lock) return false;
+  const c = mm.cards[i];
+  if (!c || c.open || c.done) return false;
+  c.open = 1;
+  if (mm.first < 0) {
+    mm.first = i;
+    return true;
+  }
+  mm.moves++;
+  const a = mm.cards[mm.first];
+  if (a.e === c.e) {
+    a.done = c.done = 1;
+    a.open = c.open = 0;
+    mm.found++;
+    mm.first = -1;
+    sfx(1100, .08);
+    if (mm.found === MM_PAIRS) mmWin();
+  } else {
+    mm.lock = 1;
+    const f = mm.first;
+    mm.first = -1;
+    setTimeout(function () {
+      if (!mm) return;
+      mm.cards[f].open = 0;
+      c.open = 0;
+      mm.lock = 0;
+      moreRender();
+    }, 700);
+  }
+  return true;
+}
+function mmWin() {
+  const d = mmData();
+  d.wins++;
+  if (!d.best || mm.moves < d.best) d.best = mm.moves;
+  if (d.plays < 3) {
+    d.plays++;
+    mm.rewarded = 1;
+    toast('🃏 성공! ' + mm.moves + '번 만에! ' + xGive(mmRewardFor(mm.moves)), 3200);
+  } else {
+    toast('🃏 성공! 오늘 보상은 다 받았어요 (연습)', 2600);
+    saveNow();
+  }
+  xfire('ev', 'memory', 1);
+}
+MORE.push({
+  id: 'mm', em: '🃏', n: '짝 맞추기', d: '기억력 놀이 · 하루 보상 3번',
+  badge: function () { return mmData().plays < 3; },
+  html() {
+    const d = mmData();
+    if (!mm) mmStart();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">뒤집기 ${mm.moves}번 · 맞춘 짝 ${mm.found}/${MM_PAIRS} · 오늘 보상 ${d.plays}/3 · 최고 ${d.best ? d.best + '번' : '-'}</p>`;
+    h += '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">';
+    mm.cards.forEach(function (c, i) {
+      const show = c.open || c.done;
+      h += `<button data-mf="${i}" style="aspect-ratio:1;border:0;border-radius:12px;font-size:30px;background:${c.done ? '#14532d' : show ? '#3b0764' : '#312e81'};color:#fff;cursor:pointer">${show ? c.e : '❓'}</button>`;
+    });
+    h += '</div>';
+    h += `<button class="btn ${mm.found === MM_PAIRS ? 'p' : ''}" data-mn="1">🔄 새 판 시작</button>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-mf]').forEach(function (b) { b.onclick = function () { mmFlip(+b.dataset.mf); moreRender(); }; });
+    q('[data-mn]').forEach(function (b) { b.onclick = function () { mmStart(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🎵 소리 따라 하기: 펫 소리의 순서를 기억해서 따라 눌러요 (점점 길어져요)
+   ===================================================================== */
+const SM_PADS = [
+  { em: '🐶', col: '#f97316', f: 392 },
+  { em: '🐱', col: '#22c55e', f: 494 },
+  { em: '🐭', col: '#3b82f6', f: 587 },
+  { em: '🐥', col: '#eab308', f: 698 }
+];
+function smData() {
+  const d = xs('sm', { d: '', plays: 0, best: 0 });
+  const day = xDay();
+  if (d.d !== day) { d.d = day; d.plays = 0; }
+  return d;
+}
+let sm = null;
+function smReward(n) {
+  return { b: 120 * n, x: 4 * n };
+}
+function smStart() {
+  sm = { seq: [], pos: 0, show: 0, over: 0, round: 0, lit: -1, busy: 0 };
+  smNext();
+}
+function smNext() {
+  sm.seq.push(Math.floor(Math.random() * SM_PADS.length));
+  sm.round = sm.seq.length;
+  sm.pos = 0;
+  smPlay();
+}
+function smPlay() {
+  sm.busy = 1;
+  let i = 0;
+  const my = sm;
+  const step = function () {
+    if (sm !== my) return;
+    if (i >= my.seq.length) {
+      my.lit = -1;
+      my.busy = 0;
+      moreRender();
+      return;
+    }
+    my.lit = my.seq[i];
+    sfx(SM_PADS[my.lit].f, .25);
+    moreRender();
+    i++;
+    setTimeout(function () {
+      if (sm !== my) return;
+      my.lit = -1;
+      moreRender();
+      setTimeout(step, 180);
+    }, 420);
+  };
+  setTimeout(step, 500);
+}
+function smPress(i) {
+  if (!sm || sm.busy || sm.over) return false;
+  sfx(SM_PADS[i].f, .2);
+  if (sm.seq[sm.pos] !== i) {
+    sm.over = 1;
+    smEnd();
+    return true;
+  }
+  sm.pos++;
+  if (sm.pos >= sm.seq.length) {
+    toast('🎵 ' + sm.seq.length + '단계 성공!', 1200);
+    smNext();
+  }
+  return true;
+}
+function smEnd() {
+  const d = smData(), n = sm.seq.length - 1;
+  if (n > d.best) d.best = n;
+  if (n >= 1 && d.plays < 3) {
+    d.plays++;
+    toast('🎵 ' + n + '단계까지! ' + xGive(smReward(n)), 3000);
+  } else if (n >= 1) {
+    toast('🎵 ' + n + '단계까지! (오늘 보상은 다 받았어요)', 2400);
+  } else {
+    toast('🎵 아쉬워요! 다시 도전해요', 1800);
+  }
+  xfire('ev', 'simon', n);
+}
+MORE.push({
+  id: 'sm', em: '🎵', n: '소리 따라 하기', d: '순서 기억 · 하루 보상 3번',
+  badge: function () { return smData().plays < 3; },
+  html() {
+    const d = smData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">오늘 보상 ${d.plays}/3 · 최고 ${d.best}단계</p>`;
+    if (!sm) {
+      h += '<button class="btn p" data-ss="1">▶ 시작하기</button>';
+      h += '<p style="text-align:center;font-size:12px;opacity:.8">반짝이는 순서를 잘 보고 똑같이 눌러요. 단계가 오를수록 보상이 커져요!</p>';
+      return h;
+    }
+    h += `<p style="text-align:center;font-size:15px"><b>${sm.over ? '게임 끝! ' + (sm.seq.length - 1) + '단계' : sm.busy ? '👀 잘 보세요…' : '👆 ' + sm.round + '단계 · 따라 눌러요 (' + sm.pos + '/' + sm.seq.length + ')'}</b></p>`;
+    h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">';
+    SM_PADS.forEach(function (p, i) {
+      h += `<button data-sp="${i}" style="height:90px;border:0;border-radius:18px;font-size:42px;background:${p.col};opacity:${sm.lit === i ? 1 : .45};transform:scale(${sm.lit === i ? 1.05 : 1});cursor:pointer">${p.em}</button>`;
+    });
+    h += '</div>';
+    if (sm.over) h += '<button class="btn p" data-ss="1">🔄 다시 하기</button>';
+    return h;
+  },
+  bind(q) {
+    q('[data-ss]').forEach(function (b) { b.onclick = function () { smStart(); moreRender(); }; });
+    q('[data-sp]').forEach(function (b) { b.onclick = function () { smPress(+b.dataset.sp); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   📓 펫 일기 + 📊 내 기록: 있었던 일을 자동으로 적고, 통계를 보여 줘요
+   ===================================================================== */
+function jnData() {
+  return xs('jn', { l: [] });
+}
+function jnAdd(em, text) {
+  const d = jnData();
+  d.l.push({ t: Date.now(), em: em, s: text });
+  if (d.l.length > 60) d.l.shift();
+}
+function jnTime(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return '방금';
+  if (m < 60) return m + '분 전';
+  if (m < 1440) return Math.floor(m / 60) + '시간 전';
+  return Math.floor(m / 1440) + '일 전';
+}
+XH.pet.push(function (p, first) {
+  const d = PET[p.k];
+  jnAdd(first ? '🆕' : '🥚', petName(p) + (first ? ' 도감 등록!' : ' 만남') + ' (' + RAR[d.r].n + ')');
+});
+XH.age.push(function (p) {
+  jnAdd('🌱', petName(p) + ' → ' + ageName(p));
+});
+XH.race.push(function (r) {
+  jnAdd('🏁', ['1등', '2등', '3등', '4등'][r.place - 1] + ' · ' + r.t.toFixed(1) + '초');
+});
+XH.neon.push(function (lv) {
+  jnAdd(lv === 2 ? '🌈' : '✨', lv === 2 ? '메가 네온 탄생' : '네온 펫 탄생');
+});
+XH.sell.push(function (a) {
+  jnAdd('💰', petName(a.p) + ' 판매');
+});
+function jnStats() {
+  const S0 = S.st;
+  const rows = [
+    ['🥚', '부화한 알', S0.hatched],
+    ['✅', '도와준 할 일', S0.needs],
+    ['🏁', '완주한 레이스', S0.races],
+    ['🥇', '레이스 우승', S0.wins],
+    ['💫', '모은 하늘 고리', S0.rings],
+    ['💰', '지금까지 번 벅스', S0.earned],
+    ['✨', '네온 펫', S0.neon],
+    ['🌈', '메가 네온 펫', S0.mega],
+    ['🦮', '함께 이동한 거리(m)', Math.round(S0.walked)],
+    ['🐾', '지금 가진 펫', S.pets.length],
+    ['📖', '도감 등록', dxCount() + '/' + dxSpecies().length],
+    ['🏆', '받은 업적', achCount() + '/' + PR_ACH.length],
+    ['🧭', '탐험 성공', expData().done],
+    ['📮', '의뢰 완료', ordData().done],
+    ['🧩', '퀴즈 정답', qzData().right]
+  ];
+  return rows;
+}
+let jnTab = 'stat';
+MORE.push({
+  id: 'jn', em: '📓', n: '펫 일기 · 내 기록', d: '통계 · 최근 있었던 일',
+  html() {
+    let h = '<div class="tabs"><button data-jt="stat" class="' + (jnTab === 'stat' ? 'on' : '') + '">📊 내 기록</button><button data-jt="log" class="' + (jnTab === 'log' ? 'on' : '') + '">📓 일기</button></div>';
+    if (jnTab === 'stat') {
+      h += `<p style="text-align:center;font-size:14px"><b>${title()}</b> · Lv.${S.lv}</p>`;
+      jnStats().forEach(function (r) {
+        h += `<div class="row" style="padding:6px 10px"><div class="em" style="font-size:22px;flex-basis:30px">${r[0]}</div><div class="tx"><b>${r[1]}</b></div><b>${typeof r[2] === 'number' ? fmt(r[2]) : r[2]}</b></div>`;
+      });
+    } else {
+      const l = jnData().l.slice().reverse();
+      h += l.length ? l.slice(0, 30).map(function (x) {
+        return `<div class="row" style="padding:6px 10px"><div class="em" style="font-size:22px;flex-basis:30px">${x.em}</div><div class="tx"><b>${esc(x.s)}</b><small>${jnTime(x.t)}</small></div></div>`;
+      }).join('') : '<p style="text-align:center;opacity:.8">아직 적힌 일이 없어요. 알을 깨고 달려 봐요!</p>';
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-jt]').forEach(function (b) { b.onclick = function () { jnTab = b.dataset.jt; moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🗂️ 펫 관리: 별명 짓기 · 잠금(실수로 팔지 않게) · 정리해서 한꺼번에 팔기
+   ===================================================================== */
+function mgData() {
+  return xs('mg', { nick: {}, lock: {}, sold: 0, soldBucks: 0 });
+}
+function mgNick(pid) {
+  return mgData().nick[pid] || '';
+}
+function mgLocked(pid) {
+  return !!mgData().lock[pid];
+}
+function mgSetNick(pid, name) {
+  const d = mgData();
+  name = String(name || '').replace(/[<>"'&]/g, '').trim().slice(0, 8);
+  if (!name) delete d.nick[pid];
+  else d.nick[pid] = name;
+  refreshPets();
+  saveNow();
+  return name;
+}
+function mgToggleLock(pid) {
+  const d = mgData();
+  if (d.lock[pid]) delete d.lock[pid];
+  else d.lock[pid] = 1;
+  saveNow();
+}
+// 별명이 있으면 이름 앞에 붙이고, 잠긴 펫은 판매를 막아요
+const _mgName = petName;
+petName = function (p) {
+  const n = mgNick(p.id);
+  return n ? n + '(' + _mgName(p) + ')' : _mgName(p);
+};
+const _mgSell = sellPet;
+sellPet = function (pid) {
+  if (mgLocked(pid)) { toast('🔒 잠긴 펫이에요. 잠금을 풀어야 팔 수 있어요'); return; }
+  _mgSell(pid);
+};
+// 정리 후보: 잠기지 않았고, 꺼내 두지 않았고, 탐험 중이 아니고, 같은 종류가 2마리 이상일 때 낮은 쪽부터
+function mgCandidates(maxRar, keepBest) {
+  const byKind = {};
+  S.pets.forEach(function (p) {
+    (byKind[p.k] = byKind[p.k] || []).push(p);
+  });
+  const out = [];
+  Object.keys(byKind).forEach(function (k) {
+    const list = byKind[k].slice().sort(function (a, b) { return sellPrice(b) - sellPrice(a); });
+    list.slice(keepBest).forEach(function (p) {
+      if (PET[p.k].r > maxRar || mgLocked(p.id) || p.id === S.eq || p.id === S.eq2 || p.neon || p.ride || p.fly) return;
+      if (typeof expBusy === 'function' && expBusy(p.id)) return;
+      out.push(p);
+    });
+  });
+  return out;
+}
+function mgBulkSell(maxRar, keepBest) {
+  const list = mgCandidates(maxRar, keepBest);
+  let total = 0, n = 0;
+  list.forEach(function (p) {
+    if (S.pets.length <= 1) return;
+    const v = sellPrice(p);
+    S.pets = S.pets.filter(function (x) { return x.id !== p.id; });
+    delete S.acc[p.id];
+    total += v;
+    n++;
+    xfire('sell', { p: p, d: PET[p.k] });
+  });
+  if (!n) { toast('정리할 펫이 없어요'); return 0; }
+  S.bucks += total;
+  const d = mgData();
+  d.sold += n;
+  d.soldBucks += total;
+  refreshPets();
+  sfx(1000, .1);
+  toast('🗂️ ' + n + '마리를 정리해서 💰 ' + fmt(total) + ' 벅스!', 3000);
+  saveNow();
+  return n;
+}
+let mgSel = '', mgRar = 1, mgKeep = 1;
+MORE.push({
+  id: 'mg', em: '🗂️', n: '펫 관리', d: '별명 · 잠금 · 정리 판매',
+  html() {
+    const cand = mgCandidates(mgRar, mgKeep), sum = cand.reduce(function (a, p) { return a + sellPrice(p); }, 0);
+    let h = '<h3>🧹 같은 펫 정리하기</h3>';
+    h += `<div class="row" style="flex-direction:column;align-items:stretch"><small>같은 종류 중 가장 비싼 ${mgKeep}마리는 남겨요. 네온 · 탈것 · 날기 · 꺼낸 펫 · 잠긴 펫은 빼요.</small>`;
+    h += `<div class="tabs" style="margin:6px 0 0">${RAR.slice(0, 4).map(function (r, i) { return `<button data-gr="${i}" class="${mgRar === i ? 'on' : ''}">${r.n} 이하</button>`; }).join('')}</div>`;
+    h += `<div class="tabs" style="margin:6px 0 0">${[1, 2, 3].map(function (n) { return `<button data-gk="${n}" class="${mgKeep === n ? 'on' : ''}">${n}마리 남김</button>`; }).join('')}</div>`;
+    h += `<button class="btn ${cand.length ? 'g' : ''}" data-gb="1" style="${cand.length ? '' : 'opacity:.5'}">${cand.length}마리 팔기 · 💰 ${fmt(sum)}</button></div>`;
+    h += '<h3>🏷️ 별명 · 잠금</h3><div class="pgrid">' + S.pets.slice(0, 24).map(function (p) {
+      return `<div class="pc ${mgSel === p.id ? 'on' : ''}" data-gp="${p.id}"><span class="tag">${mgLocked(p.id) ? '🔒' : ''}</span><div class="e">${PET[p.k].em}</div><b>${esc(petName(p))}</b>${ageName(p)}</div>`;
+    }).join('') + '</div>';
+    if (mgSel && petById(mgSel)) {
+      const p = petById(mgSel);
+      h += `<div class="row" style="flex-direction:column;align-items:stretch;margin-top:8px"><b>${PET[p.k].em} ${esc(petName(p))}</b><input id="mgIn" maxlength="8" placeholder="별명 (8글자까지)" value="${esc(mgNick(p.id))}" style="margin:6px 0;padding:10px;border-radius:10px;border:2px solid #ffffff33;background:#0f0a2a;color:#fff;font-size:15px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn g" data-gn="1" style="margin:0;font-size:14px">저장</button><button class="btn" data-gl="1" style="margin:0;font-size:14px">${mgLocked(p.id) ? '🔓 잠금 풀기' : '🔒 잠그기'}</button></div></div>`;
+    }
+    h += `<p style="text-align:center;font-size:12px;opacity:.75">지금까지 정리 ${mgData().sold}마리 · 💰 ${fmt(mgData().soldBucks)}</p>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-gr]').forEach(function (b) { b.onclick = function () { mgRar = +b.dataset.gr; moreRender(); }; });
+    q('[data-gk]').forEach(function (b) { b.onclick = function () { mgKeep = +b.dataset.gk; moreRender(); }; });
+    q('[data-gb]').forEach(function (b) { b.onclick = function () { mgBulkSell(mgRar, mgKeep); moreRender(); }; });
+    q('[data-gp]').forEach(function (b) { b.onclick = function () { mgSel = mgSel === b.dataset.gp ? '' : b.dataset.gp; moreRender(); }; });
+    q('[data-gn]').forEach(function (b) {
+      b.onclick = function () {
+        const inp = document.getElementById('mgIn');
+        mgSetNick(mgSel, inp ? inp.value : '');
+        toast('🏷️ 별명을 저장했어요', 1600);
+        moreRender();
+      };
+    });
+    q('[data-gl]').forEach(function (b) { b.onclick = function () { mgToggleLock(mgSel); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🧭 길잡이: 다음에 무엇을 하면 좋을지 알려 주는 추천 + 레벨 보상 로드맵
+   ===================================================================== */
+function advMissing(egg) {
+  const pool = PETS.filter(function (p) { return p.egg !== 'rb' && (egg.pool === 'all' || p.egg === egg.pool); });
+  let miss = 0;
+  pool.forEach(function (p) {
+    if (!S.dex[p.k] && labProb(egg, p.r) > 0) miss += labProb(egg, p.r) / pool.filter(function (x) { return x.r === p.r; }).length;
+  });
+  return miss;
+}
+function advEggPick() {
+  let best = null, bs = 0;
+  EGGS.forEach(function (e) {
+    if (e.rbOnly) return;
+    const m = advMissing(e), score = e.price ? m / Math.sqrt(e.price) : 0;
+    if (m > 0 && score > bs && S.bucks >= e.price) { bs = score; best = { e: e, m: m }; }
+  });
+  return best;
+}
+function advTips() {
+  const out = [];
+  const nowEgg = S.eggs.filter(function (e) { return eggLeft(e) <= 0; }).length;
+  if (nowEgg) out.push({ em: '🥚', t: '부화할 준비가 된 알이 ' + nowEgg + '개 있어요', how: '알 메뉴에서 열어요' });
+  if (S.eggs.length < eggSlots() && S.bucks >= 350) {
+    const pk = advEggPick();
+    if (pk) out.push({ em: pk.e.em, t: pk.e.n + '을(를) 사면 새 펫을 만날 확률이 높아요 (' + (pk.m * 100).toFixed(0) + '%)', how: '알 가게로 가요' });
+  }
+  if (!S.pets.some(function (p) { return p.ride; })) out.push({ em: '🏇', t: '탈것 포션으로 펫을 탈 수 있게 해요', how: '펫 상점 · 레이스도 할 수 있어요' });
+  else if (!S.pets.some(function (p) { return p.fly; }) && S.bucks >= 3500) out.push({ em: '🕊️', t: '날기 포션으로 하늘 섬에 가 볼 수 있어요', how: '펫 상점' });
+  const babies = S.pets.filter(function (p) { return p.age < 5; }).length;
+  if (babies && (S.inv.grow || 0) > 0) out.push({ em: '🍬', t: '성장 사탕이 ' + S.inv.grow + '개 있어요. 어린 펫에게 먹여요', how: '펫 메뉴' });
+  const four = {};
+  S.pets.forEach(function (p) {
+    if (p.age === 5 && p.neon < 2) { const key = p.k + ':' + p.neon; four[key] = (four[key] || 0) + 1; }
+  });
+  Object.keys(four).forEach(function (key) {
+    if (four[key] >= 4) out.push({ em: '✨', t: PET[key.split(':')[0]].n + ' 4마리를 합치면 더 반짝이는 펫이 돼요', how: '네온 동굴' });
+  });
+  if (wkAnyReady()) out.push({ em: '📅', t: '받을 수 있는 주간 도전 보상이 있어요', how: '더보기 › 주간 도전' });
+  if (achAnyReady()) out.push({ em: '🏆', t: '받을 수 있는 업적 보상이 있어요', how: '더보기 › 업적' });
+  if (!whData().free) out.push({ em: '🎡', t: '오늘의 무료 룰렛이 남아 있어요', how: '더보기 › 저금통 · 룰렛' });
+  if (talFree() > 0) out.push({ em: '🌟', t: '재능 점수가 ' + talFree() + '점 남았어요', how: '더보기 › 재능' });
+  if (expReadyCount() > 0) out.push({ em: '🧭', t: '탐험에서 돌아온 펫이 있어요', how: '더보기 › 펫 탐험' });
+  if (!out.length) out.push({ em: '🌈', t: '모두 잘 하고 있어요! 알을 깨거나 레이스를 달려 봐요', how: '' });
+  return out;
+}
+const LV_ROAD = [
+  { lv: 3, r: { b: 400 }, t: '재능 점수 첫 사용' },
+  { lv: 5, r: { b: 800, inv: { grow: 1 } }, t: '탐험 · 들판' },
+  { lv: 10, r: { b: 2000, inv: { food: 5, water: 5 } }, t: '두 번째 탐험대 (Lv.15)' },
+  { lv: 15, r: { b: 4000, inv: { grow: 2 } }, t: '탐험대 2팀' },
+  { lv: 20, r: { b: 8000, x: 0, inv: { ride: 1 } }, t: '탈것 포션 선물' },
+  { lv: 25, r: { b: 12000, inv: { grow: 3 } }, t: '재능 점수 24점' },
+  { lv: 30, r: { b: 20000, inv: { fly: 1 } }, t: '탐험대 3팀' },
+  { lv: 40, r: { b: 40000, inv: { age: 1 } }, t: '펫 조련사의 길' },
+  { lv: 50, r: { b: 80000, inv: { neonp: 1 } }, t: '펫 마스터' }
+];
+function roadData() {
+  return xs('road', { c: {} });
+}
+function roadReady(m) {
+  return S.lv >= m.lv && !roadData().c[m.lv];
+}
+function roadAnyReady() {
+  return LV_ROAD.some(roadReady);
+}
+function roadClaim(lv) {
+  const m = LV_ROAD.find(function (x) { return x.lv === lv; });
+  if (!m || !roadReady(m)) return false;
+  roadData().c[lv] = 1;
+  toast('🛣️ 레벨 ' + lv + ' 선물! ' + xGive(m.r), 3000);
+  return true;
+}
+MORE.push({
+  id: 'adv', em: '🧭', n: '길잡이', d: '추천 · 레벨 로드맵',
+  badge: roadAnyReady,
+  html() {
+    let h = '<h3>💡 지금 하면 좋은 일</h3>';
+    advTips().slice(0, 6).forEach(function (t) {
+      h += `<div class="row"><div class="em">${t.em}</div><div class="tx"><b style="font-size:13px">${t.t}</b>${t.how ? '<small>📍 ' + t.how + '</small>' : ''}</div></div>`;
+    });
+    h += '<h3>🛣️ 레벨 로드맵</h3>';
+    LV_ROAD.forEach(function (m) {
+      const c = roadData().c[m.lv];
+      h += `<div class="row" style="opacity:${c ? .55 : 1}"><div class="em" style="font-size:20px">Lv.${m.lv}</div><div class="tx"><b style="font-size:13px">${m.t}</b><small>${xRw(m.r)}</small></div>${c ? '<button class="dis">받음</button>' : `<button data-rl="${m.lv}" class="${roadReady(m) ? '' : 'dis'}">${roadReady(m) ? '받기' : '잠김'}</button>`}</div>`;
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-rl]').forEach(function (b) { b.onclick = function () { roadClaim(+b.dataset.rl); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🏷️ 스티커 도감: 여러 활동에서 스티커가 떨어져요. 모아서 쪽을 채우면 보상!
+   - 알 부화 · 할 일 · 레이스 · 탐험 · 의뢰 · 보물찾기 등에서 랜덤으로 얻어요
+   ===================================================================== */
+const STK_PAGES = [
+  {
+    id: 'spring', n: '봄 쪽', em: '🌸', r: { b: 6000, x: 80 },
+    items: [
+      { k: 'sp1', em: '🌷', n: '튤립' }, { k: 'sp2', em: '🦋', n: '나비' }, { k: 'sp3', em: '🐝', n: '꿀벌' },
+      { k: 'sp4', em: '🌼', n: '데이지' }, { k: 'sp5', em: '🐛', n: '애벌레' }, { k: 'sp6', em: '🌈', n: '무지개' }
+    ]
+  },
+  {
+    id: 'sea', n: '바다 쪽', em: '🌊', r: { b: 8000, x: 100, inv: { grow: 1 } },
+    items: [
+      { k: 'se1', em: '🐚', n: '조개' }, { k: 'se2', em: '🦀', n: '게' }, { k: 'se3', em: '🐠', n: '열대어' },
+      { k: 'se4', em: '🐙', n: '문어' }, { k: 'se5', em: '⭐', n: '불가사리' }, { k: 'se6', em: '🐢', n: '거북이' }
+    ]
+  },
+  {
+    id: 'sky', n: '하늘 쪽', em: '☁️', r: { b: 10000, x: 120, inv: { grow: 2 } },
+    items: [
+      { k: 'sk1', em: '☁️', n: '구름' }, { k: 'sk2', em: '🌙', n: '달' }, { k: 'sk3', em: '☀️', n: '해' },
+      { k: 'sk4', em: '⭐', n: '별' }, { k: 'sk5', em: '🪁', n: '연' }, { k: 'sk6', em: '🎈', n: '풍선' }
+    ]
+  },
+  {
+    id: 'treat', n: '간식 쪽', em: '🍰', r: { b: 12000, x: 140, inv: { age: 1 } },
+    items: [
+      { k: 'tr1', em: '🍪', n: '쿠키' }, { k: 'tr2', em: '🍩', n: '도넛' }, { k: 'tr3', em: '🍓', n: '딸기' },
+      { k: 'tr4', em: '🍯', n: '꿀' }, { k: 'tr5', em: '🥕', n: '당근' }, { k: 'tr6', em: '🍎', n: '사과' }
+    ]
+  },
+  {
+    id: 'magic', n: '마법 쪽', em: '🔮', r: { b: 25000, x: 220, inv: { neonp: 1 } },
+    items: [
+      { k: 'mg1', em: '🔮', n: '수정구' }, { k: 'mg2', em: '🪄', n: '요술봉' }, { k: 'mg3', em: '📜', n: '두루마리' },
+      { k: 'mg4', em: '🧿', n: '부적' }, { k: 'mg5', em: '👑', n: '왕관' }, { k: 'mg6', em: '💎', n: '보석' }
+    ]
+  }
+];
+function stkData() {
+  return xs('stk', { have: {}, claim: {}, drops: 0, dup: 0 });
+}
+function stkAll() {
+  const out = [];
+  STK_PAGES.forEach(function (p) { p.items.forEach(function (i) { out.push(i); }); });
+  return out;
+}
+function stkPageDone(p) {
+  const d = stkData();
+  return p.items.every(function (i) { return d.have[i.k]; });
+}
+function stkReady(p) {
+  return stkPageDone(p) && !stkData().claim[p.id];
+}
+function stkAnyReady() {
+  return STK_PAGES.some(stkReady);
+}
+function stkDrop(chance) {
+  if (Math.random() >= chance) return null;
+  const all = stkAll(), d = stkData();
+  const missing = all.filter(function (i) { return !d.have[i.k]; });
+  // 아직 없는 스티커를 더 잘 뽑게 해요 (중복이 너무 많이 나오면 지루해서)
+  const pool = missing.length && Math.random() < .75 ? missing : all;
+  const it = pool[Math.floor(Math.random() * pool.length)];
+  d.drops++;
+  if (d.have[it.k]) {
+    d.dup++;
+    d.have[it.k]++;
+    return null;
+  }
+  d.have[it.k] = 1;
+  toast('🏷️ 새 스티커! ' + it.em + ' ' + it.n, 2200);
+  sfx(1200, .08);
+  return it;
+}
+function stkClaim(id) {
+  const p = STK_PAGES.find(function (x) { return x.id === id; });
+  if (!p || !stkReady(p)) return false;
+  stkData().claim[id] = 1;
+  banner(p.em + ' ' + p.n + ' 완성!', '#f9a8d4', 2400);
+  toast('🏷️ ' + p.n + ' 보상! ' + xGive(p.r), 3200);
+  return true;
+}
+// 스티커가 떨어지는 순간
+XH.pet.push(function () { stkDrop(.5); });
+XH.race.push(function (r) { stkDrop(r.place === 1 ? .6 : .3); });
+XH.age.push(function () { stkDrop(.35); });
+XH.ev.push(function (k) {
+  if (k === 'need') stkDrop(.12);
+  else if (k === 'expedition') stkDrop(.5);
+  else if (k === 'order') stkDrop(.6);
+  else if (k === 'treasure') stkDrop(.5);
+  else if (k === 'memory') stkDrop(.3);
+});
+MORE.push({
+  id: 'stk', em: '🏷️', n: '스티커 도감', d: '모아서 쪽 채우기',
+  badge: stkAnyReady,
+  html() {
+    const d = stkData(), have = stkAll().filter(function (i) { return d.have[i.k]; }).length;
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">모은 스티커 ${have}/${stkAll().length} · 받은 스티커 ${d.drops}장 (중복 ${d.dup})</p>`;
+    STK_PAGES.forEach(function (p) {
+      const got = p.items.filter(function (i) { return d.have[i.k]; }).length;
+      h += `<div class="row" style="flex-direction:column;align-items:stretch"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">${p.em} ${p.n} ${got}/${p.items.length}</b>${d.claim[p.id] ? '<button style="border:0;border-radius:10px;padding:7px 10px;background:#334155;color:#94a3b8;font-weight:900">받음</button>' : `<button data-kc="${p.id}" style="border:0;border-radius:10px;padding:7px 10px;font-weight:900;background:${stkReady(p) ? '#22c55e' : '#334155'};color:${stkReady(p) ? '#052e16' : '#94a3b8'}">받기</button>`}</div>`;
+      h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:26px">' + p.items.map(function (i) {
+        return `<span title="${i.n}" style="opacity:${d.have[i.k] ? 1 : .25};filter:${d.have[i.k] ? 'none' : 'grayscale(1)'}">${i.em}</span>`;
+      }).join('') + '</div><small style="margin-top:4px">보상 ' + xRw(p.r) + '</small></div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-kc]').forEach(function (b) { b.onclick = function () { stkClaim(b.dataset.kc); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   ⚙️ 편의 설정 · 🐾 펫 이야기: 자동 받기 · 알림 · 펫 상식 알려 주기
+   ===================================================================== */
+const OPT_DEF = { auto: 0, facts: 1, dots: 1, quiet: 0 };
+function optData() {
+  return xs('opt', { auto: 0, facts: 1, dots: 1, quiet: 0, n: 0 });
+}
+function optOn(k) {
+  return !!optData()[k];
+}
+function optToggle(k) {
+  const d = optData();
+  d[k] = d[k] ? 0 : 1;
+  saveNow();
+}
+// 자동 받기: 탐험 · 훈련 · 업적 · 세트 · 의뢰 · 로드맵 등 눌러야 받는 보상을 대신 받아 줘요 (켜 둔 경우만)
+function autoSweep() {
+  let n = 0;
+  n += expCollectAll();
+  if (trReady()) { trFinish(); n++; }
+  n += achClaimAll();
+  SETS.forEach(function (s) {
+    if (setClaim(s.id, 0)) n++;
+    if (setClaim(s.id, 1)) n++;
+  });
+  ordData().list.forEach(function (o, i) { if (ordClaim(i)) n++; });
+  LV_ROAD.forEach(function (m) { if (roadClaim(m.lv)) n++; });
+  wkData().list.forEach(function (q, i) { if (wkClaim(i)) n++; });
+  if (wkBonusClaim()) n++;
+  STK_PAGES.forEach(function (p) { if (stkClaim(p.id)) n++; });
+  RAR.forEach(function (r, i) { if (dxClaimRar(i)) n++; });
+  DX_TOTAL.forEach(function (t, i) { if (dxClaimTot(i)) n++; });
+  CAL_MILES.forEach(function (m, i) { if (calClaim(i)) n++; });
+  return n;
+}
+let autoT = 0;
+XH.tick.push(function (dt) {
+  autoT += dt;
+  if (autoT < 20) return;
+  autoT = 0;
+  if (optOn('auto')) {
+    const n = autoSweep();
+    if (n > 0) optData().n += n;
+  }
+});
+const FACTS = [
+  '코끼리는 거울 속의 자기 모습을 알아볼 수 있는 몇 안 되는 동물이에요.',
+  '고양이는 하루의 절반 이상을 자면서 보내요.',
+  '기린의 혀는 보랏빛이고 아주 길어서 귀까지 닦을 수 있어요.',
+  '앵무새는 소리를 따라 하며 말을 배워요.',
+  '개는 사람의 표정을 보고 기분을 알아채요.',
+  '토끼는 눈이 얼굴 옆에 있어서 뒤쪽까지 잘 봐요.',
+  '올빼미는 목을 거의 한 바퀴 가까이 돌릴 수 있어요.',
+  '치타는 몇 초 만에 아주 빠른 속도까지 달릴 수 있어요.',
+  '얼룩말의 줄무늬는 한 마리 한 마리가 모두 달라요.',
+  '하마는 낮에 물속에서 쉬고 밤에 풀을 먹으러 나와요.',
+  '나무늘보는 느릿느릿하지만 헤엄은 꽤 잘 쳐요.',
+  '펭귄은 물속에서 날갯짓하며 헤엄치듯 날아요.',
+  '꿀벌은 춤으로 꿀이 있는 곳을 친구에게 알려 줘요.',
+  '문어는 심장이 세 개나 있어요.',
+  '거북이는 등딱지가 몸의 일부라서 벗을 수 없어요.',
+  '박쥐는 초음파 소리로 어둠 속에서도 길을 찾아요.',
+  '오리의 깃털은 물을 튕겨 내서 젖지 않아요.',
+  '말은 서서도 잠을 잘 수 있어요.',
+  '여우는 먹이를 높이 뛰어올라 덮치는 걸 좋아해요.',
+  '사자는 무리를 지어 함께 사냥하고 새끼를 돌봐요.',
+  '소는 방향을 느끼는 감각이 좋아서 길을 잘 찾아요.',
+  '양은 얼굴을 기억하는 능력이 있어요.',
+  '돼지는 땀샘이 적어서 진흙으로 몸을 식혀요.',
+  '병아리는 알 속에 있을 때부터 엄마 소리를 들어요.',
+  '쥐는 꼬리로 몸의 균형을 잡아요.',
+  '원숭이는 손으로 도구를 쓸 줄 알아요.',
+  '악어는 입을 다물 때 아주 강한 힘을 내지만 열 때는 약해요.',
+  '개구리는 피부로도 숨을 쉬어요.',
+  '라마는 위협을 느끼면 침을 뱉기도 해요.',
+  '염소는 바위가 많은 산도 잘 타요.',
+  '고슴도치는 놀라면 몸을 동그랗게 말아요.',
+  '다람쥐는 도토리를 땅에 묻어 두고 잊어버리기도 해요.',
+  '고래는 노래로 멀리 있는 친구와 이야기해요.',
+  '공작은 꽁지깃을 활짝 펴서 멋을 뽐내요.',
+  '캥거루는 뒤로 걸을 수 없어요.',
+  '낙타의 혹에는 물이 아니라 지방이 들어 있어요.'
+];
+let factT = 0;
+XH.tick.push(function (dt) {
+  if (!optOn('facts') || optOn('quiet')) return;
+  factT += dt;
+  if (factT < 240) return;
+  factT = 0;
+  if (document.querySelector('.ov.on')) return;
+  toast('🐾 상식 · ' + pick(FACTS), 5200);
+});
+function optSummary() {
+  return [
+    ['auto', '🤖', '자동 받기', '20초마다 받을 수 있는 보상을 대신 받아 줘요'],
+    ['facts', '🐾', '펫 상식', '가끔 재미있는 동물 이야기를 알려 줘요'],
+    ['dots', '🔴', '빨간 점 표시', '더보기 목록에 받을 것이 있으면 점으로 알려 줘요'],
+    ['quiet', '🔕', '조용히 하기', '상식 알림을 모두 꺼요']
+  ];
+}
+MORE.push({
+  id: 'opt', em: '⚙️', n: '편의 설정', d: '자동 받기 · 알림',
+  html() {
+    let h = '';
+    optSummary().forEach(function (o) {
+      const on = optOn(o[0]);
+      h += `<div class="row"><div class="em">${o[1]}</div><div class="tx"><b>${o[2]}</b><small>${o[3]}</small></div><button data-ot="${o[0]}" class="${on ? '' : 'dis'}">${on ? '켜짐' : '꺼짐'}</button></div>`;
+    });
+    h += `<p style="text-align:center;font-size:12px;opacity:.75">자동 받기로 받은 보상 ${optData().n}개 · 상식 ${FACTS.length}가지</p>`;
+    h += '<button class="btn" data-os="1">🎁 지금 받을 수 있는 것 한꺼번에 받기</button>';
+    return h;
+  },
+  bind(q) {
+    q('[data-ot]').forEach(function (b) { b.onclick = function () { optToggle(b.dataset.ot); moreRender(); }; });
+    q('[data-os]').forEach(function (b) {
+      b.onclick = function () {
+        const n = autoSweep();
+        if (!n) toast('지금 받을 수 있는 보상이 없어요', 1800);
+        moreRender();
+      };
+    });
+  }
+});
+
+/* =====================================================================
+   ✅ 오늘의 할 일 모음 + 🔮 오늘의 운세
+   - 하루에 할 수 있는 활동을 한곳에 모아 보여 주고, 운세로 작은 행운을 줘요
+   ===================================================================== */
+function todayItems() {
+  const items = [];
+  const q = S.q ? S.q.list : [];
+  items.push({ em: '📜', n: '일일 퀘스트', done: q.length > 0 && q.every(function (x) { return x.done; }), info: q.filter(function (x) { return x.done; }).length + '/' + q.length, to: '가방 › 퀘스트' });
+  const wk = wkData();
+  items.push({ em: '📅', n: '주간 도전', done: wk.list.every(function (x) { return x.done; }), info: wk.list.filter(function (x) { return x.done; }).length + '/' + wk.list.length, to: 'wk' });
+  items.push({ em: '🧩', n: '펫 퀴즈', done: qzToday().done.every(function (x) { return x !== 0; }), info: qzToday().done.filter(function (x) { return x !== 0; }).length + '/3', to: 'qz' });
+  items.push({ em: '📮', n: '펫 의뢰', done: ordData().list.every(function (o) { return o.got; }), info: ordData().list.filter(function (o) { return o.got; }).length + '/3', to: 'ord' });
+  items.push({ em: '🗺️', n: '보물 지도', done: tsData().found.length >= 3, info: tsData().found.length + '/3', to: 'ts' });
+  items.push({ em: '🎡', n: '무료 룰렛', done: !!whData().free, info: whData().free ? '완료' : '1번 가능', to: 'pig' });
+  items.push({ em: '🃏', n: '짝 맞추기', done: mmData().plays >= 3, info: mmData().plays + '/3', to: 'mm' });
+  items.push({ em: '🎵', n: '소리 따라 하기', done: smData().plays >= 3, info: smData().plays + '/3', to: 'sm' });
+  items.push({ em: '🏷️', n: '오늘의 특가', done: dealLeftCount() === 0, info: '남은 ' + dealLeftCount() + '개', to: 'deal' });
+  items.push({ em: '🧭', n: '탐험대', done: expData().list.length >= expSlots(), info: expData().list.length + '/' + expSlots(), to: 'exp' });
+  items.push({ em: '🏋️', n: '훈련', done: !!trData().job, info: trData().job ? '훈련 중' : '비어 있음', to: 'tr' });
+  items.push({ em: '🗓️', n: '출석 도장', done: calData().days.indexOf(+xDay().slice(8, 10)) >= 0, info: '도장 ' + calData().days.length + '개', to: 'cal' });
+  return items;
+}
+// 오늘의 운세: 날짜로 정해지는 행운의 펫 · 장소 · 색
+const LUCK_COLORS = ['빨강', '주황', '노랑', '초록', '파랑', '보라', '분홍', '하양'];
+const LUCK_LINES = [
+  '오늘은 새로운 친구를 만나기 좋은 날이에요!',
+  '레이스에서 좋은 기록이 나올 것 같아요.',
+  '작은 도움이 큰 보상으로 돌아와요.',
+  '알이 뜻밖의 얼굴을 보여 줄지도 몰라요.',
+  '조용히 펫과 산책하면 마음이 편안해져요.',
+  '오늘은 하늘 고리가 잘 보이는 날이에요.',
+  '친구에게 펫 자랑을 하면 기분이 좋아져요.'
+];
+function luckToday() {
+  const rnd = xRand(xHash(xDay() + 'luck'));
+  const kinds = PETS.filter(function (p) { return p.egg !== 'rb'; });
+  const placeKeys = Object.keys(PLACES);
+  return {
+    pet: kinds[Math.floor(rnd() * kinds.length)],
+    place: PLACES[placeKeys[Math.floor(rnd() * placeKeys.length)]],
+    color: LUCK_COLORS[Math.floor(rnd() * LUCK_COLORS.length)],
+    num: 1 + Math.floor(rnd() * 9),
+    line: LUCK_LINES[Math.floor(rnd() * LUCK_LINES.length)]
+  };
+}
+function luckActive() {
+  return !!mainPet && mainPet.p.k === luckToday().pet.k;
+}
+// 행운의 펫을 꺼내 두면 벅스를 벌 때 +8%
+const _lkAddBucks = addBucks;
+addBucks = function (n, vipOk) {
+  return _lkAddBucks(n > 0 && luckActive() ? n * 1.08 : n, vipOk);
+};
+MORE.push({
+  id: 'today', em: '✅', n: '오늘의 할 일 · 운세', d: '하루 활동 한눈에 보기',
+  badge: function () { return !whData().free || qzPending() || tsData().found.length < 3; },
+  html() {
+    const items = todayItems(), done = items.filter(function (i) { return i.done; }).length, lk = luckToday();
+    let h = `<div class="row" style="flex-direction:column;align-items:stretch;background:#312e81"><b>🔮 오늘의 운세</b><small>${lk.line}</small><small>행운의 펫: <b>${lk.pet.em} ${lk.pet.n}</b>${luckActive() ? ' ✅ 함께 다니는 중! 벅스 +8%' : ' (꺼내 두면 벅스 +8%)'}</small><small>행운의 장소: ${lk.place.em} ${lk.place.n} · 행운의 색: ${lk.color} · 행운의 숫자: ${lk.num}</small></div>`;
+    h += `<p style="text-align:center;font-size:13px;opacity:.85">오늘 한 일 ${done}/${items.length}</p><div class="xp"><i style="width:${done / items.length * 100}%"></i></div>`;
+    items.forEach(function (i) {
+      const go = MORE.find(function (m) { return m.id === i.to; });
+      h += `<div class="row" style="padding:6px 10px;opacity:${i.done ? .6 : 1}"><div class="em" style="font-size:22px;flex-basis:30px">${i.done ? '✅' : i.em}</div><div class="tx"><b>${i.n}</b><small>${i.info}${go ? '' : ' · ' + i.to}</small></div>${go ? `<button data-td="${i.to}" class="eq">가기</button>` : ''}</div>`;
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-td]').forEach(function (b) { b.onclick = function () { moreSub = b.dataset.td; moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🔎 이 펫은 누구? · ⚖️ 펫 비교
+   - 그림자만 보고 이름 맞히기 (하루 보상 3번)
+   - 가진 펫 두 마리의 속도 · 값 · 능력을 비교해요
+   ===================================================================== */
+function gsData() {
+  const d = xs('gs', { d: '', plays: 0, right: 0, best: 0, streak: 0 });
+  const day = xDay();
+  if (d.d !== day) { d.d = day; d.plays = 0; }
+  return d;
+}
+let gs = null;
+function gsNew() {
+  const all = PETS.filter(function (p) { return p.egg !== 'rb'; });
+  const ans = pick(all), opts = [ans];
+  while (opts.length < 4) {
+    const c = pick(all);
+    if (!opts.some(function (o) { return o.k === c.k; })) opts.push(c);
+  }
+  opts.sort(function () { return Math.random() - .5; });
+  gs = { ans: ans, opts: opts, res: 0, picked: '' };
+}
+function gsPick(k) {
+  if (!gs || gs.res) return false;
+  const d = gsData();
+  gs.picked = k;
+  if (k === gs.ans.k) {
+    gs.res = 1;
+    d.right++;
+    d.streak++;
+    if (d.streak > d.best) d.best = d.streak;
+    if (d.plays < 6) {
+      d.plays++;
+      toast('🔎 정답! ' + xGive({ b: 250 + d.streak * 30, x: 6 }), 2400);
+    } else {
+      toast('🔎 정답! (오늘 보상은 다 받았어요)', 1800);
+    }
+  } else {
+    gs.res = 2;
+    d.streak = 0;
+    sfx(220, .2);
+  }
+  saveNow();
+  return true;
+}
+// 비교
+function cmpStats(p) {
+  const d = PET[p.k];
+  const spd = (12 + d.r * 1.8 + p.age * .7 + (p.neon || 0) * 1.5) * (1 + (typeof trMul === 'function' ? trMul(p.id, 'spd') : 0));
+  return {
+    speed: spd,
+    sell: sellPrice(p),
+    exp: expPower(p),
+    bond: bondLv(p.id),
+    age: p.age + (p.neon ? 6 : 0)
+  };
+}
+let cmpA = '', cmpB = '', gsTab = 'guess';
+function cmpRow(label, a, b, fmtFn) {
+  const win = a > b ? 'a' : a < b ? 'b' : '';
+  return `<div class="row" style="padding:6px 10px"><b style="flex:1;text-align:center;color:${win === 'a' ? '#86efac' : '#fff'}">${fmtFn(a)}</b><div class="tx" style="flex:0 0 74px;text-align:center"><small>${label}</small></div><b style="flex:1;text-align:center;color:${win === 'b' ? '#86efac' : '#fff'}">${fmtFn(b)}</b></div>`;
+}
+MORE.push({
+  id: 'gs', em: '🔎', n: '이 펫은 누구? · 비교', d: '그림자 퀴즈 · 펫 비교',
+  badge: function () { return gsData().plays < 6; },
+  html() {
+    let h = '<div class="tabs"><button data-gt="guess" class="' + (gsTab === 'guess' ? 'on' : '') + '">🔎 이 펫은 누구?</button><button data-gt="cmp" class="' + (gsTab === 'cmp' ? 'on' : '') + '">⚖️ 펫 비교</button></div>';
+    if (gsTab === 'guess') {
+      const d = gsData();
+      if (!gs) gsNew();
+      h += `<p style="text-align:center;font-size:13px;opacity:.85">오늘 보상 ${d.plays}/6 · 연속 ${d.streak} (최고 ${d.best}) · 정답 ${d.right}</p>`;
+      h += `<div style="text-align:center;font-size:90px;margin:6px 0;filter:${gs.res ? 'none' : 'brightness(0)'};transition:filter .3s">${gs.ans.em}</div>`;
+      h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + gs.opts.map(function (o) {
+        const mark = gs.res && o.k === gs.ans.k ? 'outline:3px solid #86efac;' : gs.picked === o.k && gs.res === 2 ? 'outline:3px solid #ef4444;' : '';
+        return `<button class="btn" data-gk="${o.k}" style="margin:0;${mark}">${o.n}</button>`;
+      }).join('') + '</div>';
+      if (gs.res) h += `<button class="btn p" data-gn="1">다음 문제 ▶</button><p style="text-align:center;font-size:12px;opacity:.8">${gs.ans.n}: ${wikiLore(gs.ans.k)}</p>`;
+    } else {
+      const A = petById(cmpA), B = petById(cmpB);
+      h += '<p style="text-align:center;font-size:12px;opacity:.8">가진 펫 두 마리를 차례로 눌러서 비교해요</p><div class="pgrid">' + S.pets.slice(0, 20).map(function (p) {
+        return `<div class="pc ${p.id === cmpA ? 'on' : p.id === cmpB ? 'sel' : ''}" data-cp="${p.id}"><div class="e">${PET[p.k].em}</div><b>${esc(petName(p))}</b>${ageName(p)}</div>`;
+      }).join('') + '</div>';
+      if (A && B) {
+        const a = cmpStats(A), b = cmpStats(B);
+        h += `<div style="margin-top:8px"><div class="row" style="padding:6px 10px"><b style="flex:1;text-align:center">${PET[A.k].em} ${esc(petName(A))}</b><div style="flex:0 0 40px;text-align:center">VS</div><b style="flex:1;text-align:center">${PET[B.k].em} ${esc(petName(B))}</b></div>`;
+        h += cmpRow('속도', a.speed, b.speed, function (v) { return v.toFixed(1); });
+        h += cmpRow('팔 때', a.sell, b.sell, function (v) { return '💰 ' + fmt(v); });
+        h += cmpRow('탐험력', a.exp, b.exp, function (v) { return v.toFixed(2); });
+        h += cmpRow('친밀도', a.bond, b.bond, function (v) { return v + '단계'; });
+        h += cmpRow('성장', a.age, b.age, function (v) { return v >= 6 ? '네온 ' + (v - 6) : v + '단계'; });
+        h += '</div>';
+      }
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-gt]').forEach(function (b) { b.onclick = function () { gsTab = b.dataset.gt; moreRender(); }; });
+    q('[data-gk]').forEach(function (b) { b.onclick = function () { gsPick(b.dataset.gk); moreRender(); }; });
+    q('[data-gn]').forEach(function (b) { b.onclick = function () { gsNew(); moreRender(); }; });
+    q('[data-cp]').forEach(function (b) {
+      b.onclick = function () {
+        const id = b.dataset.cp;
+        if (cmpA === id) cmpA = '';
+        else if (cmpB === id) cmpB = '';
+        else if (!cmpA) cmpA = id;
+        else cmpB = id;
+        moreRender();
+      };
+    });
+  }
+});
+
+/* =====================================================================
+   🎯 위시리스트: 갖고 싶은 것을 골라 두면 얼마나 모았는지 알려 주고, 모으면 알려 줘요
+   ===================================================================== */
+function wsItems() {
+  const items = [];
+  EGGS.forEach(function (e) {
+    if (e.rbOnly || !e.price) return;
+    items.push({ id: 'egg:' + e.id, em: e.em, n: e.n, price: e.price, t: '알' });
+  });
+  SHOP.forEach(function (s) {
+    if (s.once) return;
+    items.push({ id: 'shop:' + s.id, em: s.em, n: s.n, price: s.price, t: '상점' });
+  });
+  items.push({ id: 'talent', em: '🌟', n: '재능 초기화', price: TAL_RESET_COST(), t: '재능' });
+  return items;
+}
+function wsData() {
+  return xs('ws', { list: [], told: {}, done: 0 });
+}
+function wsFind(id) {
+  return wsItems().find(function (x) { return x.id === id; });
+}
+function wsToggle(id) {
+  const d = wsData(), i = d.list.indexOf(id);
+  if (i >= 0) {
+    d.list.splice(i, 1);
+    delete d.told[id];
+  } else if (d.list.length < 5) {
+    d.list.push(id);
+  } else {
+    toast('위시리스트는 5개까지예요');
+    return false;
+  }
+  saveNow();
+  return true;
+}
+function wsPct(it) {
+  return Math.min(100, Math.floor(S.bucks / it.price * 100));
+}
+function wsReadyList() {
+  return wsData().list.map(wsFind).filter(function (it) { return it && S.bucks >= it.price; });
+}
+XH.tick.push(function () {
+  const d = wsData();
+  d.list.forEach(function (id) {
+    const it = wsFind(id);
+    if (!it) return;
+    if (S.bucks >= it.price && !d.told[id]) {
+      d.told[id] = 1;
+      toast('🎯 ' + it.em + ' ' + it.n + ' 살 벅스를 모았어요!', 3200);
+      sfx(1000, .1);
+    } else if (S.bucks < it.price && d.told[id]) {
+      delete d.told[id];
+    }
+  });
+});
+// 위시리스트 물건을 직접 사는 지름길 (알 · 상점)
+function wsBuy(id) {
+  const it = wsFind(id);
+  if (!it) return false;
+  if (S.bucks < it.price) { toast('💰 벅스가 부족해요'); return false; }
+  if (id.indexOf('egg:') === 0) {
+    const n0 = S.eggs.length;
+    buyEgg(id.slice(4));
+    if (S.eggs.length === n0) return false;
+  } else if (id.indexOf('shop:') === 0) {
+    const s = SHOP.find(function (x) { return x.id === id.slice(5); });
+    if (!s) return false;
+    S.bucks -= s.price;
+    if (s.give) S.inv[s.give[0]] = (S.inv[s.give[0]] || 0) + s.give[1];
+    else S.inv[s.id] = (S.inv[s.id] || 0) + 1;
+    sfx(1000, .1);
+    toast('🛒 ' + s.n + ' 구매!', 1800);
+    saveNow();
+  } else return false;
+  const d = wsData();
+  d.done++;
+  const i = d.list.indexOf(id);
+  if (i >= 0) { d.list.splice(i, 1); delete d.told[id]; }
+  return true;
+}
+MORE.push({
+  id: 'ws', em: '🎯', n: '위시리스트', d: '갖고 싶은 것 저금 목표',
+  badge: function () { return wsReadyList().length > 0; },
+  html() {
+    const d = wsData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">💰 ${fmt(S.bucks)} · 고른 목표 ${d.list.length}/5 · 지금까지 장만 ${d.done}번</p>`;
+    d.list.forEach(function (id) {
+      const it = wsFind(id);
+      if (!it) return;
+      const pct = wsPct(it);
+      h += `<div class="row"><div class="em">${it.em}</div><div class="tx"><b>${it.n}</b><small>💰 ${fmt(it.price)} · ${pct >= 100 ? '살 수 있어요!' : '부족 ' + fmt(it.price - S.bucks)}</small><div class="xp"><i style="width:${pct}%;background:${pct >= 100 ? '#22c55e' : ''}"></i></div></div><button data-wb="${id}" class="${pct >= 100 ? '' : 'dis'}">사기</button><button data-wx="${id}" class="red">✕</button></div>`;
+    });
+    h += '<h3>목표 고르기</h3><div class="pgrid">' + wsItems().map(function (it) {
+      const on = d.list.indexOf(it.id) >= 0;
+      return `<div class="pc ${on ? 'on' : ''}" data-wt="${it.id}"><div class="e">${it.em}</div><b>${it.n}</b>💰 ${fmt(it.price)}</div>`;
+    }).join('') + '</div>';
+    return h;
+  },
+  bind(q) {
+    q('[data-wt]').forEach(function (b) { b.onclick = function () { wsToggle(b.dataset.wt); moreRender(); }; });
+    q('[data-wx]').forEach(function (b) { b.onclick = function () { wsToggle(b.dataset.wx); moreRender(); }; });
+    q('[data-wb]').forEach(function (b) { b.onclick = function () { wsBuy(b.dataset.wb); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   📈 활동 그래프: 최근 7일 동안 번 벅스 · 걸은 거리 · 모은 고리를 막대로 보여 줘요
+   - 게임이 켜져 있는 동안 S.st 의 값이 늘어난 만큼을 날짜별로 기록해요
+   ===================================================================== */
+function grData() {
+  return xs('gr', { days: {}, last: null });
+}
+function grKeep() {
+  const d = grData(), keys = Object.keys(d.days).sort();
+  while (keys.length > 14) delete d.days[keys.shift()];
+}
+function grSnap() {
+  return { e: S.st.earned, w: S.st.walked, r: S.st.rings, h: S.st.hatched, c: S.st.races };
+}
+function grTickRun() {
+  const d = grData(), now = grSnap(), day = xDay();
+  if (!d.last) { d.last = now; return; }
+  const row = d.days[day] || (d.days[day] = { e: 0, w: 0, r: 0, h: 0, c: 0 });
+  ['e', 'w', 'r', 'h', 'c'].forEach(function (k) {
+    const diff = now[k] - d.last[k];
+    if (diff > 0) row[k] += diff;
+  });
+  d.last = now;
+  grKeep();
+}
+let grT = 0;
+XH.tick.push(function (dt) {
+  grT += dt;
+  if (grT < 5) return;
+  grT = 0;
+  grTickRun();
+});
+function grLast7() {
+  const d = grData(), out = [];
+  for (let i = 6; i >= 0; i--) {
+    const key = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10);
+    const row = d.days[key] || { e: 0, w: 0, r: 0, h: 0, c: 0 };
+    out.push({ key: key, label: key.slice(8, 10), e: row.e, w: row.w, r: row.r, h: row.h, c: row.c });
+  }
+  return out;
+}
+const GR_METRICS = [
+  { id: 'e', em: '💰', n: '번 벅스', col: '#fde047' },
+  { id: 'w', em: '🦮', n: '이동 거리(m)', col: '#22d3ee' },
+  { id: 'r', em: '💫', n: '하늘 고리', col: '#f0abfc' },
+  { id: 'h', em: '🥚', n: '부화', col: '#86efac' },
+  { id: 'c', em: '🏁', n: '레이스', col: '#fb923c' }
+];
+let grMetric = 'e';
+MORE.push({
+  id: 'gr', em: '📈', n: '활동 그래프', d: '최근 7일 기록',
+  html() {
+    grTickRun();
+    const rows = grLast7(), met = GR_METRICS.find(function (m) { return m.id === grMetric; });
+    const max = Math.max(1, Math.max.apply(null, rows.map(function (r) { return r[grMetric]; })));
+    const total = rows.reduce(function (a, r) { return a + r[grMetric]; }, 0);
+    let h = '<div class="tabs">' + GR_METRICS.map(function (m) {
+      return `<button data-gm="${m.id}" class="${m.id === grMetric ? 'on' : ''}">${m.em} ${m.n}</button>`;
+    }).join('') + '</div>';
+    h += `<p style="text-align:center;font-size:13px">최근 7일 합계 <b>${fmt(total)}</b> · 하루 평균 ${fmt(total / 7)}</p>`;
+    h += '<div style="display:flex;align-items:flex-end;gap:6px;height:130px;padding:6px;background:#15123a;border-radius:14px">';
+    rows.forEach(function (r) {
+      const v = r[grMetric], ht = Math.max(3, Math.round(v / max * 100));
+      h += `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%"><small style="font-size:10px">${v ? fmt(v) : ''}</small><div style="width:100%;height:${ht}%;background:${met.col};border-radius:6px 6px 2px 2px;opacity:${v ? 1 : .25}"></div></div>`;
+    });
+    h += '</div><div style="display:flex;gap:6px;padding:0 6px">' + rows.map(function (r) {
+      return `<small style="flex:1;text-align:center;opacity:.8">${r.label}일</small>`;
+    }).join('') + '</div>';
+    h += '<p style="text-align:center;font-size:12px;opacity:.75">게임을 켜 둔 동안 기록돼요</p>';
+    return h;
+  },
+  bind(q) {
+    q('[data-gm]').forEach(function (b) { b.onclick = function () { grMetric = b.dataset.gm; moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🎖️ 칭호: 업적과 기록으로 얻은 칭호를 골라서 달아요
+   ===================================================================== */
+const TTL = [
+  { id: 'newbie', n: '새내기', em: '🌱', d: '처음부터 가지고 있어요', ok: function () { return true; } },
+  { id: 'hatcher', n: '부화 장인', em: '🥚', d: '알 50개 부화', ok: function () { return S.st.hatched >= 50; } },
+  { id: 'helper', n: '다정한 주인', em: '💖', d: '펫 할 일 300번', ok: function () { return S.st.needs >= 300; } },
+  { id: 'racer', n: '질주하는 자', em: '🏁', d: '레이스 30번 완주', ok: function () { return S.st.races >= 30; } },
+  { id: 'champ', n: '챔피언', em: '🏆', d: '레이스 15번 우승', ok: function () { return S.st.wins >= 15; } },
+  { id: 'sky', n: '하늘의 곡예사', em: '🌠', d: '하늘 고리 200개', ok: function () { return S.st.rings >= 200; } },
+  { id: 'rich', n: '벅스 부자', em: '💰', d: '누적 100만 벅스', ok: function () { return S.st.earned >= 1e6; } },
+  { id: 'neon', n: '네온 연구가', em: '✨', d: '네온 펫 3마리', ok: function () { return S.st.neon >= 3; } },
+  { id: 'mega', n: '메가 주인', em: '🌈', d: '메가 네온 1마리', ok: function () { return S.st.mega >= 1; } },
+  { id: 'dex', n: '도감 박사', em: '📖', d: '도감 25종', ok: function () { return dxCount() >= 25; } },
+  { id: 'zoo', n: '동물원장', em: '🦁', d: '펫 30마리', ok: function () { return S.pets.length >= 30; } },
+  { id: 'legend', n: '전설의 주인', em: '👑', d: '전설 펫 3마리', ok: function () { return S.pets.filter(function (p) { return PET[p.k].r === 4; }).length >= 3; } },
+  { id: 'explorer', n: '탐험왕', em: '🧭', d: '탐험 20번 성공', ok: function () { return expData().done >= 20; } },
+  { id: 'quiz', n: '퀴즈 박사', em: '🧩', d: '퀴즈 정답 40번', ok: function () { return qzData().right >= 40; } },
+  { id: 'bestie', n: '영원한 단짝', em: '💞', d: '친밀도 10단계 펫', ok: function () { return S.pets.some(function (p) { return bondLv(p.id) >= 10; }); } },
+  { id: 'collector', n: '세트 수집왕', em: '🧺', d: '일반 세트 6개', ok: function () { return SETS.filter(setDone).length >= 6; } },
+  { id: 'lv50', n: '펫 마스터', em: '🌟', d: '레벨 50', ok: function () { return S.lv >= 50; } },
+  { id: 'stk', n: '스티커 왕', em: '🏷️', d: '스티커 쪽 3개 완성', ok: function () { return STK_PAGES.filter(stkPageDone).length >= 3; } },
+  { id: 'orders', n: '마을의 해결사', em: '📮', d: '펫 의뢰 30건', ok: function () { return ordData().done >= 30; } },
+  { id: 'trainer', n: '명코치', em: '🏋️', d: '훈련 15번 성공', ok: function () { return trData().done >= 15; } },
+  { id: 'treasure', n: '보물 사냥꾼', em: '🗺️', d: '보물 20개', ok: function () { return tsData().total >= 20; } },
+  { id: 'lucky', n: '행운아', em: '🍀', d: '알 연구소 보장 3번 발동', ok: function () { return labData().pity >= 3; } },
+  { id: 'saver', n: '알뜰 주인', em: '🐷', d: '저금통 이자 5,000 받기', ok: function () { return pgData().earned >= 5000; } }
+];
+function ttlData() {
+  return xs('ttl', { eq: 'newbie' });
+}
+function ttlOwned() {
+  return TTL.filter(function (t) { return t.ok(); });
+}
+function ttlEquip(id) {
+  const t = TTL.find(function (x) { return x.id === id; });
+  if (!t || !t.ok()) return false;
+  ttlData().eq = id;
+  saveNow();
+  return true;
+}
+function ttlCurrent() {
+  const t = TTL.find(function (x) { return x.id === ttlData().eq; });
+  return t && t.ok() ? t : TTL[0];
+}
+MORE.push({
+  id: 'ttl', em: '🎖️', n: '칭호', d: '골라서 달기',
+  html() {
+    const cur = ttlCurrent();
+    let h = `<p style="text-align:center;font-size:15px">지금 칭호: <b>${cur.em} ${cur.n}</b><br><small style="opacity:.8">얻은 칭호 ${ttlOwned().length}/${TTL.length}</small></p>`;
+    TTL.forEach(function (t) {
+      const own = t.ok();
+      h += `<div class="row" style="opacity:${own ? 1 : .55}"><div class="em">${own ? t.em : '🔒'}</div><div class="tx"><b>${t.n}</b><small>${t.d}</small></div><button data-te="${t.id}" class="${own ? (cur.id === t.id ? 'eq' : '') : 'dis'}">${cur.id === t.id ? '착용 중' : own ? '달기' : '잠김'}</button></div>`;
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-te]').forEach(function (b) { b.onclick = function () { ttlEquip(b.dataset.te); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   ❓ 도움말 + 📤 자랑 카드: 처음 하는 친구를 위한 설명, 그리고 내 기록을 글로 만들어 복사해요
+   ===================================================================== */
+const HELP = [
+  { q: '펫은 어떻게 얻나요?', a: '알 가게에서 알을 사서 부화기에 넣어요. 시간이 지나면 펫이 태어나요. 게임을 꺼도 시간은 흘러요.' },
+  { q: '벅스는 어떻게 모으나요?', a: '펫의 할 일을 도와주면 벅스를 받아요. 레이스 · 퀘스트 · 탐험 · 저금통 이자도 있어요.' },
+  { q: '펫을 타려면 어떻게 하나요?', a: '탈것 포션을 쓴 펫이 있어야 해요. 펫을 꺼내서 🏇 버튼을 눌러요.' },
+  { q: '하늘을 날고 싶어요!', a: '날기 포션을 쓴 펫을 타고 ⬆️ 버튼을 눌러요. 하늘 섬에서는 고리를 모을 수 있어요.' },
+  { q: '네온 펫은 어떻게 만드나요?', a: '다 자란 같은 펫 4마리를 네온 동굴에서 합쳐요. 네온 4마리를 또 합치면 메가 네온이 돼요.' },
+  { q: '펫이 자라지 않아요', a: '할 일을 도와주면 펫 경험치가 올라요. 성장 사탕이나 훈련소도 도움이 돼요.' },
+  { q: '더보기에 빨간 점이 떠요', a: '받을 수 있는 보상이 있다는 뜻이에요. 열어서 받기 버튼을 눌러요. 설정에서 자동 받기도 켤 수 있어요.' },
+  { q: '펫을 실수로 팔면 어떡해요?', a: '펫 관리에서 잠금을 걸어 두면 팔 수 없어요. 아끼는 펫은 꼭 잠가 두세요.' },
+  { q: '레이스는 어디서 하나요?', a: '오른쪽 아래 레이스 트랙으로 가서 시작해요. 펫을 타고 관문을 순서대로 지나가요.' },
+  { q: '친밀도는 무엇인가요?', a: '꺼낸 펫과 함께 다니면 올라요. 높을수록 그 펫이 받는 경험치가 늘어나고 선물도 받아요.' },
+  { q: '재능은 어떻게 쓰나요?', a: '레벨이 오르면 점수를 얻어요. 더보기 › 재능에서 원하는 능력에 나눠 줘요.' },
+  { q: '저장은 어떻게 되나요?', a: '자동으로 저장돼요. 로그인해서 하면 다른 기기에서도 이어서 할 수 있어요.' }
+];
+let helpOpen = -1;
+function shareText() {
+  const cur = ttlCurrent();
+  const lines = [
+    '🐾 펫 타기 월드 내 기록',
+    cur.em + ' ' + cur.n + ' · Lv.' + S.lv,
+    '펫 ' + S.pets.length + '마리 · 도감 ' + dxCount() + '/' + dxSpecies().length,
+    '전설 펫 ' + S.pets.filter(function (p) { return PET[p.k].r === 4; }).length + '마리 · 네온 ' + S.st.neon + ' · 메가 ' + S.st.mega,
+    '레이스 우승 ' + S.st.wins + '번 · 최고 기록 ' + (S.best ? S.best + '초' : '-'),
+    '업적 ' + achCount() + '/' + PR_ACH.length + ' · 스티커 ' + stkAll().filter(function (i) { return stkData().have[i.k]; }).length + '/' + stkAll().length
+  ];
+  return lines.join('\n');
+}
+function shareCopy() {
+  const t = shareText();
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t);
+      toast('📤 복사했어요! 친구에게 붙여넣기 해요', 2400);
+      return true;
+    }
+  } catch (e) { /* 복사 권한 없음 */ }
+  toast('복사할 수 없어요. 글을 길게 눌러서 복사해요', 2600);
+  return false;
+}
+MORE.push({
+  id: 'help', em: '❓', n: '도움말 · 자랑 카드', d: '자주 묻는 질문 · 기록 복사',
+  html() {
+    let h = '<h3>📤 내 자랑 카드</h3><div class="row" style="flex-direction:column;align-items:stretch;user-select:text"><pre style="margin:0;white-space:pre-wrap;font-family:inherit;font-size:13px;user-select:text">' + esc(shareText()) + '</pre><button class="btn g" data-hs="1">복사하기</button></div><h3>❓ 자주 묻는 질문</h3>';
+    HELP.forEach(function (x, i) {
+      h += `<div class="row" style="flex-direction:column;align-items:stretch;cursor:pointer" data-hq="${i}"><b>${helpOpen === i ? '▼' : '▶'} ${x.q}</b>${helpOpen === i ? '<small style="margin-top:4px;font-size:13px">' + x.a + '</small>' : ''}</div>`;
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-hq]').forEach(function (b) { b.onclick = function () { helpOpen = helpOpen === +b.dataset.hq ? -1 : +b.dataset.hq; moreRender(); }; });
+    q('[data-hs]').forEach(function (b) { b.onclick = function () { shareCopy(); }; });
+  }
+});
+
+/* =====================================================================
+   🎁 하루 올클리어 보너스 + 업적 · 퀴즈 추가
+   - 오늘의 할 일 모음에서 8개 이상 끝내면 보너스를 받아요 (하루 한 번)
+   ===================================================================== */
+const ALLCLEAR_MIN = 8;
+const ALLCLEAR_RW = { b: 6000, x: 120, inv: { grow: 1, food: 5 } };
+function acData() {
+  const d = xs('ac', { d: '', got: 0, total: 0 });
+  const day = xDay();
+  if (d.d !== day) { d.d = day; d.got = 0; }
+  return d;
+}
+function acDone() {
+  return todayItems().filter(function (i) { return i.done; }).length;
+}
+function acReady() {
+  return !acData().got && acDone() >= ALLCLEAR_MIN;
+}
+function acClaim() {
+  if (!acReady()) return false;
+  const d = acData();
+  d.got = 1;
+  d.total++;
+  banner('🎁 오늘 할 일 클리어!', '#fde047', 2600);
+  toast('🎁 올클리어 보너스! ' + xGive(ALLCLEAR_RW), 3400);
+  award(2);
+  return true;
+}
+const _acToday = MORE.find(function (m) { return m.id === 'today'; });
+const _acHtml = _acToday.html, _acBind = _acToday.bind, _acBadge = _acToday.badge;
+_acToday.badge = function () { return acReady() || _acBadge(); };
+_acToday.html = function () {
+  const d = acData();
+  let h = `<button class="btn ${acReady() ? 'p' : ''}" data-ac="1" style="margin:0 0 8px;${acReady() || d.got ? '' : 'opacity:.55'}">${d.got ? '✅ 오늘 올클리어 보너스 받음' : '🎁 ' + ALLCLEAR_MIN + '개 이상 끝내면 보너스 (' + acDone() + '/' + ALLCLEAR_MIN + ') · ' + xRw(ALLCLEAR_RW)}</button>`;
+  return h + _acHtml();
+};
+_acToday.bind = function (q) {
+  _acBind(q);
+  q('[data-ac]').forEach(function (b) { b.onclick = function () { acClaim(); moreRender(); }; });
+};
+[
+  { id: 'wk1', em: '📅', n: '주간 도전 완주', d: '주간 보너스 2번 받기', v: () => xs('wkAll', { n: 0 }).n, g: 2, r: { b: 12000 } },
+  { id: 'od10', em: '📮', n: '심부름꾼', d: '펫 의뢰 10건 완료', v: () => ordData().done, g: 10, r: { b: 12000 } },
+  { id: 'od50', em: '📮', n: '마을의 해결사', d: '펫 의뢰 50건 완료', v: () => ordData().done, g: 50, r: { b: 60000, inv: { age: 1 } } },
+  { id: 'ts30', em: '🗺️', n: '보물 사냥꾼', d: '보물 30개 찾기', v: () => tsData().total, g: 30, r: { b: 20000 } },
+  { id: 'tr20', em: '🏋️', n: '열혈 코치', d: '훈련 20번 성공', v: () => trData().done, g: 20, r: { b: 25000, inv: { grow: 2 } } },
+  { id: 'mm10', em: '🃏', n: '기억력 천재', d: '짝 맞추기 10번 성공', v: () => mmData().wins, g: 10, r: { b: 8000 } },
+  { id: 'gs20', em: '🔎', n: '그림자 탐정', d: '이 펫은 누구? 20번 정답', v: () => gsData().right, g: 20, r: { b: 8000 } },
+  { id: 'sk10', em: '🏷️', n: '스티커 수집가', d: '스티커 10종 모으기', v: () => stkAll().filter(i => stkData().have[i.k]).length, g: 10, r: { b: 9000 } },
+  { id: 'sk30', em: '🏷️', n: '스티커 마스터', d: '스티커 30종 모으기', v: () => stkAll().filter(i => stkData().have[i.k]).length, g: 30, r: { b: 60000, inv: { neonp: 1 } } },
+  { id: 'pg1', em: '🐷', n: '알뜰 저금왕', d: '저금통 이자 10,000 받기', v: () => pgData().earned, g: 1e4, r: { b: 10000 } },
+  { id: 'ac7', em: '🎁', n: '성실한 주인', d: '올클리어 7번', v: () => acData().total, g: 7, r: { b: 30000, inv: { age: 1 } } },
+  { id: 'ws5', em: '🎯', n: '계획적인 주인', d: '위시리스트로 5번 장만', v: () => wsData().done, g: 5, r: { b: 8000 } }
+].forEach(function (x) { PR_ACH.push(x); });
+[
+  { q: '펫을 꺼내 두면 벅스가 늘어나는 운세는?', a: ['오늘의 행운의 펫', '아무 펫', '알', '전설 펫만'], c: 0, e: '오늘의 운세에서 알려 주는 행운의 펫을 꺼내 두면 벅스를 벌 때 +8%예요.' },
+  { q: '위시리스트에 담을 수 있는 목표는 몇 개일까요?', a: ['5개', '1개', '20개', '제한 없음'], c: 0, e: '최대 5개까지 고를 수 있어요.' },
+  { q: '저금통 이자는 하루에 얼마일까요?', a: ['1%', '10%', '50%', '0%'], c: 0, e: '하루 1%이고, 맡긴 벅스의 10%까지만 쌓여요.' },
+  { q: '훈련소에서 올릴 수 없는 능력은?', a: ['지능', '속도', '체력', '매력'], c: 0, e: '속도 · 체력 · 매력 세 가지를 훈련해요.' },
+  { q: '스티커가 가장 잘 나오는 때는?', a: ['레이스 1등 · 의뢰 · 탐험', '가만히 있을 때', '펫을 팔 때', '로그아웃'], c: 0, e: '활동을 마칠 때 일정한 확률로 나와요.' }
+].forEach(function (x) { QZ.push(x); });
+
+const _acWkBonus = wkBonusClaim;
+wkBonusClaim = function () {
+  const ok = _acWkBonus();
+  if (ok) xs('wkAll', { n: 0 }).n++;
+  return ok;
+};
+[
+  { q: '출석 달력에서 28일 보상으로 받는 특별한 것은?', a: ['네온 포션', '먹이 1개', '물 1병', '없다'], c: 0, e: '28일을 채우면 네온 포션과 큰 보상을 받아요.' },
+  { q: '알 연구소 보장은 몇 번 연속으로 못 나오면 켜질까요?', a: ['25번', '3번', '1번', '100번'], c: 0, e: '영웅 이상이 25번 연속 안 나오면 다음 부화는 보장이에요.' },
+  { q: '펫 의뢰는 얼마나 자주 바뀔까요?', a: ['하루마다', '일주일마다', '바뀌지 않는다', '레벨마다'], c: 0, e: '날짜가 바뀌면 새 의뢰 3건이 나와요.' },
+  { q: '친밀도 간식은 하루에 몇 번 줄 수 있을까요?', a: ['펫마다 5번', '1번', '제한 없음', '10번'], c: 0, e: '펫 한 마리당 하루 5번까지 줄 수 있어요.' },
+  { q: '펫 탐험의 보물이 커지는 조건이 아닌 것은?', a: ['펫 이름이 길다', '높은 등급', '다 자란 펫', '네온 펫'], c: 0, e: '등급 · 나이 · 네온 · 체력 훈련이 보물을 키워 줘요.' },
+  { q: '주간 이벤트는 언제 바뀔까요?', a: ['월요일', '매일 밤', '한 달마다', '바뀌지 않는다'], c: 0, e: '주간 도전과 같은 월요일에 이벤트도 바뀌어요.' },
+  { q: '잠금을 건 펫은?', a: ['팔 수 없다', '더 빨리 자란다', '탐험만 간다', '사라진다'], c: 0, e: '잠금을 풀 때까지 팔 수 없어요.' },
+  { q: '자동 받기를 켜면?', a: ['보상을 대신 받아 준다', '펫이 자란다', '벅스가 두 배', '레이스가 빨라진다'], c: 0, e: '20초마다 받을 수 있는 보상을 대신 받아 줘요.' },
+  { q: '룰렛의 무료 횟수는?', a: ['하루 1번', '한 달 1번', '무제한', '없다'], c: 0, e: '하루에 한 번 무료이고 추가는 벅스로 돌려요.' },
+  { q: '다음 중 스티커 쪽 이름이 아닌 것은?', a: ['우주 쪽', '봄 쪽', '바다 쪽', '마법 쪽'], c: 0, e: '봄 · 바다 · 하늘 · 간식 · 마법 쪽이 있어요.' }
+].forEach(function (x) { QZ.push(x); });
+
+window.__prx = {
+  MORE, QZ, XH, openMore, moreRender, setSub: id => { moreSub = id; },
+  xs, xGive, xRw, dxCount, achAnyReady, achCount, achClaimAll, wkData, expData, expSend, expCollect, talFree, talUp, talLv, qzToday, qzAnswer,
+  labData, rlData, bondLv, bondPts, bondTreat, dealData, dealBuy, calData,
+  trData, trStart, trFinish, ordData, ordReady, ordClaim, tsData, tsFind, evNow, pgDeposit, pgWithdraw, pgCollect, pgData, whSpin, whData,
+  mmStart, mmFlip, mmState: () => mm, smStart, smPress, jnData, mgSetNick, mgToggleLock, mgBulkSell, mgCandidates, advTips, roadClaim,
+  wikiOpenSet: k => { wikiOpen = k; },
+  stkData, stkDrop, stkClaim, stkAll, autoSweep, optToggle, optOn, todayItems, acReady, acClaim, gsNew, gsPick, gsState: () => gs, wsToggle, wsBuy, wsData,
+  finishRace: () => finishRace(), sellPet: id => sellPet(id), raceObj: () => race, grLast7, grTickRun, ttlEquip, ttlOwned, shareText, luckToday, setClaimAll, dxClaimRar, PR_ACH, TTL, petNameFn: () => petName
+};
+
 requestAnimationFrame(loop);
 window.__pr = { S: () => S, P, cam, step: update, mount, dismount, buyEgg, hatch, givePet, refreshPets, teleport, startRace, race, fuseNeon, neonSel: () => neonSel, setNeonSel: a => { neonSel = a; }, usePotion, openPanel, needObj: () => need, newNeed, completeNeed, RINGS, mainPet: () => mainPet, jumpPress, rbApply, RBSHOP };
 })();
