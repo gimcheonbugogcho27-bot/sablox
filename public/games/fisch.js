@@ -18,7 +18,7 @@ const MUT_ORD=MUT.slice().sort((a,b)=>b.m-a.m);
 /* ================= 저장 ================= */
 const OLDRODP=[0,400,2200,9000,36000,140000,260000,550000,1100000,2000000,4000000,8000000,16000000,40000000];
 const OLDBAITP=[0,160,1400,7000,45000,150000,600000,2500000,12000000];
-const defaultSave=()=>({rv:3,coins:0,xp:0,lv:1,rod:0,rods:[0],bait:-1,bi:{},bag:[],dex:{},mdex:{},q:null,ench:{},rel:0,relX:0,boats:[],boat:-1,gear:{},items:{},spears:[],spear:-1,bobs:[0],bob:0,titles:['t0'],title:'t0',cnt:{perfect:0,dives:0,glides:0,spear:0,myth:0,sec:0,zeus:0,boss:0,daily:0,vis:{0:1}},cages:[],nq:{},daily:null,bagPlus:0,perk:{},supUntil:0,st:{caught:0,earned:0,big:0,rare:0}});
+const defaultSave=()=>({rv:3,coins:0,xp:0,lv:1,rod:0,rods:[0],bait:-1,bi:{},bag:[],dex:{},mdex:{},q:null,ench:{},rel:0,relX:0,boats:[],boat:-1,gear:{},items:{},spears:[],spear:-1,bobs:[0],bob:0,titles:['t0'],title:'t0',cnt:{perfect:0,dives:0,glides:0,spear:0,myth:0,sec:0,zeus:0,boss:0,daily:0,vis:{0:1}},cages:[],nq:{},daily:null,bagPlus:0,perk:{},supUntil:0,st:{caught:0,earned:0,big:0,rare:0},x:{}});
 let S=defaultSave(), user=null, ready=false, lastSave=0, inFrame=window.parent!==window;
 function mergeSave(sv){
   const d=defaultSave();
@@ -32,6 +32,7 @@ function mergeSave(sv){
   const v0=sv.rv|0;
   if(v0<2){let ref=0;(Array.isArray(sv.rods)?sv.rods:[]).forEach(i=>{ref+=OLDRODP[i]||0});d.coins=(d.coins||0)+ref;d.rods=[0];d.rod=0}
   if(v0<3){let ref=0;(Array.isArray(sv.baits)?sv.baits:[]).forEach(i=>{ref+=OLDBAITP[i]||0});d.coins=(d.coins||0)+ref;d.bait=-1;d.bi={}}
+  if(!d.x||typeof d.x!=='object'||Array.isArray(d.x))d.x={};
   d.rv=3;
   if(!d.rods.length)d.rods=[0];
   d.rod=clamp(d.rod|0,0,RODS.length-1);
@@ -1280,6 +1281,3672 @@ cam.yaw=Math.PI;P.face=0;
 setUi();
 if(inFrame){parent.postMessage({type:'sablox-ready'},'*');setTimeout(()=>{if(!ready){S=mergeSave(null);begin()}},4000)}
 else{try{S=mergeSave(JSON.parse(localStorage.getItem('fisch_save')||'null'))}catch(e){}begin()}
+/* =====================================================================
+   확장 모듈 공통: 저장 공간(S.x) · 순간 알림(hook) · '📚 더보기' 창
+   - 새 기능은 S.x.<이름> 아래에 저장해서 예전 저장 파일도 안전해요
+   ===================================================================== */
+const XH = { catch: [], lose: [], lvl: [], tick: [], isl: [] };
+function xfire(name, a, b) {
+  (XH[name] || []).forEach(f => { try { f(a, b); } catch (e) { console.error('FIx', name, e); } });
+}
+function xs(key, def) {
+  if (!S.x || typeof S.x !== 'object') S.x = {};
+  if (!S.x[key] || typeof S.x[key] !== 'object' || Array.isArray(S.x[key])) S.x[key] = {};
+  const o = S.x[key];
+  for (const k in def) {
+    const d = def[k];
+    // 기본값이 null 이면 '비어 있을 수 있는 값'이라 종류를 따지지 않아요
+    const bad = d === null ? o[k] === undefined : (o[k] === undefined || o[k] === null || typeof o[k] !== typeof d || Array.isArray(o[k]) !== Array.isArray(d));
+    if (bad) o[k] = d && typeof d === 'object' ? JSON.parse(JSON.stringify(d)) : d;
+  }
+  return o;
+}
+const xDay = () => new Date().toISOString().slice(0, 10);
+function xHash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function xRand(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function xWeek() {
+  const d = new Date(), t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return Math.floor((t / 864e5 + 3) / 7);
+}
+function xWeekDaysLeft() { return 7 - (new Date().getUTCDay() + 6) % 7; }
+// 보상: { c: 코인, x: 경험치, it: { chest: 1 }, bi: { 4: 3 }, rel: 1 } — 레벨이 높을수록 코인이 늘어요
+function xScale(c) { return Math.round(c * (1 + Math.min(80, S.lv) * .08)); }
+function xRw(r) {
+  const out = [];
+  if (r.c) out.push('🪙 ' + fmt(xScale(r.c)));
+  if (r.x) out.push('⭐ ' + fmt(r.x));
+  if (r.it) for (const k in r.it) out.push((ITEMS[k] ? ITEMS[k].em : '🎁') + r.it[k]);
+  if (r.bi) for (const k in r.bi) out.push((BAITS[k] ? BAITS[k].em : '🪱') + r.bi[k]);
+  if (r.rel) out.push('🔮' + r.rel);
+  return out.join(' · ');
+}
+function xGive(r) {
+  const out = xRw(r);
+  if (r.c) { const v = xScale(r.c); S.coins += v; S.st.earned += v; }
+  if (r.x) gainXp(r.x);
+  if (r.it) for (const k in r.it) S.items[k] = (S.items[k] || 0) + r.it[k];
+  if (r.bi) for (const k in r.bi) S.bi[k] = (S.bi[k] || 0) + r.bi[k];
+  if (r.rel) S.rel += r.rel;
+  sfx(1000, .12);
+  setTimeout(() => sfx(1400, .15), 90);
+  saveNow();
+  return out;
+}
+
+// ----- 순간 알림 연결 -----
+const _xAddFish = addFish;
+addFish = function (f, roll, extra) {
+  const it = _xAddFish(f, roll, extra);
+  xfire('catch', it, f);
+  return it;
+};
+const _xLose = loseFish;
+loseFish = function () {
+  _xLose();
+  xfire('lose');
+};
+const _xGainXp = gainXp;
+gainXp = function (xp) {
+  const lv0 = S.lv, up = _xGainXp(xp);
+  if (S.lv > lv0) xfire('lvl', S.lv);
+  return up;
+};
+const _xUpdate = update;
+let xTickT = 0, xIsl = -1;
+update = function (dt) {
+  _xUpdate(dt);
+  xTickT += dt;
+  if (xTickT >= 1) {
+    const s = xTickT;
+    xTickT = 0;
+    if (curIsl !== xIsl) { xIsl = curIsl; xfire('isl', curIsl); }
+    xfire('tick', s);
+  }
+};
+
+// ----- 스타일 + '📚 더보기' 창 -----
+(function xStyle() {
+  const st = document.createElement('style');
+  st.textContent = '.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:7px}' +
+    '.pc{background:#0b1226;border:2px solid #ffffff1a;border-radius:12px;padding:7px 4px;text-align:center;cursor:pointer;font-size:11px;position:relative}' +
+    '.pc.on{border-color:#38bdf8;background:#0c2a4d}.pc.sel{border-color:#22d3ee}' +
+    '.pc .e{font-size:28px;line-height:1.2}.pc b{display:block;font-size:12px}.pc .tag{position:absolute;top:3px;right:4px;font-size:12px}' +
+    '.xp2{height:7px;background:#ffffff26;border-radius:4px;margin-top:4px;overflow:hidden}.xp2 i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#a78bfa)}' +
+    '.card h3{margin:12px 0 4px;font-size:15px;color:#7dd3fc}.row button.red{background:#ef4444;color:#fff}.btn.p{background:linear-gradient(180deg,#38bdf8,#0369a1)}';
+  document.head.appendChild(st);
+})();
+const MORE = [];
+let moreSub = '';
+(function buildMoreUi() {
+  const ov = document.createElement('div');
+  ov.className = 'ov';
+  ov.id = 'ovMore';
+  ov.innerHTML = '<div class="card"><h2>📚 더보기</h2><div id="moreBody"></div><button class="btn" id="moreClose">닫기</button></div>';
+  document.getElementById('box').parentNode.appendChild(ov);
+  $('moreClose').onclick = closeAll;
+  const bar = $('bar'), btn = document.createElement('button');
+  btn.id = 'bMore';
+  btn.textContent = '📚 더보기';
+  btn.onclick = openMore;
+  if (bar) bar.appendChild(btn);
+})();
+function openMore() {
+  if (!ready || DV.on || GL.on || (F.st !== 'idle' && F.st !== 'charge')) return;
+  if (F.st === 'charge') { F.st = 'idle'; setUi(); }
+  closeAll();
+  $('ovMore').classList.add('on');
+  moreRender();
+}
+function safeBadge(m) { try { return !!m.badge(); } catch (e) { return false; } }
+function moreRender() {
+  const body = $('moreBody');
+  if (!body || !$('ovMore').classList.contains('on')) return;
+  let h;
+  const m = MORE.find(x => x.id === moreSub);
+  if (!m) {
+    moreSub = '';
+    const dots = typeof optOn !== 'function' || optOn('dots');
+    h = '<div class="pgrid">' + MORE.slice().sort((a, b) => (safeBadge(b) ? 1 : 0) - (safeBadge(a) ? 1 : 0)).map(x => `<div class="pc" data-ms="${x.id}"><span class="tag">${x.badge && dots && safeBadge(x) ? '🔴' : ''}</span><div class="e">${x.em}</div><b>${x.n}</b>${x.d}</div>`).join('') + '</div>';
+  } else {
+    h = `<button class="btn" data-ms="" style="margin:0 0 6px">◀ 더보기 목록</button><h3 style="margin:6px 0">${m.em} ${m.n}</h3>` + m.html();
+  }
+  const top = body.parentNode.scrollTop;
+  body.innerHTML = h;
+  body.parentNode.scrollTop = top;
+  const q = s => body.querySelectorAll(s);
+  q('[data-ms]').forEach(b => { b.onclick = () => { moreSub = b.dataset.ms; moreRender(); body.parentNode.scrollTop = 0; }; });
+  if (m && m.bind) m.bind(q);
+}
+function moreBadgeCount() { return MORE.filter(m => m.badge && safeBadge(m)).length; }
+XH.tick.push(() => {
+  const b = $('bMore');
+  if (!b) return;
+  const n = typeof optOn !== 'function' || optOn('dots') ? moreBadgeCount() : 0;
+  const t = '📚 더보기' + (n ? ' 🔴' + n : '');
+  if (b.textContent !== t) b.textContent = t;
+});
+// 늘어난 만큼만 알려 주는 추적기 (처음 부를 때는 0)
+function xTrack(name, cur) {
+  const b = xs('base', {});
+  if (typeof b[name] !== 'number') { b[name] = cur; return 0; }
+  const diff = cur - b[name];
+  b[name] = cur;
+  return diff > 0 ? diff : 0;
+}
+function xBagFree() { return bagCap() - S.bag.length; }
+
+/* =====================================================================
+   🏅 도감 보상: 등급별 · 바다 구역별로 모든 물고기를 모으거나 전체 수를 채우면 보상
+   ===================================================================== */
+const DX_FISH = FISH.filter(f => !f.boss);
+function dxOwned(f) { return !!S.dex[f.id]; }
+function dxCount() { return DX_FISH.filter(dxOwned).length; }
+function dxByRar(r) { return DX_FISH.filter(f => f.rar === r); }
+function dxByZone(z) { return DX_FISH.filter(f => f.zone === z); }
+function dxData() { return xs('dx', { claim: {} }); }
+const DX_RAR_RW = [{ c: 300 }, { c: 900, x: 60 }, { c: 2500, x: 150 }, { c: 8000, x: 300, it: { crate2: 2 } }, { c: 25000, x: 600, it: { chest: 1 } }, { c: 60000, x: 1000, it: { chest: 2 }, rel: 1 }, { c: 150000, x: 2000, it: { chest: 3 }, rel: 2 }];
+const DX_ZONE_RW = [{ c: 3000, x: 200, it: { crate1: 3 } }, { c: 12000, x: 600, it: { crate2: 3 } }, { c: 40000, x: 1500, it: { chest: 2 } }];
+const DX_TOTAL = [
+  { n: 15, r: { c: 800, bi: { 4: 5 } } },
+  { n: 30, r: { c: 3000, x: 200, it: { crate1: 2 } } },
+  { n: 50, r: { c: 9000, x: 400, it: { crate2: 2 } } },
+  { n: 75, r: { c: 25000, x: 900, it: { chest: 1 } } },
+  { n: 100, r: { c: 80000, x: 2000, it: { chest: 2 }, rel: 1 } },
+  { n: 0, r: { c: 250000, x: 5000, it: { chest: 4 }, rel: 2 } }
+];
+function dxGoal(i) { return DX_TOTAL[i].n || DX_FISH.length; }
+function dxDone(list) { return list.length > 0 && list.every(dxOwned); }
+function dxReady(key, ok) { return ok && !dxData().claim[key]; }
+function dxRarReady(r) { return dxReady('r' + r, dxDone(dxByRar(r))); }
+function dxZoneReady(z) { return dxReady('z' + z, dxDone(dxByZone(z))); }
+function dxTotReady(i) { return dxReady('t' + i, dxCount() >= dxGoal(i)); }
+function dxAnyReady() {
+  return RAR.some((x, r) => dxRarReady(r)) || ZONES.some((x, z) => dxZoneReady(z)) || DX_TOTAL.some((x, i) => dxTotReady(i));
+}
+function dxClaim(key, rw, label) {
+  dxData().claim[key] = 1;
+  toast('🏅 ' + label + ' 도감 완성! ' + xGive(rw), 3200);
+  return true;
+}
+function dxClaimRar(r) { return dxRarReady(r) ? dxClaim('r' + r, DX_RAR_RW[r], RAR[r].n + ' 등급') : false; }
+function dxClaimZone(z) { return dxZoneReady(z) ? dxClaim('z' + z, DX_ZONE_RW[z], ZONES[z] + ' 구역') : false; }
+function dxClaimTot(i) { return dxTotReady(i) ? dxClaim('t' + i, DX_TOTAL[i].r, dxGoal(i) + '종') : false; }
+function dxRow(label, got, all, rw, ready, claimed, attr) {
+  return `<div class="row"><div class="tx"><b>${label} ${got}/${all}</b><small>보상 ${xRw(rw)}</small></div>${ready ? `<button ${attr}>받기</button>` : `<button class="dis">${claimed ? '받음' : '진행 중'}</button>`}</div>`;
+}
+MORE.push({
+  id: 'dx', em: '🏅', n: '도감 보상', d: '등급 · 구역 · 전체',
+  badge: dxAnyReady,
+  html() {
+    const c = dxData().claim;
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">모은 물고기 ${dxCount()} / ${DX_FISH.length}종 (보스 제외)</p><h3>등급별 완성</h3>`;
+    RAR.forEach((r, i) => {
+      const l = dxByRar(i);
+      h += dxRow(`<span style="color:${r.c}">${r.n}</span>`, l.filter(dxOwned).length, l.length, DX_RAR_RW[i], dxRarReady(i), c['r' + i], `data-dxr="${i}"`);
+    });
+    h += '<h3>바다 구역별</h3>';
+    ZONES.forEach((z, i) => {
+      const l = dxByZone(i);
+      h += dxRow(z, l.filter(dxOwned).length, l.length, DX_ZONE_RW[i], dxZoneReady(i), c['z' + i], `data-dxz="${i}"`);
+    });
+    h += '<h3>전체 수집</h3>';
+    DX_TOTAL.forEach((t, i) => {
+      h += dxRow(dxGoal(i) + '종', Math.min(dxGoal(i), dxCount()), dxGoal(i), t.r, dxTotReady(i), c['t' + i], `data-dxt="${i}"`);
+    });
+    const miss = DX_FISH.filter(f => !dxOwned(f)).slice(0, 12);
+    if (miss.length) h += '<h3>아직 못 잡은 물고기</h3><div class="pgrid">' + miss.map(f => `<div class="pc" style="opacity:.65"><div class="e">❔</div><b>${f.name.length > 6 ? f.name.slice(0, 6) + '…' : f.name}</b>${RAR[f.rar].n} · ${ZONES[f.zone]}</div>`).join('') + '</div>';
+    return h;
+  },
+  bind(q) {
+    q('[data-dxr]').forEach(b => { b.onclick = () => { dxClaimRar(+b.dataset.dxr); moreRender(); }; });
+    q('[data-dxz]').forEach(b => { b.onclick = () => { dxClaimZone(+b.dataset.dxz); moreRender(); }; });
+    q('[data-dxt]').forEach(b => { b.onclick = () => { dxClaimTot(+b.dataset.dxt); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🏆 업적: 서른여 가지 목표를 이루면 코인 · 상자 · 미끼를 받아요
+   ===================================================================== */
+const FI_ACH = [
+  { id: 'c10', em: '🎣', n: '낚시 입문', d: '물고기 10마리', v: () => S.st.caught, g: 10, r: { c: 200 } },
+  { id: 'c100', em: '🎣', n: '낚시 중독', d: '물고기 100마리', v: () => S.st.caught, g: 100, r: { c: 1500, x: 100 } },
+  { id: 'c500', em: '🎣', n: '바다의 단골', d: '물고기 500마리', v: () => S.st.caught, g: 500, r: { c: 8000, x: 400, it: { crate2: 2 } } },
+  { id: 'c2k', em: '🎣', n: '낚시 장인', d: '물고기 2,000마리', v: () => S.st.caught, g: 2000, r: { c: 40000, x: 1200, it: { chest: 2 } } },
+  { id: 'r10', em: '💎', n: '귀한 손님', d: '희귀 이상 10마리', v: () => S.st.rare, g: 10, r: { c: 600 } },
+  { id: 'r100', em: '💎', n: '보석 같은 손맛', d: '희귀 이상 100마리', v: () => S.st.rare, g: 100, r: { c: 7000, x: 300, it: { crate2: 1 } } },
+  { id: 'r500', em: '💎', n: '행운의 낚시꾼', d: '희귀 이상 500마리', v: () => S.st.rare, g: 500, r: { c: 40000, x: 1000, it: { chest: 2 } } },
+  { id: 'b50', em: '⚖️', n: '월척', d: '50kg 넘는 물고기', v: () => S.st.big, g: 50, r: { c: 1500 } },
+  { id: 'b500', em: '⚖️', n: '대어', d: '500kg 넘는 물고기', v: () => S.st.big, g: 500, r: { c: 12000, it: { crate2: 1 } } },
+  { id: 'b5k', em: '⚖️', n: '전설의 크기', d: '5t 넘는 물고기', v: () => S.st.big, g: 5000, r: { c: 60000, it: { chest: 2 } } },
+  { id: 'e1', em: '🪙', n: '첫 만 코인', d: '누적 1만 코인', v: () => S.st.earned, g: 1e4, r: { c: 500 } },
+  { id: 'e2', em: '🪙', n: '코인 부자', d: '누적 100만 코인', v: () => S.st.earned, g: 1e6, r: { c: 20000, it: { crate2: 2 } } },
+  { id: 'e3', em: '🪙', n: '코인 갑부', d: '누적 1억 코인', v: () => S.st.earned, g: 1e8, r: { c: 400000, it: { chest: 3 }, rel: 2 } },
+  { id: 'lv10', em: '⭐', n: '레벨 10', d: '레벨 10 달성', v: () => S.lv, g: 10, r: { c: 1000 } },
+  { id: 'lv30', em: '⭐', n: '레벨 30', d: '레벨 30 달성', v: () => S.lv, g: 30, r: { c: 12000, it: { crate2: 2 } } },
+  { id: 'lv60', em: '🌟', n: '레벨 60', d: '레벨 60 달성', v: () => S.lv, g: 60, r: { c: 90000, it: { chest: 3 }, rel: 1 } },
+  { id: 'pf20', em: '🎯', n: '정확한 손', d: '완벽한 포획 20번', v: () => S.cnt.perfect, g: 20, r: { c: 2500 } },
+  { id: 'pf200', em: '🎯', n: '신의 손', d: '완벽한 포획 200번', v: () => S.cnt.perfect, g: 200, r: { c: 30000, it: { chest: 1 } } },
+  { id: 'dv5', em: '🤿', n: '잠수 초보', d: '다이빙 5번', v: () => S.cnt.dives, g: 5, r: { c: 1500 } },
+  { id: 'dv30', em: '🤿', n: '심해 탐사대', d: '다이빙 30번', v: () => S.cnt.dives, g: 30, r: { c: 20000, it: { crate2: 2 } } },
+  { id: 'gl5', em: '🪂', n: '활공 초보', d: '활공 착지 5번', v: () => S.cnt.glides, g: 5, r: { c: 1500 } },
+  { id: 'gl30', em: '🪂', n: '바람을 탄 자', d: '활공 착지 30번', v: () => S.cnt.glides, g: 30, r: { c: 20000 } },
+  { id: 'sp20', em: '🔱', n: '작살 사냥꾼', d: '작살로 20마리', v: () => S.cnt.spear, g: 20, r: { c: 3000 } },
+  { id: 'sp150', em: '🔱', n: '작살 명인', d: '작살로 150마리', v: () => S.cnt.spear, g: 150, r: { c: 40000, it: { crate2: 2 } } },
+  { id: 'my5', em: '🔥', n: '신화 사냥꾼', d: '신화 이상 5마리', v: () => S.cnt.myth, g: 5, r: { c: 15000, it: { chest: 1 } } },
+  { id: 'my30', em: '🔥', n: '신화 수집가', d: '신화 이상 30마리', v: () => S.cnt.myth, g: 30, r: { c: 120000, it: { chest: 3 }, rel: 1 } },
+  { id: 'bs1', em: '🐙', n: '보스 슬레이어', d: '보스 1마리 처치', v: () => S.cnt.boss, g: 1, r: { c: 20000, it: { chest: 1 } } },
+  { id: 'bs8', em: '🐙', n: '바다의 영웅', d: '보스 8마리 처치', v: () => S.cnt.boss, g: 8, r: { c: 200000, it: { chest: 4 }, rel: 2 } },
+  { id: 'dq10', em: '📅', n: '성실한 낚시꾼', d: '일일 미션 10개', v: () => S.cnt.daily, g: 10, r: { c: 5000 } },
+  { id: 'dq60', em: '📅', n: '개근 낚시꾼', d: '일일 미션 60개', v: () => S.cnt.daily, g: 60, r: { c: 50000, it: { chest: 2 } } },
+  { id: 'rod8', em: '🎣', n: '낚싯대 수집가', d: '낚싯대 8종 보유', v: () => S.rods.length, g: 8, r: { c: 8000 } },
+  { id: 'bt3', em: '🚤', n: '선장', d: '배 3척 보유', v: () => S.boats.length, g: 3, r: { c: 10000 } },
+  { id: 'mu8', em: '🧬', n: '변이 연구가', d: '변이 8종 발견', v: () => Object.keys(S.mdex).length, g: 8, r: { c: 15000, it: { crate2: 2 } } },
+  { id: 'mu20', em: '🧬', n: '변이 박사', d: '변이 20종 발견', v: () => Object.keys(S.mdex).length, g: 20, r: { c: 120000, it: { chest: 3 } } }
+];
+function achData() { return xs('ach', { claim: {} }); }
+function achReady(a) { return a.v() >= a.g && !achData().claim[a.id]; }
+function achAnyReady() { return FI_ACH.some(achReady); }
+function achCount() { return FI_ACH.filter(a => achData().claim[a.id]).length; }
+function achClaim(id) {
+  const a = FI_ACH.find(x => x.id === id);
+  if (!a || !achReady(a)) return false;
+  achData().claim[id] = 1;
+  toast(a.em + ' 업적 [' + a.n + ']! ' + xGive(a.r), 3200);
+  return true;
+}
+function achClaimAll() { let n = 0; FI_ACH.forEach(a => { if (achClaim(a.id)) n++; }); return n; }
+MORE.push({
+  id: 'ach', em: '🏆', n: '업적', d: '목표 달성 보상',
+  badge: achAnyReady,
+  html() {
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">보상 받은 업적 ${achCount()} / ${FI_ACH.length}</p>`;
+    if (achAnyReady()) h += '<button class="btn p" data-ach-all="1" style="margin-top:0">🎁 받을 보상 모두 받기</button>';
+    FI_ACH.slice().sort((a, b) => (achReady(b) ? 1 : 0) - (achReady(a) ? 1 : 0) || (achData().claim[a.id] ? 1 : 0) - (achData().claim[b.id] ? 1 : 0)).forEach(a => {
+      const got = achData().claim[a.id];
+      h += `<div class="row" style="opacity:${got ? .55 : 1}"><div class="em">${got ? '✅' : a.em}</div><div class="tx"><b>${a.n}</b><small>${a.d} · ${fmt(Math.min(a.g, a.v()))}/${fmt(a.g)}<br>보상 ${xRw(a.r)}</small></div>${achReady(a) ? `<button data-ach="${a.id}">받기</button>` : ''}</div>`;
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-ach]').forEach(b => { b.onclick = () => { achClaim(b.dataset.ach); moreRender(); }; });
+    q('[data-ach-all]').forEach(b => { b.onclick = () => { achClaimAll(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   📅 주간 도전: 매주 월요일에 바뀌는 5가지 목표 (주 번호로 정해서 모두가 같아요)
+   ===================================================================== */
+const WK_POOL = [
+  { k: 'catch', n: '물고기 잡기', em: '🐟', goal: [40, 80, 150], rw: { c: 1800, x: 150 } },
+  { k: 'rare', n: '희귀 이상 잡기', em: '💎', goal: [8, 16, 30], rw: { c: 3000, x: 250 } },
+  { k: 'epic', n: '에픽 이상 잡기', em: '🔮', goal: [3, 6, 12], rw: { c: 5000, x: 400, it: { crate2: 1 } } },
+  { k: 'perfect', n: '완벽한 포획', em: '🎯', goal: [8, 15, 25], rw: { c: 3200, x: 250 } },
+  { k: 'night', n: '밤에 물고기 잡기', em: '🌙', goal: [10, 20, 35], rw: { c: 2600, x: 200 } },
+  { k: 'deep', n: '심해에서 잡기', em: '🌊', goal: [8, 15, 25], rw: { c: 3600, x: 280 } },
+  { k: 'big', n: '10kg 넘는 물고기', em: '⚖️', goal: [4, 8, 14], rw: { c: 3400, x: 260 } },
+  { k: 'coin', n: '코인 벌기', em: '🪙', goal: [8000, 20000, 50000], rw: { c: 2400, x: 200 } },
+  { k: 'dive', n: '다이빙하기', em: '🤿', goal: [3, 6, 10], rw: { c: 3000, x: 250 } },
+  { k: 'spear', n: '작살로 잡기', em: '🔱', goal: [6, 12, 20], rw: { c: 3000, x: 250 } },
+  { k: 'level', n: '레벨 올리기', em: '⬆️', goal: [1, 2, 3], rw: { c: 4000, x: 300, it: { crate1: 2 } } }
+];
+function wkData() {
+  const d = xs('wk', { id: 0, list: [], bonus: 0, all: 0 });
+  const id = xWeek();
+  if (d.id !== id) {
+    const rnd = xRand(id * 7919 + 31);
+    const pool = WK_POOL.slice(), list = [];
+    while (list.length < 5 && pool.length) {
+      const q = pool.splice(Math.floor(rnd() * pool.length), 1)[0], t = Math.floor(rnd() * 3);
+      list.push({ k: q.k, need: q.goal[t], got: 0, done: 0, mul: 1 + t * .5 });
+    }
+    d.id = id;
+    d.list = list;
+    d.bonus = 0;
+  }
+  return d;
+}
+function wkDef(k) { return WK_POOL.find(q => q.k === k); }
+function wkAdd(k, n) {
+  if (!(n > 0)) return;
+  wkData().list.forEach(q => {
+    if (q.k !== k || q.done) return;
+    const was = q.got;
+    q.got = Math.min(q.need, q.got + n);
+    if (was < q.need && q.got >= q.need) toast('📅 주간 도전 달성: ' + wkDef(k).em + ' ' + wkDef(k).n + '!', 2600);
+  });
+}
+function wkReward(q) {
+  const r = wkDef(q.k).rw, m = q.mul, o = {};
+  if (r.c) o.c = Math.round(r.c * m);
+  if (r.x) o.x = Math.round(r.x * m);
+  if (r.it) o.it = r.it;
+  return o;
+}
+function wkReady(q) { return !q.done && q.got >= q.need; }
+function wkClaim(i) {
+  const q = wkData().list[i];
+  if (!q || !wkReady(q)) return false;
+  q.done = 1;
+  toast('📅 ' + wkDef(q.k).em + ' 주간 보상! ' + xGive(wkReward(q)), 3000);
+  return true;
+}
+const WK_BONUS = { c: 30000, x: 1200, it: { chest: 1, crate2: 2 } };
+function wkBonusReady() { const d = wkData(); return !d.bonus && d.list.length > 0 && d.list.every(q => q.done); }
+function wkBonusClaim() {
+  if (!wkBonusReady()) return false;
+  const d = wkData();
+  d.bonus = 1;
+  d.all++;
+  banner('📅 주간 도전 완료!');
+  toast('🎉 이번 주 모두 완료! ' + xGive(WK_BONUS), 3600);
+  award(5);
+  return true;
+}
+function wkAnyReady() { const d = wkData(); return d.list.some(wkReady) || wkBonusReady(); }
+function banner(t) { toast(t, 2200); }
+XH.catch.push((it, f) => {
+  wkAdd('catch', 1);
+  if (f.rar >= 2) wkAdd('rare', 1);
+  if (f.rar >= 3) wkAdd('epic', 1);
+  if (it.bonus) wkAdd('perfect', 1);
+  if (isNight()) wkAdd('night', 1);
+  if (f.zone === 2) wkAdd('deep', 1);
+  if (it.w >= 10) wkAdd('big', 1);
+});
+XH.lvl.push(() => wkAdd('level', 1));
+XH.tick.push(() => {
+  wkAdd('coin', xTrack('wkcoin', S.st.earned));
+  wkAdd('dive', xTrack('wkdive', S.cnt.dives || 0));
+  wkAdd('spear', xTrack('wkspear', S.cnt.spear || 0));
+});
+MORE.push({
+  id: 'wk', em: '📅', n: '주간 도전', d: '매주 월요일 새 목표',
+  badge: wkAnyReady,
+  html() {
+    const d = wkData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">새 목표까지 ${xWeekDaysLeft()}일 남음 · 모두 끝내면 큰 보너스!</p>`;
+    d.list.forEach((q, i) => {
+      const def = wkDef(q.k), lv = ['쉬움', '보통', '어려움'][Math.round((q.mul - 1) / .5)];
+      h += `<div class="row"><div class="em">${def.em}</div><div class="tx"><b>${def.n} <small>(${lv})</small></b><small>${fmt(q.got)}/${fmt(q.need)} · 보상 ${xRw(wkReward(q))}</small><div class="xp2"><i style="width:${Math.min(100, q.got / q.need * 100)}%"></i></div></div>${q.done ? '<button class="dis">완료</button>' : `<button data-wk="${i}" class="${wkReady(q) ? '' : 'dis'}">받기</button>`}</div>`;
+    });
+    h += `<button class="btn ${wkBonusReady() ? 'p' : ''}" data-wkb="1">${d.bonus ? '✅ 주간 보너스 받음' : '🎁 주간 보너스 · ' + xRw(WK_BONUS)}</button>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-wk]').forEach(b => { b.onclick = () => { wkClaim(+b.dataset.wk); moreRender(); }; });
+    q('[data-wkb]').forEach(b => { b.onclick = () => { wkBonusClaim(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🐠 수족관: 가방의 물고기를 수조에 넣어 두면 시간이 지날수록 코인이 쌓여요
+   - 게임을 꺼도 계속 쌓여요 (최대 12시간치) · 비싼 물고기일수록 많이 벌어요
+   ===================================================================== */
+const AQ_BASE = 3, AQ_MAX = 9, AQ_CAP_H = 12;
+const AQ_UP_COST = [30000, 120000, 400000, 1200000, 4000000, 12000000];
+function aqData() {
+  return xs('aq', { tanks: [], slots: AQ_BASE, last: 0, bank: 0, total: 0 });
+}
+function aqRate(it) {
+  const f = FISH[it.id], mut = it.m >= 0 ? MUT[it.m].m : 1;
+  return it.v * (.0012 + f.rar * .0004) * Math.min(3, mut);        // 코인/분
+}
+function aqPerMin() {
+  return aqData().tanks.reduce((a, it) => a + aqRate(it), 0);
+}
+function aqTick() {
+  const d = aqData(), now = Date.now();
+  if (!d.last) d.last = now;
+  const min = Math.min(AQ_CAP_H * 60, (now - d.last) / 60000);
+  if (min > 0) {
+    const rate = aqPerMin();
+    const cap = Math.max(rate * AQ_CAP_H * 60, 0);
+    d.bank = Math.min(cap, d.bank + rate * min);
+  }
+  d.last = now;
+}
+function aqPut(bagIdx) {
+  const d = aqData(), it = S.bag[bagIdx];
+  if (!it) return false;
+  if (d.tanks.length >= d.slots) { toast('수조가 가득 찼어요 (' + d.slots + '칸)'); return false; }
+  aqTick();
+  S.bag.splice(bagIdx, 1);
+  d.tanks.push(it);
+  sfx(700, .1);
+  saveNow();
+  return true;
+}
+function aqTake(i) {
+  const d = aqData(), it = d.tanks[i];
+  if (!it) return false;
+  if (xBagFree() <= 0) { toast('가방이 가득 찼어요'); return false; }
+  aqTick();
+  d.tanks.splice(i, 1);
+  S.bag.push(it);
+  saveNow();
+  return true;
+}
+function aqCollect() {
+  aqTick();
+  const d = aqData(), v = Math.floor(d.bank);
+  if (v <= 0) return 0;
+  d.bank -= v;
+  d.total += v;
+  S.coins += v;
+  S.st.earned += v;
+  toast('🐠 수족관 수입 🪙 ' + fmt(v), 2400);
+  sfx(1200, .1);
+  saveNow();
+  return v;
+}
+function aqUpCost() { return AQ_UP_COST[aqData().slots - AQ_BASE]; }
+function aqUpgrade() {
+  const d = aqData(), c = aqUpCost();
+  if (d.slots >= AQ_MAX || !c) return false;
+  if (S.coins < c) { toast('🪙 ' + fmt(c) + ' 코인이 필요해요'); return false; }
+  S.coins -= c;
+  d.slots++;
+  toast('🐠 수조 칸이 ' + d.slots + '개가 됐어요', 2200);
+  saveNow();
+  return true;
+}
+function aqName(it) {
+  const f = FISH[it.id], m = it.m >= 0 ? MUT[it.m].n + ' ' : '';
+  return m + f.name;
+}
+let aqPick = false;
+MORE.push({
+  id: 'aq', em: '🐠', n: '수족관', d: '물고기를 넣어 두면 코인이 쌓여요',
+  badge: () => { aqTick(); return aqData().bank >= 200; },
+  html() {
+    aqTick();
+    const d = aqData();
+    let h = `<div class="row" style="outline:2px solid #38bdf8"><div class="em">🪙</div><div class="tx"><b>쌓인 코인 ${fmt(d.bank)}</b><small>1분에 약 ${aqPerMin().toFixed(1)} · 최대 ${AQ_CAP_H}시간치 · 지금까지 ${fmt(d.total)}</small></div><button data-aqc="1" class="${d.bank >= 1 ? '' : 'dis'}">받기</button></div>`;
+    h += `<h3>수조 ${d.tanks.length}/${d.slots}</h3>`;
+    d.tanks.forEach((it, i) => {
+      h += `<div class="row"><div class="em">${FISH[it.id].em}</div><div class="tx"><b style="color:${RAR[FISH[it.id].rar].c}">${esc(aqName(it))}</b><small>${fmtKg(it.w)} · 🪙 ${fmt(it.v)} · 분당 ${aqRate(it).toFixed(1)}</small></div><button data-aqt="${i}" class="eq">꺼내기</button></div>`;
+    });
+    if (d.slots < AQ_MAX) h += `<button class="btn" data-aqu="1">＋ 수조 칸 늘리기 (🪙 ${fmt(aqUpCost())})</button>`;
+    h += `<button class="btn ${aqPick ? '' : 'g'}" data-aqp="1">${aqPick ? '▲ 닫기' : '🐟 가방에서 넣기'}</button>`;
+    if (aqPick) {
+      const best = S.bag.map((it, i) => ({ it, i })).sort((a, b) => b.it.v - a.it.v).slice(0, 12);
+      h += best.length ? '<div class="pgrid" style="margin-top:6px">' + best.map(o => `<div class="pc" data-aqi="${o.i}"><div class="e">${FISH[o.it.id].em}</div><b>${esc(aqName(o.it)).slice(0, 8)}</b>🪙 ${fmt(o.it.v)}</div>`).join('') + '</div>' : '<p style="text-align:center;opacity:.8">가방이 비어 있어요</p>';
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-aqc]').forEach(b => { b.onclick = () => { aqCollect(); moreRender(); }; });
+    q('[data-aqt]').forEach(b => { b.onclick = () => { aqTake(+b.dataset.aqt); moreRender(); }; });
+    q('[data-aqu]').forEach(b => { b.onclick = () => { aqUpgrade(); moreRender(); }; });
+    q('[data-aqp]').forEach(b => { b.onclick = () => { aqPick = !aqPick; moreRender(); }; });
+    q('[data-aqi]').forEach(b => { b.onclick = () => { aqPut(+b.dataset.aqi); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🏟️ 낚시 대회: 하루 동안 잡은 물고기 값을 모아 마을 낚시꾼들과 순위를 겨뤄요
+   - 어제의 결과는 오늘 보상으로 받아요 (순위가 높을수록 큰 보상)
+   ===================================================================== */
+const TN_NPC = ['바다 곰돌이', '파도 소녀', '낚시왕 대호', '갈매기 선장', '느긋한 할아버지', '초보 하준', '고래 박사', '민물 새봄'];
+function tnData() {
+  return xs('tn', { d: '', score: 0, n: 0, best: 0, past: null, wins: 0, played: 0 });
+}
+function tnNpcScore(day, i) {
+  const rnd = xRand(xHash(day + 'tn' + i));
+  const base = 900 + Math.pow(S.lv, 1.5) * 650;
+  return Math.round(base * (.25 + rnd() * 1.4));
+}
+function tnBoard(day, score) {
+  const rows = TN_NPC.slice(0, 7).map((n, i) => ({ n, s: tnNpcScore(day, i), me: 0 }));
+  rows.push({ n: '나', s: score, me: 1 });
+  rows.sort((a, b) => b.s - a.s);
+  return rows;
+}
+function tnRankOf(rows) { return rows.findIndex(r => r.me) + 1; }
+const TN_RW = [
+  { c: 20000, x: 800, it: { chest: 2 } },
+  { c: 9000, x: 450, it: { chest: 1 } },
+  { c: 5000, x: 300, it: { crate2: 2 } },
+  { c: 2500, x: 150, it: { crate1: 2 } }
+];
+function tnRewardFor(rank) {
+  if (rank <= 0) return null;
+  if (rank <= 4) return TN_RW[rank - 1];
+  if (rank <= 6) return { c: 1000, x: 80 };
+  return { c: 300, x: 30 };
+}
+function tnRoll() {
+  const d = tnData(), day = xDay();
+  if (d.d === day) return;
+  if (d.d && d.score > 0) {
+    const rows = tnBoard(d.d, d.score), rank = tnRankOf(rows);
+    d.past = { day: d.d, score: d.score, rank, got: 0 };
+    d.played++;
+    if (rank === 1) d.wins++;
+  } else if (d.d && !d.past) {
+    d.past = null;
+  }
+  d.d = day;
+  d.score = 0;
+  d.n = 0;
+}
+function tnClaim() {
+  tnRoll();
+  const d = tnData(), p = d.past;
+  if (!p || p.got) return false;
+  p.got = 1;
+  toast('🏟️ ' + p.rank + '위 보상! ' + xGive(tnRewardFor(p.rank)), 3200);
+  return true;
+}
+XH.catch.push((it, f) => {
+  tnRoll();
+  const d = tnData();
+  d.score += it.v;
+  d.n++;
+  if (it.v > d.best) d.best = it.v;
+});
+XH.tick.push(() => tnRoll());
+MORE.push({
+  id: 'tn', em: '🏟️', n: '낚시 대회', d: '하루 점수로 순위 겨루기',
+  badge: () => { tnRoll(); const p = tnData().past; return !!p && !p.got; },
+  html() {
+    tnRoll();
+    const d = tnData(), rows = tnBoard(d.d, d.score), rank = tnRankOf(rows);
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">오늘의 점수 = 잡은 물고기 값의 합 · 지금 <b>${rank}위</b> · 참가 ${d.played}번 · 우승 ${d.wins}번</p>`;
+    if (d.past) {
+      const p = d.past;
+      h += `<div class="row" style="outline:2px solid #fde047"><div class="em">${p.rank === 1 ? '🥇' : p.rank === 2 ? '🥈' : p.rank === 3 ? '🥉' : '🏅'}</div><div class="tx"><b>어제 결과 ${p.rank}위</b><small>점수 ${fmt(p.score)} · 보상 ${xRw(tnRewardFor(p.rank))}</small></div>${p.got ? '<button class="dis">받음</button>' : '<button data-tnc="1">받기</button>'}</div>`;
+    }
+    h += '<h3>오늘의 순위표</h3>';
+    rows.forEach((r, i) => {
+      h += `<div class="row" style="padding:6px 10px;${r.me ? 'outline:2px solid #38bdf8' : ''}"><div class="em" style="font-size:18px;flex-basis:30px">${i + 1}</div><div class="tx"><b>${r.me ? '🎣 나' : r.n}</b></div><b>${fmt(r.s)}</b></div>`;
+    });
+    h += `<p style="text-align:center;font-size:12px;opacity:.75">오늘 ${d.n}마리 · 최고 한 마리 🪙 ${fmt(d.best)}<br>자정이 지나면 결과가 확정돼요. 1~4위에게는 상자 보상!</p>`;
+    return h;
+  },
+  bind(q) { q('[data-tnc]').forEach(b => { b.onclick = () => { tnClaim(); moreRender(); }; }); }
+});
+
+/* =====================================================================
+   📮 납품 의뢰: 마을 상인들이 원하는 물고기를 가방에서 내주면 두둑한 사례를 받아요
+   - 날마다 의뢰 3건이 바뀌어요 · 납품하면 가방에서 가장 값이 낮은 물고기부터 사용해요
+   ===================================================================== */
+const OD_NPC = [
+  { n: '시장 상인 보리', em: '🧑‍🌾' }, { n: '요리사 다온', em: '🧑‍🍳' }, { n: '수집가 이든', em: '🧙' },
+  { n: '박물관 나래', em: '🧑‍🔬' }, { n: '어부 바다', em: '🎣' }, { n: '여행자 새봄', em: '🧳' }
+];
+const OD_KINDS = [
+  { id: 'rar', t: o => `${RAR[o.r].n} 이상 물고기 ${o.n}마리`, pick: r => ({ r: 1 + Math.floor(r() * 3), n: 2 + Math.floor(r() * 3) }), ok: (it, o) => FISH[it.id].rar >= o.r, mul: 1.5 },
+  { id: 'zone', t: o => `${ZONES[o.z]}에서 잡은 물고기 ${o.n}마리`, pick: r => ({ z: Math.floor(r() * 3), n: 3 + Math.floor(r() * 4) }), ok: (it, o) => FISH[it.id].zone === o.z, mul: 1.35 },
+  { id: 'big', t: o => `${o.w}kg 이상 물고기 ${o.n}마리`, pick: r => ({ w: [1, 5, 20, 80][Math.floor(r() * 4)], n: 1 + Math.floor(r() * 2) }), ok: (it, o) => it.w >= o.w, mul: 1.6 },
+  { id: 'mut', t: o => `변이가 붙은 물고기 ${o.n}마리`, pick: r => ({ n: 1 + Math.floor(r() * 2) }), ok: it => it.m >= 0, mul: 2.2 },
+  { id: 'any', t: o => `아무 물고기 ${o.n}마리`, pick: r => ({ n: 5 + Math.floor(r() * 6) }), ok: () => true, mul: 1.25 },
+  { id: 'val', t: o => `값이 ${fmt(o.v)}코인 이상인 물고기 ${o.n}마리`, pick: r => ({ v: [100, 500, 2000][Math.floor(r() * 3)], n: 2 + Math.floor(r() * 2) }), ok: (it, o) => it.v >= o.v, mul: 1.4 }
+];
+function odKind(id) { return OD_KINDS.find(k => k.id === id); }
+function odData() {
+  const d = xs('od', { d: '', list: [], done: 0 });
+  const day = xDay();
+  if (d.d !== day) {
+    const rnd = xRand(xHash(day + 'od')), pool = OD_KINDS.slice(), list = [];
+    for (let i = 0; i < 3; i++) {
+      const k = pool.splice(Math.floor(rnd() * pool.length), 1)[0], npc = OD_NPC[Math.floor(rnd() * OD_NPC.length)];
+      list.push({ k: k.id, a: k.pick(rnd), npc: npc.n, em: npc.em, got: 0 });
+    }
+    d.d = day;
+    d.list = list;
+  }
+  return d;
+}
+function odMatches(o) {
+  const k = odKind(o.k);
+  return S.bag.map((it, i) => ({ it, i })).filter(x => k.ok(x.it, o.a)).sort((a, b) => a.it.v - b.it.v);
+}
+function odReward(o) {
+  const m = odMatches(o).slice(0, o.a.n), sum = m.reduce((a, x) => a + x.it.v, 0);
+  return { c: 0, raw: Math.round(sum * odKind(o.k).mul) + 200 * o.a.n, x: 40 * o.a.n };
+}
+function odReady(o) { return !o.got && odMatches(o).length >= o.a.n; }
+function odAnyReady() { return odData().list.some(odReady); }
+function odDeliver(i) {
+  const d = odData(), o = d.list[i];
+  if (!o || !odReady(o)) return false;
+  const m = odMatches(o).slice(0, o.a.n), rw = odReward(o);
+  m.map(x => x.i).sort((a, b) => b - a).forEach(idx => S.bag.splice(idx, 1));
+  S.coins += rw.raw;
+  S.st.earned += rw.raw;
+  gainXp(rw.x);
+  o.got = 1;
+  d.done++;
+  toast('📮 ' + o.npc + '이(가) 기뻐해요! 🪙 ' + fmt(rw.raw) + ' · ⭐ ' + rw.x, 3200);
+  sfx(1200, .15);
+  saveNow();
+  setUi();
+  return true;
+}
+MORE.push({
+  id: 'od', em: '📮', n: '납품 의뢰', d: '물고기를 내주고 사례 받기',
+  badge: odAnyReady,
+  html() {
+    const d = odData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">오늘의 의뢰 3건 · 지금까지 ${d.done}건 완료 · 가방 ${S.bag.length}/${bagCap()}</p>`;
+    d.list.forEach((o, i) => {
+      const k = odKind(o.k), have = odMatches(o).length, rw = odReward(o);
+      h += `<div class="row"><div class="em">${o.em}</div><div class="tx"><b>${o.npc}</b><small>${k.t(o.a)}<br>가진 수 ${Math.min(have, 99)}/${o.a.n}${have >= o.a.n ? ' · 사례 🪙 ' + fmt(rw.raw) + ' · ⭐ ' + rw.x : ''}</small></div>`;
+      h += o.got ? '<button class="dis">완료</button>' : `<button data-od="${i}" class="${odReady(o) ? '' : 'dis'}">${odReady(o) ? '납품' : '부족'}</button>`;
+      h += '</div>';
+    });
+    h += '<p style="text-align:center;font-size:12px;opacity:.75">값이 낮은 물고기부터 사용돼요. 사례는 보통 판매가보다 높아요!</p>';
+    return h;
+  },
+  bind(q) { q('[data-od]').forEach(b => { b.onclick = () => { odDeliver(+b.dataset.od); moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🌟 낚시 재능: 레벨을 올리면 재능 점수를 받아서 여섯 가지 능력을 키워요
+   - 점수는 (레벨 - 1) + 보상 받은 업적 4개마다 1점 · 벅스로 다시 나눌 수 있어요
+   ===================================================================== */
+const TAL = [
+  { id: 'luck', em: '🍀', n: '행운의 손', d: '행운 +0.04', per: .04, max: 10 },
+  { id: 'xp', em: '🧠', n: '배움의 바다', d: '경험치 +4%', per: .04, max: 10 },
+  { id: 'lure', em: '🪝', n: '끈질긴 미끼', d: '입질까지 걸리는 시간 -2.5%', per: .025, max: 8 },
+  { id: 'wt', em: '⚖️', n: '큰 손', d: '물고기 무게 +3%', per: .03, max: 8 },
+  { id: 'val', em: '💰', n: '장사 수완', d: '물고기 값 +3%', per: .03, max: 10 },
+  { id: 'ctl', em: '🎯', n: '섬세한 손끝', d: '릴 감기 조작 +1%p', per: .01, max: 6 }
+];
+function talData() { return xs('tal', { lv: {}, resets: 0 }); }
+function talLv(id) { return talData().lv[id] || 0; }
+function talMul(id) { const t = TAL.find(x => x.id === id); return t ? talLv(id) * t.per : 0; }
+function talTotal() { return Math.max(0, S.lv - 1) + Math.floor(achCount() / 4); }
+function talUsed() { return TAL.reduce((a, t) => a + talLv(t.id), 0); }
+function talFree() { return Math.max(0, talTotal() - talUsed()); }
+function talUp(id) {
+  const t = TAL.find(x => x.id === id);
+  if (!t || talLv(id) >= t.max) return false;
+  if (talFree() <= 0) { toast('재능 점수가 없어요 · 레벨을 올려요'); return false; }
+  talData().lv[id] = talLv(id) + 1;
+  sfx(900, .1);
+  saveNow();
+  return true;
+}
+const talResetCost = () => 3000 + S.lv * 400;
+function talReset() {
+  if (!talUsed()) return false;
+  const c = talResetCost();
+  if (S.coins < c) { toast('🪙 초기화에는 ' + fmt(c) + ' 코인이 필요해요'); return false; }
+  S.coins -= c;
+  const d = talData();
+  d.lv = {};
+  d.resets++;
+  toast('🔄 재능을 모두 되돌렸어요', 2200);
+  saveNow();
+  return true;
+}
+// 능력 적용: 낚시 능력치를 계산하는 stats() 에 더해요
+const _talStats = stats;
+stats = function () {
+  const s = _talStats();
+  s.L += talLv('luck') * .04;
+  s.xp *= 1 + talMul('xp');
+  s.lure *= 1 - talMul('lure');
+  s.wt *= 1 + talMul('wt');
+  s.val *= 1 + talMul('val');
+  s.ctl = Math.min(.72, s.ctl + talMul('ctl'));
+  return s;
+};
+MORE.push({
+  id: 'tal', em: '🌟', n: '낚시 재능', d: '점수를 나눠 능력 키우기',
+  badge: () => talFree() > 0,
+  html() {
+    let h = `<p style="text-align:center;font-size:14px"><b>남은 점수 ${talFree()}</b> <small style="opacity:.8">(전체 ${talTotal()} · 레벨 + 업적)</small></p>`;
+    TAL.forEach(t => {
+      const lv = talLv(t.id);
+      h += `<div class="row"><div class="em">${t.em}</div><div class="tx"><b>${t.n} <small>${lv}/${t.max}</small></b><small>${t.d}${lv ? ' · 지금 ' + (t.id === 'luck' ? '+' + (lv * .04).toFixed(2) : '+' + Math.round(talMul(t.id) * 1000) / 10 + '%') : ''}</small><div class="xp2"><i style="width:${lv / t.max * 100}%"></i></div></div><button data-tu="${t.id}" class="${lv >= t.max || talFree() <= 0 ? 'dis' : ''}">＋</button></div>`;
+    });
+    h += `<button class="btn" data-tr="1" style="${talUsed() ? '' : 'opacity:.5'}">🔄 다시 나누기 (🪙 ${fmt(talResetCost())})</button>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-tu]').forEach(b => { b.onclick = () => { talUp(b.dataset.tu); moreRender(); }; });
+    q('[data-tr]').forEach(b => { b.onclick = () => { talReset(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🍳 요리: 가방의 물고기를 요리하면 일정 시간 낚시 능력이 올라요
+   - 요리는 재료가 되는 물고기를 가방에서 가져가요 (값이 낮은 것부터)
+   - 같은 종류의 요리는 다시 먹으면 시간이 새로 시작돼요
+   ===================================================================== */
+const DISHES = [
+  { id: 'grill', em: '🍢', n: '생선 꼬치구이', min: 0, cnt: 2, sec: 600, fx: { L: .3 }, t: '행운 +0.3' },
+  { id: 'soup', em: '🍲', n: '맑은 생선탕', min: 0, cnt: 3, sec: 600, fx: { xp: .25 }, t: '경험치 +25%' },
+  { id: 'sashimi', em: '🍣', n: '신선한 회', min: 1, cnt: 2, sec: 480, fx: { lure: .15 }, t: '입질 시간 -15%' },
+  { id: 'fry', em: '🍤', n: '바삭한 튀김', min: 1, cnt: 2, sec: 480, fx: { ctl: .06 }, t: '릴 조작 +6%p' },
+  { id: 'stew', em: '🥘', n: '해물 전골', min: 1, cnt: 4, sec: 720, fx: { L: .5, xp: .15 }, t: '행운 +0.5 · 경험치 +15%' },
+  { id: 'sushi', em: '🍱', n: '특선 초밥', min: 2, cnt: 2, sec: 600, fx: { wt: .15, val: .1 }, t: '무게 +15% · 값 +10%' },
+  { id: 'feast', em: '🦞', n: '바다의 만찬', min: 2, cnt: 4, sec: 900, fx: { L: .8, xp: .3, lure: .1 }, t: '행운 +0.8 · 경험치 +30% · 입질 -10%' },
+  { id: 'royal', em: '👑', n: '용궁 정식', min: 3, cnt: 3, sec: 1200, fx: { L: 1.2, xp: .5, val: .25, wt: .2 }, t: '행운 +1.2 · 경험치 +50% · 값 +25% · 무게 +20%' }
+];
+function ckData() { return xs('ck', { buff: {}, made: 0 }); }
+function ckLeft(id) {
+  const t = ckData().buff[id];
+  return t ? Math.max(0, (t - Date.now()) / 1000) : 0;
+}
+function ckActive() { return DISHES.filter(d => ckLeft(d.id) > 0); }
+function ckMaterials(d) {
+  return S.bag.map((it, i) => ({ it, i })).filter(x => FISH[x.it.id].rar >= d.min).sort((a, b) => a.it.v - b.it.v);
+}
+function ckCan(d) { return ckMaterials(d).length >= d.cnt; }
+function ckCook(id) {
+  const d = DISHES.find(x => x.id === id);
+  if (!d) return false;
+  const m = ckMaterials(d);
+  if (m.length < d.cnt) { toast('재료가 부족해요 (' + RAR[d.min].n + ' 이상 ' + d.cnt + '마리)'); return false; }
+  m.slice(0, d.cnt).map(x => x.i).sort((a, b) => b - a).forEach(i => S.bag.splice(i, 1));
+  ckData().buff[id] = Date.now() + d.sec * 1000;
+  ckData().made++;
+  gainXp(10 + d.cnt * 6);
+  toast(d.em + ' ' + d.n + ' 완성! ' + d.t, 3000);
+  sfx(900, .15);
+  saveNow();
+  setUi();
+  return true;
+}
+const _ckStats = stats;
+stats = function () {
+  const s = _ckStats();
+  DISHES.forEach(d => {
+    if (ckLeft(d.id) <= 0) return;
+    const f = d.fx;
+    if (f.L) s.L += f.L;
+    if (f.xp) s.xp *= 1 + f.xp;
+    if (f.lure) s.lure *= 1 - f.lure;
+    if (f.ctl) s.ctl = Math.min(.72, s.ctl + f.ctl);
+    if (f.wt) s.wt *= 1 + f.wt;
+    if (f.val) s.val *= 1 + f.val;
+  });
+  return s;
+};
+MORE.push({
+  id: 'ck', em: '🍳', n: '요리', d: '물고기로 능력 올리기',
+  html() {
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">요리한 횟수 ${ckData().made} · 가방 ${S.bag.length}/${bagCap()}</p>`;
+    const act = ckActive();
+    if (act.length) h += '<h3>지금 효과</h3>' + act.map(d => `<div class="row" style="padding:6px 10px;outline:1px solid #22c55e"><div class="em" style="font-size:22px">${d.em}</div><div class="tx"><b>${d.n}</b><small>${d.t} · ${Math.ceil(ckLeft(d.id) / 60)}분 남음</small></div></div>`).join('');
+    h += '<h3>요리하기</h3>';
+    DISHES.forEach(d => {
+      const have = ckMaterials(d).length;
+      h += `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${d.n}</b><small>${d.t} · ${Math.round(d.sec / 60)}분<br>재료: ${RAR[d.min].n} 이상 ${d.cnt}마리 (${Math.min(have, 99)}개 있음)</small></div><button data-ck="${d.id}" class="${ckCan(d) ? '' : 'dis'}">요리</button></div>`;
+    });
+    return h;
+  },
+  bind(q) { q('[data-ck]').forEach(b => { b.onclick = () => { ckCook(b.dataset.ck); moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🧪 미끼 연구소: 가진 미끼를 합쳐서 더 좋은 미끼로 만들어요
+   - 합성에는 코인이 조금 들고, 같은 재료를 정해진 개수만큼 내야 해요
+   ===================================================================== */
+const BL_RECIPES = [
+  { from: 0, n: 5, to: 1, k: 1, fee: 20 },
+  { from: 1, n: 5, to: 2, k: 1, fee: 40 },
+  { from: 2, n: 5, to: 3, k: 1, fee: 80 },
+  { from: 3, n: 4, to: 4, k: 1, fee: 150 },
+  { from: 4, n: 4, to: 5, k: 1, fee: 300 },
+  { from: 5, n: 4, to: 6, k: 1, fee: 600 },
+  { from: 6, n: 3, to: 7, k: 1, fee: 1200 },
+  { from: 7, n: 3, to: 8, k: 1, fee: 2500 },
+  { from: 19, n: 10, to: 0, k: 3, fee: 0 }
+];
+function blData() { return xs('bl', { made: 0 }); }
+function blHave(id) { return S.bi[id] || 0; }
+function blCan(r) { return blHave(r.from) >= r.n && S.coins >= r.fee; }
+function blCraft(i, times) {
+  const r = BL_RECIPES[i];
+  if (!r) return 0;
+  let done = 0;
+  for (let t = 0; t < (times || 1); t++) {
+    if (!blCan(r)) break;
+    S.bi[r.from] -= r.n;
+    S.coins -= r.fee;
+    S.bi[r.to] = blHave(r.to) + r.k;
+    done++;
+  }
+  if (done) {
+    blData().made += done;
+    sfx(880, .1);
+    toast('🧪 ' + BAITS[r.to].em + ' ' + BAITS[r.to].n + ' ×' + done * r.k + ' 완성!', 2200);
+    saveNow();
+  } else toast('재료나 코인이 부족해요');
+  return done;
+}
+function blMaxTimes(r) {
+  let n = Math.floor(blHave(r.from) / r.n);
+  if (r.fee > 0) n = Math.min(n, Math.floor(S.coins / r.fee));
+  return n;
+}
+MORE.push({
+  id: 'bl', em: '🧪', n: '미끼 연구소', d: '미끼를 합쳐 더 좋은 미끼로',
+  html() {
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">지금까지 합성 ${blData().made}번 · 🪙 ${fmt(S.coins)}</p>`;
+    BL_RECIPES.forEach((r, i) => {
+      const a = BAITS[r.from], b = BAITS[r.to], max = blMaxTimes(r);
+      h += `<div class="row"><div class="em">${b.em}</div><div class="tx"><b>${a.em} ${a.n} ×${r.n} → ${b.em} ${b.n} ×${r.k}</b><small>가진 수 ${blHave(r.from)} · 수수료 🪙 ${fmt(r.fee)}${r.to === 0 ? ' · 쓰레기를 재활용해요' : ''}</small></div><button data-bl="${i}:1" class="${blCan(r) ? '' : 'dis'}">1번</button>${max > 1 ? `<button data-bl="${i}:${max}" class="eq">${max}번</button>` : ''}</div>`;
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-bl]').forEach(b => {
+      b.onclick = () => {
+        const a = b.dataset.bl.split(':');
+        blCraft(+a[0], +a[1]);
+        moreRender();
+      };
+    });
+  }
+});
+
+/* =====================================================================
+   ⛵ 원정대: 가진 배를 바다로 보내 두면 시간이 지난 뒤 물고기와 코인을 가져와요
+   - 게임을 꺼도 시간은 계속 흘러요 · 더 좋은 배일수록 많이 가져와요
+   ===================================================================== */
+const EXP_ROUTES = [
+  { id: 'coast', n: '연안 돌기', em: '🏖️', sec: 300, zone: 0, n1: 3, lv: 1, c: 400 },
+  { id: 'sea', n: '먼바다 항해', em: '🌊', sec: 900, zone: 1, n1: 5, lv: 8, c: 1400 },
+  { id: 'deep', n: '심해 탐사', em: '🦑', sec: 1800, zone: 2, n1: 7, lv: 20, c: 4200 },
+  { id: 'isle', n: '섬 순례', em: '🏝️', sec: 3000, zone: 1, n1: 9, lv: 30, c: 9000 }
+];
+function exData() { return xs('ex', { list: [], done: 0, best: 0 }); }
+function exSlots() { return Math.min(3, Math.max(1, S.boats.length)); }
+function exBoatPower(b) {
+  const d = BOATS[b];
+  return d ? 1 + Math.log10(Math.max(10, d.p || 10)) * .25 + (d.sp || 20) / 100 : 1;
+}
+function exBoatList() {
+  const used = exData().list.map(e => e.b);
+  return S.boats.filter(b => used.indexOf(b) < 0);
+}
+function exLeft(e) { return Math.max(0, e.sec - (Date.now() - e.t) / 1000); }
+function exSend(boat, rid) {
+  const d = exData(), r = EXP_ROUTES.find(x => x.id === rid);
+  if (!r || S.boats.indexOf(boat) < 0) return false;
+  if (S.lv < r.lv) { toast('레벨 ' + r.lv + '부터 갈 수 있어요'); return false; }
+  if (d.list.length >= exSlots()) { toast('원정대가 가득 찼어요 (' + exSlots() + '팀)'); return false; }
+  if (d.list.some(e => e.b === boat)) { toast('이 배는 이미 나가 있어요'); return false; }
+  d.list.push({ b: boat, r: rid, t: Date.now(), sec: Math.round(r.sec * (RBADMIN ? .02 : 1)), seed: Math.floor(Math.random() * 1e9) });
+  toast(BOATS[boat].em ? BOATS[boat].em + ' ' + BOATS[boat].n + ' 출항!' : BOATS[boat].n + ' 출항!', 2400);
+  sfx(600, .12);
+  saveNow();
+  return true;
+}
+function exCollect(i) {
+  const d = exData(), e = d.list[i];
+  if (!e || exLeft(e) > 0) return false;
+  const r = EXP_ROUTES.find(x => x.id === e.r), pw = exBoatPower(e.b), rnd = xRand(e.seed);
+  const s = stats();
+  let coins = Math.round(r.c * pw * (.8 + rnd() * .5) * (1 + S.lv * .05)), got = 0, lines = [];
+  const n = Math.min(xBagFree(), Math.max(1, Math.round(r.n1 * (.7 + rnd() * .6))));
+  for (let k = 0; k < n; k++) {
+    const f = pickFish(r.zone, 0, s);
+    if (!f) continue;
+    const roll = rollCatch(f, s, 0);
+    _xAddFish(f, roll);
+    got++;
+    if (f.rar >= 2) lines.push(f.em);
+  }
+  S.coins += coins;
+  S.st.earned += coins;
+  gainXp(Math.round(r.sec / 8));
+  d.list.splice(i, 1);
+  d.done++;
+  if (coins > d.best) d.best = coins;
+  toast('⛵ 원정 성공! 🪙 ' + fmt(coins) + ' · 물고기 ' + got + '마리' + (lines.length ? ' · 귀한 손님 ' + lines.join('') : ''), 3600);
+  sfx(1000, .15);
+  saveNow();
+  setUi();
+  return true;
+}
+function exReady() { return exData().list.some(e => exLeft(e) <= 0); }
+let exRoute = '';
+MORE.push({
+  id: 'ex', em: '⛵', n: '원정대', d: '배를 보내 보물 가져오기',
+  badge: exReady,
+  html() {
+    const d = exData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">보유한 배 ${S.boats.length}척 · 원정 ${d.list.length}/${exSlots()}팀 · 성공 ${d.done}번 · 최고 🪙 ${fmt(d.best)}</p>`;
+    if (!S.boats.length) return h + '<p style="text-align:center;opacity:.85">배가 있어야 원정을 보낼 수 있어요.<br>상점에서 배를 먼저 사요!</p>';
+    d.list.forEach((e, i) => {
+      const r = EXP_ROUTES.find(x => x.id === e.r), l = exLeft(e);
+      h += `<div class="row"><div class="em">${r.em}</div><div class="tx"><b>${BOATS[e.b].n} → ${r.n}</b><small>${l > 0 ? Math.ceil(l / 60) + '분 남음' : '<b style="color:#86efac">돌아왔어요!</b>'}</small></div><button data-ec="${i}" class="${l > 0 ? 'dis' : ''}">받기</button></div>`;
+    });
+    h += '<h3>🗺️ 항로 고르기</h3>';
+    EXP_ROUTES.forEach(r => {
+      h += `<div class="row" style="${exRoute === r.id ? 'outline:2px solid #38bdf8' : ''}"><div class="em">${r.em}</div><div class="tx"><b>${r.n}</b><small>${Math.round(r.sec / 60)}분 · Lv.${r.lv}+ · 물고기 약 ${r.n1}마리</small></div><button data-er="${r.id}" class="${S.lv >= r.lv ? 'eq' : 'dis'}">${exRoute === r.id ? '선택됨' : '선택'}</button></div>`;
+    });
+    if (exRoute) {
+      const bl = exBoatList();
+      h += '<h3>보낼 배</h3>' + (bl.length ? '<div class="pgrid">' + bl.map(b => `<div class="pc" data-eb="${b}"><div class="e">${BOATS[b].em || '🚤'}</div><b>${BOATS[b].n}</b>힘 ${exBoatPower(b).toFixed(2)}</div>`).join('') + '</div>' : '<p style="text-align:center;opacity:.8">보낼 수 있는 배가 없어요</p>');
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-ec]').forEach(b => { b.onclick = () => { exCollect(+b.dataset.ec); moreRender(); }; });
+    q('[data-er]').forEach(b => { b.onclick = () => { exRoute = exRoute === b.dataset.er ? '' : b.dataset.er; moreRender(); }; });
+    q('[data-eb]').forEach(b => { b.onclick = () => { if (exSend(+b.dataset.eb, exRoute)) exRoute = ''; moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🧩 낚시 퀴즈: 하루 3문제, 맞히면 코인 · 틀리면 설명을 알려 줘요
+   ===================================================================== */
+const QZ = [
+  { q: '완벽한 포획을 하면 무엇이 늘어날까요?', a: ['추가 코인과 경험치', '낚싯대 길이', '가방 칸', '배 속도'], c: 0, e: '릴 감기를 정확하게 하면 추가 코인과 경험치 보너스를 받아요.' },
+  { q: '심해 구역은 섬에서 얼마나 멀리 나가야 할까요?', a: ['아주 멀리', '바로 앞', '부두 위', '섬 안'], c: 0, e: '섬에서 멀어질수록 연안 → 바다 → 심해 구역이에요.' },
+  { q: '밤에만 잡히는 물고기가 있을까요?', a: ['있다', '없다', '새벽에만', '비 올 때만'], c: 0, e: '일부 물고기는 밤에만 나타나요. 밤 낚시도 해 보세요.' },
+  { q: '날씨에 따라 나타나는 물고기가 있을까요?', a: ['있다', '없다', '겨울에만', '배 위에서만'], c: 0, e: '비 · 안개 · 오로라 같은 날씨가 있어야 만나는 물고기가 있어요.' },
+  { q: '변이가 붙으면 물고기 값은?', a: ['대체로 올라간다', '내려간다', '그대로다', '사라진다'], c: 0, e: '변이는 값과 무게를 크게 올려 줘요.' },
+  { q: '다이빙으로 얻을 수 있는 것은?', a: ['보물 상자와 코인', '낚싯대', '배', '레벨 초기화'], c: 0, e: '바닷속에서 보물 상자를 찾아 코인을 얻어요.' },
+  { q: '글라이더로 할 수 있는 일은?', a: ['다른 섬으로 날아가기', '물고기 팔기', '밤 만들기', '미끼 합성'], c: 0, e: '높은 곳에서 활공해 다른 섬에 착지해요.' },
+  { q: '작살은 어떤 때 좋을까요?', a: ['물속 그림자를 노릴 때', '밤에만', '요리할 때', '배를 살 때'], c: 0, e: '물고기 그림자를 보고 작살을 던져 잡아요.' },
+  { q: '통발은 무엇을 잡을까요?', a: ['갑각류', '고래', '상어만', '새'], c: 0, e: '바다에 설치해 두면 게 같은 갑각류가 잡혀요.' },
+  { q: '낚싯대의 행운 수치가 높으면?', a: ['귀한 물고기가 잘 나온다', '무게가 줄어든다', '밤이 길어진다', '배가 빨라진다'], c: 0, e: '행운은 희귀한 물고기를 만날 확률을 높여 줘요.' },
+  { q: '미끼를 합치려면 어디로 가야 할까요?', a: ['더보기 › 미끼 연구소', '순위', '도감', '이동'], c: 0, e: '같은 미끼를 모아 더 좋은 미끼로 합성해요.' },
+  { q: '수족관에 넣은 물고기는?', a: ['시간이 지나면 코인이 쌓인다', '사라진다', '커진다', '팔린다'], c: 0, e: '비싼 물고기일수록 분당 코인이 많이 쌓여요.' },
+  { q: '요리의 효과는 언제까지 갈까요?', a: ['정해진 시간 동안', '영원히', '한 번만', '밤까지'], c: 0, e: '요리마다 몇 분 동안 낚시 능력이 올라가요.' },
+  { q: '낚시 대회 점수는 어떻게 정해질까요?', a: ['잡은 물고기 값의 합', '낚싯대 이름', '레벨', '배 수'], c: 0, e: '하루 동안 잡은 물고기의 값을 모두 더해요.' },
+  { q: '재능 점수는 어떻게 얻을까요?', a: ['레벨업과 업적', '미끼 합성', '요리', '대회'], c: 0, e: '레벨을 올리고 업적을 달성하면 재능 점수가 늘어나요.' },
+  { q: '주간 도전은 언제 바뀔까요?', a: ['월요일', '매일', '한 달마다', '바뀌지 않는다'], c: 0, e: '월요일마다 새 목표가 나와요.' },
+  { q: '원정대를 보내려면 무엇이 필요할까요?', a: ['배', '작살', '글라이더', '통발'], c: 0, e: '배를 보유하고 있어야 먼바다로 보낼 수 있어요.' },
+  { q: '납품 의뢰에서 물고기는 어떤 순서로 사용될까요?', a: ['값이 낮은 것부터', '값이 높은 것부터', '무작위', '가장 큰 것부터'], c: 0, e: '비싼 물고기를 아끼도록 값이 낮은 것부터 사용해요.' },
+  { q: '가방이 가득 차면?', a: ['더 담을 수 없다', '물고기가 사라진다', '레벨이 오른다', '배가 열린다'], c: 0, e: '물고기를 팔거나 수족관에 넣어 자리를 만들어요.' },
+  { q: '보스는 어떻게 만날까요?', a: ['바다 위에 나타났을 때 낚는다', '상점에서 산다', '요리한다', '대회에서 이긴다'], c: 0, e: '가끔 바다에 나타나는 보스를 낚으면 큰 보상을 받아요.' },
+  { q: '낚시 중 무게 한계를 넘는 대어를 만나면?', a: ['낚싯대가 부담을 받아요', '레벨이 내려가요', '배가 사라져요', '아무 일도 없다'], c: 0, e: '낚싯대가 감당할 수 있는 무게가 정해져 있어요.' },
+  { q: '낮과 밤을 바꿀 수 있는 것은?', a: ['토템', '요리', '업적', '수족관'], c: 0, e: '선다이알 같은 토템으로 시간을 바꿀 수 있어요.' },
+  { q: '추운 섬에서 도움이 되는 것은?', a: ['겨울 망토', '작살', '통발', '요리'], c: 0, e: '겨울 망토를 입으면 추위를 거의 안 타요.' },
+  { q: '레벨이 오르면 코인 보상은?', a: ['더 많아진다', '줄어든다', '그대로다', '없다'], c: 0, e: '더보기 보상은 레벨이 높을수록 코인이 늘어나요.' },
+  { q: '낚시꾼에게 가장 필요한 마음가짐은?', a: ['끈기', '서두름', '포기', '욕심'], c: 0, e: '입질이 올 때까지 기다리는 끈기가 필요해요.' }
+];
+function qzData() { return xs('qz', { d: '', ids: [], done: [], right: 0, total: 0, streak: 0, best: 0, all: 0 }); }
+function qzToday() {
+  const d = qzData(), day = xDay();
+  if (d.d !== day) {
+    const rnd = xRand(xHash(day + 'qz')), pool = QZ.map((x, i) => i), ids = [];
+    while (ids.length < 3) ids.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+    d.d = day;
+    d.ids = ids;
+    d.done = [0, 0, 0];
+    d.all = 0;
+  }
+  return d;
+}
+const QZ_RW = { c: 300, x: 40 };
+function qzAnswer(i, a) {
+  const d = qzToday();
+  if (d.done[i]) return null;
+  const q = QZ[d.ids[i]], ok = a === q.c;
+  d.done[i] = ok ? 1 : 2;
+  d.total++;
+  if (ok) {
+    d.right++;
+    d.streak++;
+    if (d.streak > d.best) d.best = d.streak;
+    toast('🧩 정답! ' + xGive(QZ_RW), 2600);
+  } else {
+    d.streak = 0;
+    sfx(200, .2);
+    saveNow();
+  }
+  return { ok, e: q.e };
+}
+const QZ_ALL = { c: 1500, x: 120, it: { crate1: 1 } };
+function qzAllReady() { const d = qzToday(); return d.done.every(x => x === 1) && !d.all; }
+function qzAllClaim() { if (!qzAllReady()) return false; qzToday().all = 1; toast('🧩 세 문제 모두 정답! ' + xGive(QZ_ALL), 3200); return true; }
+function qzPending() { return qzToday().done.some(x => x === 0) || qzAllReady(); }
+let qzMsg = '';
+MORE.push({
+  id: 'qz', em: '🧩', n: '낚시 퀴즈', d: '하루 3문제',
+  badge: qzPending,
+  html() {
+    const d = qzToday();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">누적 정답 ${d.right}/${d.total} · 연속 정답 ${d.streak} (최고 ${d.best})</p>`;
+    if (qzMsg) h += `<p style="background:#0b1226;border-radius:12px;padding:8px;font-size:13px">${qzMsg}</p>`;
+    d.ids.forEach((id, i) => {
+      const q = QZ[id], st = d.done[i];
+      h += `<div class="row" style="flex-direction:column;align-items:stretch"><b>${i + 1}. ${q.q} ${st === 1 ? '✅' : st === 2 ? '❌' : ''}</b>`;
+      h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">' + q.a.map((t, k) => `<button class="${st ? (k === q.c ? '' : 'dis') : 'eq'}" data-qa="${i}:${k}" style="${st && k === q.c ? 'outline:2px solid #86efac' : ''}">${t}</button>`).join('') + '</div></div>';
+    });
+    h += `<button class="btn ${qzAllReady() ? 'p' : ''}" data-qall="1">${d.all ? '✅ 모두 정답 보너스 받음' : '🎁 세 문제 모두 정답 · ' + xRw(QZ_ALL)}</button>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-qa]').forEach(b => {
+      b.onclick = () => {
+        const [i, k] = b.dataset.qa.split(':').map(Number), r = qzAnswer(i, k);
+        if (r) qzMsg = (r.ok ? '⭕ ' : '❌ ') + r.e;
+        moreRender();
+      };
+    });
+    q('[data-qall]').forEach(b => { b.onclick = () => { qzAllClaim(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🗓️ 출석 달력: 이번 달에 접속한 날마다 도장을 찍고, 3 · 7 · 14 · 21 · 28일에 보상
+   ===================================================================== */
+const CAL_MILES = [
+  { n: 3, r: { c: 800, bi: { 4: 3 } } },
+  { n: 7, r: { c: 2500, x: 150, it: { crate1: 2 } } },
+  { n: 14, r: { c: 7000, x: 350, it: { crate2: 2 } } },
+  { n: 21, r: { c: 15000, x: 600, it: { chest: 1 } } },
+  { n: 28, r: { c: 40000, x: 1200, it: { chest: 2 }, rel: 1 } }
+];
+function calMonthKey() { return xDay().slice(0, 7); }
+function calData() {
+  const d = xs('cal', { m: '', days: [], claim: {} });
+  if (d.m !== calMonthKey()) {
+    d.m = calMonthKey();
+    d.days = [];
+    d.claim = {};
+  }
+  return d;
+}
+function calStamp() {
+  const d = calData(), today = +xDay().slice(8, 10);
+  if (d.days.indexOf(today) >= 0) return false;
+  d.days.push(today);
+  d.days.sort((a, b) => a - b);
+  saveNow();
+  return true;
+}
+function calDaysInMonth() {
+  const y = +calMonthKey().slice(0, 4), m = +calMonthKey().slice(5, 7);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+function calFirstDow() {
+  const y = +calMonthKey().slice(0, 4), m = +calMonthKey().slice(5, 7);
+  return new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+}
+function calReady(i) { return calData().days.length >= CAL_MILES[i].n && !calData().claim[i]; }
+function calAnyReady() { return CAL_MILES.some((m, i) => calReady(i)); }
+function calClaim(i) {
+  if (!calReady(i)) return false;
+  calData().claim[i] = 1;
+  toast('🗓️ 출석 ' + CAL_MILES[i].n + '일 보상! ' + xGive(CAL_MILES[i].r), 3200);
+  return true;
+}
+XH.tick.push(() => { calStamp(); });
+MORE.push({
+  id: 'cal', em: '🗓️', n: '출석 달력', d: '이번 달 도장 모으기',
+  badge: calAnyReady,
+  html() {
+    const d = calData(), n = calDaysInMonth(), first = calFirstDow(), today = +xDay().slice(8, 10);
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">${calMonthKey()} · 도장 ${d.days.length}개</p>`;
+    h += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:12px">';
+    ['일', '월', '화', '수', '목', '금', '토'].forEach(w => { h += `<b style="opacity:.7">${w}</b>`; });
+    for (let i = 0; i < first; i++) h += '<span></span>';
+    for (let day = 1; day <= n; day++) {
+      const on = d.days.indexOf(day) >= 0;
+      h += `<span style="padding:6px 0;border-radius:8px;background:${on ? '#0369a1' : '#0b1226'};${day === today ? 'outline:2px solid #fde047;' : ''}opacity:${day > today ? .45 : 1}">${on ? '🎣' : day}</span>`;
+    }
+    h += '</div><h3>도장 보상</h3>';
+    CAL_MILES.forEach((m, i) => {
+      h += `<div class="row"><div class="tx"><b>도장 ${m.n}개</b><small>${xRw(m.r)}</small></div>`;
+      h += d.claim[i] ? '<button class="dis">받음</button>' : `<button data-cc="${i}" class="${calReady(i) ? '' : 'dis'}">${Math.min(m.n, d.days.length)}/${m.n}</button>`;
+      h += '</div>';
+    });
+    return h;
+  },
+  bind(q) { q('[data-cc]').forEach(b => { b.onclick = () => { calClaim(+b.dataset.cc); moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🏷️ 오늘의 특가: 날짜마다 바뀌는 5가지 상품 · 하루에 한 번씩만 살 수 있어요
+   ===================================================================== */
+const DEAL_POOL = [
+  { id: 'bait5', em: '🦐', n: '새우 미끼 ×15', price: 1800, bi: { 4: 15 }, t: '평소보다 20% 싸요' },
+  { id: 'bait6', em: '🦑', n: '오징어 미끼 ×10', price: 3000, bi: { 6: 10 }, t: '평소보다 25% 싸요' },
+  { id: 'bait8', em: '🐠', n: '물고기 머리 ×6', price: 6000, bi: { 8: 6 }, t: '귀한 미끼 특가' },
+  { id: 'bait7', em: '🍥', n: '슈퍼 플레이크 ×8', price: 4500, bi: { 7: 8 }, t: '행운이 오르는 미끼' },
+  { id: 'crate1', em: '📦', n: '미끼 상자 ×3', price: 700, it: { crate1: 3 }, t: '기본 미끼가 가득' },
+  { id: 'crate2', em: '🎁', n: '고급 미끼 상자 ×2', price: 2800, it: { crate2: 2 }, t: '좋은 미끼와 코인' },
+  { id: 'cage', em: '🪤', n: '게 통발 ×3', price: 750, it: { cage: 3 }, t: '갑각류 사냥용' },
+  { id: 'mix', em: '🎒', n: '낚시 세트', price: 2000, bi: { 3: 10, 4: 10 }, it: { crate1: 1 }, t: '해초 · 새우 · 상자' },
+  { id: 'xp', em: '⭐', n: '경험치 주머니', price: 1800, xp: 400, t: '경험치 +400' },
+  { id: 'big', em: '🧰', n: '보물 상자 ×1', price: 9000, it: { chest: 1 }, t: '열어 보면 뭐가 나올까요' }
+];
+function dealData() {
+  const d = xs('deal', { d: '', ids: [], bought: {}, spent: 0 });
+  const day = xDay();
+  if (d.d !== day) {
+    const rnd = xRand(xHash(day + 'deal')), pool = DEAL_POOL.slice(), ids = [];
+    while (ids.length < 5) ids.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0].id);
+    d.d = day;
+    d.ids = ids;
+    d.bought = {};
+  }
+  return d;
+}
+function dealDef(id) { return DEAL_POOL.find(x => x.id === id); }
+function dealPrice(def) { return Math.round(def.price * (1 + Math.min(40, S.lv) * .05)); }
+function dealBuy(id) {
+  const d = dealData(), def = dealDef(id);
+  if (!def || d.ids.indexOf(id) < 0) return false;
+  if (d.bought[id]) { toast('오늘은 이미 샀어요'); return false; }
+  const p = dealPrice(def);
+  if (S.coins < p) { toast('🪙 코인이 부족해요'); return false; }
+  S.coins -= p;
+  d.bought[id] = 1;
+  d.spent += p;
+  if (def.bi) for (const k in def.bi) S.bi[k] = (S.bi[k] || 0) + def.bi[k];
+  if (def.it) for (const k in def.it) S.items[k] = (S.items[k] || 0) + def.it[k];
+  if (def.xp) gainXp(def.xp);
+  sfx(1000, .1);
+  toast('🏷️ ' + def.n + ' 구매!', 2000);
+  saveNow();
+  setUi();
+  return true;
+}
+function dealLeft() { const d = dealData(); return d.ids.filter(id => !d.bought[id]).length; }
+MORE.push({
+  id: 'deal', em: '🏷️', n: '오늘의 특가', d: '날마다 바뀌는 5가지',
+  html() {
+    const d = dealData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">남은 특가 ${dealLeft()}개 · 🪙 ${fmt(S.coins)}</p>`;
+    d.ids.forEach(id => {
+      const def = dealDef(id), got = d.bought[id], p = dealPrice(def);
+      h += `<div class="row" style="opacity:${got ? .55 : 1}"><div class="em">${def.em}</div><div class="tx"><b>${def.n}</b><small>${def.t}</small></div>`;
+      h += got ? '<button class="dis">품절</button>' : `<button data-db="${id}" class="${S.coins >= p ? '' : 'dis'}">🪙 ${fmt(p)}</button>`;
+      h += '</div>';
+    });
+    return h;
+  },
+  bind(q) { q('[data-db]').forEach(b => { b.onclick = () => { dealBuy(b.dataset.db); moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🎪 주간 이벤트: 주마다 바뀌는 특별 혜택 (행운 · 경험치 · 값 · 입질 · 무게)
+   ===================================================================== */
+const EVENTS = [
+  { id: 'coin', em: '💰', n: '시세 폭등 주간', d: '새로 잡는 물고기 값 +20%', m: { v: .2 } },
+  { id: 'study', em: '📚', n: '낚시 학교 주간', d: '경험치 +30%', m: { x: .3 } },
+  { id: 'lucky', em: '🍀', n: '행운의 파도', d: '행운 +0.4', m: { L: .4 } },
+  { id: 'bite', em: '🪝', n: '입질 풍년', d: '입질까지 걸리는 시간 -15%', m: { u: .15 } },
+  { id: 'big', em: '⚖️', n: '대어 주간', d: '물고기 무게 +15%', m: { w: .15 } },
+  { id: 'party', em: '🎉', n: '낚시 축제', d: '값 +10% · 경험치 +10% · 행운 +0.2', m: { v: .1, x: .1, L: .2 } },
+  { id: 'calm', em: '🌙', n: '고요한 바다', d: '원정 · 수족관 수입 +25%', m: { e: .25 } }
+];
+function evOfWeek(w) {
+  const rnd = xRand(xHash('ev' + w));
+  return EVENTS[Math.floor(rnd() * EVENTS.length)];
+}
+function evNow() { return evOfWeek(xWeek()); }
+function evM(key) { return evNow().m[key] || 0; }
+const _evStats = stats;
+stats = function () {
+  const s = _evStats();
+  s.L += evM('L');
+  s.xp *= 1 + evM('x');
+  s.lure *= 1 - evM('u');
+  s.wt *= 1 + evM('w');
+  s.val *= 1 + evM('v');
+  return s;
+};
+const _evExCollect = exCollect;
+exCollect = function (i) {
+  const e = exData().list[i], c0 = S.coins;
+  const ok = _evExCollect(i);
+  if (ok && evM('e') > 0) {
+    const gain = Math.round((S.coins - c0) * evM('e'));
+    if (gain > 0) { S.coins += gain; S.st.earned += gain; toast('🌙 이벤트 보너스 +🪙 ' + fmt(gain), 2200); }
+  }
+  return ok;
+};
+const _evAqCollect = aqCollect;
+aqCollect = function () {
+  const v = _evAqCollect();
+  if (v > 0 && evM('e') > 0) {
+    const gain = Math.round(v * evM('e'));
+    S.coins += gain;
+    S.st.earned += gain;
+  }
+  return v;
+};
+let evToldWeek = 0;
+XH.tick.push(() => {
+  const w = xWeek();
+  if (evToldWeek !== w && !anyPanel()) {
+    evToldWeek = w;
+    const e = evNow();
+    setTimeout(() => toast(e.em + ' 이번 주 이벤트: ' + e.n + ' · ' + e.d, 4200), 3000);
+  }
+});
+MORE.push({
+  id: 'event', em: '🎪', n: '주간 이벤트', d: '이번 주 특별 혜택',
+  html() {
+    const w = xWeek(), e = evNow();
+    let h = `<div class="row" style="outline:2px solid #fde047"><div class="em">${e.em}</div><div class="tx"><b>${e.n}</b><small>${e.d} · ${xWeekDaysLeft()}일 남음</small></div></div><h3>앞으로의 이벤트</h3>`;
+    for (let i = 1; i <= 4; i++) {
+      const n = evOfWeek(w + i);
+      h += `<div class="row" style="padding:6px 10px;opacity:.85"><div class="em" style="font-size:22px">${n.em}</div><div class="tx"><b>${i}주 뒤: ${n.n}</b><small>${n.d}</small></div></div>`;
+    }
+    return h;
+  }
+});
+
+/* =====================================================================
+   🐷 저금통 + 🎡 행운의 룰렛
+   - 저금통: 맡긴 코인에 하루 1% 이자 (이자는 저금액의 10%까지만 쌓여요)
+   - 룰렛: 하루에 한 번 무료, 추가는 코인으로
+   ===================================================================== */
+function pgData() { return xs('pg', { amt: 0, last: '', earned: 0 }); }
+function pgDays(last) {
+  if (!last) return 0;
+  const a = Date.parse(last + 'T00:00:00Z'), b = Date.parse(xDay() + 'T00:00:00Z');
+  return Math.max(0, Math.round((b - a) / 864e5));
+}
+function pgCap() { return Math.round(pgData().amt * .1); }
+function pgInterest() {
+  const d = pgData();
+  if (!d.amt || !d.last) return 0;
+  return Math.min(pgCap(), Math.floor(d.amt * .01 * Math.min(30, pgDays(d.last))));
+}
+function pgCollect(silent) {
+  const d = pgData(), i = pgInterest();
+  if (i > 0) {
+    S.coins += i;
+    S.st.earned += i;
+    d.earned += i;
+    if (!silent) toast('🐷 이자 🪙 ' + fmt(i), 2400);
+  }
+  if (d.amt) d.last = xDay();
+  saveNow();
+  return i;
+}
+function pgDeposit(n) {
+  const d = pgData();
+  n = Math.min(Math.floor(n), Math.floor(S.coins));
+  if (n <= 0) { toast('맡길 코인이 없어요'); return false; }
+  pgCollect(true);
+  S.coins -= n;
+  d.amt += n;
+  if (!d.last) d.last = xDay();
+  sfx(900, .1);
+  saveNow();
+  return true;
+}
+function pgWithdraw(n) {
+  const d = pgData();
+  pgCollect(true);
+  n = Math.min(Math.floor(n), d.amt);
+  if (n <= 0) return false;
+  d.amt -= n;
+  S.coins += n;
+  if (!d.amt) d.last = '';
+  sfx(700, .1);
+  saveNow();
+  return true;
+}
+const WHEEL = [
+  { n: '🪙 코인 500', w: 24, r: { c: 500 } },
+  { n: '🪙 코인 1,500', w: 16, r: { c: 1500 } },
+  { n: '🪱 벌레 20', w: 14, r: { bi: { 0: 20 } } },
+  { n: '🦐 새우 8', w: 12, r: { bi: { 4: 8 } } },
+  { n: '📦 미끼 상자 1', w: 10, r: { it: { crate1: 1 } } },
+  { n: '⭐ 경험치 200', w: 8, r: { x: 200 } },
+  { n: '🎁 고급 미끼 상자 1', w: 6, r: { it: { crate2: 1 } } },
+  { n: '🪙 코인 8,000', w: 4, r: { c: 8000 } },
+  { n: '🦑 오징어 6', w: 3, r: { bi: { 6: 6 } } },
+  { n: '🧰 보물 상자 1', w: 2, r: { it: { chest: 1 } } },
+  { n: '🔮 인챈트 유물 1', w: .6, r: { rel: 1 } }
+];
+function whData() {
+  const d = xs('wh', { d: '', free: 0, n: 0, last: '' });
+  if (d.d !== xDay()) { d.d = xDay(); d.free = 0; }
+  return d;
+}
+function whCost() { return Math.round(500 * (1 + Math.min(40, S.lv) * .08)); }
+function whRoll() {
+  const sum = WHEEL.reduce((a, b) => a + b.w, 0);
+  let x = Math.random() * sum;
+  for (let i = 0; i < WHEEL.length; i++) {
+    x -= WHEEL[i].w;
+    if (x <= 0) return WHEEL[i];
+  }
+  return WHEEL[0];
+}
+function whSpin() {
+  const d = whData();
+  if (d.free) {
+    const c = whCost();
+    if (S.coins < c) { toast('🪙 ' + fmt(c) + ' 코인이 필요해요'); return null; }
+    S.coins -= c;
+  } else d.free = 1;
+  const p = whRoll();
+  d.n++;
+  d.last = p.n;
+  toast('🎡 ' + p.n + '! ' + xGive(p.r), 3000);
+  return p;
+}
+MORE.push({
+  id: 'pig', em: '🐷', n: '저금통 · 룰렛', d: '이자 받기 · 하루 한 번 룰렛',
+  badge: () => !whData().free,
+  html() {
+    const d = pgData(), w = whData(), i = pgInterest();
+    let h = `<h3>🐷 저금통</h3><div class="row"><div class="tx"><b>맡긴 코인 🪙 ${fmt(d.amt)}</b><small>받을 이자 🪙 ${fmt(i)} (하루 1% · 최대 ${fmt(pgCap())}) · 지금까지 이자 ${fmt(d.earned)}</small></div><button data-pc="1" class="${i > 0 ? '' : 'dis'}">이자 받기</button></div>`;
+    h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn" data-pd="1000" style="margin:0;font-size:13px">＋ 1,000 맡기기</button><button class="btn" data-pd="100000" style="margin:0;font-size:13px">＋ 100,000 맡기기</button><button class="btn" data-pw="1000" style="margin:0;font-size:13px">－ 1,000 찾기</button><button class="btn" data-pw="999999999999" style="margin:0;font-size:13px">－ 전부 찾기</button></div>';
+    h += `<h3>🎡 행운의 룰렛</h3><div class="row"><div class="tx"><b>${w.free ? '오늘 무료는 사용함' : '오늘 무료 1번!'}</b><small>${w.last ? '마지막 결과: ' + w.last : '당첨 후보: 코인 · 미끼 · 상자 · 유물 …'}<br>추가 돌리기 🪙 ${fmt(whCost())}</small></div><button data-ws="1">돌리기</button></div>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-pc]').forEach(b => { b.onclick = () => { pgCollect(); moreRender(); }; });
+    q('[data-pd]').forEach(b => { b.onclick = () => { pgDeposit(+b.dataset.pd); moreRender(); }; });
+    q('[data-pw]').forEach(b => { b.onclick = () => { pgWithdraw(+b.dataset.pw); moreRender(); }; });
+    q('[data-ws]').forEach(b => { b.onclick = () => { whSpin(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🃏 물고기 짝 맞추기: 카드 8쌍을 뒤집어서 짝을 찾아요 (적게 뒤집을수록 큰 보상)
+   - 하루 3번까지 보상을 받을 수 있고, 연습은 얼마든지 가능해요
+   ===================================================================== */
+const MM_PAIRS = 8;
+function mmData() {
+  const d = xs('mm', { d: '', plays: 0, best: 0, wins: 0 });
+  if (d.d !== xDay()) { d.d = xDay(); d.plays = 0; }
+  return d;
+}
+let mm = null;
+function mmStart() {
+  const pool = [];
+  FISH.forEach(f => { if (!f.boss && pool.indexOf(f.em) < 0) pool.push(f.em); });
+  const picks = [];
+  while (picks.length < MM_PAIRS) picks.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  const cards = picks.concat(picks).map((e, i) => ({ e, open: 0, done: 0, id: i }));
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1)), t = cards[i];
+    cards[i] = cards[j];
+    cards[j] = t;
+  }
+  mm = { cards, first: -1, lock: 0, moves: 0, found: 0 };
+}
+function mmRewardFor(moves) {
+  if (moves <= 12) return { c: 1200, x: 80, it: { crate1: 1 } };
+  if (moves <= 16) return { c: 700, x: 60 };
+  if (moves <= 22) return { c: 400, x: 40 };
+  return { c: 200, x: 20 };
+}
+function mmFlip(i) {
+  if (!mm || mm.lock) return false;
+  const c = mm.cards[i];
+  if (!c || c.open || c.done) return false;
+  c.open = 1;
+  if (mm.first < 0) { mm.first = i; return true; }
+  mm.moves++;
+  const a = mm.cards[mm.first];
+  if (a.e === c.e) {
+    a.done = c.done = 1;
+    a.open = c.open = 0;
+    mm.found++;
+    mm.first = -1;
+    sfx(1100, .08);
+    if (mm.found === MM_PAIRS) mmWin();
+  } else {
+    mm.lock = 1;
+    const f = mm.first;
+    mm.first = -1;
+    setTimeout(() => {
+      if (!mm) return;
+      mm.cards[f].open = 0;
+      c.open = 0;
+      mm.lock = 0;
+      moreRender();
+    }, 700);
+  }
+  return true;
+}
+function mmWin() {
+  const d = mmData();
+  d.wins++;
+  if (!d.best || mm.moves < d.best) d.best = mm.moves;
+  if (d.plays < 3) {
+    d.plays++;
+    toast('🃏 성공! ' + mm.moves + '번 만에! ' + xGive(mmRewardFor(mm.moves)), 3200);
+  } else {
+    toast('🃏 성공! 오늘 보상은 다 받았어요 (연습)', 2600);
+    saveNow();
+  }
+}
+MORE.push({
+  id: 'mm', em: '🃏', n: '짝 맞추기', d: '기억력 놀이 · 하루 보상 3번',
+  badge: () => mmData().plays < 3,
+  html() {
+    const d = mmData();
+    if (!mm) mmStart();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">뒤집기 ${mm.moves}번 · 맞춘 짝 ${mm.found}/${MM_PAIRS} · 오늘 보상 ${d.plays}/3 · 최고 ${d.best ? d.best + '번' : '-'}</p>`;
+    h += '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">';
+    mm.cards.forEach((c, i) => {
+      const show = c.open || c.done;
+      h += `<button data-mf="${i}" style="aspect-ratio:1;border:0;border-radius:12px;font-size:30px;background:${c.done ? '#14532d' : show ? '#0c4a6e' : '#1e2b4d'};color:#fff;cursor:pointer">${show ? c.e : '❓'}</button>`;
+    });
+    h += `</div><button class="btn ${mm.found === MM_PAIRS ? 'p' : ''}" data-mn="1">🔄 새 판 시작</button>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-mf]').forEach(b => { b.onclick = () => { mmFlip(+b.dataset.mf); moreRender(); }; });
+    q('[data-mn]').forEach(b => { b.onclick = () => { mmStart(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   📘 물고기 백과: 모든 물고기의 구역 · 무게 · 값 · 나타나는 조건 · 좋아하는 미끼
+   ===================================================================== */
+let wkFilter = -1, wkZone = -1, wkOpen = -1, wkSearch = '';
+function wikiCond(f) {
+  const out = [];
+  if (f.night) out.push('🌙 밤에만');
+  if (f.wx) out.push('☁️ 날씨: ' + f.wx);
+  if (f.reg >= 0) out.push(ISLE[f.reg] + ' ' + ISLN[f.reg]);
+  if (f.cr) out.push('🪤 통발/특수');
+  if (f.boss) out.push('🐙 보스');
+  return out.length ? out.join(' · ') : '언제든지';
+}
+function wikiBaits(f) {
+  return (f.pb || []).slice(0, 4).map(i => BAITS[i] ? BAITS[i].em + BAITS[i].n : '').filter(Boolean).join(', ') || '-';
+}
+function wikiList() {
+  return FISH.filter(f => (wkFilter < 0 || f.rar === wkFilter) && (wkZone < 0 || f.zone === wkZone) && (!wkSearch || f.name.indexOf(wkSearch) >= 0));
+}
+function wikiBest(f) {
+  const d = S.dex[f.id];
+  return d ? '내 최고 ' + fmtKg(d.best) + ' · ' + d.n + '마리' : '아직 못 잡았어요';
+}
+MORE.push({
+  id: 'wiki', em: '📘', n: '물고기 백과', d: '모든 물고기의 정보',
+  html() {
+    let h = '<div class="tabs"><button data-wf="-1" class="' + (wkFilter === -1 ? 'on' : '') + '">전체</button>' + RAR.map((r, i) => `<button data-wf="${i}" class="${wkFilter === i ? 'on' : ''}">${r.n}</button>`).join('') + '</div>';
+    h += '<div class="tabs"><button data-wz="-1" class="' + (wkZone === -1 ? 'on' : '') + '">모든 구역</button>' + ZONES.map((z, i) => `<button data-wz="${i}" class="${wkZone === i ? 'on' : ''}">${z}</button>`).join('') + '</div>';
+    h += `<input id="wkIn" placeholder="이름 검색" value="${esc(wkSearch)}" style="width:100%;margin-bottom:8px;padding:9px;border-radius:10px;border:2px solid #ffffff22;background:#050812;color:#fff;font-size:14px">`;
+    const list = wikiList();
+    h += `<p style="text-align:center;font-size:12px;opacity:.75">${list.length}종</p><div class="pgrid">` + list.slice(0, 36).map(f => {
+      const got = !!S.dex[f.id];
+      return `<div class="pc ${wkOpen === f.id ? 'on' : ''}" data-wo="${f.id}" style="${got ? '' : 'opacity:.7'}"><div class="e">${got ? f.em : '❔'}</div><b style="color:${RAR[f.rar].c}">${got ? f.name : '???'}</b>${RAR[f.rar].n}</div>`;
+    }).join('') + '</div>';
+    if (wkOpen >= 0 && FISH[wkOpen]) {
+      const f = FISH[wkOpen], got = !!S.dex[f.id];
+      h += `<div class="row" style="flex-direction:column;align-items:stretch;margin-top:10px"><div style="text-align:center;font-size:44px">${got ? f.em : '❔'}</div><b style="text-align:center;font-size:16px;color:${RAR[f.rar].c}">${got ? f.name : '아직 만나지 못했어요'} · ${RAR[f.rar].n}</b>`;
+      h += `<small>📍 ${ZONES[f.zone]} · ${wikiCond(f)}</small><small>⚖️ 무게 ${fmtKg(f.wmin)} ~ ${fmtKg(f.wmax)} · 🪙 기본 ${fmt(f.base)}</small>`;
+      h += `<small>🎯 난이도 ${Math.round(f.diff * 100)} · 좋아하는 미끼: ${wikiBaits(f)}</small><small>📖 ${wikiBest(f)}</small></div>`;
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-wf]').forEach(b => { b.onclick = () => { wkFilter = +b.dataset.wf; moreRender(); }; });
+    q('[data-wz]').forEach(b => { b.onclick = () => { wkZone = +b.dataset.wz; moreRender(); }; });
+    q('[data-wo]').forEach(b => { b.onclick = () => { wkOpen = wkOpen === +b.dataset.wo ? -1 : +b.dataset.wo; moreRender(); }; });
+    q('#wkIn').forEach(i => { i.onchange = () => { wkSearch = i.value.trim(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   📓 낚시 일기 + 📊 내 기록: 있었던 일을 자동으로 적고, 통계를 보여 줘요
+   ===================================================================== */
+function jnData() { return xs('jn', { l: [], best: {} }); }
+function jnAdd(em, text) {
+  const d = jnData();
+  d.l.push({ t: Date.now(), em, s: text });
+  if (d.l.length > 60) d.l.shift();
+}
+function jnTime(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return '방금';
+  if (m < 60) return m + '분 전';
+  if (m < 1440) return Math.floor(m / 60) + '시간 전';
+  return Math.floor(m / 1440) + '일 전';
+}
+XH.catch.push((it, f) => {
+  const d = jnData();
+  if (f.rar >= 3) jnAdd(f.em, (it.m >= 0 ? MUT[it.m].n + ' ' : '') + f.name + ' (' + RAR[f.rar].n + ') ' + fmtKg(it.w));
+  else if (S.dex[f.id] && S.dex[f.id].n === 1) jnAdd('🆕', f.name + ' 도감 등록!');
+  if (it.v > (d.best.v || 0)) d.best = { v: it.v, n: f.name, w: it.w, day: xDay() };
+});
+XH.lvl.push(lv => jnAdd('⬆️', '레벨 ' + lv + ' 달성'));
+XH.isl.push(i => jnAdd(ISLE[i] || '🏝️', (ISLN[i] || '바다') + ' 도착'));
+function jnStats() {
+  const st = S.st;
+  return [
+    ['🎣', '잡은 물고기', st.caught],
+    ['💎', '희귀 이상', st.rare],
+    ['⚖️', '가장 큰 물고기(kg)', Math.round(st.big * 10) / 10],
+    ['🪙', '지금까지 번 코인', st.earned],
+    ['🎯', '완벽한 포획', S.cnt.perfect],
+    ['🤿', '다이빙', S.cnt.dives],
+    ['🪂', '활공 착지', S.cnt.glides],
+    ['🔱', '작살로 잡은 수', S.cnt.spear],
+    ['🔥', '신화 이상', S.cnt.myth],
+    ['🐙', '보스 처치', S.cnt.boss],
+    ['📅', '일일 미션', S.cnt.daily],
+    ['📖', '도감 등록', dxCount() + '/' + DX_FISH.length],
+    ['🏆', '받은 업적', achCount() + '/' + FI_ACH.length],
+    ['🐠', '수족관 누적 수입', aqData().total],
+    ['⛵', '원정 성공', exData().done],
+    ['📮', '납품 완료', odData().done],
+    ['🍳', '요리한 횟수', ckData().made],
+    ['🧪', '미끼 합성', blData().made]
+  ];
+}
+let jnTab = 'stat';
+MORE.push({
+  id: 'jn', em: '📓', n: '낚시 일기 · 내 기록', d: '통계 · 최근 있었던 일',
+  html() {
+    let h = '<div class="tabs"><button data-jt="stat" class="' + (jnTab === 'stat' ? 'on' : '') + '">📊 내 기록</button><button data-jt="log" class="' + (jnTab === 'log' ? 'on' : '') + '">📓 일기</button></div>';
+    if (jnTab === 'stat') {
+      const b = jnData().best;
+      h += `<p style="text-align:center;font-size:14px"><b>Lv.${S.lv}</b>${b.v ? ' · 최고가 ' + esc(b.n) + ' 🪙 ' + fmt(b.v) : ''}</p>`;
+      jnStats().forEach(r => {
+        h += `<div class="row" style="padding:6px 10px"><div class="em" style="font-size:22px;flex-basis:30px">${r[0]}</div><div class="tx"><b>${r[1]}</b></div><b>${typeof r[2] === 'number' ? fmt(r[2]) : r[2]}</b></div>`;
+      });
+    } else {
+      const l = jnData().l.slice().reverse();
+      h += l.length ? l.slice(0, 30).map(x => `<div class="row" style="padding:6px 10px"><div class="em" style="font-size:22px;flex-basis:30px">${x.em}</div><div class="tx"><b>${esc(x.s)}</b><small>${jnTime(x.t)}</small></div></div>`).join('') : '<p style="text-align:center;opacity:.8">아직 적힌 일이 없어요. 낚시를 시작해요!</p>';
+    }
+    return h;
+  },
+  bind(q) { q('[data-jt]').forEach(b => { b.onclick = () => { jnTab = b.dataset.jt; moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🛂 섬 여권: 여덟 개 섬을 방문하면 도장이 찍히고, 섬마다 보상이 있어요
+   - 이미 방문한 섬은 기존 기록(S.cnt.vis)에서 이어받아요
+   ===================================================================== */
+const PS_RW = [
+  { c: 500 },
+  { c: 2000, x: 150, it: { crate1: 1 } },
+  { c: 3000, x: 200, it: { crate1: 2 } },
+  { c: 5000, x: 300, it: { crate2: 1 } },
+  { c: 8000, x: 400, it: { crate2: 1 } },
+  { c: 12000, x: 600, it: { crate2: 2 } },
+  { c: 18000, x: 800, it: { chest: 1 } },
+  { c: 30000, x: 1200, it: { chest: 1 }, rel: 1 }
+];
+const PS_ALL = { c: 80000, x: 3000, it: { chest: 3 }, rel: 2 };
+function psData() { return xs('ps', { claim: {}, all: 0, first: {} }); }
+function psVisited(i) { return !!(S.cnt.vis && S.cnt.vis[i]); }
+function psCount() { let n = 0; for (let i = 0; i < ISLN.length; i++) if (psVisited(i)) n++; return n; }
+function psReady(i) { return psVisited(i) && !psData().claim[i]; }
+function psAnyReady() { return ISLN.some((x, i) => psReady(i)) || psAllReady(); }
+function psAllReady() { return psCount() >= ISLN.length && !psData().all; }
+function psClaim(i) {
+  if (!psReady(i)) return false;
+  psData().claim[i] = 1;
+  toast(ISLE[i] + ' ' + ISLN[i] + ' 도장! ' + xGive(PS_RW[i] || { c: 1000 }), 3200);
+  return true;
+}
+function psClaimAll() {
+  if (!psAllReady()) return false;
+  psData().all = 1;
+  banner('🛂 여권 완성!');
+  toast('🛂 모든 섬 정복! ' + xGive(PS_ALL), 3600);
+  award(10);
+  return true;
+}
+XH.isl.push(i => {
+  const d = psData();
+  if (!psVisited(i)) return;
+  if (!d.first[i]) {
+    d.first[i] = Date.now();
+    toast('🛂 ' + ISLE[i] + ' ' + ISLN[i] + ' 도장이 찍혔어요! 더보기 › 섬 여권에서 보상을 받아요', 3400);
+  }
+});
+MORE.push({
+  id: 'ps', em: '🛂', n: '섬 여권', d: '섬을 방문해 도장 모으기',
+  badge: psAnyReady,
+  html() {
+    const d = psData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">방문한 섬 ${psCount()}/${ISLN.length}</p>`;
+    ISLN.forEach((n, i) => {
+      const v = psVisited(i);
+      h += `<div class="row" style="opacity:${v ? 1 : .6}"><div class="em">${v ? ISLE[i] : '🔒'}</div><div class="tx"><b>${n}</b><small>${v ? '보상 ' + xRw(PS_RW[i] || { c: 1000 }) : '아직 가 보지 않았어요'}</small></div>${d.claim[i] ? '<button class="dis">받음</button>' : `<button data-pc="${i}" class="${psReady(i) ? '' : 'dis'}">${v ? '받기' : '잠김'}</button>`}</div>`;
+    });
+    h += `<button class="btn ${psAllReady() ? 'p' : ''}" data-pa="1" style="${psAllReady() || d.all ? '' : 'opacity:.55'}">${d.all ? '✅ 여권 완성 보상 받음' : '🎁 모든 섬 방문 보상 · ' + xRw(PS_ALL)}</button>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-pc]').forEach(b => { b.onclick = () => { psClaim(+b.dataset.pc); moreRender(); }; });
+    q('[data-pa]').forEach(b => { b.onclick = () => { psClaimAll(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🏷️ 낚시 배지 도감: 낚시 중 가끔 배지가 떨어져요. 모아서 쪽을 채우면 보상!
+   ===================================================================== */
+const BG_PAGES = [
+  {
+    id: 'shore', n: '연안 쪽', em: '🏖️', r: { c: 5000, x: 300, it: { crate1: 2 } },
+    items: [{ k: 'sh1', em: '🐚', n: '조개' }, { k: 'sh2', em: '🦀', n: '게' }, { k: 'sh3', em: '⭐', n: '불가사리' }, { k: 'sh4', em: '🪸', n: '산호' }, { k: 'sh5', em: '🏝️', n: '모래섬' }, { k: 'sh6', em: '🐢', n: '거북이' }]
+  },
+  {
+    id: 'deep', n: '심해 쪽', em: '🌌', r: { c: 12000, x: 600, it: { crate2: 2 } },
+    items: [{ k: 'dp1', em: '🐙', n: '문어' }, { k: 'dp2', em: '🦑', n: '오징어' }, { k: 'dp3', em: '🦈', n: '상어' }, { k: 'dp4', em: '🐋', n: '고래' }, { k: 'dp5', em: '💎', n: '진주' }, { k: 'dp6', em: '⚓', n: '닻' }]
+  },
+  {
+    id: 'sky', n: '날씨 쪽', em: '⛅', r: { c: 15000, x: 700, it: { crate2: 2 } },
+    items: [{ k: 'sk1', em: '🌧️', n: '비' }, { k: 'sk2', em: '⚡', n: '번개' }, { k: 'sk3', em: '🌈', n: '무지개' }, { k: 'sk4', em: '🌙', n: '달' }, { k: 'sk5', em: '❄️', n: '눈' }, { k: 'sk6', em: '🌌', n: '오로라' }]
+  },
+  {
+    id: 'gear', n: '장비 쪽', em: '🎣', r: { c: 20000, x: 900, it: { chest: 1 } },
+    items: [{ k: 'gr1', em: '🎣', n: '낚싯대' }, { k: 'gr2', em: '🪝', n: '바늘' }, { k: 'gr3', em: '🧵', n: '낚싯줄' }, { k: 'gr4', em: '🚤', n: '보트' }, { k: 'gr5', em: '🔱', n: '작살' }, { k: 'gr6', em: '🪂', n: '글라이더' }]
+  },
+  {
+    id: 'treasure', n: '보물 쪽', em: '👑', r: { c: 60000, x: 2000, it: { chest: 2 }, rel: 1 },
+    items: [{ k: 'tr1', em: '🧰', n: '보물 상자' }, { k: 'tr2', em: '🗺️', n: '보물 지도' }, { k: 'tr3', em: '💰', n: '금화' }, { k: 'tr4', em: '👑', n: '왕관' }, { k: 'tr5', em: '🔮', n: '수정구' }, { k: 'tr6', em: '🏴‍☠️', n: '해적 깃발' }]
+  }
+];
+function bgData() { return xs('bg', { have: {}, claim: {}, drops: 0, dup: 0 }); }
+function bgAll() {
+  const out = [];
+  BG_PAGES.forEach(p => p.items.forEach(i => out.push(i)));
+  return out;
+}
+function bgPageDone(p) { return p.items.every(i => bgData().have[i.k]); }
+function bgReady(p) { return bgPageDone(p) && !bgData().claim[p.id]; }
+function bgAnyReady() { return BG_PAGES.some(bgReady); }
+function bgDrop(chance) {
+  if (Math.random() >= chance) return null;
+  const all = bgAll(), d = bgData(), missing = all.filter(i => !d.have[i.k]);
+  const pool = missing.length && Math.random() < .75 ? missing : all;
+  const it = pool[Math.floor(Math.random() * pool.length)];
+  d.drops++;
+  if (d.have[it.k]) { d.dup++; d.have[it.k]++; return null; }
+  d.have[it.k] = 1;
+  toast('🏷️ 새 배지! ' + it.em + ' ' + it.n, 2200);
+  sfx(1200, .08);
+  return it;
+}
+function bgClaim(id) {
+  const p = BG_PAGES.find(x => x.id === id);
+  if (!p || !bgReady(p)) return false;
+  bgData().claim[id] = 1;
+  toast('🏷️ ' + p.n + ' 완성! ' + xGive(p.r), 3200);
+  return true;
+}
+XH.catch.push((it, f) => { bgDrop(.06 + f.rar * .05); });
+XH.lvl.push(() => bgDrop(.5));
+MORE.push({
+  id: 'bg', em: '🏷️', n: '배지 도감', d: '모아서 쪽 채우기',
+  badge: bgAnyReady,
+  html() {
+    const d = bgData(), have = bgAll().filter(i => d.have[i.k]).length;
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">모은 배지 ${have}/${bgAll().length} · 받은 배지 ${d.drops}장 (중복 ${d.dup})<br>물고기를 잡을 때, 레벨이 오를 때 가끔 떨어져요</p>`;
+    BG_PAGES.forEach(p => {
+      const got = p.items.filter(i => d.have[i.k]).length;
+      h += `<div class="row" style="flex-direction:column;align-items:stretch"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">${p.em} ${p.n} ${got}/${p.items.length}</b>${d.claim[p.id] ? '<button style="border:0;border-radius:10px;padding:7px 10px;background:#334155;color:#94a3b8;font-weight:900">받음</button>' : `<button data-bc="${p.id}" style="border:0;border-radius:10px;padding:7px 10px;font-weight:900;background:${bgReady(p) ? '#22c55e' : '#334155'};color:${bgReady(p) ? '#06260f' : '#94a3b8'}">받기</button>`}</div>`;
+      h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:26px">' + p.items.map(i => `<span title="${i.n}" style="opacity:${d.have[i.k] ? 1 : .25};filter:${d.have[i.k] ? 'none' : 'grayscale(1)'}">${i.em}</span>`).join('') + '</div><small style="margin-top:4px">보상 ' + xRw(p.r) + '</small></div>';
+    });
+    return h;
+  },
+  bind(q) { q('[data-bc]').forEach(b => { b.onclick = () => { bgClaim(b.dataset.bc); moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🎖️ 추가 칭호 · 낚시 별명: 새로운 기록으로 얻는 칭호를 골라서 달아요
+   ===================================================================== */
+const TTL = [
+  { id: 'newbie', n: '새내기', em: '🌱', d: '처음부터 가지고 있어요', ok: () => true },
+  { id: 'aq', n: '수족관 주인', em: '🐠', d: '수족관 수입 10,000 누적', ok: () => aqData().total >= 1e4 },
+  { id: 'exp', n: '선단장', em: '⛵', d: '원정 10번 성공', ok: () => exData().done >= 10 },
+  { id: 'chef', n: '바다의 요리사', em: '🍳', d: '요리 15번', ok: () => ckData().made >= 15 },
+  { id: 'lab', n: '미끼 연금술사', em: '🧪', d: '미끼 합성 30번', ok: () => blData().made >= 30 },
+  { id: 'order', n: '납품 달인', em: '📮', d: '납품 20건', ok: () => odData().done >= 20 },
+  { id: 'tourney', n: '대회 챔피언', em: '🏟️', d: '낚시 대회 우승 3번', ok: () => tnData().wins >= 3 },
+  { id: 'passport', n: '여권 마스터', em: '🛂', d: '섬 8곳 방문', ok: () => psCount() >= ISLN.length },
+  { id: 'badge', n: '배지 왕', em: '🏷️', d: '배지 쪽 3개 완성', ok: () => BG_PAGES.filter(bgPageDone).length >= 3 },
+  { id: 'quiz', n: '퀴즈 박사', em: '🧩', d: '퀴즈 정답 40번', ok: () => qzData().right >= 40 },
+  { id: 'cal', n: '개근 낚시꾼', em: '🗓️', d: '출석 도장 20개', ok: () => calData().days.length >= 20 },
+  { id: 'talent', n: '재능 부자', em: '🌟', d: '재능 점수 25점 쓰기', ok: () => talUsed() >= 25 },
+  { id: 'dex', n: '도감 달인', em: '📖', d: '도감 100종', ok: () => dxCount() >= 100 },
+  { id: 'rich', n: '코인 부호', em: '💰', d: '누적 10억 코인', ok: () => S.st.earned >= 1e9 }
+];
+function ttlData() { return xs('ttl', { eq: 'newbie' }); }
+function ttlOwned() { return TTL.filter(t => t.ok()); }
+function ttlEquip(id) {
+  const t = TTL.find(x => x.id === id);
+  if (!t || !t.ok()) return false;
+  ttlData().eq = id;
+  saveNow();
+  return true;
+}
+function ttlCurrent() {
+  const t = TTL.find(x => x.id === ttlData().eq);
+  return t && t.ok() ? t : TTL[0];
+}
+MORE.push({
+  id: 'ttl', em: '🎖️', n: '낚시 별명', d: '골라서 달기',
+  html() {
+    const cur = ttlCurrent();
+    let h = `<p style="text-align:center;font-size:15px">지금 별명: <b>${cur.em} ${cur.n}</b><br><small style="opacity:.8">얻은 별명 ${ttlOwned().length}/${TTL.length}</small></p>`;
+    TTL.forEach(t => {
+      const own = t.ok();
+      h += `<div class="row" style="opacity:${own ? 1 : .55}"><div class="em">${own ? t.em : '🔒'}</div><div class="tx"><b>${t.n}</b><small>${t.d}</small></div><button data-te="${t.id}" class="${own ? (cur.id === t.id ? 'eq' : '') : 'dis'}">${cur.id === t.id ? '착용 중' : own ? '달기' : '잠김'}</button></div>`;
+    });
+    return h;
+  },
+  bind(q) { q('[data-te]').forEach(b => { b.onclick = () => { ttlEquip(b.dataset.te); moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🔥 낚시 콤보 · 🎯 오늘의 어종
+   - 콤보: 놓치지 않고 연달아 잡을수록 보너스 코인 (놓치면 처음부터)
+   - 오늘의 어종: 날짜로 정해진 물고기를 잡으면 큰 보상
+   ===================================================================== */
+const CB_STEPS = [
+  { n: 3, r: { c: 150 } },
+  { n: 6, r: { c: 400, x: 40 } },
+  { n: 10, r: { c: 1000, x: 100, bi: { 4: 3 } } },
+  { n: 15, r: { c: 2500, x: 200, it: { crate1: 1 } } },
+  { n: 25, r: { c: 7000, x: 400, it: { crate2: 1 } } },
+  { n: 40, r: { c: 20000, x: 900, it: { chest: 1 } } }
+];
+function cbData() { return xs('cb', { now: 0, best: 0, got: {}, d: '', lost: 0 }); }
+function cbDay() {
+  const d = cbData();
+  if (d.d !== xDay()) { d.d = xDay(); d.got = {}; }
+  return d;
+}
+XH.catch.push(() => {
+  const d = cbDay();
+  d.now++;
+  if (d.now > d.best) d.best = d.now;
+  CB_STEPS.forEach((s, i) => {
+    if (d.now === s.n && !d.got[i]) {
+      d.got[i] = 1;
+      toast('🔥 ' + s.n + '연속 성공! ' + xGive(s.r), 3000);
+    }
+  });
+});
+XH.lose.push(() => {
+  const d = cbDay();
+  if (d.now >= 3) toast('💨 콤보가 끊겼어요 (' + d.now + ')', 1800);
+  d.now = 0;
+  d.lost++;
+});
+// 오늘의 어종
+function tfData() { return xs('tf', { d: '', id: -1, done: 0, total: 0, streak: 0, last: '' }); }
+function tfToday() {
+  const d = tfData(), day = xDay();
+  if (d.d !== day) {
+    const rnd = xRand(xHash(day + 'tf'));
+    const pool = DX_FISH.filter(f => !f.cr && f.rar <= Math.min(4, 1 + Math.floor(S.lv / 12)));
+    const f = pool.length ? pool[Math.floor(rnd() * pool.length)] : FISH[0];
+    d.d = day;
+    d.id = f.id;
+    d.done = 0;
+  }
+  return d;
+}
+function tfReward(f) { return { c: 1500 + f.rar * 2500 + Math.round(Math.sqrt(f.base) * 40), x: 120 + f.rar * 120, it: f.rar >= 2 ? { crate2: 1 } : { crate1: 2 } }; }
+XH.catch.push((it, f) => {
+  const d = tfToday();
+  if (d.done || f.id !== d.id) return;
+  d.done = 1;
+  d.total++;
+  d.streak = d.last === xDayAgo(1) ? d.streak + 1 : 1;
+  d.last = xDay();
+  toast('🎯 오늘의 어종 ' + f.em + ' ' + f.name + '! ' + xGive(tfReward(f)), 3400);
+});
+function xDayAgo(n) { return new Date(Date.now() - n * 864e5).toISOString().slice(0, 10); }
+MORE.push({
+  id: 'cb', em: '🔥', n: '콤보 · 오늘의 어종', d: '연속 성공 · 오늘의 목표',
+  badge: () => !tfToday().done,
+  html() {
+    const d = cbDay(), t = tfToday(), f = FISH[t.id];
+    let h = `<div class="row" style="outline:2px solid #fb923c"><div class="em">🔥</div><div class="tx"><b>지금 ${d.now}연속</b><small>최고 ${d.best}연속 · 오늘 놓친 횟수 ${d.lost}</small></div></div><h3>콤보 보상 (하루 한 번씩)</h3>`;
+    CB_STEPS.forEach((s, i) => {
+      h += `<div class="row" style="padding:6px 10px;opacity:${d.got[i] ? .55 : 1}"><div class="tx"><b>${s.n}연속</b><small>${xRw(s.r)}</small></div><button class="${d.got[i] ? 'dis' : (d.now >= s.n ? '' : 'dis')}">${d.got[i] ? '받음' : d.now + '/' + s.n}</button></div>`;
+    });
+    h += `<h3>🎯 오늘의 어종</h3><div class="row"><div class="em">${f.em}</div><div class="tx"><b>${f.name} <small style="color:${RAR[f.rar].c}">${RAR[f.rar].n}</small></b><small>${ZONES[f.zone]} · ${wikiCond(f)}<br>보상 ${xRw(tfReward(f))}</small></div><button class="${t.done ? 'dis' : ''}">${t.done ? '완료' : '도전!'}</button></div>`;
+    h += `<p style="text-align:center;font-size:12px;opacity:.75">성공 ${t.total}번 · 연속 ${t.streak}일</p>`;
+    return h;
+  }
+});
+
+/* =====================================================================
+   ✅ 오늘의 할 일 모음 + 🔮 오늘의 운세 + 🎁 올클리어 보너스
+   ===================================================================== */
+function todayItems() {
+  const items = [];
+  const dq = S.daily && S.daily.m ? S.daily.m : [];
+  items.push({ em: '📅', n: '일일 미션', done: dq.length > 0 && dq.every(m => m.done), info: dq.filter(m => m.done).length + '/' + dq.length, to: '상점 › 미션' });
+  items.push({ em: '🗓️', n: '주간 도전', done: wkData().list.every(q => q.done), info: wkData().list.filter(q => q.done).length + '/' + wkData().list.length, to: 'wk' });
+  items.push({ em: '🧩', n: '낚시 퀴즈', done: qzToday().done.every(x => x !== 0), info: qzToday().done.filter(x => x !== 0).length + '/3', to: 'qz' });
+  items.push({ em: '📮', n: '납품 의뢰', done: odData().list.every(o => o.got), info: odData().list.filter(o => o.got).length + '/3', to: 'od' });
+  items.push({ em: '🎯', n: '오늘의 어종', done: !!tfToday().done, info: tfToday().done ? '완료' : FISH[tfToday().id].name, to: 'cb' });
+  items.push({ em: '🎡', n: '무료 룰렛', done: !!whData().free, info: whData().free ? '완료' : '1번 가능', to: 'pig' });
+  items.push({ em: '🃏', n: '짝 맞추기', done: mmData().plays >= 3, info: mmData().plays + '/3', to: 'mm' });
+  items.push({ em: '🏷️', n: '오늘의 특가', done: dealLeft() === 0, info: '남은 ' + dealLeft() + '개', to: 'deal' });
+  items.push({ em: '⛵', n: '원정대', done: S.boats.length === 0 || exData().list.length >= exSlots(), info: S.boats.length ? exData().list.length + '/' + exSlots() : '배 없음', to: 'ex' });
+  items.push({ em: '🐠', n: '수족관 수입', done: aqData().bank < 1, info: '쌓인 🪙 ' + fmt(aqData().bank), to: 'aq' });
+  items.push({ em: '🗓️', n: '출석 도장', done: calData().days.indexOf(+xDay().slice(8, 10)) >= 0, info: '도장 ' + calData().days.length + '개', to: 'cal' });
+  return items;
+}
+const LK_LINES = [
+  '오늘은 큰 물고기가 물 것 같아요!',
+  '입질이 조금 느려도 포기하지 말아요.',
+  '새벽과 밤에 귀한 손님이 찾아와요.',
+  '완벽한 포획이 잘 되는 날이에요.',
+  '바람이 순해서 릴 감기가 편해요.',
+  '오늘은 새로운 섬에 가 볼 좋은 날이에요.',
+  '친구에게 낚시 자랑을 하면 행운이 와요.'
+];
+const LK_COLORS = ['빨강', '주황', '노랑', '초록', '파랑', '보라', '분홍', '하양'];
+function luckToday() {
+  const rnd = xRand(xHash(xDay() + 'luck'));
+  const f = DX_FISH[Math.floor(rnd() * DX_FISH.length)];
+  return { fish: f, island: Math.floor(rnd() * ISLN.length), color: LK_COLORS[Math.floor(rnd() * LK_COLORS.length)], num: 1 + Math.floor(rnd() * 9), line: LK_LINES[Math.floor(rnd() * LK_LINES.length)] };
+}
+// 행운의 물고기를 잡으면 값 +15%
+XH.catch.push((it, f) => {
+  if (f.id === luckToday().fish.id && !it.lucky) {
+    it.lucky = 1;
+    const e = Math.round(it.v * .15);
+    it.v += e;
+    toast('🔮 행운의 물고기! 값 +15% (+' + fmt(e) + ')', 2400);
+  }
+});
+const ALLCLEAR_MIN = 8;
+const ALLCLEAR_RW = { c: 6000, x: 400, it: { crate2: 1 }, bi: { 4: 5 } };
+function acData() {
+  const d = xs('ac', { d: '', got: 0, total: 0 });
+  if (d.d !== xDay()) { d.d = xDay(); d.got = 0; }
+  return d;
+}
+function acDone() { return todayItems().filter(i => i.done).length; }
+function acReady() { return !acData().got && acDone() >= ALLCLEAR_MIN; }
+function acClaim() {
+  if (!acReady()) return false;
+  const d = acData();
+  d.got = 1;
+  d.total++;
+  toast('🎁 올클리어 보너스! ' + xGive(ALLCLEAR_RW), 3400);
+  award(2);
+  return true;
+}
+MORE.push({
+  id: 'today', em: '✅', n: '오늘의 할 일 · 운세', d: '하루 활동 한눈에 보기',
+  badge: () => acReady() || !whData().free || qzPending(),
+  html() {
+    const items = todayItems(), done = items.filter(i => i.done).length, lk = luckToday();
+    let h = `<div class="row" style="flex-direction:column;align-items:stretch;background:#0c2a4d"><b>🔮 오늘의 운세</b><small>${lk.line}</small><small>행운의 물고기: <b>${lk.fish.em} ${lk.fish.name}</b> (잡으면 값 +15%)</small><small>행운의 섬: ${ISLE[lk.island]} ${ISLN[lk.island]} · 행운의 색: ${lk.color} · 행운의 숫자: ${lk.num}</small></div>`;
+    h += `<button class="btn ${acReady() ? 'p' : ''}" data-ac="1" style="margin:8px 0;${acReady() || acData().got ? '' : 'opacity:.55'}">${acData().got ? '✅ 오늘 올클리어 보너스 받음' : '🎁 ' + ALLCLEAR_MIN + '개 이상 끝내면 보너스 (' + done + '/' + ALLCLEAR_MIN + ') · ' + xRw(ALLCLEAR_RW)}</button>`;
+    h += `<p style="text-align:center;font-size:13px;opacity:.85">오늘 한 일 ${done}/${items.length}</p><div class="xp2"><i style="width:${done / items.length * 100}%"></i></div>`;
+    items.forEach(i => {
+      const go = MORE.find(m => m.id === i.to);
+      h += `<div class="row" style="padding:6px 10px;opacity:${i.done ? .6 : 1}"><div class="em" style="font-size:22px;flex-basis:30px">${i.done ? '✅' : i.em}</div><div class="tx"><b>${i.n}</b><small>${i.info}${go ? '' : ' · ' + i.to}</small></div>${go ? `<button data-td="${i.to}" class="eq">가기</button>` : ''}</div>`;
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-td]').forEach(b => { b.onclick = () => { moreSub = b.dataset.td; moreRender(); }; });
+    q('[data-ac]').forEach(b => { b.onclick = () => { acClaim(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   ⚙️ 편의 설정 · 🐟 낚시 상식: 자동 받기 · 알림 · 물고기 이야기
+   ===================================================================== */
+function optData() { return xs('opt', { auto: 0, facts: 1, dots: 1, quiet: 0, n: 0 }); }
+function optOn(k) { return !!optData()[k]; }
+function optToggle(k) {
+  const d = optData();
+  d[k] = d[k] ? 0 : 1;
+  saveNow();
+}
+// 자동 받기: 눌러야 받는 보상을 대신 받아 줘요 (켜 둔 경우만)
+function autoSweep() {
+  let n = 0;
+  n += achClaimAll();
+  RAR.forEach((r, i) => { if (dxClaimRar(i)) n++; });
+  ZONES.forEach((z, i) => { if (dxClaimZone(i)) n++; });
+  DX_TOTAL.forEach((t, i) => { if (dxClaimTot(i)) n++; });
+  wkData().list.forEach((q, i) => { if (wkClaim(i)) n++; });
+  if (wkBonusClaim()) n++;
+  for (let i = exData().list.length - 1; i >= 0; i--) if (exCollect(i)) n++;
+  if (aqData().bank >= 1 && aqCollect() > 0) n++;
+  if (tnClaim()) n++;
+  CAL_MILES.forEach((m, i) => { if (calClaim(i)) n++; });
+  ISLN.forEach((x, i) => { if (psClaim(i)) n++; });
+  if (psClaimAll()) n++;
+  BG_PAGES.forEach(p => { if (bgClaim(p.id)) n++; });
+  if (qzAllClaim()) n++;
+  if (acClaim()) n++;
+  return n;
+}
+let autoT = 0;
+XH.tick.push(dt => {
+  autoT += dt;
+  if (autoT < 20) return;
+  autoT = 0;
+  if (optOn('auto') && !F.fish) {
+    const n = autoSweep();
+    if (n > 0) optData().n += n;
+  }
+});
+const FACTS = [
+  '참치는 쉬지 않고 헤엄쳐야 숨을 쉴 수 있어요.',
+  '문어는 세 개의 심장과 푸른 피를 가지고 있어요.',
+  '해마는 수컷이 새끼를 낳아요.',
+  '상어는 뼈 대신 말랑한 연골로 몸이 이루어져 있어요.',
+  '고래는 노래로 멀리 있는 친구와 이야기해요.',
+  '해파리는 뇌가 없는데도 헤엄치고 사냥해요.',
+  '흰동가리는 말미잘 속에서 안전하게 살아요.',
+  '복어는 위험을 느끼면 몸을 부풀려요.',
+  '갈치는 은빛으로 반짝이는 몸을 세워서 헤엄쳐요.',
+  '연어는 태어난 강으로 돌아와 알을 낳아요.',
+  '아귀는 머리에 달린 등불로 먹이를 유혹해요.',
+  '가오리는 날개처럼 펼친 지느러미로 바다를 날듯 헤엄쳐요.',
+  '전기뱀장어는 강한 전기로 먹이를 기절시켜요.',
+  '피라냐는 무리를 지어 다니는 작은 사냥꾼이에요.',
+  '심해에는 스스로 빛을 내는 물고기가 많아요.',
+  '붕어는 오래전부터 우리나라 연못에 살았어요.',
+  '잉어는 강한 물살을 거슬러 오르는 힘이 있어요.',
+  '빙어는 겨울 얼음 아래에서도 활발히 헤엄쳐요.',
+  '오징어는 먹물을 뿜어서 도망쳐요.',
+  '게는 옆으로 걷는 게 가장 편해요.',
+  '바닷가재는 껍질을 벗으며 자라요.',
+  '말미잘은 독침으로 작은 물고기를 잡아요.',
+  '고등어는 등의 무늬로 바다 위에서 몸을 숨겨요.',
+  '장어는 먼 바다에서 태어나 강으로 올라와요.',
+  '낚시를 할 때는 입질이 올 때까지 조용히 기다려요.',
+  '밤바다는 낮보다 조용하고 별이 잘 보여요.',
+  '큰 물고기일수록 낚싯줄을 오래 감아야 해요.',
+  '날씨가 바뀌면 물고기들도 움직임이 달라져요.'
+];
+let factT = 0;
+XH.tick.push(dt => {
+  if (!optOn('facts') || optOn('quiet')) return;
+  factT += dt;
+  if (factT < 300) return;
+  factT = 0;
+  if (anyPanel() || F.st !== 'idle') return;
+  toast('🐟 상식 · ' + pick(FACTS), 5200);
+});
+const OPT_LIST = [
+  ['auto', '🤖', '자동 받기', '20초마다 받을 수 있는 보상을 대신 받아 줘요'],
+  ['facts', '🐟', '낚시 상식', '가끔 재미있는 물고기 이야기를 알려 줘요'],
+  ['dots', '🔴', '빨간 점 표시', '더보기 목록에 받을 것이 있으면 점으로 알려 줘요'],
+  ['quiet', '🔕', '조용히 하기', '상식 알림을 모두 꺼요']
+];
+MORE.push({
+  id: 'opt', em: '⚙️', n: '편의 설정', d: '자동 받기 · 알림',
+  html() {
+    let h = '';
+    OPT_LIST.forEach(o => {
+      const on = optOn(o[0]);
+      h += `<div class="row"><div class="em">${o[1]}</div><div class="tx"><b>${o[2]}</b><small>${o[3]}</small></div><button data-ot="${o[0]}" class="${on ? '' : 'dis'}">${on ? '켜짐' : '꺼짐'}</button></div>`;
+    });
+    h += `<p style="text-align:center;font-size:12px;opacity:.75">자동 받기로 받은 보상 ${optData().n}개 · 상식 ${FACTS.length}가지</p>`;
+    h += '<button class="btn" data-os="1">🎁 지금 받을 수 있는 것 한꺼번에 받기</button>';
+    return h;
+  },
+  bind(q) {
+    q('[data-ot]').forEach(b => { b.onclick = () => { optToggle(b.dataset.ot); moreRender(); }; });
+    q('[data-os]').forEach(b => {
+      b.onclick = () => {
+        if (!autoSweep()) toast('지금 받을 수 있는 보상이 없어요', 1800);
+        moreRender();
+      };
+    });
+  }
+});
+
+/* =====================================================================
+   🎣 장비 숙련도: 낚싯대 · 미끼를 쓸수록 숙련 단계가 올라 보상이 나와요
+   - 낚싯대: 그 낚싯대로 잡은 수  - 미끼: 그 미끼가 쓰인 낚시 횟수
+   ===================================================================== */
+const MS_STEPS = [10, 40, 120, 300, 800];
+function msData() { return xs('ms', { rod: {}, bait: {}, claim: {} }); }
+function msLv(n) {
+  let lv = 0;
+  MS_STEPS.forEach((s, i) => { if (n >= s) lv = i + 1; });
+  return lv;
+}
+function msRodCount(i) { return msData().rod[i] || 0; }
+function msBaitCount(i) { return msData().bait[i] || 0; }
+XH.catch.push(() => {
+  const d = msData();
+  d.rod[S.rod] = (d.rod[S.rod] || 0) + 1;
+  const b = curBait();
+  if (b) d.bait[S.bait] = (d.bait[S.bait] || 0) + 1;
+});
+function msReward(kind, i, lv) {
+  const base = kind === 'rod' ? 500 + (RODS[i].p || 0) * .02 : 300 + (BAITS[i].price || 100) * 2;
+  return { c: Math.round(base * lv * lv * .6), x: 30 * lv, it: lv >= 4 ? { crate2: 1 } : (lv >= 2 ? { crate1: 1 } : undefined) };
+}
+function msKey(kind, i, lv) { return kind + i + ':' + lv; }
+function msReady(kind, i, lv) {
+  const n = kind === 'rod' ? msRodCount(i) : msBaitCount(i);
+  return msLv(n) >= lv && !msData().claim[msKey(kind, i, lv)];
+}
+function msClaim(kind, i, lv) {
+  if (!msReady(kind, i, lv)) return false;
+  msData().claim[msKey(kind, i, lv)] = 1;
+  const r = msReward(kind, i, lv);
+  if (!r.it) delete r.it;
+  toast('🎣 ' + (kind === 'rod' ? RODS[i].n : BAITS[i].n) + ' 숙련 ' + lv + '단계! ' + xGive(r), 3200);
+  return true;
+}
+function msAnyReady() {
+  const d = msData();
+  for (const i in d.rod) for (let lv = 1; lv <= MS_STEPS.length; lv++) if (msReady('rod', +i, lv)) return true;
+  for (const i in d.bait) for (let lv = 1; lv <= MS_STEPS.length; lv++) if (msReady('bait', +i, lv)) return true;
+  return false;
+}
+function msClaimAll() {
+  let n = 0;
+  const d = msData();
+  for (const i in d.rod) for (let lv = 1; lv <= MS_STEPS.length; lv++) if (msClaim('rod', +i, lv)) n++;
+  for (const i in d.bait) for (let lv = 1; lv <= MS_STEPS.length; lv++) if (msClaim('bait', +i, lv)) n++;
+  return n;
+}
+let msTab = 'rod';
+MORE.push({
+  id: 'ms', em: '🎣', n: '장비 숙련도', d: '낚싯대 · 미끼 숙련 보상',
+  badge: msAnyReady,
+  html() {
+    const d = msData();
+    let h = '<div class="tabs"><button data-mt="rod" class="' + (msTab === 'rod' ? 'on' : '') + '">🎣 낚싯대</button><button data-mt="bait" class="' + (msTab === 'bait' ? 'on' : '') + '">🪱 미끼</button></div>';
+    if (msAnyReady()) h += '<button class="btn p" data-mall="1" style="margin:0 0 8px">🎁 받을 수 있는 보상 모두 받기</button>';
+    const src = msTab === 'rod' ? d.rod : d.bait;
+    const ids = Object.keys(src).map(Number).sort((a, b) => src[b] - src[a]);
+    h += ids.length ? '' : '<p style="text-align:center;opacity:.8">아직 기록이 없어요. 낚시를 해요!</p>';
+    ids.forEach(i => {
+      const n = src[i], lv = msLv(n), next = MS_STEPS[lv];
+      const name = msTab === 'rod' ? RODS[i].n : BAITS[i].em + ' ' + BAITS[i].n;
+      h += `<div class="row" style="flex-direction:column;align-items:stretch"><div style="display:flex;justify-content:space-between"><b>${name}</b><span>숙련 ${lv}/${MS_STEPS.length}</span></div><div class="xp2"><i style="width:${next ? Math.min(100, n / next * 100) : 100}%"></i></div><small>${fmt(n)}${next ? ' / ' + fmt(next) : ' (최고)'}</small><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">`;
+      for (let k = 1; k <= MS_STEPS.length; k++) {
+        const got = d.claim[msKey(msTab, i, k)], ok = msReady(msTab, i, k);
+        h += `<button data-mc="${msTab}:${i}:${k}" style="border:0;border-radius:8px;padding:5px 8px;font-weight:900;font-size:11px;background:${ok ? '#22c55e' : '#334155'};color:${ok ? '#06260f' : '#94a3b8'}">${k}단계 ${got ? '✅' : ok ? '받기' : '🔒'}</button>`;
+      }
+      h += '</div></div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-mt]').forEach(b => { b.onclick = () => { msTab = b.dataset.mt; moreRender(); }; });
+    q('[data-mall]').forEach(b => { b.onclick = () => { msClaimAll(); moreRender(); }; });
+    q('[data-mc]').forEach(b => {
+      b.onclick = () => {
+        const a = b.dataset.mc.split(':');
+        msClaim(a[0], +a[1], +a[2]);
+        moreRender();
+      };
+    });
+  }
+});
+
+/* =====================================================================
+   🧬 변이 도감: 스물네 가지 변이를 발견하고 많이 모을수록 보상이 나와요
+   ===================================================================== */
+function mdData() { return xs('md', { claim: {} }); }
+function mdCount(i) { return S.mdex[i] || 0; }
+function mdSeen() { return MUT.filter((m, i) => mdCount(i) > 0).length; }
+const MD_GOALS = [1, 5, 20];
+function mdReward(i, g) {
+  const m = MUT[i];
+  const base = Math.round(800 * m.m * (g === 1 ? 1 : g === 5 ? 2.5 : 6));
+  return { c: base, x: Math.round(60 * m.m * (g === 1 ? 1 : g === 5 ? 2 : 4)), it: g === 20 ? { crate2: 1 } : undefined };
+}
+function mdKey(i, g) { return i + ':' + g; }
+function mdReady(i, g) { return mdCount(i) >= g && !mdData().claim[mdKey(i, g)]; }
+function mdClaim(i, g) {
+  if (!mdReady(i, g)) return false;
+  mdData().claim[mdKey(i, g)] = 1;
+  const r = mdReward(i, g);
+  if (!r.it) delete r.it;
+  toast('🧬 ' + MUT[i].n + ' ' + g + '마리! ' + xGive(r), 3000);
+  return true;
+}
+function mdAnyReady() { return MUT.some((m, i) => MD_GOALS.some(g => mdReady(i, g))); }
+function mdClaimAll() {
+  let n = 0;
+  MUT.forEach((m, i) => MD_GOALS.forEach(g => { if (mdClaim(i, g)) n++; }));
+  return n;
+}
+const MD_ALL = { c: 120000, x: 4000, it: { chest: 3 }, rel: 2 };
+function mdAllReady() { return mdSeen() >= MUT.length && !mdData().claim.all; }
+function mdAllClaim() {
+  if (!mdAllReady()) return false;
+  mdData().claim.all = 1;
+  toast('🧬 모든 변이 발견! ' + xGive(MD_ALL), 3600);
+  return true;
+}
+MORE.push({
+  id: 'md', em: '🧬', n: '변이 도감', d: '변이 발견 · 수집 보상',
+  badge: () => mdAnyReady() || mdAllReady(),
+  html() {
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">발견한 변이 ${mdSeen()}/${MUT.length}</p>`;
+    if (mdAnyReady()) h += '<button class="btn p" data-mda="1" style="margin:0 0 8px">🎁 받을 수 있는 보상 모두 받기</button>';
+    h += `<button class="btn ${mdAllReady() ? 'p' : ''}" data-mdc="1" style="margin:0 0 8px;${mdAllReady() || mdData().claim.all ? '' : 'opacity:.55'}">${mdData().claim.all ? '✅ 전체 발견 보상 받음' : '🎁 모든 변이 발견 · ' + xRw(MD_ALL)}</button>`;
+    MUT.forEach((m, i) => {
+      const n = mdCount(i);
+      h += `<div class="row" style="flex-direction:column;align-items:stretch;opacity:${n ? 1 : .6}"><div style="display:flex;justify-content:space-between"><b style="color:${m.c}">${n ? m.n : '???'}</b><span>×${m.m} 값 · ${fmt(n)}마리</span></div><div style="display:flex;gap:6px;margin-top:4px">`;
+      MD_GOALS.forEach(g => {
+        const got = mdData().claim[mdKey(i, g)], ok = mdReady(i, g);
+        h += `<button data-mdg="${i}:${g}" style="flex:1;border:0;border-radius:8px;padding:5px;font-weight:900;font-size:11px;background:${ok ? '#22c55e' : '#334155'};color:${ok ? '#06260f' : '#94a3b8'}">${g}마리 ${got ? '✅' : ok ? '받기' : '🔒'}</button>`;
+      });
+      h += '</div></div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-mda]').forEach(b => { b.onclick = () => { mdClaimAll(); moreRender(); }; });
+    q('[data-mdc]').forEach(b => { b.onclick = () => { mdAllClaim(); moreRender(); }; });
+    q('[data-mdg]').forEach(b => {
+      b.onclick = () => {
+        const a = b.dataset.mdg.split(':');
+        mdClaim(+a[0], +a[1]);
+        moreRender();
+      };
+    });
+  }
+});
+
+/* =====================================================================
+   🖼️ 명예의 전당: 종류별 가장 큰 기록 · 가장 비싼 기록 · 시간대별 통계
+   ===================================================================== */
+function hlData() { return xs('hl', { rec: {}, day: 0, night: 0, wx: 0, zone: [0, 0, 0], best: null }); }
+XH.catch.push((it, f) => {
+  const d = hlData(), r = d.rec[f.id];
+  if (!r || it.w > r.w) d.rec[f.id] = { w: it.w, v: it.v, m: it.m, day: xDay() };
+  if (isNight()) d.night++; else d.day++;
+  if (f.wx) d.wx++;
+  d.zone[f.zone]++;
+  if (!d.best || it.v > d.best.v) d.best = { id: f.id, v: it.v, w: it.w, m: it.m };
+});
+function hlTop(n, key) {
+  const rec = hlData().rec;
+  return Object.keys(rec).map(id => ({ id: +id, r: rec[id] })).sort((a, b) => b.r[key] - a.r[key]).slice(0, n);
+}
+let hlTab = 'w';
+MORE.push({
+  id: 'hl', em: '🖼️', n: '명예의 전당', d: '기록 · 시간대별 통계',
+  html() {
+    const d = hlData();
+    let h = '<div class="tabs"><button data-ht="w" class="' + (hlTab === 'w' ? 'on' : '') + '">⚖️ 무게</button><button data-ht="v" class="' + (hlTab === 'v' ? 'on' : '') + '">🪙 값</button><button data-ht="s" class="' + (hlTab === 's' ? 'on' : '') + '">📊 통계</button></div>';
+    if (hlTab === 's') {
+      const tot = Math.max(1, d.day + d.night);
+      h += `<div class="row"><div class="tx"><b>☀️ 낮 ${fmt(d.day)} · 🌙 밤 ${fmt(d.night)}</b><div class="xp2"><i style="width:${d.night / tot * 100}%;background:#6366f1"></i></div><small>밤 낚시 비율 ${Math.round(d.night / tot * 100)}%</small></div></div>`;
+      h += '<h3>구역별</h3>' + ZONES.map((z, i) => `<div class="row" style="padding:6px 10px"><div class="tx"><b>${z}</b></div><b>${fmt(d.zone[i] || 0)}마리</b></div>`).join('');
+      h += `<div class="row" style="padding:6px 10px"><div class="tx"><b>☁️ 날씨 물고기</b></div><b>${fmt(d.wx)}마리</b></div>`;
+      if (d.best) h += `<h3>역대 최고가</h3><div class="row"><div class="em">${FISH[d.best.id].em}</div><div class="tx"><b>${d.best.m >= 0 ? MUT[d.best.m].n + ' ' : ''}${FISH[d.best.id].name}</b><small>${fmtKg(d.best.w)} · 🪙 ${fmt(d.best.v)}</small></div></div>`;
+      return h;
+    }
+    const top = hlTop(10, hlTab);
+    h += top.length ? top.map((o, i) => `<div class="row" style="padding:6px 10px"><div class="em" style="font-size:18px;flex-basis:30px">${i + 1}</div><div class="em" style="font-size:24px;flex-basis:30px">${FISH[o.id].em}</div><div class="tx"><b style="color:${RAR[FISH[o.id].rar].c}">${FISH[o.id].name}</b><small>${fmtKg(o.r.w)} · 🪙 ${fmt(o.r.v)}${o.r.m >= 0 ? ' · ' + MUT[o.r.m].n : ''}</small></div></div>`).join('') : '<p style="text-align:center;opacity:.8">아직 기록이 없어요</p>';
+    return h;
+  },
+  bind(q) { q('[data-ht]').forEach(b => { b.onclick = () => { hlTab = b.dataset.ht; moreRender(); }; }); }
+});
+
+/* =====================================================================
+   ❓ 도움말 + 📤 자랑 카드: 처음 하는 친구를 위한 설명, 그리고 내 기록을 글로 만들어 복사해요
+   ===================================================================== */
+const HELP = [
+  { q: '낚시는 어떻게 하나요?', a: '부두 끝으로 걸어가서 버튼을 길게 눌러 던지고, 입질이 오면 한 번 더 눌러 걸어요. 릴 감기에서는 초록 구간에 물고기를 맞춰요.' },
+  { q: '물고기를 팔려면?', a: '상점 › 판매에서 한 마리씩 또는 전부 팔 수 있어요. 비싼 물고기는 수족관에 넣으면 시간이 지날수록 코인이 쌓여요.' },
+  { q: '더 좋은 낚싯대는 어떻게 사나요?', a: '상점에서 코인으로 낚싯대를 살 수 있어요. 낚싯대마다 행운 · 입질 속도 · 힘이 달라요.' },
+  { q: '미끼는 어디에 쓰나요?', a: '가방에서 미끼를 고르면 행운이 올라가요. 좋아하는 미끼를 쓰면 그 물고기가 더 잘 와요. 미끼 연구소에서 합쳐 볼 수도 있어요.' },
+  { q: '심해에는 어떻게 가나요?', a: '배를 타고 섬에서 멀리 나가요. 구역은 연안 → 바다 → 심해 순서로, 멀수록 귀한 물고기가 나와요.' },
+  { q: '보스는 어떻게 잡나요?', a: '가끔 바다에 나타나요. 큰 힘이 필요하니 좋은 낚싯대와 미끼를 준비해요.' },
+  { q: '변이는 무엇인가요?', a: '물고기에게 가끔 붙는 특별한 모습이에요. 값과 무게가 크게 올라가요. 날씨와 시간대에 따라 다른 변이가 나와요.' },
+  { q: '더보기에 빨간 점이 떠요', a: '받을 수 있는 보상이 있다는 뜻이에요. 열어서 받기 버튼을 눌러요. 편의 설정에서 자동 받기도 켤 수 있어요.' },
+  { q: '낚시 대회는 어떻게 하나요?', a: '따로 신청할 필요가 없어요. 하루 동안 잡은 물고기 값이 점수가 되고, 자정이 지나면 결과가 나와요.' },
+  { q: '요리는 어디에 좋나요?', a: '가방의 물고기를 재료로 써서 몇 분 동안 행운 · 경험치 · 입질 속도 같은 능력을 올려 줘요.' },
+  { q: '원정대는 무엇인가요?', a: '배를 바다로 보내 두면 시간이 지난 뒤 물고기와 코인을 가져와요. 게임을 꺼 두어도 계속 흘러요.' },
+  { q: '저장은 어떻게 되나요?', a: '자동으로 저장돼요. 로그인해서 하면 다른 기기에서도 이어서 할 수 있어요.' }
+];
+let helpOpen = -1;
+function shareText() {
+  const cur = typeof ttlCurrent === 'function' ? ttlCurrent() : { em: '🎣', n: '낚시꾼' };
+  return [
+    '🎣 낚시 내 기록',
+    cur.em + ' ' + cur.n + ' · Lv.' + S.lv,
+    '잡은 물고기 ' + fmt(S.st.caught) + '마리 · 도감 ' + dxCount() + '/' + DX_FISH.length,
+    '가장 큰 물고기 ' + fmtKg(S.st.big) + ' · 신화 이상 ' + (S.cnt.myth || 0) + '마리',
+    '낚싯대 ' + S.rods.length + '개 · 배 ' + S.boats.length + '척 · 방문한 섬 ' + psCount() + '/' + ISLN.length,
+    '업적 ' + achCount() + '/' + FI_ACH.length + ' · 변이 ' + mdSeen() + '/' + MUT.length
+  ].join('\n');
+}
+function shareCopy() {
+  const t = shareText();
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(() => toast('📤 복사했어요! 친구에게 붙여넣기 해요', 2400), () => toast('복사할 수 없어요. 글을 길게 눌러서 복사해요', 2600));
+      return true;
+    }
+  } catch (e) { /* 복사 권한 없음 */ }
+  toast('복사할 수 없어요. 글을 길게 눌러서 복사해요', 2600);
+  return false;
+}
+MORE.push({
+  id: 'help', em: '❓', n: '도움말 · 자랑 카드', d: '자주 묻는 질문 · 기록 복사',
+  html() {
+    let h = '<h3>📤 내 자랑 카드</h3><div class="row" style="flex-direction:column;align-items:stretch"><pre style="margin:0;white-space:pre-wrap;font-family:inherit;font-size:13px;user-select:text">' + esc(shareText()) + '</pre><button class="btn g" data-hs="1">복사하기</button></div><h3>❓ 자주 묻는 질문</h3>';
+    HELP.forEach((x, i) => {
+      h += `<div class="row" style="flex-direction:column;align-items:stretch;cursor:pointer" data-hq="${i}"><b>${helpOpen === i ? '▼' : '▶'} ${x.q}</b>${helpOpen === i ? '<small style="margin-top:4px;font-size:13px">' + x.a + '</small>' : ''}</div>`;
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-hq]').forEach(b => { b.onclick = () => { helpOpen = helpOpen === +b.dataset.hq ? -1 : +b.dataset.hq; moreRender(); }; });
+    q('[data-hs]').forEach(b => { b.onclick = () => { shareCopy(); }; });
+  }
+});
+
+/* =====================================================================
+   🔎 이 물고기는 누구? · ⚖️ 물고기 비교
+   - 그림자만 보고 이름 맞히기 (하루 보상 6번)
+   - 가방의 물고기 두 마리의 무게 · 값 · 변이를 비교해요
+   ===================================================================== */
+function gsData() {
+  const d = xs('gs', { d: '', plays: 0, right: 0, best: 0, streak: 0 });
+  if (d.d !== xDay()) { d.d = xDay(); d.plays = 0; }
+  return d;
+}
+let gs = null, gsTab = 'guess', cmpA = -1, cmpB = -1;
+function gsNew() {
+  const all = DX_FISH.filter(f => !f.cr);
+  const ans = pick(all), opts = [ans];
+  while (opts.length < 4) {
+    const c = pick(all);
+    if (!opts.some(o => o.id === c.id)) opts.push(c);
+  }
+  opts.sort(() => Math.random() - .5);
+  gs = { ans, opts, res: 0, picked: -1 };
+}
+function gsPick(id) {
+  if (!gs || gs.res) return false;
+  const d = gsData();
+  gs.picked = id;
+  if (id === gs.ans.id) {
+    gs.res = 1;
+    d.right++;
+    d.streak++;
+    if (d.streak > d.best) d.best = d.streak;
+    if (d.plays < 6) {
+      d.plays++;
+      toast('🔎 정답! ' + xGive({ c: 200 + d.streak * 40, x: 20 }), 2400);
+    } else toast('🔎 정답! (오늘 보상은 다 받았어요)', 1800);
+  } else {
+    gs.res = 2;
+    d.streak = 0;
+    sfx(220, .2);
+  }
+  saveNow();
+  return true;
+}
+function cmpRow(label, a, b, fmtFn) {
+  const win = a > b ? 'a' : a < b ? 'b' : '';
+  return `<div class="row" style="padding:6px 10px"><b style="flex:1;text-align:center;color:${win === 'a' ? '#86efac' : '#fff'}">${fmtFn(a)}</b><div class="tx" style="flex:0 0 64px;text-align:center"><small>${label}</small></div><b style="flex:1;text-align:center;color:${win === 'b' ? '#86efac' : '#fff'}">${fmtFn(b)}</b></div>`;
+}
+MORE.push({
+  id: 'gs', em: '🔎', n: '이 물고기는 누구? · 비교', d: '그림자 퀴즈 · 물고기 비교',
+  badge: () => gsData().plays < 6,
+  html() {
+    let h = '<div class="tabs"><button data-gt="guess" class="' + (gsTab === 'guess' ? 'on' : '') + '">🔎 이 물고기는 누구?</button><button data-gt="cmp" class="' + (gsTab === 'cmp' ? 'on' : '') + '">⚖️ 물고기 비교</button></div>';
+    if (gsTab === 'guess') {
+      const d = gsData();
+      if (!gs) gsNew();
+      h += `<p style="text-align:center;font-size:13px;opacity:.85">오늘 보상 ${d.plays}/6 · 연속 ${d.streak} (최고 ${d.best}) · 정답 ${d.right}</p>`;
+      h += `<div style="text-align:center;font-size:90px;margin:6px 0;filter:${gs.res ? 'none' : 'brightness(0)'};transition:filter .3s">${gs.ans.em}</div>`;
+      h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + gs.opts.map(o => {
+        const mark = gs.res && o.id === gs.ans.id ? 'outline:3px solid #86efac;' : gs.picked === o.id && gs.res === 2 ? 'outline:3px solid #ef4444;' : '';
+        return `<button class="btn" data-gk="${o.id}" style="margin:0;${mark}">${o.name}</button>`;
+      }).join('') + '</div>';
+      if (gs.res) h += `<button class="btn p" data-gn="1">다음 문제 ▶</button><p style="text-align:center;font-size:12px;opacity:.8">${gs.ans.name}: ${ZONES[gs.ans.zone]} · ${wikiCond(gs.ans)}</p>`;
+    } else {
+      const A = S.bag[cmpA], B = S.bag[cmpB];
+      h += '<p style="text-align:center;font-size:12px;opacity:.8">가방의 물고기 두 마리를 차례로 눌러서 비교해요</p><div class="pgrid">' + S.bag.slice(0, 24).map((it, i) => `<div class="pc ${i === cmpA ? 'on' : i === cmpB ? 'sel' : ''}" data-cp="${i}"><div class="e">${FISH[it.id].em}</div><b>${FISH[it.id].name.slice(0, 7)}</b>${fmtKg(it.w)}</div>`).join('') + '</div>';
+      if (A && B) {
+        h += `<div style="margin-top:8px"><div class="row" style="padding:6px 10px"><b style="flex:1;text-align:center">${FISH[A.id].em} ${FISH[A.id].name}</b><div style="flex:0 0 40px;text-align:center">VS</div><b style="flex:1;text-align:center">${FISH[B.id].em} ${FISH[B.id].name}</b></div>`;
+        h += cmpRow('무게', A.w, B.w, fmtKg);
+        h += cmpRow('값', A.v, B.v, v => '🪙 ' + fmt(v));
+        h += cmpRow('등급', FISH[A.id].rar, FISH[B.id].rar, v => RAR[v].n);
+        h += cmpRow('변이', A.m >= 0 ? MUT[A.m].m : 0, B.m >= 0 ? MUT[B.m].m : 0, v => v ? '×' + v : '없음');
+        h += cmpRow('수족관', aqRate(A), aqRate(B), v => v.toFixed(1) + '/분');
+        h += '</div>';
+      }
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-gt]').forEach(b => { b.onclick = () => { gsTab = b.dataset.gt; moreRender(); }; });
+    q('[data-gk]').forEach(b => { b.onclick = () => { gsPick(+b.dataset.gk); moreRender(); }; });
+    q('[data-gn]').forEach(b => { b.onclick = () => { gsNew(); moreRender(); }; });
+    q('[data-cp]').forEach(b => {
+      b.onclick = () => {
+        const i = +b.dataset.cp;
+        if (cmpA === i) cmpA = -1;
+        else if (cmpB === i) cmpB = -1;
+        else if (cmpA < 0) cmpA = i;
+        else cmpB = i;
+        moreRender();
+      };
+    });
+  }
+});
+
+/* =====================================================================
+   🎯 위시리스트: 갖고 싶은 낚싯대 · 배 · 미끼를 골라 두면 얼마나 모았는지 알려 줘요
+   ===================================================================== */
+function wsItems() {
+  const items = [];
+  RODS.forEach((r, i) => { if (r.p && S.rods.indexOf(i) < 0) items.push({ id: 'rod:' + i, em: '🎣', n: r.n, price: r.p, t: '낚싯대' }); });
+  BOATS.forEach((b, i) => { if (b.p && S.boats.indexOf(i) < 0) items.push({ id: 'boat:' + i, em: b.em || '🚤', n: b.n, price: b.p, t: '배' }); });
+  items.push({ id: 'talent', em: '🌟', n: '재능 초기화', price: talResetCost(), t: '재능' });
+  items.push({ id: 'aq', em: '🐠', n: '수조 칸 늘리기', price: aqUpCost() || 0, t: '수족관' });
+  return items.filter(it => it.price > 0);
+}
+function wsData() { return xs('ws', { list: [], told: {}, done: 0 }); }
+function wsFind(id) { return wsItems().find(x => x.id === id); }
+function wsToggle(id) {
+  const d = wsData(), i = d.list.indexOf(id);
+  if (i >= 0) {
+    d.list.splice(i, 1);
+    delete d.told[id];
+  } else if (d.list.length < 5) d.list.push(id);
+  else { toast('위시리스트는 5개까지예요'); return false; }
+  saveNow();
+  return true;
+}
+function wsPct(it) { return Math.min(100, Math.floor(S.coins / it.price * 100)); }
+function wsReadyList() { return wsData().list.map(wsFind).filter(it => it && S.coins >= it.price); }
+XH.tick.push(() => {
+  const d = wsData();
+  d.list.forEach(id => {
+    const it = wsFind(id);
+    if (!it) return;
+    if (S.coins >= it.price && !d.told[id]) {
+      d.told[id] = 1;
+      toast('🎯 ' + it.em + ' ' + it.n + ' 살 코인을 모았어요!', 3200);
+      sfx(1000, .1);
+    } else if (S.coins < it.price && d.told[id]) delete d.told[id];
+  });
+});
+MORE.push({
+  id: 'ws', em: '🎯', n: '위시리스트', d: '갖고 싶은 장비 목표',
+  badge: () => wsReadyList().length > 0,
+  html() {
+    const d = wsData();
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">🪙 ${fmt(S.coins)} · 고른 목표 ${d.list.length}/5</p>`;
+    d.list.forEach(id => {
+      const it = wsFind(id);
+      if (!it) return;
+      const pct = wsPct(it);
+      h += `<div class="row"><div class="em">${it.em}</div><div class="tx"><b>${it.n}</b><small>🪙 ${fmt(it.price)} · ${pct >= 100 ? '살 수 있어요! (상점에서)' : '부족 ' + fmt(it.price - S.coins)}</small><div class="xp2"><i style="width:${pct}%;background:${pct >= 100 ? '#22c55e' : ''}"></i></div></div><button data-wx="${id}" class="red">✕</button></div>`;
+    });
+    h += '<h3>목표 고르기</h3><div class="pgrid">' + wsItems().slice(0, 30).map(it => `<div class="pc ${d.list.indexOf(it.id) >= 0 ? 'on' : ''}" data-wt="${it.id}"><div class="e">${it.em}</div><b>${it.n.slice(0, 8)}</b>🪙 ${fmt(it.price)}</div>`).join('') + '</div>';
+    return h;
+  },
+  bind(q) {
+    q('[data-wt]').forEach(b => { b.onclick = () => { wsToggle(b.dataset.wt); moreRender(); }; });
+    q('[data-wx]').forEach(b => { b.onclick = () => { wsToggle(b.dataset.wx); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   📈 활동 그래프: 최근 7일 동안 번 코인 · 잡은 물고기 · 희귀 물고기를 막대로 보여 줘요
+   ===================================================================== */
+function grData() { return xs('gr', { days: {}, last: null }); }
+function grKeep() {
+  const d = grData(), keys = Object.keys(d.days).sort();
+  while (keys.length > 14) delete d.days[keys.shift()];
+}
+function grSnap() { return { e: S.st.earned, w: S.st.caught, r: S.st.rare, x: S.xp + S.lv * 1000 }; }
+function grTickRun() {
+  const d = grData(), now = grSnap(), day = xDay();
+  if (!d.last) { d.last = now; return; }
+  const row = d.days[day] || (d.days[day] = { e: 0, w: 0, r: 0, x: 0 });
+  ['e', 'w', 'r', 'x'].forEach(k => {
+    const diff = now[k] - (d.last[k] || 0);
+    if (diff > 0) row[k] += diff;
+  });
+  d.last = now;
+  grKeep();
+}
+let grT = 0;
+XH.tick.push(dt => {
+  grT += dt;
+  if (grT < 5) return;
+  grT = 0;
+  grTickRun();
+});
+function grLast7() {
+  const d = grData(), out = [];
+  for (let i = 6; i >= 0; i--) {
+    const key = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10), row = d.days[key] || { e: 0, w: 0, r: 0, x: 0 };
+    out.push({ key, label: key.slice(8, 10), e: row.e, w: row.w, r: row.r, x: row.x });
+  }
+  return out;
+}
+const GR_METRICS = [
+  { id: 'e', em: '🪙', n: '번 코인', col: '#fde047' },
+  { id: 'w', em: '🐟', n: '잡은 물고기', col: '#22d3ee' },
+  { id: 'r', em: '💎', n: '희귀 이상', col: '#c084fc' },
+  { id: 'x', em: '⭐', n: '얻은 경험치', col: '#86efac' }
+];
+let grMetric = 'e';
+MORE.push({
+  id: 'gr', em: '📈', n: '활동 그래프', d: '최근 7일 기록',
+  html() {
+    grTickRun();
+    const rows = grLast7(), met = GR_METRICS.find(m => m.id === grMetric);
+    const max = Math.max(1, Math.max.apply(null, rows.map(r => r[grMetric])));
+    const total = rows.reduce((a, r) => a + r[grMetric], 0);
+    let h = '<div class="tabs">' + GR_METRICS.map(m => `<button data-gm="${m.id}" class="${m.id === grMetric ? 'on' : ''}">${m.em} ${m.n}</button>`).join('') + '</div>';
+    h += `<p style="text-align:center;font-size:13px">최근 7일 합계 <b>${fmt(total)}</b> · 하루 평균 ${fmt(total / 7)}</p>`;
+    h += '<div style="display:flex;align-items:flex-end;gap:6px;height:130px;padding:6px;background:#0b1226;border-radius:14px">';
+    rows.forEach(r => {
+      const v = r[grMetric], ht = Math.max(3, Math.round(v / max * 100));
+      h += `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%"><small style="font-size:10px">${v ? fmt(v) : ''}</small><div style="width:100%;height:${ht}%;background:${met.col};border-radius:6px 6px 2px 2px;opacity:${v ? 1 : .25}"></div></div>`;
+    });
+    h += '</div><div style="display:flex;gap:6px;padding:0 6px">' + rows.map(r => `<small style="flex:1;text-align:center;opacity:.8">${r.label}일</small>`).join('') + '</div>';
+    h += '<p style="text-align:center;font-size:12px;opacity:.75">게임을 켜 둔 동안 기록돼요</p>';
+    return h;
+  },
+  bind(q) { q('[data-gm]').forEach(b => { b.onclick = () => { grMetric = b.dataset.gm; moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🔒 정리 창고: 아끼는 물고기는 잠가 두고, 조건을 골라 한꺼번에 팔아요
+   (잠근 물고기는 이 화면의 판매에서 빠지고, 수족관 · 납품에도 쓰이지 않아요)
+   ===================================================================== */
+const STK_RULES = [
+  { id: 'cmn', n: '일반 등급', f: it => FISH[it.id].rar === 0 },
+  { id: 'low', n: '값 100 미만', f: it => it.v < 100 },
+  { id: 'mid', n: '값 1,000 미만', f: it => it.v < 1000 },
+  { id: 'nom', n: '변이 없는 것', f: it => it.m < 0 },
+  { id: 'old', n: '앞쪽 절반', f: (it, i, n) => i < n / 2 },
+  { id: 'bel', n: '값이 평균 이하', f: (it, i, n, avg) => it.v <= avg }
+];
+let stkRule = 'cmn', stkSel = {};
+function stkLocked(it) { return !!it.lock; }
+function stkSellable() { return S.bag.filter(it => !stkLocked(it)); }
+function stkMatches(rule) {
+  const r = STK_RULES.find(x => x.id === rule), n = S.bag.length;
+  const avg = n ? S.bag.reduce((a, b) => a + b.v, 0) / n : 0;
+  const out = [];
+  S.bag.forEach((it, i) => { if (!stkLocked(it) && r.f(it, i, n, avg)) out.push(i); });
+  return out;
+}
+function stkSellIdx(list) {
+  const set = {};
+  list.forEach(i => { set[i] = 1; });
+  let total = 0, n = 0;
+  const keep = [];
+  S.bag.forEach((it, i) => {
+    if (set[i] && !stkLocked(it)) {
+      total += Math.round(it.v * sellMul());
+      n++;
+    } else keep.push(it);
+  });
+  if (!n) return 0;
+  S.bag = keep;
+  S.coins += total;
+  S.st.earned += total;
+  sfx(1000, .1);
+  toast('🪙 ' + n + '마리 판매 +' + fmt(total), 2200);
+  stkSel = {};
+  afterEco();
+  return total;
+}
+function stkToggleLock(i) {
+  const it = S.bag[i];
+  if (!it) return false;
+  it.lock = it.lock ? 0 : 1;
+  if (!it.lock) delete it.lock;
+  return true;
+}
+function stkLockBest(n) {
+  const order = S.bag.map((it, i) => i).sort((a, b) => S.bag[b].v - S.bag[a].v).slice(0, n);
+  order.forEach(i => { S.bag[i].lock = 1; });
+  return order.length;
+}
+function stkUnlockAll() {
+  let n = 0;
+  S.bag.forEach(it => { if (it.lock) { delete it.lock; n++; } });
+  return n;
+}
+let stkTab = 'rule';
+MORE.push({
+  id: 'stk', em: '🔒', n: '정리 창고', d: '잠금 · 조건 판매',
+  html() {
+    const locked = S.bag.filter(stkLocked).length;
+    let h = '<div class="tabs"><button data-st="rule" class="' + (stkTab === 'rule' ? 'on' : '') + '">🧹 조건 판매</button><button data-st="lock" class="' + (stkTab === 'lock' ? 'on' : '') + '">🔒 잠금</button></div>';
+    h += `<p style="text-align:center;font-size:13px;opacity:.85">가방 ${S.bag.length}마리 · 잠금 ${locked}마리 · 이 화면에서 팔 수 있는 값 🪙 ${fmt(Math.round(stkSellable().reduce((a, b) => a + b.v, 0) * sellMul()))}</p>`;
+    if (stkTab === 'rule') {
+      h += '<div class="tabs" style="flex-wrap:wrap">' + STK_RULES.map(r => `<button data-sr="${r.id}" class="${stkRule === r.id ? 'on' : ''}">${r.n}</button>`).join('') + '</div>';
+      const list = stkMatches(stkRule), val = Math.round(list.reduce((a, i) => a + S.bag[i].v, 0) * sellMul());
+      h += `<div class="row"><div class="tx"><b>${STK_RULES.find(r => r.id === stkRule).n}</b><small>${list.length}마리 · 🪙 ${fmt(val)}</small></div><button data-sg="1" class="${list.length ? '' : 'dis'}">팔기</button></div>`;
+      h += '<div class="pgrid">' + list.slice(0, 18).map(i => `<div class="pc"><div class="e">${FISH[S.bag[i].id].em}</div><b>${FISH[S.bag[i].id].name.slice(0, 7)}</b>🪙 ${fmt(S.bag[i].v)}</div>`).join('') + '</div>';
+      if (list.length > 18) h += `<p style="text-align:center;font-size:12px;opacity:.7">그 밖에 ${list.length - 18}마리</p>`;
+    } else {
+      h += '<div style="display:flex;gap:8px"><button class="btn" data-sb="3" style="margin:0">비싼 3마리 잠그기</button><button class="btn" data-su="1" style="margin:0">모두 풀기</button></div>';
+      h += '<div class="pgrid" style="margin-top:8px">' + S.bag.slice(0, 40).map((it, i) => `<div class="pc ${it.lock ? 'on' : ''}" data-sl="${i}"><div class="e">${it.lock ? '🔒' : FISH[it.id].em}</div><b>${FISH[it.id].name.slice(0, 7)}</b>🪙 ${fmt(it.v)}</div>`).join('') + '</div>';
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-st]').forEach(b => { b.onclick = () => { stkTab = b.dataset.st; moreRender(); }; });
+    q('[data-sr]').forEach(b => { b.onclick = () => { stkRule = b.dataset.sr; moreRender(); }; });
+    q('[data-sg]').forEach(b => { b.onclick = () => { stkSellIdx(stkMatches(stkRule)); moreRender(); }; });
+    q('[data-sl]').forEach(b => { b.onclick = () => { stkToggleLock(+b.dataset.sl); moreRender(); }; });
+    q('[data-sb]').forEach(b => { b.onclick = () => { stkLockBest(+b.dataset.sb); moreRender(); }; });
+    q('[data-su]').forEach(b => { b.onclick = () => { stkUnlockAll(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🧭 길잡이: 지금 레벨에서 다음에 하면 좋은 일을 순서대로 알려 줘요
+   🗺️ 성장 로드맵: 레벨별로 열리는 것들
+   ===================================================================== */
+function advTips() {
+  const tips = [];
+  const next = RODS.map((r, i) => ({ r, i })).filter(o => o.r.p && S.rods.indexOf(o.i) < 0).sort((a, b) => a.r.p - b.r.p)[0];
+  if (next) tips.push({ em: '🎣', t: '다음 낚싯대: ' + next.r.n, d: S.coins >= next.r.p ? '코인이 충분해요! 상점에서 살 수 있어요.' : '🪙 ' + fmt(next.r.p - S.coins) + ' 더 필요해요.', p: S.coins >= next.r.p ? 9 : 4 });
+  if (!S.boats.length) tips.push({ em: '🚤', t: '첫 배를 사 보세요', d: '배가 있으면 먼 바다로 나가고 원정대도 보낼 수 있어요.', p: 7 });
+  else if (S.boats.length < 3 && S.lv >= 10) tips.push({ em: '⛵', t: '배를 더 모아요', d: '배가 많으면 원정대를 여러 번 보낼 수 있어요.', p: 3 });
+  if (!curBait()) tips.push({ em: '🪱', t: '미끼를 장착해요', d: '미끼가 없으면 행운이 낮아요. 가방에서 골라요.', p: 8 });
+  if (aqData().tanks.length < 3) tips.push({ em: '🐠', t: '수족관에 물고기를 넣어요', d: '넣어 둔 물고기가 시간이 지날수록 코인을 벌어요.', p: 6 });
+  if (dxCount() < DX_FISH.length / 2) tips.push({ em: '📖', t: '도감을 채워요', d: dxCount() + '/' + DX_FISH.length + ' · 새 물고기를 잡으면 도감 보상도 받아요.', p: 5 });
+  if (psCount() < ISLN.length) tips.push({ em: '🗺️', t: '새로운 섬을 찾아가요', d: '아직 못 가 본 섬이 ' + (ISLN.length - psCount()) + '곳 있어요.', p: 5 });
+  if (S.rel > 0) tips.push({ em: '🔮', t: '인챈트 유물이 ' + S.rel + '개 있어요', d: '낚싯대에 인챈트를 해서 능력을 올려요.', p: 7 });
+  if (S.bag.length > 80) tips.push({ em: '🎒', t: '가방이 가득 차 가요', d: '정리 창고에서 조건 판매를 해 보세요.', p: 8 });
+  if (!optOn('auto')) tips.push({ em: '🤖', t: '자동 받기를 켜 보세요', d: '편의 설정에서 켜면 보상을 알아서 받아요.', p: 2 });
+  if (acReady()) tips.push({ em: '🎁', t: '오늘 올클리어 보너스를 받아요', d: '더보기 › 오늘의 할 일에서 받을 수 있어요.', p: 9 });
+  if (msAnyReady()) tips.push({ em: '🎣', t: '장비 숙련 보상이 있어요', d: '더보기 › 장비 숙련도에서 받아요.', p: 8 });
+  if (!tips.length) tips.push({ em: '🌟', t: '모든 준비가 끝났어요!', d: '이제 마음껏 낚시를 즐겨요.', p: 1 });
+  return tips.sort((a, b) => b.p - a.p).slice(0, 6);
+}
+const ROAD = [
+  [1, '🎣', '낚시 시작', '부두에서 첫 물고기를 잡아요'],
+  [5, '🪱', '미끼 활용', '미끼로 행운을 올려요'],
+  [10, '🚤', '배와 원정', '먼 바다와 원정대가 열려요'],
+  [15, '🏔️', '새로운 섬들', '섬을 돌아다니며 도감을 채워요'],
+  [20, '🐠', '수족관 확장', '수조 칸을 늘려요'],
+  [30, '🔮', '인챈트', '낚싯대를 강화해요'],
+  [40, '🌊', '심해', '귀한 물고기가 나타나요'],
+  [50, '🌟', '재능 완성', '재능 포인트를 모두 써요'],
+  [60, '👑', '전설의 낚시꾼', '신화 이상을 노려요'],
+  [80, '🏆', '낚시의 달인', '모든 도감과 업적 도전']
+];
+function roadStage() {
+  let st = 0;
+  ROAD.forEach((r, i) => { if (S.lv >= r[0]) st = i; });
+  return st;
+}
+MORE.push({
+  id: 'adv', em: '🧭', n: '길잡이 · 로드맵', d: '다음에 할 일 · 성장 단계',
+  html() {
+    let h = '<h3>🧭 지금 하면 좋은 일</h3>';
+    advTips().forEach(t => { h += `<div class="row"><div class="em">${t.em}</div><div class="tx"><b>${t.t}</b><small>${t.d}</small></div></div>`; });
+    h += '<h3>🗺️ 성장 로드맵</h3>';
+    const st = roadStage();
+    ROAD.forEach((r, i) => {
+      const cur = i === st, done = S.lv >= r[0];
+      h += `<div class="row" style="padding:6px 10px;opacity:${done ? 1 : .55};${cur ? 'outline:2px solid #38bdf8' : ''}"><div class="em" style="font-size:22px;flex-basis:30px">${done ? r[1] : '🔒'}</div><div class="tx"><b>Lv.${r[0]} ${r[2]}${cur ? ' ◀ 지금' : ''}</b><small>${r[3]}</small></div></div>`;
+    });
+    return h;
+  }
+});
+
+/* =====================================================================
+   📜 현상금 게시판: 하루 4개의 특별 의뢰 (구역 · 등급 · 변이 · 무게 조건)
+   - 새로고침은 하루 두 번 (코인 사용)
+   ===================================================================== */
+const BT_KINDS = [
+  { id: 'zone', mk: (r) => { const z = Math.floor(r() * 3); return { z, need: 4 + Math.floor(r() * 5), t: ZONES[z] + '에서 물고기 잡기' }; }, ok: (b, f) => f.zone === b.z },
+  { id: 'rar', mk: (r) => { const q = 1 + Math.floor(r() * 3); return { q, need: 2 + Math.floor(r() * 3), t: RAR[q].n + ' 이상 물고기 잡기' }; }, ok: (b, f) => f.rar >= b.q },
+  { id: 'mut', mk: (r) => ({ need: 1 + Math.floor(r() * 2), t: '변이 물고기 잡기' }), ok: (b, f, it) => it.m >= 0 },
+  { id: 'heavy', mk: (r) => { const kg = [5, 10, 20, 50][Math.floor(r() * 4)]; return { kg, need: 1 + Math.floor(r() * 2), t: kg + 'kg 이상 물고기 잡기' }; }, ok: (b, f, it) => it.w >= b.kg },
+  { id: 'night', mk: (r) => ({ need: 3 + Math.floor(r() * 4), t: '밤에 물고기 잡기' }), ok: () => isNight() },
+  { id: 'any', mk: (r) => ({ need: 10 + Math.floor(r() * 10), t: '물고기 아무거나 잡기' }), ok: () => true }
+];
+function btData() { return xs('bt', { d: '', list: [], re: 0, done: 0 }); }
+function btMake(seed) {
+  const r = xRand(xHash(seed));
+  const list = [];
+  const kinds = BT_KINDS.slice().sort(() => r() - .5).slice(0, 4);
+  kinds.forEach((k, i) => {
+    const o = k.mk(r);
+    o.k = k.id;
+    o.got = 0;
+    o.claim = 0;
+    o.rw = { c: xScale(600 + o.need * 220 + i * 300), x: 50 + o.need * 12 };
+    list.push(o);
+  });
+  return list;
+}
+function btEnsure() {
+  const d = btData(), day = xDay();
+  if (d.d !== day) {
+    d.d = day;
+    d.re = 0;
+    d.list = btMake(day);
+  }
+  return d;
+}
+function btReroll() {
+  const d = btEnsure();
+  const cost = xScale(1500) * (d.re + 1);
+  if (d.re >= 2) { toast('오늘은 새로고침을 다 썼어요'); return false; }
+  if (S.coins < cost) { toast('🪙 ' + fmt(cost) + ' 필요해요'); return false; }
+  S.coins -= cost;
+  d.re++;
+  d.list = btMake(xDay() + 'r' + d.re);
+  toast('📜 의뢰를 새로 받았어요', 1600);
+  saveNow();
+  return true;
+}
+XH.catch.push((it, f) => {
+  const d = btEnsure();
+  d.list.forEach(b => {
+    const k = BT_KINDS.find(x => x.id === b.k);
+    if (b.got < b.need && k.ok(b, f, it)) {
+      b.got++;
+      if (b.got === b.need) toast('📜 현상금 완료: ' + b.t, 2200);
+    }
+  });
+});
+function btClaim(i) {
+  const b = btEnsure().list[i];
+  if (!b || b.claim || b.got < b.need) return false;
+  b.claim = 1;
+  toast('📜 현상금 보상 ' + xGive(b.rw), 2600);
+  return true;
+}
+function btReady() { return btEnsure().list.some(b => !b.claim && b.got >= b.need); }
+MORE.push({
+  id: 'bt', em: '📜', n: '현상금 게시판', d: '오늘의 특별 의뢰 4개',
+  badge: btReady,
+  html() {
+    const d = btEnsure();
+    let h = '';
+    d.list.forEach((b, i) => {
+      const ok = b.got >= b.need;
+      h += `<div class="row" style="flex-direction:column;align-items:stretch;opacity:${b.claim ? .55 : 1}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${b.t}</b><button data-bc="${i}" class="${ok && !b.claim ? '' : 'dis'}">${b.claim ? '완료' : ok ? '받기' : b.got + '/' + b.need}</button></div><div class="xp2"><i style="width:${Math.min(100, b.got / b.need * 100)}%"></i></div><small>보상 ${xRw(b.rw)}</small></div>`;
+    });
+    const cost = xScale(1500) * (d.re + 1);
+    h += `<button class="btn" data-br="1" style="${d.re >= 2 ? 'opacity:.5' : ''}">🔄 의뢰 새로 받기 (${d.re}/2) · 🪙 ${fmt(cost)}</button>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-bc]').forEach(b => { b.onclick = () => { btClaim(+b.dataset.bc); moreRender(); }; });
+    q('[data-br]').forEach(b => { b.onclick = () => { btReroll(); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🏅 시즌 패스: 낚시를 할수록 시즌 포인트가 쌓이고, 단계마다 보상을 받아요
+   - 한 시즌은 4주(28일). 새 시즌이 시작되면 포인트가 처음부터예요.
+   ===================================================================== */
+const SEASON_DAYS = 28, SEASON_MAX = 30, SEASON_STEP = 60;
+function ssNum() { return Math.floor(Date.now() / 864e5 / SEASON_DAYS); }
+function ssLeft() { return SEASON_DAYS - (Math.floor(Date.now() / 864e5) % SEASON_DAYS); }
+function ssData() {
+  const d = xs('ss', { n: -1, pt: 0, got: {}, done: 0 });
+  if (d.n !== ssNum()) {
+    if (d.n >= 0) d.done++;
+    d.n = ssNum();
+    d.pt = 0;
+    d.got = {};
+  }
+  return d;
+}
+function ssLv() { return Math.min(SEASON_MAX, Math.floor(ssData().pt / SEASON_STEP)); }
+function ssAdd(n) {
+  const d = ssData(), before = ssLv();
+  d.pt += n;
+  const after = ssLv();
+  if (after > before) toast('🏅 시즌 ' + after + '단계 달성!', 2200);
+}
+XH.catch.push((it, f) => { ssAdd(4 + f.rar * 3 + (it.m >= 0 ? 6 : 0)); });
+XH.lvl.push(() => { ssAdd(40); });
+function ssReward(l) {
+  const r = { c: xScale(800 + l * 260), x: 30 + l * 8 };
+  if (l % 5 === 0) r.it = { crate2: 1 };
+  else if (l % 2 === 0) r.it = { crate1: 1 };
+  if (l % 10 === 0) r.rel = 1;
+  if (l === SEASON_MAX) r.it = { chest: 2 };
+  return r;
+}
+function ssReady(l) { return ssLv() >= l && !ssData().got[l]; }
+function ssClaim(l) {
+  if (!ssReady(l)) return false;
+  ssData().got[l] = 1;
+  toast('🏅 시즌 ' + l + '단계 보상 ' + xGive(ssReward(l)), 2800);
+  return true;
+}
+function ssAnyReady() {
+  for (let l = 1; l <= SEASON_MAX; l++) if (ssReady(l)) return true;
+  return false;
+}
+function ssClaimAll() {
+  let n = 0;
+  for (let l = 1; l <= SEASON_MAX; l++) if (ssClaim(l)) n++;
+  return n;
+}
+MORE.push({
+  id: 'ss', em: '🏅', n: '시즌 패스', d: '4주 시즌 · 단계 보상',
+  badge: ssAnyReady,
+  html() {
+    const d = ssData(), lv = ssLv(), into = lv >= SEASON_MAX ? SEASON_STEP : d.pt % SEASON_STEP;
+    let h = `<div class="row" style="flex-direction:column;align-items:stretch"><div style="display:flex;justify-content:space-between"><b>시즌 ${ssNum() % 100 + 1} · ${lv}/${SEASON_MAX}단계</b><span>남은 ${ssLeft()}일</span></div><div class="xp2"><i style="width:${into / SEASON_STEP * 100}%"></i></div><small>포인트 ${fmt(d.pt)} · 지난 시즌 ${d.done}번 완주 기록</small></div>`;
+    if (ssAnyReady()) h += '<button class="btn p" data-sa="1" style="margin:8px 0">🎁 받을 수 있는 보상 모두 받기</button>';
+    for (let l = 1; l <= SEASON_MAX; l++) {
+      const got = d.got[l], ok = ssReady(l);
+      h += `<div class="row" style="padding:5px 10px;opacity:${got ? .5 : lv >= l ? 1 : .7}"><div class="em" style="font-size:16px;flex-basis:36px">${l}</div><div class="tx"><small>${xRw(ssReward(l))}</small></div><button data-sc="${l}" class="${ok ? '' : 'dis'}">${got ? '✅' : ok ? '받기' : '🔒'}</button></div>`;
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-sa]').forEach(b => { b.onclick = () => { ssClaimAll(); moreRender(); }; });
+    q('[data-sc]').forEach(b => { b.onclick = () => { ssClaim(+b.dataset.sc); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🏝️ 섬 임무: 섬마다 정해진 목표를 채우면 보상 (섬별 잡은 수 · 희귀 수 · 변이 수)
+   ===================================================================== */
+const ISM_GOALS = [
+  { id: 'n', n: '물고기 {x}마리', need: [20, 100, 400], k: 'n' },
+  { id: 'r', n: '희귀 이상 {x}마리', need: [5, 30, 120], k: 'r' },
+  { id: 'm', n: '변이 {x}마리', need: [2, 10, 40], k: 'm' }
+];
+function imData() { return xs('im', { c: {}, got: {} }); }
+function imRow(i) {
+  const c = imData().c;
+  return c[i] || (c[i] = { n: 0, r: 0, m: 0 });
+}
+XH.catch.push((it, f) => {
+  const r = imRow(typeof curIsl === 'number' ? curIsl : 0);
+  r.n++;
+  if (f.rar >= 1) r.r++;
+  if (it.m >= 0) r.m++;
+});
+function imKey(i, g, t) { return i + ':' + g + ':' + t; }
+function imReward(i, t) { return { c: xScale(1200 * (t + 1) * (t + 1) + i * 400), x: 60 * (t + 1), it: t === 2 ? { crate2: 1 } : (t === 1 ? { crate1: 1 } : undefined) }; }
+function imReady(i, g, t) {
+  const goal = ISM_GOALS[g];
+  return imRow(i)[goal.k] >= goal.need[t] && !imData().got[imKey(i, g, t)];
+}
+function imClaim(i, g, t) {
+  if (!imReady(i, g, t)) return false;
+  imData().got[imKey(i, g, t)] = 1;
+  const r = imReward(i, t);
+  if (!r.it) delete r.it;
+  toast('🏝️ ' + ISLN[i] + ' 임무 완료! ' + xGive(r), 2800);
+  return true;
+}
+function imAnyReady() {
+  for (let i = 0; i < ISLN.length; i++) for (let g = 0; g < 3; g++) for (let t = 0; t < 3; t++) if (imReady(i, g, t)) return true;
+  return false;
+}
+function imClaimAll() {
+  let n = 0;
+  for (let i = 0; i < ISLN.length; i++) for (let g = 0; g < 3; g++) for (let t = 0; t < 3; t++) if (imClaim(i, g, t)) n++;
+  return n;
+}
+let imIsl = 0;
+MORE.push({
+  id: 'im', em: '🏝️', n: '섬 임무', d: '섬마다 목표 · 보상',
+  badge: imAnyReady,
+  html() {
+    let h = '<div class="tabs" style="flex-wrap:wrap">' + ISLN.map((n, i) => `<button data-ii="${i}" class="${i === imIsl ? 'on' : ''}">${ISLE[i]}</button>`).join('') + '</div>';
+    if (imAnyReady()) h += '<button class="btn p" data-ia="1" style="margin:0 0 8px">🎁 받을 수 있는 보상 모두 받기</button>';
+    const r = imRow(imIsl);
+    h += `<div class="row"><div class="em">${ISLE[imIsl]}</div><div class="tx"><b>${ISLN[imIsl]}</b><small>잡은 수 ${fmt(r.n)} · 희귀 ${fmt(r.r)} · 변이 ${fmt(r.m)}</small></div></div>`;
+    ISM_GOALS.forEach((g, gi) => {
+      h += `<h3>${g.n.replace('{x}', '')}</h3>`;
+      g.need.forEach((n, t) => {
+        const got = imData().got[imKey(imIsl, gi, t)], ok = imReady(imIsl, gi, t);
+        h += `<div class="row" style="padding:6px 10px;opacity:${got ? .55 : 1}"><div class="tx"><b>${g.n.replace('{x}', n)}</b><small>${fmt(Math.min(r[g.k], n))}/${n} · ${xRw(imReward(imIsl, t))}</small></div><button data-ig="${gi}:${t}" class="${ok ? '' : 'dis'}">${got ? '✅' : ok ? '받기' : '🔒'}</button></div>`;
+      });
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-ii]').forEach(b => { b.onclick = () => { imIsl = +b.dataset.ii; moreRender(); }; });
+    q('[data-ia]').forEach(b => { b.onclick = () => { imClaimAll(); moreRender(); }; });
+    q('[data-ig]').forEach(b => {
+      b.onclick = () => {
+        const a = b.dataset.ig.split(':');
+        imClaim(imIsl, +a[0], +a[1]);
+        moreRender();
+      };
+    });
+  }
+});
+
+/* =====================================================================
+   🏆 업적 2집: 콤보 · 오늘의 어종 · 숙련 · 현상금 · 시즌 같은 새 기능의 업적을 더해요
+   (기존 업적 목록 FI_ACH에 이어 붙어서 같은 화면에서 받아요)
+   ===================================================================== */
+function msTotalLv() {
+  const d = msData();
+  let n = 0;
+  for (const i in d.rod) n += msLv(d.rod[i]);
+  for (const i in d.bait) n += msLv(d.bait[i]);
+  return n;
+}
+function imDoneCount() { return Object.keys(imData().got).length; }
+function btCount() { return xs('btc', { n: 0 }).n; }
+function imTotalCaught() {
+  const c = imData().c;
+  let n = 0;
+  for (const i in c) n += c[i].n;
+  return n;
+}
+function stkLockedCount() { return S.bag.filter(it => it.lock).length; }
+XH.catch.push(() => { /* 현상금 완료 횟수는 완료 알림을 세어요 */ });
+const ACH2 = [
+  { id: 'cb10', em: '🔥', n: '불붙은 손', d: '10연속 성공', v: () => cbData().best, g: 10, r: { c: 4000 } },
+  { id: 'cb25', em: '🔥', n: '멈추지 않는 낚시', d: '25연속 성공', v: () => cbData().best, g: 25, r: { c: 25000, it: { crate2: 1 } } },
+  { id: 'cb40', em: '🔥', n: '콤보의 신', d: '40연속 성공', v: () => cbData().best, g: 40, r: { c: 80000, it: { chest: 2 } } },
+  { id: 'tf5', em: '🎯', n: '표적 명중', d: '오늘의 어종 5번', v: () => tfData().total, g: 5, r: { c: 8000 } },
+  { id: 'tf30', em: '🎯', n: '오늘의 달인', d: '오늘의 어종 30번', v: () => tfData().total, g: 30, r: { c: 60000, it: { chest: 1 } } },
+  { id: 'tfs7', em: '📆', n: '일주일의 약속', d: '오늘의 어종 7일 연속', v: () => tfData().streak, g: 7, r: { c: 30000, it: { crate2: 2 } } },
+  { id: 'ms5', em: '🛠️', n: '손에 익은 장비', d: '장비 숙련 합계 5단계', v: msTotalLv, g: 5, r: { c: 6000 } },
+  { id: 'ms20', em: '🛠️', n: '장비의 달인', d: '장비 숙련 합계 20단계', v: msTotalLv, g: 20, r: { c: 60000, it: { crate2: 2 } } },
+  { id: 'md1', em: '🧬', n: '변이 첫 발견', d: '변이 도감 5종', v: mdSeen, g: 5, r: { c: 4000 } },
+  { id: 'md2', em: '🧬', n: '변이 전문가', d: '변이 도감 전부', v: mdSeen, g: MUT.length, r: { c: 150000, it: { chest: 2 } } },
+  { id: 'ac1', em: '🎁', n: '하루를 꽉 채웠어요', d: '올클리어 보너스 1번', v: () => acData().total, g: 1, r: { c: 5000 } },
+  { id: 'ac10', em: '🎁', n: '성실의 증거', d: '올클리어 보너스 10번', v: () => acData().total, g: 10, r: { c: 60000, it: { chest: 2 } } },
+  { id: 'gs10', em: '🔎', n: '그림자 박사', d: '그림자 퀴즈 정답 10개', v: () => gsData().right, g: 10, r: { c: 5000 } },
+  { id: 'gs100', em: '🔎', n: '그림자 대가', d: '그림자 퀴즈 정답 100개', v: () => gsData().right, g: 100, r: { c: 50000, it: { crate2: 2 } } },
+  { id: 'gsb5', em: '🔎', n: '눈썰미', d: '그림자 퀴즈 5연속 정답', v: () => gsData().best, g: 5, r: { c: 12000 } },
+  { id: 'im3', em: '🏝️', n: '섬 임무 시작', d: '섬 임무 3개 완료', v: imDoneCount, g: 3, r: { c: 8000 } },
+  { id: 'im20', em: '🏝️', n: '섬 임무 달인', d: '섬 임무 20개 완료', v: imDoneCount, g: 20, r: { c: 80000, it: { chest: 2 } } },
+  { id: 'im72', em: '🏝️', n: '섬의 지배자', d: '섬 임무 72개 모두 완료', v: imDoneCount, g: 72, r: { c: 600000, it: { chest: 5 }, rel: 3 } },
+  { id: 'ss10', em: '🏅', n: '시즌 10단계', d: '시즌 포인트 600', v: () => ssData().pt, g: 600, r: { c: 8000 } },
+  { id: 'ss30', em: '🏅', n: '시즌 만렙', d: '시즌 포인트 1,800', v: () => ssData().pt, g: 1800, r: { c: 90000, it: { chest: 2 } } },
+  { id: 'hl1', em: '🌙', n: '올빼미 낚시꾼', d: '밤에 50마리', v: () => hlData().night, g: 50, r: { c: 10000 } },
+  { id: 'hl2', em: '☀️', n: '아침형 낚시꾼', d: '낮에 200마리', v: () => hlData().day, g: 200, r: { c: 12000 } },
+  { id: 'hl3', em: '☁️', n: '날씨 사냥꾼', d: '날씨 물고기 30마리', v: () => hlData().wx, g: 30, r: { c: 30000, it: { crate2: 1 } } },
+  { id: 'op1', em: '🤖', n: '게으른 낚시꾼', d: '자동 받기 20개', v: () => optData().n, g: 20, r: { c: 5000 } },
+  { id: 'stk1', em: '🔒', n: '보물 창고', d: '물고기 5마리 잠금', v: stkLockedCount, g: 5, r: { c: 3000 } },
+  { id: 'ws1', em: '🎯', n: '목표가 있는 사람', d: '위시리스트 3개 고르기', v: () => wsData().list.length, g: 3, r: { c: 4000 } },
+  { id: 'lk1', em: '🔮', n: '운이 좋은 날', d: '행운의 물고기 5마리', v: () => xs('lkc', { n: 0 }).n, g: 5, r: { c: 8000 } },
+  { id: 'tt1', em: '🌟', n: '길잡이를 따라', d: '레벨 40 달성', v: () => S.lv, g: 40, r: { c: 40000, it: { crate2: 2 } } },
+  { id: 'tt2', em: '👑', n: '낚시의 달인', d: '레벨 80 달성', v: () => S.lv, g: 80, r: { c: 300000, it: { chest: 4 }, rel: 2 } },
+  { id: 'tt3', em: '🎣', n: '낚시꾼의 길', d: '물고기 5,000마리', v: () => S.st.caught, g: 5000, r: { c: 150000, it: { chest: 3 } } }
+];
+ACH2.forEach(a => { if (!FI_ACH.some(x => x.id === a.id)) FI_ACH.push(a); });
+// 행운의 물고기를 잡은 횟수 (오늘의 운세 모듈이 값을 올려 준 것을 센다)
+XH.catch.push((it) => { if (it.lucky) xs('lkc', { n: 0 }).n++; });
+
+/* =====================================================================
+   🎣 낚싯대 진열장: 가진 낚싯대와 아직 못 가진 낚싯대의 능력을 비교해요
+   ===================================================================== */
+function rsStat(r) {
+  return [
+    ['🍀 행운', Math.round(r.luck * 100) + '%'],
+    ['🎛️ 조작', Math.round(r.ctl * 100)],
+    ['⚡ 입질', (1 / r.lure).toFixed(2) + '배'],
+    ['💪 힘', '×' + r.str.toFixed(2)],
+    ['📏 거리', r.rng + 'm'],
+    ['⚖️ 최대', fmtKg(r.maxkg)]
+  ];
+}
+let rsSel = 0, rsFilter = 'all';
+function rsList() {
+  return RODS.map((r, i) => ({ r, i })).filter(o => rsFilter === 'all' || (rsFilter === 'own' ? S.rods.indexOf(o.i) >= 0 : S.rods.indexOf(o.i) < 0));
+}
+function rsBest(key) {
+  let best = -1, bv = -1;
+  S.rods.forEach(i => {
+    const v = key === 'lure' ? 1 / RODS[i].lure : RODS[i][key];
+    if (v > bv) { bv = v; best = i; }
+  });
+  return best;
+}
+MORE.push({
+  id: 'rs', em: '🖼️', n: '낚싯대 진열장', d: '낚싯대 능력 비교',
+  html() {
+    const list = rsList();
+    if (rsSel >= RODS.length) rsSel = 0;
+    const o = RODS[rsSel], own = S.rods.indexOf(rsSel) >= 0;
+    let h = '<div class="tabs"><button data-rf="all" class="' + (rsFilter === 'all' ? 'on' : '') + '">전체</button><button data-rf="own" class="' + (rsFilter === 'own' ? 'on' : '') + '">보유</button><button data-rf="no" class="' + (rsFilter === 'no' ? 'on' : '') + '">미보유</button></div>';
+    h += '<div class="pgrid">' + list.map(x => `<div class="pc ${x.i === rsSel ? 'on' : ''}" data-rp="${x.i}"><div class="e">${S.rods.indexOf(x.i) >= 0 ? '🎣' : '🔒'}</div><b>${x.r.n.slice(0, 8)}</b>${x.r.p ? '🪙 ' + fmt(x.r.p) : '기본'}</div>`).join('') + '</div>';
+    h += `<div class="row" style="flex-direction:column;align-items:stretch;margin-top:8px"><div style="display:flex;justify-content:space-between"><b>${o.n}</b><span>${own ? '보유 중' : o.p ? '🪙 ' + fmt(o.p) : '기본'}</span></div>`;
+    h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px">' + rsStat(o).map(s => `<div style="background:#0b1226;border-radius:8px;padding:6px 8px;font-size:12px;display:flex;justify-content:space-between"><span>${s[0]}</span><b>${s[1]}</b></div>`).join('') + '</div>';
+    if (o.pas) h += `<small style="margin-top:6px">✨ 특수 능력: ${o.pas}</small>`;
+    const cur = RODS[S.rod];
+    if (!own) {
+      h += `<small style="margin-top:6px">지금 낚싯대(${cur.n})와 비교: 행운 ${(o.luck - cur.luck) >= 0 ? '+' : ''}${Math.round((o.luck - cur.luck) * 100)}% · 힘 ${(o.str - cur.str) >= 0 ? '+' : ''}${(o.str - cur.str).toFixed(2)}</small>`;
+    }
+    h += '</div>';
+    const bl = rsBest('luck'), bs = rsBest('str');
+    h += `<p style="text-align:center;font-size:12px;opacity:.8">보유 중 최고 행운: ${RODS[bl] ? RODS[bl].n : '-'} · 최고 힘: ${RODS[bs] ? RODS[bs].n : '-'}</p>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-rf]').forEach(b => { b.onclick = () => { rsFilter = b.dataset.rf; moreRender(); }; });
+    q('[data-rp]').forEach(b => { b.onclick = () => { rsSel = +b.dataset.rp; moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🧩 물고기 세트 수집: 테마별 세트를 모두 잡으면 보너스
+   (도감에 기록된 물고기 기준으로 자동 계산돼요)
+   ===================================================================== */
+function setDefs() {
+  const out = [];
+  [0, 1, 2].forEach(z => {
+    const list = DX_FISH.filter(f => f.zone === z && f.rar <= 1).map(f => f.id);
+    if (list.length) out.push({ id: 'z' + z + 'c', n: ZONES[z] + ' 기본 세트', em: ['🌊', '🐠', '🦑'][z], ids: list, rw: { c: xScale(8000 + z * 6000), x: 200, it: { crate1: 2 } } });
+  });
+  [0, 1, 2].forEach(z => {
+    const list = DX_FISH.filter(f => f.zone === z && f.rar >= 2).map(f => f.id);
+    if (list.length) out.push({ id: 'z' + z + 'h', n: ZONES[z] + ' 귀한 세트', em: ['💎', '👑', '🔱'][z], ids: list, rw: { c: xScale(30000 + z * 20000), x: 600, it: { crate2: 2 } } });
+  });
+  out.push({ id: 'ngt', n: '밤의 손님 세트', em: '🌙', ids: DX_FISH.filter(f => f.night).map(f => f.id), rw: { c: xScale(40000), x: 800, it: { chest: 1 } } });
+  out.push({ id: 'wxs', n: '날씨 세트', em: '⛈️', ids: DX_FISH.filter(f => f.wx).map(f => f.id), rw: { c: xScale(60000), x: 1000, it: { chest: 1 } } });
+  ISLN.forEach((n, i) => {
+    const list = DX_FISH.filter(f => f.reg === i).map(f => f.id);
+    if (list.length >= 2) out.push({ id: 'i' + i, n: n + ' 세트', em: ISLE[i], ids: list, rw: { c: xScale(15000 + i * 5000), x: 400, it: { crate2: 1 } } });
+  });
+  return out.filter(s => s.ids.length > 0);
+}
+const SETS = setDefs();
+function stData() { return xs('st', { claim: {} }); }
+function stHave(s) { return s.ids.filter(id => S.dex[id]).length; }
+function stReady(s) { return !stData().claim[s.id] && stHave(s) >= s.ids.length; }
+function stClaim(id) {
+  const s = SETS.find(x => x.id === id);
+  if (!s || !stReady(s)) return false;
+  stData().claim[id] = 1;
+  toast('🧩 ' + s.n + ' 완성! ' + xGive(s.rw), 3200);
+  return true;
+}
+function stAnyReady() { return SETS.some(stReady); }
+function stClaimAll() {
+  let n = 0;
+  SETS.forEach(s => { if (stClaim(s.id)) n++; });
+  return n;
+}
+let stOpen = '';
+MORE.push({
+  id: 'set', em: '🧩', n: '세트 수집', d: '테마별 물고기 세트',
+  badge: stAnyReady,
+  html() {
+    const done = SETS.filter(s => stData().claim[s.id]).length;
+    let h = `<p style="text-align:center;font-size:13px;opacity:.85">완성한 세트 ${done}/${SETS.length}</p>`;
+    if (stAnyReady()) h += '<button class="btn p" data-sa="1" style="margin:0 0 8px">🎁 완성한 세트 보상 모두 받기</button>';
+    SETS.forEach(s => {
+      const have = stHave(s), ok = stReady(s), got = stData().claim[s.id], open = stOpen === s.id;
+      h += `<div class="row" style="flex-direction:column;align-items:stretch;opacity:${got ? .6 : 1}"><div style="display:flex;justify-content:space-between;gap:8px;cursor:pointer" data-so="${s.id}"><b>${s.em} ${s.n}</b><span>${have}/${s.ids.length}</span></div><div class="xp2"><i style="width:${have / s.ids.length * 100}%"></i></div><small>보상 ${xRw(s.rw)}</small>`;
+      if (open) h += '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">' + s.ids.map(id => `<span style="font-size:20px;opacity:${S.dex[id] ? 1 : .3}" title="${FISH[id].name}">${FISH[id].em}</span>`).join('') + '</div>';
+      if (ok) h += `<button class="btn p" data-sg="${s.id}" style="margin:6px 0 0">받기</button>`;
+      if (got) h += '<small>✅ 받았어요</small>';
+      h += '</div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-sa]').forEach(b => { b.onclick = () => { stClaimAll(); moreRender(); }; });
+    q('[data-sg]').forEach(b => { b.onclick = () => { stClaim(b.dataset.sg); moreRender(); }; });
+    q('[data-so]').forEach(b => { b.onclick = () => { stOpen = stOpen === b.dataset.so ? '' : b.dataset.so; moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   📊 어시장 시세: 매일 바뀌는 물고기 값. 시세가 높은 날 팔면 더 받아요
+   - 이 화면의 '시세로 팔기'로만 적용돼요. 시세는 하루 동안 같아요.
+   ===================================================================== */
+const MK_FAM = [
+  { n: '일반 어종', em: '🐟', f: f => f.rar === 0 },
+  { n: '희귀 어종', em: '🐠', f: f => f.rar === 1 },
+  { n: '에픽 어종', em: '🦈', f: f => f.rar === 2 },
+  { n: '전설 이상', em: '🐉', f: f => f.rar >= 3 },
+  { n: '연안 어종', em: '🌊', f: f => f.zone === 0 },
+  { n: '심해 어종', em: '🦑', f: f => f.zone === 2 }
+];
+function mkIndex() {
+  const rnd = xRand(xHash(xDay() + 'mk'));
+  return MK_FAM.map(() => Math.round((0.8 + rnd() * 0.7) * 100) / 100);
+}
+function mkMul(f) {
+  const idx = mkIndex();
+  let best = 1;
+  MK_FAM.forEach((m, i) => { if (m.f(f) && idx[i] > best) best = idx[i]; });
+  const worst = MK_FAM.reduce((a, m, i) => (m.f(f) && idx[i] < a ? idx[i] : a), 9);
+  return worst < 1 && best <= 1 ? worst : best;
+}
+function mkValue(it) { return Math.round(it.v * sellMul() * mkMul(FISH[it.id])); }
+function mkData() { return xs('mk', { gain: 0, n: 0 }); }
+function mkSellBest() {
+  const rows = S.bag.map((it, i) => ({ it, i, m: mkMul(FISH[it.id]) })).filter(o => !o.it.lock && o.m > 1);
+  if (!rows.length) { toast('시세가 높은 물고기가 없어요'); return 0; }
+  let total = 0, extra = 0;
+  const set = {};
+  rows.forEach(o => {
+    set[o.i] = 1;
+    const base = Math.round(o.it.v * sellMul()), val = mkValue(o.it);
+    total += val;
+    extra += val - base;
+  });
+  S.bag = S.bag.filter((it, i) => !set[i]);
+  S.coins += total;
+  S.st.earned += total;
+  mkData().gain += extra;
+  mkData().n += rows.length;
+  sfx(1000, .1);
+  toast('📊 시세로 ' + rows.length + '마리 판매 +' + fmt(total) + ' (시세 덕분에 +' + fmt(extra) + ')', 3000);
+  afterEco();
+  return total;
+}
+function mkSellOne(i) {
+  const it = S.bag[i];
+  if (!it || it.lock) return false;
+  const v = mkValue(it), base = Math.round(it.v * sellMul());
+  S.bag.splice(i, 1);
+  S.coins += v;
+  S.st.earned += v;
+  mkData().gain += v - base;
+  mkData().n++;
+  sfx(900, .08);
+  afterEco();
+  return true;
+}
+MORE.push({
+  id: 'mk', em: '📊', n: '어시장 시세', d: '오늘의 물고기 값',
+  html() {
+    const idx = mkIndex();
+    let h = '<h3>📊 오늘의 시세</h3>';
+    MK_FAM.forEach((m, i) => {
+      const v = idx[i], up = v > 1.05, down = v < .95;
+      h += `<div class="row" style="padding:6px 10px"><div class="em" style="font-size:22px;flex-basis:30px">${m.em}</div><div class="tx"><b>${m.n}</b></div><b style="color:${up ? '#86efac' : down ? '#fca5a5' : '#fff'}">${up ? '▲' : down ? '▼' : '■'} ×${v.toFixed(2)}</b></div>`;
+    });
+    const good = S.bag.filter(it => !it.lock && mkMul(FISH[it.id]) > 1);
+    h += `<button class="btn ${good.length ? 'p' : ''}" data-mb="1" style="margin-top:8px">📈 시세 높은 ${good.length}마리 팔기</button>`;
+    h += `<p style="text-align:center;font-size:12px;opacity:.8">시세 덕분에 더 번 코인 ${fmt(mkData().gain)} · 시세 판매 ${fmt(mkData().n)}마리</p>`;
+    h += '<h3>🎒 가방 (눌러서 한 마리 팔기)</h3><div class="pgrid">' + S.bag.slice(0, 30).map((it, i) => {
+      const m = mkMul(FISH[it.id]);
+      return `<div class="pc" data-ms="${i}"><div class="e">${it.lock ? '🔒' : FISH[it.id].em}</div><b>${FISH[it.id].name.slice(0, 7)}</b>🪙 ${fmt(mkValue(it))}<br><small style="color:${m > 1 ? '#86efac' : m < 1 ? '#fca5a5' : '#cbd5e1'}">×${m.toFixed(2)}</small></div>`;
+    }).join('') + '</div>';
+    return h;
+  },
+  bind(q) {
+    q('[data-mb]').forEach(b => { b.onclick = () => { mkSellBest(); moreRender(); }; });
+    q('[data-ms]').forEach(b => { b.onclick = () => { mkSellOne(+b.dataset.ms); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🧩 낚시 퀴즈 2집: 문제 은행을 서른 문제 더 늘려요 (같은 퀴즈 화면에서 나와요)
+   ===================================================================== */
+const QZ2 = [
+  { q: '시즌 패스는 며칠마다 새로 시작할까요?', a: ['28일', '7일', '3일', '365일'], c: 0, e: '한 시즌은 4주(28일)예요. 새 시즌이 오면 포인트가 처음부터 시작해요.' },
+  { q: '콤보가 끊기는 때는 언제일까요?', a: ['물고기를 놓쳤을 때', '밤이 되었을 때', '배를 탔을 때', '가방을 열었을 때'], c: 0, e: '놓치지 않고 연달아 잡아야 콤보가 이어져요.' },
+  { q: '오늘의 어종을 잡으면 어떻게 될까요?', a: ['큰 보상을 받는다', '아무 일도 없다', '낚싯대가 사라진다', '가방이 줄어든다'], c: 0, e: '하루에 한 번 큰 보상을 받을 수 있어요.' },
+  { q: '수족관에 넣은 물고기는 무엇을 줄까요?', a: ['시간이 지나면 코인', '새 낚싯대', '날씨', '밤낮 바꾸기'], c: 0, e: '비싼 물고기일수록 시간당 코인이 더 많이 쌓여요.' },
+  { q: '변이 물고기는 일반 물고기보다 어떨까요?', a: ['값과 무게가 크다', '값이 싸다', '더 작다', '팔 수 없다'], c: 0, e: '변이는 값과 무게를 크게 올려 줘요.' },
+  { q: '어시장 시세가 높을 때 팔면 어떨까요?', a: ['더 많은 코인을 받는다', '코인이 줄어든다', '팔 수 없다', '경험치가 오른다'], c: 0, e: '시세가 1보다 크면 같은 물고기를 더 비싸게 팔 수 있어요.' },
+  { q: '낚시꾼이 가장 조용히 기다려야 하는 때는?', a: ['입질을 기다릴 때', '코인을 셀 때', '배를 살 때', '도감을 볼 때'], c: 0, e: '입질이 올 때까지 가만히 기다리는 것도 낚시의 일부예요.' },
+  { q: '장비 숙련도는 무엇으로 오를까요?', a: ['그 장비로 많이 낚시하기', '코인 쓰기', '잠자기', '섬 이동'], c: 0, e: '같은 낚싯대와 미끼를 오래 쓸수록 숙련 단계가 올라요.' },
+  { q: '정리 창고에서 잠근 물고기는?', a: ['조건 판매에서 빠진다', '자동으로 팔린다', '사라진다', '무거워진다'], c: 0, e: '잠금을 하면 실수로 팔 걱정이 없어요.' },
+  { q: '위시리스트는 무엇을 도와줄까요?', a: ['갖고 싶은 장비 목표', '날씨 바꾸기', '물고기 불러오기', '시간 멈추기'], c: 0, e: '살 코인을 모으면 알려 줘요.' },
+  { q: '해마는 누가 새끼를 낳을까요?', a: ['수컷', '암컷', '둘 다', '아무도'], c: 0, e: '해마는 수컷이 새끼를 낳아요.' },
+  { q: '문어의 심장은 몇 개일까요?', a: ['3개', '1개', '2개', '8개'], c: 0, e: '문어는 심장이 세 개예요.' },
+  { q: '상어의 뼈는 어떤 것일까요?', a: ['연골', '단단한 뼈', '뼈가 없다', '철'], c: 0, e: '상어는 말랑한 연골로 이루어져 있어요.' },
+  { q: '복어는 위험하면 어떻게 할까요?', a: ['몸을 부풀린다', '소리를 낸다', '땅으로 올라간다', '색이 사라진다'], c: 0, e: '몸을 크게 부풀려서 적을 놀라게 해요.' },
+  { q: '연어는 알을 낳으려고 어디로 돌아올까요?', a: ['태어난 강', '깊은 바다', '호수 바닥', '섬'], c: 0, e: '연어는 태어난 강으로 돌아와요.' },
+  { q: '아귀가 먹이를 부르는 방법은?', a: ['머리의 등불', '큰 소리', '냄새', '춤'], c: 0, e: '머리에 달린 등불로 작은 물고기를 유혹해요.' },
+  { q: '흰동가리가 사는 곳은?', a: ['말미잘 속', '모래 속', '배 밑', '구름 위'], c: 0, e: '말미잘의 독침에 보호받으며 살아요.' },
+  { q: '전기뱀장어는 어떻게 사냥할까요?', a: ['전기로 기절시킨다', '독을 쏜다', '불을 낸다', '모래를 뿌린다'], c: 0, e: '강한 전기로 먹이를 기절시켜요.' },
+  { q: '해파리에게 없는 것은?', a: ['뇌', '입', '촉수', '몸'], c: 0, e: '해파리는 뇌가 없어도 헤엄치고 먹이를 잡아요.' },
+  { q: '오징어가 도망갈 때 뿜는 것은?', a: ['먹물', '물', '불꽃', '모래'], c: 0, e: '먹물로 적의 눈을 가려요.' },
+  { q: '게가 편하게 걷는 방향은?', a: ['옆으로', '앞으로', '뒤로', '위로'], c: 0, e: '다리 구조 때문에 옆으로 걷는 게 가장 편해요.' },
+  { q: '심해 물고기가 스스로 빛을 내는 이유는?', a: ['먹이 유인 · 소통', '추워서', '심심해서', '배고파서 우는 것'], c: 0, e: '어두운 심해에서 빛으로 먹이를 부르거나 신호를 보내요.' },
+  { q: '큰 물고기를 잡을 때 필요한 것은?', a: ['좋은 낚싯대와 힘', '큰 가방', '아침 시간', '노래'], c: 0, e: '낚싯대의 힘이 모자라면 줄이 끊어져요.' },
+  { q: '낚시 날씨 중 비는 어떤 영향을 줄까요?', a: ['특별한 물고기가 나온다', '아무 영향 없다', '낚시가 안 된다', '배가 빨라진다'], c: 0, e: '비 오는 날에만 나오는 물고기가 있어요.' },
+  { q: '무지개 변이의 값 배수는 약 몇 배일까요?', a: ['3배 이상', '1배', '0.5배', '10000배'], c: 0, e: '무지개 변이는 값이 3배 넘게 올라요.' },
+  { q: '낚시 대회 점수는 무엇일까요?', a: ['잡은 물고기 값', '레벨', '시간', '가방 크기'], c: 0, e: '하루 동안 잡은 물고기의 값이 점수가 돼요.' },
+  { q: '납품 의뢰에 낸 물고기는 어떻게 될까요?', a: ['가방에서 빠진다', '더 커진다', '수족관으로 간다', '다시 돌아온다'], c: 0, e: '의뢰를 채우면 보상을 받는 대신 물고기가 사라져요.' },
+  { q: '원정대는 게임을 꺼도 계속 흐를까요?', a: ['그렇다', '아니다', '밤에만', '비 올 때만'], c: 0, e: '시간이 지나면 돌아오니 나중에 받으면 돼요.' },
+  { q: '섬 임무를 모두 채우면?', a: ['큰 보상을 받는다', '섬이 사라진다', '낚시가 어려워진다', '아무것도 없다'], c: 0, e: '섬마다 세 단계 목표가 있어요.' },
+  { q: '올클리어 보너스를 받으려면?', a: ['오늘 할 일을 8개 이상 끝낸다', '코인 1억', '레벨 100', '친구 3명'], c: 0, e: '일일 · 주간 · 퀴즈 · 납품 같은 할 일을 8개 이상 마치면 받아요.' }
+];
+QZ2.forEach(x => { QZ.push(x); });
+// 정답이 늘 첫 번째에 오지 않도록, 문제마다 보기 순서를 한 번씩 돌려 놓아요 (문제 글로 정한 값이라 항상 같아요)
+QZ.forEach(x => {
+  const k = xHash(x.q) % x.a.length;
+  if (!k) return;
+  x.a = x.a.slice(k).concat(x.a.slice(0, k));
+  x.c = (x.c - k + x.a.length) % x.a.length;
+});
+
+/* =====================================================================
+   🌤️ 낚시 예보: 지금 날씨와 시간, 보스 상태를 보고 어떤 낚시가 좋은지 알려 줘요
+   ===================================================================== */
+const FC_WX = [
+  ['gold', '✨', '황금 시간'], ['rain', '🌧️', '비'], ['storm', '⛈️', '폭풍'], ['fog', '🌫️', '안개'],
+  ['aurora', '🌌', '오로라'], ['eclipse', '🌑', '일식'], ['meteor', '☄️', '유성우'], ['blizz', '❄️', '눈보라'],
+  ['dawn', '🌅', '새벽'], ['rainbow', '🌈', '무지개'], ['lightning', '⚡', '번개'], ['wind', '💨', '바람']
+];
+function fcActive() {
+  return FC_WX.filter(w => W[w[0]] > 0);
+}
+function fcPhase() {
+  const p = dayPhase();
+  if (p < -0.15) return { em: '🌙', n: '밤', tip: '밤에만 나오는 물고기를 노려요' };
+  if (p < 0.2) return { em: '🌅', n: '새벽 · 저녁', tip: '낮과 밤 물고기가 섞여요' };
+  return { em: '☀️', n: '낮', tip: '무난하게 낚시하기 좋은 시간이에요' };
+}
+function fcFishNow() {
+  const phase = isNight();
+  const act = fcActive().map(w => w[0]);
+  return DX_FISH.filter(f => {
+    if (f.night && !phase) return false;
+    if (f.wx && act.indexOf(f.wx) < 0 && !(f.wx === 'rain' && W.storm > 0)) return false;
+    return !!(f.night || f.wx);
+  });
+}
+function fcScore() {
+  let s = 50;
+  const a = fcActive().map(w => w[0]);
+  ['gold', 'dawn', 'rainbow', 'aurora', 'meteor'].forEach(k => { if (a.indexOf(k) >= 0) s += 12; });
+  ['rain', 'fog'].forEach(k => { if (a.indexOf(k) >= 0) s += 6; });
+  if (a.indexOf('blizz') >= 0 || a.indexOf('storm') >= 0) s -= 4;
+  if (isNight()) s += 4;
+  if (BOSS.active) s += 15;
+  return Math.max(10, Math.min(100, s));
+}
+MORE.push({
+  id: 'fc', em: '🌤️', n: '낚시 예보', d: '지금 낚시하기 좋은가요?',
+  html() {
+    const ph = fcPhase(), act = fcActive(), score = fcScore(), fish = fcFishNow();
+    let h = `<div class="row" style="flex-direction:column;align-items:stretch"><div style="display:flex;justify-content:space-between"><b>${ph.em} ${ph.n}</b><b>낚시 지수 ${score}</b></div><div class="xp2"><i style="width:${score}%;background:${score >= 70 ? '#22c55e' : score >= 45 ? '#facc15' : '#f87171'}"></i></div><small>${ph.tip}</small></div>`;
+    h += '<h3>지금 날씨</h3>';
+    h += act.length ? '<div style="display:flex;flex-wrap:wrap;gap:6px">' + act.map(w => `<span style="background:#1e3a5f;border-radius:10px;padding:5px 10px;font-weight:900">${w[1]} ${w[2]} ${Math.ceil(W[w[0]])}초</span>`).join('') + '</div>' : '<p style="opacity:.8">특별한 날씨가 없어요</p>';
+    if (BOSS.active) h += '<div class="row" style="margin-top:8px;outline:2px solid #f87171"><div class="em">🐙</div><div class="tx"><b>보스가 나타났어요!</b><small>좋은 낚싯대로 도전해 보세요</small></div></div>';
+    else h += `<p style="font-size:12px;opacity:.75">다음 보스는 약 ${Math.max(0, Math.ceil(BOSS.next))}초 뒤에 올 수 있어요</p>`;
+    h += `<h3>지금 노릴 수 있는 특별한 물고기 (${fish.length})</h3><div class="pgrid">` + fish.slice(0, 24).map(f => `<div class="pc"><div class="e">${f.em}</div><b>${f.name.slice(0, 7)}</b><small style="color:${RAR[f.rar].c}">${RAR[f.rar].n}</small></div>`).join('') + '</div>';
+    if (!fish.length) h += '<p style="text-align:center;opacity:.75">조건이 맞는 특별한 물고기가 아직 없어요</p>';
+    return h;
+  }
+});
+
+/* =====================================================================
+   🏆 트로피 진열장: 이룬 기록을 트로피로 모아 보여 줘요 (업적 · 세트 · 도감 · 숙련 · 시즌)
+   ===================================================================== */
+function trList() {
+  const out = [];
+  FI_ACH.forEach(a => { if (achData().claim[a.id]) out.push({ em: a.em, n: a.n, g: '업적' }); });
+  SETS.forEach(s => { if (stData().claim[s.id]) out.push({ em: s.em, n: s.n, g: '세트' }); });
+  if (mdData().claim.all) out.push({ em: '🧬', n: '변이 전부 발견', g: '도감' });
+  ISLN.forEach((n, i) => { if (psData().claim[i]) out.push({ em: ISLE[i], n: n + ' 여권', g: '여행' }); });
+  const ss = ssData();
+  if (ss.done > 0) out.push({ em: '🏅', n: '시즌 완주 ×' + ss.done, g: '시즌' });
+  return out;
+}
+const TR_GROUPS = ['업적', '세트', '도감', '여행', '시즌'];
+let trGroup = '';
+MORE.push({
+  id: 'tr', em: '🏆', n: '트로피 진열장', d: '이룬 기록 모아 보기',
+  html() {
+    const all = trList(), list = all.filter(t => !trGroup || t.g === trGroup);
+    let h = `<p style="text-align:center;font-size:13px">모은 트로피 <b>${all.length}</b>개</p>`;
+    h += '<div class="tabs" style="flex-wrap:wrap"><button data-tg="" class="' + (!trGroup ? 'on' : '') + '">전체</button>' + TR_GROUPS.map(g => `<button data-tg="${g}" class="${trGroup === g ? 'on' : ''}">${g} ${all.filter(t => t.g === g).length}</button>`).join('') + '</div>';
+    h += list.length ? '<div class="pgrid">' + list.map(t => `<div class="pc on"><div class="e">${t.em}</div><b>${t.n.slice(0, 9)}</b><small>${t.g}</small></div>`).join('') + '</div>' : '<p style="text-align:center;opacity:.75">아직 트로피가 없어요. 업적을 받아 보세요!</p>';
+    return h;
+  },
+  bind(q) { q('[data-tg]').forEach(b => { b.onclick = () => { trGroup = b.dataset.tg; moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🌱 초보 가이드: 처음 시작하는 사람을 위한 열두 걸음 체크리스트 (끝내면 보너스)
+   ===================================================================== */
+const GD_STEPS = [
+  { id: 'g1', n: '첫 물고기 잡기', ok: () => S.st.caught >= 1 },
+  { id: 'g2', n: '물고기 10마리 잡기', ok: () => S.st.caught >= 10 },
+  { id: 'g3', n: '레벨 5 달성', ok: () => S.lv >= 5 },
+  { id: 'g4', n: '미끼 장착하기', ok: () => !!curBait() || msData().bait && Object.keys(msData().bait).length > 0 },
+  { id: 'g5', n: '새 낚싯대 사기', ok: () => S.rods.length >= 2 },
+  { id: 'g6', n: '도감 10종 채우기', ok: () => dxCount() >= 10 },
+  { id: 'g7', n: '희귀 이상 물고기 잡기', ok: () => S.st.rare >= 1 },
+  { id: 'g8', n: '일일 미션 1개 끝내기', ok: () => S.cnt.daily >= 1 },
+  { id: 'g9', n: '배 사기', ok: () => S.boats.length >= 1 },
+  { id: 'g10', n: '수족관에 물고기 넣기', ok: () => aqData().tanks.length >= 1 },
+  { id: 'g11', n: '업적 1개 받기', ok: () => achCount() >= 1 },
+  { id: 'g12', n: '다른 섬에 가 보기', ok: () => psCount() >= 2 }
+];
+const GD_RW = { c: 5000, x: 300, it: { crate2: 1 }, bi: { 3: 5 } };
+function gdData() { return xs('gd', { all: 0 }); }
+function gdDone() { return GD_STEPS.filter(s => s.ok()).length; }
+function gdReady() { return gdDone() >= GD_STEPS.length && !gdData().all; }
+function gdClaim() {
+  if (!gdReady()) return false;
+  gdData().all = 1;
+  toast('🌱 초보 가이드 완료! ' + xGive(GD_RW), 3200);
+  return true;
+}
+MORE.push({
+  id: 'gd', em: '🌱', n: '초보 가이드', d: '열두 걸음 체크리스트',
+  badge: gdReady,
+  html() {
+    const n = gdDone();
+    let h = `<p style="text-align:center;font-size:13px">${n}/${GD_STEPS.length} 완료</p><div class="xp2"><i style="width:${n / GD_STEPS.length * 100}%"></i></div>`;
+    h += `<button class="btn ${gdReady() ? 'p' : ''}" data-gc="1" style="margin:8px 0;${gdReady() || gdData().all ? '' : 'opacity:.55'}">${gdData().all ? '✅ 완료 보상을 받았어요' : '🎁 모두 끝내면 · ' + xRw(GD_RW)}</button>`;
+    GD_STEPS.forEach((s, i) => {
+      const ok = s.ok();
+      h += `<div class="row" style="padding:6px 10px;opacity:${ok ? .6 : 1}"><div class="em" style="font-size:22px;flex-basis:30px">${ok ? '✅' : (i + 1)}</div><div class="tx"><b>${s.n}</b></div></div>`;
+    });
+    return h;
+  },
+  bind(q) { q('[data-gc]').forEach(b => { b.onclick = () => { gdClaim(); moreRender(); }; }); }
+});
+
+/* =====================================================================
+   📋 내 낚시 대시보드: 한 화면에서 숫자로 보는 내 기록 (등급별 · 구역별 · 도감 · 가방)
+   ===================================================================== */
+function dbRarCounts() {
+  const c = RAR.map(() => 0);
+  DX_FISH.forEach(f => { const d = S.dex[f.id]; if (d) c[f.rar] += d.n; });
+  return c;
+}
+function dbRarSeen() {
+  const c = RAR.map(() => [0, 0]);
+  DX_FISH.forEach(f => { c[f.rar][1]++; if (S.dex[f.id]) c[f.rar][0]++; });
+  return c;
+}
+function dbBagStat() {
+  const n = S.bag.length, tot = S.bag.reduce((a, b) => a + b.v, 0), mut = S.bag.filter(it => it.m >= 0).length;
+  const best = S.bag.reduce((a, b) => (!a || b.v > a.v ? b : a), null);
+  return { n, tot, mut, best };
+}
+function dbPerHour() {
+  const rows = grLast7();
+  const days = rows.filter(r => r.e > 0).length || 1;
+  return Math.round(rows.reduce((a, r) => a + r.e, 0) / days);
+}
+MORE.push({
+  id: 'db', em: '📋', n: '내 낚시 대시보드', d: '숫자로 보는 내 기록',
+  html() {
+    const seen = dbRarSeen(), cnt = dbRarCounts(), bag = dbBagStat();
+    const cell = (a, b) => `<div style="background:#0b1226;border-radius:10px;padding:8px;text-align:center"><div style="font-size:11px;opacity:.75">${a}</div><b>${b}</b></div>`;
+    let h = '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">' + cell('레벨', S.lv) + cell('잡은 물고기', fmt(S.st.caught)) + cell('누적 코인', fmt(S.st.earned)) + cell('가장 큰 물고기', fmtKg(S.st.big)) + cell('완벽한 포획', fmt(S.cnt.perfect || 0)) + cell('보스 처치', fmt(S.cnt.boss || 0)) + '</div>';
+    h += '<h3>등급별 도감 · 잡은 수</h3>';
+    RAR.forEach((r, i) => {
+      if (!seen[i][1]) return;
+      h += `<div class="row" style="padding:6px 10px"><div class="tx"><b style="color:${r.c}">${r.n}</b><div class="xp2"><i style="width:${seen[i][0] / seen[i][1] * 100}%;background:${r.c}"></i></div></div><div style="text-align:right;font-size:12px">${seen[i][0]}/${seen[i][1]}<br>${fmt(cnt[i])}마리</div></div>`;
+    });
+    h += '<h3>가방</h3><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">' + cell('마리 수', bag.n) + cell('총 값', fmt(bag.tot)) + cell('변이', bag.mut) + '</div>';
+    if (bag.best) h += `<div class="row" style="margin-top:6px"><div class="em">${FISH[bag.best.id].em}</div><div class="tx"><b>가방에서 가장 비싼 물고기</b><small>${FISH[bag.best.id].name} · 🪙 ${fmt(bag.best.v)}</small></div></div>`;
+    h += `<h3>벌이</h3><p style="font-size:13px;margin:0">활동한 날 하루 평균 🪙 ${fmt(dbPerHour())} · 수족관에 쌓인 🪙 ${fmt(aqData().bank)}</p>`;
+    return h;
+  }
+});
+
+/* =====================================================================
+   🪱 미끼 도감: 모든 미끼의 능력과, 그 미끼를 좋아하는 물고기를 한눈에 봐요
+   ===================================================================== */
+let bdSort = 'price', bdOpen = -1;
+const BD_SORTS = [['price', '값'], ['pl', '선호 행운'], ['ul', '전체 행운'], ['lure', '입질'], ['res', '내구']];
+function bdFans(i) { return DX_FISH.filter(f => (f.pb || []).indexOf(i) >= 0); }
+function bdList() {
+  return BAITS.map((b, i) => ({ b, i })).sort((a, c) => (c.b[bdSort] || 0) - (a.b[bdSort] || 0));
+}
+function bdBestFor(f) {
+  const list = (f.pb || []).map(i => ({ i, b: BAITS[i] })).filter(o => o.b);
+  if (!list.length) return null;
+  list.sort((a, b) => (b.b.pl + b.b.ul) - (a.b.pl + a.b.ul));
+  return list[0];
+}
+function bdOwned(i) { return S.bi[i] || 0; }
+function bdEquip(i) {
+  if (!bdOwned(i)) { toast('이 미끼가 가방에 없어요'); return false; }
+  S.bait = i;
+  toast(BAITS[i].em + ' ' + BAITS[i].n + ' 장착!', 1400);
+  saveNow();
+  return true;
+}
+MORE.push({
+  id: 'bd', em: '🪱', n: '미끼 도감', d: '미끼 능력 · 좋아하는 물고기',
+  html() {
+    let h = '<div class="tabs" style="flex-wrap:wrap">' + BD_SORTS.map(s => `<button data-bs="${s[0]}" class="${bdSort === s[0] ? 'on' : ''}">${s[1]}순</button>`).join('') + '</div>';
+    bdList().forEach(o => {
+      const b = o.b, i = o.i, open = bdOpen === i, own = bdOwned(i);
+      h += `<div class="row" style="flex-direction:column;align-items:stretch;opacity:${own ? 1 : .8}"><div style="display:flex;justify-content:space-between;gap:8px;cursor:pointer" data-bo="${i}"><b>${b.em} ${b.n}</b><span>${own ? '보유 ' + fmt(own) : '🪙 ' + fmt(b.price)}</span></div><small>선호 행운 +${b.pl}% · 전체 +${b.ul}% · 입질 +${b.lure}% · 내구 +${b.res}%</small>`;
+      if (open) {
+        const fans = bdFans(i);
+        h += `<small style="margin-top:4px">좋아하는 물고기 ${fans.length}종</small><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">` + fans.slice(0, 30).map(f => `<span style="font-size:20px;opacity:${S.dex[f.id] ? 1 : .35}" title="${f.name}">${f.em}</span>`).join('') + '</div>';
+        if (own) h += `<button class="btn ${S.bait === i ? 'dis' : ''}" data-be="${i}" style="margin:6px 0 0">${S.bait === i ? '장착 중' : '장착하기'}</button>`;
+      }
+      h += '</div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-bs]').forEach(b => { b.onclick = () => { bdSort = b.dataset.bs; moreRender(); }; });
+    q('[data-bo]').forEach(b => { b.onclick = () => { bdOpen = bdOpen === +b.dataset.bo ? -1 : +b.dataset.bo; moreRender(); }; });
+    q('[data-be]').forEach(b => { b.onclick = () => { bdEquip(+b.dataset.be); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   ⚓ 선착장: 가진 배와 살 수 있는 배의 능력을 보고, 원정대가 어떻게 되는지 확인해요
+   ===================================================================== */
+function dkStats(b) {
+  return [['🚀 속도', b.sp], ['🎛️ 조향', b.st], ['🪤 통발', b.cg + '개'], ['⭐ 필요 레벨', b.lv || '-']];
+}
+function dkOwned(i) { return S.boats.indexOf(i) >= 0; }
+function dkNext() {
+  return BOATS.map((b, i) => ({ b, i })).filter(o => !dkOwned(o.i) && o.b.p).sort((a, b) => a.b.p - b.b.p)[0];
+}
+function dkTotalValue() {
+  return S.boats.reduce((a, i) => a + (BOATS[i].p || 0), 0);
+}
+let dkSel = 0;
+MORE.push({
+  id: 'dk', em: '⚓', n: '선착장', d: '배 능력 · 원정 현황',
+  html() {
+    if (dkSel >= BOATS.length) dkSel = 0;
+    const ex = exData(), nx = dkNext();
+    let h = `<div class="row"><div class="em">⛵</div><div class="tx"><b>내 배 ${S.boats.length}척 · 원정 칸 ${ex.list.length}/${exSlots()}</b><small>배 값 합계 🪙 ${fmt(dkTotalValue())} · 원정 완료 ${fmt(ex.done)}번</small></div></div>`;
+    if (nx) h += `<div class="row"><div class="em">${nx.b.em || '🚤'}</div><div class="tx"><b>다음 배: ${nx.b.n}</b><small>🪙 ${fmt(nx.b.p)} · ${S.coins >= nx.b.p ? '살 수 있어요 (상점)' : '부족 ' + fmt(nx.b.p - S.coins)}</small></div></div>`;
+    h += '<div class="pgrid">' + BOATS.map((b, i) => `<div class="pc ${i === dkSel ? 'on' : ''}" data-ds="${i}"><div class="e">${dkOwned(i) ? (b.em || '🚤') : '🔒'}</div><b>${b.n.slice(0, 8)}</b>${b.p ? '🪙 ' + fmt(b.p) : '기본'}</div>`).join('') + '</div>';
+    const b = BOATS[dkSel];
+    h += `<div class="row" style="flex-direction:column;align-items:stretch;margin-top:8px"><div style="display:flex;justify-content:space-between"><b>${b.em || '🚤'} ${b.n}</b><span>${dkOwned(dkSel) ? '보유 중' : b.p ? '🪙 ' + fmt(b.p) : '기본'}</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px">` + dkStats(b).map(s => `<div style="background:#0b1226;border-radius:8px;padding:6px 8px;font-size:12px;display:flex;justify-content:space-between"><span>${s[0]}</span><b>${s[1]}</b></div>`).join('') + '</div></div>';
+    return h;
+  },
+  bind(q) { q('[data-ds]').forEach(b => { b.onclick = () => { dkSel = +b.dataset.ds; moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🎯 오늘의 목표 정하기: 하루 목표(물고기 수 · 코인)를 직접 정하고, 이루면 보상을 받아요
+   ===================================================================== */
+const GL_OPTS = {
+  fish: { n: '물고기', em: '🐟', steps: [10, 25, 50, 100, 200], rw: n => ({ c: xScale(n * 40), x: Math.round(n * .8) }) },
+  coin: { n: '번 코인', em: '🪙', steps: [5000, 20000, 100000, 500000], rw: n => ({ c: Math.round(n * .15), x: Math.round(Math.sqrt(n) / 2) }) },
+  rare: { n: '희귀 이상', em: '💎', steps: [3, 8, 20, 50], rw: n => ({ c: xScale(n * 700), x: n * 12, it: n >= 8 ? { crate2: 1 } : { crate1: 1 } }) }
+};
+function glData() {
+  const d = xs('gl', { d: '', kind: 'fish', idx: 0, base: 0, done: 0, total: 0, streak: 0, last: '' });
+  if (d.d !== xDay()) {
+    d.d = xDay();
+    d.done = 0;
+    d.base = glCur(d.kind);
+  }
+  return d;
+}
+function glCur(kind) {
+  return kind === 'fish' ? S.st.caught : kind === 'coin' ? S.st.earned : S.st.rare;
+}
+function glGoal() {
+  const d = glData(), o = GL_OPTS[d.kind];
+  return o.steps[Math.min(d.idx, o.steps.length - 1)];
+}
+function glProgress() {
+  const d = glData();
+  return Math.max(0, glCur(d.kind) - d.base);
+}
+function glSet(kind, idx) {
+  const d = glData();
+  if (d.done) { toast('오늘 목표는 이미 이뤘어요'); return false; }
+  d.kind = kind;
+  d.idx = idx;
+  d.base = glCur(kind);
+  saveNow();
+  return true;
+}
+function glReady() { return !glData().done && glProgress() >= glGoal(); }
+function glClaim() {
+  if (!glReady()) return false;
+  const d = glData(), o = GL_OPTS[d.kind], g = glGoal();
+  d.done = 1;
+  d.total++;
+  d.streak = d.last === xDayAgo(1) ? d.streak + 1 : 1;
+  d.last = xDay();
+  const bonus = Math.min(1.5, 1 + d.streak * .05);
+  const r = o.rw(g);
+  r.c = Math.round(r.c * bonus);
+  toast('🎯 오늘의 목표 달성! ' + xGive(r) + (bonus > 1 ? ' (연속 보너스 ×' + bonus.toFixed(2) + ')' : ''), 3400);
+  return true;
+}
+MORE.push({
+  id: 'gl', em: '🎯', n: '오늘의 목표', d: '하루 목표를 직접 정해요',
+  badge: glReady,
+  html() {
+    const d = glData(), o = GL_OPTS[d.kind], g = glGoal(), p = Math.min(g, glProgress());
+    let h = `<div class="row" style="flex-direction:column;align-items:stretch"><div style="display:flex;justify-content:space-between"><b>${o.em} ${o.n} ${fmt(g)}${d.kind === 'coin' ? '' : '마리'}</b><span>${fmt(p)}/${fmt(g)}</span></div><div class="xp2"><i style="width:${p / g * 100}%"></i></div><small>보상 ${xRw(o.rw(g))} · 연속 ${d.streak}일 · 달성 ${d.total}번</small></div>`;
+    h += `<button class="btn ${glReady() ? 'p' : ''}" data-gc="1" style="margin:8px 0;${glReady() || d.done ? '' : 'opacity:.55'}">${d.done ? '✅ 오늘 목표를 이뤘어요' : '🎁 목표 보상 받기'}</button>`;
+    h += '<h3>목표 바꾸기 (오늘 처음부터 다시 세요)</h3>';
+    Object.keys(GL_OPTS).forEach(k => {
+      h += `<div style="margin-bottom:6px"><b style="font-size:13px">${GL_OPTS[k].em} ${GL_OPTS[k].n}</b><div class="tabs" style="flex-wrap:wrap;margin-top:4px">` + GL_OPTS[k].steps.map((n, i) => `<button data-gs="${k}:${i}" class="${d.kind === k && d.idx === i ? 'on' : ''}">${fmt(n)}</button>`).join('') + '</div></div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-gc]').forEach(b => { b.onclick = () => { glClaim(); moreRender(); }; });
+    q('[data-gs]').forEach(b => {
+      b.onclick = () => {
+        const a = b.dataset.gs.split(':');
+        glSet(a[0], +a[1]);
+        moreRender();
+      };
+    });
+  }
+});
+
+/* =====================================================================
+   📝 낚시 메모장: 오늘 있었던 일이나 기억하고 싶은 것을 적어 두면 날짜별로 남아요
+   ===================================================================== */
+const NT_MAX = 40, NT_LEN = 120;
+function ntData() { return xs('nt', { list: [] }); }
+function ntAdd(text) {
+  const t = String(text || '').trim().slice(0, NT_LEN);
+  if (!t) { toast('내용을 적어 주세요'); return false; }
+  const d = ntData();
+  d.list.unshift({ d: xDay(), t, f: '' });
+  if (d.list.length > NT_MAX) d.list.length = NT_MAX;
+  saveNow();
+  return true;
+}
+function ntDel(i) {
+  const d = ntData();
+  if (!d.list[i]) return false;
+  d.list.splice(i, 1);
+  saveNow();
+  return true;
+}
+function ntAutoLine() {
+  const best = S.st.big;
+  return '오늘 잡은 물고기 ' + glProgress() + '마리 · 최고 기록 ' + fmtKg(best) + ' · Lv.' + S.lv;
+}
+MORE.push({
+  id: 'nt', em: '📝', n: '낚시 메모장', d: '날짜별 한 줄 기록',
+  html() {
+    const d = ntData();
+    let h = `<div class="row" style="flex-direction:column;align-items:stretch"><input id="ntIn" maxlength="${NT_LEN}" placeholder="기억하고 싶은 것을 적어요 (최대 ${NT_LEN}자)" style="width:100%;box-sizing:border-box;border:0;border-radius:10px;padding:10px;font-size:14px"><div style="display:flex;gap:8px;margin-top:6px"><button class="btn" data-na="1" style="margin:0;flex:1">저장</button><button class="btn" data-ns="1" style="margin:0;flex:1">오늘 기록 자동으로 적기</button></div></div>`;
+    h += `<p style="text-align:center;font-size:12px;opacity:.75">메모 ${d.list.length}/${NT_MAX}</p>`;
+    d.list.forEach((n, i) => {
+      h += `<div class="row" style="padding:6px 10px"><div class="tx"><small>${n.d}</small><b style="font-size:13px;word-break:break-all">${esc(n.t)}</b></div><button data-nd="${i}" class="red">✕</button></div>`;
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-na]').forEach(b => {
+      b.onclick = () => {
+        const el = document.getElementById('ntIn');
+        if (ntAdd(el && el.value)) moreRender();
+      };
+    });
+    q('[data-ns]').forEach(b => { b.onclick = () => { ntAdd(ntAutoLine()); moreRender(); }; });
+    q('[data-nd]').forEach(b => { b.onclick = () => { ntDel(+b.dataset.nd); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   📅 낚시 연보: 처음 해낸 일들을 날짜와 함께 기록해서 보여 줘요
+   (레벨 · 첫 희귀 · 첫 신화 · 첫 변이 · 기록 경신 등)
+   ===================================================================== */
+const CH_MAX = 60;
+function chData() { return xs('ch', { list: [], seen: {}, start: '' }); }
+function chAdd(key, em, text) {
+  const d = chData();
+  if (d.seen[key]) return false;
+  d.seen[key] = 1;
+  d.list.unshift({ d: xDay(), em, t: text });
+  if (d.list.length > CH_MAX) d.list.length = CH_MAX;
+  return true;
+}
+function chDays() {
+  const d = chData();
+  if (!d.start) d.start = xDay();
+  return Math.max(1, Math.round((Date.parse(xDay()) - Date.parse(d.start)) / 864e5) + 1);
+}
+XH.catch.push((it, f) => {
+  const d = chData();
+  if (!d.start) d.start = xDay();
+  if (f.rar >= 1) chAdd('r1', '💎', '첫 희귀 물고기: ' + f.name);
+  if (f.rar >= 2) chAdd('r2', '💜', '첫 에픽 물고기: ' + f.name);
+  if (f.rar >= 3) chAdd('r3', '🌟', '첫 전설 물고기: ' + f.name);
+  if (f.rar >= 4) chAdd('r4', '🔥', '첫 신화 물고기: ' + f.name);
+  if (it.m >= 0) chAdd('m0', '🧬', '첫 변이 물고기: ' + MUT[it.m].n + ' ' + f.name);
+  if (f.boss) chAdd('boss', '🐙', '첫 보스 처치: ' + f.name);
+  if (it.w >= 100) chAdd('w100', '⚖️', '100kg 넘는 물고기: ' + f.name);
+  if (it.w >= 1000) chAdd('w1k', '⚖️', '1t 넘는 물고기: ' + f.name);
+  if (S.st.caught === 100) chAdd('c100', '🎣', '물고기 100마리 달성');
+  if (S.st.caught === 1000) chAdd('c1k', '🎣', '물고기 1,000마리 달성');
+});
+XH.lvl.push(lv => {
+  [10, 20, 30, 40, 50, 60, 80, 100].forEach(n => { if (lv >= n) chAdd('lv' + n, '⭐', '레벨 ' + n + ' 달성'); });
+});
+XH.isl.push(i => { chAdd('isl' + i, ISLE[i], ISLN[i] + ' 첫 방문'); });
+MORE.push({
+  id: 'ch', em: '📅', n: '낚시 연보', d: '처음 해낸 일들',
+  html() {
+    const d = chData();
+    let h = `<div class="row"><div class="em">🎣</div><div class="tx"><b>낚시를 시작한 지 ${chDays()}일째</b><small>시작일 ${d.start || xDay()} · 기록 ${d.list.length}개</small></div></div>`;
+    h += d.list.length ? d.list.map(n => `<div class="row" style="padding:6px 10px"><div class="em" style="font-size:22px;flex-basis:30px">${n.em}</div><div class="tx"><b style="font-size:13px">${esc(n.t)}</b><small>${n.d}</small></div></div>`).join('') : '<p style="text-align:center;opacity:.75">처음 하는 일들이 여기에 기록돼요</p>';
+    return h;
+  }
+});
+
+/* =====================================================================
+   🏆 업적 3집: 목표 · 메모 · 미끼 · 선착장 · 연보 같은 새 기능에 맞는 업적
+   ===================================================================== */
+const ACH3 = [
+  { id: 'gl1', em: '🎯', n: '목표를 이루는 사람', d: '오늘의 목표 1번 달성', v: () => glData().total, g: 1, r: { c: 4000 } },
+  { id: 'gl7', em: '🎯', n: '꾸준한 목표', d: '오늘의 목표 7번 달성', v: () => glData().total, g: 7, r: { c: 30000, it: { crate2: 1 } } },
+  { id: 'gl30', em: '🎯', n: '목표의 달인', d: '오늘의 목표 30번 달성', v: () => glData().total, g: 30, r: { c: 150000, it: { chest: 2 } } },
+  { id: 'nt1', em: '📝', n: '첫 메모', d: '메모 1개 남기기', v: () => ntData().list.length, g: 1, r: { c: 1500 } },
+  { id: 'nt10', em: '📝', n: '기록하는 낚시꾼', d: '메모 10개 남기기', v: () => ntData().list.length, g: 10, r: { c: 10000 } },
+  { id: 'ch5', em: '📅', n: '낚시 연대기', d: '연보 기록 5개', v: () => chData().list.length, g: 5, r: { c: 8000 } },
+  { id: 'ch15', em: '📅', n: '살아 있는 역사', d: '연보 기록 15개', v: () => chData().list.length, g: 15, r: { c: 60000, it: { crate2: 2 } } },
+  { id: 'bd1', em: '🪱', n: '미끼 연구가', d: '미끼 5종 사용해 보기', v: () => Object.keys(msData().bait).length, g: 5, r: { c: 6000 } },
+  { id: 'dk1', em: '⚓', n: '작은 선단', d: '배 2척 보유', v: () => S.boats.length, g: 2, r: { c: 5000 } },
+  { id: 'stg', em: '🧩', n: '세트 수집가', d: '세트 3개 완성', v: () => Object.keys(stData().claim).length, g: 3, r: { c: 20000, it: { crate2: 1 } } },
+  { id: 'stg2', em: '🧩', n: '세트 마스터', d: '세트 10개 완성', v: () => Object.keys(stData().claim).length, g: 10, r: { c: 150000, it: { chest: 2 } } },
+  { id: 'mk1', em: '📊', n: '시세를 읽는 눈', d: '시세 덕분에 코인 5,000 더 벌기', v: () => mkData().gain, g: 5000, r: { c: 12000 } },
+  { id: 'gd1', em: '🌱', n: '초보 졸업', d: '초보 가이드 완료', v: () => gdData().all, g: 1, r: { c: 5000 } }
+];
+ACH3.forEach(a => { if (!FI_ACH.some(x => x.id === a.id)) FI_ACH.push(a); });
+
+/* =====================================================================
+   🎪 낚시 축제 달력: 요일마다 다른 축제가 열려요. 축제 날에는 해당 물고기 값이 올라요
+   (값 보너스는 잡을 때 물고기 값에 더해져요)
+   ===================================================================== */
+const FEST = [
+  { n: '일요일 가족 낚시 한마당', em: '👨‍👩‍👧', d: '모든 물고기 값 +5%', f: () => true, b: .05 },
+  { n: '월요일 일반 어종 장터', em: '🐟', d: '일반 등급 값 +20%', f: f => f.rar === 0, b: .2 },
+  { n: '화요일 연안 축제', em: '🌊', d: '연안 구역 값 +15%', f: f => f.zone === 0, b: .15 },
+  { n: '수요일 희귀 어종의 날', em: '💎', d: '희귀 등급 값 +20%', f: f => f.rar === 1, b: .2 },
+  { n: '목요일 심해 탐험제', em: '🦑', d: '심해 구역 값 +15%', f: f => f.zone === 2, b: .15 },
+  { n: '금요일 밤낚시 축제', em: '🌙', d: '밤 물고기 값 +25%', f: f => f.night, b: .25 },
+  { n: '토요일 대어 대회', em: '🏆', d: '에픽 이상 값 +10%', f: f => f.rar >= 2, b: .1 }
+];
+function fsToday() { return FEST[new Date().getDay()]; }
+function fsData() { return xs('fs', { gain: 0, n: 0 }); }
+XH.catch.push((it, f) => {
+  const fe = fsToday();
+  if (!fe.f(f)) return;
+  const e = Math.round(it.v * fe.b);
+  if (e <= 0) return;
+  it.v += e;
+  fsData().gain += e;
+  fsData().n++;
+});
+MORE.push({
+  id: 'fs', em: '🎪', n: '낚시 축제 달력', d: '요일별 값 보너스',
+  html() {
+    const today = new Date().getDay(), fe = FEST[today], dn = ['일', '월', '화', '수', '목', '금', '토'];
+    let h = `<div class="row" style="outline:2px solid #fb923c"><div class="em">${fe.em}</div><div class="tx"><b>오늘은 ${fe.n}!</b><small>${fe.d}</small></div></div>`;
+    h += `<p style="text-align:center;font-size:12px;opacity:.8">축제 덕분에 더 번 코인 ${fmt(fsData().gain)} · 보너스를 받은 물고기 ${fmt(fsData().n)}마리</p><h3>이번 주 축제</h3>`;
+    for (let k = 0; k < 7; k++) {
+      const i = (today + k) % 7, x = FEST[i];
+      h += `<div class="row" style="padding:6px 10px;opacity:${k ? .8 : 1}"><div class="em" style="font-size:22px;flex-basis:30px">${x.em}</div><div class="tx"><b>${dn[i]}요일 ${k ? '' : '(오늘)'}</b><small>${x.n} · ${x.d}</small></div></div>`;
+    }
+    return h;
+  }
+});
+
+/* =====================================================================
+   🥇 대어 순위표: 이웃 낚시꾼들의 이번 주 최고 기록과 내 기록을 견줘요
+   - 내 기록은 이번 주에 잡은 가장 큰 물고기 (주가 바뀌면 처음부터)
+   ===================================================================== */
+const LD_NAMES = ['바다곰', '파란고래', '갈매기', '낚시왕', '조개', '산호', '돌고래', '초보낚시'];
+function ldData() {
+  const d = xs('ld', { w: -1, best: 0, id: -1, claim: {} });
+  if (d.w !== xWeek()) { d.w = xWeek(); d.best = 0; d.id = -1; d.claim = {}; }
+  return d;
+}
+XH.catch.push((it, f) => {
+  const d = ldData();
+  if (it.w > d.best) { d.best = it.w; d.id = f.id; }
+});
+function ldRows() {
+  const rnd = xRand(xHash(xWeek() + 'ld')), mine = ldData();
+  const base = Math.max(2, S.st.big * .35);
+  const rows = LD_NAMES.map(n => ({ n, w: Math.round(base * (.3 + rnd() * 1.4) * 10) / 10, me: false }));
+  rows.push({ n: '나', w: mine.best, me: true });
+  return rows.sort((a, b) => b.w - a.w);
+}
+function ldRank() { return ldRows().findIndex(r => r.me) + 1; }
+const LD_RW = [{ c: 20000, x: 400, it: { crate2: 1 } }, { c: 10000, x: 250 }, { c: 5000, x: 150 }];
+function ldReady(i) { return mineRank() <= i + 1 && ldData().best > 0 && !ldData().claim[i]; }
+function mineRank() { return ldRank(); }
+function ldClaim(i) {
+  if (!ldReady(i)) return false;
+  ldData().claim[i] = 1;
+  toast('🥇 순위 보상 ' + xGive({ c: xScale(LD_RW[i].c), x: LD_RW[i].x, it: LD_RW[i].it }), 3000);
+  return true;
+}
+MORE.push({
+  id: 'ld', em: '🥇', n: '대어 순위표', d: '이번 주 최고 기록 겨루기',
+  badge: () => [0, 1, 2].some(ldReady),
+  html() {
+    const rows = ldRows(), d = ldData();
+    let h = `<p style="text-align:center;font-size:13px">내 순위 <b>${ldRank()}위</b> / ${rows.length} · 이번 주 최고 ${d.best ? FISH[d.id].em + ' ' + fmtKg(d.best) : '기록 없음'}</p>`;
+    rows.forEach((r, i) => { h += `<div class="row" style="padding:6px 10px;${r.me ? 'outline:2px solid #38bdf8' : ''}"><div class="em" style="font-size:18px;flex-basis:30px">${i + 1}</div><div class="tx"><b>${r.n}</b></div><b>${fmtKg(r.w)}</b></div>`; });
+    h += '<h3>순위 보상 (이번 주)</h3>';
+    LD_RW.forEach((r, i) => { h += `<div class="row" style="padding:6px 10px;opacity:${d.claim[i] ? .5 : 1}"><div class="tx"><b>${i + 1}위 이내</b><small>${xRw({ c: xScale(r.c), x: r.x, it: r.it })}</small></div><button data-lc="${i}" class="${ldReady(i) ? '' : 'dis'}">${d.claim[i] ? '✅' : ldReady(i) ? '받기' : '🔒'}</button></div>`; });
+    return h;
+  },
+  bind(q) { q('[data-lc]').forEach(b => { b.onclick = () => { ldClaim(+b.dataset.lc); moreRender(); }; }); }
+});
+
+window.__fix = { MORE, XH, openMore, moreRender, setSub: id => { moreSub = id; }, xs, xGive, xRw, dxCount, achClaimAll, achCount };
+
 requestAnimationFrame(loop);
 window.__fisch={rbBuyKey,rbHtml,step:dt=>update(dt),S:()=>S,F,P,B,DV,GL,SP,W,POT,FISH,pickFish,hook,doCast,catchFish,stats,rollCatch,renderShop,setTab:t=>{shopTab=t},openPanel,toggleBoat,toggleDive,toggleSpear,launchGlide,placeCage,collectCage,useTotem,BOSS,startEvent,npcClaim,S2:()=>S,cam,setClock:c=>{clock=c},shoot,endDive,diveChest,openItem,checkTitles,sSet:o=>{S=Object.assign(S,o)}};
 })();
