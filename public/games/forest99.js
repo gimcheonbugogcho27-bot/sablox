@@ -92,7 +92,7 @@ function defMeta() {
   return {
     v: 1, dia: 0, cls: { camper: 1 }, sel: 'camper',
     best: 0, kids: 0, runs: 0, wins: 0, kills: 0,
-    totems: 0, perk: {}, run: null
+    totems: 0, perk: {}, run: null, x: {}
   };
 }
 let S = defMeta();
@@ -105,6 +105,7 @@ function mergeMeta(d) {
     s.cls.camper = 1;
     if (!s.perk || typeof s.perk !== 'object') s.perk = {};
   }
+  if (!s.x || typeof s.x !== 'object' || Array.isArray(s.x)) s.x = {};
   return s;
 }
 let lastSave = 0;
@@ -2314,8 +2315,8 @@ function showLobby() {
   enterHub();
 }
 function renderLobby() {
-  const tabs = [['play', '🔥 시작'], ['cls', '🧑 클래스'], ['rb', '💎 R$ 상점'], ['rank', '🏆 순위'], ['help', '❓ 방법']];
-  let h = `<div class="logo">🌲 99일의 밤 🌲</div><div class="sub">99 Nights in the Forest · 숲에서 99번의 밤을 버텨요</div>
+  const tabs = [['play', '🔥 시작'], ['cls', '🧑 클래스'], ['more', '📚 더보기'], ['rb', '💎 R$ 상점'], ['rank', '🏆 순위'], ['help', '❓ 방법']];
+  let h = `<div class="logo">🌲 99일의 밤 🌲</div><div class="sub">99 Nights in the Forest · 숲에서 99번의 밤을 버텨요</div>${xTitleHtml()}
     <div class="stats"><span>🏅 최고 ${S.best}밤</span><span>🧒 구한 아이 ${S.kids}</span><span>💎 ${fmt(S.dia)}</span><span>🪶 토템 ${S.totems}</span>${inFrame ? `<span>💠 R$ ${RBADMIN ? '∞' : fmt(RB)}</span>` : ''}</div>
     <div class="tabs">${tabs.map(([k, n]) => `<button data-lt="${k}" class="${k === lobbyTab ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   if (lobbyTab === 'play') {
@@ -2332,6 +2333,8 @@ function renderLobby() {
       const pr = own ? `<span class="pr ok">${on ? '선택됨' : '보유'}</span>` : c.rb ? `<span class="pr rb">R$ ${c.rb}</span>` : `<span class="pr">💎 ${c.dia}</span>`;
       return `<div class="cls ${on ? 'on' : ''}" data-cls="${c.id}"><div class="e">${c.em}</div><b>${c.n}</b>${c.d}<br>${pr}</div>`;
     }).join('') + '</div><p style="text-align:center;font-size:12px;opacity:.8">💎 다이아는 밤을 버티거나 아이를 구하고, 금 상자에서 얻어요</p>';
+  } else if (lobbyTab === 'more') {
+    h += moreHtml();
   } else if (lobbyTab === 'rb') {
     h += `<p style="text-align:center;font-size:12px;opacity:.85">${inFrame ? '로벅스로만 살 수 있는 상품이에요' : '사블록스에서 접속해야 살 수 있어요'}</p>`;
     let g = '';
@@ -2364,6 +2367,7 @@ function renderLobby() {
   if (ln) ln.onclick = () => startRun(false);
   q('[data-cls]').forEach(b => { b.onclick = () => clsClick(b.dataset.cls); });
   q('[data-rb]').forEach(b => { b.onclick = () => rbBuy(b.dataset.rb); });
+  if (lobbyTab === 'more') moreBind(q);
 }
 function clsClick(id) {
   const c = CLASSES.find(x => x.id === id);
@@ -2913,6 +2917,2212 @@ if (inFrame) {
   };
   function isOpen() { const e = $('ovRoom'); return e && e.classList.contains('on'); }
 }
+/* =====================================================================
+   확장 모듈 공통: 저장 공간(S.x) · 이벤트 갈래(hook) · 로비 '더보기' 메뉴
+   - 새 기능들은 S.x.<이름> 아래에 저장해서, 예전 저장 파일이 있어도 안전해요
+   - 처치 · 벌목 · 식사 · 상자 · 아이 구출 · 새벽 · 판 끝 같은 순간을 알려 줘요
+   ===================================================================== */
+const XH = { kill: [], chest: [], kid: [], dawn: [], runEnd: [], eat: [], chop: [], start: [] };
+function xfire(name, a, b) {
+  (XH[name] || []).forEach(f => { try { f(a, b); } catch (e) { console.error('F99x', name, e); } });
+}
+// S.x.<key> 를 기본값(def)과 맞춰서 돌려줘요. 빠진 칸은 채우고 종류가 다른 칸은 되돌려요
+function xs(key, def) {
+  if (!S.x || typeof S.x !== 'object') S.x = {};
+  if (!S.x[key] || typeof S.x[key] !== 'object' || Array.isArray(S.x[key])) S.x[key] = {};
+  const o = S.x[key];
+  for (const k in def) {
+    const d = def[k];
+    if (o[k] === undefined || typeof o[k] !== typeof d || Array.isArray(o[k]) !== Array.isArray(d) || (d === null) !== (o[k] === null)) {
+      o[k] = d && typeof d === 'object' ? JSON.parse(JSON.stringify(d)) : d;
+    }
+  }
+  return o;
+}
+function xDay() { return new Date().toISOString().slice(0, 10); }
+// 고정 보상: 다이아 · 토템 (addDia 의 보너스 배율을 받지 않아요)
+function xGive(dia, totem) {
+  if (dia) S.dia += dia;
+  if (totem) S.totems += totem;
+  sfx(880, .15); setTimeout(() => sfx(1180, .2), 110);
+  saveNow();
+}
+function xRewardText(dia, totem) { return (dia ? '💎 ' + dia : '') + (dia && totem ? ' · ' : '') + (totem ? '🪶 ' + totem : ''); }
+
+// ----- 순간 알림 연결 -----
+const _xDamage = damageMob;
+damageMob = function (m, dmg, noLife) {
+  const was = m.dead;
+  _xDamage(m, dmg, noLife);
+  if (!was && m.dead) xfire('kill', m);
+};
+const _xChest = openChest;
+openChest = function (c) {
+  const was = c.open;
+  _xChest(c);
+  if (!was && c.open) xfire('chest', c);
+};
+const _xUse = useItem;
+useItem = function (k) {
+  const had = R && R.bag.indexOf(k) >= 0, eaten = R ? R.st.eaten : 0;
+  _xUse(k);
+  if (had && R && R.st.eaten > eaten) xfire('eat', k);
+};
+const _xEnd = endRun;
+endRun = function (won, src, bonus) {
+  const info = { won: !!won, night: won ? GOAL : R.night - 1, st: Object.assign({}, R.st), cls: R.cls, kids: R.kids.filter(x => x === 2).length, clock: R.clock, cu: (R.cu || []).slice(), ws: R.wseed || '' };
+  _xEnd(won, src, bonus);
+  xfire('runEnd', info);
+};
+const _xStart = startRun;
+startRun = function (cont, roomSeed) {
+  _xStart(cont, roomSeed);
+  xp.run = null;
+  xfire('start', !!cont);
+};
+// 벌목 · 새벽 · 아이는 숫자가 바뀌는 순간으로 알아채요
+const xp = { run: null, chop: 0, night: 0, kids: 0 };
+function xpoll() {
+  if (!R || !R.alive) { xp.run = null; return; }
+  const kids = R.kids.filter(x => x === 2).length;
+  if (xp.run !== R) { xp.run = R; xp.chop = R.st.chopped; xp.night = R.night; xp.kids = kids; return; }
+  if (R.st.chopped > xp.chop) { xfire('chop', R.st.chopped - xp.chop); xp.chop = R.st.chopped; }
+  if (kids > xp.kids) { xfire('kid', kids); xp.kids = kids; }
+  if (R.night > xp.night) { const n = R.night - 1; xp.night = R.night; xfire('dawn', n); }
+}
+const _xUpdate = update;
+update = function (dt) {
+  _xUpdate(dt);
+  xpoll();
+};
+
+// ----- 로비 '더보기' -----
+const MORE = [];
+let moreSub = '';
+function moreHtml() {
+  if (!moreSub || !MORE.some(m => m.id === moreSub)) {
+    moreSub = '';
+    return '<div class="grid">' + MORE.map(m => `<div class="cls" data-ms="${m.id}"><div class="e">${m.em}</div><b>${m.n}</b>${m.d}${m.badge && m.badge() ? '<br><span class="pr ok">🔴 받을 것</span>' : ''}</div>`).join('') + '</div>';
+  }
+  const m = MORE.find(x => x.id === moreSub);
+  return `<button class="btn" data-ms="" style="margin-bottom:6px">◀ 더보기 목록</button><h3>${m.em} ${m.n}</h3>` + m.html();
+}
+function moreBind(q) {
+  q('[data-ms]').forEach(b => { b.onclick = () => { moreSub = b.dataset.ms; renderLobby(); }; });
+  const m = MORE.find(x => x.id === moreSub);
+  if (m && m.bind) m.bind(q);
+}
+function moreRefresh() { if (lobbyTab === 'more') renderLobby(); }
+// 로비 위쪽에 보여 줄 칭호 (11번 모듈이 채워요)
+let xTitleHtml = function () { return ''; };
+
+/* =====================================================================
+   📖 몬스터 도감: 종류별 처치 수를 기록하고, 단계마다 보상을 줘요
+   - 단계: 1 · 10 · 50 · 200마리 / 몬스터마다 따로 받아요
+   ===================================================================== */
+const BST_TIERS = [
+  { n: 1, dia: 1, t: '발견' },
+  { n: 10, dia: 3, t: '사냥꾼' },
+  { n: 50, dia: 8, t: '정복자' },
+  { n: 200, dia: 20, totem: 0, t: '전설' }
+];
+const BST_NOTES = {
+  bunny: '숲 어디서나 보이는 순한 토끼. 모닥불 곁에서도 잘 뛰어다녀요.',
+  wolf: '무리 지어 다니는 늑대. 밤이 깊을수록 사나워져요.',
+  alpha: '무리의 우두머리. 붉은 눈이 보이면 거리를 벌려요.',
+  bear: '느리지만 한 방이 아파요. 멀리서 총으로 상대해요.',
+  polar: '눈 덮인 먼 숲의 곰. 가죽이 아주 튼튼해요.',
+  cultist: '밤마다 캠프를 습격하는 붉은 두건의 신도.',
+  archer: '멀리서 석궁을 쏘는 신도. 엄폐물 뒤에서 접근해요.',
+  juggernaut: '컬트의 거대한 전사. 쓰러뜨리면 다이아를 떨어뜨려요.'
+};
+function bstData() { return xs('bst', { k: {}, claim: {} }); }
+function bstCount(id) { return bstData().k[id] | 0; }
+function bstTier(id) {
+  const c = bstCount(id);
+  let t = -1;
+  BST_TIERS.forEach((x, i) => { if (c >= x.n) t = i; });
+  return t;
+}
+function bstReady(id, i) { return bstCount(id) >= BST_TIERS[i].n && !bstData().claim[id + ':' + i]; }
+function bstAnyReady() { return Object.keys(MOB).some(id => BST_TIERS.some((t, i) => bstReady(id, i))); }
+function bstClaim(id, i) {
+  if (!MOB[id] || !BST_TIERS[i] || !bstReady(id, i)) return false;
+  const t = BST_TIERS[i];
+  bstData().claim[id + ':' + i] = 1;
+  xGive(t.dia, t.totem || 0);
+  toast('📖 ' + MOB[id].n + ' ' + t.t + ' 보상! ' + xRewardText(t.dia, t.totem || 0));
+  return true;
+}
+function bstClaimAll() {
+  let n = 0;
+  Object.keys(MOB).forEach(id => BST_TIERS.forEach((t, i) => { if (bstClaim(id, i)) n++; }));
+  return n;
+}
+function bstTotal() { return Object.keys(MOB).reduce((a, id) => a + bstCount(id), 0); }
+XH.kill.push(function (m) {
+  const d = bstData();
+  d.k[m.k] = (d.k[m.k] | 0) + 1;
+  const t = bstTier(m.k);
+  if (t >= 0 && d.k[m.k] === BST_TIERS[t].n && t > 0) toast('📖 도감: ' + MOB[m.k].n + ' ' + BST_TIERS[t].t + ' 단계! (로비 더보기에서 보상을 받아요)', 2600);
+});
+MORE.push({
+  id: 'bst', em: '📖', n: '몬스터 도감', d: '처치 기록 · 단계 보상',
+  badge: bstAnyReady,
+  html() {
+    let h = '<p style="font-size:12px;opacity:.8;text-align:center">지금까지 처치 ' + fmt(bstTotal()) + '마리</p>';
+    h += '<button class="btn y" data-bst-all="1" ' + (bstAnyReady() ? '' : 'disabled') + '>🎁 받을 보상 모두 받기</button>';
+    Object.keys(MOB).forEach(id => {
+      const d = MOB[id], c = bstCount(id), t = bstTier(id), nx = BST_TIERS[t + 1];
+      h += `<div class="row" style="flex-wrap:wrap"><div class="tx" style="flex:1 1 100%"><b>${d.n} <small>${c ? '처치 ' + fmt(c) + ' · ' + (t >= 0 ? BST_TIERS[t].t : '') : '아직 만나지 못했어요'}</small></b>`;
+      h += `<small>❤️ ${d.hp} · ⚔️ ${d.dmg} · 💨 ${d.spd}${d.ranged ? ' · 🏹 원거리' : ''}${d.passive ? ' · 순한 동물' : ''}</small>`;
+      h += `<small style="display:block;margin-top:2px">${c ? BST_NOTES[id] || '' : '??? 한 번 쓰러뜨리면 정보가 보여요'}</small>`;
+      if (c) h += `<small style="display:block;margin-top:2px">떨어뜨리는 것: ${d.drop.map(x => IT[x[0]].em + IT[x[0]].n).join(' ')}</small>`;
+      h += '</div>';
+      BST_TIERS.forEach((x, i) => { if (bstReady(id, i)) h += `<button class="eq" data-bst="${id}:${i}">${x.t} 🎁 💎${x.dia}</button>`; });
+      if (nx) h += `<small style="flex:1 1 100%;opacity:.7">다음 단계 ${nx.t}: ${fmt(c)} / ${fmt(nx.n)}</small>`;
+      h += '</div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-bst]').forEach(b => { b.onclick = () => { const p = b.dataset.bst.split(':'); bstClaim(p[0], +p[1]); renderLobby(); }; });
+    q('[data-bst-all]').forEach(b => { b.onclick = () => { bstClaimAll(); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   🏅 업적: 서른 가지 목표를 이루면 다이아 · 토템을 받아요
+   - 값은 저장된 기록(S)과 이번 확장 기록에서 바로 계산해서, 이미 달성한 업적도 바로 인정돼요
+   ===================================================================== */
+const ACH_LIST = [
+  { id: 'n5', em: '🌙', n: '다섯 밤', d: '최고 5밤 버티기', v: () => S.best, g: 5, dia: 3 },
+  { id: 'n10', em: '🌙', n: '열 밤', d: '최고 10밤 버티기', v: () => S.best, g: 10, dia: 6 },
+  { id: 'n25', em: '🌕', n: '스물다섯 밤', d: '최고 25밤 버티기', v: () => S.best, g: 25, dia: 15 },
+  { id: 'n50', em: '🌕', n: '반환점', d: '최고 50밤 버티기', v: () => S.best, g: 50, dia: 30, totem: 1 },
+  { id: 'n75', em: '🌟', n: '새벽이 가까워요', d: '최고 75밤 버티기', v: () => S.best, g: 75, dia: 50 },
+  { id: 'w1', em: '🏆', n: '숲의 주인', d: '99밤을 모두 버티기', v: () => S.wins, g: 1, dia: 100, totem: 2 },
+  { id: 'k1', em: '🧒', n: '첫 구조', d: '아이 1명 구하기', v: () => S.kids, g: 1, dia: 3 },
+  { id: 'k4', em: '🧒', n: '네 아이의 친구', d: '아이 4명 구하기', v: () => S.kids, g: 4, dia: 10 },
+  { id: 'k20', em: '👨‍👧‍👦', n: '든든한 보호자', d: '아이 20명 구하기', v: () => S.kids, g: 20, dia: 40, totem: 1 },
+  { id: 'kl50', em: '⚔️', n: '숲의 사냥꾼', d: '몬스터 50마리 처치', v: () => S.kills, g: 50, dia: 5 },
+  { id: 'kl300', em: '⚔️', n: '숲의 학살자', d: '몬스터 300마리 처치', v: () => S.kills, g: 300, dia: 20 },
+  { id: 'kl2k', em: '⚔️', n: '전설의 전사', d: '몬스터 2,000마리 처치', v: () => S.kills, g: 2000, dia: 60, totem: 1 },
+  { id: 'r5', em: '🔥', n: '다섯 번째 모험', d: '5판 플레이', v: () => S.runs, g: 5, dia: 3 },
+  { id: 'r30', em: '🔥', n: '단골 모험가', d: '30판 플레이', v: () => S.runs, g: 30, dia: 15 },
+  { id: 'cl3', em: '🧑', n: '다재다능', d: '클래스 3개 보유', v: () => Object.keys(S.cls).length, g: 3, dia: 5 },
+  { id: 'cl6', em: '🧑', n: '클래스 수집가', d: '클래스 6개 보유', v: () => Object.keys(S.cls).length, g: 6, dia: 20 },
+  { id: 'bs8', em: '📖', n: '도감 완성', d: '모든 몬스터 도감 등록', v: () => Object.keys(MOB).filter(id => bstCount(id) > 0).length, g: Object.keys(MOB).length, dia: 20 },
+  { id: 'bt5', em: '📖', n: '도감 사냥꾼', d: '도감 단계 5개 달성', v: () => Object.keys(MOB).reduce((a, id) => a + bstTier(id) + 1, 0), g: 5, dia: 8 },
+  { id: 'ch20', em: '📦', n: '상자 수집가', d: '상자 20개 열기 (누적)', v: () => (xs('st', ST_DEF).chests), g: 20, dia: 6 },
+  { id: 'ch200', em: '📦', n: '상자 달인', d: '상자 200개 열기 (누적)', v: () => (xs('st', ST_DEF).chests), g: 200, dia: 30 },
+  { id: 'cw500', em: '🪓', n: '나무꾼', d: '나무 500그루 베기 (누적)', v: () => (xs('st', ST_DEF).chopped), g: 500, dia: 10 },
+  { id: 'cw5k', em: '🪓', n: '숲의 벌목왕', d: '나무 5,000그루 베기 (누적)', v: () => (xs('st', ST_DEF).chopped), g: 5000, dia: 40 },
+  { id: 'ea100', em: '🍖', n: '먹보', d: '음식 100번 먹기 (누적)', v: () => (xs('st', ST_DEF).eaten), g: 100, dia: 8 },
+  { id: 'dw1', em: '☀️', n: '새벽의 첫 빛', d: '밤을 넘겨 새벽 맞이 50번 (누적)', v: () => (xs('st', ST_DEF).dawns), g: 50, dia: 10 },
+  { id: 'dw2', em: '☀️', n: '새벽의 단골', d: '새벽 500번 맞이 (누적)', v: () => (xs('st', ST_DEF).dawns), g: 500, dia: 40 },
+  { id: 'di1', em: '💎', n: '다이아 부자', d: '다이아 100개 보유', v: () => S.dia, g: 100, dia: 10 },
+  { id: 'di2', em: '💎', n: '다이아 갑부', d: '다이아 1,000개 보유', v: () => S.dia, g: 1000, dia: 50 },
+  { id: 'to3', em: '🪶', n: '부활 준비', d: '부활 토템 3개 보유', v: () => S.totems, g: 3, dia: 5 },
+  { id: 'fl3', em: '🔥', n: '큰 모닥불', d: '한 판에서 모닥불 레벨 4 이상 (누적 판 수)', v: () => (xs('st', ST_DEF).bigfire), g: 1, dia: 8 },
+  { id: 'dq7', em: '📅', n: '일주일의 약속', d: '일일 임무 7일 완료 (누적)', v: () => (typeof dqDays === 'function' ? dqDays() : 0), g: 7, dia: 25 }
+];
+// 누적 기록 (여러 모듈이 함께 써요)
+const ST_DEF = { chests: 0, chopped: 0, eaten: 0, dawns: 0, bigfire: 0, play: 0 };
+XH.chest.push(() => { xs('st', ST_DEF).chests++; });
+XH.chop.push(n => { xs('st', ST_DEF).chopped += n; });
+XH.eat.push(() => { xs('st', ST_DEF).eaten++; });
+XH.dawn.push(() => {
+  const st = xs('st', ST_DEF);
+  st.dawns++;
+  if (R && R.fire.lv >= 4 && !R.bigFireCounted) { R.bigFireCounted = 1; st.bigfire++; }
+});
+function achData() { return xs('ach', { claim: {} }); }
+function achProg(a) { return Math.min(a.g, a.v()); }
+function achDone(a) { return a.v() >= a.g; }
+function achReady(a) { return achDone(a) && !achData().claim[a.id]; }
+function achAnyReady() { return ACH_LIST.some(achReady); }
+function achClaim(id) {
+  const a = ACH_LIST.find(x => x.id === id);
+  if (!a || !achReady(a)) return false;
+  achData().claim[id] = 1;
+  xGive(a.dia, a.totem || 0);
+  banner('🏅 ' + a.n, '#fde68a', 2400);
+  toast(a.em + ' 업적 보상! ' + xRewardText(a.dia, a.totem || 0));
+  return true;
+}
+function achClaimAll() { let n = 0; ACH_LIST.forEach(a => { if (achClaim(a.id)) n++; }); return n; }
+function achCount() { return ACH_LIST.filter(a => achData().claim[a.id]).length; }
+MORE.push({
+  id: 'ach', em: '🏅', n: '업적', d: '30가지 목표 · 보상',
+  badge: achAnyReady,
+  html() {
+    let h = '<p style="font-size:12px;opacity:.8;text-align:center">보상 받은 업적 ' + achCount() + ' / ' + ACH_LIST.length + '</p>';
+    h += '<button class="btn y" data-ach-all="1" ' + (achAnyReady() ? '' : 'disabled') + '>🎁 받을 보상 모두 받기</button>';
+    ACH_LIST.slice().sort((a, b) => (achReady(b) ? 1 : 0) - (achReady(a) ? 1 : 0) || (achData().claim[a.id] ? 1 : 0) - (achData().claim[b.id] ? 1 : 0)).forEach(a => {
+      const got = achData().claim[a.id], ok = achDone(a), pr = achProg(a);
+      h += `<div class="row" style="opacity:${got ? .55 : 1}"><div class="em">${got ? '✅' : a.em}</div><div class="tx"><b>${a.n}</b><small>${a.d}</small><small>${fmt(pr)} / ${fmt(a.g)} · 보상 ${xRewardText(a.dia, a.totem || 0)}</small></div>${ok && !got ? `<button class="eq" data-ach="${a.id}">받기</button>` : ''}</div>`;
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-ach]').forEach(b => { b.onclick = () => { achClaim(b.dataset.ach); renderLobby(); }; });
+    q('[data-ach-all]').forEach(b => { b.onclick = () => { achClaimAll(); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   📅 일일 임무: 날마다 바뀌는 세 가지 임무 (날짜로 정해져서 같은 날엔 모두 같아요)
+   - 임무를 끝내면 다이아 · 세 개를 모두 끝내면 보너스 · 7일 모으면 토템
+   ===================================================================== */
+const DQ_POOL = [
+  { id: 'kill', em: '⚔️', t: n => `몬스터 ${n}마리 처치`, ev: 'kill', min: 10, max: 30, step: 5, dia: 3 },
+  { id: 'wolf', em: '🐺', t: n => `늑대 · 알파 늑대 ${n}마리 처치`, ev: 'kill', f: m => m.k === 'wolf' || m.k === 'alpha', min: 4, max: 12, step: 2, dia: 3 },
+  { id: 'cult', em: '🔴', t: n => `컬트 신도 ${n}명 처치`, ev: 'kill', f: m => !!m.def.human, min: 3, max: 8, step: 1, dia: 4 },
+  { id: 'chop', em: '🪓', t: n => `나무 ${n}그루 베기`, ev: 'chop', min: 20, max: 60, step: 10, dia: 3 },
+  { id: 'chest', em: '📦', t: n => `상자 ${n}개 열기`, ev: 'chest', min: 2, max: 6, step: 1, dia: 4 },
+  { id: 'eat', em: '🍖', t: n => `음식 ${n}번 먹기`, ev: 'eat', min: 4, max: 10, step: 2, dia: 2 },
+  { id: 'dawn', em: '☀️', t: n => `새벽 ${n}번 맞이`, ev: 'dawn', min: 2, max: 5, step: 1, dia: 4 },
+  { id: 'kid', em: '🧒', t: n => `아이 ${n}명 구하기`, ev: 'kidc', min: 1, max: 1, step: 1, dia: 8 },
+  { id: 'night', em: '🌙', t: n => `한 판에서 ${n}번째 밤 넘기기`, ev: 'night', min: 4, max: 12, step: 2, dia: 5 }
+];
+function dqHash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function dqData() {
+  const d = xs('dq', { day: '', p: {}, claim: {}, all: 0, days: 0, last: '' });
+  if (d.day !== xDay()) { d.day = xDay(); d.p = {}; d.claim = {}; d.all = 0; }
+  return d;
+}
+function dqToday(day) {
+  const rnd2 = mulberry(dqHash('f99-' + (day || xDay())));
+  const pool = DQ_POOL.slice(), out = [];
+  while (out.length < 3 && pool.length) {
+    const t = pool.splice(Math.floor(rnd2() * pool.length), 1)[0];
+    const steps = Math.floor((t.max - t.min) / t.step) + 1;
+    out.push({ t, g: t.min + Math.floor(rnd2() * steps) * t.step });
+  }
+  return out;
+}
+function dqDays() { return dqData().days; }
+function dqProg(m) { return Math.min(m.g, dqData().p[m.t.id] | 0); }
+function dqAdd(ev, amt, mob) {
+  const d = dqData();
+  dqToday().forEach(m => {
+    if (m.t.ev !== ev && !(ev === 'kid' && m.t.ev === 'kidc')) return;
+    if (m.t.f && (!mob || !m.t.f(mob))) return;
+    const cur = d.p[m.t.id] | 0;
+    if (ev === 'night') d.p[m.t.id] = Math.max(cur, amt);
+    else d.p[m.t.id] = cur + amt;
+    if (cur < m.g && (d.p[m.t.id] | 0) >= m.g) toast('📅 일일 임무 달성: ' + m.t.t(m.g) + '! (로비 더보기에서 받아요)', 2600);
+  });
+}
+XH.kill.push(m => dqAdd('kill', 1, m));
+XH.chop.push(n => dqAdd('chop', n));
+XH.chest.push(() => dqAdd('chest', 1));
+XH.eat.push(() => dqAdd('eat', 1));
+XH.dawn.push(n => { dqAdd('dawn', 1); dqAdd('night', n); });
+XH.kid.push(() => dqAdd('kid', 1));
+function dqReady(m) { return dqProg(m) >= m.g && !dqData().claim[m.t.id]; }
+function dqAnyReady() { return dqToday().some(dqReady) || dqAllReady(); }
+function dqAllDone() { const d = dqData(); return dqToday().every(m => d.claim[m.t.id]); }
+function dqAllReady() { return dqAllDone() && !dqData().all; }
+function dqClaim(id) {
+  const m = dqToday().find(x => x.t.id === id);
+  if (!m || !dqReady(m)) return false;
+  dqData().claim[id] = 1;
+  xGive(m.t.dia);
+  toast(m.t.em + ' 일일 임무 보상! 💎 ' + m.t.dia);
+  return true;
+}
+function dqClaimAll() {
+  const d = dqData();
+  if (!dqAllReady()) return false;
+  d.all = 1;
+  d.days++;
+  const y = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  d.streak = d.last === y ? (d.streak | 0) + 1 : 1;
+  d.last = xDay();
+  const totem = d.days % 7 === 0 ? 1 : 0;
+  xGive(8 + Math.min(10, d.streak), totem);
+  banner('📅 오늘의 임무 모두 완료!', '#fde68a', 2600);
+  return true;
+}
+MORE.push({
+  id: 'dq', em: '📅', n: '일일 임무', d: '날마다 3개 · 보너스',
+  badge: dqAnyReady,
+  html() {
+    const d = dqData();
+    let h = `<p style="font-size:12px;opacity:.8;text-align:center">${xDay()} · 모두 끝낸 날 ${d.days}일${d.streak > 1 ? ' · 🔥 연속 ' + d.streak + '일' : ''}</p>`;
+    dqToday().forEach(m => {
+      const got = d.claim[m.t.id], pr = dqProg(m);
+      h += `<div class="row" style="opacity:${got ? .55 : 1}"><div class="em">${got ? '✅' : m.t.em}</div><div class="tx"><b>${m.t.t(m.g)}</b><small>${fmt(pr)} / ${fmt(m.g)} · 보상 💎 ${m.t.dia}</small><div style="height:5px;background:#000a;border-radius:3px;margin-top:3px"><div style="height:100%;width:${Math.round(pr / m.g * 100)}%;background:#22c55e;border-radius:3px"></div></div></div>${dqReady(m) ? `<button class="eq" data-dq="${m.t.id}">받기</button>` : ''}</div>`;
+    });
+    h += `<div class="row"><div class="em">🎁</div><div class="tx"><b>세 임무 모두 완료 보너스</b><small>💎 ${8 + Math.min(10, d.streak | 0)} (연속일수만큼 더, 최대 +10) · 7일 모을 때마다 🪶 토템 1개</small></div>${dqAllReady() ? '<button class="eq" data-dq-all="1">받기</button>' : `<button class="dis">${d.all ? '받음' : '진행 중'}</button>`}</div>`;
+    h += '<p style="font-size:11px;opacity:.65;text-align:center">임무는 게임을 하는 동안(판 안에서) 쌓여요. 이어하기로 이어서 해도 괜찮아요.</p>';
+    return h;
+  },
+  bind(q) {
+    q('[data-dq]').forEach(b => { b.onclick = () => { dqClaim(b.dataset.dq); renderLobby(); }; });
+    q('[data-dq-all]').forEach(b => { b.onclick = () => { dqClaimAll(); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   ⭐ 탐험가 레벨과 재능: 경험치로 레벨이 오르고, 레벨마다 재능 점수 1점을 받아요
+   - 경험치: 새벽 · 처치 · 아이 구출 · 상자 · 판 끝  /  재능은 새 판을 시작할 때 적용돼요
+   ===================================================================== */
+const LV_MAX = 60;
+const TALENTS = [
+  { id: 'hp', em: '❤️', n: '튼튼한 몸', d: '시작 최대 체력 +4', max: 10 },
+  { id: 'fuel', em: '🔥', n: '불씨 모으기', d: '모닥불 시작 연료 +6', max: 8 },
+  { id: 'snack', em: '🫐', n: '간식 주머니', d: '시작 베리 +1개', max: 5 },
+  { id: 'dia', em: '💎', n: '반짝이는 눈', d: '얻는 다이아 +3%', max: 10 },
+  { id: 'scrap', em: '🔧', n: '손재주', d: '제작대 시작 고철 점수 +2', max: 10 },
+  { id: 'luck', em: '🍀', n: '행운의 손길', d: '상자를 열 때 아이템 하나 더 나올 확률 +6%', max: 8 },
+  { id: 'blade', em: '🗡️', n: '날카로운 날', d: '모든 공격 피해 +2%', max: 10 },
+  { id: 'rest', em: '🛏️', n: '꿀잠', d: '잘 때 체력 회복 +4', max: 5 }
+];
+function lvData() { return xs('lv', { xp: 0, spent: {}, resets: 0 }); }
+function lvNeed(l) { return 60 + 40 * l; }                       // l → l+1 에 필요한 경험치
+function lvInfo() {
+  let xp = lvData().xp, l = 1;
+  while (l < LV_MAX && xp >= lvNeed(l)) { xp -= lvNeed(l); l++; }
+  return { lv: l, cur: l >= LV_MAX ? 0 : xp, need: l >= LV_MAX ? 0 : lvNeed(l) };
+}
+function lvSpent() { const sp = lvData().spent; return Object.keys(sp).reduce((a, k) => a + (sp[k] | 0), 0); }
+function lvPoints() { return Math.max(0, lvInfo().lv - 1 - lvSpent()); }
+function tRank(id) { return lvData().spent[id] | 0; }
+function lvAddXp(n) {
+  const before = lvInfo().lv;
+  lvData().xp += Math.max(0, Math.round(n));
+  const after = lvInfo().lv;
+  if (after > before) { banner('⭐ 탐험가 Lv.' + after + '!', '#fde68a', 2600); toast('재능 점수를 받았어요 (로비 더보기 → 탐험가 재능)', 2800); }
+}
+function tBuy(id) {
+  const t = TALENTS.find(x => x.id === id);
+  if (!t || tRank(id) >= t.max || lvPoints() < 1) return false;
+  lvData().spent[id] = tRank(id) + 1;
+  sfx(900, .12);
+  saveNow();
+  return true;
+}
+function tReset() {
+  const d = lvData();
+  if (!lvSpent()) return false;
+  const cost = 20;
+  if (S.dia < cost) { toast('💎 다이아가 부족해요 (' + cost + ' 필요)'); return false; }
+  S.dia -= cost; d.spent = {}; d.resets++;
+  saveNow();
+  return true;
+}
+XH.kill.push(() => lvAddXp(1));
+XH.chest.push(() => lvAddXp(3));
+XH.kid.push(() => lvAddXp(40));
+XH.dawn.push(n => lvAddXp(10 + Math.floor(n / 5) * 5));
+XH.runEnd.push(i => lvAddXp(i.won ? 400 : 15 + i.night * 2));
+// 새 판 · 다이아 · 공격 · 상자 · 잠에 재능을 적용
+const _xNewRun = newRun;
+newRun = function (clsId) {
+  const r = _xNewRun(clsId);
+  r.maxHp += tRank('hp') * 4; r.hp = r.maxHp;
+  r.fire.fuel = Math.min(FIRE_MAX[r.fire.lv], r.fire.fuel + tRank('fuel') * 6);
+  for (let i = 0; i < tRank('snack'); i++) r.bag.push('berry');
+  r.bench.pts += tRank('scrap') * 2;
+  return r;
+};
+const _xAddDia = addDia;
+addDia = function (n) { return _xAddDia(Math.max(1, Math.round(n * (1 + tRank('dia') * .03)))); };
+const _xDmgMul = dmgMul;
+dmgMul = function () { return _xDmgMul() * (1 + tRank('blade') * .02); };
+const _xSleep = sleep;
+sleep = function () {
+  const was = R && R.slept;
+  _xSleep();
+  if (R && R.slept !== was && tRank('rest')) R.hp = Math.min(R.maxHp, R.hp + tRank('rest') * 4);
+};
+XH.chest.push(c => {
+  const r = tRank('luck');
+  if (r && Math.random() < r * .06) {
+    const d = CHESTS[c.tier];
+    addItem(pick(d.loot), c.x + rnd(-1, 1), c.z + 1.8, null, true);
+    toast('🍀 행운! 아이템이 하나 더 나왔어요');
+  }
+});
+MORE.push({
+  id: 'tal', em: '⭐', n: '탐험가 재능', d: '레벨 · 재능 찍기',
+  badge: () => lvPoints() > 0,
+  html() {
+    const li = lvInfo(), pts = lvPoints();
+    let h = `<div style="text-align:center;margin:4px 0"><div style="font-size:28px;font-weight:900">⭐ Lv.${li.lv}${li.lv >= LV_MAX ? ' (최고)' : ''}</div>`;
+    h += li.lv < LV_MAX ? `<div style="height:8px;background:#000a;border-radius:4px;margin:6px 0"><div style="height:100%;width:${Math.round(li.cur / li.need * 100)}%;background:#facc15;border-radius:4px"></div></div><small>경험치 ${fmt(li.cur)} / ${fmt(li.need)}</small>` : '';
+    h += `<div style="margin-top:4px;font-size:14px">남은 재능 점수 <b style="color:#fde047">${pts}</b></div></div>`;
+    TALENTS.forEach(t => {
+      const r = tRank(t.id);
+      h += `<div class="row"><div class="em">${t.em}</div><div class="tx"><b>${t.n} <small>${r} / ${t.max}</small></b><small>${t.d}</small></div><button class="${r >= t.max || !pts ? 'dis' : 'eq'}" ${r >= t.max || !pts ? '' : `data-tal="${t.id}"`}>${r >= t.max ? '최대' : '+1'}</button></div>`;
+    });
+    h += `<button class="btn" data-tal-reset="1" style="margin-top:6px" ${lvSpent() ? '' : 'disabled'}>🔄 재능 다시 찍기 (💎 20)</button>`;
+    h += '<p style="font-size:11px;opacity:.65;text-align:center">재능은 새 게임을 시작할 때 적용돼요. 이어하기 중인 판에는 바뀌지 않아요.</p>';
+    return h;
+  },
+  bind(q) {
+    q('[data-tal]').forEach(b => { b.onclick = () => { tBuy(b.dataset.tal); renderLobby(); }; });
+    q('[data-tal-reset]').forEach(b => { b.onclick = () => { tReset(); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   🕯️ 저주 도전: 새 판을 어렵게 만드는 대신 얻는 다이아를 늘려요
+   - 저주를 고르고 '새 게임'을 시작하면 그 판에만 적용돼요 (이어하기 판에는 영향 없음)
+   - 저주 하나마다 이번 판에서 얻는 💎 +25%
+   ===================================================================== */
+const CURSES = [
+  { id: 'hungry', em: '🍽️', n: '허기', d: '배고픔이 60% 더 빨리 줄어요' },
+  { id: 'strong', em: '💪', n: '강한 몬스터', d: '몬스터 체력 ×1.4' },
+  { id: 'fierce', em: '🩸', n: '사나운 몬스터', d: '몬스터 공격력 ×1.3' },
+  { id: 'dark', em: '🔦', n: '짙은 어둠', d: '손전등 배터리가 2.5배 빨리 닳아요' },
+  { id: 'frail', em: '🥀', n: '약한 몸', d: '시작 최대 체력 -30' },
+  { id: 'cold', em: '❄️', n: '찬바람', d: '모닥불 연료가 더 빨리 줄어요' }
+];
+const CU_BONUS = .25;
+function cuData() { return xs('cu', { on: [], runs: 0, wins: 0, best: 0, bestN: 0 }); }
+function cuHas(id) { return !!(R && R.cu && R.cu.indexOf(id) >= 0); }
+function cuMul() { return 1 + CU_BONUS * (R && R.cu ? R.cu.length : 0); }
+function cuToggle(id) {
+  const d = cuData(), i = d.on.indexOf(id);
+  if (!CURSES.some(c => c.id === id)) return false;
+  if (i >= 0) d.on.splice(i, 1); else d.on.push(id);
+  saveNow();
+  return true;
+}
+const _cuNewRun = newRun;
+newRun = function (clsId) {
+  const r = _cuNewRun(clsId);
+  const on = cuData().on.filter(id => CURSES.some(c => c.id === id));
+  if (on.length) {
+    r.cu = on.slice();
+    if (on.indexOf('frail') >= 0) { r.maxHp = Math.max(30, r.maxHp - 30); r.hp = r.maxHp; }
+  }
+  return r;
+};
+const _cuSpawn = spawnMob;
+spawnMob = function (kind, x, z, opt) {
+  const m = _cuSpawn(kind, x, z, opt);
+  if (cuHas('strong')) { m.hp *= 1.4; m.max *= 1.4; }
+  if (cuHas('fierce')) m.dmg *= 1.3;
+  return m;
+};
+const _cuSurv = updateSurvival;
+updateSurvival = function (dt) {
+  if (R && R.alive) {
+    if (cuHas('hungry')) R.hunger = Math.max(0, R.hunger - 100 / 240 * .6 * dt);
+    if (cuHas('dark') && R.flash && R.bat > 0) R.bat = Math.max(0, R.bat - 1.5 * dt);
+  }
+  _cuSurv(dt);
+};
+const _cuFire = updateFire;
+updateFire = function (dt) {
+  _cuFire(dt);
+  if (R && R.alive && cuHas('cold') && R.fire.fuel > 0) R.fire.fuel = Math.max(0, R.fire.fuel - .35 * dt);
+};
+const _cuAdd = addDia;
+addDia = function (n) { return _cuAdd(R && R.cu && R.alive ? Math.max(1, Math.round(n * cuMul())) : n); };
+XH.runEnd.push(i => {
+  if (!i.cu.length) return;
+  const d = cuData();
+  d.runs++;
+  if (i.won) d.wins++;
+  if (i.cu.length > d.best || (i.cu.length === d.best && i.night > d.bestN)) { d.best = i.cu.length; d.bestN = i.night; }
+});
+MORE.push({
+  id: 'cu', em: '🕯️', n: '저주 도전', d: '어렵게 · 💎 더 많이',
+  html() {
+    const d = cuData(), n = d.on.length;
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">고른 저주 ${n}개 → 다음 <b>새 게임</b>의 💎 획득 ×${(1 + CU_BONUS * n).toFixed(2)}</p>`;
+    CURSES.forEach(c => {
+      const on = d.on.indexOf(c.id) >= 0;
+      h += `<div class="row" style="${on ? 'outline:2px solid #a855f7' : ''}"><div class="em">${c.em}</div><div class="tx"><b>${c.n}</b><small>${c.d}</small></div><button class="${on ? 'eq' : 'dis'}" style="${on ? 'background:#a855f7;color:#fff' : ''}" data-cu="${c.id}">${on ? '선택됨' : '고르기'}</button></div>`;
+    });
+    h += `<p style="font-size:12px;opacity:.8;text-align:center">저주 도전 ${d.runs}판 · 완주 ${d.wins}번 · 최고 기록: 저주 ${d.best}개로 ${d.bestN}밤</p>`;
+    h += '<p style="font-size:11px;opacity:.65;text-align:center">시작 화면의 🔥 새 게임을 누를 때 적용돼요. 이어하기 판에는 적용되지 않아요.</p>';
+    return h;
+  },
+  bind(q) { q('[data-cu]').forEach(b => { b.onclick = () => { cuToggle(b.dataset.cu); renderLobby(); }; }); }
+});
+
+/* =====================================================================
+   🧾 최근 기록: 마지막 20판의 결과와 클래스별 최고 기록
+   ===================================================================== */
+function hiData() { return xs('hi', { list: [], bestCls: {}, total: 0 }); }
+XH.runEnd.push(i => {
+  const d = hiData();
+  d.total++;
+  d.list.unshift({ t: Date.now(), n: i.night, w: i.won ? 1 : 0, k: i.st.kills, kid: i.kids, dia: i.st.dia, c: i.cls, cu: i.cu.length, ck: Math.round(i.clock) });
+  if (d.list.length > 20) d.list.length = 20;
+  if (i.night > (d.bestCls[i.cls] | 0)) d.bestCls[i.cls] = i.night;
+});
+function hiAvg(field) {
+  const l = hiData().list;
+  return l.length ? l.reduce((a, r) => a + (r[field] | 0), 0) / l.length : 0;
+}
+function hiMin(sec) { return Math.floor(sec / 60) + '분'; }
+function hiClassName(id) { const c = CLASSES.find(x => x.id === id); return c ? c.em + c.n : id; }
+function hiBars() {
+  const l = hiData().list.slice(0, 12).reverse();
+  if (!l.length) return '';
+  const mx = Math.max(5, ...l.map(r => r.n));
+  return '<div style="display:flex;align-items:flex-end;gap:3px;height:70px;margin:8px 0">' + l.map(r => `<div style="flex:1;text-align:center"><div style="height:${Math.max(3, Math.round(r.n / mx * 60))}px;background:${r.w ? '#facc15' : '#38bdf8'};border-radius:3px 3px 0 0"></div><div style="font-size:9px;opacity:.7">${r.n}</div></div>`).join('') + '</div><div style="font-size:10px;opacity:.6;text-align:center">최근 12판의 버틴 밤 (노랑 = 완주)</div>';
+}
+MORE.push({
+  id: 'hi', em: '🧾', n: '최근 기록', d: '마지막 20판',
+  html() {
+    const d = hiData();
+    if (!d.list.length) return '<p style="text-align:center;opacity:.75;margin:24px 0">아직 끝낸 판이 없어요. 한 판을 끝내면 여기에 기록돼요.</p>';
+    let h = `<div class="stats"><span>평균 ${hiAvg('n').toFixed(1)}밤</span><span>평균 처치 ${hiAvg('k').toFixed(0)}</span><span>총 ${fmt(d.total)}판</span></div>` + hiBars();
+    h += '<h3>🏅 클래스별 최고 기록</h3><div class="stats">' + Object.keys(d.bestCls).map(id => `<span>${hiClassName(id)} ${d.bestCls[id]}밤</span>`).join('') + '</div>';
+    h += '<h3>📜 판마다 기록</h3>';
+    d.list.forEach(r => {
+      const dt = new Date(r.t);
+      h += `<div class="row"><div class="em">${r.w ? '🏆' : '💀'}</div><div class="tx"><b>${r.n}밤 · ${hiClassName(r.c)}${r.cu ? ' · 🕯️' + r.cu : ''}</b><small>${dt.getMonth() + 1}/${dt.getDate()} ${('0' + dt.getHours()).slice(-2)}:${('0' + dt.getMinutes()).slice(-2)} · ⚔️ ${r.k} · 🧒 ${r.kid}/4 · 💎 +${r.dia} · ⏱️ ${hiMin(r.ck)}</small></div></div>`;
+    });
+    return h;
+  }
+});
+
+/* =====================================================================
+   📓 숲의 기록: 상자와 새벽에서 찾는 낡은 쪽지 16장을 모아 이야기를 읽어요
+   - 상자를 열 때 낮은 확률로, 10번째 밤마다 반드시 한 장씩 찾아요
+   ===================================================================== */
+const NOTES = [
+  { t: '첫 번째 쪽지', x: '캠핑을 온 가족이 길을 잃었다. 아빠는 모닥불을 지키겠다며 아이들을 텐트에 재웠다. 아침에 텐트는 비어 있었다.' },
+  { t: '붉은 두건', x: '숲 깊은 곳에서 붉은 두건을 쓴 사람들이 노래를 부른다. 그들은 아이들이 "숲의 약속"이라고 말한다.' },
+  { t: '사슴의 눈', x: '손전등을 비추면 사슴이 얼어붙는다. 하지만 불빛이 꺼지면 눈이 다시 반짝인다. 그건 사슴이 아니다.' },
+  { t: '늑대의 규칙', x: '늑대는 모닥불 빛 안으로 들어오지 않는다. 하지만 불이 작아지는 순간을 정확히 안다.' },
+  { t: '통나무 계산', x: '통나무 하나는 15, 석탄은 32, 연료통은 65. 밤마다 필요한 건 결국 숫자다.' },
+  { t: '공룡 소년의 일기', x: '늑대 굴에 갇혔지만 무섭지 않다. 구해 줄 누군가가 올 거라고 믿는다.' },
+  { t: '크라켄 소년의 낙서', x: '벽에 문어를 그렸다. 문어는 다리가 여덟 개라서 외롭지 않다고 한다.' },
+  { t: '곰의 동굴', x: '곰은 겨울잠을 자지 않는다. 이 숲의 곰은 배가 고파서 잠들지 못한다.' },
+  { t: '오징어 소년', x: '동굴 안은 차갑지만 가끔 아주 먼 곳에서 모닥불 냄새가 난다. 그쪽으로 가고 싶다.' },
+  { t: '핏빛 달', x: '열 번째 밤마다 달이 붉어진다. 그날의 밤은 보통의 두 배로 길고 두 배로 시끄럽다.' },
+  { t: '코알라 소년', x: '컬트 야영지의 가장 안쪽에 갇혀 있다. 신도들은 나를 "마지막 열쇠"라고 부른다.' },
+  { t: '올빼미의 경고', x: '스물다섯 번째 밤부터 하늘에서 울음소리가 들린다. 고개를 들면 늦는다. 불 옆에 있어야 한다.' },
+  { t: '요리사의 노트', x: '날고기는 배탈이 난다. 구운 고기는 힘이 난다. 스튜는 모든 걸 낫게 한다. 요리는 마법이다.' },
+  { t: '지도 조각', x: '모닥불 레벨이 오를수록 안개가 물러난다. 안개 너머엔 더 큰 나무와 더 좋은 상자가 있다.' },
+  { t: '마지막 약속', x: '아이들을 모두 불 곁으로 데려오면 숲은 약속을 지킬 것이다. 그리고 아침이 올 것이다.' },
+  { t: '아침', x: '아흔아홉 번째 새벽, 숲에는 처음으로 새소리가 들렸다. 모닥불 곁에는 다섯 사람이 앉아 있었다.' }
+];
+const NOTE_REW = [
+  { n: 4, dia: 5 }, { n: 8, dia: 12 }, { n: 12, dia: 25, totem: 1 }, { n: 16, dia: 50, totem: 1 }
+];
+function loData() { return xs('lo', { got: [], claim: {}, read: -1 }); }
+function loFound(i) { return loData().got.indexOf(i) >= 0; }
+function loGive(why) {
+  const d = loData(), left = NOTES.map((n, i) => i).filter(i => d.got.indexOf(i) < 0);
+  if (!left.length) return -1;
+  const i = pick(left);
+  d.got.push(i);
+  toast('📓 낡은 쪽지를 찾았어요: ' + NOTES[i].t + (why ? ' (' + why + ')' : '') + ' · 로비 더보기에서 읽어요', 3200);
+  saveNow();
+  return i;
+}
+XH.chest.push(c => { if (Math.random() < .12) loGive('상자'); });
+XH.dawn.push(n => { if (n % 10 === 0) loGive(n + '번째 밤'); });
+function loReady(i) { return loData().got.length >= NOTE_REW[i].n && !loData().claim[NOTE_REW[i].n]; }
+function loAnyReady() { return NOTE_REW.some((x, i) => loReady(i)); }
+function loClaim(i) {
+  if (!NOTE_REW[i] || !loReady(i)) return false;
+  const r = NOTE_REW[i];
+  loData().claim[r.n] = 1;
+  xGive(r.dia, r.totem || 0);
+  toast('📓 쪽지 ' + r.n + '장 보상! ' + xRewardText(r.dia, r.totem || 0));
+  return true;
+}
+MORE.push({
+  id: 'lo', em: '📓', n: '숲의 기록', d: '쪽지 16장 모으기',
+  badge: loAnyReady,
+  html() {
+    const d = loData();
+    let h = `<p style="font-size:12px;opacity:.8;text-align:center">모은 쪽지 ${d.got.length} / ${NOTES.length}</p>`;
+    NOTE_REW.forEach((r, i) => {
+      h += `<div class="row"><div class="em">${d.claim[r.n] ? '✅' : '🎁'}</div><div class="tx"><b>쪽지 ${r.n}장 모으기</b><small>${xRewardText(r.dia, r.totem || 0)}</small></div>${loReady(i) ? `<button class="eq" data-lo-r="${i}">받기</button>` : ''}</div>`;
+    });
+    h += '<h3>📜 쪽지 목록</h3><div class="grid">' + NOTES.map((n, i) => loFound(i) ? `<div class="cls ${d.read === i ? 'on' : ''}" data-lo="${i}"><div class="e">📜</div><b>${n.t}</b></div>` : `<div class="cls" style="opacity:.4"><div class="e">❔</div><b>아직 못 찾았어요</b></div>`).join('') + '</div>';
+    if (d.read >= 0 && loFound(d.read)) h += `<div class="row" style="margin-top:8px;display:block"><b>${NOTES[d.read].t}</b><p style="margin:6px 0 0;font-size:13px;line-height:1.7">${NOTES[d.read].x}</p></div>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-lo]').forEach(b => { b.onclick = () => { loData().read = +b.dataset.lo; renderLobby(); }; });
+    q('[data-lo-r]').forEach(b => { b.onclick = () => { loClaim(+b.dataset.loR); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   🎒 시작 키트: 다이아로 일회용 키트를 사 두면, 새 게임을 시작할 때 하나를 골라 가져가요
+   - 새 게임을 시작할 때 고른 키트 1개를 써요 (이어하기에서는 쓰지 않아요)
+   ===================================================================== */
+const KITS = [
+  { id: 'snack', em: '🍱', n: '간식팩', d: '베리 3 · 당근 2 · 사과 1로 시작', dia: 5, bag: ['berry', 'berry', 'berry', 'carrot', 'carrot', 'apple'] },
+  { id: 'med', em: '🩹', n: '의료팩', d: '붕대 3 · 구급상자 1로 시작', dia: 8, bag: ['bandage', 'bandage', 'bandage', 'medkit'] },
+  { id: 'fire', em: '🔥', n: '불씨팩', d: '통나무 4 · 석탄 3 · 연료통 1로 시작', dia: 8, bag: ['log', 'log', 'log', 'log', 'coal', 'coal', 'coal', 'fuel'] },
+  { id: 'axe', em: '🪓', n: '도끼팩', d: '좋은 도끼로 시작', dia: 10, fx: r => { r.axe = Math.max(r.axe, 1); } },
+  { id: 'spear', em: '🔱', n: '창팩', d: '창과 붕대 1개로 시작', dia: 12, bag: ['bandage'], fx: r => { if (r.weps.indexOf('spear') < 0) r.weps.push('spear'); if (!r.wep) r.wep = 'spear'; } },
+  { id: 'lamp', em: '🔦', n: '불빛팩', d: '강한 손전등 · 건전지 2개로 시작', dia: 15, bag: ['battery', 'battery'], fx: r => { r.light = Math.max(r.light, 1); r.bat = LIGHTS[r.light].bat; } },
+  { id: 'gun', em: '🔫', n: '화약팩', d: '리볼버와 탄약 18발로 시작', dia: 20, fx: r => { if (r.weps.indexOf('revolver') < 0) r.weps.push('revolver'); r.ammo.rev += 18; if (!r.wep) r.wep = 'revolver'; } }
+];
+function kitData() { return xs('kit', { stock: {}, sel: '', used: 0 }); }
+function kitStock(id) { return kitData().stock[id] | 0; }
+function kitBuy(id, n) {
+  const k = KITS.find(x => x.id === id), cnt = Math.max(1, n | 0);
+  if (!k) return false;
+  if (kitStock(id) + cnt > 20) { toast('키트는 20개까지 보관할 수 있어요'); return false; }
+  if (S.dia < k.dia * cnt) { toast('💎 다이아가 부족해요 (' + k.dia * cnt + ' 필요)'); return false; }
+  S.dia -= k.dia * cnt;
+  kitData().stock[id] = kitStock(id) + cnt;
+  sfx(700, .1); saveNow();
+  return true;
+}
+function kitSelect(id) {
+  const d = kitData();
+  d.sel = d.sel === id ? '' : id;
+  saveNow();
+}
+const _kitNewRun = newRun;
+newRun = function (clsId) {
+  const r = _kitNewRun(clsId);
+  const d = kitData(), k = KITS.find(x => x.id === d.sel);
+  if (k && kitStock(k.id) > 0) {
+    d.stock[k.id]--; d.used++;
+    (k.bag || []).forEach(it => r.bag.push(it));
+    if (k.fx) k.fx(r);
+    r.kit = k.id;
+    if (kitStock(k.id) <= 0) d.sel = '';
+  }
+  return r;
+};
+XH.start.push(cont => { if (!cont && R && R.kit) { const k = KITS.find(x => x.id === R.kit); if (k) toast(k.em + ' ' + k.n + '을 가지고 시작했어요', 2600); } });
+MORE.push({
+  id: 'kit', em: '🎒', n: '시작 키트', d: '일회용 · 다이아로 구매',
+  html() {
+    const d = kitData();
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">💎 ${fmt(S.dia)} · 고른 키트: ${d.sel ? KITS.find(k => k.id === d.sel).em + KITS.find(k => k.id === d.sel).n : '없음'} · 지금까지 ${d.used}번 사용</p>`;
+    KITS.forEach(k => {
+      const st = kitStock(k.id), on = d.sel === k.id;
+      h += `<div class="row" style="${on ? 'outline:2px solid #22c55e' : ''}"><div class="em">${k.em}</div><div class="tx"><b>${k.n} <small>보유 ${st}</small></b><small>${k.d}</small></div><div style="display:flex;flex-direction:column;gap:4px"><button class="eq" data-kit-buy="${k.id}">💎 ${k.dia}</button>${st ? `<button class="${on ? 'eq' : 'dis'}" data-kit-sel="${k.id}">${on ? '선택됨' : '고르기'}</button>` : ''}</div></div>`;
+    });
+    h += '<p style="font-size:11px;opacity:.65;text-align:center">주머니 칸이 5개라서, 키트 아이템이 많으면 처음엔 꽉 차 있을 수 있어요. 필요 없는 건 버리면 돼요.</p>';
+    return h;
+  },
+  bind(q) {
+    q('[data-kit-buy]').forEach(b => { b.onclick = () => { kitBuy(b.dataset.kitBuy, 1); renderLobby(); }; });
+    q('[data-kit-sel]').forEach(b => { b.onclick = () => { kitSelect(b.dataset.kitSel); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   🧑‍🎓 클래스 숙련: 클래스마다 버틴 밤을 모아 단계 보상을 받아요
+   - 새벽을 넘길 때마다 지금 쓰는 클래스에 1점 · 단계마다 💎 보상 (클래스별로 따로)
+   ===================================================================== */
+const CM_TIERS = [
+  { n: 10, dia: 3, t: '입문' },
+  { n: 30, dia: 6, t: '숙련' },
+  { n: 70, dia: 12, t: '달인' },
+  { n: 150, dia: 25, totem: 1, t: '전문가' }
+];
+function cmData() { return xs('cm', { pts: {}, claim: {}, wins: {} }); }
+function cmPts(id) { return cmData().pts[id] | 0; }
+function cmTier(id) { let t = -1; CM_TIERS.forEach((x, i) => { if (cmPts(id) >= x.n) t = i; }); return t; }
+XH.dawn.push(() => { if (R) { const d = cmData(); d.pts[R.cls] = (d.pts[R.cls] | 0) + 1; } });
+XH.runEnd.push(i => { if (i.won) { const d = cmData(); d.wins[i.cls] = (d.wins[i.cls] | 0) + 1; } });
+function cmReady(id, i) { return cmPts(id) >= CM_TIERS[i].n && !cmData().claim[id + ':' + i]; }
+function cmAnyReady() { return CLASSES.some(c => CM_TIERS.some((t, i) => cmReady(c.id, i))); }
+function cmClaim(id, i) {
+  if (!CM_TIERS[i] || !cmReady(id, i)) return false;
+  const t = CM_TIERS[i];
+  cmData().claim[id + ':' + i] = 1;
+  xGive(t.dia, t.totem || 0);
+  const c = CLASSES.find(x => x.id === id);
+  toast((c ? c.em + c.n : id) + ' ' + t.t + ' 보상! ' + xRewardText(t.dia, t.totem || 0));
+  return true;
+}
+function cmClaimAll() { let n = 0; CLASSES.forEach(c => CM_TIERS.forEach((t, i) => { if (cmClaim(c.id, i)) n++; })); return n; }
+MORE.push({
+  id: 'cm', em: '🧑‍🎓', n: '클래스 숙련', d: '클래스별 단계 보상',
+  badge: cmAnyReady,
+  html() {
+    const d = cmData();
+    let h = '<button class="btn y" data-cm-all="1" ' + (cmAnyReady() ? '' : 'disabled') + '>🎁 받을 보상 모두 받기</button>';
+    CLASSES.forEach(c => {
+      const own = !!S.cls[c.id], p = cmPts(c.id), t = cmTier(c.id), nx = CM_TIERS[t + 1];
+      h += `<div class="row" style="flex-wrap:wrap;opacity:${own || p ? 1 : .5}"><div class="em">${c.em}</div><div class="tx"><b>${c.n} <small>${t >= 0 ? CM_TIERS[t].t : '미숙련'} · ${p}점${d.wins[c.id] ? ' · 완주 ' + d.wins[c.id] : ''}</small></b><small>${nx ? '다음 ' + nx.t + ' ' + p + ' / ' + nx.n : '최고 단계!'}</small></div>`;
+      CM_TIERS.forEach((x, i) => { if (cmReady(c.id, i)) h += `<button class="eq" data-cm="${c.id}:${i}">${x.t} 💎${x.dia}</button>`; });
+      h += '</div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-cm]').forEach(b => { b.onclick = () => { const p = b.dataset.cm.split(':'); cmClaim(p[0], +p[1]); renderLobby(); }; });
+    q('[data-cm-all]').forEach(b => { b.onclick = () => { cmClaimAll(); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   🍲 요리 도감: 먹어 본 음식을 기록하고, 처음 먹은 음식마다 작은 보상을 받아요
+   - 먹은 횟수 · 만든 스튜 · 구운 고기를 모아 보여 줘요
+   ===================================================================== */
+const FOODS = Object.keys(IT).filter(k => IT[k].food);
+const CB_FIRST = { dia: 1 };
+function cbkData() { return xs('cbk', { eat: {}, stew: 0, cooked: 0, rawHurt: 0, claim: {} }); }
+function cbkCount(k) { return cbkData().eat[k] | 0; }
+function cbkKinds() { return FOODS.filter(k => cbkCount(k) > 0).length; }
+XH.eat.push(k => {
+  const d = cbkData();
+  const first = !d.eat[k];
+  d.eat[k] = (d.eat[k] | 0) + 1;
+  if (first && IT[k]) { S.dia += CB_FIRST.dia; toast('🍲 처음 먹은 음식! ' + IT[k].em + IT[k].n + ' 도감에 등록 (💎 +' + CB_FIRST.dia + ')', 2600); }
+});
+const _cbkStew = makeStew;
+makeStew = function () {
+  const n = R ? R.bag.filter(k => k === 'stew').length : 0;
+  _cbkStew();
+  if (R && R.bag.filter(k => k === 'stew').length > n) cbkData().stew++;
+};
+const _cbkCook = cookFood;
+cookFood = function () {
+  const raw = R ? R.bag.filter(k => IT[k].cook).length : 0;
+  _cbkCook();
+  if (raw) cbkData().cooked += raw;
+};
+const CBK_REW = [
+  { n: 4, dia: 4, t: '음식 4종 맛보기' },
+  { n: 8, dia: 10, t: '음식 8종 맛보기' },
+  { n: FOODS.length, dia: 25, totem: 1, t: '모든 음식 맛보기' }
+];
+function cbkReady(i) { return cbkKinds() >= CBK_REW[i].n && !cbkData().claim[CBK_REW[i].n]; }
+function cbkAnyReady() { return CBK_REW.some((x, i) => cbkReady(i)); }
+function cbkClaim(i) {
+  if (!CBK_REW[i] || !cbkReady(i)) return false;
+  const r = CBK_REW[i];
+  cbkData().claim[r.n] = 1;
+  xGive(r.dia, r.totem || 0);
+  toast('🍲 ' + r.t + ' 보상! ' + xRewardText(r.dia, r.totem || 0));
+  return true;
+}
+MORE.push({
+  id: 'cbk', em: '🍲', n: '요리 도감', d: '먹어 본 음식 기록',
+  badge: cbkAnyReady,
+  html() {
+    const d = cbkData();
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">맛본 음식 ${cbkKinds()} / ${FOODS.length} · 스튜 ${d.stew}번 · 구운 고기 ${d.cooked}개</p>`;
+    CBK_REW.forEach((r, i) => {
+      h += `<div class="row"><div class="em">${d.claim[r.n] ? '✅' : '🎁'}</div><div class="tx"><b>${r.t}</b><small>${xRewardText(r.dia, r.totem || 0)}</small></div>${cbkReady(i) ? `<button class="eq" data-cbk="${i}">받기</button>` : ''}</div>`;
+    });
+    h += '<div class="grid">' + FOODS.map(k => {
+      const c = cbkCount(k), d2 = IT[k];
+      return `<div class="cls" style="opacity:${c ? 1 : .45}"><div class="e">${c ? d2.em : '❔'}</div><b>${c ? d2.n : '???'}</b>${c ? '배고픔 +' + d2.food + (d2.heal ? ' · 체력 +' + d2.heal : '') + '<br>먹은 횟수 ' + c : '아직 못 먹어 봤어요'}</div>`;
+    }).join('') + '</div>';
+    h += '<p style="font-size:11px;opacity:.65;text-align:center">💡 생고기는 모닥불 근처에서 구우면 배고픔 회복이 훨씬 커져요. 솥에서 고기 + 채소로 스튜를 만들 수도 있어요.</p>';
+    return h;
+  },
+  bind(q) { q('[data-cbk]').forEach(b => { b.onclick = () => { cbkClaim(+b.dataset.cbk); renderLobby(); }; }); }
+});
+
+/* =====================================================================
+   📊 내 기록과 칭호: 누적 기록을 한눈에 보고, 달성한 칭호를 골라 로비에 걸어요
+   ===================================================================== */
+const TITLES_X = [
+  { id: 'rookie', n: '숲 초보', t: () => true },
+  { id: 'camper', n: '불 지키는 사람', t: () => S.best >= 10 },
+  { id: 'hunter', n: '밤의 사냥꾼', t: () => S.kills >= 300 },
+  { id: 'savior', n: '아이들의 영웅', t: () => S.kids >= 20 },
+  { id: 'cook', n: '숲속 요리사', t: () => cbkKinds() >= 8 },
+  { id: 'lore', n: '기록 수집가', t: () => loData().got.length >= 8 },
+  { id: 'cursed', n: '저주를 먹는 자', t: () => cuData().wins >= 1 },
+  { id: 'daily', n: '성실한 탐험가', t: () => dqDays() >= 7 },
+  { id: 'lv30', n: '숲의 베테랑', t: () => lvInfo().lv >= 30 },
+  { id: 'king', n: '99일의 주인', t: () => S.wins >= 1 }
+];
+function stxData() { return xs('stx', { play: 0, title: 'rookie' }); }
+function titleOwned(t) { try { return !!t.t(); } catch (e) { return false; } }
+function titleNow() {
+  const t = TITLES_X.find(x => x.id === stxData().title);
+  return t && titleOwned(t) ? t : TITLES_X[0];
+}
+xTitleHtml = function () { return `<div style="text-align:center;font-size:12px;color:#fde68a;margin:-2px 0 6px">🎖️ ${titleNow().n} · ⭐ Lv.${lvInfo().lv}</div>`; };
+const _stxUpdate = update;
+update = function (dt) {
+  _stxUpdate(dt);
+  if (R && R.alive && !anyPanel()) stxData().play += dt;
+};
+function stxTime(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+  return h ? h + '시간 ' + m + '분' : m + '분';
+}
+MORE.push({
+  id: 'stx', em: '📊', n: '내 기록 · 칭호', d: '누적 기록 · 칭호 고르기',
+  html() {
+    const st = xs('st', ST_DEF), d = stxData();
+    let h = '<div class="stats">' + [
+      ['⏱️ 플레이', stxTime(d.play)], ['🌅 새벽', fmt(st.dawns)], ['⚔️ 처치', fmt(S.kills)], ['🪓 벌목', fmt(st.chopped)],
+      ['📦 상자', fmt(st.chests)], ['🍖 식사', fmt(st.eaten)], ['🧒 구출', fmt(S.kids)], ['🏆 완주', fmt(S.wins)],
+      ['🔥 판 수', fmt(S.runs)], ['🪶 토템', fmt(S.totems)]
+    ].map(x => `<span>${x[0]} ${x[1]}</span>`).join('') + '</div>';
+    h += '<h3>🎖️ 칭호 (달성하면 고를 수 있어요)</h3>';
+    TITLES_X.forEach(t => {
+      const ok = titleOwned(t), on = titleNow().id === t.id;
+      h += `<div class="row" style="opacity:${ok ? 1 : .45}"><div class="em">${ok ? '🎖️' : '🔒'}</div><div class="tx"><b>${t.n}</b></div>${ok ? `<button class="${on ? 'eq' : 'dis'}" data-ti="${t.id}">${on ? '착용 중' : '착용'}</button>` : ''}</div>`;
+    });
+    return h;
+  },
+  bind(q) { q('[data-ti]').forEach(b => { b.onclick = () => { stxData().title = b.dataset.ti; saveNow(); renderLobby(); }; }); }
+});
+
+/* =====================================================================
+   🌅 새벽의 갈림길: 밤을 넘기면 가끔 숲의 사건이 일어나 선택을 해야 해요
+   - 선택마다 얻는 것과 잃는 것이 달라요 · 선택하는 동안 시간은 멈춰요
+   - 새벽 이후 약 45% 확률 (2밤째부터), 같은 사건이 연달아 나오지 않아요
+   ===================================================================== */
+const EVT_CHANCE = .45;
+function evBag(k, n) { let c = 0; for (let i = 0; i < n; i++) if (R.bag.length < sackCap()) { R.bag.push(k); c++; } return c; }
+function evHas(k, n) { return bagCount(k) >= n; }
+function evTake(k, n) { for (let i = 0; i < n; i++) bagTake(k); }
+const EVENTS = [
+  { id: 'wander', em: '🧙', t: '떠돌이 여행자', d: '해진 망토의 여행자가 모닥불 곁에 앉아요. "먹을 것 좀 나눠 줄래요?"',
+    o: [
+      { t: '당근 1개를 나눠 준다', ok: () => evHas('carrot', 1), fx: () => { evTake('carrot', 1); const v = addDia(3); return '여행자가 고마워하며 💎 +' + v + '을 건네요.'; } },
+      { t: '모른 척한다', fx: () => '여행자는 조용히 떠났어요.' }
+    ] },
+  { id: 'well', em: '⛲', t: '오래된 우물', d: '이끼 낀 우물에서 맑은 물소리가 나요.',
+    o: [
+      { t: '물을 마신다', fx: () => { R.hp = Math.min(R.maxHp, R.hp + 30); R.hunger = Math.min(100, R.hunger + 10); return '시원해요! 체력 +30, 배고픔 +10.'; } },
+      { t: '병에 담아 간다', fx: () => { const n = evBag('bandage', 1); return n ? '붕대를 만드는 데 쓸 깨끗한 물을 챙겼어요. (붕대 +1)' : '주머니가 가득 차서 가져갈 수 없었어요.'; } }
+    ] },
+  { id: 'wolfpup', em: '🐺', t: '다친 새끼 늑대', d: '덤불 속에서 다친 새끼 늑대가 떨고 있어요.',
+    o: [
+      { t: '붕대를 감아 준다', ok: () => evHas('bandage', 1), fx: () => { evTake('bandage', 1); R.hunger = Math.min(100, R.hunger + 20); const n = evBag('foot', 1); return '늑대는 고마운 듯 꼬리를 흔들며 사라졌어요. 행운의 토끼 발이 남아 있어요.' + (n ? '' : ' (주머니가 가득 차 못 가져갔어요)'); } },
+      { t: '조용히 지나간다', fx: () => '새끼 늑대의 울음이 멀어져요.' }
+    ] },
+  { id: 'trader', em: '🧳', t: '숲 상인', d: '상인이 낡은 가방을 열어요. "고철을 주면 좋은 걸 줄게요."',
+    o: [
+      { t: '볼트 2개를 건넨다', ok: () => evHas('bolt', 2), fx: () => { evTake('bolt', 2); const n = evBag('medkit', 1); return n ? '구급상자를 받았어요!' : '주머니가 가득 차 거래가 취소됐어요.'; } },
+      { t: '철판 1개를 건넨다', ok: () => evHas('sheet', 1), fx: () => { evTake('sheet', 1); const n = evBag('battery', 2); return '건전지 ' + n + '개를 받았어요.'; } },
+      { t: '거래하지 않는다', fx: () => '상인은 어깨를 으쓱하고 떠났어요.' }
+    ] },
+  { id: 'cache', em: '📦', t: '버려진 보급품', d: '나무 밑에 비에 젖은 보급품 상자가 있어요. 자물쇠가 단단해요.',
+    o: [
+      { t: '억지로 연다 (체력 -10)', fx: () => { R.hp = Math.max(1, R.hp - 10); const a = evBag('coal', 2), b = evBag('ammo1', 1); return '열었어요! 석탄 ' + a + '개와 탄약 ' + b + '개를 얻었어요.'; } },
+      { t: '그냥 둔다', fx: () => '욕심은 금물이에요.' }
+    ] },
+  { id: 'camp', em: '⛺', t: '버려진 텐트', d: '누가 급하게 떠난 듯한 텐트예요. 안에 먹다 만 음식이 있어요.',
+    o: [
+      { t: '음식을 먹는다', fx: () => { R.hunger = Math.min(100, R.hunger + 35); if (Math.random() < .3) { R.hp -= 8; return '상한 음식이었어요… 배고픔 +35, 체력 -8.'; } return '다행히 멀쩡해요! 배고픔 +35.'; } },
+      { t: '쓸 만한 걸 챙긴다', fx: () => { const n = evBag(pick(['bolt', 'sheet', 'coal']), 2); return '쓸 만한 물건을 ' + n + '개 챙겼어요.'; } }
+    ] },
+  { id: 'owlnest', em: '🦉', t: '올빼미 둥지', d: '높은 나무 위 둥지에서 반짝이는 것이 보여요.',
+    o: [
+      { t: '올라가 본다 (체력 -12)', fx: () => { R.hp = Math.max(1, R.hp - 12); if (Math.random() < .55) { const v = addDia(4); return '반짝이는 보석을 찾았어요! 💎 +' + v; } return '둥지는 비어 있었어요.'; } },
+      { t: '올려다보기만 한다', fx: () => '올빼미가 부엉 하고 울었어요.' }
+    ] },
+  { id: 'spring', em: '🌳', t: '쓰러진 큰 나무', d: '밤사이 큰 나무가 쓰러져 있어요. 통나무를 많이 얻을 수 있겠어요.',
+    o: [
+      { t: '통나무를 챙긴다', fx: () => { const n = evBag('log', 4); return '통나무 ' + n + '개를 챙겼어요.'; } },
+      { t: '모닥불에 바로 넣는다', fx: () => { R.fire.fuel = Math.min(FIRE_MAX[R.fire.lv], R.fire.fuel + 30); return '모닥불이 환하게 타올라요. (연료 +30)'; } }
+    ] },
+  { id: 'fog', em: '🌫️', t: '짙은 안개의 속삭임', d: '안개 속에서 누군가 속삭여요. "불을 줄이면 아이를 찾을 수 있어…"',
+    o: [
+      { t: '귀 기울인다 (연료 -20)', fx: () => { R.fire.fuel = Math.max(5, R.fire.fuel - 20); const v = addDia(6); return '손에 차가운 💎 +' + v + '이 쥐어져 있어요.'; } },
+      { t: '귀를 막는다', fx: () => '속삭임이 점점 작아져요.' }
+    ] },
+  { id: 'cultist', em: '🔴', t: '도망친 신도', d: '붕대를 감은 신도가 무릎을 꿇어요. "제발… 살려 주세요."',
+    o: [
+      { t: '음식을 준다', ok: () => R.bag.some(k => IT[k].food), fx: () => { const f = R.bag.find(k => IT[k].food); bagTake(f); R.maxHp += 5; return '신도는 숲의 비밀을 알려 줬어요. 최대 체력 +5!'; } },
+      { t: '쫓아낸다', fx: () => '신도는 비틀거리며 숲으로 사라졌어요.' }
+    ] },
+  { id: 'mushroom', em: '🍄', t: '빛나는 버섯', d: '푸른 빛을 내는 버섯 무리가 있어요.',
+    o: [
+      { t: '먹어 본다', fx: () => { const r = Math.random(); if (r < .5) { R.hp = Math.min(R.maxHp, R.hp + 50); return '몸에 힘이 솟아요! 체력 +50.'; } if (r < .8) { R.hunger = Math.min(100, R.hunger + 40); return '든든해요! 배고픔 +40.'; } R.hp = Math.max(1, R.hp - 25); return '배가 아파요… 체력 -25.'; } },
+      { t: '구경만 한다', fx: () => '버섯은 은은하게 빛나요.' }
+    ] },
+  { id: 'radio', em: '📻', t: '지직거리는 라디오', d: '풀숲에서 낡은 라디오가 신호를 잡았어요. 누군가의 목소리가 들려요.',
+    o: [
+      { t: '주파수를 맞춰 본다', fx: () => { const k = pick(['아이는 동쪽 어딘가에…', '모닥불을 키워야 안개가 물러나', '밤 10의 배수엔 달이 붉어져']); return '들려요: "' + k + '"'; } },
+      { t: '라디오를 챙긴다', fx: () => { const n = evBag('radio', 1); return n ? '낡은 라디오를 챙겼어요. (제작대에서 고철 점수가 돼요)' : '주머니가 가득 찼어요.'; } }
+    ] },
+  { id: 'bear', em: '🐻', t: '잠든 곰', d: '커다란 곰이 바위 틈에서 코를 골고 있어요.',
+    o: [
+      { t: '몰래 지나간다', fx: () => { if (Math.random() < .7) return '숨을 죽이고 지나갔어요.'; R.hp = Math.max(1, R.hp - 20); return '곰이 깨어 앞발로 쳤어요! 체력 -20.'; } },
+      { t: '곁에 있는 먹이를 훔친다', fx: () => { const n = evBag('steak', 1); if (Math.random() < .5) { R.hp = Math.max(1, R.hp - 25); return '스테이크를 훔쳤지만 곰이 깼어요! 체력 -25.'; } return '스테이크 ' + n + '개를 훔쳤어요!'; } }
+    ] },
+  { id: 'fireflies', em: '✨', t: '반딧불이 떼', d: '수많은 반딧불이가 모닥불 주위를 빙글빙글 돌아요.',
+    o: [
+      { t: '잠시 바라본다', fx: () => { R.hp = Math.min(R.maxHp, R.hp + 15); R.stam = 100; return '마음이 편안해져요. 체력 +15, 기력이 가득 찼어요.'; } },
+      { t: '손전등을 충전한다', fx: () => { R.bat = LIGHTS[R.light].bat; return '손전등 배터리가 가득 찼어요!'; } }
+    ] },
+  { id: 'scrapyard', em: '🚗', t: '낡은 자동차', d: '이끼 낀 자동차가 나무 사이에 서 있어요. 쓸 만한 부품이 있을지도 몰라요.',
+    o: [
+      { t: '타이어를 떼어 간다', fx: () => { const n = evBag('tire', 1); return n ? '타이어를 챙겼어요. (연료로도 고철로도 좋아요)' : '주머니가 가득 찼어요.'; } },
+      { t: '트렁크를 뒤진다', fx: () => { const k = pick(['fuel', 'battery', 'medkit', 'ammo2']); const n = evBag(k, 1); return n ? IT[k].em + ' ' + IT[k].n + '을(를) 찾았어요!' : '주머니가 가득 찼어요.'; } }
+    ] }
+];
+const EV = { last: '', open: false, shown: 0 };
+function evData() { return xs('ev', { seen: {}, n: 0, picks: 0 }); }
+function evShow(ev) {
+  const avail = ev.o.map(o => !o.ok || o.ok());
+  let h = `<h2>${ev.em} ${ev.t}</h2><p style="text-align:center;font-size:14px;line-height:1.7;margin:4px 0 10px">${ev.d}</p>`;
+  ev.o.forEach((o, i) => { h += `<button class="btn ${avail[i] ? 'g' : ''}" data-evo="${i}" ${avail[i] ? '' : 'disabled'} style="margin:6px 0">${o.t}${avail[i] ? '' : ' (조건이 안 돼요)'}</button>`; });
+  showInfo(h);
+  EV.open = true;
+  document.querySelectorAll('#infoCard [data-evo], [data-evo]').forEach(b => {
+    b.onclick = () => {
+      const o = ev.o[+b.dataset.evo];
+      if (!o || (o.ok && !o.ok())) return;
+      const txt = o.fx();
+      evData().picks++;
+      EV.open = false;
+      showInfo(`<h2>${ev.em} ${ev.t}</h2><p style="text-align:center;font-size:14px;line-height:1.7">${txt}</p><button class="btn g" id="evOk">계속하기</button>`);
+      $('evOk').onclick = () => { closeAll(); updateHud(true); };
+      sfx(660, .12); updateHud(true);
+    };
+  });
+}
+function evPick() {
+  const list = EVENTS.filter(e => e.id !== EV.last);
+  return pick(list);
+}
+function evTrigger(force) {
+  if (!R || !R.alive || anyPanel()) return false;
+  const ev = force && typeof force === 'object' ? force : evPick();
+  EV.last = ev.id;
+  const d = evData();
+  d.n++; d.seen[ev.id] = (d.seen[ev.id] | 0) + 1;
+  evShow(ev);
+  return true;
+}
+XH.dawn.push(n => {
+  if (n < 1 || !optOn('events') || Math.random() > EVT_CHANCE) return;
+  setTimeout(() => { if (R && R.alive && !anyPanel()) evTrigger(); }, 2600);
+});
+MORE.push({
+  id: 'ev', em: '🌅', n: '새벽의 갈림길', d: '만난 사건 기록',
+  html() {
+    const d = evData();
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">밤을 넘기면 가끔 숲의 사건을 만나요 · 지금까지 ${d.n}번 · 선택 ${d.picks}번 · 만난 종류 ${Object.keys(d.seen).length} / ${EVENTS.length}</p>`;
+    h += '<div class="grid">' + EVENTS.map(e => d.seen[e.id] ? `<div class="cls"><div class="e">${e.em}</div><b>${e.t}</b>${d.seen[e.id]}번 만남</div>` : '<div class="cls" style="opacity:.4"><div class="e">❔</div><b>???</b>아직 못 만났어요</div>').join('') + '</div>';
+    return h;
+  }
+});
+
+/* =====================================================================
+   🏕️ 캠프 꾸미기: 다이아로 캠프 시설을 지어 두면 새 판을 시작할 때 도움이 돼요
+   - 시설마다 3단계 · 단계가 오를수록 비싸지고 효과도 커져요 (새 게임을 시작할 때 적용)
+   ===================================================================== */
+const CAMPB = [
+  { id: 'tent', em: '⛺', n: '튼튼한 텐트', d: lv => `시작 최대 체력 +${lv * 8}`, costs: [10, 25, 60] },
+  { id: 'woodpile', em: '🪵', n: '장작더미', d: lv => `시작 모닥불 연료 +${lv * 10}`, costs: [8, 20, 50] },
+  { id: 'garden', em: '🥕', n: '텃밭', d: lv => `시작 당근 +${lv}개`, costs: [8, 18, 45] },
+  { id: 'workshop', em: '🔨', n: '작업대', d: lv => `제작대 시작 고철 점수 +${lv * 4}`, costs: [12, 30, 70] },
+  { id: 'lamp', em: '🏮', n: '등불 걸이', d: lv => `시작 손전등 배터리 가득 + 건전지 ${lv >= 2 ? 1 : 0}개`, costs: [10, 24, 55] },
+  { id: 'bell', em: '🔔', n: '경보 종', d: lv => `새벽에 체력 ${lv * 3} 회복`, costs: [15, 35, 80] }
+];
+function campData() { return xs('camp', { lv: {} }); }
+function campLv(id) { return campData().lv[id] | 0; }
+function campCost(c) { const l = campLv(c.id); return l >= c.costs.length ? 0 : c.costs[l]; }
+function campBuy(id) {
+  const c = CAMPB.find(x => x.id === id);
+  if (!c || campLv(id) >= c.costs.length) return false;
+  const cost = campCost(c);
+  if (S.dia < cost) { toast('💎 다이아가 부족해요 (' + cost + ' 필요)'); return false; }
+  S.dia -= cost;
+  campData().lv[id] = campLv(id) + 1;
+  sfx(520, .1); setTimeout(() => sfx(780, .15), 90);
+  saveNow();
+  return true;
+}
+function campTotal() { return CAMPB.reduce((a, c) => a + campLv(c.id), 0); }
+const _campNewRun = newRun;
+newRun = function (clsId) {
+  const r = _campNewRun(clsId);
+  r.maxHp += campLv('tent') * 8; r.hp = r.maxHp;
+  r.fire.fuel = Math.min(FIRE_MAX[r.fire.lv], r.fire.fuel + campLv('woodpile') * 10);
+  for (let i = 0; i < campLv('garden'); i++) r.bag.push('carrot');
+  r.bench.pts += campLv('workshop') * 4;
+  if (campLv('lamp') >= 1) r.bat = LIGHTS[r.light].bat;
+  if (campLv('lamp') >= 2) r.bag.push('battery');
+  return r;
+};
+XH.dawn.push(() => { const b = campLv('bell'); if (R && R.alive && b) R.hp = Math.min(R.maxHp, R.hp + b * 3); });
+function campScene() {
+  const row = CAMPB.map(c => campLv(c.id) ? c.em.repeat(campLv(c.id)) : '▫️').join(' ');
+  return `<div style="text-align:center;font-size:24px;letter-spacing:2px;padding:10px;background:#0a110b;border-radius:12px;margin-bottom:6px">${row}</div>`;
+}
+MORE.push({
+  id: 'camp', em: '🏕️', n: '캠프 꾸미기', d: '시설 지어 영구 보너스',
+  html() {
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">💎 ${fmt(S.dia)} · 지은 단계 ${campTotal()} / ${CAMPB.length * 3}</p>` + campScene();
+    CAMPB.forEach(c => {
+      const l = campLv(c.id), cost = campCost(c);
+      h += `<div class="row"><div class="em">${c.em}</div><div class="tx"><b>${c.n} <small>Lv.${l} / ${c.costs.length}</small></b><small>${l ? '지금: ' + c.d(l) : '아직 짓지 않았어요'}</small>${l < c.costs.length ? `<small>다음: ${c.d(l + 1)}</small>` : ''}</div>${cost ? `<button class="eq" data-camp="${c.id}">💎 ${cost}</button>` : '<button class="dis">최대</button>'}</div>`;
+    });
+    h += '<p style="font-size:11px;opacity:.65;text-align:center">새 게임을 시작할 때 적용돼요. 이어하기 판에는 바뀌지 않아요.</p>';
+    return h;
+  },
+  bind(q) { q('[data-camp]').forEach(b => { b.onclick = () => { campBuy(b.dataset.camp); renderLobby(); }; }); }
+});
+
+/* =====================================================================
+   🗓️ 주간 도전: 한 주 동안 이어지는 큰 목표 4개 (월요일에 새로 바뀌어요)
+   - 일일 임무보다 목표가 크고 보상도 커요
+   ===================================================================== */
+const WK_POOL = [
+  { id: 'kill', em: '⚔️', t: n => `몬스터 ${n}마리 처치`, ev: 'kill', min: 80, max: 200, step: 20, dia: 15 },
+  { id: 'cult', em: '🔴', t: n => `컬트 신도 ${n}명 처치`, ev: 'kill', f: m => !!m.def.human, min: 20, max: 50, step: 5, dia: 18 },
+  { id: 'chop', em: '🪓', t: n => `나무 ${n}그루 베기`, ev: 'chop', min: 150, max: 400, step: 50, dia: 15 },
+  { id: 'chest', em: '📦', t: n => `상자 ${n}개 열기`, ev: 'chest', min: 15, max: 35, step: 5, dia: 15 },
+  { id: 'eat', em: '🍖', t: n => `음식 ${n}번 먹기`, ev: 'eat', min: 25, max: 60, step: 5, dia: 12 },
+  { id: 'dawn', em: '☀️', t: n => `새벽 ${n}번 맞이`, ev: 'dawn', min: 12, max: 30, step: 3, dia: 18 },
+  { id: 'kid', em: '🧒', t: n => `아이 ${n}명 구하기`, ev: 'kid', min: 3, max: 6, step: 1, dia: 20 },
+  { id: 'night', em: '🌙', t: n => `한 판에서 ${n}번째 밤 넘기기`, ev: 'night', min: 15, max: 40, step: 5, dia: 25 }
+];
+function wkKey(t) {
+  const d = new Date(t || Date.now());
+  const day = (d.getUTCDay() + 6) % 7;                       // 월요일 = 0
+  const mon = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day));
+  return mon.toISOString().slice(0, 10);
+}
+function wkData() {
+  const d = xs('wk', { key: '', p: {}, claim: {}, all: 0, weeks: 0 });
+  if (d.key !== wkKey()) { d.key = wkKey(); d.p = {}; d.claim = {}; d.all = 0; }
+  return d;
+}
+function wkToday() {
+  const rnd2 = mulberry(dqHash('f99-week-' + wkKey()));
+  const pool = WK_POOL.slice(), out = [];
+  while (out.length < 4 && pool.length) {
+    const t = pool.splice(Math.floor(rnd2() * pool.length), 1)[0];
+    const steps = Math.floor((t.max - t.min) / t.step) + 1;
+    out.push({ t, g: t.min + Math.floor(rnd2() * steps) * t.step });
+  }
+  return out;
+}
+function wkProg(m) { return Math.min(m.g, wkData().p[m.t.id] | 0); }
+function wkAdd(ev, amt, mob) {
+  const d = wkData();
+  wkToday().forEach(m => {
+    if (m.t.ev !== ev) return;
+    if (m.t.f && (!mob || !m.t.f(mob))) return;
+    const cur = d.p[m.t.id] | 0;
+    d.p[m.t.id] = ev === 'night' ? Math.max(cur, amt) : cur + amt;
+    if (cur < m.g && d.p[m.t.id] >= m.g) toast('🗓️ 주간 도전 달성: ' + m.t.t(m.g) + '!', 2600);
+  });
+}
+XH.kill.push(m => wkAdd('kill', 1, m));
+XH.chop.push(n => wkAdd('chop', n));
+XH.chest.push(() => wkAdd('chest', 1));
+XH.eat.push(() => wkAdd('eat', 1));
+XH.dawn.push(n => { wkAdd('dawn', 1); wkAdd('night', n); });
+XH.kid.push(() => wkAdd('kid', 1));
+function wkReady(m) { return wkProg(m) >= m.g && !wkData().claim[m.t.id]; }
+function wkAllReady() { const d = wkData(); return !d.all && wkToday().every(m => d.claim[m.t.id]); }
+function wkAnyReady() { return wkToday().some(wkReady) || wkAllReady(); }
+function wkClaim(id) {
+  const m = wkToday().find(x => x.t.id === id);
+  if (!m || !wkReady(m)) return false;
+  wkData().claim[id] = 1;
+  xGive(m.t.dia);
+  toast('🗓️ 주간 도전 보상! 💎 ' + m.t.dia);
+  return true;
+}
+function wkClaimAll() {
+  if (!wkAllReady()) return false;
+  const d = wkData();
+  d.all = 1; d.weeks++;
+  xGive(40, 1);
+  banner('🗓️ 이번 주 도전 모두 완료!', '#fde68a', 2600);
+  return true;
+}
+function wkLeftDays() { const d = new Date(); return 7 - ((d.getUTCDay() + 6) % 7); }
+MORE.push({
+  id: 'wk', em: '🗓️', n: '주간 도전', d: '월요일마다 새로 · 큰 보상',
+  badge: wkAnyReady,
+  html() {
+    const d = wkData();
+    let h = `<p style="font-size:12px;opacity:.8;text-align:center">이번 주(${d.key} ~) · 약 ${wkLeftDays()}일 남음 · 모두 끝낸 주 ${d.weeks}번</p>`;
+    wkToday().forEach(m => {
+      const got = d.claim[m.t.id], pr = wkProg(m);
+      h += `<div class="row" style="opacity:${got ? .55 : 1}"><div class="em">${got ? '✅' : m.t.em}</div><div class="tx"><b>${m.t.t(m.g)}</b><small>${fmt(pr)} / ${fmt(m.g)} · 보상 💎 ${m.t.dia}</small><div style="height:5px;background:#000a;border-radius:3px;margin-top:3px"><div style="height:100%;width:${Math.round(pr / m.g * 100)}%;background:#a855f7;border-radius:3px"></div></div></div>${wkReady(m) ? `<button class="eq" data-wk="${m.t.id}">받기</button>` : ''}</div>`;
+    });
+    h += `<div class="row"><div class="em">🎁</div><div class="tx"><b>네 가지 모두 완료 보너스</b><small>💎 40 · 🪶 토템 1개</small></div>${wkAllReady() ? '<button class="eq" data-wk-all="1">받기</button>' : `<button class="dis">${d.all ? '받음' : '진행 중'}</button>`}</div>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-wk]').forEach(b => { b.onclick = () => { wkClaim(b.dataset.wk); renderLobby(); }; });
+    q('[data-wk-all]').forEach(b => { b.onclick = () => { wkClaimAll(); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   🎰 오늘의 행운 상자: 하루에 한 번 공짜로 열 수 있고, 다이아를 내면 더 열 수 있어요
+   - 상자 안에는 💎 · 🪶 · 시작 키트 · 경험치가 들어 있어요 (확률은 아래 표에 모두 적어 뒀어요)
+   ===================================================================== */
+const LUCKY = [
+  { w: 34, em: '💎', t: '다이아 2개', fx: () => { S.dia += 2; } },
+  { w: 24, em: '💎', t: '다이아 5개', fx: () => { S.dia += 5; } },
+  { w: 10, em: '💎', t: '다이아 12개', fx: () => { S.dia += 12; } },
+  { w: 3, em: '💎', t: '다이아 40개', fx: () => { S.dia += 40; } },
+  { w: 8, em: '⭐', t: '경험치 120', fx: () => lvAddXp(120) },
+  { w: 6, em: '🍱', t: '간식팩 1개', fx: () => { kitData().stock.snack = Math.min(20, kitStock('snack') + 1); } },
+  { w: 6, em: '🩹', t: '의료팩 1개', fx: () => { kitData().stock.med = Math.min(20, kitStock('med') + 1); } },
+  { w: 4, em: '🔥', t: '불씨팩 1개', fx: () => { kitData().stock.fire = Math.min(20, kitStock('fire') + 1); } },
+  { w: 3, em: '🪶', t: '부활 토템 1개', fx: () => { S.totems++; } },
+  { w: 2, em: '🔫', t: '화약팩 1개', fx: () => { kitData().stock.gun = Math.min(20, kitStock('gun') + 1); } }
+];
+const LUCKY_COST = 6;
+function luData() { return xs('lu', { day: '', free: 0, n: 0, spent: 0, log: [] }); }
+function luFreeLeft() { const d = luData(); return d.day === xDay() && d.free ? 0 : 1; }
+function luTotalW() { return LUCKY.reduce((a, x) => a + x.w, 0); }
+function luRoll(r) {
+  let x = (r === undefined ? Math.random() : r) * luTotalW();
+  for (const it of LUCKY) { x -= it.w; if (x <= 0) return it; }
+  return LUCKY[0];
+}
+function luOpen(paid) {
+  const d = luData();
+  if (paid) {
+    if (S.dia < LUCKY_COST) { toast('💎 다이아가 부족해요 (' + LUCKY_COST + ' 필요)'); return null; }
+    S.dia -= LUCKY_COST; d.spent += LUCKY_COST;
+  } else {
+    if (!luFreeLeft()) return null;
+    d.day = xDay(); d.free = 1;
+  }
+  const it = luRoll();
+  it.fx();
+  d.n++;
+  d.log.unshift(it.em + ' ' + it.t);
+  if (d.log.length > 8) d.log.length = 8;
+  sfx(600, .12); setTimeout(() => sfx(900, .15), 100); setTimeout(() => sfx(1250, .2), 200);
+  saveNow();
+  return it;
+}
+let luLast = null;
+MORE.push({
+  id: 'lu', em: '🎰', n: '행운 상자', d: '하루 한 번 공짜',
+  badge: () => luFreeLeft() > 0,
+  html() {
+    const d = luData(), tw = luTotalW();
+    let h = `<div style="text-align:center;margin:6px 0"><div style="font-size:46px">${luLast ? luLast.em : '🎁'}</div><b>${luLast ? luLast.t + ' 획득!' : '상자를 열어 보세요'}</b></div>`;
+    h += `<button class="btn ${luFreeLeft() ? 'g' : ''}" data-lu="free" ${luFreeLeft() ? '' : 'disabled'}>🎁 오늘의 공짜 상자 ${luFreeLeft() ? '열기' : '(내일 또 와요)'}</button>`;
+    h += `<button class="btn y" data-lu="paid">💎 ${LUCKY_COST}로 한 번 더 열기</button>`;
+    h += `<h3>📊 나올 수 있는 것 (확률)</h3><div class="stats">${LUCKY.map(x => `<span>${x.em} ${x.t} ${(x.w / tw * 100).toFixed(0)}%</span>`).join('')}</div>`;
+    if (d.log.length) h += `<p style="font-size:12px;opacity:.8;text-align:center">최근: ${d.log.join(' · ')}</p>`;
+    h += `<p style="font-size:11px;opacity:.65;text-align:center">지금까지 ${d.n}번 열었고 유료로 💎 ${d.spent}를 썼어요. 유료 상자는 다이아가 손해일 수 있어요.</p>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-lu]').forEach(b => { b.onclick = () => { const it = luOpen(b.dataset.lu === 'paid'); if (it) luLast = it; renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   🧪 숲 연구소: 시간이 지나야 끝나는 연구로 영구 효과를 키워요
+   - 한 번에 연구 하나 · 시간은 실제 시간으로 흘러요 (게임을 꺼 둬도 계속돼요)
+   - 급하면 💎로 남은 시간을 당길 수 있어요
+   ===================================================================== */
+const RS_MIN = 60000;
+const RESEARCH = [
+  { id: 'butcher', em: '🔪', n: '해체술', d: lv => `몬스터가 고기 조각을 더 떨어뜨려요 (+${lv * 8}% 확률)`, max: 5 },
+  { id: 'medicine', em: '🌿', n: '약초학', d: lv => `회복 아이템의 효과 +${lv * 10}%`, max: 5 },
+  { id: 'cuisine', em: '🍳', n: '요리 연구', d: lv => `음식으로 얻는 배고픔 회복 +${lv * 8}%`, max: 5 },
+  { id: 'embers', em: '🔥', n: '불씨 보존', d: lv => `모닥불 연료가 ${lv * 3}% 천천히 줄어요`, max: 5 },
+  { id: 'stamina', em: '🏃', n: '지구력', d: lv => `기력 회복 속도 +${lv * 6}%`, max: 5 },
+  { id: 'prospect', em: '⛏️', n: '탐사', d: lv => `몬스터 처치 경험치 +${lv * 10}%`, max: 5 }
+];
+const RS_MINUTES = [2, 6, 15, 40, 90];                           // 단계별 걸리는 시간(분)
+const RS_COST = [4, 9, 18, 34, 60];
+function rsData() { return xs('rs', { lv: {}, cur: '', end: 0, done: 0, rushed: 0 }); }
+function rsLv(id) { return rsData().lv[id] | 0; }
+function rsLeftMs() { const d = rsData(); return d.cur ? Math.max(0, d.end - Date.now()) : 0; }
+function rsTick() {
+  const d = rsData();
+  if (!d.cur || Date.now() < d.end) return false;
+  d.lv[d.cur] = rsLv(d.cur) + 1;
+  const r = RESEARCH.find(x => x.id === d.cur);
+  d.cur = ''; d.end = 0; d.done++;
+  toast('🧪 연구 완료: ' + (r ? r.em + r.n + ' Lv.' + d.lv[r.id] : ''), 3000);
+  saveNow();
+  return true;
+}
+function rsStart(id) {
+  const d = rsData(), r = RESEARCH.find(x => x.id === id);
+  if (!r || d.cur || rsLv(id) >= r.max) return false;
+  const lv = rsLv(id), cost = RS_COST[lv];
+  if (S.dia < cost) { toast('💎 다이아가 부족해요 (' + cost + ' 필요)'); return false; }
+  S.dia -= cost;
+  d.cur = id; d.end = Date.now() + RS_MINUTES[lv] * RS_MIN;
+  sfx(500, .1); saveNow();
+  return true;
+}
+function rsRushCost() { return Math.max(1, Math.ceil(rsLeftMs() / (5 * RS_MIN))); }
+function rsRush() {
+  const d = rsData();
+  if (!d.cur) return false;
+  const c = rsRushCost();
+  if (S.dia < c) { toast('💎 다이아가 부족해요 (' + c + ' 필요)'); return false; }
+  S.dia -= c; d.end = Date.now() - 1; d.rushed += c;
+  rsTick();
+  return true;
+}
+function rsLeftText(ms) {
+  const s = Math.ceil(ms / 1000);
+  return s >= 3600 ? Math.floor(s / 3600) + '시간 ' + Math.floor(s % 3600 / 60) + '분' : s >= 60 ? Math.floor(s / 60) + '분 ' + (s % 60) + '초' : s + '초';
+}
+// ----- 효과 -----
+XH.kill.push(m => {
+  const b = rsLv('butcher');
+  if (b && !m.def.human && Math.random() < b * .08) addItem('morsel', m.x + rnd(-1, 1), m.z + rnd(-1, 1), null, true);
+  const p = rsLv('prospect');
+  if (p) lvAddXp(p * .1);
+});
+const _rsUse = useItem;
+useItem = function (k) {
+  const d = IT[k], hp0 = R ? R.hp : 0, hu0 = R ? R.hunger : 0, had = R && R.bag.indexOf(k) >= 0;
+  _rsUse(k);
+  if (!d || !had || !R) return;
+  const med = rsLv('medicine'), cu = rsLv('cuisine');
+  if (d.heal && med && R.hp > hp0) R.hp = Math.min(R.maxHp, R.hp + d.heal * med * .1);
+  if (d.food && cu && R.hunger > hu0) R.hunger = Math.min(100, R.hunger + d.food * cu * .08);
+};
+const _rsFire = updateFire;
+updateFire = function (dt) {
+  const f0 = R ? R.fire.fuel : 0;
+  _rsFire(dt);
+  const e = rsLv('embers');
+  if (R && R.alive && e && R.fire.fuel < f0) R.fire.fuel = Math.min(f0, R.fire.fuel + (f0 - R.fire.fuel) * e * .03);
+};
+const _rsSurv = updateSurvival;
+updateSurvival = function (dt) {
+  const s0 = R ? R.stam : 0;
+  _rsSurv(dt);
+  const st = rsLv('stamina');
+  if (R && R.alive && st && R.stam > s0) R.stam = Math.min(cls() === 'ranger' ? 150 : 100, R.stam + (R.stam - s0) * st * .06);
+};
+let rsT = 0;
+const _rsUpdate = update;
+update = function (dt) {
+  _rsUpdate(dt);
+  rsT -= dt;
+  if (rsT <= 0) { rsT = 2; rsTick(); }
+};
+MORE.push({
+  id: 'rs', em: '🧪', n: '숲 연구소', d: '시간이 걸리는 영구 연구',
+  badge: () => !rsData().cur,
+  html() {
+    rsTick();
+    const d = rsData();
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">💎 ${fmt(S.dia)} · 끝낸 연구 ${d.done}번</p>`;
+    if (d.cur) {
+      const r = RESEARCH.find(x => x.id === d.cur), ms = rsLeftMs(), total = RS_MINUTES[rsLv(d.cur)] * RS_MIN;
+      h += `<div class="row" style="outline:2px solid #38bdf8"><div class="em">${r.em}</div><div class="tx"><b>연구 중: ${r.n} → Lv.${rsLv(d.cur) + 1}</b><small>남은 시간 ${rsLeftText(ms)}</small><div style="height:6px;background:#000a;border-radius:3px;margin-top:3px"><div style="height:100%;width:${Math.round((1 - ms / total) * 100)}%;background:#38bdf8;border-radius:3px"></div></div></div><button class="eq" data-rs-rush="1">💎 ${rsRushCost()}<br>당기기</button></div>`;
+    }
+    RESEARCH.forEach(r => {
+      const l = rsLv(r.id), busy = !!d.cur;
+      h += `<div class="row"><div class="em">${r.em}</div><div class="tx"><b>${r.n} <small>Lv.${l} / ${r.max}</small></b><small>${l ? '지금: ' + r.d(l) : '아직 연구하지 않았어요'}</small>${l < r.max ? `<small>다음: ${r.d(l + 1)} · ⏱️ ${RS_MINUTES[l]}분</small>` : ''}</div>${l >= r.max ? '<button class="dis">최대</button>' : `<button class="${busy ? 'dis' : 'eq'}" ${busy ? '' : `data-rs="${r.id}"`}>💎 ${RS_COST[l]}</button>`}</div>`;
+    });
+    h += '<p style="font-size:11px;opacity:.65;text-align:center">연구 효과는 바로 적용돼요. 연구 시간은 실제 시간이라 게임을 꺼 둬도 흘러요.</p>';
+    return h;
+  },
+  bind(q) {
+    q('[data-rs]').forEach(b => { b.onclick = () => { rsStart(b.dataset.rs); renderLobby(); }; });
+    q('[data-rs-rush]').forEach(b => { b.onclick = () => { rsRush(); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   🧭 판 안에서 보는 상태: 메뉴에 오늘의 임무 · 적용 중인 저주 · 숲의 축복을 보여 줘요
+   ===================================================================== */
+const _riMenu = renderMenu;
+renderMenu = function () {
+  _riMenu();
+  const body = $('menuBody');
+  if (!body) return;
+  let h = '<h3>🧭 지금 상태</h3><div style="font-size:13px;line-height:1.7">';
+  const ms = dqToday();
+  h += '📅 일일 임무 ' + ms.filter(m => dqData().claim[m.t.id] || dqProg(m) >= m.g).length + ' / ' + ms.length + ' 달성<br>';
+  ms.forEach(m => { h += `&nbsp;&nbsp;${m.t.em} ${m.t.t(m.g)} (${fmt(dqProg(m))}/${fmt(m.g)})<br>`; });
+  if (R.cu && R.cu.length) h += '🕯️ 저주: ' + R.cu.map(id => { const c = CURSES.find(x => x.id === id); return c ? c.em + c.n : id; }).join(' ') + ` (💎 ×${cuMul().toFixed(2)})<br>`;
+  if (R.kit) { const k = KITS.find(x => x.id === R.kit); if (k) h += k.em + ' 시작 키트: ' + k.n + '<br>'; }
+  if (R.bless) { const b = BLESS.find(x => x.id === R.bless); if (b) h += b.em + ' 오늘의 축복: ' + b.n + ' — ' + b.d + '<br>'; }
+  const li = lvInfo();
+  h += `⭐ 탐험가 Lv.${li.lv}` + (li.lv < LV_MAX ? ` (${fmt(li.cur)}/${fmt(li.need)})` : '') + '</div>';
+  const first = body.querySelector('h3');
+  if (first) first.insertAdjacentHTML('beforebegin', h); else body.insertAdjacentHTML('afterbegin', h);
+};
+
+/* =====================================================================
+   🌤️ 오늘의 숲 축복: 날마다 하나씩 바뀌는 효과가 그날 시작한 판에 붙어요
+   - 날짜로 정해져서 모두 같아요 · 판이 끝날 때까지 유지돼요
+   ===================================================================== */
+const BLESS = [
+  { id: 'harvest', em: '🌾', n: '풍년', d: '시작 주머니에 당근 3개' },
+  { id: 'warm', em: '☀️', n: '따뜻한 날', d: '모닥불이 8% 천천히 꺼져요' },
+  { id: 'brave', em: '🦁', n: '용기의 날', d: '모든 공격 피해 +10%' },
+  { id: 'lucky', em: '🍀', n: '행운의 날', d: '상자를 열 때 25% 확률로 아이템 하나 더' },
+  { id: 'fit', em: '💪', n: '활기찬 날', d: '시작 최대 체력 +20' },
+  { id: 'rich', em: '💎', n: '다이아의 날', d: '이번 판 💎 획득 +15%' },
+  { id: 'gentle', em: '🕊️', n: '고요한 날', d: '몬스터가 5% 약해요' }
+];
+function blToday(day) { return BLESS[dqHash('f99-bless-' + (day || xDay())) % BLESS.length]; }
+function blActive(id) { return !!(R && R.bless === id); }
+const _blNewRun = newRun;
+newRun = function (clsId) {
+  const r = _blNewRun(clsId);
+  const b = blToday();
+  r.bless = b.id;
+  if (b.id === 'harvest') r.bag.push('carrot', 'carrot', 'carrot');
+  if (b.id === 'fit') { r.maxHp += 20; r.hp = r.maxHp; }
+  return r;
+};
+const _blFire = updateFire;
+updateFire = function (dt) {
+  const f0 = R ? R.fire.fuel : 0;
+  _blFire(dt);
+  if (R && R.alive && blActive('warm') && R.fire.fuel < f0) R.fire.fuel = Math.min(f0, R.fire.fuel + (f0 - R.fire.fuel) * .08);
+};
+const _blDmg = dmgMul;
+dmgMul = function () { return _blDmg() * (blActive('brave') ? 1.1 : 1); };
+const _blSpawn = spawnMob;
+spawnMob = function (kind, x, z, opt) {
+  const m = _blSpawn(kind, x, z, opt);
+  if (blActive('gentle')) { m.hp *= .95; m.max *= .95; }
+  return m;
+};
+const _blAdd = addDia;
+addDia = function (n) { return _blAdd(R && R.alive && blActive('rich') ? Math.max(1, Math.round(n * 1.15)) : n); };
+XH.chest.push(c => {
+  if (blActive('lucky') && Math.random() < .25) {
+    addItem(pick(CHESTS[c.tier].loot), c.x + rnd(-1, 1), c.z - 1.8, null, true);
+    toast('🍀 오늘의 축복! 아이템이 하나 더 나왔어요');
+  }
+});
+XH.start.push(cont => { if (!cont && R && R.bless) { const b = BLESS.find(x => x.id === R.bless); if (b) setTimeout(() => toast(b.em + ' 오늘의 축복: ' + b.n + ' — ' + b.d, 3200), 1200); } });
+// 로비 '시작' 탭에서도 오늘의 축복을 보여 줘요
+const _blLobby = renderLobby;
+renderLobby = function () {
+  _blLobby();
+  if (lobbyTab !== 'play') return;
+  const card = $('lobbyCard'), b = blToday();
+  const anchor = card && card.querySelector('.row');
+  if (anchor) anchor.insertAdjacentHTML('beforebegin', `<div class="row" style="background:#16301a"><div class="em">${b.em}</div><div class="tx"><b>오늘의 숲 축복: ${b.n}</b><small>${b.d}</small></div></div>`);
+};
+
+/* =====================================================================
+   🌍 이번 주의 숲: 모두 같은 숲(같은 시드)에서 한 주 동안 가장 오래 버텨 봐요
+   - 월요일마다 새 숲 · 이번 주 최고 기록에 따라 보상을 받아요 (주 1회씩)
+   - 시작하면 지금 진행 중인 판은 사라지니 조심하세요
+   ===================================================================== */
+const WS_REW = [
+  { n: 10, dia: 5 },
+  { n: 25, dia: 12 },
+  { n: 50, dia: 30, totem: 1 },
+  { n: 99, dia: 80, totem: 2 }
+];
+function wsSeed(key) { return 100000 + dqHash('f99-wseed-' + (key || wkKey())) % 899999999; }
+function wsData() { return xs('ws', { best: {}, claim: {}, runs: 0 }); }
+function wsBest(key) { return wsData().best[key || wkKey()] | 0; }
+function wsReady(i) { return wsBest() >= WS_REW[i].n && !wsData().claim[wkKey() + ':' + WS_REW[i].n]; }
+function wsAnyReady() { return WS_REW.some((r, i) => wsReady(i)); }
+function wsClaim(i) {
+  if (!WS_REW[i] || !wsReady(i)) return false;
+  const r = WS_REW[i];
+  wsData().claim[wkKey() + ':' + r.n] = 1;
+  xGive(r.dia, r.totem || 0);
+  toast('🌍 이번 주의 숲 ' + r.n + '밤 보상! ' + xRewardText(r.dia, r.totem || 0));
+  return true;
+}
+function wsTrim() {
+  const d = wsData(), keys = Object.keys(d.best).sort();
+  while (keys.length > 12) delete d.best[keys.shift()];
+}
+function wsBegin() {
+  startRun(false, wsSeed());
+  if (R) { R.wseed = wkKey(); wsData().runs++; }
+}
+XH.runEnd.push(i => {
+  if (!i.ws) return;
+  const d = wsData();
+  if (i.night > (d.best[i.ws] | 0)) d.best[i.ws] = i.night;
+  wsTrim();
+});
+// 진행 중인 판에서 새벽을 넘길 때마다 이번 주 기록을 바로 올려 둬요 (도중에 로비로 나가도 남도록)
+XH.dawn.push(n => {
+  if (!R || !R.wseed) return;
+  const d = wsData();
+  if (n > (d.best[R.wseed] | 0)) d.best[R.wseed] = n;
+});
+let wsAsk = false;
+MORE.push({
+  id: 'ws', em: '🌍', n: '이번 주의 숲', d: '같은 숲 · 주간 기록',
+  badge: wsAnyReady,
+  html() {
+    const d = wsData(), key = wkKey(), best = wsBest();
+    let h = `<div style="text-align:center;margin:6px 0"><div style="font-size:34px">🌍</div><b>숲 #${wsSeed() % 10000}</b><div style="font-size:12px;opacity:.8">이번 주(${key} ~) · 내 최고 ${best}밤 · 도전 ${d.runs}번</div></div>`;
+    if (!wsAsk) h += '<button class="btn g" data-ws="ask">🌍 이번 주의 숲에서 새 게임 시작</button>';
+    else h += `<div class="row" style="background:#3b1d1d"><div class="tx"><b>⚠️ 정말 시작할까요?</b><small>${S.run ? '진행 중인 판이 사라져요. ' : ''}선택한 클래스(${(CLASSES.find(c => c.id === S.sel) || CLASSES[0]).n})로 시작해요.</small></div><button class="eq" data-ws="go">시작</button><button class="dis" data-ws="no">취소</button></div>`;
+    h += '<h3>🎁 이번 주 보상</h3>';
+    WS_REW.forEach((r, i) => {
+      const got = d.claim[key + ':' + r.n];
+      h += `<div class="row"><div class="em">${got ? '✅' : best >= r.n ? '🎁' : '🔒'}</div><div class="tx"><b>${r.n}밤 버티기</b><small>${xRewardText(r.dia, r.totem || 0)}</small></div>${wsReady(i) ? `<button class="eq" data-ws-r="${i}">받기</button>` : ''}</div>`;
+    });
+    const weeks = Object.keys(d.best).sort().reverse().slice(0, 6);
+    if (weeks.length) h += '<h3>📜 지난 주 기록</h3><div class="stats">' + weeks.map(k => `<span>${k.slice(5)} ${d.best[k]}밤</span>`).join('') + '</div>';
+    h += '<p style="font-size:11px;opacity:.65;text-align:center">같은 시드라서 나무 · 상자 · 아이 위치가 모두 같아요. 어디가 좋은지 알수록 유리해요!</p>';
+    return h;
+  },
+  bind(q) {
+    q('[data-ws]').forEach(b => {
+      b.onclick = () => {
+        const a = b.dataset.ws;
+        if (a === 'ask') { wsAsk = true; renderLobby(); } else if (a === 'no') { wsAsk = false; renderLobby(); } else if (a === 'go') { wsAsk = false; wsBegin(); }
+      };
+    });
+    q('[data-ws-r]').forEach(b => { b.onclick = () => { wsClaim(+b.dataset.wsR); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   🎓 숲 학교: 숲 생존 지식 퀴즈. 하루 3문제를 풀면 💎를 받아요
+   - 한 번 틀리면 정답과 이유를 알려 줘요 · 문제는 날마다 달라져요
+   ===================================================================== */
+const QUIZ = [
+  ['모닥불 레벨을 올리면 무엇이 좋아질까요?', ['탐험할 수 있는 반경이 넓어져요', '몬스터가 사라져요', '낮이 길어져요', '체력이 두 배가 돼요'], 0, '레벨이 오를수록 안개가 걷혀 더 멀리 갈 수 있어요.'],
+  ['사슴 괴물을 쫓아내는 가장 좋은 방법은?', ['도끼로 베기', '손전등으로 비추기', '달리기', '숨어서 자기'], 1, '손전등을 비추면 놀라서 도망가요. 모닥불 빛 안에는 들어오지 못해요.'],
+  ['핏빛 달은 몇 번째 밤마다 떠요?', ['5번째', '7번째', '10번째', '25번째'], 2, '10의 배수 밤마다 핏빛 달이 떠서 몬스터가 두 배가 돼요.'],
+  ['올빼미는 몇 번째 밤부터 나타나요?', ['10번째', '25번째', '50번째', '99번째'], 1, '25번째 밤부터 하늘을 나는 올빼미가 나와요.'],
+  ['숲에서 구해야 할 갇힌 아이는 모두 몇 명일까요?', ['2명', '3명', '4명', '5명'], 2, '공룡 · 크라켄 · 오징어 · 코알라 소년, 모두 4명이에요.'],
+  ['연료가 가장 많은 아이템은?', ['통나무', '석탄', '연료통', '의자'], 2, '연료통 65 > 석탄 32 > 통나무 15 순서예요.'],
+  ['석탄 하나의 연료는 통나무의 약 몇 배일까요?', ['1배', '2배', '4배', '8배'], 1, '석탄은 32, 통나무는 15라서 약 2배예요.'],
+  ['구운 스테이크는 배고픔을 얼마나 채워 줄까요?', ['7', '25', '45', '100'], 2, '구운 스테이크는 45, 구운 고기 조각은 25예요. (생스테이크는 7)'],
+  ['스튜가 채워 주는 배고픔은?', ['25', '45', '70', '100'], 3, '스튜는 배고픔을 100 채우고 체력도 20 회복해요.'],
+  ['게임의 승리 조건은?', ['아이 4명 구출', '99번째 밤 버티기', '모든 몬스터 처치', '모닥불 레벨 6'], 1, '99번의 밤을 모두 버티면 이겨요.'],
+  ['낮은 몇 초일까요?', ['90초', '110초', '150초', '240초'], 2, '낮은 150초, 밤은 110초예요.'],
+  ['곰 가죽은 제작대에서 고철 몇 점일까요?', ['3', '7', '11', '15'], 2, '늑대 가죽 3 · 알파 늑대 가죽 7 · 곰 가죽 11이에요.'],
+  ['컬트 보석은 고철 몇 점일까요?', ['5', '10', '15', '20'], 2, '컬트 보석은 15점으로 꽤 비싸요.'],
+  ['붕대가 회복해 주는 체력은?', ['10', '30', '50', '80'], 1, '붕대 +30, 구급상자 +80이에요.'],
+  ['요리사 클래스의 특징은?', ['벌목 ×2', '음식 회복 +60%', '이동 속도 +15%', '체력 자동 회복 ×3'], 1, '요리사는 음식 회복이 60% 커지고 굽기가 즉시 끝나요.'],
+  ['날고기를 먹으면 어떻게 될 수 있나요?', ['레벨이 올라요', '배탈이 나서 체력이 줄어요', '다이아가 나와요', '아무 일도 없어요'], 1, '날고기는 40% 확률로 배탈이 나요. 구워서 먹는 게 좋아요.'],
+  ['안개 밖으로 나가면 어떻게 될까요?', ['체력이 계속 줄어요', '속도가 빨라져요', '보물을 얻어요', '낮이 돼요'], 0, '짙은 안개 속에서는 체력이 계속 줄어요. 모닥불 레벨을 올려요.'],
+  ['금 상자에는 무엇이 들어 있을 수 있나요?', ['다이아', '나무', '돌멩이', '빈 상자'], 0, '금 상자는 다이아를 포함해 가장 좋은 보상을 줘요.'],
+  ['거대 신도를 쓰러뜨리면 무엇을 얻나요?', ['다이아', '곰 가죽', '볼트', '아무것도 없어요'], 0, '거대 신도는 반드시 다이아를 떨어뜨려요.'],
+  ['모닥불 레벨은 최대 몇일까요?', ['3', '4', '6', '9'], 2, '모닥불은 6레벨까지 키울 수 있어요.'],
+  ['전기톱의 장점은?', ['사거리가 길어요', '아주 빠르게 휘둘러요', '불이 붙어요', '던질 수 있어요'], 1, '전기톱은 공격 간격이 아주 짧아 빠르게 벨 수 있어요.'],
+  ['피해가 가장 큰 총기는?', ['리볼버', '소총', '화염방사기', '없어요'], 1, '소총은 한 발 피해 120으로 가장 강해요.'],
+  ['아이를 구하면 최대 체력은 어떻게 될까요?', ['변화 없어요', '+10', '+30', '두 배'], 1, '구출할 때마다 최대 체력이 10씩 늘어요.'],
+  ['달리면 배고픔은 어떻게 될까요?', ['더 천천히 줄어요', '더 빨리 줄어요', '안 줄어요', '체력이 돼요'], 1, '달리는 동안 배고픔이 1.4배 빨리 줄어요.'],
+  ['쓰러졌을 때 침대가 있으면?', ['게임이 끝나요', '한 번 다시 일어나요', '다이아를 얻어요', '낮이 돼요'], 1, '침대가 있으면 한 번 되살아나요. (주머니 아이템은 떨어져요)'],
+  ['손전등 배터리를 채우는 아이템은?', ['붕대', '건전지', '볼트', '묘목'], 1, '건전지를 쓰면 배터리가 가득 차요.'],
+  ['묘목은 어디에 쓰나요?', ['베어 낸 나무 자리 근처에 심어요', '먹어요', '모닥불에 넣어요', '던져요'], 0, '벤 나무 자리 근처에서 쓰면 나무가 다시 자라요.'],
+  ['컬트 신도는 모닥불에 무엇을 하나요?', ['불을 키워요', '연료를 빼앗아요', '아무것도 안 해요', '아이를 돌려줘요'], 1, '신도는 모닥불 연료를 빼앗으니 막아야 해요.'],
+  ['밤을 한 번 넘길 때 기본으로 얻는 다이아는?', ['0개', '1개', '5개', '10개'], 1, '기본 1개이고, 5의 배수 밤은 3개를 받아요.'],
+  ['제작대 레벨을 올리는 데 쓰는 점수는?', ['다이아', '고철 점수', '경험치', '토템'], 1, '볼트 · 철판 · 라디오 같은 고철을 넣으면 점수가 쌓여요.']
+];
+const SCHOOL_REW = 2;
+function scData() { return xs('sc', { day: '', done: [], ok: 0, tried: 0, streak: 0, last: '' }); }
+function scToday() {
+  const rnd2 = mulberry(dqHash('f99-quiz-' + xDay()));
+  const idx = QUIZ.map((q, i) => i), out = [];
+  while (out.length < 3) out.push(idx.splice(Math.floor(rnd2() * idx.length), 1)[0]);
+  return out;
+}
+function scState() {
+  const d = scData();
+  if (d.day !== xDay()) { d.day = xDay(); d.done = []; }
+  return d;
+}
+function scAnswer(qi, pick1) {
+  const d = scState();
+  if (d.done.some(x => x.q === qi) || !QUIZ[qi]) return null;
+  const q = QUIZ[qi], right = pick1 === q[2];
+  d.done.push({ q: qi, ok: right ? 1 : 0 });
+  d.tried++;
+  if (right) { d.ok++; xGive(SCHOOL_REW); }
+  if (d.done.length >= 3) {
+    const y = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    d.streak = d.last === y ? d.streak + 1 : 1; d.last = xDay();
+    if (d.done.every(x => x.ok)) { xGive(3); }
+  }
+  saveNow();
+  return { right, why: q[3] };
+}
+let scMsg = '';
+MORE.push({
+  id: 'sc', em: '🎓', n: '숲 학교', d: '하루 3문제 퀴즈',
+  badge: () => scState().done.length < 3,
+  html() {
+    const d = scState(), qs = scToday();
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">오늘 ${d.done.length} / 3 · 정답 누적 ${d.ok}/${d.tried}${d.streak > 1 ? ' · 🔥 연속 ' + d.streak + '일' : ''}</p>`;
+    if (scMsg) h += `<div class="row" style="background:#16301a"><div class="tx"><small>${scMsg}</small></div></div>`;
+    qs.forEach((qi, n) => {
+      const q = QUIZ[qi], done = d.done.find(x => x.q === qi);
+      h += `<div class="row" style="display:block;opacity:${done ? .6 : 1}"><b>${n + 1}. ${q[0]}</b>`;
+      q[1].forEach((o, i) => { h += `<button class="btn ${done && i === q[2] ? 'g' : ''}" data-sc="${qi}:${i}" ${done ? 'disabled' : ''} style="margin:4px 0;text-align:left">${'①②③④'[i]} ${o}</button>`; });
+      if (done) h += `<small>${done.ok ? '✅ 정답!' : '❌ 아쉬워요.'} ${q[3]}</small>`;
+      h += '</div>';
+    });
+    if (d.done.length >= 3) h += '<p style="text-align:center;font-size:13px">오늘의 숲 학교 끝! 세 문제를 모두 맞히면 보너스 💎 3을 받았어요. 내일 또 만나요.</p>';
+    h += `<p style="font-size:11px;opacity:.65;text-align:center">정답 하나마다 💎 ${SCHOOL_REW} · 문제 은행 ${QUIZ.length}문제</p>`;
+    return h;
+  },
+  bind(q) {
+    q('[data-sc]').forEach(b => { b.onclick = () => { const p = b.dataset.sc.split(':'), r = scAnswer(+p[0], +p[1]); scMsg = r ? (r.right ? '🎉 정답! 💎 +' + SCHOOL_REW : '😅 오답이에요') : ''; renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   📚 숲 백과: 아이템 · 도구 · 제작 · 몬스터 · 모닥불 숫자를 한곳에 모아서 보여 줘요
+   - 게임 데이터에서 바로 읽어 와서, 나중에 숫자가 바뀌어도 백과가 같이 바뀌어요
+   ===================================================================== */
+const WIKI_TABS = [['item', '🎒 아이템'], ['tool', '🪓 도구'], ['craft', '⚙️ 제작'], ['mob', '👹 몬스터'], ['fire', '🔥 모닥불']];
+let wikiTab = 'item';
+function wikiItems() {
+  const groups = [['🔥 연료', k => IT[k].fuel], ['⚙️ 고철', k => IT[k].scrap], ['🍖 음식', k => IT[k].food], ['🩹 회복 · 도구', k => IT[k].heal || IT[k].bat || IT[k].ammo || IT[k].plant]];
+  const seen = {};
+  let h = '';
+  groups.forEach(([name, f]) => {
+    const list = Object.keys(IT).filter(k => f(k) && !seen[k]);
+    if (!list.length) return;
+    h += `<h3>${name}</h3>`;
+    list.forEach(k => {
+      seen[k] = 1;
+      const d = IT[k];
+      const tags = [d.fuel ? '연료 ' + d.fuel : '', d.grow ? '불 성장 +' + d.grow : '', d.scrap ? '고철 ' + d.scrap : '', d.food ? '배고픔 +' + d.food : '', d.heal ? '체력 +' + d.heal : '', d.bat ? '배터리 충전' : '', d.ammo ? '탄약 +' + d.amt : '', d.cook ? '구우면 ' + IT[d.cook].em + IT[d.cook].n : '', d.plant ? '나무 심기' : ''].filter(Boolean).join(' · ');
+      h += `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${d.n}</b><small>${tags}</small></div></div>`;
+    });
+  });
+  return h;
+}
+function wikiTools() {
+  let h = '<h3>🪓 도끼</h3>';
+  AXES.forEach((a, i) => { h += `<div class="row"><div class="em">${a.em}</div><div class="tx"><b>${a.n}</b><small>공격력 ${a.dmg} · 벌목 ×${a.chop} · 휘두르는 간격 ${a.cd}초${a.saw ? ' · 꾹 누르면 연속' : ''}</small></div></div>`; });
+  h += '<h3>🔫 무기</h3>';
+  Object.keys(WEAPONS).forEach(k => { const w = WEAPONS[k]; h += `<div class="row"><div class="em">${w.em}</div><div class="tx"><b>${w.n}</b><small>피해 ${w.dmg} · 사거리 ${w.range} · 간격 ${w.cd}초${w.ammo ? ' · 탄약 필요' : ''}${w.cone ? ' · 부채꼴' : ''}</small></div></div>`; });
+  h += '<h3>🔦 손전등</h3>';
+  LIGHTS.forEach(l => { h += `<div class="row"><div class="em">🔦</div><div class="tx"><b>${l.n}</b><small>사거리 ${l.range} · 배터리 ${l.bat}초 · 사슴 기절 ${l.stun}초</small></div></div>`; });
+  h += '<h3>🎒 주머니</h3>';
+  SACKS.forEach(s => { h += `<div class="row"><div class="em">🎒</div><div class="tx"><b>${s.n}</b><small>${s.cap}칸</small></div></div>`; });
+  return h;
+}
+function wikiCraft() {
+  let h = '<p style="font-size:12px;opacity:.8">제작대 레벨은 고철 점수로 올려요. 레벨별 필요 점수: ' + BENCH_UP.map((c, i) => i >= 2 ? `Lv.${i} ${c}` : '').filter(Boolean).join(' · ') + '</p>';
+  [1, 2, 3, 4, 5].forEach(lv => {
+    const list = RECIPES.filter(r => r.lv === lv);
+    if (!list.length) return;
+    h += `<h3>🔨 제작대 Lv.${lv}</h3>`;
+    list.forEach(r => { h += `<div class="row"><div class="em">${r.em}</div><div class="tx"><b>${r.n} <small>고철 ${r.c}</small></b><small>${r.t}</small></div></div>`; });
+  });
+  return h;
+}
+function wikiMobs() {
+  let h = '';
+  Object.keys(MOB).forEach(id => {
+    const d = MOB[id], c = bstCount(id);
+    h += `<div class="row"><div class="tx"><b>${d.n}</b><small>❤️ ${d.hp} · ⚔️ ${d.dmg} · 💨 ${d.spd} · 감지 ${d.aggro || '-'}${d.ranged ? ' · 원거리 ' + d.ranged : ''}</small><small>드랍: ${d.drop.map(x => IT[x[0]].em + Math.round(x[1] * 100) + '%').join(' ')}</small></div><div style="opacity:.7;font-size:11px">처치 ${fmt(c)}</div></div>`;
+  });
+  return h + '<p style="font-size:11px;opacity:.65">몬스터 체력은 밤이 갈수록 조금씩 강해져요 (밤마다 약 4.5%, 공격력 2.5%).</p>';
+}
+function wikiFire() {
+  let h = '<p style="font-size:12px;opacity:.8">연료를 넣으면 성장 점수가 쌓여 레벨이 올라요.</p>';
+  for (let lv = 1; lv < FIRE_FOG.length; lv++) {
+    h += `<div class="row"><div class="em">🔥</div><div class="tx"><b>모닥불 Lv.${lv}</b><small>탐험 반경 ${FIRE_FOG[lv]}m · 최대 연료 ${FIRE_MAX[lv]} · 안전 반경 약 ${(8 + lv * 2.6).toFixed(0)}m${lv >= 2 ? ' · 성장 점수 ' + FIRE_GROW[lv] : ''}</small></div></div>`;
+  }
+  KIDS.forEach(k => { h += `<div class="row"><div class="em">${k.em}</div><div class="tx"><b>${k.n}</b><small>${k.den} · 약 ${k.dist}m · 지키는 몬스터 ${k.guard.map(g => MOB[g[0]].n + '×' + g[1]).join(', ')}</small></div></div>`; });
+  return h;
+}
+MORE.push({
+  id: 'wiki', em: '📚', n: '숲 백과', d: '아이템 · 도구 · 제작 · 몬스터',
+  html() {
+    const f = { item: wikiItems, tool: wikiTools, craft: wikiCraft, mob: wikiMobs, fire: wikiFire }[wikiTab] || wikiItems;
+    return '<div class="tabs">' + WIKI_TABS.map(([k, n]) => `<button data-wt="${k}" class="${k === wikiTab ? 'on' : ''}">${n}</button>`).join('') + '</div>' + f();
+  },
+  bind(q) { q('[data-wt]').forEach(b => { b.onclick = () => { wikiTab = b.dataset.wt; renderLobby(); }; }); }
+});
+
+/* =====================================================================
+   📆 출석 도장: 하루에 한 번 도장을 찍으면 28일 달력이 채워져요
+   - 날마다 보상이 있고, 7 · 14 · 21 · 28일째는 특별 보상이에요
+   - 하루를 빠뜨려도 도장은 사라지지 않아요 (총 28개를 모으면 한 바퀴)
+   ===================================================================== */
+const AT_LEN = 28;
+function atReward(n) {                                         // n: 1~28
+  if (n === 28) return { dia: 40, totem: 2, t: '큰 보상' };
+  if (n === 21) return { dia: 20, totem: 1, t: '특별 보상' };
+  if (n === 14) return { dia: 12, totem: 1, t: '특별 보상' };
+  if (n === 7) return { dia: 8, totem: 1, t: '특별 보상' };
+  return { dia: 1 + Math.floor((n - 1) / 7), totem: 0, t: '' };
+}
+function atData() { return xs('at', { n: 0, last: '', rounds: 0, total: 0 }); }
+function atCan() { return atData().last !== xDay(); }
+function atStamp() {
+  if (!atCan()) return false;
+  const d = atData();
+  d.n++; d.total++; d.last = xDay();
+  const r = atReward(d.n);
+  xGive(r.dia, r.totem);
+  banner('📆 출석 ' + d.n + '일째!', '#fde68a', 2200);
+  toast('📆 출석 보상 ' + xRewardText(r.dia, r.totem));
+  if (d.n >= AT_LEN) { d.n = 0; d.rounds++; }
+  saveNow();
+  return true;
+}
+function atCells() {
+  const d = atData(), cells = [];
+  for (let i = 1; i <= AT_LEN; i++) cells.push({ i, done: i <= d.n, r: atReward(i), today: i === d.n + 1 && atCan() });
+  return cells;
+}
+MORE.push({
+  id: 'at', em: '📆', n: '출석 도장', d: '28일 달력 · 매일 보상',
+  badge: atCan,
+  html() {
+    const d = atData();
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">이번 바퀴 ${d.n} / ${AT_LEN}일 · 완주 ${d.rounds}번 · 총 출석 ${d.total}일</p>`;
+    h += `<button class="btn ${atCan() ? 'g' : ''}" data-at="1" ${atCan() ? '' : 'disabled'}>${atCan() ? '📆 오늘 도장 찍기' : '오늘은 이미 찍었어요'}</button>`;
+    h += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px">' + atCells().map(c => `<div style="text-align:center;padding:6px 0;border-radius:8px;font-size:11px;background:${c.done ? '#166534' : c.today ? '#854d0e' : '#0a110b'};outline:${c.r.t ? '1px solid #facc15' : 'none'}"><div style="font-size:16px">${c.done ? '✅' : c.r.totem ? '🪶' : '💎'}</div>${c.i}</div>`).join('') + '</div>';
+    h += '<p style="font-size:11px;opacity:.65;text-align:center">노란 테두리는 7일마다 오는 특별 보상(토템)이에요. 28일을 채우면 처음부터 다시 시작해요.</p>';
+    return h;
+  },
+  bind(q) { q('[data-at]').forEach(b => { b.onclick = () => { atStamp(); renderLobby(); }; }); }
+});
+
+/* =====================================================================
+   🎯 현상금 게시판: 오늘 사냥할 몬스터를 골라 두면 처치할 때마다 보너스를 받아요
+   - 하루 하나만 걸 수 있고, 걸어 둔 몬스터를 목표 수만큼 잡으면 💎를 받아요
+   - 목표 수가 클수록 보상 배율이 커져요
+   ===================================================================== */
+const BOUNTY_GOALS = [
+  { id: 'bunny', n: 8, dia: 3 },
+  { id: 'wolf', n: 8, dia: 6 },
+  { id: 'alpha', n: 3, dia: 8 },
+  { id: 'bear', n: 2, dia: 9 },
+  { id: 'polar', n: 1, dia: 8 },
+  { id: 'cultist', n: 6, dia: 8 },
+  { id: 'archer', n: 4, dia: 8 },
+  { id: 'juggernaut', n: 1, dia: 10 }
+];
+function buData() {
+  const d = xs('bu', { day: '', pick: '', n: 0, done: 0, total: 0, streak: 0 });
+  if (d.day !== xDay()) { d.day = xDay(); d.pick = ''; d.n = 0; d.done = 0; }
+  return d;
+}
+function buGoal(id) { return BOUNTY_GOALS.find(x => x.id === id); }
+function buSet(id) {
+  const d = buData();
+  if (d.pick || !buGoal(id)) return false;
+  d.pick = id; d.n = 0;
+  saveNow();
+  return true;
+}
+XH.kill.push(m => {
+  const d = buData();
+  if (!d.pick || d.done || m.k !== d.pick) return;
+  d.n++;
+  const g = buGoal(d.pick);
+  if (d.n >= g.n) toast('🎯 현상금 목표 달성! (로비 더보기에서 보상을 받아요)', 2800);
+});
+function buReady() { const d = buData(), g = buGoal(d.pick); return !!g && !d.done && d.n >= g.n; }
+function buClaim() {
+  if (!buReady()) return false;
+  const d = buData(), g = buGoal(d.pick);
+  d.done = 1; d.total++;
+  xGive(g.dia);
+  toast('🎯 현상금 보상! 💎 ' + g.dia);
+  return true;
+}
+MORE.push({
+  id: 'bu', em: '🎯', n: '현상금 게시판', d: '오늘의 사냥 목표',
+  badge: () => buReady() || !buData().pick,
+  html() {
+    const d = buData(), g = buGoal(d.pick);
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">오늘 하나를 골라요 · 지금까지 완료 ${d.total}번</p>`;
+    if (g) {
+      const mob = MOB[g.id];
+      h += `<div class="row" style="outline:2px solid #f97316"><div class="em">🎯</div><div class="tx"><b>${mob.n} ${g.n}마리 사냥</b><small>${fmt(Math.min(d.n, g.n))} / ${g.n} · 보상 💎 ${g.dia}</small><div style="height:6px;background:#000a;border-radius:3px;margin-top:3px"><div style="height:100%;width:${Math.round(Math.min(1, d.n / g.n) * 100)}%;background:#f97316;border-radius:3px"></div></div></div>${buReady() ? '<button class="eq" data-bu-claim="1">받기</button>' : d.done ? '<button class="dis">완료</button>' : ''}</div>`;
+    } else {
+      BOUNTY_GOALS.forEach(b => { const mob = MOB[b.id]; h += `<div class="row"><div class="tx"><b>${mob.n} ${b.n}마리</b><small>❤️ ${mob.hp} · ⚔️ ${mob.dmg} · 보상 💎 ${b.dia}</small></div><button class="eq" data-bu="${b.id}">걸기</button></div>`; });
+    }
+    h += '<p style="font-size:11px;opacity:.65;text-align:center">몬스터를 쓰러뜨리면 바로 세어져요. 자정이 지나면 새 현상금을 고를 수 있어요.</p>';
+    return h;
+  },
+  bind(q) {
+    q('[data-bu]').forEach(b => { b.onclick = () => { buSet(b.dataset.bu); renderLobby(); }; });
+    q('[data-bu-claim]').forEach(b => { b.onclick = () => { buClaim(); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   🪶 토템 공방: 다이아로 부활 토템을 만들어요 (살수록 재료비가 올라요)
+   - 한 번에 가질 수 있는 토템은 최대 6개예요
+   ===================================================================== */
+const TOTEM_MAX = 6;
+function tsData() { return xs('ts', { made: 0, spent: 0 }); }
+function tsCost() { return 30 + Math.min(10, tsData().made) * 8; }
+function tsMake() {
+  const c = tsCost();
+  if (S.totems >= TOTEM_MAX) { toast('토템은 ' + TOTEM_MAX + '개까지 가질 수 있어요'); return false; }
+  if (S.dia < c) { toast('💎 다이아가 부족해요 (' + c + ' 필요)'); return false; }
+  S.dia -= c;
+  S.totems++;
+  const d = tsData(); d.made++; d.spent += c;
+  sfx(520, .15); setTimeout(() => sfx(780, .2), 120); setTimeout(() => sfx(1040, .3), 240);
+  saveNow();
+  return true;
+}
+MORE.push({
+  id: 'ts', em: '🪶', n: '토템 공방', d: '다이아로 부활 토템',
+  html() {
+    const d = tsData();
+    return `<div style="text-align:center;margin:8px 0"><div style="font-size:46px">🪶</div><b>부활 토템 ${S.totems} / ${TOTEM_MAX}</b><div style="font-size:12px;opacity:.8;margin-top:4px">쓰러져도 한 번 다시 일어나게 해 줘요 · 💎 ${fmt(S.dia)} 보유</div></div>` +
+      `<button class="btn ${S.totems < TOTEM_MAX && S.dia >= tsCost() ? 'g' : ''}" data-ts="1">🪶 토템 만들기 (💎 ${tsCost()})</button>` +
+      `<p style="font-size:12px;opacity:.75;text-align:center">지금까지 ${d.made}개를 만들었고 💎 ${fmt(d.spent)}을 썼어요. 만들수록 재료비가 +8씩 올라요(최대 +80).</p>`;
+  },
+  bind(q) { q('[data-ts]').forEach(b => { b.onclick = () => { tsMake(); renderLobby(); }; }); }
+});
+
+/* =====================================================================
+   🎖️ 레벨 보상 길: 탐험가 레벨이 오를 때마다 정해진 보상을 받아요
+   - Lv.2 ~ Lv.40 까지 모든 레벨에 보상이 있어요 (5레벨마다 큰 보상)
+   ===================================================================== */
+const SEASON_MAX = 40;
+function seReward(l) {                                         // l: 2~40
+  if (l % 10 === 0) return { dia: 30, totem: 1, kit: 'gun', t: '큰 보상' };
+  if (l % 5 === 0) return { dia: 12, totem: 0, kit: 'lamp', t: '큰 보상' };
+  if (l % 2 === 0) return { dia: 3 + Math.floor(l / 10), totem: 0, kit: '', t: '' };
+  return { dia: 2 + Math.floor(l / 10), totem: 0, kit: l % 3 === 0 ? 'snack' : '', t: '' };
+}
+function seData() { return xs('se', { claim: {}, total: 0 }); }
+function seReady(l) { return l >= 2 && l <= SEASON_MAX && lvInfo().lv >= l && !seData().claim[l]; }
+function seAnyReady() { for (let l = 2; l <= SEASON_MAX; l++) if (seReady(l)) return true; return false; }
+function seClaim(l) {
+  if (!seReady(l)) return false;
+  const r = seReward(l);
+  seData().claim[l] = 1; seData().total++;
+  xGive(r.dia, r.totem);
+  if (r.kit) kitData().stock[r.kit] = Math.min(20, kitStock(r.kit) + 1);
+  toast('🎖️ Lv.' + l + ' 보상! ' + xRewardText(r.dia, r.totem) + (r.kit ? ' · ' + KITS.find(k => k.id === r.kit).em + '키트' : ''));
+  return true;
+}
+function seClaimAll() { let n = 0; for (let l = 2; l <= SEASON_MAX; l++) if (seClaim(l)) n++; return n; }
+MORE.push({
+  id: 'se', em: '🎖️', n: '레벨 보상 길', d: 'Lv.2~40 보상',
+  badge: seAnyReady,
+  html() {
+    const lv = lvInfo().lv, d = seData();
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">내 레벨 Lv.${lv} · 받은 보상 ${d.total} / ${SEASON_MAX - 1}</p>`;
+    h += `<button class="btn y" data-se-all="1" ${seAnyReady() ? '' : 'disabled'}>🎁 받을 보상 모두 받기</button>`;
+    h += '<div style="max-height:46vh;overflow:auto">';
+    for (let l = 2; l <= SEASON_MAX; l++) {
+      const r = seReward(l), got = d.claim[l], ok = lv >= l;
+      h += `<div class="row" style="padding:5px 8px;opacity:${got ? .5 : ok ? 1 : .6};${r.t ? 'outline:1px solid #facc15' : ''}"><div class="em" style="font-size:16px;flex-basis:44px">Lv.${l}</div><div class="tx"><b style="font-size:13px">${xRewardText(r.dia, r.totem)}${r.kit ? ' · ' + KITS.find(k => k.id === r.kit).em + KITS.find(k => k.id === r.kit).n : ''}</b></div>${seReady(l) ? `<button class="eq" data-se="${l}">받기</button>` : got ? '✅' : '🔒'}</div>`;
+    }
+    return h + '</div>';
+  },
+  bind(q) {
+    q('[data-se]').forEach(b => { b.onclick = () => { seClaim(+b.dataset.se); renderLobby(); }; });
+    q('[data-se-all]').forEach(b => { b.onclick = () => { seClaimAll(); renderLobby(); }; });
+  }
+});
+
+/* =====================================================================
+   👑 정예 몬스터: 밤이 깊어질수록 크고 강한 정예 몬스터가 섞여 나와요
+   - 체력 ×2 · 공격력 ×1.3 · 몸집 ×1.25 · 처치하면 보상이 더 좋아요
+   - 정예가 나올 확률: 밤 3부터 시작해서 밤마다 늘어나 최대 18%
+   ===================================================================== */
+function eliteChance() { return R ? Math.min(.18, Math.max(0, (R.night - 2)) * .012) : 0; }
+const _elSpawn = spawnMob;
+spawnMob = function (kind, x, z, opt) {
+  const m = _elSpawn(kind, x, z, opt);
+  if (R && !m.def.passive && !m.special && Math.random() < eliteChance()) {
+    m.elite = 1;
+    m.hp *= 2; m.max *= 2; m.dmg *= 1.3;
+    if (m.m && m.m.scale) m.m.scale.multiplyScalar(1.25);
+  }
+  return m;
+};
+function elData() { return xs('el', { kills: 0, dia: 0, best: 0 }); }
+XH.kill.push(m => {
+  if (!m.elite) return;
+  const d = elData();
+  d.kills++;
+  addItem(pick(['medkit', 'coal', 'fuel', 'battery', 'ammo1']), m.x + rnd(-1, 1), m.z + rnd(-1, 1), null, true);
+  lvAddXp(5);
+  if (Math.random() < .35) { addItem('dia', m.x, m.z, null, true); d.dia++; }
+  if (R.night > d.best) d.best = R.night;
+  burst(m.x, 1.4, m.z, 0xfacc15, 14, 5);
+  toast('👑 정예 ' + m.def.n + ' 처치! 전리품이 떨어졌어요', 2200);
+});
+MORE.push({
+  id: 'el', em: '👑', n: '정예 몬스터', d: '정보 · 처치 기록',
+  html() {
+    const d = elData();
+    return `<div class="stats"><span>👑 정예 처치 ${fmt(d.kills)}</span><span>💎 정예가 준 다이아 ${fmt(d.dia)}</span><span>🌙 최고 ${d.best}밤</span></div>` +
+      '<div class="row"><div class="em">👑</div><div class="tx"><b>정예 몬스터란?</b><small>일반 몬스터보다 체력이 2배, 공격력이 1.3배이고 몸집이 커요. 밤 3부터 나타나며 밤마다 확률이 조금씩 올라 최대 18%까지 늘어요.</small></div></div>' +
+      '<div class="row"><div class="em">🎁</div><div class="tx"><b>보상</b><small>쓰러뜨리면 구급상자 · 석탄 · 연료통 · 건전지 · 탄약 중 하나가 떨어지고, 35% 확률로 다이아도 나와요. 경험치도 5 더 받아요.</small></div></div>' +
+      '<div class="row"><div class="em">💡</div><div class="tx"><b>요령</b><small>순한 동물과 특수 몬스터는 정예가 되지 않아요. 모닥불 빛 안에서 싸우거나 덫을 활용하면 유리해요.</small></div></div>';
+  }
+});
+
+/* =====================================================================
+   ⚙️ 추가 설정: 새로 생긴 기능 중 켜고 끌 수 있는 것을 모았어요
+   ===================================================================== */
+const OPTS = [
+  { id: 'events', n: '새벽의 갈림길 사건', d: '밤을 넘기면 가끔 나오는 선택 사건', def: true },
+  { id: 'summary', n: '판이 끝나면 기록 알림', d: '끝낸 판이 최근 기록에 저장됐다고 알려 줘요', def: false },
+  { id: 'clearCurse', n: '판이 끝나면 저주 해제', d: '저주 선택을 매판 다시 하고 싶을 때', def: false }
+];
+function optData() { return xs('opt', { v: {} }); }
+function optOn(id) {
+  const o = OPTS.find(x => x.id === id), v = optData().v[id];
+  return v === undefined ? !!(o && o.def) : !!v;
+}
+function optToggle(id) {
+  if (!OPTS.some(o => o.id === id)) return false;
+  optData().v[id] = !optOn(id);
+  saveNow();
+  return true;
+}
+XH.runEnd.push(() => { if (optOn('clearCurse')) cuData().on = []; });
+XH.runEnd.push(i => { if (optOn('summary')) setTimeout(() => toast('🧾 이번 판 기록이 저장됐어요: ' + i.night + '밤', 2600), 600); });
+MORE.push({
+  id: 'opt', em: '⚙️', n: '추가 설정', d: '사건 · 알림 켜고 끄기',
+  html() {
+    let h = '';
+    OPTS.forEach(o => { const on = optOn(o.id); h += `<div class="row"><div class="tx"><b>${o.n}</b><small>${o.d}</small></div><button class="${on ? 'eq' : 'dis'}" data-opt="${o.id}">${on ? '켜짐' : '꺼짐'}</button></div>`; });
+    return h + '<p style="font-size:11px;opacity:.65;text-align:center">설정은 이 계정에 저장돼요.</p>';
+  },
+  bind(q) { q('[data-opt]').forEach(b => { b.onclick = () => { optToggle(b.dataset.opt); renderLobby(); }; }); }
+});
+
+/* =====================================================================
+   🎚️ 난이도: 새 게임을 시작할 때 쉬움 · 보통 · 어려움 · 악몽을 골라요
+   - 몬스터의 체력 · 공격력이 달라지고, 얻는 다이아도 같이 달라져요
+   ===================================================================== */
+const DIFFS = [
+  { id: 'easy', em: '🌱', n: '쉬움', hp: .8, dmg: .8, dia: .8, d: '몬스터 체력 · 공격력 ×0.8 · 💎 ×0.8' },
+  { id: 'normal', em: '🌲', n: '보통', hp: 1, dmg: 1, dia: 1, d: '기본 난이도' },
+  { id: 'hard', em: '🔥', n: '어려움', hp: 1.25, dmg: 1.2, dia: 1.3, d: '몬스터 체력 ×1.25 · 공격력 ×1.2 · 💎 ×1.3' },
+  { id: 'night', em: '💀', n: '악몽', hp: 1.6, dmg: 1.45, dia: 1.7, d: '몬스터 체력 ×1.6 · 공격력 ×1.45 · 💎 ×1.7' }
+];
+function dfData() { return xs('df', { sel: 'normal', wins: {}, best: {} }); }
+function dfOf(id) { return DIFFS.find(d => d.id === id) || DIFFS[1]; }
+function dfRun() { return R ? dfOf(R.diff) : DIFFS[1]; }
+function dfSelect(id) { if (!DIFFS.some(d => d.id === id)) return false; dfData().sel = id; saveNow(); return true; }
+const _dfNewRun = newRun;
+newRun = function (clsId) {
+  const r = _dfNewRun(clsId);
+  r.diff = dfData().sel;
+  return r;
+};
+const _dfSpawn = spawnMob;
+spawnMob = function (kind, x, z, opt) {
+  const m = _dfSpawn(kind, x, z, opt), d = dfRun();
+  if (!m.def.passive && !m.special) { m.hp *= d.hp; m.max *= d.hp; m.dmg *= d.dmg; }
+  return m;
+};
+const _dfAdd = addDia;
+addDia = function (n) { const d = dfRun(); return _dfAdd(R && R.alive && d.dia !== 1 ? Math.max(1, Math.round(n * d.dia)) : n); };
+XH.runEnd.push(i => {
+  if (!R) return;
+  const d = dfData(), id = R.diff || 'normal';
+  if (i.night > (d.best[id] | 0)) d.best[id] = i.night;
+  if (i.won) d.wins[id] = (d.wins[id] | 0) + 1;
+});
+MORE.push({
+  id: 'df', em: '🎚️', n: '난이도', d: '쉬움 ~ 악몽',
+  html() {
+    const d = dfData();
+    let h = '<p style="font-size:12px;opacity:.85;text-align:center">다음 <b>새 게임</b>부터 적용돼요. 이어하기 판은 바뀌지 않아요.</p>';
+    DIFFS.forEach(x => {
+      const on = d.sel === x.id;
+      h += `<div class="row" style="${on ? 'outline:2px solid #22c55e' : ''}"><div class="em">${x.em}</div><div class="tx"><b>${x.n} <small>최고 ${d.best[x.id] | 0}밤${d.wins[x.id] ? ' · 완주 ' + d.wins[x.id] : ''}</small></b><small>${x.d}</small></div><button class="${on ? 'eq' : 'dis'}" data-df="${x.id}">${on ? '선택됨' : '고르기'}</button></div>`;
+    });
+    return h + '<p style="font-size:11px;opacity:.65;text-align:center">저주 · 축복 · 난이도의 💎 배율은 모두 곱해져요.</p>';
+  },
+  bind(q) { q('[data-df]').forEach(b => { b.onclick = () => { dfSelect(b.dataset.df); renderLobby(); }; }); }
+});
+
+/* =====================================================================
+   🧺 수집 도감: 주워 본 아이템을 모두 기록해요
+   - 처음 줍는 아이템마다 알림 · 종류를 모을 때마다 보상 · 가장 많이 주운 아이템 순위
+   ===================================================================== */
+function colData() { return xs('col', { n: {}, claim: {}, total: 0 }); }
+function colKeys() { return Object.keys(IT).filter(k => k !== 'dia'); }
+function colKinds() { return colKeys().filter(k => (colData().n[k] | 0) > 0).length; }
+const _colPickup = pickup;
+pickup = function (it) {
+  const k = it && it.k, had = !!(W && W.items.indexOf(it) >= 0);
+  _colPickup(it);
+  if (!had || !W || W.items.indexOf(it) >= 0 || !IT[k]) return;
+  const d = colData(), first = !d.n[k];
+  d.n[k] = (d.n[k] | 0) + 1; d.total++;
+  if (first) toast('🧺 처음 주운 아이템: ' + IT[k].em + IT[k].n + ' (' + colKinds() + '/' + colKeys().length + ')', 2400);
+};
+const COL_REW = [
+  { n: 8, dia: 3 }, { n: 14, dia: 8 }, { n: 20, dia: 15 }, { n: colKeys().length, dia: 30, totem: 1 }
+];
+function colReady(i) { return colKinds() >= COL_REW[i].n && !colData().claim[COL_REW[i].n]; }
+function colAnyReady() { return COL_REW.some((r, i) => colReady(i)); }
+function colClaim(i) {
+  if (!COL_REW[i] || !colReady(i)) return false;
+  const r = COL_REW[i];
+  colData().claim[r.n] = 1;
+  xGive(r.dia, r.totem || 0);
+  toast('🧺 수집 ' + r.n + '종 보상! ' + xRewardText(r.dia, r.totem || 0));
+  return true;
+}
+MORE.push({
+  id: 'col', em: '🧺', n: '수집 도감', d: '주워 본 아이템 기록',
+  badge: colAnyReady,
+  html() {
+    const d = colData(), keys = colKeys();
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">수집 ${colKinds()} / ${keys.length}종 · 총 ${fmt(d.total)}개 주웠어요</p>`;
+    COL_REW.forEach((r, i) => { h += `<div class="row"><div class="em">${d.claim[r.n] ? '✅' : '🎁'}</div><div class="tx"><b>${r.n}종 모으기</b><small>${xRewardText(r.dia, r.totem || 0)}</small></div>${colReady(i) ? `<button class="eq" data-col="${i}">받기</button>` : ''}</div>`; });
+    h += '<div class="grid">' + keys.map(k => { const c = d.n[k] | 0; return `<div class="cls" style="opacity:${c ? 1 : .4}"><div class="e">${c ? IT[k].em : '❔'}</div><b>${c ? IT[k].n : '???'}</b>${c ? fmt(c) + '개' : '미발견'}</div>`; }).join('') + '</div>';
+    const top = keys.filter(k => d.n[k]).sort((a, b) => d.n[b] - d.n[a]).slice(0, 3);
+    if (top.length) h += '<p style="font-size:12px;opacity:.8;text-align:center">가장 많이 주운 것: ' + top.map(k => IT[k].em + IT[k].n + ' ' + fmt(d.n[k])).join(' · ') + '</p>';
+    return h;
+  },
+  bind(q) { q('[data-col]').forEach(b => { b.onclick = () => { colClaim(+b.dataset.col); renderLobby(); }; }); }
+});
+
+/* =====================================================================
+   🔨 제작 기록: 만들어 본 것을 기록하고, 종류를 늘릴 때마다 보상을 받아요
+   ===================================================================== */
+function clgData() { return xs('clg', { n: {}, claim: {}, total: 0, scrap: 0 }); }
+function clgKinds() { return RECIPES.filter(r => (clgData().n[r.id] | 0) > 0).length; }
+const _clgCraft = craft;
+craft = function (id) {
+  const pts = R ? R.bench.pts : 0;
+  _clgCraft(id);
+  const r = RECIPES.find(x => x.id === id);
+  if (!R || !r || R.bench.pts >= pts) return;
+  const d = clgData(), first = !d.n[id];
+  d.n[id] = (d.n[id] | 0) + 1; d.total++; d.scrap += pts - R.bench.pts;
+  if (first) toast('🔨 처음 만든 것: ' + r.em + r.n + ' (' + clgKinds() + '/' + RECIPES.length + ')', 2400);
+};
+const CLG_REW = [
+  { n: 5, dia: 3 }, { n: 10, dia: 8 }, { n: 15, dia: 16 }, { n: RECIPES.length, dia: 35, totem: 1 }
+];
+function clgReady(i) { return clgKinds() >= CLG_REW[i].n && !clgData().claim[CLG_REW[i].n]; }
+function clgAnyReady() { return CLG_REW.some((r, i) => clgReady(i)); }
+function clgClaim(i) {
+  if (!CLG_REW[i] || !clgReady(i)) return false;
+  const r = CLG_REW[i];
+  clgData().claim[r.n] = 1;
+  xGive(r.dia, r.totem || 0);
+  toast('🔨 제작 ' + r.n + '종 보상! ' + xRewardText(r.dia, r.totem || 0));
+  return true;
+}
+MORE.push({
+  id: 'clg', em: '🔨', n: '제작 기록', d: '만들어 본 것들',
+  badge: clgAnyReady,
+  html() {
+    const d = clgData();
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">제작 ${clgKinds()} / ${RECIPES.length}종 · 총 ${fmt(d.total)}번 · 쓴 고철 점수 ${fmt(d.scrap)}</p>`;
+    CLG_REW.forEach((r, i) => { h += `<div class="row"><div class="em">${d.claim[r.n] ? '✅' : '🎁'}</div><div class="tx"><b>${r.n}종 만들기</b><small>${xRewardText(r.dia, r.totem || 0)}</small></div>${clgReady(i) ? `<button class="eq" data-clg="${i}">받기</button>` : ''}</div>`; });
+    h += '<div class="grid">' + RECIPES.map(r => { const c = d.n[r.id] | 0; return `<div class="cls" style="opacity:${c ? 1 : .45}"><div class="e">${r.em}</div><b>${r.n}</b>${c ? fmt(c) + '번 제작' : '고철 ' + r.c + ' · Lv.' + r.lv}</div>`; }).join('') + '</div>';
+    return h;
+  },
+  bind(q) { q('[data-clg]').forEach(b => { b.onclick = () => { clgClaim(+b.dataset.clg); renderLobby(); }; }); }
+});
+
+/* =====================================================================
+   🌅 새벽의 갈림길 2: 사건을 더 늘려요 (밤이 깊을수록 만나는 사건)
+   - 12번째 밤 이후, 25번째 밤 이후에만 나오는 사건이 있어요
+   ===================================================================== */
+EVENTS.push(
+  { id: 'smoke', em: '🌫️', t: '멀리 피어오르는 연기', d: '숲 저편에서 연기가 올라와요. 다른 생존자일까요, 컬트일까요?', min: 5,
+    o: [
+      { t: '다가가 본다 (체력 -8)', fx: () => { R.hp = Math.max(1, R.hp - 8); if (Math.random() < .6) { const n = evBag('fuel', 1); return '버려진 야영지에서 연료통을 찾았어요!' + (n ? '' : ' (주머니가 가득 차 못 가져갔어요)'); } return '함정이었어요… 아무것도 없었어요.'; } },
+      { t: '무시한다', fx: () => '연기는 서서히 흩어졌어요.' }
+    ] },
+  { id: 'stag', em: '🦌', t: '하얀 사슴', d: '평범한 사슴이 아니에요. 흰 털이 달빛처럼 빛나요.', min: 8,
+    o: [
+      { t: '조용히 바라본다', fx: () => { R.hp = R.maxHp; return '사슴이 이마를 대자 몸이 가벼워졌어요. 체력이 가득 찼어요!'; } },
+      { t: '손전등을 비춘다', ok: () => R.flash || R.bat > 0, fx: () => { const v = addDia(5); return '사슴이 놀라 뛰어가며 반짝이는 것을 떨어뜨렸어요. 💎 +' + v; } }
+    ] },
+  { id: 'blood', em: '🩸', t: '핏자국', d: '캠프 바깥에 핏자국이 길게 이어져 있어요. 어딘가 다친 사람이 있어요.', min: 10,
+    o: [
+      { t: '따라가 본다 (체력 -15)', fx: () => { R.hp = Math.max(1, R.hp - 15); const a = evBag('medkit', 1), b = evBag('ammo1', 2); return '쓰러진 사냥꾼의 가방을 찾았어요. 구급상자 ' + a + '개, 탄약 ' + b + '개.'; } },
+      { t: '붕대를 남겨 둔다', ok: () => evHas('bandage', 1), fx: () => { evTake('bandage', 1); R.maxHp += 4; return '누군가의 고마움이 느껴져요. 최대 체력 +4.'; } },
+      { t: '돌아선다', fx: () => '발자국은 안개 속으로 사라졌어요.' }
+    ] },
+  { id: 'chant', em: '🔴', t: '컬트의 노랫소리', d: '밤새 들리던 노랫소리가 갑자기 멈췄어요. 정적이 더 무서워요.', min: 12,
+    o: [
+      { t: '불을 크게 키운다 (통나무 2개)', ok: () => evHas('log', 2), fx: () => { evTake('log', 2); R.fire.fuel = Math.min(FIRE_MAX[R.fire.lv], R.fire.fuel + 50); return '불이 높이 솟았어요. 모닥불 연료 +50!'; } },
+      { t: '숨죽이고 기다린다', fx: () => { if (Math.random() < .5) { R.hunger = Math.max(0, R.hunger - 15); return '아무 일도 없었지만 긴장해서 배가 고파요. (배고픔 -15)'; } return '노랫소리는 다시 시작되지 않았어요.'; } }
+    ] },
+  { id: 'chest2', em: '🗝️', t: '녹슨 열쇠', d: '나무뿌리 사이에 녹슨 열쇠가 걸려 있어요.', min: 6,
+    o: [
+      { t: '챙긴다', fx: () => { const t = pick(['bolt', 'sheet', 'radio', 'tire']); const n = evBag(t, 1); return n ? '열쇠 대신 근처에서 ' + IT[t].em + IT[t].n + '을(를) 찾았어요.' : '주머니가 가득 찼어요.'; } },
+      { t: '부수어 고철로 쓴다', fx: () => { R.bench.pts += 6; return '고철 점수 +6.'; } }
+    ] },
+  { id: 'wolfpack', em: '🐺', t: '늑대 무리의 시선', d: '안개 너머에서 눈동자 여럿이 이쪽을 보고 있어요. 습격하려는 걸까요?', min: 15,
+    o: [
+      { t: '먹을 것을 던져 준다', ok: () => R.bag.some(k => IT[k].food), fx: () => { const f = R.bag.find(k => IT[k].food); bagTake(f); return '늑대들은 먹이를 물고 사라졌어요. 이번엔 안전해요.'; } },
+      { t: '맞서 싸울 준비를 한다 (체력 -10)', fx: () => { R.hp = Math.max(1, R.hp - 10); W.mobs.length < 80 && spawnMob('wolf', Math.cos(1) * 20, Math.sin(1) * 20); return '늑대 한 마리가 달려들어요! 대비하세요.'; } }
+    ] },
+  { id: 'comet', em: '☄️', t: '새벽의 별똥별', d: '이른 아침 하늘에 별똥별이 떨어졌어요. 근처에서 반짝이는 조각이 보여요.', min: 20,
+    o: [
+      { t: '조각을 줍는다', fx: () => { const v = addDia(8); return '뜨거운 별 조각을 주웠어요. 💎 +' + v; } },
+      { t: '소원을 빈다', fx: () => { R.maxHp += 8; R.hp = R.maxHp; return '마음이 따뜻해졌어요. 최대 체력 +8, 체력이 가득 찼어요.'; } }
+    ] },
+  { id: 'ghostkid', em: '👻', t: '아이의 속삭임', d: '"모닥불에서… 멀리… 가지 마…" 어디선가 아이 목소리가 들려요.', min: 25,
+    o: [
+      { t: '귀를 기울인다', fx: () => { const n = Math.min(R.kids.filter(x => x !== 2).length, 4); const k = R.kids.findIndex(x => x !== 2); return k >= 0 ? KIDS[k].em + ' ' + KIDS[k].n + '이(가) 있는 곳은 ' + KIDS[k].den + ' 쪽이에요. (약 ' + KIDS[k].dist + 'm)' : '모든 아이가 이미 안전해요. 속삭임이 고맙다고 말해요.'; } },
+      { t: '손을 모아 기도한다', fx: () => { R.fire.fuel = Math.min(FIRE_MAX[R.fire.lv], R.fire.fuel + 25); return '모닥불이 따뜻하게 일렁여요. 연료 +25.'; } }
+    ] }
+);
+// 'min' 이 붙은 사건은 그 밤 이후에만 나와요
+evPick = function () {
+  const night = R ? R.night : 1;
+  const list = EVENTS.filter(e => e.id !== EV.last && (e.min || 0) <= night);
+  return pick(list.length ? list : EVENTS.filter(e => !e.min));
+};
+
+/* =====================================================================
+   🏅 업적 2: 새 기능들과 이어지는 업적을 더해요 (업적 목록에 합쳐져요)
+   ===================================================================== */
+ACH_LIST.push(
+  { id: 'bu5', em: '🎯', n: '현상금 사냥꾼', d: '현상금 5번 완료', v: () => buData().total, g: 5, dia: 12 },
+  { id: 'bu30', em: '🎯', n: '전설의 현상금꾼', d: '현상금 30번 완료', v: () => buData().total, g: 30, dia: 50, totem: 1 },
+  { id: 'sc20', em: '🎓', n: '숲 학교 우등생', d: '퀴즈 정답 20개', v: () => scData().ok, g: 20, dia: 15 },
+  { id: 'sc100', em: '🎓', n: '숲 학교 수석', d: '퀴즈 정답 100개', v: () => scData().ok, g: 100, dia: 60, totem: 1 },
+  { id: 'ev10', em: '🌅', n: '길 위의 선택', d: '갈림길 사건 10번 겪기', v: () => evData().n, g: 10, dia: 10 },
+  { id: 'ev40', em: '🌅', n: '숲의 방랑자', d: '갈림길 사건 40번 겪기', v: () => evData().n, g: 40, dia: 40 },
+  { id: 'el10', em: '👑', n: '왕관 사냥꾼', d: '정예 몬스터 10마리 처치', v: () => elData().kills, g: 10, dia: 12 },
+  { id: 'el50', em: '👑', n: '왕관 파괴자', d: '정예 몬스터 50마리 처치', v: () => elData().kills, g: 50, dia: 45, totem: 1 },
+  { id: 'cp6', em: '🏕️', n: '캠프 건축가', d: '캠프 시설 6단계 짓기', v: () => campTotal(), g: 6, dia: 15 },
+  { id: 'cp18', em: '🏕️', n: '캠프의 주인', d: '캠프 시설 모두 최대로', v: () => campTotal(), g: 18, dia: 60, totem: 1 },
+  { id: 'rs5', em: '🧪', n: '연구원', d: '연구 5번 끝내기', v: () => rsData().done, g: 5, dia: 12 },
+  { id: 'rs20', em: '🧪', n: '수석 연구원', d: '연구 20번 끝내기', v: () => rsData().done, g: 20, dia: 50 },
+  { id: 'lv10', em: '⭐', n: '숲의 견습생', d: '탐험가 Lv.10', v: () => lvInfo().lv, g: 10, dia: 10 },
+  { id: 'lv30', em: '⭐', n: '숲의 개척자', d: '탐험가 Lv.30', v: () => lvInfo().lv, g: 30, dia: 40, totem: 1 },
+  { id: 'at14', em: '📆', n: '꾸준한 출석', d: '출석 도장 14일', v: () => atData().total, g: 14, dia: 15 },
+  { id: 'wk1', em: '🗓️', n: '주간 도전자', d: '주간 도전 모두 완료 1번', v: () => wkData().weeks, g: 1, dia: 15 },
+  { id: 'col20', em: '🧺', n: '수집가', d: '아이템 20종 주워 보기', v: () => colKinds(), g: 20, dia: 15 },
+  { id: 'clg10', em: '🔨', n: '제작자', d: '제작 10종 만들어 보기', v: () => clgKinds(), g: 10, dia: 12 }
+);
+
+/* =====================================================================
+   💡 숲 소식: 로비 시작 화면에 날마다 다른 팁을 보여 주고, 더보기 탭에 받을 보상 수를 표시해요
+   ===================================================================== */
+const TIPS = [
+  '밤마다 모닥불 연료를 70% 이상으로 채워 두면 마음이 편해요.',
+  '컬트 신도는 2번째 밤부터 와요. 곰 덫은 모닥불 근처에 설치하세요.',
+  '석탄은 통나무보다 연료가 두 배 이상이에요. 밤 전에 챙겨 두세요.',
+  '아이를 구하면 최대 체력이 늘어요. 가까운 순서대로 구하는 게 안전해요.',
+  '붕대는 만들기 쉬워요. 제작대 Lv.1에서 고철 4점이면 돼요.',
+  '손전등 배터리는 모닥불 근처에서 천천히 충전돼요.',
+  '생고기는 구워 먹으면 훨씬 배불러요. 솥에서는 스튜도 만들 수 있어요.',
+  '침대는 밤을 빠르게 넘기고, 쓰러질 때 한 번 되살려 줘요.',
+  '일일 임무 세 개를 모두 끝내면 보너스와 연속 출석 보너스가 있어요.',
+  '저주를 골라 두면 얻는 💎가 늘어나요. 쉬운 저주부터 시작해 보세요.',
+  '연구소는 게임을 꺼 둬도 시간이 흘러요. 자기 전에 긴 연구를 시켜 두세요.',
+  '이번 주의 숲은 모두 같은 지도예요. 친구와 기록을 비교해 보세요.',
+  '정예 몬스터는 보상이 좋아요. 모닥불 빛 안에서 싸우면 안전해요.',
+  '핏빛 달 밤에는 몬스터가 두 배! 미리 탄약과 붕대를 준비하세요.',
+  '현상금은 하루 하나만 걸 수 있어요. 약한 몬스터를 골라도 보상이 쏠쏠해요.',
+  '숲 학교 퀴즈를 모두 맞히면 보너스 💎가 있어요.',
+  '캠프 시설은 한 번 지으면 계속 도움이 돼요. 장작더미부터 올려 보세요.',
+  '행운 상자는 하루 한 번 공짜예요. 매일 열어 보세요.'
+];
+function tipToday() { return TIPS[dqHash('f99-tip-' + xDay()) % TIPS.length]; }
+function moreBadgeCount() { return MORE.filter(m => { try { return m.badge && m.badge(); } catch (e) { return false; } }).length; }
+const _nwLobby = renderLobby;
+renderLobby = function () {
+  _nwLobby();
+  const card = $('lobbyCard');
+  if (!card) return;
+  const n = moreBadgeCount();
+  const tab = card.querySelector('[data-lt="more"]');
+  if (tab && n) tab.textContent = '📚 더보기 🔴' + n;
+  if (lobbyTab === 'play') {
+    const anchor = card.querySelector('.row');
+    if (anchor) anchor.insertAdjacentHTML('beforebegin', `<div style="font-size:12px;text-align:center;opacity:.85;margin:4px 0">💡 ${tipToday()}</div>`);
+  }
+};
+
+/* =====================================================================
+   ➕ 재능 · 저주 · 퀴즈 추가분
+   - 재능 2개: 채집 달인 · 재활용 / 저주 2개: 무딘 날 · 출혈 / 퀴즈 8문제
+   ===================================================================== */
+TALENTS.push(
+  { id: 'forage', em: '🫐', n: '채집 달인', d: '덤불에서 열매를 딸 때 15% 확률로 하나 더', max: 5 },
+  { id: 'recycle', em: '♻️', n: '재활용', d: '제작대에 넣은 고철 점수 +4%', max: 5 }
+);
+const _mrHarvest = harvest;
+harvest = function (b) {
+  const n0 = R ? R.bag.length : 0, r = tRank('forage');
+  _mrHarvest(b);
+  if (R && r && R.bag.length > n0 && R.bag.length < sackCap() && Math.random() < r * .15) {
+    R.bag.push(R.bag[R.bag.length - 1]);
+    toast('🫐 채집 달인! 하나 더 땄어요');
+    updateHud(true);
+  }
+};
+const _mrScrap = feedScrap;
+feedScrap = function () {
+  const p0 = R ? R.bench.pts : 0, r = tRank('recycle');
+  _mrScrap();
+  if (R && r && R.bench.pts > p0) R.bench.pts += Math.round((R.bench.pts - p0) * r * .04);
+};
+CURSES.push(
+  { id: 'dull', em: '🔪', n: '무딘 날', d: '모든 공격 피해 -15%' },
+  { id: 'bleed', em: '🩸', n: '출혈', d: '밤에는 체력이 서서히 줄어요' }
+);
+const _mrDmg = dmgMul;
+dmgMul = function () { return _mrDmg() * (cuHas('dull') ? .85 : 1); };
+const _mrSurv = updateSurvival;
+updateSurvival = function (dt) {
+  if (R && R.alive && cuHas('bleed') && R.phase === 'night' && !inSafe(P.x, P.z)) R.hp = Math.max(1, R.hp - .25 * dt);
+  _mrSurv(dt);
+};
+QUIZ.push(
+  ['밤에 모닥불 안전 지대 안에 있으면 체력은 어떻게 될까요?', ['더 빨리 회복해요', '줄어요', '변화 없어요', '다이아를 얻어요'], 0, '모닥불 빛 안에서는 체력이 더 빨리 회복돼요.'],
+  ['곰 덫은 몇 초마다 재장전될까요?', ['5초', '10초', '20초', '60초'], 2, '곰 덫은 20초마다 다시 장전돼요.'],
+  ['토끼 덫은 몇 초마다 고기를 얻나요?', ['10초', '40초', '90초', '5분'], 1, '40초마다 생고기 조각이 잡혀요.'],
+  ['지도를 만들면 무엇이 생기나요?', ['미니맵', '새 무기', '침대', '아이'], 0, '미니맵에 상자와 아이 위치가 표시돼요.'],
+  ['소총을 쓰려면 무엇이 필요한가요?', ['소총 탄약', '리볼버 탄약', '연료통', '건전지'], 0, '소총은 소총 탄약을 써요. 리볼버와 탄약이 달라요.'],
+  ['화염방사기가 쓰는 것은?', ['연료 탄약', '건전지', '통나무', '볼트'], 0, '화염방사기는 연료 탄약으로 불을 뿜어요.'],
+  ['일찍 자면 무엇이 좋을까요?', ['밤이 빨리 지나가고 체력이 회복돼요', '다이아가 늘어요', '몬스터가 사라져요', '낮이 돼요'], 0, '자면 밤이 빠르게 흐르고 체력도 조금 회복돼요.'],
+  ['가장 먼 곳에 있는 아이는?', ['공룡 소년', '크라켄 소년', '오징어 소년', '코알라 소년'], 3, '코알라 소년은 약 218m 떨어진 컬트 야영지에 있어요.']
+);
+
+/* =====================================================================
+   🛣️ 99밤 이정표: 최고 기록이 10밤을 넘을 때마다 길 위의 이정표 보상을 받아요
+   ===================================================================== */
+const RM_STEPS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 99];
+function rmReward(n) { return n === 99 ? { dia: 120, totem: 3 } : { dia: Math.round(n / 5) + 4, totem: n % 30 === 0 ? 1 : 0 }; }
+function rmData() { return xs('rm', { claim: {} }); }
+function rmReady(n) { return S.best >= n && !rmData().claim[n]; }
+function rmAnyReady() { return RM_STEPS.some(rmReady); }
+function rmClaim(n) {
+  if (!RM_STEPS.includes(n) || !rmReady(n)) return false;
+  const r = rmReward(n);
+  rmData().claim[n] = 1;
+  xGive(r.dia, r.totem);
+  toast('🛣️ ' + n + '밤 이정표! ' + xRewardText(r.dia, r.totem));
+  return true;
+}
+MORE.push({
+  id: 'rm', em: '🛣️', n: '99밤 이정표', d: '최고 기록 보상 길',
+  badge: rmAnyReady,
+  html() {
+    let h = `<p style="font-size:12px;opacity:.85;text-align:center">내 최고 기록 ${S.best}밤 / ${GOAL}밤</p>`;
+    h += `<div style="height:10px;background:#000a;border-radius:5px;margin:4px 0 8px"><div style="height:100%;width:${Math.round(Math.min(1, S.best / GOAL) * 100)}%;background:linear-gradient(90deg,#22c55e,#facc15);border-radius:5px"></div></div>`;
+    RM_STEPS.forEach(n => {
+      const r = rmReward(n), got = rmData().claim[n];
+      h += `<div class="row" style="opacity:${got ? .55 : S.best >= n ? 1 : .6}"><div class="em">${got ? '✅' : S.best >= n ? '🎁' : '🔒'}</div><div class="tx"><b>${n}밤 이정표</b><small>${xRewardText(r.dia, r.totem)}</small></div>${rmReady(n) ? `<button class="eq" data-rm="${n}">받기</button>` : ''}</div>`;
+    });
+    return h;
+  },
+  bind(q) { q('[data-rm]').forEach(b => { b.onclick = () => { rmClaim(+b.dataset.rm); renderLobby(); }; }); }
+});
+
 requestAnimationFrame(loop);
-window.__f99 = { LB, enterHub, updateLobby, teleportGo, S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
+window.__f99 = { damageMob, ext: () => ({ EVENTS, evTrigger, dqToday, wkToday, QUIZ, MORE, XH, KITS, CURSES, RESEARCH, rsStart, rsTick, rsLv, DIFFS, BLESS, TALENTS, tRank, lvAddXp, lvInfo, wsBegin, atStamp, luOpen, scAnswer, scToday, evShow, buSet, tsMake, seClaim, cbkKinds }), LB, enterHub, updateLobby, teleportGo, S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
 })();
