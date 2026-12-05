@@ -1,7 +1,8 @@
 /* =====================================================================
    좀비 아레나 (Zombie Arena) — SABLOX
    - 웨이브마다 몰려오는 좀비를 막아내는 3D 슈팅 게임
-   - 5웨이브마다 보스! 경기장 5곳 · 무기 24종 · 좀비 14종 · 보스 5종
+   - 5웨이브마다 보스! 경기장 5곳 · 무기 24종 · 좀비 18종 · 보스 5종
+   - 증강 카드 · 현장 임무 · 경기장 장치 · 투척 장비 · 무기 부품 · 생존 기지
    - 동전으로 매치 중 무기 · 퍼크 · 포탑을 사고, 보석으로 영구 강화
    - 클래스 8종 · 스킬 · 수류탄 · 대시 · 파워업 · 미션 · 업적
    ===================================================================== */
@@ -205,6 +206,7 @@ function defSave() {
     mastery: {}, camoOwn: { '': 1 }, camo: {},
     miss: null, ach: {}, daily: '', streak: 0, chests: 0, dm: false, trial: {}, hist: [], evSeen: {}, bestDiff: {},
     tut: 0, title: '', mode: 'normal', wheelDay: '',
+    scrap: 0, xs: {}, medal: {}, cardSeen: {}, partOwn: {}, wpart: {}, gadOwn: {}, gad: 'frag', base: {}, exp: null,
     pet: '', petOwn: {}, petLv: {}, passXp: 0, passGot: {}, titles: {}, wUp: {}, codes: {}, chDone: '', zdex: {},
     set: { view: 'tp', sound: 1, quality: 1, autofire: isTouch ? 1 : 0, assist: 1, shake: 1, dmgNum: 1 }
   };
@@ -215,7 +217,7 @@ function merge(d) {
   const s = defSave();
   if (d && typeof d === 'object' && d.v) {
     for (const k in s) if (d[k] !== undefined) s[k] = d[k];
-    for (const k of ['clsOwn', 'wepOwn', 'upg', 'rbp', 'best', 'mastery', 'camoOwn', 'camo', 'ach', 'set', 'petOwn', 'petLv', 'passGot', 'titles', 'wUp', 'codes', 'zdex', 'trial', 'evSeen', 'bestDiff']) s[k] = Object.assign(defSave()[k], d[k] || {});
+    for (const k of ['clsOwn', 'wepOwn', 'upg', 'rbp', 'best', 'mastery', 'camoOwn', 'camo', 'ach', 'set', 'petOwn', 'petLv', 'passGot', 'titles', 'wUp', 'codes', 'zdex', 'trial', 'evSeen', 'bestDiff', 'xs', 'medal', 'cardSeen', 'partOwn', 'wpart', 'gadOwn', 'base']) s[k] = Object.assign(defSave()[k], d[k] || {});
     if (!Array.isArray(s.hist)) s.hist = [];
     s.hist = s.hist.slice(0, 12).filter(r => r && typeof r === 'object');
     if (!isFinite(s.gems)) s.gems = 0;
@@ -226,6 +228,7 @@ function merge(d) {
     if (!MAPS.some(m => m.id === s.map)) s.map = 'city';
     s.diff = clamp(s.diff | 0, 0, 3);
     if (s.pet && !s.petOwn[s.pet]) s.pet = '';
+    fixExtraSave(s);
   }
   return s;
 }
@@ -870,6 +873,7 @@ function playerSpeed() {
   if (MT.perks.speed) s *= 1.2;
   if (S.cls === 'ninja') s *= 1.25;
   s *= mutVal('spd', 1);
+  s *= 1 + cardSum('spd');
   const w = curW() && WMAP[curW().id];
   if (w && (w.id === 'minigun' || w.id === 'goldmini' || w.id === 'lmg')) s *= .85;
   if (P.slow > 0) s *= .55;
@@ -1247,6 +1251,7 @@ function spawnZombie(type, opt) {
     aura.rotation.x = -Math.PI / 2;
     z.mesh.userData.aura = aura;
   }
+  decorZombie(z);
   z.mesh.position.set(z.x, -2, z.z);
   scene.add(z.mesh);
   ZS.push(z);
@@ -1257,7 +1262,7 @@ function spawnZombie(type, opt) {
 }
 function removeZombie(z) {
   scene.remove(z.mesh);
-  z.mesh.traverse(c => { if (c.isSprite) c.material.dispose(); });
+  z.mesh.traverse(c => { if (c.isSprite) { if (c.material.map) c.material.map.dispose(); c.material.dispose(); } });
   const i = ZS.indexOf(z);
   if (i >= 0) ZS.splice(i, 1);
 }
@@ -1266,8 +1271,7 @@ function zTarget(z) {
   let best = P.down ? null : { x: P.x, z: P.z, kind: 'p' }, bd = best ? d2(z.x, z.z, P.x, P.z) : 1e9;
   for (const m of MERCS) { if (m.dead) continue; const d = d2(z.x, z.z, m.x, m.z) + 3; if (d < bd) { bd = d; best = { x: m.x, z: m.z, kind: 'm', o: m }; } }
   for (const t of TURRETS) { const d = d2(z.x, z.z, t.x, t.z) + 5; if (d < bd && d < 12) { bd = d; best = { x: t.x, z: t.z, kind: 't', o: t }; } }
-  if (DRONE && !DRONE.dead && d2(z.x, z.z, DRONE.x, DRONE.z) + 6 < bd && !z.def.dragon) { /* 드론은 하늘에 있어서 못 잡아요 */ }
-  return best;
+  return decoyTarget(z) || best;
 }
 function updateZombies(dt) {
   const scream = [];
@@ -1347,6 +1351,8 @@ function updateZombies(dt) {
       sfx(160, .4, 'sawtooth', .04);
     }
     if (z.boss) bossAbility(z, tg, dist, dt);
+    specialZombie(z, dist);
+    if (z.spawnT > 0) continue;
     if (D2.cloud && u.cloud) u.cloud.scale.setScalar(1.6 + Math.sin(z.t * 3) * .2);
     if (u.flame) u.flame.scale.y = .7 + Math.sin(z.t * 18) * .15;
     if (u.belly) u.belly.scale.setScalar(.7 + Math.sin(z.t * 6) * .05 + (dist < 4 ? .2 : 0));
@@ -1414,7 +1420,8 @@ function updateZombies(dt) {
           if (D2.chill) P.slow = 1.6;
           if (D2.ignite) P.burn = 3;
           if (D2.knock || z.boss) { const k = z.boss ? 14 : 9; P.dvx = dx / dist * k; P.dvz = dz / dist * k; P.dashT = .15; }
-        } else if (tg.kind === 'm') hurtMerc(tg.o, z.dmg);
+        } else if (tg.kind === 'd') tg.o.hp -= z.dmg;
+        else if (tg.kind === 'm') hurtMerc(tg.o, z.dmg);
         else if (tg.kind === 't') damageTurret(tg.o, z.dmg);
       }
     }
@@ -1456,6 +1463,7 @@ function updateZombies(dt) {
 function dmgMul() {
   let m = 1 + upLv('dmg') * .06;
   m *= mutVal('dmg', 1);
+  m *= 1 + cardSum('dmg');
   if (S.cls === 'soldier') m *= 1.1;
   if (MT.perks.tap) m *= 1.1;
   return m;
@@ -1463,6 +1471,7 @@ function dmgMul() {
 function critChance() {
   let c = .05 + upLv('crit') * .03;
   if (S.cls === 'sniper') c += .2;
+  c += cardSum('crit') + (curW() ? partStat(curW().id, 'crit') : 0);
   return c;
 }
 // o: { crit, melee, splash, src, burnTick, noFlash, gren, x, z }
@@ -1475,6 +1484,7 @@ function hitZombie(z, dmg, o) {
   }
   let d = dmg;
   if (z.def.armor && !o.splash && !o.pierce && !o.burnTick) d *= 1 - z.def.armor;
+  d = modHit(z, d, o);
   if (MT.instaT > 0 && !z.boss) d = z.hp + 1;
   z.hp -= d;
   MT.dmgDealt += d;
@@ -1490,6 +1500,8 @@ function hitZombie(z, dmg, o) {
   if (!o.burnTick) { hitMark(false); }
   if (!o.burnTick) goo(z.x, z.h * .6 + z.y, z.z, Math.min(6, 1 + Math.floor(d / 40)));
   if (z.boss) updateBossBar();
+  tryExecute(z, o);
+  if (o.crit) objEvent('crit');
   if (z.hp <= 0) killZombie(z, o);
   return d;
 }
@@ -1530,6 +1542,9 @@ function killZombie(z, o) {
   if (z.def.cloud) addPool(z.x, z.z, 2.8, 5, 'toxic');
   if (z.boss) bossDown(z);
   onKillExtra(z, o);
+  scrapFromKill(z);
+  cardOnKill(z, o);
+  specialDeath(z);
   // 파워업
   let pc = .035 * (MT.perks.lucky ? 2 : 1);
   if (z.elite) pc = .5;
@@ -1543,6 +1558,7 @@ function giveCoins(n, x, z, drop) {
   if (MT.doubleT > 0) m *= 2;
   if (S.rbp.x2coin) m *= 2;
   m *= curMap().mul * eventCoinMul() * mutVal('coin', 1);
+  m *= (1 + cardSum('coin') + cardSum('greed')) * (1 + facLv('canteen') * .04);
   if (PET && PET.def.coin) m *= 1 + PET.def.coin;
   const v = Math.ceil(n * m);
   if (drop) {
@@ -1801,6 +1817,11 @@ function hurtPlayer(dmg, src, from) {
   let d = dmg;
   if (S.cls === 'tank') d *= .8;
   if (src === 'burn' && S.cls === 'pyro') return;
+  d = modHurt(d, src);
+  if (!d) return;
+  objEvent('hurt');
+  thornHit(from);
+  if (P.down) return;
   // 방탄복이 먼저 막아요
   if (MT.armor > 0) {
     const ab = Math.min(MT.armor, d * .6);
@@ -1812,7 +1833,7 @@ function hurtPlayer(dmg, src, from) {
   P.hurtT = .25;
   P.regenT = 0;
   if (d > 4) { shake(.25); sfx(140, .12, 'square', .05); redFlash(); }
-  if (MT.hp <= 0) playerDown();
+  if (MT.hp <= 0 && !tryGuard()) playerDown();
 }
 function playerDown() {
   MT.hp = 0;
@@ -1865,8 +1886,8 @@ function updateDown(dt) {
    15. 무기
    ===================================================================== */
 const curW = () => MT.weps[MT.cur];
-const magOf = w => { const d = WMAP[w.id]; return d.melee ? 0 : Math.round(d.mag * Math.pow(1.5, w.pap)); };
-const resOf = (d, w) => d.melee ? 0 : Math.round(d.reserve * Math.pow(1.5, w ? w.pap : 0));
+const magOf = w => { const d = WMAP[w.id]; return d.melee ? 0 : Math.max(1, Math.round(d.mag * Math.pow(1.5, w.pap) * (1 + partStat(w.id, 'mag')))); };
+const resOf = (d, w) => d.melee ? 0 : Math.round(d.reserve * Math.pow(1.5, w ? w.pap : 0) * (1 + partStat(d.id, 'reserve')));
 function newWep(id) {
   const d = WMAP[id];
   const w = { id, pap: 0, ammo: 0, reserve: 0, reloadT: 0 };
@@ -1879,18 +1900,21 @@ function weaponDmg(w) {
   let x = d.dmg * Math.pow(1.6, w.pap) * dmgMul() * (1 + mastLv(w.id) * .02) * (1 + wUpLv(w.id) * .1);
   if (d.melee && S.cls === 'ninja') x *= 2;
   if ((d.burn || d.cone) && S.cls === 'pyro') x *= 1.5;
+  x *= 1 + partStat(w.id, 'dmg');
   return x;
 }
 function fireRate(w) {
   const d = WMAP[w.id];
   let r = d.rate;
   if (MT.perks.tap) r /= 1.3;
+  r /= (1 + cardSum('rate')) * (1 + partStat(w.id, 'rate'));
   return r;
 }
 function reloadTime(w) {
   const d = WMAP[w.id];
   let r = d.reload * (1 - upLv('reload') * .06);
   if (MT.perks.quick) r /= 1.6;
+  r /= Math.max(.5, (1 + cardSum('reload')) * (1 + partStat(w.id, 'reload')));
   return r;
 }
 function switchWeapon(i) {
@@ -1950,7 +1974,7 @@ function updateWeapon(dt) {
   if (!d.auto && !d.melee && MT.semiLock && !(S.set.autofire && MT.autoTarget)) return;
   MT.semiLock = !d.auto;
   MT.fireCd = fireRate(w);
-  fireWeapon(w, d);
+  fireWeapon(w, partDef(w, d));
   if (!d.melee) {
     w.ammo--;
     if (w.ammo <= 0 && w.reserve > 0) startReload();
@@ -2016,6 +2040,7 @@ function hitscan(w, d, dmg, ox, oy, oz, dx, dz) {
     end = h.t;
   }
   if (left > 0) end = range;
+  barrelsOnRay(ox, oz, dx, dz, end + .8, dmg);
   tracer(ox, oy, oz, ox + dx * end, oy, oz + dz * end, d.beam || (MT.fireT > 0 ? '#fb923c' : '#fde68a'), d.beam ? .12 : .05, d.beam ? .14 : .05);
   if (end < range - .1 || left <= 0) spark(ox + dx * end, oy, oz + dz * end, 0xfde68a, 2);
 }
@@ -2035,6 +2060,7 @@ function meleeSwing(w, d, dmg) {
     z.kvz += dz / (dist || 1) * kb;
     if (++n > 6) break;
   }
+  barrelsInArc(P.aim, d.arc, d.melee, dmg);
   // 칼바람 효과
   const arc = mesh(RING, basic(d.id === 'chainsaw' ? 0xef4444 : 0xffffff, .6), d.melee, d.melee, 1, P.x, 1.2, P.z);
   arc.rotation.x = -Math.PI / 2;
@@ -2043,6 +2069,7 @@ function meleeSwing(w, d, dmg) {
 }
 // 화염 · 냉동 (원뿔)
 function coneFire(w, d, dmg, ox, oz) {
+  barrelsInArc(P.aim, .38, d.range, dmg);
   for (const z of ZS) {
     if (z.dead || z.spawnT > 0) continue;
     const dx = z.x - P.x, dz = z.z - P.z, dist = Math.hypot(dx, dz);
@@ -2064,6 +2091,7 @@ function coneFire(w, d, dmg, ox, oz) {
 }
 // 번개 연쇄
 function teslaFire(w, d, dmg, ox, oy, oz) {
+  barrelsOnRay(ox, oz, Math.sin(P.aim), Math.cos(P.aim), d.range, dmg);
   let from = { x: ox, z: oz, y: oy };
   const done = new Set();
   let first = null, bd = d.range;
@@ -2114,6 +2142,7 @@ function updateBullets(dt) {
     if (rayBlock(b.x, b.z, b.vx / (sp / dt || 1), b.vz / (sp / dt || 1), sp) < sp) dead = true;
     b.x = nx;
     b.z = nz;
+    if (BARRELS.some(q => !q.fuse && d2(b.x, b.z, q.x, q.z) < .9)) { barrelsInRadius(b.x, b.z, .4, b.dmg); if (b.d.splash || b.pierce-- <= 0) dead = true; }
     if (Math.abs(b.x) > ARENA || Math.abs(b.z) > ARENA || b.t > 3) dead = true;
     if (!dead) for (const z of ZS) {
       if (z.dead || z.spawnT > 0 || b.hit.has(z)) continue;
@@ -2145,19 +2174,22 @@ function explodeAt(x, z, r, dmg, src, col, opt) {
     hitZombie(o, dmg * f, { splash: 1, src, gren: opt && opt.gren });
     if (!o.boss) { o.kvx += (o.x - x) / (dd || 1) * 8; o.kvz += (o.z - z) / (dd || 1) * 8; }
   }
+  barrelsInRadius(x, z, r, dmg);
   // 내 폭발에 나는 살짝만 다쳐요
   if (!(opt && opt.safe) && d2(P.x, P.z, x, z) < r * .6) hurtPlayer(6, 'self');
 }
 
 /* ---------- 수류탄 ---------- */
 function throwGrenade() {
-  if (!MT.on || P.down || MT.grenades <= 0 || MT.grenCd > 0 || anyPanel()) { if (MT.on && MT.grenades <= 0) toast('💣 수류탄이 없어요'); return; }
+  if (!MT.on || P.down || MT.grenades <= 0 || MT.grenCd > 0 || anyPanel()) { if (MT.on && MT.grenades <= 0) toast('💣 던질 장비가 없어요'); return; }
   MT.grenades--;
   MT.grenCd = .6;
   const m = mesh(SPH_LO, mat('#365314'), .4, .45, .4, P.x, 1.6, P.z);
   const dist = MT.autoTarget ? clamp(d2(P.x, P.z, MT.autoTarget.x, MT.autoTarget.z), 4, 16) : 11;
   const T = .8;
-  GRENS.push({ mesh: m, x: P.x, z: P.z, y: 1.6, vx: P.ax * dist / T, vz: P.az * dist / T, vy: 9, t: 0, fuse: 1.4 });
+  const kind = curGad().id;
+  m.material = mat(curGad().col);
+  GRENS.push({ kind, mesh: m, x: P.x, z: P.z, y: 1.6, vx: P.ax * dist / T, vz: P.az * dist / T, vy: 9, t: 0, fuse: 1.4 });
   slide(500, 250, .2, 'triangle', .04);
   updateWeaponHud();
 }
@@ -2180,9 +2212,9 @@ function updateGrenades(dt) {
     g.z = o.z;
     g.mesh.position.set(g.x, g.y, g.z);
     g.mesh.rotation.x += dt * 10;
-    if (Math.floor(g.t * 6) % 2 === 0) g.mesh.material = mat('#ef4444'); else g.mesh.material = mat('#365314');
+    if (Math.floor(g.t * 6) % 2 === 0) g.mesh.material = mat('#ef4444'); else g.mesh.material = mat(GADMAP[g.kind].col);
     if (g.t >= g.fuse) {
-      explodeAt(g.x, g.z, 5.5, 160 * dmgMul() * (1 + MT.wave * .04), 'grenade', 0xf97316, { gren: 1 });
+      detonate(g);
       scene.remove(g.mesh);
       GRENS.splice(i, 1);
     }
@@ -2521,6 +2553,7 @@ function maxHpCalc() {
   let h = 100 + upLv('hp') * 15;
   if (S.cls === 'tank') h += 100;
   if (MT.perks.jug) h += 60;
+  h += facLv('clinic') * 8 + cardSum('hp');
   return Math.round(h * mutVal('hp', 1));
 }
 function startMatch() {
@@ -2556,6 +2589,7 @@ function startMatch() {
   setGunModel();
   setNameTag();
   spawnPet();
+  xStart();
   S.games++;
   $('lobby').style.display = 'none';
   $('hudWrap').style.display = 'block';
@@ -2587,6 +2621,7 @@ function clearMatchObjects() {
   floaters.length = 0;
   clearDefenses();
   clearMore();
+  xClear();
   TIME_SLOW = 0;
   $('bossBar').style.display = 'none';
   $('downBox').style.display = 'none';
@@ -2643,6 +2678,7 @@ function startWave() {
   }
   slide(200, 600, .6, 'sawtooth', .05);
   if (!comp.boss) eventStart();
+  xWaveStart();
   updateWaveHud();
 }
 function updateWave(dt) {
@@ -2707,6 +2743,7 @@ function waveClear() {
   }
   S.best[S.map] = Math.max(S.best[S.map] | 0, w);
   milestoneChest(w);
+  xWaveClear(w);
   checkAch();
   updateWaveHud();
   saveNow();
@@ -2762,7 +2799,7 @@ const AB_NAME = { airstrike: '📡 폭격 요청', heal: '💚 치유 파동', t
 function useAbility() {
   if (!MT.on || P.down || MT.abilityCd > 0 || anyPanel() || MT.ended) return;
   const ab = CMAP[S.cls].ab;
-  MT.abilityCd = AB_CD[ab];
+  MT.abilityCd = AB_CD[ab] * (1 - cardSum('abCd'));
   banner(AB_NAME[ab], '#a5f3fc', 1200);
   if (ab === 'airstrike') {
     const cx = P.x + P.ax * 8, cz = P.z + P.az * 8;
@@ -3172,6 +3209,7 @@ function showResults(r) {
     <p style="text-align:center;margin:4px 0 10px">${esc(M.n)} · ${DIFFS[S.diff].em} ${DIFFS[S.diff].n}</p>
     <div class="stats"><span>🌊 ${r.survived}웨이브</span><span>🧟 ${fmtInt(MT.kills)}마리</span><span>👑 보스 ${MT.bossKills}</span><span>⏱️ ${fmtTime(MT.time)}</span></div>
     <div class="stats"><span>🪙 번 동전 ${fmtInt(MT.coinsEarned)}</span><span>💥 피해 ${fmtInt(MT.dmgDealt)}</span><span>⭐ 파워업 ${MT.powers}</span></div>
+    ${xResultHtml()}
     <div class="reward">💎 +${r.gems} 보석 &nbsp; ⭐ +${r.xp} 경험치${r.lvUp ? ' &nbsp; 🎉 레벨 업!' : ''}</div>
     ${r.survived >= (S.best[S.map] | 0) && r.survived > 0 ? '<p style="text-align:center;color:#fde047;font-weight:900">🏆 이 경기장 최고 기록!</p>' : ''}
     ${r.newRec ? '<p style="text-align:center;color:#86efac;font-weight:900">🎚 ' + DIFFS[S.diff].n + ' 난이도 새 기록!</p>' : ''}
@@ -3205,6 +3243,7 @@ function openPause() {
   const c = CMAP[S.cls];
   $('pauseBody').innerHTML = `<div class="stats"><span>${curMap().em} ${esc(curMap().n)}</span><span>🌊 ${MT.wave}웨이브</span><span>🧟 ${MT.kills}</span></div>
     <div class="stats"><span>${c.em} ${esc(c.n)}</span><span>${DIFFS[S.diff].em} ${DIFFS[S.diff].n}</span></div>
+    ${cardListHtml()}
     ${settingsHtml()}
     <button class="btn g" data-close>▶️ 계속하기</button>
     <button class="btn r" id="pQuit">🏳️ 그만하기 (보석 받기)</button>`;
@@ -3327,7 +3366,7 @@ function renderLobby() {
   $('lbRank').innerHTML = rankChip();
   ensureMissions();
   const missReady = S.miss.list.some(m => !m.claimed && m.p >= MISSIONS.find(x => x.k === m.k).goal[m.tier]);
-  const tabs = [['play', '▶️ 플레이'], ['cls', '🧑 클래스'], ['arm', '🔫 무기고'], ['upg', '⬆️ 강화'], ['miss', '📜 미션' + (missReady ? ' 🔴' : '')], ['pet', '🐶 펫'], ['pass', '🎟️ 패스'], ['dex', '📖 도감'], ['ach', '🏅 업적'], ['trial', '🎖 시련' + (trialSummary().ready ? ' 🔴' : '')], ['stats', '📊 기록'], ['rank', '🏆 순위'], ['rb', '💎 R$ 상점'], ['set', '⚙️ 설정']];
+  const tabs = [['play', '▶️ 플레이'], ['cls', '🧑 클래스'], ['arm', '🔫 무기고'], ['upg', '⬆️ 강화'], ['work', '🔧 작업장'], ['base', '🏕️ 기지' + (baseReady() ? ' 🔴' : '')], ['miss', '📜 미션' + (missReady ? ' 🔴' : '')], ['pet', '🐶 펫'], ['pass', '🎟️ 패스'], ['dex', '📖 도감'], ['ach', '🏅 업적'], ['trial', '🎖 시련' + (trialSummary().ready ? ' 🔴' : '')], ['stats', '📊 기록'], ['rank', '🏆 순위'], ['rb', '💎 R$ 상점'], ['set', '⚙️ 설정']];
   $('lbTabs').innerHTML = tabs.map(([k, n]) => `<button data-t="${k}" class="${lobbyTab === k ? 'on' : ''} ${k === 'rb' ? 'rb' : ''}">${n}</button>`).join('');
   $('lbTabs').querySelectorAll('button').forEach(b => { b.onclick = () => { lobbyTab = b.dataset.t; renderLobby(); if (lobbyTab === 'rank') requestRank(); }; });
   const body = $('lbBody');
@@ -3336,6 +3375,8 @@ function renderLobby() {
   else if (lobbyTab === 'cls') h = lobbyClass();
   else if (lobbyTab === 'arm') h = lobbyArmory();
   else if (lobbyTab === 'upg') h = lobbyUpg();
+  else if (lobbyTab === 'work') h = lobbyWork();
+  else if (lobbyTab === 'base') h = lobbyBase();
   else if (lobbyTab === 'miss') h = lobbyMiss();
   else if (lobbyTab === 'ach') h = lobbyAch();
   else if (lobbyTab === 'pet') h = lobbyPets();
@@ -3473,6 +3514,8 @@ function bindLobby(root) {
   if (wb) wb.onclick = openWheel;
   bindMutator(root);
   bindTrial(root);
+  bindWork(root);
+  bindBase(root);
   const pb = $('playBtn');
   if (pb) pb.onclick = () => { try { audio(); } catch (e) { /* 무시 */ } startMatch(); };
   on('[data-cls]', b => { S.cls = b.dataset.cls; saveNow(); setupLobbyScene(); renderLobby(); });
@@ -3637,6 +3680,7 @@ function drawMinimap(dt) {
   for (const m of MERCS) if (!m.dead) mmc.fillRect(tx(m.x) - 2, tz(m.z) - 2, 4, 4);
   mmc.fillStyle = '#94a3b8';
   for (const t of TURRETS) mmc.fillRect(tx(t.x) - 2, tz(t.z) - 2, 4, 4);
+  xMinimap(tx, tz);
   // 나
   mmc.save();
   mmc.translate(tx(P.x), tz(P.z));
@@ -4294,6 +4338,7 @@ function updateMore(dt) {
   challengeCheck();
   updatePractice(dt);
   ev2Update(dt);
+  xUpdate(dt);
   showTip();
 }
 function clearMore() {
@@ -4492,7 +4537,7 @@ function waveSummary() {
 /* =====================================================================
    30. 창 열고 닫기
    ===================================================================== */
-const PANELS = ['Shop', 'Pause', 'Info', 'Wheel'];
+const PANELS = ['Shop', 'Pause', 'Info', 'Wheel', 'Card'];
 function anyPanel() { return PANELS.some(p => $('ov' + p) && $('ov' + p).classList.contains('on')) || $('results').classList.contains('on'); }
 function openPanel(n) {
   closeAll();
@@ -5070,6 +5115,961 @@ function nextGoalHint() {
 }
 
 /* =====================================================================
+   40. 🔩 고철 · 통계 · 훈장
+   - 고철은 좀비와 임무에서 나오는 로비 재료예요 (작업장 · 기지에서 써요)
+   - 훈장은 보석만 한 번씩 줘요 (로벅스는 주지 않아요)
+   ===================================================================== */
+const { CARDS, CARD_RAR, GADGETS, SLOTS, PARTS, FACILITIES, EXPEDITIONS, OBJECTIVES, DEVICES, MEDALS, SYNERGIES } = D;
+const CARDMAP = {};
+CARDS.forEach(c => { CARDMAP[c.id] = c; });
+const PARTMAP = {};
+PARTS.forEach(p => { PARTMAP[p.id] = p; });
+const GADMAP = {};
+GADGETS.forEach(g => { GADMAP[g.id] = g; });
+Object.assign(ZINFO, {
+  shielder: '파란 방패가 정면 총알을 막아요. 폭발 · 관통 · 근접이나 뒤에서 때려요.',
+  splitter: '쓰러지면 작은 좀비 3마리로 나뉘어요.',
+  medic: '주변 좀비의 체력을 채워 줘요. 가장 먼저 잡아요!',
+  digger: '땅속으로 숨었다가 가까이에서 튀어나와요.'
+});
+TIPS.push(
+  '💡 3웨이브마다 🃏 증강 카드를 골라요. 같은 카드는 겹칠수록 강해져요',
+  '💡 방패 좀비는 수류탄이나 근접 무기로 방패를 깨요',
+  '💡 🛢️ 폭발통을 쏘면 주변 좀비가 한꺼번에 날아가요',
+  '💡 현장 임무를 끝내면 동전과 🔩 고철을 많이 줘요',
+  '💡 🔧 작업장에서 만든 부품은 무기마다 따로 달 수 있어요',
+  '💡 오른쪽 위 투척 버튼(T)으로 던지는 장비를 바꿔요',
+  '💡 🏕️ 기지에서 원정대를 보내면 게임을 꺼도 시간이 흘러요'
+);
+const xStat = k => S.xs[k] | 0;
+function xAdd(k, v) {
+  if (MT.on && MT.practice) return;   // 연습장 기록은 훈장에 넣지 않아요
+  S.xs[k] = xStat(k) + (v === undefined ? 1 : v);
+  checkMedals();
+}
+const facLv = id => S.base[id] | 0;
+const baseTotal = () => FACILITIES.reduce((a, f) => a + facLv(f.id), 0);
+function medalValue(k) {
+  if (k === 'carddex') return Object.keys(S.cardSeen).length;
+  if (k === 'parts') return Object.keys(S.partOwn).length;
+  if (k === 'gadgets') return 1 + GADGETS.filter(g => g.cost && S.gadOwn[g.id]).length;
+  if (k === 'baselv') return baseTotal();
+  return xStat(k);
+}
+function checkMedals() {
+  for (const m of MEDALS) {
+    if (S.medal[m.id] || medalValue(m.k) < m.v) continue;
+    S.medal[m.id] = 1;
+    S.gems += m.gem;
+    toast(m.em + ' 훈장 획득: ' + esc(m.n) + ' · 💎 +' + m.gem, 2600);
+  }
+}
+function scrapMul() { return 1 + facLv('junk') * .1 + cardSum('scrap'); }
+function gainScrap(n, quiet) {
+  const v = Math.max(1, Math.round(n * scrapMul()));
+  S.scrap = (S.scrap | 0) + v;
+  MT.scrap = (MT.scrap | 0) + v;
+  xAdd('scrap', v);
+  if (!quiet) floatAt('🔩 +' + v, P.x, 3.2, P.z, '#cbd5e1', 16);
+  return v;
+}
+function scrapFromKill(z) {
+  if (z.boss) gainScrap(12 + Math.floor(MT.wave / 5) * 3);
+  else if (z.elite) gainScrap(5);
+  else if (!z.minion && Math.random() < .09) gainScrap(1 + Math.floor(MT.wave / 10), true);
+}
+
+/* =====================================================================
+   41. 🃏 증강 카드 — 3웨이브마다 세 장 중 한 장 고르기
+   ===================================================================== */
+const cardCount = id => (MT.cards && MT.cards[id]) | 0;
+function cardSum(k) {
+  if (!MT.cards) return 0;
+  let v = 0;
+  for (const id in MT.cards) { const c = CARDMAP[id]; if (c && c.k === k) v += c.v * MT.cards[id]; }
+  for (const s of activeSynergies()) if (s.k === k) v += s.v;
+  return v;
+}
+const activeSynergies = () => SYNERGIES.filter(s => s.need.every(id => cardCount(id) > 0));
+// 이 카드를 고르면 새로 완성되는 조합
+const completes = id => SYNERGIES.find(s => s.need.includes(id) && !cardCount(id) && s.need.every(n => n === id || cardCount(n) > 0)) || null;
+function cardWeight(c) {
+  const lab = facLv('lab');
+  const bonus = c.rar === 0 ? 1 - lab * .06 : 1 + lab * (c.rar === 1 ? .12 : .2);
+  return CARD_RAR[c.rar].w * bonus / CARDS.filter(x => x.rar === c.rar).length;
+}
+function rollCards(n) {
+  const pool = CARDS.filter(c => cardCount(c.id) < c.max);
+  const out = [];
+  while (out.length < n && pool.length) {
+    const c = wpick(pool, cardWeight);
+    out.push(c.id);
+    pool.splice(pool.indexOf(c), 1);
+  }
+  return out;
+}
+const rerollCost = () => Math.round((200 + (MT.rerolls | 0) * 150) * (1 - facLv('radio') * .12));
+function offerCards() {
+  if (MT.practice || MT.offer) return;
+  const list = rollCards(3);
+  if (!list.length) return;
+  MT.offer = list;
+  MT.offerT = 1.6;
+}
+function openCards() {
+  if (!MT.on || MT.ended || P.down || !MT.offer) return;
+  openPanel('Card');
+  renderCards();
+}
+function renderCards() {
+  let h = '<p class="hint" style="text-align:center">한 장을 골라요 · 이번 판 동안 효과가 계속돼요</p><div class="cardrow">';
+  for (const id of MT.offer || []) {
+    const c = CARDMAP[id], r = CARD_RAR[c.rar], have = cardCount(id);
+    h += `<button class="augc" data-card="${id}" style="--c:${r.col}"><span class="e">${c.em}</span><b>${esc(c.n)}</b><i>${r.n}</i><small>${esc(c.d)}</small><small>${have ? '보유 ' + have + ' / ' + c.max : S.cardSeen[id] ? '' : '✨ 처음 보는 카드'}</small>${completes(id) ? '<small class="syn">🔗 ' + completes(id).n + ' 완성!</small>' : ''}</button>`;
+  }
+  h += `</div><button class="btn y" id="cardReroll" ${MT.coins < rerollCost() ? 'style="opacity:.5"' : ''}>🔁 다시 뽑기 · 🪙 ${fmtInt(rerollCost())}</button>`;
+  $('cardBody').innerHTML = h;
+  $('cardBody').querySelectorAll('[data-card]').forEach(b => { b.onclick = () => takeCard(b.dataset.card); });
+  $('cardReroll').onclick = rerollCards;
+}
+function rerollCards() {
+  if (!MT.offer || !pay(rerollCost())) return false;
+  MT.rerolls = (MT.rerolls | 0) + 1;
+  MT.offer = rollCards(3);
+  renderCards();
+  return true;
+}
+function takeCard(id) {
+  if (!MT.offer || !MT.offer.includes(id)) return false;
+  const c = CARDMAP[id];
+  const oldMax = MT.maxHp, combo = completes(id);
+  MT.cards[id] = cardCount(id) + 1;
+  MT.offer = null;
+  S.cardSeen[id] = (S.cardSeen[id] | 0) + 1;
+  if (c.k === 'hp') { MT.maxHp = maxHpCalc(); MT.hp += MT.maxHp - oldMax; }
+  if (c.k === 'guard') MT.guards = (MT.guards | 0) + 1;
+  xAdd('cards');
+  jingle();
+  toast(c.em + ' ' + esc(c.n) + ' 획득!');
+  closeAll();
+  if (combo) { banner(combo.em + ' 조합 완성: ' + combo.n, '#f0abfc', 2400, combo.d); bigJingle(); }
+  updateCardHud();
+  saveNow();
+  return true;
+}
+function updateCardHud() {
+  const ids = Object.keys(MT.cards || {});
+  const syn = activeSynergies().map(s => `<span class="on" title="${esc(s.n)}">${s.em}</span>`).join('');
+  $('cardStrip').innerHTML = syn + ids.map(id => { const c = CARDMAP[id]; return `<span style="border-color:${CARD_RAR[c.rar].col}" title="${esc(c.n)}">${c.em}${MT.cards[id] > 1 ? '<i>' + MT.cards[id] + '</i>' : ''}</span>`; }).join('');
+}
+function cardListHtml() {
+  const ids = Object.keys(MT.cards || {});
+  if (!ids.length) return '<p class="hint">아직 고른 증강 카드가 없어요</p>';
+  const syn = activeSynergies().map(s => `<div class="row"><div class="em">${s.em}</div><div class="tx"><b>🔗 ${s.n}</b><small>${s.d}</small></div></div>`).join('');
+  return '<h3>🃏 이번 판 증강</h3>' + syn + ids.map(id => { const c = CARDMAP[id]; return `<div class="row"><div class="em">${c.em}</div><div class="tx"><b>${esc(c.n)} ×${MT.cards[id]}</b><small>${esc(c.d)}</small></div></div>`; }).join('');
+}
+// 좀비를 맞힐 때 카드 · 부품 효과를 더해요
+function modHit(z, d, o) {
+  const wid = o.src && WMAP[o.src] ? o.src : '';
+  if (o.crit) d *= 1 + cardSum('critDmg') + partStat(wid, 'critDmg');
+  if (z.boss || z.elite) d *= 1 + cardSum('bossDmg') + partStat(wid, 'bossDmg');
+  if (MT.hp < MT.maxHp * .4) d *= 1 + cardSum('rage');
+  if (z.def.shieldz) d = shieldBlock(z, d, o);
+  if (!o.burnTick && !o.chainBoom) {
+    const burn = cardSum('burn') + partStat(wid, 'burn');
+    if (burn && Math.random() < burn) { z.burnT = 3; z.burnD = Math.max(z.burnD, d * .18); }
+    const chill = cardSum('chill') + partStat(wid, 'chill');
+    if (chill && Math.random() < chill) z.slowT = Math.max(z.slowT, 1.5);
+  }
+  return d;
+}
+function tryExecute(z, o) {
+  const th = cardSum('execute');
+  if (!th || z.boss || z.dummy || z.hp <= 0 || z.hp > z.maxHp * th) return;
+  z.hp = 0;
+  floatAt('☠️', z.x, z.h + .8, z.z, '#f87171', 22);
+}
+function cardOnKill(z, o) {
+  const heal = cardSum('killHeal');
+  if (heal && !P.down) MT.hp = Math.min(MT.maxHp, MT.hp + heal);
+  const ch = cardSum('killBoom');
+  if (ch && !o.chainBoom && !z.boss && MT.state === 'wave' && Math.random() < ch) MT.booms.push({ x: z.x, z: z.z, t: .18 });
+}
+function updateBooms(dt) {
+  for (let i = MT.booms.length - 1; i >= 0; i--) {
+    const b = MT.booms[i];
+    b.t -= dt;
+    if (b.t > 0) continue;
+    MT.booms.splice(i, 1);
+    boom(b.x, b.z, 3.2, 0xfb923c);
+    for (const z of ZS) if (!z.dead && z.spawnT <= 0 && d2(z.x, z.z, b.x, b.z) < 3.2 + z.r) hitZombie(z, 80 + MT.wave * 12, { splash: 1, chainBoom: 1 });
+  }
+}
+// 맞기 전에: 회피 · 위험한 거래
+function modHurt(d, src) {
+  if (src !== 'lava' && src !== 'burn' && src !== 'poison' && Math.random() < cardSum('dodge')) {
+    floatAt('💨 회피!', P.x, 3, P.z, '#7dd3fc', 17);
+    return 0;
+  }
+  if (cardCount('c_greed')) d *= 1.2;
+  return d;
+}
+function thornHit(from) {
+  const t = cardSum('thorns');
+  if (t && from && !from.dead) hitZombie(from, t + MT.wave * 8, { splash: 1 });
+}
+function tryGuard() {
+  if (!MT.guards) return false;
+  MT.guards--;
+  MT.hp = Math.round(MT.maxHp * .4);
+  MT.godT = Math.max(MT.godT, 2);
+  banner('🪽 수호 천사!', '#fde047', 1600, '남은 수호 ' + MT.guards + '번');
+  boom(P.x, P.z, 5, 0xfef08a, true);
+  return true;
+}
+
+/* =====================================================================
+   42. 🧨 투척 장비 5종 (수류탄 · 화염병 · 냉동탄 · 전기 폭탄 · 미끼 인형)
+   ===================================================================== */
+const DECOYS = [];
+const gadOwned = id => id === 'frag' || !!S.gadOwn[id];
+const curGad = () => (GADMAP[S.gad] && gadOwned(S.gad) ? GADMAP[S.gad] : GADGETS[0]);
+function cycleGadget() {
+  const own = GADGETS.filter(g => gadOwned(g.id));
+  if (own.length < 2) { toast('🔧 로비의 작업장에서 새 투척 장비를 만들 수 있어요'); return; }
+  S.gad = own[(own.indexOf(curGad()) + 1) % own.length].id;
+  updateGadgetHud();
+  const g = curGad();
+  toast(g.em + ' ' + g.n + ' — ' + g.d, 1400);
+  saveNow();
+}
+function updateGadgetHud() {
+  const g = curGad();
+  $('gearBtn').textContent = g.em;
+  $('grenBtn').firstChild.textContent = g.em;
+}
+function detonate(g) {
+  const kind = g.kind || 'frag';
+  const power = dmgMul() * (1 + MT.wave * .04);
+  const near = r => ZS.filter(z => !z.dead && z.spawnT <= 0 && d2(z.x, z.z, g.x, g.z) < r + z.r);
+  if (kind === 'molotov') {
+    explodeAt(g.x, g.z, 3, 50 * power, 'grenade', 0xf97316, { gren: 1 });
+    addPool(g.x, g.z, 4.6, 7, 'fire');
+  } else if (kind === 'cryo') {
+    boom(g.x, g.z, 7, 0xbae6fd, true);
+    for (const z of near(7)) {
+      hitZombie(z, 45 * power, { splash: 1, gren: 1, src: 'grenade' });
+      if (z.dead) continue;
+      if (z.boss) z.slowT = 3;
+      else { z.frozen = 3; z.mesh.userData.parts.forEach(p => { p.material = FROZEN; }); }
+    }
+  } else if (kind === 'shock') {
+    boom(g.x, g.z, 6, 0xa78bfa);
+    for (const z of near(6.5)) {
+      zap(g.x, 1.5, g.z, z.x, 1.3, z.z);
+      z.stun = Math.max(z.stun, z.boss ? .6 : 2.4);
+      hitZombie(z, (z.boss ? 260 : 100) * power, { splash: 1, gren: 1, src: 'grenade' });
+    }
+  } else if (kind === 'decoy') spawnDecoy(g.x, g.z);
+  else explodeAt(g.x, g.z, 5.5, 160 * power, 'grenade', 0xf97316, { gren: 1 });
+}
+function spawnDecoy(x, z) {
+  const g = new THREE.Group();
+  mesh(SPH, mat('#d97706'), .9, 1, .7, 0, .6, 0, g);
+  mesh(SPH, mat('#f59e0b'), .7, .65, .6, 0, 1.4, 0, g);
+  for (const s of [-1, 1]) mesh(SPH_LO, mat('#b45309'), .28, .28, .2, s * .28, 1.75, 0, g);
+  const ring = mesh(RING, basic(0xf472b6, .5), 2, 2, 1, 0, .08, 0, g);
+  ring.rotation.x = -Math.PI / 2;
+  g.position.set(x, 0, z);
+  scene.add(g);
+  DECOYS.push({ x, z, mesh: g, ring, t: 0, hp: 300 + MT.wave * 40, life: 7 });
+  slide(700, 1100, .4, 'square', .03);
+}
+function updateDecoys(dt) {
+  for (let i = DECOYS.length - 1; i >= 0; i--) {
+    const d = DECOYS[i];
+    d.t += dt;
+    d.mesh.rotation.y += dt * 4;
+    d.ring.scale.setScalar(1.5 + (d.t * 3 % 1) * 3);
+    if (d.t < d.life && d.hp > 0) continue;
+    scene.remove(d.mesh);
+    DECOYS.splice(i, 1);
+    explodeAt(d.x, d.z, 6, 220 * dmgMul() * (1 + MT.wave * .05), 'grenade', 0xf472b6, { gren: 1, safe: 1 });
+  }
+}
+function decoyTarget(z) {
+  if (z.boss) return null;
+  for (const d of DECOYS) if (d2(z.x, z.z, d.x, d.z) < 18) return { x: d.x, z: d.z, kind: 'd', o: d };
+  return null;
+}
+
+/* =====================================================================
+   43. 🔧 무기 부품 (고철로 만들고 무기마다 장착)
+   ===================================================================== */
+const slotsFor = w => SLOTS.filter(s => (w.melee ? s.melee : s.gun));
+function partsOf(wid) {
+  const w = WMAP[wid], eq = S.wpart[wid];
+  if (!w || !eq) return [];
+  return slotsFor(w).map(s => PARTMAP[eq[s.id]]).filter(p => p && S.partOwn[p.id]);
+}
+function partStat(wid, k) {
+  if (!wid || !S.wpart[wid]) return 0;
+  let v = 0;
+  for (const p of partsOf(wid)) v += p.st[k] || 0;
+  return v;
+}
+// 부품이 사거리 · 퍼짐을 바꾼 무기 정보
+function partDef(w, d) {
+  const range = partStat(w.id, 'range'), spread = partStat(w.id, 'spread');
+  if (!range && !spread) return d;
+  return Object.assign({}, d, { range: d.range * (1 + range), spread: d.spread * (1 + spread) });
+}
+function buyPart(id) {
+  const p = PARTMAP[id];
+  if (!p || S.partOwn[id]) return false;
+  if ((S.scrap | 0) < p.cost) { errSfx(); toast('🔩 고철이 부족해요'); return false; }
+  S.scrap -= p.cost;
+  S.partOwn[id] = 1;
+  jingle();
+  toast(p.em + ' ' + p.n + ' 제작 완료!');
+  checkMedals();
+  saveNow();
+  return true;
+}
+function equipPart(wid, id) {
+  const p = PARTMAP[id], w = WMAP[wid];
+  if (!p || !w || !S.partOwn[id] || !S.wepOwn[wid] || !slotsFor(w).some(s => s.id === p.slot)) return false;
+  const eq = Object.assign({}, S.wpart[wid]);
+  if (eq[p.slot] === id) delete eq[p.slot]; else eq[p.slot] = id;
+  S.wpart[wid] = eq;
+  saveNow();
+  return true;
+}
+function buyGadget(id) {
+  const g = GADMAP[id];
+  if (!g || gadOwned(id)) return false;
+  if ((S.scrap | 0) < g.cost) { errSfx(); toast('🔩 고철이 부족해요'); return false; }
+  S.scrap -= g.cost;
+  S.gadOwn[id] = 1;
+  S.gad = id;
+  jingle();
+  toast(g.em + ' ' + g.n + ' 제작 완료!');
+  checkMedals();
+  saveNow();
+  return true;
+}
+let workTab = 'part', workWep = 'pistol';
+// 부품을 단 뒤의 실제 수치 (로비에서 비교해 볼 수 있어요)
+function weaponSheet(w) {
+  const inst = { id: w.id, pap: 0 };
+  const mastery = (1 + mastLv(w.id) * .02) * (1 + wUpLv(w.id) * .1);
+  const base = w.dmg * mastery, now = base * (1 + partStat(w.id, 'dmg'));
+  const rows = [['💥 피해', base, now], ['⏱️ 초당 공격', 1 / w.rate, (1 + partStat(w.id, 'rate')) / w.rate]];
+  if (!w.melee) {
+    const d = partDef(inst, w);
+    rows.push(['🔫 탄창', w.mag, magOf(inst)], ['🎒 예비 탄약', w.reserve, resOf(w, inst)], ['🔄 장전(초)', w.reload, w.reload / (1 + partStat(w.id, 'reload')), 1], ['📏 사거리', w.range, d.range]);
+  }
+  const fmt = v => (Math.round(v * 10) / 10).toString();
+  return `<div class="detail">${rows.map(([n, a, b, low]) => { const diff = Math.abs(b - a) > .01, good = low ? b < a : b > a; return `<div class="statline"><span>${n}</span><b style="color:${diff ? (good ? '#4ade80' : '#f87171') : '#fff'}">${diff ? fmt(a) + ' → ' : ''}${fmt(b)}</b></div>`; }).join('')}</div>`;
+}
+function lobbyWork() {
+  const tabs = [['part', '🔧 무기 부품'], ['gad', '🧨 투척 장비']];
+  let h = `<div class="stats"><span>🔩 고철 ${fmtInt(S.scrap | 0)}</span><span>🧩 부품 ${Object.keys(S.partOwn).length} / ${PARTS.length}</span></div><div class="tabs">${tabs.map(([k, n]) => `<button data-wk="${k}" class="${workTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  if (workTab === 'gad') {
+    h += '<p class="hint">고른 장비를 수류탄 대신 던져요. 매치 중에는 오른쪽 위 버튼(T)으로 바꿔요.</p>';
+    for (const g of GADGETS) {
+      const btn = curGad().id === g.id ? '<button class="eq">✅ 사용 중</button>' : gadOwned(g.id) ? `<button data-gaduse="${g.id}">고르기</button>` : `<button data-gadbuy="${g.id}" class="${(S.scrap | 0) < g.cost ? 'dis' : ''}">🔩 ${g.cost}</button>`;
+      h += `<div class="row"><div class="em">${g.em}</div><div class="tx"><b>${g.n}</b><small>${g.d}</small></div>${btn}</div>`;
+    }
+    return h;
+  }
+  if (!S.wepOwn[workWep]) workWep = 'pistol';
+  h += '<p class="hint">부품은 한 번 만들면 모든 무기에서 쓸 수 있고, 장착은 무기마다 따로 해요.</p><div class="camos">';
+  for (const w of WEAPONS) if (S.wepOwn[w.id]) h += `<button data-wkwep="${w.id}" class="${workWep === w.id ? 'on' : ''}">${w.em} ${esc(w.n)}<small>부품 ${partsOf(w.id).length}</small></button>`;
+  h += '</div>';
+  const w = WMAP[workWep];
+  h += weaponSheet(w);
+  for (const s of slotsFor(w)) {
+    h += `<h3>${s.n}</h3>`;
+    for (const p of PARTS.filter(x => x.slot === s.id)) {
+      const on = S.wpart[w.id] && S.wpart[w.id][s.id] === p.id;
+      const btn = !S.partOwn[p.id] ? `<button data-pbuy="${p.id}" class="${(S.scrap | 0) < p.cost ? 'dis' : ''}">🔩 ${p.cost}</button>` : `<button data-peq="${p.id}" class="${on ? 'eq' : ''}">${on ? '✅ 떼기' : '달기'}</button>`;
+      h += `<div class="row"><div class="em">${p.em}</div><div class="tx"><b>${p.n}</b><small>${p.d}</small></div>${btn}</div>`;
+    }
+  }
+  return h;
+}
+function bindWork(root) {
+  const on = (sel, fn) => root.querySelectorAll(sel).forEach(b => { b.onclick = () => { fn(b); renderLobby(); }; });
+  on('[data-wk]', b => { workTab = b.dataset.wk; });
+  on('[data-wkwep]', b => { workWep = b.dataset.wkwep; });
+  on('[data-pbuy]', b => { if (buyPart(b.dataset.pbuy)) equipPart(workWep, b.dataset.pbuy); });
+  on('[data-peq]', b => equipPart(workWep, b.dataset.peq));
+  on('[data-gadbuy]', b => buyGadget(b.dataset.gadbuy));
+  on('[data-gaduse]', b => { S.gad = b.dataset.gaduse; saveNow(); });
+}
+
+/* =====================================================================
+   44. 🧟 새 좀비의 특별한 행동 (방패 · 분열 · 치료 · 땅굴)
+   ===================================================================== */
+function decorZombie(z) {
+  const def = z.def, g = z.mesh, u = g.userData;
+  const part = (geo, m, sx, sy, sz, x, y, zz) => {
+    const o = mesh(geo, m, sx, sy, sz, x, y, zz, g);
+    o.userData.base = o.material;
+    u.parts.push(o);
+    return o;
+  };
+  if (def.shieldz) {
+    z.shieldHp = z.maxHp * def.shieldz;
+    const sh = new THREE.Group();
+    mesh(BOX, glowMat('#3b82f6', .25), 1.15, 1.35, .12, 0, 0, 0, sh);
+    mesh(BOX, mat('#e2e8f0'), .16, 1.1, .02, 0, 0, -.08, sh);
+    sh.position.set(0, 1.15, -.85);
+    g.add(sh);
+    z.shieldMesh = sh;
+  }
+  if (def.healer) {
+    part(BOX, mat('#dc2626'), .12, .4, .04, 0, 1.25, -.24);
+    part(BOX, mat('#dc2626'), .4, .12, .04, 0, 1.25, -.24);
+    part(CYL, mat('#f8fafc'), .56, .18, .56, 0, 2.24, 0);
+  }
+  if (def.dig) {
+    part(CON, mat('#a16207'), .35, .6, .35, 0, 2.38, 0);
+    part(BOX, mat('#44403c'), .9, .5, .3, 0, 1.3, .35);
+  }
+  if (def.split) for (const s of [-1, 1]) part(SPH_LO, mat('#5eead4'), .35, .35, .35, s * .45, 1.55, .1);
+}
+function breakShield(z) {
+  if (!z.shieldMesh) return;
+  z.mesh.remove(z.shieldMesh);
+  z.shieldMesh = null;
+  z.shieldHp = 0;
+  xAdd('shields');
+  floatAt('🛡️ 방패 파괴!', z.x, z.h + 1, z.z, '#93c5fd', 18);
+  for (let i = 0; i < 6; i++) particle(z.x, 1.3, z.z, 0x3b82f6, .22, .6, rnd(-4, 4), rnd(2, 5), rnd(-4, 4), 14);
+}
+// 정면에서 온 총알은 방패가 막아요 · 방패도 맞을수록 닳아요
+function shieldBlock(z, d, o) {
+  if (!z.shieldMesh || o.burnTick) return d;
+  const front = Math.abs(angDiff(z.face, Math.atan2(P.x - z.x, P.z - z.z))) < 1.15;
+  if (!front) return d;
+  const heavy = o.splash || o.melee;
+  z.shieldHp -= d * (heavy ? 1.5 : 1);
+  if (z.shieldHp <= 0) breakShield(z);
+  if (heavy || o.pierce) return d;
+  spark(z.x, 1.3, z.z, 0x93c5fd, 2);
+  return d * .15;
+}
+function specialZombie(z, dist) {
+  const def = z.def;
+  if (z.stun > 0 || z.frozen > 0) return;
+  if (def.healer && z.abT <= 0) {
+    z.abT = 3.5;
+    let n = 0;
+    for (const o of ZS) {
+      if (o === z || o.dead || o.boss || o.hp >= o.maxHp || d2(o.x, o.z, z.x, z.z) > 8) continue;
+      o.hp = Math.min(o.maxHp, o.hp + o.maxHp * .15);
+      spark(o.x, 2, o.z, 0x4ade80, 2);
+      if (++n >= 6) break;
+    }
+    if (n) floatAt('💚 치료', z.x, 3, z.z, '#86efac', 15);
+  }
+  if (def.dig && z.abT <= 0 && dist > 9 && !P.down) {
+    z.abT = 7;
+    for (let i = 0; i < 5; i++) puff(z.x, .3, z.z, '#78716c', 1.4, .7);
+    const a = rnd(0, Math.PI * 2);
+    const o = { x: P.x + Math.cos(a) * 4.5, z: P.z + Math.sin(a) * 4.5 };
+    pushOut(o, z.r);
+    z.x = o.x;
+    z.z = o.z;
+    z.spawnT = 1.1;
+    z.mesh.userData.hb.visible = false;
+    for (let i = 0; i < 5; i++) puff(z.x, .3, z.z, '#a8a29e', 1.4, .9);
+    sfx(90, .35, 'sawtooth', .04);
+  }
+}
+function specialDeath(z) {
+  if (!z.def.split || z.splitChild || MT.state !== 'wave') return;
+  xAdd('splitk');
+  for (let i = 0; i < z.def.split; i++) {
+    const a = i / z.def.split * Math.PI * 2;
+    const c = spawnZombie('walker', { at: { x: z.x + Math.cos(a) * 1.4, z: z.z + Math.sin(a) * 1.4 } });
+    MT.alive++;
+    c.splitChild = true;
+    c.hp = c.maxHp = c.maxHp * .5;
+    c.spd *= 1.4;
+    c.r *= .7;
+    c.mesh.scale.multiplyScalar(.65);
+  }
+}
+
+/* =====================================================================
+   45. 🛢️ 경기장 장치 (폭발통 · 치료대 · 탄약대 · 발전기 · 사이렌)
+   ===================================================================== */
+const BARRELS = [];
+const GADGET_PADS = [];
+function freeSpot(minP, r, reach) {
+  let o = { x: 0, z: 0 };
+  const lim = ARENA - 5;
+  for (let k = 0; k < 30; k++) {
+    const x = clamp(reach ? P.x + rnd(-reach, reach) : rnd(-lim, lim), -lim, lim);
+    const z = clamp(reach ? P.z + rnd(-reach, reach) : rnd(-lim, lim), -lim, lim);
+    o = { x, z };
+    pushOut(o, r);
+    if (Math.abs(o.x - x) + Math.abs(o.z - z) < .01 && !inLava(x, z) && d2(x, z, P.x, P.z) >= minP) break;
+  }
+  return o;
+}
+function addBarrel() {
+  const s = freeSpot(7, 1.2);
+  const g = new THREE.Group();
+  mesh(CYL, mat('#b91c1c'), 1.1, 1.4, 1.1, 0, .7, 0, g);
+  mesh(CYL, mat('#facc15'), 1.14, .18, 1.14, 0, .95, 0, g);
+  mesh(CYL, mat('#7f1d1d'), .9, .1, .9, 0, 1.44, 0, g);
+  g.position.set(s.x, 0, s.z);
+  scene.add(g);
+  const b = { x: s.x, z: s.z, mesh: g, hp: 40, fuse: 0 };
+  BARRELS.push(b);
+  return b;
+}
+function hurtBarrel(b, d) {
+  if (b.fuse > 0) return;
+  b.hp -= d;
+  spark(b.x, 1.2, b.z, 0xfb923c, 2);
+  if (b.hp <= 0) b.fuse = .2;
+}
+function barrelsInRadius(x, z, r, d) {
+  for (const b of BARRELS) if (d2(b.x, b.z, x, z) < r + .6) hurtBarrel(b, d);
+}
+function barrelsOnRay(ox, oz, dx, dz, len, d) {
+  for (const b of BARRELS) {
+    const rx = b.x - ox, rz = b.z - oz, t = rx * dx + rz * dz;
+    if (t < 0 || t > len) continue;
+    if (Math.abs(rx * dz - rz * dx) < .75) hurtBarrel(b, d);
+  }
+}
+function barrelsInArc(d, arc, reach, dmg) {
+  for (const b of BARRELS) {
+    const dx = b.x - P.x, dz = b.z - P.z;
+    if (Math.hypot(dx, dz) < reach + .6 && Math.abs(angDiff(d, Math.atan2(dx, dz))) < arc) hurtBarrel(b, dmg);
+  }
+}
+function updateBarrels(dt) {
+  for (let i = BARRELS.length - 1; i >= 0; i--) {
+    const b = BARRELS[i];
+    if (b.fuse <= 0) continue;
+    b.fuse -= dt;
+    if (b.fuse > 0) continue;
+    scene.remove(b.mesh);
+    BARRELS.splice(i, 1);
+    xAdd('barrels');
+    explodeAt(b.x, b.z, 5.5, 220 + MT.wave * 24, 'barrel', 0xef4444, { safe: 1 });
+    if (d2(P.x, P.z, b.x, b.z) < 3.5) hurtPlayer(18, 'self');
+  }
+}
+function addDevice(kind) {
+  const def = DEVICES[kind], s = freeSpot(6, 2);
+  const g = new THREE.Group();
+  mesh(BOX, mat('#334155'), 1.3, 1.1, 1.3, 0, .55, 0, g);
+  const lamp = mesh(SPH_LO, glowMat(def.col, .8), .55, .55, .55, 0, 1.45, 0, g);
+  const ring = mesh(RING, basic(new THREE.Color(def.col).getHex(), .45), 2.4, 2.4, 1, 0, .07, 0, g);
+  ring.rotation.x = -Math.PI / 2;
+  const l = label(def.em + ' ' + def.n, '#fff', .7);
+  l.position.y = 2.4;
+  g.add(l);
+  g.position.set(s.x, 0, s.z);
+  scene.add(g);
+  const v = { kind, def, x: s.x, z: s.z, mesh: g, lamp, ring, cd: 0, on: 0, tick: 0 };
+  GADGET_PADS.push(v);
+  return v;
+}
+function nearDevice() { return GADGET_PADS.find(v => d2(v.x, v.z, P.x, P.z) < 2.6) || null; }
+function useDevice() {
+  const v = nearDevice();
+  if (!v || !MT.on || P.down || anyPanel()) return false;
+  if (v.cd > 0) { toast('⏳ ' + Math.ceil(v.cd) + '초 뒤에 다시 쓸 수 있어요'); return false; }
+  if (v.kind === 'heal' && MT.hp >= MT.maxHp) { toast('체력이 가득해요'); return false; }
+  if (!pay(v.def.price)) return false;
+  v.cd = v.def.cd;
+  if (v.kind === 'heal') MT.hp = Math.min(MT.maxHp, MT.hp + MT.maxHp * .6);
+  else if (v.kind === 'ammo') { MT.weps.forEach(w => { w.ammo = magOf(w); w.reserve = resOf(WMAP[w.id], w); }); updateWeaponHud(); }
+  else if (v.kind === 'fence') v.on = 12;
+  else if (v.kind === 'horn') {
+    slide(900, 300, 1, 'sawtooth', .06);
+    for (const z of ZS) if (!z.dead && d2(z.x, z.z, v.x, v.z) < 16) z.stun = Math.max(z.stun, z.boss ? 1.2 : 4);
+    boom(v.x, v.z, 12, 0xfb923c, true);
+  }
+  xAdd('devices');
+  banner(v.def.em + ' ' + v.def.n, v.def.col, 1200, v.def.d);
+  return true;
+}
+function updateDevices(dt) {
+  for (const v of GADGET_PADS) {
+    v.cd = Math.max(0, v.cd - dt);
+    v.lamp.visible = v.cd <= 0 || Math.floor(v.cd * 2) % 2 === 0;
+    v.ring.rotation.z += dt;
+    if (v.on <= 0) continue;
+    v.on -= dt;
+    v.tick -= dt;
+    if (v.tick > 0) continue;
+    v.tick = .45;
+    for (const z of ZS) {
+      if (z.dead || z.spawnT > 0 || d2(z.x, z.z, v.x, v.z) > 7) continue;
+      zap(v.x, 1.5, v.z, z.x, 1.3, z.z);
+      hitZombie(z, 28 + MT.wave * 5, { splash: 1 });
+      z.stun = Math.max(z.stun, .15);
+    }
+  }
+  const v = nearDevice(), el = $('useBtn');
+  const show = v && !P.down ? v.def.em + ' ' + v.def.n + (v.cd > 0 ? ' · ' + Math.ceil(v.cd) + '초' : ' 쓰기 🪙' + v.def.price) : '';
+  if (el.dataset.t !== show) { el.dataset.t = show; el.textContent = show; el.style.display = show ? 'block' : 'none'; }
+}
+function setupDevices() {
+  const kinds = Object.keys(DEVICES).sort(() => Math.random() - .5).slice(0, 3);
+  kinds.forEach(addDevice);
+  for (let i = 0; i < 5; i++) addBarrel();
+}
+
+/* =====================================================================
+   46. 🚩 웨이브 현장 임무
+   ===================================================================== */
+let OBJ = null;
+function objMarker(x, z, col, r, txt) {
+  const g = new THREE.Group();
+  const ring = mesh(RING, basic(col, .7), r, r, 1, 0, .12, 0, g);
+  ring.rotation.x = -Math.PI / 2;
+  mesh(CYL, basic(col, .18), .8, 14, .8, 0, 7, 0, g);
+  if (txt) { const l = label(txt, '#fff', 1); l.position.y = 3.4; g.add(l); }
+  g.position.set(x, 0, z);
+  scene.add(g);
+  return g;
+}
+function survivorMesh() {
+  const g = new THREE.Group();
+  for (const s of [-1, 1]) mesh(BOX, mat('#1d4ed8'), .3, .75, .32, s * .18, .38, 0, g);
+  mesh(BOX, mat('#f97316'), .72, .75, .4, 0, 1.12, 0, g);
+  mesh(BOX, mat('#fcd9b6'), .5, .5, .5, 0, 1.75, 0, g);
+  mesh(BOX, mat('#451a03'), .54, .18, .54, 0, 2.06, 0, g);
+  const l = label('🙋 도와줘!', '#fde68a', .6);
+  l.position.y = 2.7;
+  g.add(l);
+  scene.add(g);
+  return g;
+}
+function startObjective(id) {
+  clearObjective();
+  const def = OBJECTIVES.find(o => o.id === id);
+  if (!def) return null;
+  const o = { def, id, p: 0, t: def.time, goal: def.goal, items: [], meshes: [], base: MT.kills, z: null };
+  if (id === 'hold') {
+    const s = freeSpot(6, 3, 16);
+    o.x = s.x; o.z0 = s.z;
+    o.meshes.push(objMarker(s.x, s.z, 0x22c55e, 4.5, '🚩'));
+  } else if (id === 'parts') {
+    for (let i = 0; i < 3; i++) {
+      const s = freeSpot(8, 1.5, 22);
+      const m = objMarker(s.x, s.z, 0xfacc15, 1.2, '⚙️');
+      o.items.push({ x: s.x, z: s.z, mesh: m });
+      o.meshes.push(m);
+    }
+  } else if (id === 'rescue') {
+    const s = freeSpot(10, 1.5, 24), e = freeSpot(14, 2, 28);
+    const m = survivorMesh();
+    m.position.set(s.x, 0, s.z);
+    o.npc = { x: s.x, z: s.z, mesh: m, follow: false };
+    o.x = e.x; o.z0 = e.z;
+    o.meshes.push(m, objMarker(e.x, e.z, 0x38bdf8, 3, '🚁'));
+  } else if (id === 'hunt') {
+    const z = spawnZombie(pick(['runner', 'armored', 'brute']), { elite: true });
+    MT.alive++;
+    const l = label('🎯', '#fff', 1.4);
+    l.position.y = (z.h || 2) / (z.mesh.userData.s || 1) + 1.4;
+    z.mesh.add(l);
+    o.z = z;
+  }
+  OBJ = o;
+  banner(def.em + ' 현장 임무: ' + def.n, '#a7f3d0', 2200, def.d);
+  updateObjHud();
+  return o;
+}
+function clearObjective() {
+  if (!OBJ) return;
+  OBJ.meshes.forEach(m => { scene.remove(m); disposeTree(m); });
+  OBJ = null;
+  $('objChip').style.display = 'none';
+}
+const objReward = () => ({ coin: 250 + MT.wave * 40, scrap: 6 + Math.floor(MT.wave / 2) });
+function finishObjective(ok) {
+  if (!OBJ) return;
+  const def = OBJ.def;
+  if (ok) {
+    const r = objReward();
+    addCoins(r.coin);
+    const sc = gainScrap(r.scrap, true);
+    xAdd('obj');
+    if (def.id === 'rescue') { xAdd('rescue'); dropPower(P.x + 2, P.z); }
+    MT.objDone = (MT.objDone | 0) + 1;
+    jingle();
+    banner('✅ ' + def.n + ' 성공!', '#4ade80', 2200, '🪙 +' + fmtInt(r.coin) + ' · 🔩 +' + sc);
+  } else {
+    killFeed('❌ 현장 임무 실패: ' + def.n, '#fca5a5');
+    if (OBJ.z && !OBJ.z.dead) { removeZombie(OBJ.z); MT.alive = Math.max(0, MT.alive - 1); }
+  }
+  clearObjective();
+}
+function objEvent(kind) {
+  if (!OBJ) return;
+  if (kind === 'crit' && OBJ.id === 'crits') OBJ.p++;
+  if (kind === 'hurt' && OBJ.id === 'nohit') OBJ.p = 0;
+}
+function updateObjective(dt) {
+  const o = OBJ;
+  if (!o) return;
+  o.t -= dt;
+  if (o.id === 'hold') { if (!P.down && d2(P.x, P.z, o.x, o.z0) < 4.5) o.p += dt; }
+  else if (o.id === 'parts') {
+    for (let i = o.items.length - 1; i >= 0; i--) {
+      const it = o.items[i];
+      if (P.down || d2(P.x, P.z, it.x, it.z) > 1.8) continue;
+      scene.remove(it.mesh);
+      o.items.splice(i, 1);
+      o.p++;
+      coinSfx();
+    }
+  } else if (o.id === 'rescue') {
+    const n = o.npc, dist = d2(n.x, n.z, P.x, P.z);
+    if (!n.follow && dist < 2.5 && !P.down) { n.follow = true; toast('🙋 따라갈게요! 파란 기둥으로 가요'); }
+    if (n.follow && dist > 2.2) {
+      const sp = Math.min(7.5, dist * 2) * dt;
+      n.x += (P.x - n.x) / dist * sp;
+      n.z += (P.z - n.z) / dist * sp;
+      pushOut(n, .5);
+      n.mesh.rotation.y = Math.atan2(P.x - n.x, P.z - n.z);
+      n.mesh.position.set(n.x, Math.abs(Math.sin(o.t * 9)) * .18, n.z);
+    }
+    if (n.follow && d2(n.x, n.z, o.x, o.z0) < 3) o.p = 1;
+  } else if (o.id === 'hunt') {
+    if (o.z.dead) o.p = 1;
+  } else if (o.id === 'nohit') o.p += dt;
+  else if (o.id === 'rampage') o.p = MT.kills - o.base;
+  if (o.p >= o.goal) finishObjective(true);
+  else if (o.t <= 0) finishObjective(false);
+  else updateObjHud();
+}
+function updateObjHud() {
+  const o = OBJ, el = $('objChip');
+  if (!o) { el.style.display = 'none'; return; }
+  const txt = `${o.def.em} ${o.def.n} <b>${Math.floor(o.p)}/${o.goal}</b> <small>⏱ ${Math.ceil(Math.max(0, o.t))}</small>`;
+  if (el.innerHTML !== txt) el.innerHTML = txt;
+  el.style.display = 'block';
+}
+function maybeObjective() {
+  if (OBJ || MT.practice || MT.challenge || MT.wave < 2 || MT.wave % 5 === 0) return;
+  if (MT.wave !== 2 && Math.random() > .6) return;
+  const pool = OBJECTIVES.filter(d => d.id !== MT.lastObj);
+  const d = pick(pool);
+  MT.lastObj = d.id;
+  MT.objDelay = { id: d.id, t: 3.5 };
+}
+
+/* =====================================================================
+   47. 매치 연결 (시작 · 웨이브 · 매 프레임 · 끝)
+   ===================================================================== */
+function xStart() {
+  MT.cards = {};
+  MT.booms = [];
+  MT.offer = null;
+  MT.scrap = 0;
+  MT.maxHp = maxHpCalc();
+  MT.hp = MT.maxHp;
+  MT.armor = facLv('forge') * 12;
+  setupDevices();
+  updateCardHud();
+  updateGadgetHud();
+}
+function xClear() {
+  clearObjective();
+  BARRELS.forEach(b => scene.remove(b.mesh));
+  BARRELS.length = 0;
+  GADGET_PADS.forEach(v => { scene.remove(v.mesh); disposeTree(v.mesh); });
+  GADGET_PADS.length = 0;
+  DECOYS.forEach(d => scene.remove(d.mesh));
+  DECOYS.length = 0;
+  $('useBtn').style.display = 'none';
+  $('useBtn').dataset.t = '';
+  $('cardBtn').style.display = 'none';
+  $('cardStrip').innerHTML = '';
+}
+function xWaveStart() {
+  maybeObjective();
+}
+function xWaveClear(w) {
+  MT.objDelay = null;
+  if (OBJ && OBJ.id !== 'parts' && OBJ.id !== 'rescue') finishObjective(false);   // 줍기 · 구출은 준비 시간에도 이어져요
+  MT.booms.length = 0;
+  const armor = cardSum('waveArmor');
+  if (armor) MT.armor = Math.min(100, MT.armor + armor);
+  MT.grenades += cardSum('waveGren');
+  if (BARRELS.length < 5) addBarrel();
+  if (BARRELS.length < 5) addBarrel();
+  gainScrap(1 + Math.floor(w / 4), true);
+  if (w === 1 || w % 3 === 0) offerCards();
+}
+function xUpdate(dt) {
+  if (MT.objDelay && MT.state === 'wave') {
+    MT.objDelay.t -= dt;
+    if (MT.objDelay.t <= 0) { const id = MT.objDelay.id; MT.objDelay = null; startObjective(id); }
+  }
+  updateObjective(dt);
+  updateBooms(dt);
+  updateBarrels(dt);
+  updateDevices(dt);
+  updateDecoys(dt);
+  if (MT.offer && MT.offerT > 0) {
+    MT.offerT -= dt;
+    if (MT.offerT <= 0) openCards();
+  }
+  const waiting = MT.offer && MT.offerT <= 0 ? 'block' : 'none';
+  if ($('cardBtn').style.display !== waiting) $('cardBtn').style.display = waiting;
+}
+function xMinimap(tx, tz) {
+  const dot = (x, z, col, r) => { mmc.fillStyle = col; mmc.beginPath(); mmc.arc(tx(x), tz(z), r, 0, 7); mmc.fill(); };
+  for (const b of BARRELS) dot(b.x, b.z, '#ef4444', 2);
+  for (const v of GADGET_PADS) dot(v.x, v.z, v.def.col, 3.5);
+  if (!OBJ) return;
+  if (OBJ.x !== undefined) dot(OBJ.x, OBJ.z0, OBJ.id === 'hold' ? '#22c55e' : '#38bdf8', 6);
+  for (const it of OBJ.items) dot(it.x, it.z, '#facc15', 4);
+  if (OBJ.npc) dot(OBJ.npc.x, OBJ.npc.z, '#fb923c', 4);
+  if (OBJ.z && !OBJ.z.dead) dot(OBJ.z.x, OBJ.z.z, '#f472b6', 5);
+}
+function xResultHtml() {
+  return `<div class="stats"><span>🔩 고철 +${fmtInt(MT.scrap | 0)}</span><span>🚩 임무 ${MT.objDone | 0}개</span><span>🃏 증강 ${Object.values(MT.cards || {}).reduce((a, b) => a + b, 0)}장</span></div>`;
+}
+
+/* =====================================================================
+   48. 🏕️ 생존 기지 — 시설 · 원정대 · 훈장 · 카드 도감
+   - 원정대는 실제 시간으로 움직여서 게임을 꺼 두어도 돌아와요
+   ===================================================================== */
+const FAC_MAX = 5;
+const facCost = (f, lv) => Math.floor(f.base * Math.pow(1.7, lv));
+function buyFacility(id) {
+  const f = FACILITIES.find(x => x.id === id);
+  if (!f) return false;
+  const lv = facLv(id), c = facCost(f, lv);
+  if (lv >= FAC_MAX) return false;
+  if ((S.scrap | 0) < c) { errSfx(); toast('🔩 고철이 부족해요'); return false; }
+  S.scrap -= c;
+  S.base[id] = lv + 1;
+  jingle();
+  toast(f.em + ' ' + f.n + ' ' + (lv + 1) + '단계!');
+  checkMedals();
+  saveNow();
+  return true;
+}
+const expMs = e => Math.round(e.min * 60000 * (1 - facLv('radio') * .08));
+const expLeft = now => (S.exp ? Math.max(0, S.exp.end - (now || Date.now())) : 0);
+function sendExpedition(id) {
+  const e = EXPEDITIONS.find(x => x.id === id);
+  if (!e || S.exp) return false;
+  S.exp = { id, end: Date.now() + expMs(e) };
+  sfx(520, .15, 'triangle', .05);
+  toast(e.em + ' 원정대가 ' + e.n + '(으)로 떠났어요');
+  saveNow();
+  return true;
+}
+function claimExpedition() {
+  if (!S.exp || expLeft() > 0) return false;
+  const e = EXPEDITIONS.find(x => x.id === S.exp.id);
+  S.exp = null;
+  if (!e) return false;
+  const scrap = Math.round(ri(e.scrap[0], e.scrap[1]) * (1 + facLv('junk') * .1)), gem = ri(e.gem[0], e.gem[1]);
+  S.scrap = (S.scrap | 0) + scrap;
+  S.gems += gem;
+  xAdd('scrap', scrap);
+  xAdd('exps');
+  bigJingle();
+  toast('🎒 원정 보상: 🔩 ' + scrap + (gem ? ' · 💎 ' + gem : ''), 2800);
+  saveNow();
+  return true;
+}
+const baseReady = () => !!S.exp && expLeft() <= 0;
+let baseTab = 'fac';
+function baseFacHtml() {
+  let h = '<p class="hint">시설은 모든 판에 효과가 있어요. 고철은 좀비 · 현장 임무 · 원정에서 얻어요.</p>';
+  for (const f of FACILITIES) {
+    const lv = facLv(f.id), c = facCost(f, lv);
+    h += `<div class="row"><div class="em">${f.em}</div><div class="tx"><b>${f.n} <small>Lv.${lv}/${FAC_MAX}</small></b><small>${f.d}</small><div class="pips">${Array.from({ length: FAC_MAX }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div>${lv >= FAC_MAX ? '<button class="dis">MAX</button>' : `<button data-fac="${f.id}" class="${(S.scrap | 0) < c ? 'dis' : ''}">🔩 ${c}</button>`}</div>`;
+  }
+  return h;
+}
+function baseExpHtml() {
+  let h = '<p class="hint">원정대는 한 번에 한 팀만 보낼 수 있어요.</p>';
+  for (const e of EXPEDITIONS) {
+    const here = S.exp && S.exp.id === e.id;
+    let btn;
+    if (here) btn = expLeft() > 0 ? `<button class="dis" id="expTimer">⏳ ${fmtTime(expLeft() / 1000)}</button>` : '<button data-expclaim="1">🎒 보상 받기</button>';
+    else btn = S.exp ? '<button class="dis">대기</button>' : `<button data-exp="${e.id}">보내기</button>`;
+    h += `<div class="row"><div class="em">${e.em}</div><div class="tx"><b>${e.n}</b><small>${e.d} · ${fmtTime(expMs(e) / 1000)}<br>🔩 ${e.scrap[0]}~${e.scrap[1]} · 💎 ${e.gem[0]}~${e.gem[1]}</small></div>${btn}</div>`;
+  }
+  return h;
+}
+function baseMedalHtml() {
+  const got = MEDALS.filter(m => S.medal[m.id]).length;
+  let h = `<div class="stats"><span>🎗 훈장 ${got} / ${MEDALS.length}</span></div><div class="agrid">`;
+  const names = { obj: '현장 임무', cards: '카드 고르기', carddex: '카드 종류', barrels: '폭발통', devices: '장치 사용', rescue: '생존자 구출', scrap: '누적 고철', parts: '부품 제작', gadgets: '투척 장비 종류', exps: '원정 완료', baselv: '시설 단계 합', splitk: '분열 좀비', shields: '방패 파괴' };
+  for (const m of MEDALS) h += `<div class="ac ${S.medal[m.id] ? '' : 'lock'}"><div class="e">${S.medal[m.id] ? m.em : '🔒'}</div><b>${m.n}</b><small>${names[m.k]} ${fmtInt(Math.min(medalValue(m.k), m.v))}/${fmtInt(m.v)}<br>💎 ${m.gem}</small></div>`;
+  return h + '</div>';
+}
+function baseCardHtml() {
+  let h = `<div class="stats"><span>🃏 ${Object.keys(S.cardSeen).length} / ${CARDS.length} 종류 사용</span></div><p class="hint">1웨이브와 3 · 6 · 9…웨이브를 깨면 카드를 골라요.</p>`;
+  for (const c of CARDS) {
+    const n = S.cardSeen[c.id] | 0, r = CARD_RAR[c.rar];
+    h += `<div class="row ${n ? '' : 'lockrow'}"><div class="em">${n ? c.em : '❔'}</div><div class="tx"><b style="color:${r.col}">${n ? esc(c.n) : '???'} <small>${r.n}</small></b><small>${esc(c.d)} · 최대 ${c.max}장${n ? ' · ' + n + '번 고름' : ''}</small></div></div>`;
+  }
+  h += '<h3>🔗 카드 조합</h3>';
+  for (const s of SYNERGIES) {
+    const known = s.need.every(id => S.cardSeen[id]);
+    h += `<div class="row ${known ? '' : 'lockrow'}"><div class="em">${s.em}</div><div class="tx"><b>${s.n}</b><small>${s.need.map(id => S.cardSeen[id] ? CARDMAP[id].em + ' ' + CARDMAP[id].n : '❔ ???').join(' + ')} → ${s.d}</small></div></div>`;
+  }
+  return h;
+}
+function lobbyBase() {
+  const tabs = [['fac', '🏗️ 시설'], ['exp', '🗺️ 원정대' + (baseReady() ? ' 🔴' : '')], ['medal', '🎗 훈장'], ['card', '🃏 카드 도감']];
+  const body = { fac: baseFacHtml, exp: baseExpHtml, medal: baseMedalHtml, card: baseCardHtml }[baseTab] || baseFacHtml;
+  return `<div class="stats"><span>🔩 고철 ${fmtInt(S.scrap | 0)}</span><span>🏕️ 시설 ${baseTotal()} / ${FACILITIES.length * FAC_MAX}</span></div><div class="tabs">${tabs.map(([k, n]) => `<button data-bk="${k}" class="${baseTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body()}`;
+}
+function bindBase(root) {
+  const on = (sel, fn) => root.querySelectorAll(sel).forEach(b => { b.onclick = () => { fn(b); renderLobby(); }; });
+  on('[data-bk]', b => { baseTab = b.dataset.bk; });
+  on('[data-fac]', b => buyFacility(b.dataset.fac));
+  on('[data-exp]', b => sendExpedition(b.dataset.exp));
+  on('[data-expclaim]', claimExpedition);
+}
+// 원정 남은 시간은 글자만 1초마다 바꿔요
+setInterval(() => {
+  const el = $('expTimer');
+  if (!el || !S.exp) return;
+  if (expLeft() <= 0) renderLobby();
+  else el.textContent = '⏳ ' + fmtTime(expLeft() / 1000);
+}, 1000);
+function fixExtraSave(s) {
+  s.scrap = isFinite(s.scrap) ? Math.max(0, Math.floor(s.scrap)) : 0;
+  if (!GADMAP[s.gad] || (s.gad !== 'frag' && !s.gadOwn[s.gad])) s.gad = 'frag';
+  if (!s.exp || !EXPEDITIONS.some(e => e.id === s.exp.id) || !isFinite(s.exp.end)) s.exp = null;
+  for (const id in s.wpart) if (!s.wpart[id] || typeof s.wpart[id] !== 'object') delete s.wpart[id];
+}
+tap('useBtn', useDevice);
+tap('gearBtn', cycleGadget);
+tap('cardBtn', openCards);
+addEventListener('keydown', e => {
+  if (e.repeat || !MT.on || anyPanel()) return;
+  if (e.code === 'KeyH') useDevice();
+  if (e.code === 'KeyT') cycleGadget();
+  if (e.code === 'KeyN') openCards();
+});
+
+/* =====================================================================
    34. 시작
    ===================================================================== */
 function boot() {
@@ -5093,7 +6093,8 @@ function boot() {
 window.__za = {
   S: () => S, MT: () => MT, P, ZS, MERCS, TURRETS, step: dt => update(dt), startMatch, endMatch, startWave, spawnZombie,
   giveWeapon, buyItem, buyPerk, useAbility, throwGrenade, renderLobby, openShop, renderShop, leaveToLobby, keys, mouse, closeAll, usePower,
-  setTab: t => { lobbyTab = t; renderLobby(); }, evt: () => EVT, pushHistory, seeEvent, setEvt: id => { eventEnd(); EVT = EVENTS.find(e => e.id === id) || null; if (EVT) ev2Start(EVT); }, ev2: EV2, dailyMut, trialClaim, trialReady, trialSummary, milestoneChest, comboMul, curMapRef: () => curMap(), setArm: id => { armSel = id; }, rbApply, openWheel: () => openWheel(), cam
+  setTab: t => { lobbyTab = t; renderLobby(); }, evt: () => EVT, pushHistory, seeEvent, setEvt: id => { eventEnd(); EVT = EVENTS.find(e => e.id === id) || null; if (EVT) ev2Start(EVT); }, ev2: EV2, dailyMut, trialClaim, trialReady, trialSummary, milestoneChest, comboMul, curMapRef: () => curMap(), setArm: id => { armSel = id; }, rbApply, openWheel: () => openWheel(), cam,
+  x: { merge, saveNow, offerCards, openCards, takeCard, rerollCards, cardSum, buyPart, equipPart, partStat, buyGadget, cycleGadget, buyFacility, sendExpedition, claimExpedition, startObjective, updateObjective, obj: () => OBJ, BARRELS, PADS: GADGET_PADS, DECOYS, useDevice, hitZombie, hurtPlayer, killZombie, gainScrap, magOf, resOf, maxHpCalc, weaponDmg, fireRate, reloadTime, waveClear, checkMedals, hurtBarrel, setWork: (a, b) => { workTab = a; if (b) workWep = b; }, setBase: a => { baseTab = a; }, setSave: v => { S = v; } }
 };
 if (inFrame) {
   parent.postMessage({ type: 'sablox-ready' }, '*');

@@ -1,7 +1,8 @@
 /* =====================================================================
    좀비 아레나 — 게임 데이터
-   무기 24종 · 좀비 14종 + 보스 5종 · 경기장 5곳 · 클래스 8종
+   무기 24종 · 좀비 18종 + 보스 5종 · 경기장 5곳 · 클래스 8종
    매치 상점 · 매치 강화(퍼크) · 영구 강화 · 미션 · 업적 · 로벅스 상품
+   증강 카드 · 투척 장비 · 무기 부품 · 생존 기지 · 현장 임무 · 경기장 장치
    ===================================================================== */
 (function () {
   'use strict';
@@ -194,5 +195,129 @@
     { id: 'c_cyborg', g: '🧑 전용 클래스', n: '🤖 사이보그', t: '드론과 함께 · 레이저 폭풍', rb: 500, k: 'class', v: 'cyborg' }
   ];
 
-  window.ZAD = { WEAPONS, WPRICE, WGEM, ZOMBIES, BOSSES, MAPS, CLASSES, SHOPITEMS, PERKS, POWERUPS, UPGRADES, MISSIONS, ACHS, RBSHOP };
+  /* ---------- 새 좀비 4종 ---------- */
+  Object.assign(ZOMBIES, {
+    shielder: Z('shielder', '방패 좀비', { hp: 130, spd: 2.3, dmg: 14, coin: 55, col: '#65a30d', shirt: '#1e40af', shieldz: .8, from: 6 }),
+    splitter: Z('splitter', '분열 좀비', { hp: 120, spd: 2.5, dmg: 12, coin: 40, col: '#2dd4bf', shirt: '#115e59', split: 3, big: 1.25, r: .75, from: 7 }),
+    medic:    Z('medic', '치료 좀비', { hp: 130, spd: 2.5, dmg: 8, coin: 65, col: '#bbf7d0', shirt: '#f8fafc', healer: 1, from: 9 }),
+    digger:   Z('digger', '땅굴 좀비', { hp: 100, spd: 3, dmg: 15, coin: 55, col: '#a8a29e', shirt: '#713f12', dig: 1, from: 11 })
+  });
+
+  /* ---------- 증강 카드 (웨이브 중간에 하나씩 골라요) ---------- */
+  // k: 효과 이름, v: 한 장당 값, max: 한 판에 겹칠 수 있는 장수, rar: 0 일반 1 희귀 2 전설
+  const CD = (id, n, em, rar, k, v, max, d) => ({ id, n, em, rar, k, v, max, d });
+  const CARDS = [
+    CD('c_dmg', '날 선 총알', '💥', 0, 'dmg', .12, 5, '모든 피해 +12%'),
+    CD('c_rate', '가벼운 방아쇠', '🔫', 0, 'rate', .1, 4, '연사 속도 +10%'),
+    CD('c_reload', '탄창 묘기', '🔄', 0, 'reload', .15, 3, '장전 속도 +15%'),
+    CD('c_spd', '바람 신발', '👟', 0, 'spd', .08, 4, '이동속도 +8%'),
+    CD('c_hp', '두꺼운 가죽', '❤️', 0, 'hp', 30, 5, '최대 체력 +30 (바로 회복)'),
+    CD('c_coin', '주머니 확장', '🪙', 0, 'coin', .15, 4, '동전 +15%'),
+    CD('c_crit', '집중력', '🎯', 0, 'crit', .06, 4, '치명타 확률 +6%'),
+    CD('c_armor', '조립 방탄판', '🦺', 0, 'waveArmor', 20, 3, '웨이브를 깰 때마다 방어구 +20'),
+    CD('c_gren', '폭탄 배달', '💣', 0, 'waveGren', 1, 2, '웨이브를 깰 때마다 투척 장비 +1'),
+    CD('c_scrap', '고물 수집', '🔩', 0, 'scrap', .35, 3, '고철을 35% 더 얻어요'),
+    CD('c_leech', '흡혈 송곳니', '🦇', 1, 'killHeal', 3, 3, '좀비를 잡을 때마다 체력 +3'),
+    CD('c_critd', '급소 도감', '🗡️', 1, 'critDmg', .25, 3, '치명타 피해 +25%'),
+    CD('c_burn', '발화 장약', '🔥', 1, 'burn', .12, 3, '12% 확률로 좀비에게 불이 붙어요'),
+    CD('c_chill', '서리 탄두', '❄️', 1, 'chill', .15, 3, '15% 확률로 좀비가 느려져요'),
+    CD('c_dodge', '잔상', '💨', 1, 'dodge', .08, 3, '8% 확률로 공격을 피해요'),
+    CD('c_thorn', '가시 갑옷', '🌵', 1, 'thorns', 60, 3, '나를 때린 좀비가 피해를 받아요'),
+    CD('c_boss', '거인 사냥꾼', '👑', 1, 'bossDmg', .2, 3, '보스와 정예에게 피해 +20%'),
+    CD('c_cd', '충전 코어', '⚡', 1, 'abCd', .15, 3, '스킬 대기시간 -15%'),
+    CD('c_boom', '연쇄 폭발', '☄️', 2, 'killBoom', .08, 3, '잡은 좀비가 8% 확률로 터져요'),
+    CD('c_rage', '벼랑 끝', '😤', 2, 'rage', .35, 2, '체력이 40% 아래면 피해 +35%'),
+    CD('c_exec', '마무리 일격', '☠️', 2, 'execute', .1, 2, '체력 10% 아래의 일반 좀비는 즉시 처치'),
+    CD('c_guard', '수호 천사', '🪽', 2, 'guard', 1, 2, '쓰러질 때 체력 40%로 버텨요 (장당 1번)'),
+    CD('c_greed', '위험한 거래', '🎲', 2, 'greed', .5, 1, '동전 +50% · 받는 피해 +20%')
+  ];
+  const CARD_RAR = [{ n: '일반', col: '#94a3b8', w: 70 }, { n: '희귀', col: '#60a5fa', w: 25 }, { n: '전설', col: '#fbbf24', w: 6 }];
+
+  // 정해진 두 카드를 함께 가지면 추가 효과가 생겨요
+  const SYNERGIES = [
+    { id: 'sy_fire', n: '화염 폭풍', em: '🌋', need: ['c_burn', 'c_boom'], k: 'killBoom', v: .08, d: '연쇄 폭발 확률 +8%' },
+    { id: 'sy_snipe', n: '명사수', em: '🏹', need: ['c_crit', 'c_critd'], k: 'critDmg', v: .35, d: '치명타 피해 +35%' },
+    { id: 'sy_wall', n: '걸어다니는 요새', em: '🏯', need: ['c_armor', 'c_thorn'], k: 'thorns', v: 80, d: '가시 피해 +80' },
+    { id: 'sy_flow', n: '무한 탄막', em: '🌪️', need: ['c_rate', 'c_reload'], k: 'rate', v: .12, d: '연사 속도 +12%' },
+    { id: 'sy_vamp', n: '밤의 사냥꾼', em: '🌙', need: ['c_leech', 'c_spd'], k: 'dodge', v: .07, d: '회피 확률 +7%' },
+    { id: 'sy_rich', n: '고물 재벌', em: '💼', need: ['c_coin', 'c_scrap'], k: 'coin', v: .25, d: '동전 +25%' }
+  ];
+
+  /* ---------- 투척 장비 ---------- */
+  const GADGETS = [
+    { id: 'frag', n: '수류탄', em: '💣', cost: 0, d: '터지면서 큰 폭발 피해', col: '#365314' },
+    { id: 'molotov', n: '화염병', em: '🍾', cost: 60, d: '떨어진 곳에 불바다를 만들어요', col: '#c2410c' },
+    { id: 'cryo', n: '냉동탄', em: '🧊', cost: 90, d: '넓은 범위의 좀비를 3초 동안 얼려요', col: '#38bdf8' },
+    { id: 'shock', n: '전기 폭탄', em: '🌩️', cost: 130, d: '좀비를 감전시켜 기절 · 보스에게도 피해', col: '#a78bfa' },
+    { id: 'decoy', n: '미끼 인형', em: '🧸', cost: 110, d: '좀비를 끌어모은 뒤 펑 터져요', col: '#f472b6' }
+  ];
+
+  /* ---------- 무기 부품 (고철로 만들어 무기마다 달아요) ---------- */
+  const SLOTS = [{ id: 'barrel', n: '총열', gun: 1 }, { id: 'mag', n: '탄창', gun: 1 }, { id: 'sight', n: '조준기', gun: 1 }, { id: 'ammo', n: '특수 처리', gun: 1, melee: 1 }, { id: 'grip', n: '손잡이', melee: 1 }];
+  const PT = (id, slot, n, em, cost, st, d) => ({ id, slot, n, em, cost, st, d });
+  const PARTS = [
+    PT('heavy', 'barrel', '묵직한 총열', '🔩', 50, { dmg: .15, rate: -.08 }, '피해 +15% · 연사 -8%'),
+    PT('light', 'barrel', '경량 총열', '🪶', 50, { rate: .12, dmg: -.05 }, '연사 +12% · 피해 -5%'),
+    PT('long', 'barrel', '긴 총열', '📏', 70, { range: .3, spread: -.2 }, '사거리 +30% · 퍼짐 -20%'),
+    PT('extmag', 'mag', '확장 탄창', '📦', 60, { mag: .4, reload: -.1 }, '탄창 +40% · 장전 -10%'),
+    PT('fastmag', 'mag', '빠른 탄창', '⏩', 60, { reload: .3 }, '장전 속도 +30%'),
+    PT('bigbag', 'mag', '탄약 가방', '🎒', 45, { reserve: .6 }, '예비 탄약 +60%'),
+    PT('reddot', 'sight', '도트 조준기', '🔴', 40, { spread: -.4 }, '퍼짐 -40%'),
+    PT('scope', 'sight', '확대 조준경', '🔭', 90, { crit: .08, range: .15 }, '치명타 +8% · 사거리 +15%'),
+    PT('thermal', 'sight', '열화상 조준기', '🌡️', 120, { bossDmg: .18 }, '보스·정예 피해 +18%'),
+    PT('inc', 'ammo', '소이 처리', '🔥', 100, { burn: .18 }, '18% 확률로 불붙이기'),
+    PT('frost', 'ammo', '냉각 처리', '❄️', 90, { chill: .22 }, '22% 확률로 느리게'),
+    PT('hollow', 'ammo', '급소 처리', '🎯', 110, { critDmg: .3 }, '치명타 피해 +30%'),
+    PT('wrap', 'grip', '미끄럼 방지 끈', '🧵', 40, { rate: .15 }, '휘두르는 속도 +15%'),
+    PT('weight', 'grip', '무게추', '🏋️', 70, { dmg: .22, rate: -.07 }, '피해 +22% · 속도 -7%'),
+    PT('spike', 'grip', '가시 장식', '📌', 100, { crit: .1, dmg: .08 }, '치명타 +10% · 피해 +8%')
+  ];
+
+  /* ---------- 생존 기지 시설 ---------- */
+  const FACILITIES = [
+    { id: 'clinic', n: '의무실', em: '🏥', d: '최대 체력 +8 (단계마다)', base: 40 },
+    { id: 'forge', n: '대장간', em: '⚒️', d: '시작 방어구 +12 (단계마다)', base: 50 },
+    { id: 'canteen', n: '식당', em: '🍲', d: '동전 +4% (단계마다)', base: 45 },
+    { id: 'junk', n: '고물상', em: '🔩', d: '고철 획득 +10% (단계마다)', base: 35 },
+    { id: 'radio', n: '무전실', em: '📻', d: '카드 다시 뽑기 비용 -12% · 원정 시간 -8%', base: 55 },
+    { id: 'lab', n: '연구실', em: '🧪', d: '희귀·전설 카드가 더 잘 나와요', base: 70 }
+  ];
+  const EXPEDITIONS = [
+    { id: 'near', n: '근처 마트', em: '🏪', min: 5, scrap: [15, 25], gem: [0, 3], d: '짧고 안전한 수색' },
+    { id: 'depot', n: '버려진 창고', em: '🏚️', min: 30, scrap: [55, 85], gem: [3, 8], d: '고철이 많이 쌓여 있어요' },
+    { id: 'hospital', n: '폐병원', em: '🏨', min: 120, scrap: [130, 190], gem: [10, 18], d: '귀한 물건이 남아 있대요' },
+    { id: 'fortress', n: '먼 요새', em: '🏰', min: 480, scrap: [320, 440], gem: [25, 40], d: '자고 일어나면 돌아와요' }
+  ];
+
+  /* ---------- 웨이브 현장 임무 ---------- */
+  const OBJECTIVES = [
+    { id: 'hold', n: '거점 사수', em: '🚩', d: '초록 원 안에서 버텨요', goal: 12, time: 45 },
+    { id: 'parts', n: '부품 회수', em: '⚙️', d: '반짝이는 부품 3개를 주워요', goal: 3, time: 40 },
+    { id: 'rescue', n: '생존자 구출', em: '🙋', d: '생존자를 데리고 파란 탈출 지점으로', goal: 1, time: 55 },
+    { id: 'hunt', n: '현상 좀비', em: '🎯', d: '표시된 좀비를 처치해요', goal: 1, time: 35 },
+    { id: 'crits', n: '정밀 사격', em: '💥', d: '치명타를 맞혀요', goal: 10, time: 40 },
+    { id: 'nohit', n: '그림자 걸음', em: '🥷', d: '안 맞고 버텨요', goal: 15, time: 50 },
+    { id: 'rampage', n: '폭주', em: '🔥', d: '시간 안에 좀비를 잡아요', goal: 15, time: 25 }
+  ];
+
+  /* ---------- 경기장 장치 ---------- */
+  const DEVICES = {
+    heal: { n: '치료대', em: '➕', price: 350, cd: 30, col: '#22c55e', d: '체력 60% 회복' },
+    ammo: { n: '탄약대', em: '📦', price: 250, cd: 25, col: '#eab308', d: '모든 탄약 보급' },
+    fence: { n: '전기 발전기', em: '⚡', price: 600, cd: 45, col: '#38bdf8', d: '12초 동안 주변 좀비를 지져요' },
+    horn: { n: '경보 사이렌', em: '📢', price: 400, cd: 40, col: '#f97316', d: '주변 좀비를 4초 동안 마비' }
+  };
+
+  /* ---------- 생존 훈장 (보석 보상 · 한 번씩) ---------- */
+  const MD = (id, n, em, k, v, gem) => ({ id, n, em, k, v, gem });
+  const MEDALS = [
+    MD('m_obj1', '첫 임무', '🚩', 'obj', 1, 8), MD('m_obj25', '해결사', '🧭', 'obj', 25, 25), MD('m_obj100', '현장 대장', '🎖️', 'obj', 100, 60),
+    MD('m_card10', '수집 시작', '🃏', 'cards', 10, 8), MD('m_card100', '카드 장인', '🎴', 'cards', 100, 30), MD('m_dex', '모든 카드', '📚', 'carddex', 23, 60),
+    MD('m_bar', '불꽃놀이', '🛢️', 'barrels', 20, 12), MD('m_dev', '기계 조작', '🕹️', 'devices', 30, 15), MD('m_res', '구조대', '🚑', 'rescue', 10, 25),
+    MD('m_scr', '고철왕', '🔩', 'scrap', 2000, 30), MD('m_part', '정비공', '🔧', 'parts', 8, 20), MD('m_gad', '투척 전문가', '🧨', 'gadgets', 5, 15),
+    MD('m_exp', '원정대장', '🗺️', 'exps', 15, 25), MD('m_base', '든든한 기지', '🏕️', 'baselv', 15, 35), MD('m_split', '분열 진압', '🧫', 'splitk', 30, 15),
+    MD('m_shld', '방패 부수기', '🛡️', 'shields', 20, 15)
+  ];
+
+  window.ZAD = { SYNERGIES, CARDS, CARD_RAR, GADGETS, SLOTS, PARTS, FACILITIES, EXPEDITIONS, OBJECTIVES, DEVICES, MEDALS, WEAPONS, WPRICE, WGEM, ZOMBIES, BOSSES, MAPS, CLASSES, SHOPITEMS, PERKS, POWERUPS, UPGRADES, MISSIONS, ACHS, RBSHOP };
 })();
