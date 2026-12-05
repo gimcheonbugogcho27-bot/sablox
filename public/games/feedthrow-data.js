@@ -338,5 +338,131 @@
     { id: 'reb1',  n: '다시 태어남',    d: '환생 1번',               k: 'reb', v: 1 }
   ];
 
-  window.FTD = { RANKS, FRAR, SIZES, MUTS, AREAS, LANE_END, ANIMALS, FOODS, BARS, BARCOL, EGGS, RBEGGS, RBSHOP, QUESTS, ACHS };
+  /* ---------- 모험 수첩: 텃밭 · 부엌 ---------- */
+  // sec: 자라는 시간(초), cost: 씨앗값(초당 수입의 몇 초치), min: 씨앗 최소 가격, need: 필요한 농사 횟수
+  const CROPS = [
+    { id: 'carrot', n: '당근',       em: '🥕', sec: 60,   cost: 5,   min: 20,    yield: 3, need: 0 },
+    { id: 'wheat',  n: '밀',         em: '🌾', sec: 120,  cost: 8,   min: 60,    yield: 3, need: 3 },
+    { id: 'berry',  n: '딸기',       em: '🍓', sec: 240,  cost: 15,  min: 200,   yield: 3, need: 8 },
+    { id: 'corn',   n: '옥수수',     em: '🌽', sec: 420,  cost: 25,  min: 800,   yield: 3, need: 15 },
+    { id: 'pepper', n: '불고추',     em: '🌶️', sec: 600,  cost: 40,  min: 3000,  yield: 2, need: 25 },
+    { id: 'melon',  n: '수박',       em: '🍉', sec: 900,  cost: 60,  min: 12000, yield: 2, need: 40 },
+    { id: 'star',   n: '별사탕 나무', em: '🌟', sec: 1800, cost: 120, min: 60000, yield: 2, need: 60 }
+  ];
+  // 동물을 잡으면 지역에 따라 얻는 재료 (지역 번호 → 재료)
+  const WILDING = [
+    { id: 'mush',    n: '버섯',      em: '🍄', areas: [0, 1, 3] },
+    { id: 'shell',   n: '조개',      em: '🐚', areas: [4, 9, 15] },
+    { id: 'ice',     n: '얼음 꽃',   em: '🧊', areas: [5, 6, 7] },
+    { id: 'ember',   n: '불씨 열매', em: '🔥', areas: [2, 8, 10, 16] },
+    { id: 'crystal', n: '신비 수정', em: '🔮', areas: [11, 12, 13, 14] }
+  ];
+  // buff: 효과(비율), throws: 몇 번 던질 동안, need: 재료
+  const RECIPES = [
+    { id: 'salad',   n: '아삭 당근 샐러드', em: '🥗', need: { carrot: 3 },                      throws: 8,  buff: { pow: .05 } },
+    { id: 'soup',    n: '숲속 버섯 수프',   em: '🍲', need: { carrot: 2, mush: 2 },             throws: 10, buff: { luck: .2 } },
+    { id: 'bread',   n: '든든한 통밀빵',    em: '🍞', need: { wheat: 4 },                       throws: 10, buff: { xp: .3 } },
+    { id: 'jam',     n: '딸기 잼 토스트',   em: '🍓', need: { wheat: 2, berry: 3 },             throws: 12, buff: { cash: .15 } },
+    { id: 'chowder', n: '바다 조개 스튜',   em: '🥣', need: { shell: 3, corn: 2 },              throws: 12, buff: { size: .6 } },
+    { id: 'popcorn', n: '폭신 팝콘',        em: '🍿', need: { corn: 4 },                        throws: 15, buff: { pow: .07 } },
+    { id: 'sorbet',  n: '얼음꽃 셔벗',      em: '🍧', need: { ice: 3, berry: 2 },               throws: 10, buff: { mut: .6 } },
+    { id: 'curry',   n: '화끈 불고추 카레', em: '🍛', need: { pepper: 3, ember: 2 },            throws: 10, buff: { pow: .12 } },
+    { id: 'punch',   n: '수박 화채',        em: '🍹', need: { melon: 2, ice: 2 },               throws: 15, buff: { luck: .35, xp: .2 } },
+    { id: 'kebab',   n: '용암 꼬치구이',    em: '🍢', need: { ember: 4, pepper: 2, corn: 2 },   throws: 12, buff: { size: 1.2, pow: .05 } },
+    { id: 'tart',    n: '수정 과일 타르트', em: '🥧', need: { crystal: 3, berry: 4, wheat: 3 }, throws: 12, buff: { mut: 1.2, luck: .2 } },
+    { id: 'feast',   n: '별빛 만찬',        em: '🍱', need: { star: 2, crystal: 2, melon: 2 },  throws: 20, buff: { pow: .12, luck: .5, cash: .25 } }
+  ];
+  const BUFFN = { pow: '던지기 거리', luck: '행운', cash: '수입', xp: '운동 경험치', size: '큰 동물 확률', mut: '변이 확률' };
+
+  /* ---------- 주문 게시판 ---------- */
+  const CLIENTS = [
+    { n: '동물원장',    em: '🧑‍💼' }, { n: '유치원 선생님', em: '👩‍🏫' }, { n: '수의사', em: '🧑‍⚕️' }, { n: '영화감독', em: '🎬' },
+    { n: '박물관 관장', em: '🕵️' },   { n: '서커스 단장',   em: '🎪' },   { n: '요리사', em: '🧑‍🍳' },   { n: '우주 비행사', em: '🧑‍🚀' }
+  ];
+  const REPS = [
+    { v: 0,   n: '새내기 배달부', buff: {} },
+    { v: 5,   n: '믿음직한 배달부', buff: { sell: .1 } },
+    { v: 15,  n: '동네 스타', buff: { sell: .2, cash: .03 } },
+    { v: 35,  n: '도시의 영웅', buff: { sell: .3, cash: .06 } },
+    { v: 70,  n: '나라의 보물', buff: { sell: .4, cash: .1, luck: .05 } },
+    { v: 120, n: '전설의 조련사', buff: { sell: .6, cash: .15, luck: .1 } }
+  ];
+
+  /* ---------- 동물 경주 ---------- */
+  // fast: 이 코스에서 빠른 몸 모양, slow: 느린 몸 모양
+  const TRACKS = [
+    { n: '풀밭 트랙',   em: '🌿', len: 100, hurdles: 3, col: '#4d7c0f', fast: ['quad', 'hop'],    slow: ['fish', 'blob'] },
+    { n: '모래 해변',   em: '🏖️', len: 120, hurdles: 4, col: '#ca8a04', fast: ['crab', 'insect'], slow: ['biped', 'blob'] },
+    { n: '개울 코스',   em: '💧', len: 130, hurdles: 4, col: '#0369a1', fast: ['fish', 'octo'],   slow: ['insect', 'quad'] },
+    { n: '구름 다리',   em: '☁️', len: 150, hurdles: 5, col: '#7c3aed', fast: ['bird', 'hop'],    slow: ['serpent', 'crab'] },
+    { n: '공룡 협곡',   em: '🌋', len: 180, hurdles: 6, col: '#9a3412', fast: ['dino', 'serpent'], slow: ['bird', 'octo'] }
+  ];
+  const LEAGUES = [
+    { n: '동네 리그', rank: 2.0, pay: 60,  stars: 5 },
+    { n: '마을 리그', rank: 3.5, pay: 90,  stars: 8 },
+    { n: '도시 리그', rank: 5.0, pay: 130, stars: 12 },
+    { n: '전국 리그', rank: 6.5, pay: 180, stars: 18 },
+    { n: '세계 리그', rank: 8.0, pay: 260, stars: 30 }
+  ];
+
+  /* ---------- 배고픈 거인 ---------- */
+  const GIANTS = [
+    { n: '꿀꺽 개구리왕', a: 0,  r: 1, hp: 300 },
+    { n: '우르르 하마대장', a: 1, r: 5, hp: 420 },
+    { n: '모래폭풍 낙타', a: 2,  r: 6, hp: 520 },
+    { n: '정글의 고릴라', a: 3,  r: 8, hp: 640 },
+    { n: '심술 펭귄 황제', a: 4, r: 3, hp: 760 },
+    { n: '잠꾸러기 산지기', a: 5, r: 8, hp: 880 },
+    { n: '지옥의 대식가', a: 10, r: 8, hp: 1100 },
+    { n: '낙원의 수호자', a: 12, r: 8, hp: 1400 }
+  ];
+
+  /* ---------- 유물 (보물 상자에서 나와요) ---------- */
+  const RELICSETS = [
+    { n: '숲의 유산',   buff: { xp: .15 },   items: [['🍂', '황금 낙엽'], ['🌰', '왕도토리'], ['🪵', '천년 나이테'], ['🪺', '새의 보금자리']] },
+    { n: '바다의 기억', buff: { size: .4 },  items: [['⚓', '녹슨 닻'], ['🦪', '큰 진주'], ['🧭', '선장의 나침반'], ['🍾', '편지 담긴 병']] },
+    { n: '사막의 비밀', buff: { sell: .25 }, items: [['🏺', '고대 항아리'], ['🪙', '파라오 금화'], ['📜', '모래 두루마리'], ['🐚', '화석 소라']] },
+    { n: '겨울의 선물', buff: { luck: .12 }, items: [['❄️', '녹지 않는 눈'], ['🔔', '썰매 방울'], ['🧤', '거인의 장갑'], ['🕯️', '오로라 초']] },
+    { n: '공룡의 흔적', buff: { pow: .05 },  items: [['🦴', '거대한 뼈'], ['🥚', '화석 알'], ['🦷', '티라노 이빨'], ['👣', '발자국 돌판']] },
+    { n: '별의 조각',   buff: { cash: .15, mut: .3 }, items: [['☄️', '운석 파편'], ['🌙', '달의 돌'], ['🪐', '고리 조각'], ['💫', '소원의 별']] }
+  ];
+
+  /* ---------- 기지 꾸미기 ---------- */
+  // shape: 3D 모양, cost: 첫 단계 가격(초당 수입의 몇 초치), buff: 1단계당 효과
+  const DECOS = [
+    { id: 'fountain', n: '분수대',       em: '⛲', shape: 'fountain', c: '#38bdf8', cost: 300,  min: 500,    buff: { cash: .02 } },
+    { id: 'flower',   n: '꽃 정원',      em: '🌷', shape: 'flower',   c: '#f472b6', cost: 240,  min: 800,    buff: { luck: .02 } },
+    { id: 'dumbbell', n: '황금 아령상',  em: '🏋️', shape: 'dumbbell', c: '#facc15', cost: 360,  min: 1500,   buff: { xp: .05 } },
+    { id: 'windmill', n: '풍차',         em: '🎡', shape: 'windmill', c: '#f8fafc', cost: 600,  min: 6000,   buff: { pow: .008 } },
+    { id: 'stall',    n: '간식 가게',    em: '🍭', shape: 'stall',    c: '#ef4444', cost: 420,  min: 4000,   buff: { sell: .05 } },
+    { id: 'clock',    n: '밤샘 시계탑',  em: '🕰️', shape: 'tower',    c: '#a16207', cost: 720,  min: 20000,  buff: { offline: .5 } },
+    { id: 'crystal',  n: '수정 기둥',    em: '💎', shape: 'crystal',  c: '#a78bfa', cost: 900,  min: 90000,  buff: { mut: .08 } },
+    { id: 'statue',   n: '거대 동물상',  em: '🗿', shape: 'statue',   c: '#9ca3af', cost: 1200, min: 250000, buff: { size: .1 } }
+  ];
+
+  /* ---------- 지역 숙련 · 모험 업적 ---------- */
+  const MASTERY = [10, 30, 75, 160, 300];
+  const ADVACH = [
+    { id: 'farm10',   n: '새싹 농부',     d: '작물 10번 수확',       k: 'harvest', v: 10,  stars: 10 },
+    { id: 'farm100',  n: '대농장주',      d: '작물 100번 수확',      k: 'harvest', v: 100, stars: 60 },
+    { id: 'cook5',    n: '꼬마 요리사',   d: '요리 5번',             k: 'cooked',  v: 5,   stars: 10 },
+    { id: 'cook50',   n: '주방장',        d: '요리 50번',            k: 'cooked',  v: 50,  stars: 50 },
+    { id: 'book',     n: '요리책 완성',   d: '모든 요리 만들어 보기', k: 'recipes', v: 12,  stars: 80 },
+    { id: 'order5',   n: '첫 배달',       d: '주문 5건 완료',        k: 'orders',  v: 5,   stars: 15 },
+    { id: 'order50',  n: '배달의 달인',   d: '주문 50건 완료',       k: 'orders',  v: 50,  stars: 70 },
+    { id: 'race1',    n: '첫 우승',       d: '경주에서 1등',         k: 'wins',    v: 1,   stars: 10 },
+    { id: 'race25',   n: '경주 챔피언',   d: '경주에서 25번 1등',    k: 'wins',    v: 25,  stars: 60 },
+    { id: 'league',   n: '세계 정상',     d: '세계 리그 우승',       k: 'league',  v: 5,   stars: 100 },
+    { id: 'giant1',   n: '거인의 식사',   d: '거인 1마리 배불리기',  k: 'giants',  v: 1,   stars: 20 },
+    { id: 'giantAll', n: '거인의 친구',   d: '모든 거인 만나 먹이기', k: 'kinds',   v: 8,   stars: 120 },
+    { id: 'chest10',  n: '보물 사냥꾼',   d: '보물 상자 10개',       k: 'chests',  v: 10,  stars: 20 },
+    { id: 'relic12',  n: '수집가',        d: '유물 12종',            k: 'relics',  v: 12,  stars: 50 },
+    { id: 'relic24',  n: '대박물관',      d: '유물 24종',            k: 'relics',  v: 24,  stars: 150 },
+    { id: 'deco10',   n: '정원 디자이너', d: '꾸미기 총 10단계',     k: 'deco',    v: 10,  stars: 30 },
+    { id: 'master15', n: '지역 전문가',   d: '지역 숙련 총 15단계',  k: 'mastery', v: 15,  stars: 50 },
+    { id: 'trial',    n: '명사수',        d: '던지기 시험 400점',    k: 'trial',   v: 400, stars: 40 }
+  ];
+  const ADV = { CROPS, WILDING, RECIPES, BUFFN, CLIENTS, REPS, TRACKS, LEAGUES, GIANTS, RELICSETS, DECOS, MASTERY, ADVACH };
+
+  window.FTD = { ADV, RANKS, FRAR, SIZES, MUTS, AREAS, LANE_END, ANIMALS, FOODS, BARS, BARCOL, EGGS, RBEGGS, RBSHOP, QUESTS, ACHS };
 })();

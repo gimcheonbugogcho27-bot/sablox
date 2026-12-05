@@ -166,6 +166,7 @@ function defSave() {
     exp: null, expCount: 0, mail: {}, candy: 0, hfood: 0, useHfood: false, duelW: 0, duelP: 0,
     chal: {},
     lab: { lv: {}, cur: null, done: 0 }, vis: { n: 0, streak: 0, best: 0, tips: 0 },
+    adv: defAdv(),
     set: { sound: 1, quality: 1, music: 1 }
   };
 }
@@ -177,6 +178,7 @@ function merge(d) {
     for (const k in s) if (d[k] !== undefined) s[k] = d[k];
     for (const k of ['foods', 'dex', 'dexMut', 'dexClaim', 'perk', 'ach', 'eggs', 'set', 'hown', 'trOwn', 'codes', 'pot', 'passGot', 'mail', 'chal']) s[k] = Object.assign(defSave()[k], d[k] || {});
     if (!Array.isArray(s.helpers)) s.helpers = [];
+    s.adv = mergeAdv(d.adv);
     s.lab = Object.assign({ lv: {}, cur: null, done: 0 }, d.lab || {});
     s.lab.lv = Object.assign({}, (d.lab && d.lab.lv) || {});
     s.vis = Object.assign({ n: 0, streak: 0, best: 0, tips: 0 }, d.vis || {});
@@ -228,6 +230,7 @@ function globalMul() {
   m *= dexBonus();
   m *= 1 + helperBonus('cash');
   m *= 1 + resBonus('cash');
+  m *= 1 + advBonus('cash');
   if (potOn('cash')) m *= 1.5;
   if (evt.k === 'gold' && evt.t > 0) m *= 2;
   return m;
@@ -238,7 +241,7 @@ function incomePerSec() {
   for (const an of S.animals) s += baseIncome(an) * happyMul(an);
   return s * globalMul();
 }
-const sellValue = an => baseIncome(an) * 20 * (1 + S.reb * .5) * (1 + resBonus('sell'));
+const sellValue = an => baseIncome(an) * 20 * (1 + S.reb * .5) * (1 + resBonus('sell') + advBonus('sell'));
 function slotCap() { return 6 + S.slotUp * 2 + (S.perk.slots ? 10 : 0) + labLv('slots'); }
 const STORE_CAP = 60;
 function slotUpPrice() { return Math.round(200 * Math.pow(9, S.slotUp)); }
@@ -259,6 +262,7 @@ function luck() {
   l *= 1 + S.reb * .1;
   l *= 1 + helperBonus('luck');
   l *= 1 + resBonus('luck');
+  l *= 1 + advBonus('luck');
   if (potOn('luck')) l *= 2;
   return l;
 }
@@ -268,7 +272,7 @@ function xpNeed(L) {
   const g = L < 300 ? (L - 45) / 16 : (300 - 45) / 16 + (L - 300) / 29;
   return Math.max(10, Math.round(120 * Math.pow(2, g)));
 }
-function throwPower() { return Math.round((12 + S.lvl * 5) * (1 + helperBonus('pow') + resBonus('pow') + (potOn('pow') ? .15 : 0))); }
+function throwPower() { return Math.round((12 + S.lvl * 5) * (1 + helperBonus('pow') + resBonus('pow') + advBonus('pow') + (potOn('pow') ? .15 : 0))); }
 function throwDist(meter) { return throwPower() + meter + WX.wind; }
 function areaAt(d) {
   let a = 0;
@@ -537,7 +541,7 @@ function buildPads() {
 {
   for (let i = 0; i < 24; i++) {
     const side = i % 2 ? 1 : -1;
-    const x = side * rnd(50, 54), z = rnd(0, 88);
+    const x = side * rnd(53.5, 55.5), z = rnd(0, 88);
     mesh(CYL, mat('#7c4a24'), .6, 3, .6, x, 1.5, z, HUB);
     mesh(SPH_LO, mat(pick(['#22c55e', '#16a34a', '#4ade80'])), 4, 4, 4, x, 4.4, z, HUB);
   }
@@ -1715,6 +1719,8 @@ function land() {
   if (S.useHfood && S.hfood > 0) { S.hfood--; if (!S.hfood) S.useHfood = false; food = { a: 99, t: 2 }; feed('🍬 사탕 먹이를 썼어요!', '#fdba74'); }
   const win = legendCheck(d) || rollCatch(a, frac, food);
   duelRecord(d);
+  advOnLand(d, food);
+  mealTick();
   TH.catchAn = win;
   TH.runners.forEach(r => scene.remove(r.m));
   TH.runners = [];
@@ -1739,7 +1745,7 @@ function rollCatch(a, frac, food) {
   else if (food.a > a) center = 8;
   else center = [2, 5, 8][food.t];
   const L = luck();
-  let c = center + (frac - .5) * 2.4 + Math.log2(L) * .45;
+  let c = center + (frac - .5) * 2.4 + Math.log2(L) * .45 + mastShift(a);
   const w = [];
   let tot = 0;
   for (let r = 1; r <= 8; r++) {
@@ -1752,11 +1758,11 @@ function rollCatch(a, frac, food) {
   let x = Math.random() * tot, r = 1;
   for (let i = 0; i < 8; i++) { x -= w[i]; if (x <= 0) { r = i + 1; break; } }
   // 크기
-  let sw = SIZES.map((s, i) => s.w * (i >= 2 ? Math.pow(L, .6) : 1) * (i >= 2 && TH.perfect ? 1.3 : 1) * (TH.super && i < 2 ? 0 : 1));
+  let sw = SIZES.map((s, i) => s.w * (i >= 2 ? Math.pow(L, .6) : 1) * (i >= 2 && TH.perfect ? 1.3 : 1) * (TH.super && i < 2 ? 0 : 1) * (i >= 2 ? 1 + advBonus('size') : 1));
   let st = sw.reduce((p, q) => p + q, 0), sx = Math.random() * st, sz = 1;
   for (let i = 0; i < sw.length; i++) { sx -= sw[i]; if (sx <= 0) { sz = i; break; } }
   // 변이
-  const mw = MUTS.map((m, i) => m.w * (i > 0 ? L * (1 + helperBonus('mut')) : 1) * (i === 4 && WX.kind === 'storm' ? 2 : 1) * (i === 3 && nightNow() ? 2 : 1));
+  const mw = MUTS.map((m, i) => m.w * (i > 0 ? L * (1 + helperBonus('mut')) : 1) * (i === 4 && WX.kind === 'storm' ? 2 : 1) * (i === 3 && nightNow() ? 2 : 1) * (i > 0 ? 1 + advBonus('mut') : 1));
   let mt = mw.reduce((p, q) => p + q, 0), mx = Math.random() * mt, mu = 0;
   for (let i = 0; i < mw.length; i++) { mx -= mw[i]; if (mx <= 0) { mu = i; break; } }
   if (evt.k === 'rainbow' && evt.t > 0 && Math.random() < .25) mu = Math.max(mu, 4);
@@ -1786,6 +1792,7 @@ function registerCatch(an) {
   quest('catch', 1);
   starAdd(an.r);
   candyGain(an);
+  advOnCatch(an);
   if (an.r >= 5) quest('rare', 1);
   if (an.r === 8) S.myth++;
   if (an.sz === 4) S.gig++;
@@ -1968,7 +1975,7 @@ function updatePlotAnimals(dt, t) {
 function offlineEarn() {
   const away = (Date.now() - (S.lastT || Date.now())) / 1000;
   if (away < 60 || !S.animals.length) return;
-  const cap = (S.perk.offline ? 86400 : 21600) + helperBonus('off') + labLv('off') * 3600;
+  const cap = (S.perk.offline ? 86400 : 21600) + helperBonus('off') + labLv('off') * 3600 + advBonus('offline') * 3600;
   const sec = Math.min(cap, away);
   const g = incomePerSec() * sec;
   S.money += g;
@@ -1976,7 +1983,7 @@ function offlineEarn() {
   setTimeout(() => {
     $('catchCard').innerHTML = `<div class="big">🌙</div><h2>다시 왔군요!</h2>
       <p style="font-size:15px">자리를 비운 <b>${fmtTime(away)}</b> 동안<br>동물들이 <b style="color:#fef08a;font-size:20px">${money(g)}</b> 를 벌었어요!</p>
-      <p style="font-size:12px;opacity:.8">최대 ${S.perk.offline ? 24 : 6}시간까지 쌓여요${S.perk.offline ? '' : ' (💎 R$ 상점에서 24시간으로 늘릴 수 있어요)'}</p>
+      <p style="font-size:12px;opacity:.8">최대 ${+(cap / 3600).toFixed(1)}시간까지 쌓여요${S.perk.offline ? '' : ' (💎 R$ 상점에서 24시간으로 늘릴 수 있어요)'}</p>
       <button class="btn g" id="offOk">받기!</button>`;
     $('ovInfo').classList.add('on');
     $('offOk').onclick = () => { $('ovInfo').classList.remove('on'); coinSfx(); };
@@ -2028,7 +2035,7 @@ function addXp(v) {
   return up;
 }
 function rep(bonus) {
-  const xp = BARS[S.bar].xp * (S.perk.x2train ? 2 : 1) * (1 + S.reb * .1) * (1 + helperBonus('xp')) * (1 + resBonus('xp')) * (potOn('xp') ? 2 : 1) * (evt.k === 'train' && evt.t > 0 ? 2 : 1) * (bonus ? 5 : 1);
+  const xp = BARS[S.bar].xp * (S.perk.x2train ? 2 : 1) * (1 + S.reb * .1) * (1 + helperBonus('xp')) * (1 + resBonus('xp')) * (1 + advBonus('xp')) * (potOn('xp') ? 2 : 1) * (evt.k === 'train' && evt.t > 0 ? 2 : 1) * (bonus ? 5 : 1);
   addXp(xp);
   S.reps++;
   repCount++;
@@ -2189,6 +2196,7 @@ function openPanel(n, arg) {
   if (n === 'Rank') renderRank();
   if (n === 'Menu') renderMenu();
   if (n === 'Rb') renderRb();
+  if (n === 'Adv') renderAdv();
   sfx(700, .04);
 }
 function refreshOpen() {
@@ -2615,6 +2623,10 @@ function confirmReb() {
     S.store = [];
     S.best = 0;
     S.bestArea = 0;
+    S.adv.giant = null;
+    S.adv.chests = [];
+    S.adv.orders = [];
+    S.adv.league = 0;
     rebuildPlot();
     buildPads();
     buildBars();
@@ -4305,6 +4317,7 @@ function updateCtx() {
     if (near('egg')) L.push(['egg', '🥚 알 상점 열기', () => openPanel('Egg')]);
     if (near('dex')) L.push(['dex', '📖 도감 보기', () => openPanel('Dex')]);
     if (near('reb')) L.push(['reb', '🌀 환생 제단', () => openPanel('Menu')]);
+    if (dist2(P.x, P.z, FARM.x, FARM.z) < 8) L.push(['farm', '🌱 텃밭 돌보기', () => advOpen('farm')]);
     if (near('carn')) L.push(['carn', '🎯 과녁 맞히기 시작', startCarnival]);
     if (near('base') && S.animals.length) L.push(['feed', '😋 모두 먹이 주기 (' + money(feedAllPrice()) + ')', feedAll]);
   }
@@ -4469,8 +4482,9 @@ function labFinish() {
   S.lab.cur = null;
   S.lab.done = (S.lab.done | 0) + 1;
   bigJingle();
-  banner('🔬 연구 완료!<br><small>' + l.e + ' ' + l.n + ' Lv.' + labLv(c.id) + ' · ' + l.d(labLv(c.id)) + '</small>', '#a78bfa', 3200);
-  if (c.id === 'slots') rebuildPlot();
+  banner('🔬 연구 완료!', '#a78bfa', 3200);
+  toast(l.e + ' ' + l.n + ' Lv.' + labLv(c.id) + ' · ' + l.d(labLv(c.id)), 3200);
+  if (c.id === 'slots') { buildPads(); pullFromStore(); rebuildPlot(); }
   saveNow();
   if ($('ovInfo').classList.contains('on') && $('catchCard').querySelector('#labBody')) renderLab();
   return true;
@@ -4800,6 +4814,1150 @@ function updateTips(dt) {
 }
 
 /* =====================================================================
+   55. 🗺️ 모험 수첩 — 공통 (저장 · 보너스 · 창)
+   - 텃밭, 부엌, 주문, 경주, 사냥(거인·보물), 꾸미기, 숙련, 기록을 한 창에 모았어요
+   - 보상은 돈·별·재료·유물뿐이에요 (로벅스는 주지 않아요)
+   ===================================================================== */
+const { CROPS, WILDING, RECIPES, BUFFN, CLIENTS, REPS, TRACKS, LEAGUES, GIANTS, RELICSETS, DECOS, MASTERY, ADVACH } = D.ADV;
+const CROP_MAP = {};
+CROPS.forEach(c => { CROP_MAP[c.id] = c; });
+const ING = {};
+CROPS.concat(WILDING).forEach(c => { ING[c.id] = c; });
+const PLOT_N = 6;
+function defAdv() {
+  return {
+    plots: [], bag: {}, harvest: 0,
+    meal: null, cooked: 0, book: {},
+    orders: [], ordersDone: 0, rep: 0, skipDay: '', skips: 0,
+    league: 0, topLeague: 0, wins: 0, races: 0, raceDay: '', paid: 0,
+    giant: null, giantNext: 0, giants: 0, giantKinds: {},
+    chests: [], chestN: 0, relics: {}, dust: 0,
+    deco: {},
+    mast: {}, mastClaim: {},
+    ach: {}, log: [],
+    trialBest: 0, trialDay: ''
+  };
+}
+// 예전 저장에 없던 칸은 기본값으로 채우고, 모양이 이상한 값은 버려요
+function mergeAdv(d) {
+  const s = defAdv();
+  if (!d || typeof d !== 'object') return s;
+  for (const k in s) if (d[k] !== undefined && d[k] !== null) s[k] = d[k];
+  for (const k of ['bag', 'book', 'giantKinds', 'relics', 'deco', 'mast', 'mastClaim', 'ach']) s[k] = Object.assign({}, d[k] || {});
+  s.plots = Array.isArray(d.plots) ? d.plots.slice(0, PLOT_N).map(p => (p && D.ADV.CROPS.some(c => c.id === p.id) ? p : null)) : [];
+  s.orders = Array.isArray(d.orders) ? d.orders.filter(o => o && o.need > 0 && AREAS[o.area]) : [];
+  s.chests = Array.isArray(d.chests) ? d.chests.filter(c => c && isFinite(c.d)) : [];
+  s.log = Array.isArray(d.log) ? d.log.slice(0, 30) : [];
+  if (s.meal && !D.ADV.RECIPES.some(r => r.id === s.meal.id)) s.meal = null;
+  if (s.giant && !D.ADV.GIANTS[s.giant.i]) s.giant = null;
+  return s;
+}
+const today = () => new Date().toISOString().slice(0, 10);
+const decoLv = id => (S.adv.deco[id] | 0);
+const decoTotal = () => DECOS.reduce((s, d) => s + decoLv(d.id), 0);
+const repTier = () => REPS.reduce((t, r, i) => (S.adv.rep >= r.v ? i : t), 0);
+const relicCount = () => Object.keys(S.adv.relics).length;
+const relicSetDone = i => RELICSETS[i].items.every((x, j) => S.adv.relics[i + '_' + j]);
+const mastLv = a => MASTERY.filter(v => (S.adv.mast[a] | 0) >= v).length;
+function mastTotal() {
+  let s = 0;
+  for (let a = 0; a < NA; a++) s += mastLv(a);
+  return s;
+}
+// 모험 수첩에서 얻는 모든 보너스를 한 곳에서 더해요
+function advBonus(k) {
+  const A2 = S.adv;
+  let v = 0;
+  if (A2.meal && A2.meal.left > 0) {
+    const r = RECIPES.find(x => x.id === A2.meal.id);
+    if (r && r.buff[k]) v += r.buff[k];
+  }
+  for (const d of DECOS) if (d.buff[k]) v += d.buff[k] * decoLv(d.id);
+  for (let i = 0; i < RELICSETS.length; i++) if (RELICSETS[i].buff[k] && relicSetDone(i)) v += RELICSETS[i].buff[k];
+  v += REPS[repTier()].buff[k] || 0;
+  if (k === 'cash') v += mastTotal() * .005;
+  if (k === 'pow') v += Math.min(5, A2.topLeague) * .006;
+  return v;
+}
+function buffText(b) {
+  return Object.keys(b).map(k => k === 'offline' ? '오프라인 시간 +' + b[k] + '시간' : k === 'sell' ? '판매가 +' + Math.round(b[k] * 100) + '%' : BUFFN[k] + ' +' + +(b[k] * 100).toFixed(1) + '%').join(' · ');
+}
+function advLog(t) {
+  S.adv.log.unshift({ t, at: Date.now() });
+  if (S.adv.log.length > 30) S.adv.log.length = 30;
+}
+// 초당 수입에 비례하는 돈 (처음에도 쓸모 있도록 최소값이 있어요)
+const advCash = (sec, min) => Math.max(min, incomePerSec() * sec);
+function advPay(g) {
+  S.money += g;
+  S.earned += g;
+  return g;
+}
+function bagAdd(id, n) { S.adv.bag[id] = (S.adv.bag[id] | 0) + n; }
+function disposeSprite(s) {
+  if (s.parent) s.parent.remove(s);
+  if (s.material.map) s.material.map.dispose();
+  s.material.dispose();
+}
+const ADV_TABS = [['farm', '🌱 텃밭'], ['cook', '🍳 부엌'], ['order', '📦 주문'], ['race', '🏁 경주'], ['hunt', '🗺️ 사냥'], ['deco', '⛲ 꾸미기'], ['mast', '🎖️ 숙련'], ['log', '📔 기록']];
+let advTab = 'farm';
+function advOpen(tab) {
+  if (tab) advTab = tab;
+  openPanel('Adv');
+}
+function advRow(em, title, sub, btn, style) {
+  return `<div class="row" style="${style || ''}"><div class="em">${em}</div><div class="tx"><b>${title}</b><small>${sub}</small></div>${btn || ''}</div>`;
+}
+function advBtn(act, arg, text, ok, cls) {
+  return `<button data-act="${act}" data-arg="${arg}" class="${ok === false ? 'dis' : cls || ''}">${text}</button>`;
+}
+function renderAdv() {
+  if (advTab !== 'race' && RACE.on) raceAbort();
+  let h = `<div class="tabs" style="flex-wrap:wrap;justify-content:center">${ADV_TABS.map(([k, n]) => `<button data-at="${k}" class="${advTab === k ? 'on' : ''}">${n}${advDot(k) ? ' 🔴' : ''}</button>`).join('')}</div>`;
+  h += `<div class="stats"><span>💵 ${money(S.money)}</span><span>⭐ ${fmtInt(S.star || 0)}</span></div>`;
+  const draw = { farm: farmHtml, cook: cookHtml, order: orderHtml, race: raceHtml, hunt: huntHtml, deco: decoHtml, mast: mastHtml, log: logHtml };
+  h += draw[advTab]();
+  const body = $('advBody');
+  body.innerHTML = h;
+  body.querySelectorAll('[data-at]').forEach(b => { b.onclick = () => { advTab = b.dataset.at; renderAdv(); }; });
+  body.querySelectorAll('[data-act]').forEach(b => { b.onclick = () => advAct(b.dataset.act, b.dataset.arg); });
+  if (advTab === 'race') raceBind();
+}
+function advAct(act, arg) {
+  const fn = {
+    plant: () => plantCrop(arg), seed: () => { farmSeed = arg; }, water: () => waterPlot(+arg), harvest: () => harvestPlot(+arg),
+    harvestAll: harvestAll, plantAll: plantAll, cook: () => cookRecipe(arg), deliver: () => claimOrder(+arg), skip: () => skipOrder(+arg),
+    pick: () => { RACE.pick = arg; }, race: raceStart, league: () => { S.adv.league = +arg; }, summon: summonGiant, flee: () => endGiant(false),
+    chest: refreshChests, trial: startTrial, quit: () => endTrial(true), deco: () => buyDeco(arg), mast: () => claimMastery(+arg),
+    forge: forgeRelic, goto: () => { advTab = arg; }
+  }[act];
+  if (!fn) return;
+  fn();
+  if ($('ovAdv').classList.contains('on')) renderAdv();
+}
+function advDot(k) {
+  const A2 = S.adv;
+  if (k === 'farm') return A2.plots.some(p => p && cropLeft(p) <= 0);
+  if (k === 'order') return A2.orders.some(o => o.got >= o.need);
+  if (k === 'hunt') return !A2.giant && Date.now() >= A2.giantNext && S.caught >= 10;
+  if (k === 'mast') return AREAS.some((ar, a) => (A2.mastClaim[a] | 0) < mastLv(a));
+  return false;
+}
+
+/* =====================================================================
+   56. 🌱 텃밭 (실제 시간으로 자라요 · 꺼져 있어도 자라요)
+   ===================================================================== */
+let farmSeed = 'carrot';
+const cropLeft = p => (p.at + CROP_MAP[p.id].sec * 1000 - Date.now()) / 1000;
+const plotOpen = i => i < 2 + Math.min(PLOT_N - 2, Math.floor(S.adv.harvest / 6));
+const cropOpen = c => S.adv.harvest >= c.need;
+const seedPrice = c => Math.round(advCash(c.cost, c.min));
+function plantAt(i, c) {
+  if (!plotOpen(i) || S.adv.plots[i] || !cropOpen(c)) return false;
+  const price = seedPrice(c);
+  if (S.money < price) return false;
+  S.money -= price;
+  for (let k = 0; k < i; k++) if (S.adv.plots[k] === undefined) S.adv.plots[k] = null;
+  S.adv.plots[i] = { id: c.id, at: Date.now(), wet: 0 };
+  return true;
+}
+function plantCrop(i) {
+  const c = CROP_MAP[farmSeed];
+  if (!plantAt(+i, c)) return toast('🌱 심을 수 없어요 · 씨앗값 ' + money(seedPrice(c)));
+  sfx(520, .1);
+  saveNow();
+}
+function plantAll() {
+  const c = CROP_MAP[farmSeed];
+  let n = 0;
+  for (let i = 0; i < PLOT_N; i++) if (plantAt(i, c)) n++;
+  toast(n ? '🌱 ' + c.n + ' ' + n + '칸 심었어요' : '심을 빈 밭이 없거나 돈이 부족해요');
+  if (n) saveNow();
+}
+// 물은 작물마다 한 번 줄 수 있고 남은 시간의 30%를 줄여요
+function waterPlot(i) {
+  const p = S.adv.plots[i];
+  if (!p || p.wet) return;
+  const left = cropLeft(p);
+  if (left <= 0) return;
+  p.at -= left * 300;
+  p.wet = 1;
+  sfx(900, .08, 'sine');
+  saveNow();
+}
+function harvestPlot(i, quiet) {
+  const p = S.adv.plots[i];
+  if (!p || cropLeft(p) > 0) return 0;
+  const c = CROP_MAP[p.id];
+  const rainy = WX.kind === 'rain' || WX.kind === 'storm';
+  const n = c.yield + (p.wet ? 1 : 0) + (rainy && Math.random() < .5 ? 1 : 0);
+  bagAdd(c.id, n);
+  S.adv.plots[i] = null;
+  S.adv.harvest++;
+  if (!quiet) { toast(c.em + ' ' + c.n + ' ' + n + '개 수확!'); coinSfx(); saveNow(); }
+  advAchCheck();
+  return n;
+}
+function harvestAll() {
+  let n = 0;
+  for (let i = 0; i < PLOT_N; i++) n += harvestPlot(i, true);
+  toast(n ? '🧺 재료 ' + n + '개 수확!' : '아직 다 자란 작물이 없어요');
+  if (n) { coinSfx(); saveNow(); }
+}
+function bagText() {
+  const list = Object.keys(ING).filter(k => S.adv.bag[k] > 0).map(k => `<span>${ING[k].em} ${ING[k].n} ${S.adv.bag[k]}</span>`);
+  return `<div class="stats">${list.length ? list.join('') : '<span>🎒 재료가 없어요</span>'}</div>`;
+}
+function farmHtml() {
+  let h = bagText() + '<h3>🌰 심을 씨앗 고르기</h3><div class="agrid">';
+  CROPS.forEach(c => {
+    const open = cropOpen(c);
+    h += `<div class="ac ${open ? '' : 'lock'}" ${open ? `data-act="seed" data-arg="${c.id}"` : ''} style="${farmSeed === c.id ? 'border-color:#facc15' : ''}"><div class="e">${open ? c.em : '🔒'}</div><b>${c.n}</b>${open ? money(seedPrice(c)) + '<br>' + fmtTime(c.sec) : '수확 ' + c.need + '번'}</div>`;
+  });
+  h += '</div><h3>🪴 내 밭 (수확 ' + fmtInt(S.adv.harvest) + '번 · 6번마다 밭이 늘어요)</h3>';
+  for (let i = 0; i < PLOT_N; i++) {
+    const p = S.adv.plots[i];
+    if (!plotOpen(i)) h += advRow('🔒', (i + 1) + '번 밭', '수확 ' + (i - 1) * 6 + '번이면 열려요', '', 'opacity:.5');
+    else if (!p) h += advRow('🟫', (i + 1) + '번 밭', '비어 있어요', advBtn('plant', i, CROP_MAP[farmSeed].em + ' 심기', S.money >= seedPrice(CROP_MAP[farmSeed])));
+    else {
+      const c = CROP_MAP[p.id], left = cropLeft(p);
+      const btn = left <= 0 ? advBtn('harvest', i, '수확', true) : p.wet ? advBtn('', i, '💧 줬음', false) : advBtn('water', i, '💧 물 주기', true, 'eq');
+      h += advRow(left <= 0 ? c.em : '🌿', (i + 1) + '번 밭 · ' + c.n, `<span data-until="${p.at + c.sec * 1000}">${left > 0 ? '⏳ ' + fmtTime(left) : '✅ 다 자랐어요!'}</span>`, btn);
+    }
+  }
+  return h + '<div style="display:flex;gap:6px"><button class="btn g" data-act="harvestAll" data-arg="">🧺 모두 수확</button><button class="btn y" data-act="plantAll" data-arg="">🌱 빈 밭 모두 심기</button></div>';
+}
+/* ---------- 3D 텃밭 ---------- */
+const FARM = { x: -45, z: 14, crops: [], keys: [] };
+{
+  const g = new THREE.Group();
+  g.position.set(FARM.x, 0, FARM.z);
+  HUB.add(g);
+  for (let i = 0; i < PLOT_N; i++) {
+    const px = (i % 2) * 5 - 2.5, pz = Math.floor(i / 2) * 5 - 5;
+    mesh(BOX, mat('#78350f'), 4.2, .35, 4.2, px, .18, pz, g);
+    const crop = new THREE.Group();
+    crop.position.set(px, .35, pz);
+    g.add(crop);
+    FARM.crops.push(crop);
+  }
+  const l = label('🌱 내 텃밭', '#bbf7d0', 6);
+  l.position.set(0, 5, -8);
+  g.add(l);
+}
+function updateFarm3d() {
+  FARM.crops.forEach((g, i) => {
+    const p = S.adv.plots[i];
+    const stage = !plotOpen(i) ? -1 : !p ? 0 : cropLeft(p) <= 0 ? 3 : cropLeft(p) < CROP_MAP[p.id].sec / 2 ? 2 : 1;
+    const key = stage + (p ? p.id : '');
+    if (FARM.keys[i] === key) return;
+    FARM.keys[i] = key;
+    while (g.children.length) g.remove(g.children[0]);
+    if (stage < 0) { mesh(BOX, mat('#57534e'), 3.6, .2, 3.6, 0, .1, 0, g); return; }
+    if (!stage) return;
+    const fruit = ['carrot', 'wheat', 'berry', 'corn', 'pepper', 'melon', 'star'].indexOf(p.id);
+    const col = ['#f97316', '#fde68a', '#ef4444', '#facc15', '#dc2626', '#15803d', '#fef08a'][fruit];
+    for (let k = 0; k < 4; k++) {
+      const x = (k % 2) * 1.8 - .9, z = Math.floor(k / 2) * 1.8 - .9, h = stage * .45;
+      mesh(CYL, mat('#16a34a'), .2, h, .2, x, h / 2, z, g);
+      mesh(SPH_LO, mat(stage === 3 ? col : '#4ade80'), .35 * stage, .35 * stage, .35 * stage, x, h + .15, z, g);
+    }
+  });
+}
+
+/* =====================================================================
+   57. 🍳 부엌 (재료로 요리를 만들어 먹으면 몇 번 던지는 동안 힘이 나요)
+   ===================================================================== */
+const canCook = r => Object.keys(r.need).every(k => (S.adv.bag[k] | 0) >= r.need[k]);
+function cookRecipe(id) {
+  const r = RECIPES.find(x => x.id === id);
+  if (!r) return;
+  if (!canCook(r)) return toast('🍳 재료가 부족해요');
+  for (const k in r.need) S.adv.bag[k] -= r.need[k];
+  const first = !S.adv.book[id];
+  S.adv.book[id] = (S.adv.book[id] | 0) + 1;
+  S.adv.cooked++;
+  // 같은 요리는 횟수가 쌓이고, 다른 요리를 먹으면 바뀌어요
+  const keep = S.adv.meal && S.adv.meal.id === id ? S.adv.meal.left : 0;
+  S.adv.meal = { id, left: Math.min(60, keep + r.throws) };
+  if (first) { starAdd(10); advLog('📗 새 요리: ' + r.n); }
+  toast(r.em + ' ' + r.n + ' 냠냠! ' + buffText(r.buff) + (first ? ' · 🆕 ⭐10' : ''), 3000);
+  jingle();
+  advAchCheck();
+  updateHud(true);
+  saveNow();
+}
+function mealTick() {
+  const m = S.adv.meal;
+  if (!m) return;
+  m.left--;
+  if (m.left <= 0) {
+    S.adv.meal = null;
+    feed('🍽️ 요리의 힘이 다 됐어요. 부엌에서 새로 만들어 보세요', '#fdba74');
+  }
+}
+function cookHtml() {
+  let h = bagText();
+  const m = S.adv.meal;
+  if (m) {
+    const r = RECIPES.find(x => x.id === m.id);
+    h += advRow(r.em, '지금 먹은 요리: ' + r.n, buffText(r.buff) + ' · 던지기 ' + m.left + '번 남음', '', 'border:2px solid #facc15');
+  }
+  h += `<h3>📗 요리책 (${Object.keys(S.adv.book).length}/${RECIPES.length})</h3>`;
+  RECIPES.forEach(r => {
+    const need = Object.keys(r.need).map(k => `<span style="color:${(S.adv.bag[k] | 0) >= r.need[k] ? '#86efac' : '#fca5a5'}">${ING[k].em}${S.adv.bag[k] | 0}/${r.need[k]}</span>`).join(' ');
+    h += advRow(r.em, r.n + (S.adv.book[r.id] ? ' ×' + S.adv.book[r.id] : ' 🆕'), need + '<br>' + buffText(r.buff) + ' (' + r.throws + '번)', advBtn('cook', r.id, '요리', canCook(r)));
+  });
+  h += '<h3>🧺 야생 재료 찾는 곳</h3>' + WILDING.map(w => advRow(w.em, w.n, w.areas.map(a => AREAS[a].em + AREAS[a].n).join(', ') + ' 동물을 잡으면 나와요')).join('');
+  return h;
+}
+function dropIngredient(an) {
+  const w = WILDING.find(x => x.areas.includes(an.a));
+  if (!w || Math.random() > .45 + an.r * .04) return;
+  const n = an.sz >= 3 || an.mu ? 2 : 1;
+  bagAdd(w.id, n);
+  setTimeout(() => floatText(w.em + ' +' + n, innerWidth / 2, innerHeight * .36, '#bbf7d0', 20), 500);
+}
+
+/* =====================================================================
+   58. 📦 주문 게시판 (원하는 동물을 새로 잡으면 보상 · 평판이 올라요)
+   ===================================================================== */
+const ORDER_KINDS = ['count', 'rank', 'size', 'mut', 'perfect'];
+function makeOrder() {
+  const reach = areaAt(throwPower() + 10);
+  const area = Math.max(0, reach - ri(0, Math.min(2, reach)));
+  const k = pick(ORDER_KINDS);
+  const o = { id: uid(), k, area, got: 0, need: 1, rank: 0, who: ri(0, CLIENTS.length - 1), val: 1 };
+  if (k === 'count') { o.need = ri(3, 6); o.val = 1; }
+  if (k === 'rank') { o.rank = ri(4, 6); o.need = ri(1, 2); o.val = o.rank - 2; }
+  if (k === 'size') { o.need = 1; o.val = 3; }
+  if (k === 'mut') { o.need = 1; o.val = 4; }
+  if (k === 'perfect') { o.need = ri(2, 4); o.val = 2; }
+  return o;
+}
+function fillOrders() {
+  while (S.adv.orders.length < 3) S.adv.orders.push(makeOrder());
+}
+function orderText(o) {
+  const a = AREAS[o.area].em + ' ' + AREAS[o.area].n;
+  if (o.k === 'count') return a + ' 동물 ' + o.need + '마리';
+  if (o.k === 'rank') return a + '의 ' + o.rank + '순위 이상 동물 ' + o.need + '마리';
+  if (o.k === 'size') return a + '의 큰 동물(큰 크기 이상)';
+  if (o.k === 'mut') return '아무 지역에서나 변이 동물';
+  return a + '에 완벽한 던지기로 ' + o.need + '마리';
+}
+function orderMatch(o, an, perfect) {
+  if (o.k === 'mut') return an.mu > 0;
+  if (an.a !== o.area) return false;
+  if (o.k === 'rank') return an.r >= o.rank;
+  if (o.k === 'size') return an.sz >= 2;
+  if (o.k === 'perfect') return perfect;
+  return true;
+}
+function orderProgress(an) {
+  for (const o of S.adv.orders) {
+    if (o.got >= o.need || !orderMatch(o, an, TH.st === 'done' && TH.perfect)) continue;
+    o.got++;
+    if (o.got >= o.need) {
+      feed(CLIENTS[o.who].em + ' 주문 준비 완료! 🗺️ 모험 › 📦 주문에서 배달해요', '#86efac');
+      sfx(1100, .12);
+    }
+  }
+}
+function orderReward(o) {
+  return { cash: advCash(o.val * 70, o.val * 150 * (1 + o.area * o.area)), stars: o.val * 4, rep: o.val };
+}
+function claimOrder(i) {
+  const o = S.adv.orders[i];
+  if (!o || o.got < o.need) return;
+  const r = orderReward(o);
+  const before = repTier();
+  advPay(r.cash);
+  starAdd(r.stars);
+  S.adv.rep += r.rep;
+  S.adv.ordersDone++;
+  const w = pick(WILDING);
+  bagAdd(w.id, 2);
+  S.adv.orders[i] = makeOrder();
+  toast('📦 배달 완료! ' + money(r.cash) + ' · ⭐' + r.stars + ' · ' + w.em + '×2', 2800);
+  coinSfx();
+  if (repTier() > before) { banner('🎖️ ' + REPS[repTier()].n + ' 승급!', '#fde047', 2800); advLog('🎖️ 평판 승급: ' + REPS[repTier()].n); }
+  advAchCheck();
+  saveNow();
+}
+function skipOrder(i) {
+  if (!S.adv.orders[i]) return;
+  if (S.adv.skipDay !== today()) { S.adv.skipDay = today(); S.adv.skips = 0; }
+  if (S.adv.skips >= 5) return toast('오늘은 주문을 더 바꿀 수 없어요');
+  S.adv.skips++;
+  S.adv.orders[i] = makeOrder();
+  saveNow();
+}
+function orderHtml() {
+  fillOrders();
+  const t = repTier(), next = REPS[t + 1];
+  let h = advRow('🎖️', REPS[t].n + ' (평판 ' + S.adv.rep + ')', (buffText(REPS[t].buff) || '아직 보너스가 없어요') + (next ? '<br>다음: ' + next.n + ' (평판 ' + next.v + ') ' + buffText(next.buff) : ''));
+  const left = S.adv.skipDay === today() ? 5 - S.adv.skips : 5;
+  h += `<h3>📋 오늘의 주문 · 완료 ${fmtInt(S.adv.ordersDone)}건</h3>`;
+  S.adv.orders.forEach((o, i) => {
+    const c = CLIENTS[o.who], r = orderReward(o);
+    const btn = o.got >= o.need ? advBtn('deliver', i, '배달!', true) : advBtn('skip', i, '바꾸기 ' + left, left > 0, 'eq');
+    h += advRow(c.em, c.n + ' · ' + o.got + '/' + o.need, orderText(o) + '<br>💵 ' + money(r.cash) + ' · ⭐ ' + r.stars + ' · 평판 +' + r.rep, btn);
+  });
+  return h + '<p style="font-size:12px;opacity:.8;text-align:center">주문을 받은 뒤에 새로 잡은 동물만 세어요. 동물은 계속 내 것이에요.</p>';
+}
+
+/* =====================================================================
+   59. 🏁 동물 경주 (허들 앞에서 점프! · 응원하면 빨라지지만 지쳐요)
+   ===================================================================== */
+const RACE = { on: false, pick: '', run: [], t: 0, hurdles: [], track: 0, order: [], result: null, cv: null };
+const RACE_PAID = 8;
+function raceTeam() {
+  return S.animals.concat(S.store).slice().sort((a, b) => (b.r + b.sz) - (a.r + a.sz) || (b.lv || 1) - (a.lv || 1)).slice(0, 8);
+}
+const raceTrack = () => (S.adv.races + S.adv.league) % TRACKS.length;
+function raceSpeed(r, sz, lv, type, tr) {
+  const fit = tr.fast.includes(type) ? 1.12 : tr.slow.includes(type) ? .9 : 1;
+  return (8 + r * .55 + sz * .25 + Math.min(20, lv - 1) * .08) * fit;
+}
+const raceFee = () => Math.round(advCash(20, 50 * (S.adv.league + 1)));
+function raceStart() {
+  if (RACE.on) return;
+  const an = raceTeam().find(x => x.id === RACE.pick) || raceTeam()[0];
+  if (!an) return toast('🐾 동물이 있어야 경주에 나갈 수 있어요');
+  const fee = raceFee();
+  if (S.money < fee) return toast('참가비가 부족해요 (' + money(fee) + ')');
+  S.money -= fee;
+  const lg = LEAGUES[S.adv.league];
+  RACE.track = raceTrack();
+  const tr = TRACKS[RACE.track], d = animalDef(an);
+  const mk = (em, name, sp, me) => ({ em, name, sp, me, x: 0, st: 100, boost: 0, stun: 0, air: 0, next: 0, done: 0 });
+  RACE.run = [mk(d.em, an.name || d.n, raceSpeed(an.r, an.sz, an.lv || 1, d.t, tr), true)];
+  for (let i = 0; i < 3; i++) {
+    const rd = ANIMALS[ri(0, Math.max(0, S.bestArea))][clamp(Math.round(lg.rank), 1, 8) - 1];
+    RACE.run.push(mk(rd.em, rd.n, raceSpeed(lg.rank, 1, 3, rd.t, tr) * rnd(.93, 1.06), false));
+  }
+  RACE.hurdles = [];
+  for (let i = 1; i <= tr.hurdles; i++) RACE.hurdles.push(tr.len * i / (tr.hurdles + 1) + rnd(-4, 4));
+  RACE.on = true;
+  RACE.t = -2;
+  RACE.order = [];
+  RACE.result = null;
+  S.adv.races++;
+  sfx(440, .15);
+}
+function raceJump() {
+  const me = RACE.run[0];
+  if (!RACE.on || RACE.t < 0 || me.air > 0 || me.stun > 0) return;
+  me.air = .55;
+  sfx(760, .07);
+}
+function raceCheer() {
+  const me = RACE.run[0];
+  if (!RACE.on || RACE.t < 0 || me.st < 20) return;
+  me.st -= 20;
+  me.boost = Math.min(1.5, me.boost + .7);
+  sfx(980, .06, 'square', .04);
+}
+function raceAbort() {
+  RACE.on = false;
+  RACE.run = [];
+  toast('🏳️ 경주를 포기했어요');
+  saveNow();
+}
+function raceStep(dt) {
+  RACE.t += dt;
+  if (RACE.t < 0) return;
+  const tr = TRACKS[RACE.track];
+  for (const r of RACE.run) {
+    if (r.done) continue;
+    r.stun = Math.max(0, r.stun - dt);
+    r.air = Math.max(0, r.air - dt);
+    r.boost = Math.max(0, r.boost - dt);
+    r.st = Math.min(100, r.st + dt * 7);
+    const tired = r.me && r.st < 15 ? .88 : 1;
+    const v = r.stun > 0 ? r.sp * .3 : r.sp * tired * (r.boost > 0 ? 1.3 : 1) * (r.me ? 1 : 1 + Math.sin(RACE.t * 2 + r.sp) * .08);
+    const before = r.x;
+    r.x += v * dt;
+    const h = RACE.hurdles[r.next];
+    if (h !== undefined) {
+      // 경쟁 동물은 가끔 실수해요
+      if (!r.me && r.air <= 0 && h - r.x < r.sp * .2 && Math.random() < .8 - S.adv.league * .02) r.air = .55;
+      if (before < h && r.x >= h) {
+        r.next++;
+        if (r.air <= 0) { r.stun = .9; if (r.me) sfx(150, .2, 'sawtooth', .05); }
+        else if (r.me) r.st = Math.min(100, r.st + 8);
+      }
+    }
+    if (r.x >= tr.len) { r.x = tr.len; r.done = RACE.t; RACE.order.push(r); }
+  }
+  if (RACE.run[0].done || RACE.order.length >= 3) raceFinish();
+}
+function raceFinish() {
+  const me = RACE.run[0];
+  const place = me.done ? RACE.order.indexOf(me) + 1 : 4;
+  RACE.on = false;
+  const lg = LEAGUES[S.adv.league];
+  if (S.adv.raceDay !== today()) { S.adv.raceDay = today(); S.adv.paid = 0; }
+  const full = S.adv.paid < RACE_PAID;
+  const share = [1, .45, .2, 0][place - 1];
+  let g = 0, stars = 0;
+  if (share) {
+    g = advPay(advCash(lg.pay, 300 * (S.adv.league + 1)) * share * (full ? 1 : .15));
+    if (full) { stars = Math.max(1, Math.round(lg.stars * share)); starAdd(stars); S.adv.paid++; }
+  }
+  let up = '';
+  if (place === 1) {
+    S.adv.wins++;
+    if (S.adv.league + 1 > S.adv.topLeague) {
+      S.adv.topLeague = S.adv.league + 1;
+      up = LEAGUES[S.adv.league + 1] ? '🔓 ' + LEAGUES[S.adv.league + 1].n + ' 개방! 던지기 거리 +0.6%' : '👑 모든 리그 제패!';
+      advLog('🏁 ' + lg.n + ' 첫 우승 (' + me.name + ')');
+    }
+    bigJingle();
+  } else jingle();
+  RACE.result = { place, g, stars, up };
+  advAchCheck();
+  saveNow();
+  if ($('ovAdv').classList.contains('on') && advTab === 'race') renderAdv();
+}
+function raceDraw() {
+  const c = RACE.cv;
+  if (!c || !c.isConnected) return;
+  const x = c.getContext('2d'), tr = TRACKS[RACE.track];
+  const W = c.width, lane = c.height / 4, px = v => 20 + v / tr.len * (W - 70);
+  x.fillStyle = tr.col;
+  x.fillRect(0, 0, W, c.height);
+  x.fillStyle = '#ffffff55';
+  for (let i = 1; i < 4; i++) x.fillRect(0, i * lane, W, 2);
+  x.fillStyle = '#fff';
+  x.fillRect(px(tr.len) + 14, 0, 5, c.height);
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  RACE.run.forEach((r, i) => {
+    const y = i * lane + lane * .6;
+    x.font = '18px sans-serif';
+    RACE.hurdles.forEach(h => x.fillText('🚧', px(h) + 14, y + 4));
+    x.font = '28px sans-serif';
+    const jump = r.air > 0 ? Math.sin((1 - r.air / .55) * Math.PI) * 20 : 0;
+    x.fillText(r.em, px(r.x) + 6, y - jump);
+    x.font = 'bold 11px sans-serif';
+    if (r.me) x.fillText('▶ 나', 16, i * lane + 10);
+    if (r.stun > 0) x.fillText('💫', px(r.x) + 24, y - 14);
+    if (r.boost > 0) x.fillText('💨', px(r.x) - 20, y);
+  });
+  const me = RACE.run[0];
+  x.fillStyle = '#0008';
+  x.fillRect(W - 112, 4, 106, 12);
+  x.fillStyle = me && me.st < 20 ? '#ef4444' : '#facc15';
+  x.fillRect(W - 109, 6, me ? me.st : 100, 8);
+  if (RACE.on && RACE.t < 0) {
+    x.font = 'bold 46px sans-serif';
+    x.fillStyle = '#fff';
+    x.fillText(Math.ceil(-RACE.t), W / 2, c.height / 2);
+  }
+}
+function raceHtml() {
+  const tr = TRACKS[RACE.on || RACE.result ? RACE.track : raceTrack()], lg = LEAGUES[S.adv.league];
+  if (RACE.on) {
+    return `<h3>${tr.em} ${tr.n} · ${lg.n}</h3><canvas id="raceCv" width="520" height="220" style="width:100%;height:auto;border-radius:12px"></canvas>
+      <div style="display:flex;gap:10px"><button class="btn y" id="rcJump" style="padding:20px;font-size:20px">⤴️ 점프</button><button class="btn r" id="rcCheer" style="padding:20px;font-size:20px">📣 응원</button></div>
+      <p style="font-size:12px;text-align:center;opacity:.85">🚧 바로 앞에서 점프! 응원은 노란 체력을 20 써요</p>`;
+  }
+  let h = '';
+  const res = RACE.result;
+  if (res) h += advRow(['🥇', '🥈', '🥉', '😅'][res.place - 1], res.place + '등!', (res.g ? '💵 ' + money(res.g) + (res.stars ? ' · ⭐ ' + res.stars : '') : '아쉬워요, 다시 도전!') + (res.up ? '<br>' + res.up : ''), '', 'border:2px solid #facc15');
+  h += '<h3>🏆 리그</h3><div class="agrid">';
+  LEAGUES.forEach((l, i) => {
+    const open = i <= S.adv.topLeague;
+    h += `<div class="ac ${open ? '' : 'lock'}" ${open ? `data-act="league" data-arg="${i}"` : ''} style="${S.adv.league === i ? 'border-color:#facc15' : ''}"><div class="e">${!open ? '🔒' : S.adv.topLeague > i ? '🏅' : '🏁'}</div><b>${l.n}</b>상금 ${l.pay}초 수입</div>`;
+  });
+  const left = S.adv.raceDay === today() ? RACE_PAID - S.adv.paid : RACE_PAID;
+  h += `</div><h3>${tr.em} 다음 코스: ${tr.n} (허들 ${tr.hurdles}개)</h3><p style="font-size:12px;margin:0">잘 달리는 몸: ${tr.fast.map(t => RACE_BODY[t]).join(', ')} · 느린 몸: ${tr.slow.map(t => RACE_BODY[t]).join(', ')}<br>오늘 제대로 된 상금 ${Math.max(0, left)}번 남음 (그 뒤에는 15%) · 통산 ${S.adv.wins}승/${S.adv.races}판</p>`;
+  const team = raceTeam();
+  if (!team.length) return h + '<p style="text-align:center">먼저 동물을 잡아 오세요</p>';
+  if (!team.some(a => a.id === RACE.pick)) RACE.pick = team[0].id;
+  h += '<h3>🐾 선수 고르기</h3><div class="agrid">';
+  team.forEach(a => {
+    const d = animalDef(a), mul = tr.fast.includes(d.t) ? '⬆️ 유리' : tr.slow.includes(d.t) ? '⬇️ 불리' : '보통';
+    h += `<div class="ac" data-act="pick" data-arg="${a.id}" style="${RACE.pick === a.id ? 'border-color:#facc15' : ''}"><div class="e">${d.em}</div><b>${esc(a.name || d.n)}</b>★${a.r} ${mul}</div>`;
+  });
+  return h + `</div><button class="btn g" data-act="race" data-arg="">🏁 출발! (참가비 ${money(raceFee())})</button>`;
+}
+const RACE_BODY = { quad: '네 발', bird: '새', fish: '물고기', octo: '문어', serpent: '뱀', biped: '두 발', insect: '곤충', blob: '말랑이', crab: '게', hop: '깡충이', dino: '공룡' };
+function raceBind() {
+  RACE.cv = $('advBody').querySelector('#raceCv');
+  if (!RACE.cv) return;
+  const bind = (id, fn) => { const b = $('advBody').querySelector(id); b.addEventListener('pointerdown', e => { e.preventDefault(); fn(); }); };
+  bind('#rcJump', raceJump);
+  bind('#rcCheer', raceCheer);
+  raceDraw();
+}
+function updateRace(dt) {
+  if (!RACE.on) return;
+  if (!$('ovAdv').classList.contains('on')) { raceAbort(); return; }
+  raceStep(dt);
+  if (RACE.on) raceDraw();
+}
+
+/* =====================================================================
+   60. 🍖 배고픈 거인 (정해진 거리 가까이 먹이를 떨어뜨려 배를 채워 줘요)
+   ===================================================================== */
+const GIANT = { m: null, label: null, key: '', anim: null };
+const GIANT_SEC = 300, GIANT_THROWS = 12;
+function giantPick() {
+  const reach = areaAt(throwPower() + 20);
+  const list = GIANTS.map((g, i) => i).filter(i => GIANTS[i].a <= reach);
+  const fresh = list.filter(i => !S.adv.giantKinds[i]);
+  return pick(fresh.length ? fresh : list);
+}
+// 거인은 지금 힘으로 닿는 거리에 앉아 있어요
+const reachSpot = () => clamp(throwPower() + rnd(4, 16) + WX.wind, 12, LANE_END - 30);
+function summonGiant() {
+  if (S.adv.giant) return;
+  if (S.caught < 10) return toast('🐾 동물을 10마리 잡으면 거인을 부를 수 있어요');
+  if (Date.now() < S.adv.giantNext) return toast('거인이 아직 배고프지 않아요');
+  const i = giantPick(), g = GIANTS[i];
+  S.adv.giant = { i, d: reachSpot(), full: 0, until: Date.now() + GIANT_SEC * 1000, left: GIANT_THROWS };
+  closeAll();
+  banner('🍖 ' + g.n + ' 등장!', '#fb923c', 3000);
+  feed(`🍖 <b>${g.n}</b>이(가) ${fmtInt(S.adv.giant.d)} 스터드에 나타났어요! 가까이 떨어뜨릴수록 배가 빨리 차요`, '#fdba74');
+  bigJingle();
+  saveNow();
+}
+function giantGain(d, perfect, foodArea) {
+  const st = S.adv.giant, g = GIANTS[st.i];
+  const miss = Math.abs(d - st.d);
+  if (miss > 25) return 0;
+  const near = 1 - miss / 25;
+  return Math.round((40 + near * 90 + (perfect ? 25 : 0)) * (foodArea >= g.a ? 1.4 : 1));
+}
+function giantLand(d, food) {
+  const st = S.adv.giant;
+  if (!st) return;
+  const g = GIANTS[st.i];
+  const gain = giantGain(d, TH.perfect, food.a);
+  st.left--;
+  st.full += gain;
+  st.d = gain && st.full < g.hp ? reachSpot() : st.d;
+  if (gain) {
+    floatAt('🍖 +' + gain, 0, 12, -d, '#fb923c', 26);
+    feed(`🍖 ${g.n} 포만감 ${Math.min(st.full, g.hp)}/${g.hp} · 남은 먹이 ${st.left}`, '#fdba74');
+  } else feed(`🍖 너무 멀어요! ${g.n}은(는) ${fmtInt(st.d)} 스터드에 있어요`, '#fca5a5');
+  if (st.full >= g.hp) endGiant(true);
+  else if (st.left <= 0) endGiant(false);
+}
+function endGiant(won) {
+  const st = S.adv.giant;
+  if (!st) return;
+  const g = GIANTS[st.i];
+  S.adv.giant = null;
+  S.adv.giantNext = Date.now() + (won ? 600000 : 180000);
+  if (won) {
+    const first = !S.adv.giantKinds[st.i];
+    S.adv.giantKinds[st.i] = (S.adv.giantKinds[st.i] | 0) + 1;
+    S.adv.giants++;
+    const cash = advPay(advCash(300 + st.i * 60, 800 * (1 + st.i * st.i)));
+    const stars = 20 + st.i * 6 + (first ? 20 : 0);
+    starAdd(stars);
+    const w = WILDING.find(x => x.areas.includes(g.a)) || pick(WILDING);
+    bagAdd(w.id, 5);
+    const relic = Math.random() < (first ? 1 : .35) ? grantRelic() : '';
+    banner('🎉 ' + g.n + ' 배부름!', '#fde047', 3000);
+    toast('💵 ' + money(cash) + ' · ⭐' + stars + ' · ' + w.em + '×5' + (relic ? ' · ' + relic : ''), 3600);
+    advLog('🍖 ' + g.n + '을(를) 배불리 먹였어요');
+    bigJingle();
+    advAchCheck();
+  } else feed('🍖 ' + g.n + '이(가) 배고픈 채로 돌아갔어요…', '#cbd5e1');
+  saveNow();
+}
+function updateGiant3d(t) {
+  const st = S.adv.giant;
+  if (st && Date.now() > st.until) { endGiant(false); return; }
+  const key = st ? st.i + ':' + Math.round(st.d) + ':' + st.full : '';
+  if (key !== GIANT.key) {
+    GIANT.key = key;
+    if (GIANT.m) { scene.remove(GIANT.m); disposeSprite(GIANT.label); GIANT.m = GIANT.label = GIANT.anim = null; }
+    if (st) {
+      const g = GIANTS[st.i];
+      GIANT.m = new THREE.Group();
+      GIANT.m.position.set(0, 0, -st.d);
+      GIANT.anim = buildAnimal(ANIMALS[g.a][g.r - 1], { size: 4, scale: 1.15 });
+      GIANT.m.add(GIANT.anim);
+      mesh(CYL, basic(0xfb923c, { transparent: true, opacity: .3, depthWrite: false }), 12, .3, 12, 0, .2, 0, GIANT.m);
+      GIANT.label = label(g.n + ' ' + Math.floor(st.full / g.hp * 100) + '%', '#fed7aa', 16);
+      GIANT.label.position.y = 17;
+      GIANT.m.add(GIANT.label);
+      scene.add(GIANT.m);
+    }
+  }
+  if (GIANT.anim) { animIdle(GIANT.anim.userData, t); GIANT.anim.rotation.y = Math.PI + Math.sin(t) * .3; }
+}
+
+/* =====================================================================
+   61. 🎁 보물 상자와 유물 (표시된 거리에 ±3 안으로 떨어뜨리면 열려요)
+   ===================================================================== */
+const CHEST_R = 3, CHEST_N = 3;
+const chestObjs = [];
+function newChest() {
+  const gold = Math.random() < .15;
+  return { id: uid(), d: reachSpot(), gold };
+}
+// 힘이 바뀌어 닿을 수 없는 상자는 새 자리로 옮겨요
+const chestStale = c => c.d < throwPower() - 12 || c.d > throwPower() + 35;
+function fillChests() {
+  let changed = false;
+  const list = S.adv.chests.map(c => (chestStale(c) ? (changed = true, Object.assign(newChest(), { gold: c.gold })) : c));
+  while (list.length < CHEST_N) { list.push(newChest()); changed = true; }
+  S.adv.chests = list;
+  return changed;
+}
+function refreshChests() {
+  const price = Math.round(advCash(45, 100));
+  if (!spend(price)) return;
+  S.adv.chests = [];
+  fillChests();
+  toast('🗺️ 새 보물 지도를 샀어요');
+  saveNow();
+}
+function grantRelic() {
+  const all = [];
+  RELICSETS.forEach((s, i) => s.items.forEach((x, j) => all.push([i, j])));
+  const missing = all.filter(([i, j]) => !S.adv.relics[i + '_' + j]);
+  const [i, j] = missing.length && Math.random() < .75 ? pick(missing) : pick(all);
+  const it = RELICSETS[i].items[j];
+  if (S.adv.relics[i + '_' + j]) {
+    S.adv.dust++;
+    return it[0] + ' 중복 → ✨가루 1';
+  }
+  S.adv.relics[i + '_' + j] = 1;
+  advLog(it[0] + ' 유물 발견: ' + it[1]);
+  if (relicSetDone(i)) setTimeout(() => { banner('🏺 ' + RELICSETS[i].n + ' 세트 완성!', '#fde047', 3000); toast(buffText(RELICSETS[i].buff), 3000); }, 900);
+  advAchCheck();
+  return it[0] + ' ' + it[1] + ' 발견!';
+}
+const FORGE_COST = 5;
+function forgeRelic() {
+  if (S.adv.dust < FORGE_COST) return toast('✨ 가루가 ' + FORGE_COST + '개 필요해요');
+  const missing = [];
+  RELICSETS.forEach((s, i) => s.items.forEach((x, j) => { if (!S.adv.relics[i + '_' + j]) missing.push([i, j]); }));
+  if (!missing.length) return toast('🏺 모든 유물을 모았어요!');
+  S.adv.dust -= FORGE_COST;
+  const [i, j] = pick(missing);
+  S.adv.relics[i + '_' + j] = 1;
+  toast('✨ ' + RELICSETS[i].items[j][0] + ' ' + RELICSETS[i].items[j][1] + ' 복원!', 2600);
+  jingle();
+  advAchCheck();
+  saveNow();
+}
+function openChest(k) {
+  const c = S.adv.chests[k];
+  S.adv.chests.splice(k, 1);
+  S.adv.chestN++;
+  const cash = advPay(advCash(c.gold ? 240 : 60, c.gold ? 2000 : 200));
+  const out = ['💵 ' + money(cash)];
+  if (c.gold || Math.random() < .35) out.push(grantRelic());
+  else if (Math.random() < .5) { const w = pick(WILDING); bagAdd(w.id, 3); out.push(w.em + '×3'); }
+  else { starAdd(6); out.push('⭐ 6'); }
+  burst(0, 1, -c.d, c.gold ? 0xfde047 : 0xf59e0b, 24, 7);
+  setTimeout(() => toast((c.gold ? '🌟 황금 상자! ' : '🎁 보물 상자! ') + out.join(' · '), 3200), 600);
+  coinSfx();
+  advAchCheck();
+}
+function chestLand(d) {
+  const k = S.adv.chests.findIndex(c => Math.abs(c.d - d) <= CHEST_R);
+  if (k >= 0) openChest(k);
+}
+function updateChest3d(t) {
+  const want = S.adv.chests;
+  for (let i = chestObjs.length - 1; i >= 0; i--) {
+    const o = chestObjs[i];
+    if (want.some(c => c.id === o.id)) { o.top.position.y = 2.1 + Math.sin(t * 3 + i) * .25; continue; }
+    scene.remove(o.g);
+    disposeSprite(o.l);
+    chestObjs.splice(i, 1);
+  }
+  want.forEach(c => {
+    if (chestObjs.some(o => o.id === c.id)) return;
+    const g = new THREE.Group();
+    g.position.set(rnd(-5, 5), 0, -c.d);
+    mesh(BOX, mat(c.gold ? '#facc15' : '#92400e'), 2.4, 1.3, 1.6, 0, .7, 0, g);
+    const top = mesh(BOX, mat(c.gold ? '#fef08a' : '#b45309'), 2.5, .5, 1.7, 0, 2.1, 0, g);
+    mesh(BOX, mat('#fde047'), .4, .5, .2, 0, 1.1, .85, g);
+    mesh(CYL, basic(0xfef08a, { transparent: true, opacity: .25, depthWrite: false }), CHEST_R * 2, .2, CHEST_R * 2, 0, .15, 0, g);
+    const l = label((c.gold ? '🌟 ' : '🎁 ') + fmtInt(c.d) + ' 스터드', '#fef08a', 6);
+    l.position.y = 4;
+    g.add(l);
+    scene.add(g);
+    chestObjs.push({ id: c.id, g, top, l });
+  });
+}
+
+/* =====================================================================
+   62. 🎯 던지기 시험 (정해 준 거리에 5번 · 가까울수록 높은 점수)
+   ===================================================================== */
+const TRIAL = { on: false, n: 0, score: 0, target: 0, marks: [] };
+const TRIAL_N = 5;
+const trialTarget = () => Math.round(clamp(throwPower() + rnd(3, 17) + WX.wind, 8, LANE_END - 20));
+function startTrial() {
+  if (TRIAL.on) return;
+  TRIAL.on = true;
+  TRIAL.n = 0;
+  TRIAL.score = 0;
+  TRIAL.marks = [];
+  TRIAL.target = trialTarget();
+  closeAll();
+  banner('🎯 던지기 시험 시작!', '#7dd3fc', 2200);
+}
+const trialPoint = miss => Math.max(0, Math.round(100 - miss * 12));
+function trialLand(d) {
+  if (!TRIAL.on) return;
+  const miss = Math.abs(d - TRIAL.target), p = trialPoint(miss);
+  TRIAL.score += p;
+  TRIAL.n++;
+  TRIAL.marks.push(p);
+  feed(`🎯 ${TRIAL.n}/${TRIAL_N}: 목표 ${fmtInt(TRIAL.target)} · 오차 ${miss.toFixed(1)} → ${p}점`, p >= 70 ? '#86efac' : '#fde68a');
+  if (TRIAL.n >= TRIAL_N) setTimeout(() => endTrial(false), 900);
+  else TRIAL.target = trialTarget();
+}
+function endTrial(quit) {
+  if (!TRIAL.on) return;
+  TRIAL.on = false;
+  if (quit) return toast('시험을 그만뒀어요');
+  const sc = TRIAL.score, best = sc > S.adv.trialBest;
+  if (best) S.adv.trialBest = sc;
+  const medal = sc >= 400 ? '🥇' : sc >= 300 ? '🥈' : sc >= 200 ? '🥉' : '📝';
+  let reward = '보상은 하루에 한 번이에요';
+  if (S.adv.trialDay !== today() && sc >= 100) {
+    S.adv.trialDay = today();
+    const cash = advPay(advCash(sc, sc * 5)), stars = Math.floor(sc / 20);
+    starAdd(stars);
+    reward = '💵 ' + money(cash) + ' · ⭐ ' + stars;
+    if (sc >= 400) reward += ' · ' + grantRelic();
+  }
+  toast(`${medal} 시험 ${sc}점${best ? ' (최고 기록!)' : ''} · ${reward}`, 4200);
+  advLog('🎯 던지기 시험 ' + sc + '점 ' + medal);
+  bigJingle();
+  advAchCheck();
+  saveNow();
+}
+function huntHtml() {
+  const st = S.adv.giant;
+  let h = '<h3>🍖 배고픈 거인</h3>';
+  if (st) {
+    const g = GIANTS[st.i];
+    h += advRow(ANIMALS[g.a][g.r - 1].em, g.n + ' · ' + fmtInt(st.d) + ' 스터드', `포만감 ${st.full}/${g.hp} · 먹이 ${st.left}번 · <span data-until="${st.until}">⏳ ${fmtTime((st.until - Date.now()) / 1000)}</span><br>±25 안에 떨어뜨려요. ${AREAS[g.a].n}용 이상의 먹이는 1.4배!`, advBtn('flee', '', '포기', true, 'red'));
+  } else {
+    const wait = (S.adv.giantNext - Date.now()) / 1000;
+    h += advRow('🍖', '거인 부르기', GIANT_THROWS + '번 안에 배를 채워 주면 큰 보상과 유물!' + (wait > 0 ? `<br><span data-until="${S.adv.giantNext}">⏳ ${fmtTime(wait)}</span>` : ''), advBtn('summon', '', '부르기', wait <= 0 && S.caught >= 10));
+  }
+  h += '<div class="agrid">' + GIANTS.map((g, i) => `<div class="ac ${S.adv.giantKinds[i] ? '' : 'lock'}"><div class="e">${ANIMALS[g.a][g.r - 1].em}</div><b>${g.n}</b>${S.adv.giantKinds[i] ? S.adv.giantKinds[i] + '번' : AREAS[g.a].n}</div>`).join('') + '</div>';
+  h += `<h3>🎁 보물 지도 (연 상자 ${fmtInt(S.adv.chestN)}개)</h3>`;
+  S.adv.chests.forEach(c => { h += advRow(c.gold ? '🌟' : '🎁', fmtInt(c.d) + ' 스터드', AREAS[areaAt(c.d)].n + ' · ±' + CHEST_R + ' 안에 먹이를 떨어뜨리면 열려요 · 지금 바람 ' + (WX.wind >= 0 ? '+' : '') + WX.wind); });
+  h += `<button class="btn y" data-act="chest" data-arg="">🗺️ 새 지도 사기 (${money(Math.round(advCash(45, 100)))})</button>`;
+  h += '<h3>🎯 던지기 시험</h3>';
+  h += advRow('🎯', TRIAL.on ? `진행 중 ${TRIAL.n}/${TRIAL_N} · ${TRIAL.score}점` : '5번 던지기 · 최고 ' + S.adv.trialBest + '점', TRIAL.on ? '다음 목표 ' + fmtInt(TRIAL.target) + ' 스터드' : S.adv.trialDay === today() ? '오늘 보상은 받았어요 (연습 가능)' : '100점부터 보상 · 400점이면 유물', TRIAL.on ? advBtn('quit', '', '그만', true, 'red') : advBtn('trial', '', '시작', true));
+  h += `<h3>🏺 유물 (${relicCount()}/24) · ✨ 가루 ${S.adv.dust}</h3>`;
+  RELICSETS.forEach((s, i) => {
+    h += advRow(relicSetDone(i) ? '🏆' : '🏺', s.n + ' — ' + buffText(s.buff), s.items.map((x, j) => (S.adv.relics[i + '_' + j] ? x[0] + ' ' + x[1] : '❔')).join(' · '), '', relicSetDone(i) ? 'border:2px solid #facc15' : '');
+  });
+  return h + `<button class="btn p" data-act="forge" data-arg="">✨ 가루 ${FORGE_COST}개로 없는 유물 복원</button>`;
+}
+
+/* =====================================================================
+   63. ⛲ 기지 꾸미기 (오른쪽 울타리 앞에 세워져요 · 단계마다 보너스)
+   ===================================================================== */
+const DECO_MAX = 5;
+const decoPrice = d => Math.round(Math.max(d.min * Math.pow(5, decoLv(d.id)), incomePerSec() * d.cost * (1 + decoLv(d.id) * .8)));
+function buyDeco(id) {
+  const d = DECOS.find(x => x.id === id);
+  if (!d || decoLv(id) >= DECO_MAX) return;
+  if (!spend(decoPrice(d))) return;
+  S.adv.deco[id] = decoLv(id) + 1;
+  buildDecos();
+  toast(d.em + ' ' + d.n + ' ' + decoLv(id) + '단계! ' + buffText(d.buff), 2600);
+  if (decoLv(id) === DECO_MAX) advLog(d.em + ' ' + d.n + ' 최고 단계 완성');
+  bigJingle();
+  advAchCheck();
+  updateHud(true);
+  saveNow();
+}
+const decoGroup = new THREE.Group();
+HUB.add(decoGroup);
+const decoSpin = [];
+const decoLabels = [];
+const DECO_SHAPES = {
+  fountain: (g, m) => {
+    mesh(CYL, mat('#cbd5e1'), 3.6, .7, 3.6, 0, .35, 0, g);
+    mesh(CYL, m, 3, .2, 3, 0, .75, 0, g);
+    mesh(CYL, mat('#cbd5e1'), .6, 2.2, .6, 0, 1.6, 0, g);
+    return mesh(OCT, m, 1.1, 1.4, 1.1, 0, 3.3, 0, g);
+  },
+  flower: (g, m) => {
+    mesh(BOX, mat('#65a30d'), 3.6, .4, 3.6, 0, .2, 0, g);
+    for (let i = 0; i < 9; i++) {
+      const x = (i % 3 - 1) * 1.1, z = (Math.floor(i / 3) - 1) * 1.1;
+      mesh(CYL, mat('#15803d'), .12, .8, .12, x, .8, z, g);
+      mesh(SPH_LO, i % 2 ? m : mat('#fde047'), .6, .45, .6, x, 1.35, z, g);
+    }
+  },
+  dumbbell: (g, m) => {
+    mesh(BOX, mat('#57534e'), 3, .8, 2, 0, .4, 0, g);
+    mesh(BOX, m, 2.6, .35, .35, 0, 2.2, 0, g);
+    for (const s of [-1, 1]) mesh(SPH, m, 1.2, 1.6, 1.6, s * 1.4, 2.2, 0, g);
+    mesh(BOX, mat('#a8a29e'), .4, 1.4, .4, 0, 1.4, 0, g);
+  },
+  windmill: (g, m) => {
+    mesh(CYL, mat('#b45309'), 1.6, 4.4, 1.6, 0, 2.2, 0, g);
+    const hub = new THREE.Group();
+    hub.position.set(-1, 4.2, 0);
+    g.add(hub);
+    for (let i = 0; i < 4; i++) {
+      const arm = new THREE.Group();
+      arm.rotation.x = i * Math.PI / 2;
+      hub.add(arm);
+      mesh(BOX, m, .15, 2.4, .6, 0, 1.3, 0, arm);
+    }
+    return hub;
+  },
+  stall: (g, m) => {
+    mesh(BOX, mat('#fef3c7'), 2.4, 1.4, 3.2, 0, .7, 0, g);
+    for (const s of [-1, 1]) mesh(BOX, mat('#92400e'), .2, 2, .2, 0, 2.4, s * 1.4, g);
+    mesh(BOX, m, 3, .4, 3.8, 0, 3.5, 0, g);
+    for (let i = 0; i < 3; i++) mesh(SPH_LO, mat(['#f472b6', '#38bdf8', '#a3e635'][i]), .6, .6, .6, -.4, 1.75, i - 1, g);
+  },
+  tower: (g, m) => {
+    mesh(BOX, m, 2, 5, 2, 0, 2.5, 0, g);
+    mesh(CYL, mat('#f8fafc'), 1.6, .2, 1.6, -1.1, 4, 0, g).rotation.z = Math.PI / 2;
+    mesh(CON, mat('#7f1d1d'), 2.8, 1.6, 2.8, 0, 5.8, 0, g);
+    const hand = new THREE.Group();
+    hand.position.set(-1.25, 4, 0);
+    g.add(hand);
+    mesh(BOX, mat('#111827'), .1, .7, .12, 0, .3, 0, hand);
+    return hand;
+  },
+  crystal: (g, m) => {
+    mesh(CYL, mat('#334155'), 3, .5, 3, 0, .25, 0, g);
+    for (const s of [-1, 1]) mesh(OCT, m, .8, 2, .8, s * .9, 1.4, s * .5, g);
+    return mesh(OCT, m, 1.5, 3.8, 1.5, 0, 2.9, 0, g);
+  },
+  statue: (g, m) => {
+    mesh(BOX, mat('#57534e'), 3.2, 1, 3.2, 0, .5, 0, g);
+    mesh(SPH, m, 2.2, 2.2, 2, 0, 2.1, 0, g);
+    mesh(SPH, m, 1.6, 1.5, 1.5, -.3, 3.7, 0, g);
+    for (const s of [-1, 1]) mesh(CON, m, .5, .9, .5, -.3, 4.6, s * .55, g);
+  }
+};
+// 꾸미기를 살 때와 시작할 때만 다시 만들어요
+function buildDecos() {
+  decoLabels.forEach(disposeSprite);
+  decoLabels.length = 0;
+  decoSpin.length = 0;
+  while (decoGroup.children.length) decoGroup.remove(decoGroup.children[0]);
+  DECOS.forEach((d, i) => {
+    const lv = decoLv(d.id);
+    if (!lv) return;
+    const g = new THREE.Group();
+    g.position.set(47.5, 0, 14 + i * 9);
+    decoGroup.add(g);
+    const body = new THREE.Group();
+    body.scale.setScalar(.75 + lv * .09);
+    g.add(body);
+    const moving = DECO_SHAPES[d.shape](body, mat(d.c));
+    if (moving) decoSpin.push({ o: moving, shape: d.shape });
+    const l = label(d.em + ' ' + d.n + ' ' + '★'.repeat(lv), '#fef9c3', 5);
+    l.position.y = 7;
+    g.add(l);
+    decoLabels.push(l);
+  });
+}
+function updateDecos(dt) {
+  for (const s of decoSpin) {
+    if (s.shape === 'windmill') s.o.rotation.x += dt * (1 + Math.abs(WX.wind) * .12);
+    else if (s.shape === 'tower') s.o.rotation.x -= dt * .8;
+    else s.o.rotation.y += dt * 1.4;
+  }
+}
+function decoHtml() {
+  let h = `<p style="font-size:13px;text-align:center;margin:0">기지 오른쪽에 멋진 장식을 세워요 · 총 ${decoTotal()}/${DECOS.length * DECO_MAX}단계 · 환생해도 남아요</p>`;
+  DECOS.forEach(d => {
+    const lv = decoLv(d.id), max = lv >= DECO_MAX;
+    h += advRow(d.em, d.n + ' ' + '★'.repeat(lv) + '☆'.repeat(DECO_MAX - lv), '단계당 ' + buffText(d.buff), max ? advBtn('', '', '최고', false) : advBtn('deco', d.id, money(decoPrice(d)), S.money >= decoPrice(d)));
+  });
+  return h;
+}
+
+/* =====================================================================
+   64. 🎖️ 지역 숙련 (같은 지역 동물을 많이 잡을수록 그 지역 전문가가 돼요)
+   ===================================================================== */
+function masteryGain(an) {
+  const before = mastLv(an.a);
+  S.adv.mast[an.a] = (S.adv.mast[an.a] | 0) + 1;
+  if (mastLv(an.a) > before) {
+    feed('🎖️ ' + AREAS[an.a].n + ' 숙련 ' + mastLv(an.a) + '단계! 모험 › 숙련에서 상자를 받아요', '#c4b5fd');
+    sfx(1250, .15);
+    advAchCheck();
+  }
+}
+function claimMastery(a) {
+  const got = S.adv.mastClaim[a] | 0;
+  if (got >= mastLv(a)) return;
+  const lv = got + 1;
+  S.adv.mastClaim[a] = lv;
+  const cash = advPay(advCash(60 * lv, 150 * lv * (1 + a * a))), stars = 6 * lv;
+  starAdd(stars);
+  const extra = lv >= 3 ? ' · ' + grantRelic() : '';
+  toast('🎖️ ' + money(cash) + ' · ⭐' + stars + extra, 2800);
+  coinSfx();
+  saveNow();
+}
+// 숙련한 지역에서는 높은 순위의 동물이 조금 더 잘 와요
+const mastShift = a => mastLv(a) * .09;
+function mastHtml() {
+  let h = `<p style="font-size:13px;text-align:center;margin:0">총 ${mastTotal()}단계 · 단계마다 모든 수입 +0.5% · 그 지역의 높은 순위 동물 확률 증가<br>3단계부터는 상자에 유물이 들어 있어요</p>`;
+  AREAS.forEach((ar, a) => {
+    if (a > S.bestArea) return;
+    const n = S.adv.mast[a] | 0, lv = mastLv(a), next = MASTERY[lv] || MASTERY[MASTERY.length - 1];
+    const can = (S.adv.mastClaim[a] | 0) < lv;
+    h += advRow(ar.em, ar.n + ' ' + '★'.repeat(lv) + '☆'.repeat(MASTERY.length - lv), `${n}마리 · ${lv < MASTERY.length ? '다음 단계 ' + next + '마리' : '완전 정복!'}<div class="xp"><i style="width:${clamp(n / next * 100, 0, 100)}%"></i></div>`, can ? advBtn('mast', a, '🎁 받기', true) : '');
+  });
+  return h;
+}
+
+/* =====================================================================
+   65. 📔 모험 업적 · 일지 · 알림
+   ===================================================================== */
+function advVal(k) {
+  const A2 = S.adv;
+  const map = {
+    harvest: () => A2.harvest, cooked: () => A2.cooked, recipes: () => Object.keys(A2.book).length, orders: () => A2.ordersDone,
+    wins: () => A2.wins, league: () => A2.topLeague, giants: () => A2.giants, kinds: () => Object.keys(A2.giantKinds).length,
+    chests: () => A2.chestN, relics: relicCount, deco: decoTotal, mastery: mastTotal, trial: () => A2.trialBest
+  };
+  return map[k] ? map[k]() : 0;
+}
+function advAchCheck() {
+  for (const a of ADVACH) {
+    if (S.adv.ach[a.id] || advVal(a.k) < a.v) continue;
+    S.adv.ach[a.id] = 1;
+    const cash = advPay(advCash(90, a.stars * 40));
+    starAdd(a.stars);
+    advLog('🏅 ' + a.n);
+    feed('🏅 모험 업적: ' + a.n + ' (+' + money(cash) + ' · ⭐' + a.stars + ')', '#fde047');
+  }
+}
+function agoText(at) {
+  const s = Math.max(0, (Date.now() - at) / 1000);
+  return s < 60 ? '방금' : s < 3600 ? Math.floor(s / 60) + '분 전' : s < 86400 ? Math.floor(s / 3600) + '시간 전' : Math.floor(s / 86400) + '일 전';
+}
+function activeBonusText() {
+  const out = {};
+  for (const k of ['pow', 'luck', 'cash', 'xp', 'size', 'mut', 'sell', 'offline']) { const v = advBonus(k); if (v > 0) out[k] = v; }
+  return buffText(out) || '아직 없어요';
+}
+function logHtml() {
+  const done = ADVACH.filter(a => S.adv.ach[a.id]).length;
+  let h = advRow('✨', '지금 받고 있는 모험 보너스', activeBonusText());
+  h += `<h3>🏅 모험 업적 (${done}/${ADVACH.length})</h3>`;
+  ADVACH.forEach(a => {
+    const ok = !!S.adv.ach[a.id];
+    h += advRow(ok ? '✅' : '⬜', a.n, a.d + ' · ' + Math.min(a.v, advVal(a.k)) + '/' + a.v + ' · ⭐' + a.stars, '', ok ? '' : 'opacity:.7');
+  });
+  h += '<h3>📔 모험 일지</h3>';
+  if (!S.adv.log.length) h += '<p style="text-align:center;opacity:.8">아직 적힌 이야기가 없어요</p>';
+  S.adv.log.forEach(l => { h += `<div class="row"><div class="tx"><small>${esc(l.t)} <span style="opacity:.6">· ${agoText(l.at)}</span></small></div></div>`; });
+  return h;
+}
+
+/* =====================================================================
+   66. 모험 연결 (던지기 · 포획 · 매 프레임)
+   ===================================================================== */
+function advOnLand(d, food) {
+  trialLand(d);
+  giantLand(d, food);
+  chestLand(d);
+}
+function advOnCatch(an) {
+  if (an.k === 'pumpkin') return;
+  dropIngredient(an);
+  orderProgress(an);
+  masteryGain(an);
+}
+const advHud = (() => {
+  const d = document.createElement('div');
+  d.className = 'chip';
+  d.style.cssText = 'display:none;background:#1e3a8ad9;border-color:#93c5fd;font-size:12px;cursor:pointer;pointer-events:auto';
+  d.onclick = () => advOpen(TRIAL.on || S.adv.giant ? 'hunt' : 'cook');
+  $('hud').appendChild(d);
+  return d;
+})();
+function advHudText() {
+  const out = [];
+  if (TRIAL.on) out.push(`🎯 시험 ${TRIAL.n + 1 > TRIAL_N ? TRIAL_N : TRIAL.n + 1}/${TRIAL_N} 목표 ${fmtInt(TRIAL.target)}`);
+  const st = S.adv.giant;
+  if (st) out.push(`🍖 거인 ${fmtInt(st.d)} · ${Math.floor(st.full / GIANTS[st.i].hp * 100)}% · ${st.left}번`);
+  const m = S.adv.meal;
+  if (m) out.push(RECIPES.find(x => x.id === m.id).em + ' ' + m.left + '번');
+  return out.join(' | ');
+}
+const advButton = (() => {
+  const b = document.createElement('button');
+  b.style.cssText = 'border:2px solid #fff;border-radius:14px;font-weight:900;color:#fff;background:linear-gradient(180deg,#fbbf24,#b45309);cursor:pointer;line-height:1.3';
+  b.innerHTML = '🗺️<br>모험';
+  b.onclick = () => advOpen();
+  return b;
+})();
+// 연구소·방문객 버튼이 빠른 버튼 줄과 겹치던 것을 두 줄 격자로 함께 모아요
+function arrangeSide() {
+  [labBtn, visBtn, advButton].forEach(b => {
+    Object.assign(b.style, { position: 'static', padding: '5px 8px', minWidth: '52px', fontSize: '11px' });
+    sideBox.appendChild(b);
+  });
+  layoutSide();
+}
+function layoutSide() {
+  const low = innerHeight < 520;
+  // 낮은 화면은 맨 아래 한 줄, 보통 화면은 왼쪽 정보 칩 아래 두 줄
+  Object.assign(sideBox.style, { display: 'grid', gridTemplateColumns: low ? 'repeat(8,auto)' : 'repeat(2,auto)', gap: '5px' });
+  Object.assign(sideBox.style, low ? { top: 'auto', bottom: 'calc(44px + env(safe-area-inset-bottom))' } : { top: 'max(330px,46%)', bottom: 'auto' });
+}
+arrangeSide();
+addEventListener('resize', layoutSide);
+let advT = 0;
+function updateAdv(dt, t) {
+  updateRace(dt);
+  updateDecos(dt);
+  updateGiant3d(t);
+  updateChest3d(t);
+  advT -= dt;
+  if (advT > 0) return;
+  advT = .5;
+  if (TH.st === 'idle' && !TRIAL.on) fillChests();
+  fillOrders();
+  updateFarm3d();
+  const txt = advHudText();
+  advHud.style.display = txt ? 'block' : 'none';
+  advHud.textContent = txt;
+  advButton.style.animation = ADV_TABS.some(([k]) => advDot(k)) ? 'pulse .5s infinite alternate' : '';
+  if (!$('ovAdv').classList.contains('on')) return;
+  // 창을 다시 그리지 않고 남은 시간 글자만 바꿔요 (누르던 버튼이 사라지지 않게)
+  let finished = false;
+  $('advBody').querySelectorAll('[data-until]').forEach(el => {
+    const left = (+el.dataset.until - Date.now()) / 1000;
+    if (left > 0) el.textContent = '⏳ ' + fmtTime(left);
+    else finished = true;
+  });
+  if (finished) renderAdv();
+}
+function advBoot() {
+  fillOrders();
+  fillChests();
+  buildDecos();
+  updateFarm3d();
+  advAchCheck();
+}
+
+/* =====================================================================
    31. 메인 루프
    ===================================================================== */
 let last = performance.now(), gt = 0, showT = 0;
@@ -4832,6 +5990,7 @@ function update(dt) {
   updateChal(dt);
   updateTips(dt);
   updateVisitor(dt);
+  updateAdv(dt, gt);
   animShowcase(gt);
   showT -= dt;
   if (showT <= 0) { showT = 3; updateShowcase(); }
@@ -4870,6 +6029,7 @@ function boot() {
   buildPads();
   buildBars();
   rebuildPlot();
+  advBoot();
   setHandFood();
   spawnBots();
   spawnHelpers();
@@ -4907,5 +6067,5 @@ if (inFrame) {
   boot();
 }
 requestAnimationFrame(loop);
-window.__ft = { chalCheck, chalOpen, CHAL, labStart, labFinish, labCost, labLv, labTotal, LAB, resBonus, VIS, visPick, visOwned, visShow, visOpen, statsOpen, labOpen, offerTrade, openWheel, doFuse, fuseGroups, levelUpAnimal, drinkPotion, startTour, claimPass, starAdd, S: () => S, P, cam, TH, step: update, throwPress, releaseThrow, startMeter, startTrain, stopTrain, rep, hitBonus, rollCatch, openPanel, rbApply, RBSHOP, startLegend, LEG, startCarnival, CARN, feedAll, redeem, claimGifts, GIFT, setMoney: v => { S.money = v; }, setLvl: v => { S.lvl = v; }, incomePerSec, renderShop: () => renderShop(), WX, endThrow };
+window.__ft = { adv: { mergeAdv, defSave, merge, advBonus, advOpen, advAct, renderAdv, plantCrop, plantAll, waterPlot, harvestPlot, harvestAll, cookRecipe, mealTick, makeOrder, orderProgress, claimOrder, skipOrder, RACE, raceStart, raceStep, raceJump, raceCheer, raceTeam, summonGiant, giantLand, endGiant, updateGiant3d, fillChests, chestLand, chestObjs, updateChest3d, grantRelic, forgeRelic, refreshChests, TRIAL, startTrial, trialLand, endTrial, buyDeco, buildDecos, decoGroup, masteryGain, claimMastery, mastLv, advAchCheck, advOnLand, advOnCatch, rollCatch, registerCatch, saveNow, throwPower, globalMul, luck, sellValue, rebuildPlot, labFinish, slotCap, PADS, updateAdv, CROPS, RECIPES, DECOS }, chalCheck, chalOpen, CHAL, labStart, labFinish, labCost, labLv, labTotal, LAB, resBonus, VIS, visPick, visOwned, visShow, visOpen, statsOpen, labOpen, offerTrade, openWheel, doFuse, fuseGroups, levelUpAnimal, drinkPotion, startTour, claimPass, starAdd, S: () => S, P, cam, TH, step: update, throwPress, releaseThrow, startMeter, startTrain, stopTrain, rep, hitBonus, rollCatch, openPanel, rbApply, RBSHOP, startLegend, LEG, startCarnival, CARN, feedAll, redeem, claimGifts, GIFT, setMoney: v => { S.money = v; }, setLvl: v => { S.lvl = v; }, incomePerSec, renderShop: () => renderShop(), WX, endThrow };
 })();
