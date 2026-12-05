@@ -1862,8 +1862,9 @@ function newRound() {
   roundNo++;
   mapIndex = (mapIndex + 1) % MAPS.length;
   if (roundNo === 1) mapIndex = Math.floor(Math.random() * MAPS.length);
+  detForceMap();
   buildMap(MAPS[mapIndex]);
-  curMode = weighted(MODES);
+  curMode = detPickMode(weighted(MODES));
   alertFlag = false;
   spectateTarget = null;
 
@@ -1883,6 +1884,7 @@ function newRound() {
     p.x = q.x; p.z = q.z; p.y = 0; p.vy = 0;
   });
   assignRoles(ids);
+  detForceRole();
   players.forEach(p => { p.startRole = p.role; applyLook(p); });
   if (Math.random() < perkLv('guard') * 0.1 + myPet('shield')) givePower(me, POWERS[1]);
 
@@ -2386,7 +2388,7 @@ const DIFFS = [
   { n: '보통', aim: 0.5, react: 1.0, speed: 1.0 },
   { n: '어려움', aim: 0.8, react: 0.65, speed: 1.08 }
 ];
-function diffDef() { return DIFFS[Math.max(0, Math.min(2, S.set.diff === undefined ? 1 : S.set.diff))]; }
+function diffDef() { return DIFFS[Math.max(0, Math.min(2, Det.cs ? Det.cs.diff : S.set.diff === undefined ? 1 : S.set.diff))]; }
 
 function assignPersona(p) {
   const d = pick(PERSONAS);
@@ -2429,8 +2431,8 @@ function moveBot(p, tx, tz, sp, dt) {
 // ---------- 살인자 ----------
 function botMurderer(p, dt) {
   const df = diffDef();
-  let others = alivePlayers().filter(o => o !== p && !isMurderer(o));
-  if (rule('ffa')) others = alivePlayers().filter(o => o !== p);
+  let others = alivePlayers().filter(o => o !== p && !isMurderer(o) && !o.hidden);
+  if (rule('ffa')) others = alivePlayers().filter(o => o !== p && !o.hidden);
   const sp = 5.2 * curMode.spd * (p.speedT > 0 ? 1.4 : 1);
   let n = nearestOf(p, others);
   if (!n.o) return;
@@ -2461,7 +2463,7 @@ function botMurderer(p, dt) {
 // ---------- 보안관 ----------
 function botGunner(p, dt) {
   const df = diffDef();
-  const mus = alivePlayers().filter(isMurderer);
+  const mus = alivePlayers().filter(o => isMurderer(o) && !o.hidden);
   const n = nearestOf(p, mus);
   const sp = 4.8 * curMode.spd;
   if (!n.o) return;
@@ -2479,7 +2481,7 @@ function botGunner(p, dt) {
 // ---------- 시민 ----------
 function botInnocent(p, dt) {
   const sp = 4.6 * curMode.spd * (p.speedT > 0 ? 1.4 : 1);
-  const mus = alivePlayers().filter(isMurderer);
+  const mus = alivePlayers().filter(o => isMurderer(o) && !o.hidden);
   const n = nearestOf(p, mus);
   const fear = 6 + (1 - p.brave) * 4;
   // 도망
@@ -5679,4 +5681,1183 @@ renderMenu = function () {
 ACHIEVEMENTS.push(
   { id: 'a_wish1', t: '소원 목록에 아이템 찜하기', test: s => s.wish.length >= 1, r: 50 },
   { id: 'a_wish5', t: '소원 목록 5개 가득 채우기', test: s => s.wish.length >= WISH_MAX, r: 150 }
+);
+
+/* ============================================================
+   🕵️ 탐정 확장 — 저장 · 라운드 상태 · 특성(업그레이드)
+   - 연습 경기와 사건 파일에서만 동작해요 (방 경기는 모두의 조건을 같게 두려고 꺼 둬요)
+   - 새 재화 🔎 증거 토큰: 단서 · 임무 · 지목 · 사건 파일로 모아서 도구와 특성을 사요
+   ============================================================ */
+function detDefaults() {
+  return {
+    tok: 5, earned: 0, upg: {}, inv: { flash: 1, soda: 1 }, eq: 'flash', cases: {},
+    stat: { clues: 0, erased: 0, accOk: 0, accNo: 0, ask: 0, device: 0, gadget: 0, mission: 0, rounds: 0, hides: 0, bells: 0, vents: 0, breakers: 0, boxes: 0, cctv: 0 },
+    seenDev: {}, seenGad: {}, log: [], daily: null, off: {}
+  };
+}
+Object.assign(S, { det: detDefaults() });
+function detNormalize(raw) {
+  const base = detDefaults();
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const d = Object.assign(base, src);
+  d.tok = Math.max(0, d.tok | 0);
+  d.earned = Math.max(0, d.earned | 0);
+  ['upg', 'inv', 'cases', 'seenDev', 'seenGad', 'off'].forEach(k => { if (!d[k] || typeof d[k] !== 'object') d[k] = {}; });
+  d.stat = Object.assign(detDefaults().stat, d.stat || {});
+  if (!Array.isArray(d.log)) d.log = [];
+  if (typeof d.eq !== 'string') d.eq = 'flash';
+  if (!d.daily || typeof d.daily !== 'object' || !d.daily.base || !d.daily.got) d.daily = null;
+  return d;
+}
+const _mergeSaveBase4 = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveBase4(save);
+  S.det = detNormalize(save && save.det);
+};
+
+// 한 라운드 동안만 쓰는 상태
+const Det = {
+  pending: null, cs: null, on: false, t: 0, clues: [], culprits: [], marks: {}, asked: [], testimony: [], witness: [],
+  accused: false, accOk: false, found: 0, erased: 0, devices: [], used: 0, gadUsed: 0, carry: 0, hide: null, hideT: 0,
+  darkT: 0, darkSave: null, camT: 0, fogSave: null, slowT: 0, decoy: null, mission: null, near: null, nextClue: 0, jumps: 0, wasAir: false,
+  quad: {}, tokGain: 0, summary: '', loading: false, hudAcc: 0
+};
+
+// ---------- 특성 ----------
+const DET_UPGRADES = [
+  { id: 'eye', e: '👁️', n: '관찰력', max: 4, cost: [6, 12, 20, 32], d: lv => '단서 조사 시간 −' + lv * 15 + '%' },
+  { id: 'note', e: '📓', n: '자동 정리', max: 1, cost: [18], d: lv => lv ? '수첩에서 단서와 어긋나는 사람을 자동으로 지워요' : '아직 수첩을 직접 표시해야 해요' },
+  { id: 'bag', e: '🎒', n: '도구 가방', max: 3, cost: [8, 18, 34], d: lv => '한 판에 도구를 ' + (2 + lv) + '번까지 사용' },
+  { id: 'sense', e: '🧭', n: '증거 감각', max: 2, cost: [10, 24], d: lv => lv >= 2 ? '미니맵에 단서와 장치가 모두 보여요' : lv ? '미니맵에 단서가 보여요' : '미니맵에는 아직 안 보여요' },
+  { id: 'hide', e: '🚪', n: '은신술', max: 3, cost: [6, 14, 26], d: lv => '옷장에 ' + (6 + lv * 2) + '초까지 숨기' },
+  { id: 'deal', e: '🤝', n: '정보 거래', max: 4, cost: [10, 18, 28, 40], d: lv => '라운드 증거 토큰 +' + lv * 10 + '%' },
+  { id: 'talk', e: '💬', n: '화술', max: 2, cost: [9, 22], d: lv => '탐문에서 쓸 만한 증언이 나올 확률 +' + lv * 15 + '%' },
+  { id: 'gift', e: '🍀', n: '비상금', max: 3, cost: [7, 15, 27], d: lv => '라운드 시작 때 ' + lv * 15 + '% 확률로 도구 1회 추가' }
+];
+function detLv(id) {
+  const u = DET_UPGRADES.find(x => x.id === id);
+  return u ? Math.min(u.max, S.det.upg[id] | 0) : 0;
+}
+function detUpgrade(id) {
+  const u = DET_UPGRADES.find(x => x.id === id);
+  if (!u) return false;
+  const lv = detLv(id);
+  if (lv >= u.max) return false;
+  if (S.det.tok < u.cost[lv]) { SBX.toast('🔎 증거 토큰이 모자라요'); Snd.deny(); return false; }
+  S.det.tok -= u.cost[lv];
+  S.det.upg[id] = lv + 1;
+  Snd.level();
+  SBX.toast(u.e + ' ' + u.n + ' Lv.' + (lv + 1), '#fde047');
+  checkAchievements();
+  persist();
+  return true;
+}
+
+// ---------- 탐정 등급 (지금까지 번 토큰 기준) ----------
+const DET_RANKS = [
+  { n: '🔰 수습 조사원', at: 0 }, { n: '🔍 조사원', at: 30 }, { n: '🕵️ 탐정', at: 90 },
+  { n: '🎩 명탐정', at: 200 }, { n: '🦉 수석 탐정', at: 400 }, { n: '👑 전설의 탐정', at: 750 }
+];
+function detRank() {
+  let i = 0;
+  while (i + 1 < DET_RANKS.length && S.det.earned >= DET_RANKS[i + 1].at) i++;
+  return { i, cur: DET_RANKS[i], next: DET_RANKS[i + 1] || null };
+}
+function detTokens(n) {
+  if (n <= 0) return 0;
+  const before = detRank().i;
+  S.det.tok += n;
+  S.det.earned += n;
+  const after = detRank().i;
+  if (after > before) SBX.toast('🕵️ 탐정 등급 상승: ' + DET_RANKS[after].n, '#fde047');
+  return n;
+}
+
+// ---------- 조건 ----------
+function detSolo() { return state === 'play' && !netRound; }
+function detHasCulprit() { return detSolo() && detOpt('clue') && !rule('ffa') && !rule('bomb') && !rule('coinGoal') && !rule('hill'); }
+function detDevicesOn() { return detSolo() && detOpt('dev') && !rule('ffa') && !rule('hill'); }
+function detCanInvestigate() { return detHasCulprit() && me.alive && !isMurderer(me); }
+
+/* ============================================================
+   🔎 단서와 수사 — 현장에서 단서를 조사하고, 수첩에서 범인을 좁혀요
+   ============================================================ */
+const COLOR_GROUPS = ['🔴 붉은 계열', '🟢 초록·노랑 계열', '🔵 파란 계열', '🟣 보라·분홍 계열'];
+function colorGroup(p) {
+  const h = SBX.hueOf(p.name) * 360;
+  if (h < 45 || h >= 345) return 0;
+  if (h < 170) return 1;
+  if (h < 255) return 2;
+  return 3;
+}
+const DET_TRAITS = [
+  { id: 'hat', n: '모자', of: p => !!(p.look && p.look.hat), say: v => v ? '범인은 모자를 쓰고 있어요' : '범인은 모자를 안 썼어요', tag: v => v ? '🎩' : '맨머리' },
+  { id: 'pet', n: '펫', of: p => !!(p.look && p.look.pet), say: v => v ? '범인 곁에 펫이 따라다녀요' : '범인에게는 펫이 없어요', tag: v => v ? '🐾' : '펫 없음' },
+  { id: 'aura', n: '오라', of: p => !!(p.look && p.look.aura), say: v => v ? '범인의 발밑에서 빛이 나요' : '범인의 발밑에는 빛이 없어요', tag: v => v ? '💫' : '오라 없음' },
+  { id: 'color', n: '옷 색', of: colorGroup, say: v => '범인의 옷은 ' + COLOR_GROUPS[v] + '이에요', tag: v => COLOR_GROUPS[v].split(' ')[0] }
+];
+const CLUE_KINDS = [
+  { id: 'print', e: '👣', n: '발자국', c: 0x60a5fa },
+  { id: 'cloth', e: '🧵', n: '옷 조각', c: 0xf472b6 },
+  { id: 'note', e: '📄', n: '찢어진 쪽지', c: 0xf8fafc },
+  { id: 'blade', e: '🩸', n: '칼 자국', c: 0xef4444 }
+];
+const clueGeo = new T.TorusGeometry(0.45, 0.11, 8, 18);
+const clueBeamGeo = new T.CylinderGeometry(0.07, 0.07, 3.2, 6);
+const clueMats = CLUE_KINDS.map(k => ({
+  ring: new T.MeshBasicMaterial({ color: k.c }),
+  beam: new T.MeshBasicMaterial({ color: k.c, transparent: true, opacity: 0.35 })
+}));
+function clueSpawn(x, z) {
+  const ki = Math.floor(Math.random() * CLUE_KINDS.length);
+  const g = new T.Group();
+  const ring = new T.Mesh(clueGeo, clueMats[ki].ring);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.2;
+  const beam = new T.Mesh(clueBeamGeo, clueMats[ki].beam);
+  beam.position.y = 1.8;
+  g.add(ring, beam);
+  g.position.set(x, 0, z);
+  scene.add(g);
+  const c = { m: g, ring, x, z, kind: CLUE_KINDS[ki], prog: 0 };
+  Det.clues.push(c);
+  return c;
+}
+function clueRemove(c) {
+  scene.remove(c.m);
+  const i = Det.clues.indexOf(c);
+  if (i >= 0) Det.clues.splice(i, 1);
+}
+function clueTime() { return 2.4 * (1 - 0.15 * detLv('eye')); }
+function detCulprits() { return players.filter(p => !p.isMe && isMurderer(p)); }
+// 범인 한 명의 아직 안 알려진 특성 하나를 새 단서로 만든다
+function detNewFact() {
+  const open = [];
+  detCulprits().filter(p => p.alive).forEach(p => {
+    let rec = Det.culprits.find(r => r.p === p);
+    if (!rec) { rec = { p, facts: [] }; Det.culprits.push(rec); }
+    DET_TRAITS.forEach(t => { if (!rec.facts.some(f => f.id === t.id)) open.push({ rec, t }); });
+  });
+  if (!open.length) return null;
+  const o = pick(open);
+  const fact = { id: o.t.id, v: o.t.of(o.rec.p) };
+  o.rec.facts.push(fact);
+  return { fact, text: o.t.say(fact.v), no: Det.culprits.indexOf(o.rec) + 1 };
+}
+function detFits(p, rec) { return rec.facts.every(f => DET_TRAITS.find(t => t.id === f.id).of(p) === f.v); }
+function detExcluded(p) { return Det.culprits.length > 0 && !Det.culprits.some(rec => detFits(p, rec)); }
+function clueFound(c) {
+  const f = detNewFact();
+  Det.found++;
+  S.det.stat.clues++;
+  emit(c.x, 1, c.z, c.kind.c, 18, 5, 0.7);
+  Snd.level();
+  if (f) {
+    SBX.toast(c.kind.e + ' ' + c.kind.n + ': ' + f.text, '#7dd3fc');
+    logEvent('clue', c.kind.n + ' 발견');
+  } else {
+    me.coins += 3;
+    SBX.toast(c.kind.e + ' 이미 아는 내용이에요 (🪙 +3)', '#cbd5e1');
+  }
+  clueRemove(c);
+}
+function clueErased(c) {
+  Det.erased++;
+  S.det.stat.erased++;
+  emit(c.x, 0.8, c.z, 0x64748b, 16, 4, 0.6);
+  Snd.coin();
+  SBX.toast('🧽 증거를 지웠어요', '#fca5a5');
+  clueRemove(c);
+}
+function updateClues(dt) {
+  if (!Det.clues.length && !detHasCulprit()) return;
+  Det.nextClue -= dt;
+  if (detHasCulprit() && Det.nextClue <= 0) {
+    Det.nextClue = rand(16, 24);
+    if (Det.clues.length < 5) { const q = randPos(5); clueSpawn(q.x, q.z); }
+  }
+  const murd = me.alive && isMurderer(me);
+  for (let i = Det.clues.length - 1; i >= 0; i--) {
+    const c = Det.clues[i];
+    c.ring.rotation.z += dt * 2;
+    const close = me.alive && !Det.hide && Math.hypot(me.x - c.x, me.z - c.z) < 1.8 && detHasCulprit();
+    c.prog = close ? c.prog + dt : Math.max(0, c.prog - dt * 2);
+    c.ring.scale.setScalar(1 + Math.min(1, c.prog / clueTime()) * 0.8);
+    if (c.prog >= clueTime() * (murd ? 0.6 : 1)) { if (murd) clueErased(c); else clueFound(c); }
+  }
+}
+
+// ---------- 목격과 탐문 ----------
+// 처치 순간 근처에 있던 사람은 범인의 특징 하나를 기억해요
+function detWitnessKill(victim, by) {
+  if (!by || !isMurderer(by)) return;
+  alivePlayers().forEach(p => {
+    if (p === by || p === victim || p.isMe || isMurderer(p)) return;
+    if (Math.hypot(p.x - victim.x, p.z - victim.z) > 15) return;
+    Det.witness.push({ who: p, culprit: by, dead: victim.name });
+  });
+}
+function detTestimony(p) {
+  const others = alivePlayers().filter(o => o !== p && !o.isMe);
+  if (isMurderer(p)) {
+    // 살인자는 거짓말을 해요: 엉뚱한 사람을 의심하게 만들어요
+    const goat = others.filter(o => !isMurderer(o))[0] || others[0];
+    return { text: goat ? '“' + goat.name + '이(가) 수상하게 두리번거렸어요.”' : '“난 아무것도 못 봤어요.”', fact: false };
+  }
+  const saw = Det.witness.find(w => w.who === p && w.culprit.alive);
+  if (saw && Math.random() < 0.7 + 0.15 * detLv('talk')) return { text: '“' + saw.dead + ' 근처에서 범인을 봤어요!”', fact: true };
+  if (Math.random() < 0.25 + 0.15 * detLv('talk')) return { text: '“오다가 이상한 흔적을 봤어요.”', fact: true };
+  const pal = others.find(o => !isMurderer(o) && Math.hypot(o.x - p.x, o.z - p.z) < 12);
+  if (pal) return { text: '“' + pal.name + '은(는) 계속 나랑 가까이 있었어요.”', fact: false };
+  return { text: '“혼자 있어서 잘 모르겠어요…”', fact: false };
+}
+function detAsk(p) {
+  if (!detCanInvestigate() || !p.alive || Det.asked.includes(p)) return null;
+  Det.asked.push(p);
+  S.det.stat.ask++;
+  const t = detTestimony(p);
+  let extra = '';
+  if (t.fact) {
+    const f = detNewFact();
+    if (f) { extra = ' → ' + f.text; Det.found++; S.det.stat.clues++; }
+  }
+  Det.testimony.push({ who: p.name, text: t.text + extra });
+  botEmote(p, extra ? '👍' : '🤔');
+  SBX.toast('💬 ' + p.name + ' ' + t.text + extra, extra ? '#7dd3fc' : '#cbd5e1');
+  Snd.emote();
+  return t;
+}
+
+// ---------- 지목 ----------
+function detAccuse(p) {
+  if (!detCanInvestigate() || Det.accused || !p || !p.alive) return null;
+  Det.accused = true;
+  if (isMurderer(p)) {
+    Det.accOk = true;
+    S.det.stat.accOk++;
+    alertFlag = true;
+    addMarkRing(p, 20);
+    me.ammo = 1;
+    me.reload = 0;
+    if (me.role === 'in' && !me.hero) givePower(me, POWERS[0]);
+    addFeed('🕵️ ' + me.name + '의 지목! 범인은 ' + p.name);
+    logEvent('accuse', p.name + ' 지목 성공');
+    SBX.banner('🕵️ 정확한 지목!<br><small style="font-size:14px">' + escapeHtml(p.name) + '의 머리 위에 표시가 생겼어요</small>', 2600);
+    Snd.win();
+    return true;
+  }
+  S.det.stat.accNo++;
+  Det.slowT = 7;
+  addFeed('❌ ' + me.name + '의 지목이 틀렸어요');
+  logEvent('accuse', p.name + ' 지목 실패');
+  SBX.banner('❌ 틀렸어요!<br><small style="font-size:14px">당황해서 7초 동안 느려져요</small>', 2400);
+  Snd.lose();
+  return false;
+}
+function detCycleMark(name) {
+  Det.marks[name] = ((Det.marks[name] | 0) + 1) % 3;
+  return Det.marks[name];
+}
+
+/* ============================================================
+   🧱 맵 장치 — 옷장 · 비상종 · 두꺼비집 · 환풍구 · 보급함
+   가까이 가면 아래쪽에 큰 버튼이 나타나요 (키보드는 R)
+   ============================================================ */
+const DEVICES = [
+  { id: 'closet', e: '🚪', n: '옷장', c: 0x92400e, size: [1.3, 2.4, 0.9], cd: 14, act: '숨기', help: '잠깐 숨어요. 살인자가 가까이서 보면 소용없어요' },
+  { id: 'bell', e: '🔔', n: '비상종', c: 0xfacc15, size: [0.7, 2.0, 0.7], cd: 45, act: '종 울리기', help: '살인자의 위치가 6초 동안 드러나고 모두가 경계해요' },
+  { id: 'breaker', e: '⚡', n: '두꺼비집', c: 0x64748b, size: [1.0, 1.4, 0.5], cd: 50, act: '불 끄기', help: '7초 동안 정전! 봇들이 허둥대요' },
+  { id: 'vent', e: '🌀', n: '환풍구', c: 0x334155, size: [1.4, 0.35, 1.4], cd: 18, act: '들어가기', help: '다른 환풍구로 순식간에 이동해요' },
+  { id: 'box', e: '🧰', n: '비품함', c: 0x16a34a, size: [1.1, 0.8, 0.8], cd: 999, act: '열기', help: '도구 1회분이나 코인이 들어 있어요 (한 판에 한 번)' }
+];
+const DEVICE_PLAN = ['closet', 'closet', 'closet', 'bell', 'breaker', 'vent', 'vent', 'box', 'box'];
+const devGeos = DEVICES.map(d => new T.BoxGeometry(d.size[0], d.size[1], d.size[2]));
+const devMats = DEVICES.map(d => new T.MeshLambertMaterial({ color: d.c, emissive: d.c, emissiveIntensity: 0.18 }));
+const devLabels = DEVICES.map(d => makeLabel(d.e + ' ' + d.n, '#fef9c3'));
+function devDef(id) { return DEVICES.find(d => d.id === id); }
+function deviceSpawn(id, x, z) {
+  const i = DEVICES.findIndex(d => d.id === id);
+  const def = DEVICES[i];
+  const g = new T.Group();
+  const body = new T.Mesh(devGeos[i], devMats[i]);
+  body.position.y = def.size[1] / 2;
+  body.castShadow = true;
+  const label = devLabels[i].clone();
+  label.position.y = def.size[1] + 0.6;
+  label.scale.set(2.2, 0.55, 1);
+  g.add(body, label);
+  g.position.set(x, 0, z);
+  scene.add(g);
+  const dv = { id, def, m: g, body, x, z, cd: 0 };
+  Det.devices.push(dv);
+  return dv;
+}
+function devicesPlace() {
+  DEVICE_PLAN.forEach(id => {
+    if (id === 'closet' && rule('bomb')) return;
+    let q = randPos(4);
+    for (let k = 0; k < 20 && Det.devices.some(d => Math.hypot(d.x - q.x, d.z - q.z) < 6); k++) q = randPos(4);
+    deviceSpawn(id, q.x, q.z);
+  });
+}
+function nearDevice() {
+  let best = null, bd = 2.4;
+  Det.devices.forEach(d => {
+    const dist = Math.hypot(me.x - d.x, me.z - d.z);
+    if (dist < bd) { bd = dist; best = d; }
+  });
+  return best;
+}
+function hideEnter(dv) {
+  const seen = detCulprits().some(p => p.alive && Math.hypot(p.x - me.x, p.z - me.z) < 6);
+  Det.hide = dv;
+  Det.hideT = 6 + 2 * detLv('hide');
+  me.hidden = !seen;
+  me.x = dv.x;
+  me.z = dv.z;
+  me.dashT = 0;
+  me.mesh.visible = false;
+  S.det.stat.hides++;
+  SBX.toast(seen ? '😰 살인자가 숨는 걸 봤어요!' : '🤫 숨었어요. 버튼을 다시 누르면 나와요', seen ? '#fca5a5' : '#86efac');
+}
+function hideExit() {
+  if (!Det.hide) return;
+  const dv = Det.hide;
+  Det.hide = null;
+  me.hidden = false;
+  me.mesh.visible = true;
+  const out = { x: dv.x, z: dv.z + 1.2 };
+  SBX.collide(out, walls, 0.6);
+  me.x = out.x;
+  me.z = out.z;
+  dv.cd = dv.def.cd;
+}
+function useBell() {
+  const targets = alivePlayers().filter(p => p !== me && (isMurderer(me) ? p.role === 'sh' || p.hero : isMurderer(p)));
+  targets.forEach(p => addMarkRing(p, 6));
+  alertFlag = true;
+  S.det.stat.bells++;
+  addFeed('🔔 비상종이 울렸어요!');
+  logEvent('device', me.name + '이(가) 비상종을 울림');
+  Snd.warn();
+  setTimeout(() => Snd.warn(), 380);
+}
+function blackoutStart(sec) {
+  if (!Det.darkSave) Det.darkSave = { near: scene.fog.near, far: scene.fog.far, li: mapLights.map(l => l.intensity) };
+  scene.fog.near = 3;
+  scene.fog.far = 19;
+  mapLights.forEach(l => { l.intensity = 0.1; });
+  Det.darkT = sec;
+  EventState.next = Math.max(EventState.next, sec + 4);
+}
+function blackoutEnd() {
+  const s = Det.darkSave;
+  if (!s) return;
+  scene.fog.near = s.near;
+  scene.fog.far = s.far;
+  mapLights.forEach((l, i) => { if (s.li[i] !== undefined) l.intensity = s.li[i]; });
+  Det.darkSave = null;
+  Det.darkT = 0;
+}
+function useBreaker() {
+  if (EventState.fogT > 0) { SBX.toast('⚡ 지금은 두꺼비집이 먹통이에요'); return false; }
+  cctvEnd();
+  blackoutStart(7);
+  players.forEach(p => { if (!p.isMe && p.alive) p.stunT = isMurderer(p) ? 1.2 : 0.6; });
+  S.det.stat.breakers++;
+  addFeed('⚡ 정전! 누군가 두꺼비집을 내렸어요');
+  Snd.infect();
+  return true;
+}
+function useVent(dv) {
+  const other = Det.devices.find(d => d.id === 'vent' && d !== dv);
+  if (!other) return false;
+  emit(me.x, 0.8, me.z, 0x94a3b8, 14, 4, 0.5);
+  me.x = other.x;
+  me.z = other.z + 1.4;
+  const pr = { x: me.x, z: me.z };
+  SBX.collide(pr, walls, 0.6);
+  me.x = pr.x;
+  me.z = pr.z;
+  other.cd = dv.def.cd;
+  S.det.stat.vents++;
+  Snd.tele();
+  return true;
+}
+function useBox(dv) {
+  S.det.stat.boxes++;
+  emit(dv.x, 1, dv.z, 0x4ade80, 20, 6, 0.8);
+  if (Math.random() < 0.65) {
+    const g = pick(GADGETS);
+    S.det.inv[g.id] = (S.det.inv[g.id] | 0) + 1;
+    Det.carry++;
+    SBX.toast('🧰 ' + g.e + ' ' + g.n + ' 획득!', '#86efac');
+  } else {
+    me.coins += 8;
+    refreshCoinUi();
+    SBX.toast('🧰 🪙 +8', '#fde047');
+  }
+  Snd.buy();
+  dv.m.visible = false;
+}
+function detInteract() {
+  if (!detSolo() || !me.alive) return false;
+  if (Det.hide) { hideExit(); return true; }
+  const n = Det.near;
+  if (!n) return false;
+  if (n.p) return !!detAsk(n.p);
+  const dv = n.dv;
+  if (dv.cd > 0 || !dv.m.visible) { SBX.toast('⏳ ' + dv.def.n + ' 준비 중 ' + Math.ceil(dv.cd) + '초'); return false; }
+  if (dv.id === 'closet') hideEnter(dv);
+  else {
+    if (dv.id === 'bell') useBell();
+    else if (dv.id === 'breaker') { if (!useBreaker()) return false; }
+    else if (dv.id === 'vent') { if (!useVent(dv)) return false; }
+    else if (dv.id === 'cctv') { if (!useCctv()) return false; }
+    else useBox(dv);
+    dv.cd = dv.def.cd;
+  }
+  Det.used++;
+  S.det.stat.device++;
+  S.det.seenDev[dv.id] = 1;
+  contractRoll();
+  return true;
+}
+// 지금 누를 수 있는 대상: 장치가 먼저, 없으면 말을 걸 사람
+function detFindNear() {
+  if (!detSolo() || !me.alive) return null;
+  const dv = detDevicesOn() ? nearDevice() : null;
+  if (dv && dv.m.visible) return { dv, label: dv.def.e + ' ' + (dv.cd > 0 ? dv.def.n + ' ' + Math.ceil(dv.cd) + 's' : dv.def.act) };
+  if (!detCanInvestigate()) return null;
+  const p = alivePlayers().find(o => !o.isMe && !Det.asked.includes(o) && Math.hypot(o.x - me.x, o.z - me.z) < 2.6);
+  return p ? { p, label: '💬 ' + p.name + ' 탐문' } : null;
+}
+function updateDevices(dt) {
+  Det.devices.forEach(d => {
+    if (d.cd > 0) d.cd -= dt;
+    d.body.scale.y = d.cd > 0 ? 0.82 : 1;
+  });
+  if (Det.camT > 0) { Det.camT -= dt; if (Det.camT <= 0 || !me.alive) cctvEnd(); }
+  if (Det.darkT > 0 && !(Det.camT > 0)) { Det.darkT -= dt; if (Det.darkT <= 0) blackoutEnd(); }
+  if (Det.hide) {
+    Det.hideT -= dt;
+    if (Det.hideT <= 0 || !me.alive) hideExit();
+  }
+}
+
+/* ============================================================
+   🧨 도구 — 증거 토큰으로 사서 가방에 넣고, 경기 중에 아래 버튼으로 써요 (키보드 G)
+   ============================================================ */
+const GADGETS = [
+  { id: 'flash', e: '💥', n: '섬광탄', price: 3, d: '주변 12칸의 봇을 3초 동안 멈춰요' },
+  { id: 'soda', e: '🥤', n: '탄산음료', price: 2, d: '8초 동안 빨라져요' },
+  { id: 'vest', e: '🦺', n: '방검 조끼', price: 5, d: '15초 동안 칼을 한 번 막아요' },
+  { id: 'radar', e: '📡', n: '탐지기', price: 4, d: '위험한 상대의 머리 위에 6초 표시' },
+  { id: 'marble', e: '🔮', n: '구슬 주머니', price: 3, d: '바닥에 뿌려 가까운 봇을 느리게 해요' },
+  { id: 'decoy', e: '🧸', n: '미끼 인형', price: 6, d: '살인자 봇이 8초 동안 인형을 쫓아가요' },
+  { id: 'horn', e: '📣', n: '확성기', price: 3, d: '살인자가 아닌 봇들이 잠시 내 곁으로 모여요' }
+];
+function gadDef(id) { return GADGETS.find(g => g.id === id); }
+function gadCount(id) { return S.det.inv[id] | 0; }
+function gadBuy(id) {
+  const g = gadDef(id);
+  if (!g || gadCount(id) >= 20) return false;
+  if (S.det.tok < g.price) { SBX.toast('🔎 증거 토큰이 모자라요'); Snd.deny(); return false; }
+  S.det.tok -= g.price;
+  S.det.inv[id] = gadCount(id) + 1;
+  if (!gadCount(S.det.eq)) S.det.eq = id;
+  Snd.buy();
+  persist();
+  return true;
+}
+function gadSwitch() {
+  const owned = GADGETS.filter(g => gadCount(g.id) > 0);
+  if (!owned.length) return null;
+  const i = owned.findIndex(g => g.id === S.det.eq);
+  S.det.eq = owned[(i + 1) % owned.length].id;
+  Snd.click();
+  return S.det.eq;
+}
+const decoyGeo = new T.BoxGeometry(0.8, 1.5, 0.5);
+const decoyMat = new T.MeshLambertMaterial({ color: 0xd6a26a, emissive: 0x442200 });
+function decoyRemove() {
+  if (!Det.decoy) return;
+  scene.remove(Det.decoy.m);
+  Det.decoy = null;
+}
+function botsWithin(r) { return alivePlayers().filter(p => !p.isMe && !p.remote && Math.hypot(p.x - me.x, p.z - me.z) < r); }
+const GADGET_FX = {
+  flash() {
+    botsWithin(12).forEach(p => { p.stunT = 3; botEmote(p, '😱'); });
+    emit(me.x, 1.6, me.z, 0xffffff, 60, 12, 0.7);
+    camShake(0.3, 0.25);
+    Snd.boom();
+  },
+  soda() { me.speedT = Math.max(me.speedT, 8); emit(me.x, 1, me.z, 0xfb923c, 16, 4, 0.6); Snd.power(); },
+  vest() { me.shieldT = Math.max(me.shieldT, 15); me.shieldMesh.visible = true; Snd.pad(); },
+  radar() {
+    const t = alivePlayers().filter(p => p !== me && (isMurderer(me) ? p.role === 'sh' || p.hero : isMurderer(p)));
+    t.forEach(p => addMarkRing(p, 6));
+    SBX.toast(t.length ? '📡 ' + t.length + '명을 찾았어요' : '📡 신호가 없어요', '#7dd3fc');
+    Snd.tele();
+  },
+  marble() {
+    botsWithin(7).forEach(p => { p.slowT = 5; });
+    for (let i = 0; i < 24; i++) emit(me.x + rand(-4, 4), 0.2, me.z + rand(-4, 4), 0xa78bfa, 1, 1, 0.9);
+    Snd.coin();
+  },
+  decoy() {
+    decoyRemove();
+    const m = new T.Mesh(decoyGeo, decoyMat);
+    m.position.set(me.x, 0.75, me.z);
+    scene.add(m);
+    Det.decoy = { m, x: me.x, z: me.z, t: 8 };
+    Snd.pad();
+  },
+  horn() {
+    alivePlayers().forEach(p => { if (!p.isMe && !isMurderer(p)) { p.tgt = { x: me.x, z: me.z }; p.tt = 6; botEmote(p, '👀'); } });
+    SBX.toast('📣 모여라!', '#fde047');
+    Snd.level();
+  }
+};
+function gadUse() {
+  if (!detSolo() || !me.alive || Det.hide) return false;
+  if (!gadCount(S.det.eq)) { if (!gadSwitch()) { SBX.toast('🎒 도구가 없어요. 탐정 사무소에서 살 수 있어요'); return false; } }
+  if (Det.carry <= 0) { SBX.toast('🎒 이번 판에는 도구를 다 썼어요'); return false; }
+  const g = gadDef(S.det.eq);
+  if (!g) return false;
+  S.det.inv[g.id]--;
+  Det.carry--;
+  Det.gadUsed++;
+  S.det.stat.gadget++;
+  S.det.seenGad[g.id] = 1;
+  GADGET_FX[g.id]();
+  logEvent('gadget', me.name + '이(가) ' + g.n + ' 사용');
+  if (!gadCount(g.id)) gadSwitch();
+  persist();
+  return true;
+}
+function updateDecoy(dt) {
+  const d = Det.decoy;
+  if (!d) return;
+  d.t -= dt;
+  d.m.rotation.y += dt * 1.5;
+  if (d.t <= 0) decoyRemove();
+}
+// 봇이 도구 · 정전 · 미끼의 영향을 받는 부분 (true 면 평소 AI 를 건너뜀)
+function detBotOverride(p, dt) {
+  if (p.stunT > 0) { p.stunT -= dt; p.spd = 0; return true; }
+  const d = Det.decoy;
+  if (!d || !isMurderer(p) || rule('ffa')) return false;
+  const dist = Math.hypot(d.x - p.x, d.z - p.z);
+  if (dist > 22) return false;
+  p.face = Math.atan2(d.x - p.x, d.z - p.z);
+  if (dist > 1.6) moveBot(p, d.x, d.z, 5.2 * curMode.spd, dt);
+  else {
+    emit(d.x, 1, d.z, 0xd6a26a, 20, 5, 0.6);
+    p.stunT = 1.5;
+    p.cd = 1.5;
+    Snd.stab();
+    decoyRemove();
+  }
+  return true;
+}
+
+/* ============================================================
+   📌 비밀 임무 — 라운드마다 나에게만 주어지는 짧은 목표
+   ============================================================ */
+const MISSIONS = [
+  { id: 'coins', t: '45초 안에 코인 8개', goal: 8, tok: 4, ok: () => true, val: m => me.coins, lim: 45 },
+  { id: 'social', t: '다른 사람 곁에서 18초 보내기', goal: 18, tok: 4, ok: () => !isMurderer(me), tick: dt => detNearCount(6) > 0 ? dt : 0 },
+  { id: 'lonely', t: '아무도 없는 곳에서 20초', goal: 20, tok: 4, ok: () => !isMurderer(me), tick: dt => detNearCount(10) === 0 ? dt : 0 },
+  { id: 'jump', t: '점프 10번', goal: 10, tok: 3, ok: () => true, val: () => Det.jumps },
+  { id: 'tour', t: '맵의 네 구역 모두 방문', goal: 4, tok: 3, ok: () => true, val: () => Object.keys(Det.quad).length },
+  { id: 'clue', t: '단서나 증언 2개 확보', goal: 2, tok: 6, ok: () => detHasCulprit() && !isMurderer(me), val: () => Det.found },
+  { id: 'erase', t: '증거 2개 지우기', goal: 2, tok: 6, ok: () => detHasCulprit() && isMurderer(me), val: () => Det.erased },
+  { id: 'device', t: '맵 장치 2번 사용', goal: 2, tok: 4, ok: () => detDevicesOn(), val: () => Det.used },
+  { id: 'alive', t: '75초 동안 살아남기', goal: 75, tok: 5, ok: () => !isMurderer(me), val: () => Det.t },
+  { id: 'hunt', t: '3명 처치하기', goal: 3, tok: 6, ok: () => isMurderer(me), val: () => me.kills }
+];
+function detNearCount(r) { return alivePlayers().filter(p => p !== me && Math.hypot(p.x - me.x, p.z - me.z) < r).length; }
+function missionRoll() {
+  const list = detOpt('mission') ? MISSIONS.filter(m => m.ok()) : [];
+  Det.mission = list.length ? { def: pick(list), cur: 0, done: false, failed: false } : null;
+  return Det.mission;
+}
+function missionProgress(dt) {
+  const m = Det.mission;
+  if (!m || m.done || m.failed || !me.alive) return;
+  const d = m.def;
+  if (d.tick) m.cur += d.tick(dt);
+  else m.cur = d.val(m);
+  if (m.cur >= d.goal) {
+    m.done = true;
+    m.cur = d.goal;
+    S.det.stat.mission++;
+    SBX.toast('📌 비밀 임무 성공! ' + d.t, '#4ade80');
+    Snd.level();
+  } else if (d.lim && Det.t > d.lim) {
+    m.failed = true;
+    SBX.toast('📌 비밀 임무 시간 초과', '#fca5a5');
+  }
+}
+function missionText() {
+  const m = Det.mission;
+  if (!m) return '';
+  if (m.done) return '📌 ✅ ' + m.def.t;
+  if (m.failed) return '📌 ❌ ' + m.def.t;
+  return '📌 ' + m.def.t + ' (' + Math.floor(m.cur) + '/' + m.def.goal + ')' + (m.def.lim ? ' · ' + Math.max(0, Math.ceil(m.def.lim - Det.t)) + 's' : '');
+}
+function missionTrack() {
+  const air = me.y > 0.05;
+  if (air && !Det.wasAir) Det.jumps++;
+  Det.wasAir = air;
+  if (Math.abs(me.x) > 4 && Math.abs(me.z) > 4) Det.quad[(me.x > 0 ? 'e' : 'w') + (me.z > 0 ? 's' : 'n')] = 1;
+}
+
+/* ============================================================
+   🗂️ 사건 파일 — 정해진 맵 · 모드 · 역할로 푸는 이야기 18건
+   승리하면 ⭐1, 보너스 목표 두 개를 더 이루면 ⭐3. 앞 사건을 풀어야 다음이 열려요.
+   ============================================================ */
+const CASE_GOALS = {
+  coins: { t: n => '코인 ' + n + '개 모으기', ok: (n, r) => r.coins >= n },
+  clues: { t: n => '단서·증언 ' + n + '개 확보', ok: (n, r) => r.found >= n },
+  accuse: { t: () => '범인을 정확히 지목하기', ok: (n, r) => r.accOk },
+  alive: { t: () => '끝까지 살아남기', ok: (n, r) => r.alive },
+  kills: { t: n => n + '명 처치하기', ok: (n, r) => r.kills >= n },
+  fast: { t: n => n + '초 안에 끝내기', ok: (n, r) => r.time <= n },
+  nogad: { t: () => '도구 없이 해결', ok: (n, r) => r.gad === 0 },
+  device: { t: n => '맵 장치 ' + n + '번 사용', ok: (n, r) => r.used >= n },
+  erase: { t: n => '증거 ' + n + '개 지우기', ok: (n, r) => r.erased >= n },
+  mission: { t: () => '비밀 임무 성공', ok: (n, r) => r.mission }
+};
+const CASES = [
+  { n: '첫 출근', map: 'mansion', mode: 'classic', role: 'in', diff: 0, g: [['coins', 8], ['clues', 1]], s: '낡은 저택에서 비명이 들렸어요. 우선 살아남으며 흔적을 찾아보세요.' },
+  { n: '공장의 발자국', map: 'factory', mode: 'classic', role: 'in', diff: 0, g: [['clues', 2], ['accuse']], s: '기름 위에 찍힌 발자국… 범인의 특징을 좁혀 지목하세요.' },
+  { n: '해변의 총성', map: 'beach', mode: 'classic', role: 'sh', diff: 0, g: [['alive'], ['fast', 100]], s: '휴양지의 보안관이 되었어요. 무고한 사람은 쏘지 마세요.' },
+  { n: '그림자 연습', map: 'school', mode: 'classic', role: 'mu', diff: 0, g: [['kills', 4], ['erase', 1]], s: '이번엔 반대편이에요. 들키지 말고 흔적까지 정리하세요.' },
+  { n: '얼음 속 증언', map: 'ice', mode: 'classic', role: 'in', diff: 1, g: [['clues', 3], ['alive']], s: '추운 동굴에서는 목격자의 말이 큰 힘이 돼요.' },
+  { n: '꺼진 연구소', map: 'lab', mode: 'dark', role: 'in', diff: 1, g: [['device', 2], ['alive']], s: '정전된 연구소. 장치를 활용해 버티세요.' },
+  { n: '속도의 놀이공원', map: 'park', mode: 'rush', role: 'sh', diff: 1, g: [['fast', 75], ['mission']], s: '점프대 사이로 도망치는 범인을 빨리 잡아야 해요.' },
+  { n: '달빛 옥상', map: 'rooftop', mode: 'lowg', role: 'in', diff: 1, g: [['coins', 12], ['accuse']], s: '몸이 가벼운 밤, 높은 곳에서 수상한 사람을 살펴요.' },
+  { n: '감염의 숲', map: 'forest', mode: 'infect', role: 'sh', diff: 1, g: [['alive'], ['nogad']], s: '안개 속에서 감염이 번져요. 총 한 자루로 막아내세요.' },
+  { n: '화산의 사냥꾼', map: 'volcano', mode: 'classic', role: 'mu', diff: 1, g: [['kills', 5], ['fast', 90]], s: '용암 지대는 도망칠 길이 좁아요. 그 점을 이용하세요.' },
+  { n: '고성의 만찬', map: 'castle', mode: 'double', role: 'in', diff: 1, g: [['clues', 4], ['accuse']], s: '범인이 둘! 수첩이 두 사람의 특징을 따로 기록해요.' },
+  { n: '미로의 속삭임', map: 'maze', mode: 'classic', role: 'in', diff: 2, g: [['clues', 2], ['alive']], s: '벽 너머의 발소리. 환풍구와 옷장을 기억해 두세요.' },
+  { n: '우주 코인 소동', map: 'space', mode: 'coinrush', role: 'in', diff: 2, g: [['coins', 25], ['mission']], s: '정거장의 코인이 흩어졌어요. 누구보다 많이 모으세요.' },
+  { n: '마지막 난투', map: 'castle', mode: 'arena', role: 'mu', diff: 1, g: [['kills', 3], ['nogad']], s: '모두가 칼을 들었어요. 맨손의 실력을 증명하세요.' },
+  { n: '시한폭탄 학교', map: 'school', mode: 'bomb', role: 'in', diff: 1, g: [['coins', 10], ['fast', 120]], s: '복도에 째깍거리는 소리. 폭탄에서 멀어지세요.' },
+  { n: '정전의 저택', map: 'mansion', mode: 'dark', role: 'sh', diff: 2, g: [['clues', 2], ['accuse']], s: '다시 돌아온 저택. 어둠 속에서 확신이 설 때만 방아쇠를 당겨요.' },
+  { n: '연구소의 이중생활', map: 'lab', mode: 'double', role: 'mu', diff: 2, g: [['erase', 2], ['alive']], s: '동료 살인자와 함께. 증거를 남기지 마세요.' },
+  { n: '그랜드 미스터리', map: 'castle', mode: 'double', role: 'in', diff: 2, g: [['accuse'], ['mission']], s: '모든 수사 기술이 필요한 마지막 사건이에요.' }
+];
+function caseStars(i) { return S.det.cases[i] | 0; }
+function caseOpen(i) { return i === 0 || caseStars(i - 1) > 0; }
+function caseTotal() { return CASES.reduce((a, c, i) => a + caseStars(i), 0); }
+function caseGoalText(g) { return CASE_GOALS[g[0]].t(g[1]); }
+function caseStart(i) {
+  const c = CASES[i];
+  if (!c || !caseOpen(i)) return false;
+  if (state !== 'hub') { SBX.toast('마을(로비)에서 시작할 수 있어요'); return false; }
+  if (typeof SBXNet !== 'undefined' && SBXNet.room) { SBX.toast('방에 있는 동안엔 사건 파일을 열 수 없어요'); return false; }
+  if (Det.loading) return false;
+  Det.loading = true;
+  Det.pending = Object.assign({ i }, c);
+  closePanel();
+  soloRun = true;
+  showLoading('🗂️ 사건 ' + (i + 1) + ' · ' + c.n, 1500, () => {
+    Det.loading = false;
+    if (state === 'hub' && Det.pending) newRound();
+    else Det.pending = null;
+  });
+  return true;
+}
+// newRound 안에서 불러 맵 · 모드 · 역할을 사건에 맞춘다
+function detForceMap() {
+  Det.cs = Det.pending;
+  Det.pending = null;
+  if (!Det.cs) return;
+  const i = MAPS.findIndex(m => m.id === Det.cs.map);
+  if (i >= 0) mapIndex = i;
+}
+function detPickMode(rolled) {
+  if (!Det.cs) return rolled;
+  return MODES.find(m => m.id === Det.cs.mode) || rolled;
+}
+function detForceRole() {
+  const want = Det.cs && Det.cs.role;
+  if (!want || me.role === want || rule('ffa') || rule('bomb') || rule('coinGoal')) return;
+  const other = players.find(p => !p.isMe && p.role === want);
+  if (!other) return;
+  other.role = me.role;
+  me.role = want;
+}
+function caseFinish(r) {
+  const c = Det.cs;
+  if (!c) return null;
+  const goals = c.g.map(g => ({ text: caseGoalText(g), ok: r.won && !!CASE_GOALS[g[0]].ok(g[1], r) }));
+  const stars = r.won ? 1 + goals.filter(g => g.ok).length : 0;
+  const before = caseStars(c.i);
+  let tok = 0, xp = 0;
+  if (stars > before) {
+    S.det.cases[c.i] = stars;
+    tok = (stars - before) * (3 + Math.floor(c.i / 6));
+    xp = (stars - before) * 30;
+    detTokens(tok);
+    S.xp += xp;
+  }
+  return { i: c.i, n: c.n, goals, stars, tok, xp };
+}
+
+/* ============================================================
+   🔁 라운드 흐름 연결 — 시작 · 진행 · 처치 · 종료
+   ============================================================ */
+function detReset() {
+  Det.clues.slice().forEach(clueRemove);
+  Det.devices.forEach(d => scene.remove(d.m));
+  Det.devices.length = 0;
+  decoyRemove();
+  cctvEnd();
+  blackoutEnd();
+  if (Det.hide && me) { me.mesh.visible = true; }
+  if (me) { me.hidden = false; }
+  players.forEach(p => { p.stunT = 0; });
+  Object.assign(Det, {
+    on: false, cs: null, t: 0, culprits: [], marks: {}, asked: [], testimony: [], witness: [], accused: false, accOk: false,
+    found: 0, erased: 0, used: 0, slowT: 0, gadUsed: 0, carry: 0, hide: null, hideT: 0, mission: null, near: null, nextClue: 6,
+    jumps: 0, wasAir: false, quad: {}, tokGain: 0, summary: ''
+  });
+}
+function detBegin() {
+  if (!detSolo()) return;
+  Det.on = true;
+  contractRoll();
+  Det.carry = 2 + detLv('bag') + (Math.random() < detLv('gift') * 0.15 ? 1 : 0);
+  if (detDevicesOn()) devicesPlace();
+  if (detHasCulprit()) {
+    for (let i = 0; i < 2; i++) { const q = randPos(5); clueSpawn(q.x, q.z); }
+  }
+  missionRoll();
+  if (!gadCount(S.det.eq)) gadSwitch();
+  if (Det.cs) SBX.toast('🗂️ ' + Det.cs.n + ' — ' + Det.cs.g.map(caseGoalText).join(' / '), '#fde047');
+  if (UI.cur === 'detnote') closePanel();
+}
+const _clearRoundBase = clearRound;
+clearRound = function () {
+  detReset();
+  _clearRoundBase();
+};
+const _newRoundBase = newRound;
+newRound = function () {
+  _newRoundBase();
+  detBegin();
+};
+const _killBase = kill;
+kill = function (victim, by, how) {
+  if (victim.hidden && by && (how === 'stab' || how === 'throw' || how === 'shot')) return;
+  const was = victim.alive;
+  const wasMu = isMurderer(victim);
+  _killBase(victim, by, how);
+  if (!Det.on || !was || victim.alive) return;
+  detWitnessKill(victim, by);
+  if (state === 'play' && !wasMu && detHasCulprit() && Det.clues.length < 7 && Math.random() < 0.75) clueSpawn(victim.x, victim.z);
+};
+const _botAIBase = botAI;
+botAI = function (p, dt) {
+  if (Det.on && detBotOverride(p, dt)) return;
+  _botAIBase(p, dt);
+};
+const _updateMeBase = updateMe;
+updateMe = function (dt) {
+  if (Det.hide) {
+    SBX.in.a1 = SBX.in.a2 = SBX.in.a3 = false;
+    me.x = Det.hide.x;
+    me.z = Det.hide.z;
+    me.spd = 0;
+    me.y = 0;
+    return;
+  }
+  if (!(Det.slowT > 0)) { _updateMeBase(dt); return; }
+  Det.slowT -= dt;
+  const ground = me.tSpd || 1;
+  me.tSpd = ground * 0.55;
+  _updateMeBase(dt);
+  me.tSpd = ground;
+};
+function detUpdate(dt) {
+  if (state !== 'play') {
+    if (Det.hide) hideExit();
+    cctvEnd();
+    if (Det.darkSave) blackoutEnd();
+  } else if (Det.on) {
+    Det.t += dt;
+    missionTrack();
+    missionProgress(dt);
+    updateClues(dt);
+    updateDevices(dt);
+    updateDecoy(dt);
+  }
+  Det.hudAcc += dt;
+  if (Det.hudAcc >= 0.15) { Det.hudAcc = 0; detHudRefresh(); }
+}
+const _updateMarkersBase = updateMarkers;
+updateMarkers = function (dt) {
+  _updateMarkersBase(dt);
+  detUpdate(dt);
+};
+// 라운드가 끝날 때 토큰 정산 + 결과창에 붙일 내용
+function detFinish(result) {
+  if (!Det.on) return '';
+  Det.on = false;
+  if (Det.hide) hideExit();
+  cctvEnd();
+  const r = {
+    won: result.won, coins: me.coins, kills: me.kills, alive: me.alive, found: Det.found, erased: Det.erased,
+    used: Det.used, gad: Det.gadUsed, accOk: Det.accOk, time: Det.t, mission: !!(Det.mission && Det.mission.done)
+  };
+  const parts = [];
+  if (Det.found) parts.push(['단서 ' + Det.found + '개', Det.found]);
+  if (Det.erased) parts.push(['증거 인멸 ' + Det.erased + '개', Det.erased]);
+  if (Det.accOk) parts.push(['정확한 지목', 6]);
+  if (r.mission) parts.push(['비밀 임무', Det.mission.def.tok]);
+  if (r.won) parts.push(['승리', 2]);
+  const base = parts.reduce((a, p) => a + p[1], 0);
+  const gain = detTokens(Math.round(base * (1 + 0.1 * detLv('deal'))));
+  const cr = caseFinish(r);
+  Det.tokGain = gain + (cr ? cr.tok : 0);
+  S.det.stat.rounds++;
+  S.det.log.unshift({ t: today(), map: curMap.n, won: r.won, found: r.found, tok: Det.tokGain, case: cr ? cr.i + 1 : 0 });
+  if (S.det.log.length > 12) S.det.log.length = 12;
+  checkAchievements();
+  refreshTitles();
+  persist();
+  let h = '<hr style="opacity:.2"><b style="font-size:13px">🕵️ 수사 결과 · 🔎 +' + Det.tokGain + '</b>';
+  h += '<div style="font-size:12px;opacity:.85">' + (parts.map(p => p[0] + ' +' + p[1]).join(' · ') || '이번엔 얻은 증거가 없어요') + '</div>';
+  if (cr) {
+    h += '<div style="margin-top:5px;padding:7px;border-radius:10px;background:#1e293b;font-size:13px"><b>🗂️ 사건 ' + (cr.i + 1) + ' · ' + cr.n + '</b> ' + starText(cr.stars) +
+      cr.goals.map(g => '<div>' + (g.ok ? '✅' : '⬜') + ' ' + g.text + '</div>').join('') + (cr.xp ? '<div style="color:#fde047">첫 달성 보상: 🔎 ' + cr.tok + ' · XP ' + cr.xp + '</div>' : '') + '</div>';
+  }
+  return h;
+}
+function starText(n) { return '<span style="color:#fde047">' + '★'.repeat(n) + '</span><span style="opacity:.35">' + '★'.repeat(3 - n) + '</span>'; }
+const _summaryHtmlBase = summaryHtml;
+summaryHtml = function (result) {
+  return detFinish(result) + _summaryHtmlBase(result);
+};
+const _drawMinimapBase = drawMinimap;
+drawMinimap = function () {
+  _drawMinimapBase();
+  const lv = detLv('sense');
+  if (!Det.on || !lv) return;
+  const g = UI.mini.getContext('2d'), k = UI.mini.width / (AR * 2);
+  g.fillStyle = '#7dd3fc';
+  Det.clues.forEach(c => g.fillRect((c.x + AR) * k - 2.5, (c.z + AR) * k - 2.5, 5, 5));
+  if (lv < 2) return;
+  g.fillStyle = '#86efac';
+  Det.devices.forEach(d => { if (d.m.visible) g.fillRect((d.x + AR) * k - 1.5, (d.z + AR) * k - 1.5, 3, 3); });
+};
+
+/* ============================================================
+   🖐️ 경기 중 버튼: 상호작용 · 도구 · 도구 바꾸기 · 수첩 · 임무 칩
+   ============================================================ */
+const DetUI = { box: null, act: null, gad: null, swap: null, note: null, chip: null };
+function detBuildHud() {
+  const hud = document.getElementById('hud');
+  if (!hud || DetUI.box) return;
+  DetUI.box = el('div', { style: 'position:absolute;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none' });
+  DetUI.act = el('button', { className: 'btn o', style: 'display:none;pointer-events:auto;min-height:48px;min-width:150px;font-size:16px;white-space:nowrap' });
+  const row = el('div', { style: 'display:flex;gap:5px;pointer-events:auto' });
+  DetUI.gad = el('button', { className: 'btn', style: 'display:none;min-height:46px;font-size:14px;white-space:nowrap' });
+  DetUI.swap = el('button', { className: 'btn', style: 'display:none;min-height:46px;min-width:46px;background:#334155' }, '🔄');
+  row.append(DetUI.gad, DetUI.swap);
+  DetUI.box.append(DetUI.act, row);
+  DetUI.note = el('button', { className: 'btn', style: 'display:none;position:absolute;right:8px;top:92px;z-index:7;padding:8px 10px;min-height:44px;font-size:14px' });
+  DetUI.chip = el('div', { className: 'chip', style: 'left:10px;top:152px;display:none;font-size:12px;max-width:46vw;background:#134e4ad9' });
+  hud.append(DetUI.box, DetUI.note, DetUI.chip);
+  const press = (b, fn) => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); detHudRefresh(); });
+  press(DetUI.act, detInteract);
+  press(DetUI.gad, gadUse);
+  press(DetUI.swap, gadSwitch);
+  press(DetUI.note, () => openPanel('detnote'));
+}
+function detSetBtn(b, show, text) {
+  const disp = show ? 'inline-block' : 'none';
+  if (b.style.display !== disp) b.style.display = disp;
+  if (show && text !== undefined && b.textContent !== text) b.textContent = text;
+}
+function detHudRefresh() {
+  if (!DetUI.box) detBuildHud();
+  if (!DetUI.box) return;
+  const live = Det.on && state === 'play' && me.alive;
+  Det.near = live ? detFindNear() : null;
+  const actText = Det.hide ? '🚪 나오기 ' + Math.ceil(Det.hideT) + 's' : Det.near ? Det.near.label : '';
+  detSetBtn(DetUI.act, live && !!actText, actText);
+  const g = gadDef(S.det.eq);
+  const has = GADGETS.some(x => gadCount(x.id) > 0);
+  detSetBtn(DetUI.gad, live && has && !!g, g ? g.e + ' ' + g.n + ' ×' + gadCount(g.id) + ' (남은 ' + Det.carry + ')' : '');
+  detSetBtn(DetUI.swap, live && GADGETS.filter(x => gadCount(x.id) > 0).length > 1);
+  detSetBtn(DetUI.note, live && detCanInvestigate(), '📓 수첩 ' + Det.found);
+  const txt = Det.on && state === 'play' ? missionText() : '';
+  DetUI.chip.style.display = txt ? 'block' : 'none';
+  if (DetUI.chip.textContent !== txt) DetUI.chip.textContent = txt;
+}
+addEventListener('keydown', e => {
+  if (!me || UI.cur) return;
+  if (e.code === 'KeyR') detInteract();
+  else if (e.code === 'KeyG') gadUse();
+  else if (e.code === 'KeyN' && Det.on && detCanInvestigate()) openPanel('detnote');
+});
+
+/* ============================================================
+   📓 수사 수첩 + 🕵️ 탐정 사무소 패널
+   ============================================================ */
+const DET_MARK = [{ t: '❔', c: '#334155' }, { t: '👀 의심', c: '#b45309' }, { t: '🙅 제외', c: '#14532d' }];
+function detSuspects() {
+  const auto = detLv('note') > 0;
+  return players.filter(p => !p.isMe && p.alive).map(p => {
+    const out = auto && detExcluded(p);
+    return { p, out, mark: Det.marks[p.name] | 0, tags: DET_TRAITS.map(t => t.tag(t.of(p))) };
+  }).sort((a, b) => (a.out - b.out) || ((b.mark === 1) - (a.mark === 1)));
+}
+function renderNote() {
+  let h = panelHead('📓 수사 수첩');
+  if (!Det.on || !detCanInvestigate()) {
+    UI.panelBox.innerHTML = h + '<p style="font-size:14px">수사는 연습 경기나 사건 파일에서 살인자가 아닐 때 할 수 있어요.</p>';
+    bindClose();
+    return;
+  }
+  h += '<div style="font-size:12px;opacity:.75;margin-bottom:6px">⏱️ 경기는 계속 진행돼요! 지목은 한 판에 한 번.</div>';
+  if (!Det.culprits.some(r => r.facts.length)) h += '<p style="font-size:13px">아직 단서가 없어요. 빛나는 고리 위에 서 있거나 사람에게 탐문해 보세요.</p>';
+  Det.culprits.forEach((rec, i) => {
+    if (!rec.facts.length) return;
+    h += '<div style="margin:5px 0;padding:7px 9px;border-radius:10px;background:#7f1d1d99;font-size:13px"><b>범인 ' + (i + 1) + '</b>' +
+      rec.facts.map(f => '<div>• ' + DET_TRAITS.find(t => t.id === f.id).say(f.v) + '</div>').join('') + '</div>';
+  });
+  detSuspects().forEach(s => {
+    const mk = DET_MARK[s.mark];
+    h += '<div style="display:flex;gap:6px;align-items:center;margin:4px 0;opacity:' + (s.out || s.mark === 2 ? 0.45 : 1) + '"><div style="flex:1;min-width:0"><b>' + escapeHtml(s.p.name) + '</b>' + (s.out ? ' <small style="color:#86efac">단서와 불일치</small>' : '') + '<div style="font-size:11px;opacity:.85">' + s.tags.join(' · ') + '</div></div>' +
+      '<button class="btn" data-mk="' + players.indexOf(s.p) + '" style="padding:7px 8px;font-size:12px;background:' + mk.c + '">' + mk.t + '</button>' +
+      '<button class="btn r" data-ac="' + players.indexOf(s.p) + '" style="padding:7px 8px;font-size:12px" ' + (Det.accused ? 'disabled' : '') + '>지목</button></div>';
+  });
+  if (Det.testimony.length) h += '<hr style="opacity:.2"><b style="font-size:13px">💬 증언</b>' + Det.testimony.map(t => '<div style="font-size:12px;margin:2px 0"><b>' + escapeHtml(t.who) + '</b> ' + escapeHtml(t.text) + '</div>').join('');
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  UI.panelBox.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { detCycleMark(players[+b.dataset.mk].name); renderNote(); });
+  UI.panelBox.querySelectorAll('[data-ac]').forEach(b => b.onclick = () => { const res = detAccuse(players[+b.dataset.ac]); if (res !== null) closePanel(); });
+}
+
+let officeTab = 'case', casePage = 0;
+const CASE_PAGE = 6;
+const OFFICE_TABS = [['case', '🗂️ 사건'], ['day', '📋 의뢰'], ['gad', '🧨 도구'], ['upg', '🧬 특성'], ['rec', '📒 기록'], ['guide', '❓ 안내']];
+function officeCases() {
+  const pages = Math.ceil(CASES.length / CASE_PAGE);
+  let h = '<div style="font-size:13px;margin-bottom:6px">모은 별 <b style="color:#fde047">' + caseTotal() + '/' + CASES.length * 3 + '</b></div>';
+  CASES.slice(casePage * CASE_PAGE, (casePage + 1) * CASE_PAGE).forEach((c, k) => {
+    const i = casePage * CASE_PAGE + k, open = caseOpen(i);
+    const map = MAPS.find(m => m.id === c.map), mode = MODES.find(m => m.id === c.mode);
+    h += '<div style="margin:6px 0;padding:8px 10px;border-radius:10px;background:#1e293b;opacity:' + (open ? 1 : 0.5) + '"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>' + (i + 1) + '. ' + c.n + ' ' + starText(caseStars(i)) + '</b>' +
+      '<button class="btn g" data-case="' + i + '" style="padding:8px 12px;font-size:13px" ' + (open ? '' : 'disabled') + '>' + (open ? '시작' : '🔒') + '</button></div>';
+    if (open) h += '<div style="font-size:12px;opacity:.85">' + c.s + '</div><div style="font-size:12px;opacity:.7">' + map.n + ' · ' + mode.n + ' · ' + ROLE_META[c.role].em + ' ' + ROLE_META[c.role].n + ' · ' + DIFFS[c.diff].n + '</div><div style="font-size:12px;color:#7dd3fc">★ 승리 · ★ ' + c.g.map(caseGoalText).join(' · ★ ') + '</div>';
+    h += '</div>';
+  });
+  h += '<div style="display:flex;justify-content:center;gap:10px;align-items:center"><button class="btn" data-cp="-1" ' + (casePage === 0 ? 'disabled' : '') + '>◀</button><small>' + (casePage + 1) + '/' + pages + '</small><button class="btn" data-cp="1" ' + (casePage >= pages - 1 ? 'disabled' : '') + '>▶</button></div>';
+  return h;
+}
+function officeGadgets() {
+  let h = '<div style="font-size:12px;opacity:.75;margin-bottom:6px">한 판에 ' + (2 + detLv('bag')) + '번까지 쓸 수 있어요. 장착한 도구는 경기 중에도 🔄 로 바꿔요.</div>';
+  GADGETS.forEach(g => {
+    h += '<div style="display:flex;gap:6px;align-items:center;margin:6px 0"><div style="flex:1"><b>' + g.e + ' ' + g.n + '</b> <small>×' + gadCount(g.id) + '</small><div style="font-size:12px;opacity:.75">' + g.d + '</div></div>' +
+      '<button class="btn ' + (S.det.eq === g.id ? 'g' : '') + '" data-ge="' + g.id + '" style="padding:8px;font-size:12px" ' + (gadCount(g.id) ? '' : 'disabled') + '>' + (S.det.eq === g.id ? '장착 중' : '장착') + '</button>' +
+      '<button class="btn o" data-gb="' + g.id + '" style="padding:8px;font-size:12px" ' + (S.det.tok >= g.price ? '' : 'disabled') + '>🔎 ' + g.price + '</button></div>';
+  });
+  return h;
+}
+function officeUpgrades() {
+  return DET_UPGRADES.map(u => {
+    const lv = detLv(u.id), full = lv >= u.max;
+    return '<div style="display:flex;gap:6px;align-items:center;margin:7px 0"><div style="flex:1"><b>' + u.e + ' ' + u.n + '</b> <small>Lv.' + lv + '/' + u.max + '</small><div style="font-size:12px;opacity:.75">' + u.d(lv) + (full ? '' : ' → ' + u.d(lv + 1)) + '</div>' + bar(lv / u.max * 100, '#38bdf8') + '</div>' +
+      '<button class="btn o" data-up="' + u.id + '" style="padding:9px;font-size:12px" ' + (full || S.det.tok < u.cost[lv] ? 'disabled' : '') + '>' + (full ? '최대' : '🔎 ' + u.cost[lv]) + '</button></div>';
+  }).join('');
+}
+function officeRecords() {
+  const s = S.det.stat;
+  const rows = [['수사한 판', s.rounds], ['단서·증언', s.clues], ['지운 증거', s.erased], ['지목 성공 / 실패', s.accOk + ' / ' + s.accNo], ['탐문', s.ask], ['비밀 임무', s.mission], ['장치 사용', s.device], ['도구 사용', s.gadget], ['숨기 · 종', s.hides + ' · ' + s.bells], ['정전 · 환풍구 · 비품함', s.breakers + ' · ' + s.vents + ' · ' + s.boxes], ['감시 카메라', s.cctv]];
+  let h = '<table style="width:100%;font-size:13px">' + rows.map(r => '<tr><td style="opacity:.75">' + r[0] + '</td><td style="text-align:right"><b>' + r[1] + '</b></td></tr>').join('') + '</table>';
+  h += '<div style="margin:8px 0;font-size:13px"><b>장치 도감</b> ' + DEVICES.map(d => S.det.seenDev[d.id] ? d.e : '❔').join(' ') + ' &nbsp; <b>도구 도감</b> ' + GADGETS.map(g => S.det.seenGad[g.id] ? g.e : '❔').join(' ') + '</div>';
+  if (!S.det.log.length) return h + '<p style="font-size:13px;opacity:.7">아직 수사 기록이 없어요.</p>';
+  return h + '<hr style="opacity:.2"><b style="font-size:13px">최근 수사</b>' + S.det.log.map(l => '<div style="font-size:12px;margin:2px 0">' + (l.won ? '🏆' : '💀') + ' ' + escapeHtml(l.t) + ' · ' + escapeHtml(l.map) + (l.case ? ' · 사건 ' + (l.case | 0) : '') + ' · 단서 ' + (l.found | 0) + ' · 🔎 +' + (l.tok | 0) + '</div>').join('');
+}
+function officeGuide() {
+  let h = '<div style="font-size:13px;line-height:1.7">🔎 <b>단서</b>: 빛나는 고리 위에 잠시 서 있으면 조사해요. 살인자라면 지워져요.<br>💬 <b>탐문</b>: 사람 가까이에서 버튼을 눌러요. 살인자의 말은 믿지 마세요.<br>📓 <b>지목</b>: 맞히면 범인에게 표시, 틀리면 잠깐 느려져요.<br>📌 <b>비밀 임무</b>: 왼쪽 초록 칩에서 확인해요.<br>⌨️ R 상호작용 · G 도구 · N 수첩<br>🌐 방 경기에서는 수사 기능이 꺼져요.</div><hr style="opacity:.2">';
+  h += DEVICES.map(d => '<div style="font-size:13px;margin:4px 0">' + d.e + ' <b>' + d.n + '</b> · ' + d.help + '</div>').join('');
+  return h + officeOptions();
+}
+function renderOffice() {
+  const rk = detRank();
+  let h = panelHead('🕵️ 탐정 사무소 <small style="opacity:.8">🔎 ' + S.det.tok + '</small>');
+  h += '<div style="font-size:13px;margin-bottom:4px">' + rk.cur.n + (rk.next ? ' <small style="opacity:.7">다음 등급까지 ' + (rk.next.at - S.det.earned) + '</small>' : ' <small>최고 등급</small>') + '</div>';
+  if (rk.next) h += bar((S.det.earned - rk.cur.at) / (rk.next.at - rk.cur.at) * 100, '#a78bfa');
+  h += '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:8px 0">' + OFFICE_TABS.map(t => '<button class="btn ' + (officeTab === t[0] ? 'g' : '') + '" data-of="' + t[0] + '" style="padding:8px 9px;font-size:13px">' + t[1] + '</button>').join('') + '</div>';
+  h += ({ case: officeCases, day: officeDaily, gad: officeGadgets, upg: officeUpgrades, rec: officeRecords, guide: officeGuide }[officeTab] || officeCases)();
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  const q = (sel, fn) => UI.panelBox.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b.dataset));
+  q('[data-of]', d => { officeTab = d.of; renderOffice(); });
+  q('[data-cp]', d => { casePage = Math.max(0, casePage + +d.cp); renderOffice(); });
+  q('[data-case]', d => caseStart(+d.case));
+  q('[data-ge]', d => { S.det.eq = d.ge; persist(); renderOffice(); });
+  q('[data-gb]', d => { gadBuy(d.gb); renderOffice(); });
+  q('[data-up]', d => { detUpgrade(d.up); renderOffice(); });
+  q('[data-ct2]', d => { contractClaim(d.ct2); renderOffice(); });
+  q('[data-opt]', d => { detToggleOpt(d.opt); renderOffice(); });
+}
+MENU_ITEMS.push(['det', '🕵️', '탐정 사무소']);
+PANEL_EXT.det = renderOffice;
+PANEL_EXT.detnote = renderNote;
+const _renderMenuBase4 = renderMenu;
+renderMenu = function () {
+  _renderMenuBase4();
+  const ready = DET_UPGRADES.some(u => detLv(u.id) < u.max && S.det.tok >= u.cost[detLv(u.id)]) || contractRoll().ids.some(contractReady);
+  const b = UI.panelBox.querySelector('[data-m="det"]');
+  if (ready && b) b.insertAdjacentHTML('beforeend', ' <span style="color:#4ade80">●</span>');
+};
+ACHIEVEMENTS.push(
+  { id: 'a_det_c1', t: '첫 단서 발견', test: s => s.det.stat.clues >= 1, r: 40 },
+  { id: 'a_det_c50', t: '단서 50개', test: s => s.det.stat.clues >= 50, r: 300 },
+  { id: 'a_det_acc1', t: '범인 지목 성공', test: s => s.det.stat.accOk >= 1, r: 80 },
+  { id: 'a_det_acc20', t: '지목 성공 20번', test: s => s.det.stat.accOk >= 20, r: 500 },
+  { id: 'a_det_erase', t: '증거 15개 인멸', test: s => s.det.stat.erased >= 15, r: 250 },
+  { id: 'a_det_ms', t: '비밀 임무 20번', test: s => s.det.stat.mission >= 20, r: 300 },
+  { id: 'a_det_dev', t: '모든 장치 사용해 보기', test: s => DEVICES.every(d => s.det.seenDev[d.id]), r: 200 },
+  { id: 'a_det_gad', t: '모든 도구 사용해 보기', test: s => GADGETS.every(g => s.det.seenGad[g.id]), r: 250 },
+  { id: 'a_det_case6', t: '사건 6건 해결', test: s => Object.keys(s.det.cases).length >= 6, r: 300 },
+  { id: 'a_det_caseall', t: '모든 사건 해결', test: s => Object.keys(s.det.cases).length >= CASES.length, r: 1000 },
+  { id: 'a_det_star', t: '사건 별 40개', test: s => Object.values(s.det.cases).reduce((a, n) => a + n, 0) >= 40, r: 800 }
+);
+TITLES.push(
+  { n: '명탐정', cond: '지목 성공 10번', test: s => s.det.stat.accOk >= 10 },
+  { n: '사건 해결사', cond: '사건 별 30개', test: s => Object.values(s.det.cases).reduce((a, n) => a + n, 0) >= 30 },
+  { n: '흔적 없는 자', cond: '증거 30개 인멸', test: s => s.det.stat.erased >= 30 }
+);
+TIPS.gen.push(
+  '🕵️ 메뉴의 탐정 사무소에서 사건 파일 18건에 도전해 보세요.',
+  '🚪 옷장은 살인자가 멀리 있을 때 들어가야 안전해요.',
+  '📓 단서가 모이면 수첩에서 범인을 지목할 수 있어요.'
+);
+NEWS.unshift({ v: '3.1', d: '탐정 확장', t: '🕵️ 탐정 사무소가 문을 열었어요',
+  body: '연습 경기에서 단서 조사 · 탐문 · 범인 지목, 맵 장치 5종, 도구 7종, 비밀 임무를 즐겨 보세요. 메뉴의 탐정 사무소에는 사건 파일 18건이 있어요.' });
+
+/* ============================================================
+   📋 오늘의 수사 의뢰 — 날짜마다 3건, 그날 쌓은 수사 기록으로 진행돼요
+   ============================================================ */
+const CONTRACTS = [
+  { id: 'k_clue', t: '단서·증언 5개 확보', k: 'clues', n: 5, r: 7 },
+  { id: 'k_ask', t: '4명에게 탐문하기', k: 'ask', n: 4, r: 5 },
+  { id: 'k_acc', t: '범인 지목 1번 성공', k: 'accOk', n: 1, r: 8 },
+  { id: 'k_dev', t: '맵 장치 6번 사용', k: 'device', n: 6, r: 6 },
+  { id: 'k_gad', t: '도구 3번 사용', k: 'gadget', n: 3, r: 7 },
+  { id: 'k_ms', t: '비밀 임무 2번 성공', k: 'mission', n: 2, r: 9 },
+  { id: 'k_round', t: '수사 경기 4판', k: 'rounds', n: 4, r: 6 },
+  { id: 'k_hide', t: '옷장에 3번 숨기', k: 'hides', n: 3, r: 4 },
+  { id: 'k_erase', t: '증거 3개 지우기', k: 'erased', n: 3, r: 8 },
+  { id: 'k_vent', t: '환풍구 3번 타기', k: 'vents', n: 3, r: 4 }
+];
+function contractRoll(day) {
+  const d = day || today();
+  const c = S.det.daily;
+  if (c && c.day === d && Array.isArray(c.ids)) return c;
+  let seed = 0;
+  for (const ch of d) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483647;
+  const rs = mapRand(seed + 17);
+  const pool = CONTRACTS.slice(), ids = [];
+  while (ids.length < 3) ids.push(pool.splice(Math.floor(rs() * pool.length), 1)[0].id);
+  S.det.daily = { day: d, ids, base: Object.assign({}, S.det.stat), got: {} };
+  return S.det.daily;
+}
+function contractProgress(id) {
+  const c = contractRoll(), q = CONTRACTS.find(x => x.id === id);
+  if (!q) return 0;
+  return Math.max(0, Math.min(q.n, (S.det.stat[q.k] | 0) - (c.base[q.k] | 0)));
+}
+function contractReady(id) {
+  const c = contractRoll(), q = CONTRACTS.find(x => x.id === id);
+  return !!q && c.ids.includes(id) && !c.got[id] && contractProgress(id) >= q.n;
+}
+function contractClaim(id) {
+  if (!contractReady(id)) return false;
+  const q = CONTRACTS.find(x => x.id === id);
+  S.det.daily.got[id] = 1;
+  detTokens(q.r);
+  Snd.coin();
+  SBX.toast('📋 의뢰 완료! 🔎 +' + q.r, '#fde047');
+  persist();
+  return true;
+}
+function officeDaily() {
+  const c = contractRoll();
+  let h = '<div style="font-size:12px;opacity:.75;margin-bottom:6px">' + c.day + ' 의 의뢰 · 내일 새 의뢰가 와요</div>';
+  c.ids.forEach(id => {
+    const q = CONTRACTS.find(x => x.id === id);
+    if (!q) return;
+    const p = contractProgress(id);
+    h += '<div style="margin:7px 0;padding:8px 10px;border-radius:10px;background:#1e293b"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="font-size:13px"><b>' + q.t + '</b> <small>' + p + '/' + q.n + '</small></span>' +
+      '<button class="btn g" data-ct2="' + id + '" style="padding:8px 10px;font-size:12px" ' + (contractReady(id) ? '' : 'disabled') + '>' + (c.got[id] ? '완료' : '🔎 ' + q.r) + '</button></div>' + bar(p / q.n * 100, '#4ade80') + '</div>';
+  });
+  return h;
+}
+
+/* ============================================================
+   📹 감시 카메라 — 잠깐 맵 전체를 내려다봐요
+   ============================================================ */
+DEVICES.push({ id: 'cctv', e: '📹', n: '감시 카메라', c: 0x0f766e, size: [0.5, 2.8, 0.5], cd: 35, act: '화면 보기', help: '5초 동안 맵 전체를 위에서 내려다봐요. 그동안에도 위험은 있어요' });
+DEVICE_PLAN.push('cctv');
+devGeos.push(new T.BoxGeometry(0.5, 2.8, 0.5));
+devMats.push(new T.MeshLambertMaterial({ color: 0x0f766e, emissive: 0x0f766e, emissiveIntensity: 0.18 }));
+devLabels.push(makeLabel('📹 감시 카메라', '#fef9c3'));
+function useCctv() {
+  if (EventState.fogT > 0) { SBX.toast('📹 안개 때문에 화면이 안 보여요'); return false; }
+  EventState.next = Math.max(EventState.next, 9);
+  Det.camT = 5;
+  Det.fogSave = Det.fogSave || { near: scene.fog.near, far: scene.fog.far };
+  S.det.stat.cctv++;
+  Snd.tele();
+  return true;
+}
+function cctvEnd() {
+  Det.camT = 0;
+  if (!Det.fogSave) return;
+  // 정전 중이었다면 정전이 풀릴 때의 값은 darkSave 가 들고 있어요
+  scene.fog.near = Det.fogSave.near;
+  scene.fog.far = Det.fogSave.far;
+  Det.fogSave = null;
+}
+const _updateCameraBase = updateCamera;
+updateCamera = function () {
+  if (!(Det.camT > 0) || !me.alive || state !== 'play') { _updateCameraBase(); return; }
+  const dark = rule('dark') || Det.darkT > 0;
+  scene.fog.near = dark ? Det.fogSave.near : AR * 4;
+  scene.fog.far = dark ? Det.fogSave.far : AR * 8;
+  cam.position.set(0, AR * 2.1, AR * 0.55);
+  cam.lookAt(0, 0, 0);
+};
+
+/* ============================================================
+   🎛️ 수사 설정 — 원하는 기능만 켜고 즐겨요 (사건 파일은 항상 전부 켜져요)
+   ============================================================ */
+const DET_OPTS = [
+  { id: 'clue', n: '🔎 단서 · 탐문 · 지목' },
+  { id: 'dev', n: '🧱 맵 장치' },
+  { id: 'mission', n: '📌 비밀 임무' }
+];
+function detOpt(id) { return !!Det.cs || !S.det.off[id]; }
+function detToggleOpt(id) {
+  S.det.off[id] = S.det.off[id] ? 0 : 1;
+  persist();
+  return detOpt(id);
+}
+function officeOptions() {
+  return '<hr style="opacity:.2"><b style="font-size:13px">🎛️ 연습 경기 설정</b>' + DET_OPTS.map(o => '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0;font-size:13px"><span>' + o.n + '</span><button class="btn ' + (S.det.off[o.id] ? '' : 'g') + '" data-opt="' + o.id + '" style="padding:9px 14px;min-width:64px">' + (S.det.off[o.id] ? '꺼짐' : '켜짐') + '</button></div>').join('') + '<div style="font-size:12px;opacity:.7">다음 경기부터 적용돼요.</div>';
+}
+ACHIEVEMENTS.push(
+  { id: 'a_det_cctv', t: '감시 카메라 10번 보기', test: s => s.det.stat.cctv >= 10, r: 150 }
 );
