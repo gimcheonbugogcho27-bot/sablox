@@ -34,7 +34,25 @@
     foot:      { n: '토끼 발',            em: '🐾', scrap: 1, luck: 1, col: '#f5f5f4', shape: 'small' },
     gem:       { n: '컬트 보석',          em: '💠', scrap: 15, col: '#a855f7', shape: 'gem' },
     battery:   { n: '건전지',            em: '🔋', bat: 60, col: '#22c55e', shape: 'small' },
-    sapling:   { n: '묘목',              em: '🌱', plant: 1, col: '#22c55e', shape: 'small' }
+    sapling:   { n: '묘목',              em: '🌱', plant: 1, col: '#22c55e', shape: 'small' },
+    minnow:    { n: '피라미',            em: '🐟', food: 5, cook: 'cfish', raw: 1, col: '#94a3b8', shape: 'food' },
+    trout:     { n: '송어',              em: '🐠', food: 8, cook: 'cfish2', raw: 1, col: '#f59e0b', shape: 'food' },
+    eel:       { n: '밤장어',            em: '🐍', food: 9, cook: 'cfish2', raw: 1, col: '#334155', shape: 'food' },
+    moonfish:  { n: '달빛 물고기',        em: '🐡', food: 14, heal: 15, col: '#a5f3fc', shape: 'food' },
+    cfish:     { n: '구운 피라미',        em: '🍤', food: 22, col: '#b45309', shape: 'food' },
+    cfish2:    { n: '생선구이',           em: '🍣', food: 38, heal: 6, col: '#c2410c', shape: 'food' },
+    boot:      { n: '젖은 장화',          em: '🥾', scrap: 3, col: '#57534e', shape: 'box' },
+    sdcarrot:  { n: '당근 씨앗',          em: '🌰', seed: 'carrot', col: '#fb923c', shape: 'small' },
+    sdcorn:    { n: '옥수수 씨앗',        em: '🫘', seed: 'corn', col: '#facc15', shape: 'small' },
+    sdpump:    { n: '호박 씨앗',          em: '🥜', seed: 'pumpkin', col: '#ea580c', shape: 'small' },
+    sdherb:    { n: '약초 씨앗',          em: '🍃', seed: 'herb', col: '#4ade80', shape: 'small' },
+    corn:      { n: '옥수수',            em: '🌽', food: 18, col: '#facc15', shape: 'food' },
+    pumpkin:   { n: '호박',              em: '🎃', food: 28, col: '#ea580c', shape: 'food' },
+    herb:      { n: '치유 약초',          em: '🌿', heal: 22, col: '#22c55e', shape: 'small' },
+    tusk:      { n: '멧돼지 엄니',        em: '🦷', scrap: 6, col: '#fef9c3', shape: 'small' },
+    silk:      { n: '거미줄 뭉치',        em: '🕸️', scrap: 4, col: '#e2e8f0', shape: 'small' },
+    ecto:      { n: '도깨비불 가루',       em: '✨', scrap: 8, bat: 40, col: '#67e8f9', shape: 'gem' },
+    heartwood: { n: '고목의 심장',        em: '🪹', fuel: 90, grow: 6, col: '#7c2d12', shape: 'gem' }
   };
 
   /* ---------- 도구 ---------- */
@@ -73,7 +91,11 @@
     polar:   { n: '북극곰',     hp: 620, dmg: 40, spd: 6.2, r: 1.5, col: '#f1f5f9', col2: '#cbd5e1', drop: [['steak', 3], ['bpelt', 1]], aggro: 15, quad: 1, size: 2.1 },
     cultist: { n: '컬트 신도',   hp: 95,  dmg: 12, spd: 6.3, r: .6, col: '#7f1d1d', col2: '#111827', drop: [['gem', .3], ['bolt', .5], ['ammo1', .15]], aggro: 60, human: 1 },
     archer:  { n: '석궁 신도',   hp: 75,  dmg: 14, spd: 5.6, r: .6, col: '#3f1d5c', col2: '#111827', drop: [['gem', .4], ['ammo1', .3]], aggro: 60, human: 1, ranged: 24 },
-    juggernaut: { n: '거대 신도', hp: 520, dmg: 28, spd: 5.2, r: 1, col: '#450a0a', col2: '#f59e0b', drop: [['gem', 1], ['gem', .6], ['ammo2', .5]], aggro: 60, human: 1, big: 1 }
+    juggernaut: { n: '거대 신도', hp: 520, dmg: 28, spd: 5.2, r: 1, col: '#450a0a', col2: '#f59e0b', drop: [['gem', 1], ['gem', .6], ['ammo2', .5]], aggro: 60, human: 1, big: 1 },
+    boar:    { n: '멧돼지',      hp: 130, dmg: 14, spd: 5.8, r: .9, col: '#57423a', col2: '#fef3c7', drop: [['steak', 1], ['tusk', .6]], aggro: 12, quad: 1, size: 1.15 },
+    spider:  { n: '독거미',      hp: 55,  dmg: 8,  spd: 6.9, r: .7, col: '#1e1b2e', col2: '#a3e635', drop: [['silk', .9], ['silk', .35]], aggro: 13, crawl: 1 },
+    wisp:    { n: '도깨비불',     hp: 60,  dmg: 7,  spd: 4.8, r: .6, col: '#22d3ee', col2: '#cffafe', drop: [['ecto', .75]], aggro: 18, ghost: 1, bold: 1 },
+    treant:  { n: '고목 거인',    hp: 1500, dmg: 34, spd: 3.6, r: 2.2, col: '#3b2a1a', col2: '#4d7c0f', drop: [['heartwood', 1], ['log', 1], ['log', 1], ['coal', 1], ['gem', .8]], aggro: 80, boss: 1, bold: 1 }
   };
 
   /* ---------- 아이들 ---------- */
@@ -113,7 +135,21 @@
     { id: 'rod',      n: '피뢰침 토템',      em: '⚡', lv: 4, c: 55, k: 'place', t: '밤마다 주변 적에게 번개를 떨어뜨려요' },
     { id: 'isack',    n: '지옥불 주머니',    em: '🎒', lv: 5, c: 90, k: 'sack',  v: 3, t: '주머니 22칸' },
     { id: 'turret',   n: '화염 포탑',        em: '🗼', lv: 5, c: 100, k: 'place', t: '18m 안의 적을 자동으로 공격' },
-    { id: 'tlight',   n: '전술 손전등',      em: '🔦', lv: 5, c: 80, k: 'light', v: 2, t: '최고 성능 손전등' }
+    { id: 'tlight',   n: '전술 손전등',      em: '🔦', lv: 5, c: 80, k: 'light', v: 2, t: '최고 성능 손전등' },
+    { id: 'frod',     n: '낚싯대',          em: '🎣', lv: 1, c: 7,  k: 'gear',  t: '연못에서 낚시를 할 수 있어요' },
+    { id: 'planter',  n: '텃밭 상자',        em: '🪴', lv: 1, c: 9,  k: 'place', t: '씨앗을 심어 작물을 길러요 (비가 오면 빨리 자라요)' },
+    { id: 'bait',     n: '고기 미끼',        em: '🍗', lv: 1, c: 3,  k: 'throw', t: '던지면 짐승이 몰려들어요 (생고기 1개 필요)', need: { morsel: 1 } },
+    { id: 'molotov',  n: '화염병',          em: '🍾', lv: 2, c: 9,  k: 'throw', t: '넓은 범위에 불을 질러요 (석탄 1개 필요)', need: { coal: 1 } },
+    { id: 'flare',    n: '조명탄',          em: '🎆', lv: 2, c: 10, k: 'throw', t: '사슴 · 올빼미 · 도깨비불을 멀리 쫓아요' },
+    { id: 'net',      n: '거미줄 그물',      em: '🕸️', lv: 3, c: 6,  k: 'throw', t: '몬스터를 묶어요 (거미줄 1개 필요)', need: { silk: 1 } },
+    { id: 'vest',     n: '가죽 조끼',        em: '🦺', lv: 2, c: 20, k: 'gear',  t: '받는 피해 -15% (늑대 가죽 2개)' },
+    { id: 'coat',     n: '털옷',            em: '🧥', lv: 3, c: 18, k: 'gear',  t: '한파 대비 (늑대 가죽 1 · 거미줄 2)' },
+    { id: 'boots',    n: '날쌘 장화',        em: '👢', lv: 3, c: 22, k: 'gear',  t: '이동 +10% (거미줄 2 · 엄니 1)' },
+    { id: 'lantern',  n: '등불 기둥',        em: '🏮', lv: 3, c: 26, k: 'place', t: '주변을 밝혀 사슴과 도깨비불을 막아요' },
+    { id: 'smoker',   n: '훈제기',          em: '🪵', lv: 3, c: 24, k: 'place', t: '생고기·생선을 맡기면 자동으로 구워 줘요' },
+    { id: 'collector', n: '빗물 정수통',     em: '🛢️', lv: 2, c: 15, k: 'place', t: '비가 올 때 물이 차요 · 마시면 기력과 체력 회복' },
+    { id: 'bearmail', n: '곰 가죽 갑옷',     em: '🛡️', lv: 4, c: 42, k: 'gear',  t: '받는 피해 -30% (곰 가죽 2 · 엄니 1)' },
+    { id: 'charm',    n: '심장 부적',        em: '📿', lv: 4, c: 30, k: 'gear',  t: '최대 체력 +25 · 회복 (고목의 심장 1 · 도깨비불 가루 1)' }
   ];
 
   /* ---------- 상자 ---------- */
@@ -156,5 +192,79 @@
     { id: 'pbench',  g: '♾️ 영구 혜택', n: '🔨 제작대 2레벨로 시작', t: '처음부터 더 많은 물건을 만들어요', rb: 300, k: 'perk' }
   ];
 
-  window.F99 = { IT, AXES, WEAPONS, LIGHTS, SACKS, MOB, KIDS, FIRE_GROW, FIRE_FOG, FIRE_MAX, BENCH_UP, RECIPES, CHESTS, CLASSES, RBSHOP };
+  /* ---------- 날씨 ---------- */
+  // fire: 모닥불 소모 배율, hunger: 배고픔 배율, fog: 시야 배율, bite: 낚시 입질 속도
+  const WEATHER = {
+    clear:  { n: '맑음',     em: '🌤️', fire: 1,    hunger: 1,    fog: 1,   bite: 1,   w: 34, t: '특별한 효과가 없어요' },
+    rain:   { n: '비',       em: '🌧️', fire: 1.45, hunger: 1,    fog: .82, bite: 1.6, w: 20, t: '불이 빨리 줄고, 밭에 저절로 물이 가고, 입질이 잦아요', drop: 'rain' },
+    storm:  { n: '폭풍우',    em: '⛈️', fire: 1.8,  hunger: 1.1,  fog: .66, bite: 1.3, w: 9,  t: '번개가 숲에 떨어져요 (몬스터도 맞아요)', drop: 'rain', bolt: 1 },
+    mist:   { n: '물안개',    em: '🌫️', fire: 1.1,  hunger: 1,    fog: .48, bite: 1.2, w: 14, t: '앞이 잘 안 보이고 거미가 많이 나와요' },
+    snow:   { n: '한파',     em: '❄️', fire: 1.35, hunger: 1.4,  fog: .8,  bite: .6,  w: 13, t: '배가 빨리 고프고, 털옷이 없으면 불에서 멀리 있을 때 얼어요', drop: 'snow', cold: 1 },
+    aurora: { n: '오로라',    em: '🌌', fire: .8,   hunger: .85,  fog: 1.15, bite: 1.8, w: 10, t: '기력이 빨리 차고 불이 오래 가요 · 달빛 물고기가 나타나요', calm: 1 }
+  };
+
+  /* ---------- 낚시 · 농사 ---------- */
+  // w: 나올 비중, zone: 흔들리는 표시가 맞아야 하는 폭
+  const FISH = [
+    { k: 'minnow',   w: 46, zone: .34, speed: 1.1 },
+    { k: 'trout',    w: 26, zone: .26, speed: 1.4 },
+    { k: 'eel',      w: 16, zone: .2,  speed: 1.7, night: 1 },
+    { k: 'boot',     w: 9,  zone: .4,  speed: .9 },
+    { k: 'moonfish', w: 5,  zone: .15, speed: 2.1, aurora: 1 }
+  ];
+  const CROPS = {
+    carrot:  { n: '당근',   em: '🥕', time: 70,  out: 'carrot',  min: 2, max: 3, col: '#f97316' },
+    corn:    { n: '옥수수', em: '🌽', time: 120, out: 'corn',    min: 2, max: 3, col: '#facc15' },
+    pumpkin: { n: '호박',   em: '🎃', time: 190, out: 'pumpkin', min: 2, max: 2, col: '#ea580c' },
+    herb:    { n: '약초',   em: '🌿', time: 150, out: 'herb',    min: 1, max: 3, col: '#22c55e' }
+  };
+
+  /* ---------- 투척 도구 · 방어구 ---------- */
+  const THROWS = {
+    molotov: { n: '화염병',      em: '🍾', rad: 5,  dmg: 120, burn: 4, col: 0xff5a00 },
+    flare:   { n: '조명탄',      em: '🎆', rad: 16, dmg: 10,  stun: 6, col: 0xfef08a },
+    bait:    { n: '고기 미끼',    em: '🍗', rad: 20, dmg: 0,   lure: 9, col: 0xb45309 },
+    net:     { n: '거미줄 그물',  em: '🕸️', rad: 6,  dmg: 25,  stun: 5, col: 0xe2e8f0 }
+  };
+  const GEAR = {
+    vest:    { n: '가죽 조끼',    em: '🦺', t: '받는 피해 -15%', need: { pelt: 2 } },
+    bearmail:{ n: '곰 가죽 갑옷', em: '🛡️', t: '받는 피해 -30% (조끼와 겹치지 않아요)', need: { bpelt: 2, tusk: 1 } },
+    coat:    { n: '털옷',        em: '🧥', t: '한파에 얼지 않고 배고픔도 덜해요', need: { pelt: 1, silk: 2 } },
+    boots:   { n: '날쌘 장화',    em: '👢', t: '이동 속도 +10% · 거미줄에 덜 묶여요', need: { silk: 2, tusk: 1 } },
+    frod:    { n: '낚싯대',      em: '🎣', t: '연못에서 낚시를 할 수 있어요', need: {} },
+    charm:   { n: '심장 부적',    em: '📿', t: '최대 체력 +25 · 서서히 회복', need: { heartwood: 1, ecto: 1 } }
+  };
+
+  /* ---------- 떠돌이 상인 거래 ---------- */
+  const DEALS = [
+    { give: { bolt: 3 }, get: { sdcorn: 2 } }, { give: { pelt: 1 }, get: { sdpump: 2 } },
+    { give: { carrot: 2 }, get: { sdherb: 1 } }, { give: { gem: 1 }, get: { medkit: 1, fuel: 1 } },
+    { give: { cfish: 2 }, get: { battery: 2 } }, { give: { cfish2: 1 }, get: { ammo1: 2 } },
+    { give: { silk: 2 }, get: { bandage: 2 } }, { give: { tusk: 1 }, get: { ammo2: 1 } },
+    { give: { log: 4 }, get: { sdcarrot: 3 } }, { give: { ecto: 1 }, get: { sapling: 1, coal: 3 } },
+    { give: { corn: 2 }, get: { sheet: 3 } }, { give: { pumpkin: 1 }, get: { fuel: 1, coal: 1 } },
+    { give: { boot: 1 }, get: { sdcarrot: 1, bolt: 2 } }, { give: { apelt: 1 }, get: { microwave: 1 } }
+  ];
+
+  /* ---------- 야영 의뢰 (낮마다 3개) ---------- */
+  const REQS = [
+    { id: 'chop',  em: '🌲', t: n => '나무 ' + n + '그루 베기', n: 6, scrap: 10, item: 'sdcarrot' },
+    { id: 'hunt',  em: '⚔️', t: n => '몬스터 ' + n + '마리 처치', n: 5, scrap: 14, item: 'bandage' },
+    { id: 'fish',  em: '🎣', t: n => '낚시 ' + n + '번 성공', n: 3, scrap: 12, item: 'sdherb' },
+    { id: 'farm',  em: '🌾', t: n => '작물 ' + n + '번 수확', n: 2, scrap: 12, item: 'sdpump' },
+    { id: 'chest', em: '📦', t: n => '상자 ' + n + '개 열기', n: 2, scrap: 10, item: 'battery' },
+    { id: 'eat',   em: '🍽️', t: n => '음식 ' + n + '번 먹기', n: 4, scrap: 8, item: 'sdcorn' },
+    { id: 'throw', em: '🎯', t: n => '투척 도구 ' + n + '번 쓰기', n: 2, scrap: 14, item: 'coal' },
+    { id: 'shrine', em: '⛩️', t: n => '숲의 장소 ' + n + '곳 찾기', n: 1, scrap: 16, item: 'medkit' }
+  ];
+
+  /* ---------- 숲의 장소 ---------- */
+  const SITES = {
+    shrine: { n: '옛 돌제단',  em: '⛩️', col: '#c4b5fd', cnt: 4, near: 45, far: 200 },
+    tower:  { n: '감시탑',    em: '🗼', col: '#fcd34d', cnt: 2, near: 60, far: 150 },
+    mine:   { n: '버려진 광맥', em: '⛏️', col: '#94a3b8', cnt: 3, near: 90, far: 250 },
+    camp:   { n: '탐험가 야영터', em: '⛺', col: '#fdba74', cnt: 3, near: 40, far: 180 }
+  };
+
+  window.F99 = { WEATHER, FISH, CROPS, THROWS, GEAR, DEALS, REQS, SITES, IT, AXES, WEAPONS, LIGHTS, SACKS, MOB, KIDS, FIRE_GROW, FIRE_FOG, FIRE_MAX, BENCH_UP, RECIPES, CHESTS, CLASSES, RBSHOP };
 })();

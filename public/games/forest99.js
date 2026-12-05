@@ -810,9 +810,19 @@ function newRun(clsId) {
   return r;
 }
 function snapshot() {
-  const o = JSON.parse(JSON.stringify(R));
+  // 설치물에 붙여 둔 메쉬는 저장하지 않아요 (저장 용량이 크게 불어나던 문제)
+  const placed = (R.placed || []).map(plainPlaced);
+  const o = JSON.parse(JSON.stringify(Object.assign({}, R, { placed })));
   o.px = P.x; o.pz = P.z;
   o.drops = W ? W.items.filter(i => i.dyn).slice(-140).map(i => ({ k: i.k, x: +i.x.toFixed(1), z: +i.z.toFixed(1) })) : (R.drops || []);
+  return o;
+}
+function plainPlaced(p) {
+  const o = {};
+  for (const k in p) {
+    const v = p[k];
+    if (v === null || typeof v !== 'object' || (Array.isArray(v) && v.every(x => typeof x === 'string'))) o[k] = v;
+  }
   return o;
 }
 function sackCap() { return SACKS[R.sack].cap; }
@@ -974,6 +984,7 @@ function craft(id) {
 }
 
 /* ---------------- 설치물 ---------------- */
+const PLACE_EXT = {};                   // 확장 설치물: 모양 · 이름표 (아래 모듈에서 채워요)
 function spawnPlaced(p) {
   const g = new THREE.Group();
   g.position.set(p.x, 0, p.z);
@@ -1014,7 +1025,9 @@ function spawnPlaced(p) {
     mesh(CYL, mat('#1f2937'), .25, 1.1, .25, 0, 0, -.7, p.head).rotation.x = Math.PI / 2;
   }
   const names = { bed: '🛏️ 침대', rtrap: '🪤 토끼 덫', wtrap: '⚙️ 곰 덫', pot: '🍲 요리 솥', chopper: '🏭 자동 벌목기', spikes: '🌵 가시 방벽', rod: '⚡ 피뢰침', turret: '🗼 화염 포탑' };
-  const l = label(names[p.k] || p.k, '#e5e7eb', 2);
+  const ex = PLACE_EXT[p.k];
+  if (ex) ex.build(p, g);
+  const l = label(names[p.k] || (ex && ex.label) || p.k, '#e5e7eb', 2);
   l.position.y = p.k === 'rod' ? 7.2 : p.k === 'turret' ? 3.6 : 2;
   g.add(l);
   scene.add(g);
@@ -1287,7 +1300,7 @@ function updateMobs(dt) {
     if (m.stun > 0) { m.stun -= dt; continue; }
     const dP = dist2(m.x, m.z, P.x, P.z);
     let tx = null, tz = null, spd = m.def.spd;
-    const pSafe = inSafe(P.x, P.z) && !m.def.human;
+    const pSafe = inSafe(P.x, P.z) && !m.def.human && !m.def.bold;
     if (m.def.passive) {
       if (dP < 9 || m.state === 'flee') {
         m.state = dP > 20 ? 'wander' : 'flee';
@@ -1324,7 +1337,7 @@ function updateMobs(dt) {
         tx = 0; tz = 0;
       } else if (m.state === 'chase') m.state = 'wander';
       // 짐승은 모닥불 빛을 무서워해요
-      if (!m.def.human && sr > 0) {
+      if (!m.def.human && !m.def.bold && sr > 0) {
         const dc = Math.hypot(m.x, m.z);
         if (dc < sr + 2) { tx = m.x * 2; tz = m.z * 2; spd *= 1.2; }
       }
@@ -1631,7 +1644,7 @@ function useItem(k) {
   if (d.ammo) { R.ammo[d.ammo] += d.amt; toast(d.em + ' 탄약 +' + d.amt); }
   if (d.plant) {
     // 묘목 심기
-    const t = W.trees.find(t => !t.alive && dist2(t.x, t.z, P.x, P.z) < 30);
+    const t = W.trees.find(t => !t.alive && !t.gone && dist2(t.x, t.z, P.x, P.z) < 30);
     if (t) { delete R.chopped[t.id]; t.alive = true; t.hp = t.max; setTree(t.id); treesDirty(); toast('🌱 나무가 다시 자라났어요'); }
     else toast('🌱 근처에 심을 자리가 없어요 (벤 나무 자리 근처에서 써요)'), R.bag.push(k);
   }
@@ -2185,7 +2198,7 @@ function showInfo(html) {
   $('ovInfo').classList.add('on');
 }
 let invSel = null;
-function itemTags(d) { return [d.fuel ? '🔥연료 ' + d.fuel : '', d.scrap ? '⚙️고철 ' + d.scrap : '', d.food ? '🍖+' + d.food : '', d.heal ? '❤️+' + d.heal : '', d.bat ? '🔋충전' : '', d.cook ? '모닥불에 구울 수 있어요' : ''].filter(Boolean).join(' · '); }
+function itemTags(d) { return [d.fuel ? '🔥연료 ' + d.fuel : '', d.scrap ? '⚙️고철 ' + d.scrap : '', d.food ? '🍖+' + d.food : '', d.heal ? '❤️+' + d.heal : '', d.bat ? '🔋충전' : '', d.cook ? '모닥불에 구울 수 있어요' : '', d.seed ? '텃밭 상자에 심어요' : ''].filter(Boolean).join(' · '); }
 function renderBag() {
   const cnt = {};
   R.bag.forEach(k => { cnt[k] = (cnt[k] || 0) + 1; });
@@ -2294,7 +2307,8 @@ function renderMenu() {
     🦌 밤에는 사슴 괴물이 다가와요. 손전등(🔦)으로 비추면 놀라서 도망가요. 모닥불 빛 안은 안전해요.<br>
     🔴 2번째 밤부터 컬트 신도가 캠프로 쳐들어와요. 모닥불 연료를 빼앗으니 막아요!<br>
     🧒 숲 곳곳의 굴에 갇힌 아이 4명을 구하면 다이아와 최대 체력이 늘어요.<br>
-    ⌨️ 이동 WASD · 공격 클릭 · 줍기 E · 손전등 F · 달리기 Shift · 점프 Space · 무기 바꾸기 Q · 먹기 R · 주머니 B · 제작 C</p>
+    ⌨️ 이동 WASD · 공격 클릭 · 줍기 E · 손전등 F · 달리기 Shift · 점프 Space · 무기 바꾸기 Q · 먹기 R · 주머니 B · 제작 C · 던지기 G · 투척 바꾸기 H · 동료 명령 V<br>
+    🧭 위쪽 야영 버튼에서 의뢰 · 날씨 · 장비 · 상인을 봐요.</p>
     <button class="btn y" id="mSave">💾 저장하고 로비로</button>
     <button class="btn r" id="mGiveUp">🏳️ 이번 판 포기하기</button>`;
   $('mSave').onclick = () => { saveNow(); closeAll(); showLobby(); };
@@ -4480,7 +4494,7 @@ MORE.push({
 const WIKI_TABS = [['item', '🎒 아이템'], ['tool', '🪓 도구'], ['craft', '⚙️ 제작'], ['mob', '👹 몬스터'], ['fire', '🔥 모닥불']];
 let wikiTab = 'item';
 function wikiItems() {
-  const groups = [['🔥 연료', k => IT[k].fuel], ['⚙️ 고철', k => IT[k].scrap], ['🍖 음식', k => IT[k].food], ['🩹 회복 · 도구', k => IT[k].heal || IT[k].bat || IT[k].ammo || IT[k].plant]];
+  const groups = [['🔥 연료', k => IT[k].fuel], ['⚙️ 고철', k => IT[k].scrap], ['🍖 음식', k => IT[k].food], ['🩹 회복 · 도구', k => IT[k].heal || IT[k].bat || IT[k].ammo || IT[k].plant], ['🌱 씨앗', k => IT[k].seed]];
   const seen = {};
   let h = '';
   groups.forEach(([name, f]) => {
@@ -4490,7 +4504,7 @@ function wikiItems() {
     list.forEach(k => {
       seen[k] = 1;
       const d = IT[k];
-      const tags = [d.fuel ? '연료 ' + d.fuel : '', d.grow ? '불 성장 +' + d.grow : '', d.scrap ? '고철 ' + d.scrap : '', d.food ? '배고픔 +' + d.food : '', d.heal ? '체력 +' + d.heal : '', d.bat ? '배터리 충전' : '', d.ammo ? '탄약 +' + d.amt : '', d.cook ? '구우면 ' + IT[d.cook].em + IT[d.cook].n : '', d.plant ? '나무 심기' : ''].filter(Boolean).join(' · ');
+      const tags = [d.fuel ? '연료 ' + d.fuel : '', d.grow ? '불 성장 +' + d.grow : '', d.scrap ? '고철 ' + d.scrap : '', d.food ? '배고픔 +' + d.food : '', d.heal ? '체력 +' + d.heal : '', d.bat ? '배터리 충전' : '', d.ammo ? '탄약 +' + d.amt : '', d.cook ? '구우면 ' + IT[d.cook].em + IT[d.cook].n : '', d.plant ? '나무 심기' : '', d.seed ? '텃밭 상자에 심어요' : ''].filter(Boolean).join(' · ');
       h += `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${d.n}</b><small>${tags}</small></div></div>`;
     });
   });
@@ -5123,6 +5137,1359 @@ MORE.push({
   bind(q) { q('[data-rm]').forEach(b => { b.onclick = () => { rmClaim(+b.dataset.rm); renderLobby(); }; }); }
 });
 
+/* =====================================================================
+   🧭 야영 확장 공통: 판 안 상태(R.f9) · 계정 기록 · 월드 소품 · 상호작용 연결
+   - 판 상태는 R 안에 있어서 이어하기에도 남고, 예전 저장은 빈 값으로 채워요
+   ===================================================================== */
+const { WEATHER, FISH, CROPS, THROWS, GEAR, DEALS, REQS, SITES } = D;
+function f9r() {
+  if (!R.f9 || typeof R.f9 !== 'object') R.f9 = {};
+  const o = R.f9;
+  if (!o.gear) o.gear = {};
+  if (!o.th) o.th = {};
+  if (!o.sel) o.sel = '';
+  if (!o.sites) o.sites = {};
+  if (!o.req || typeof o.req !== 'object') o.req = { day: 0, p: {}, done: {} };
+  if (!o.deals || typeof o.deals !== 'object') o.deals = { day: 0, used: {} };
+  if (!o.pet) o.pet = null;
+  if (!o.boss) o.boss = 0;
+  if (!o.crate) o.crate = null;
+  if (!o.buff) o.buff = null;
+  return o;
+}
+function f9m() { return xs('f9', { fish: {}, crop: {}, boss: 0, tame: 0, sites: {}, trades: 0, reqs: 0, throws: 0, crates: 0, claim: {} }); }
+const f9has = id => !!(R && R.f9 && R.f9.gear && R.f9.gear[id]);
+const f9sum = o => Object.keys(o).reduce((a, k) => a + (o[k] | 0), 0);
+// 주머니에 넣고, 자리가 없으면 발밑에 떨어뜨려요
+function f9put(k, n) {
+  for (let i = 0; i < n; i++) {
+    if (R.bag.length < sackCap()) R.bag.push(k);
+    else addItem(k, P.x + rnd(-1.2, 1.2), P.z + rnd(-1.2, 1.2), null, true);
+  }
+  updateHud(true);
+}
+function f9haveAll(need) { return Object.keys(need).every(k => bagCount(k) >= need[k]); }
+function f9takeAll(need) { Object.keys(need).forEach(k => { for (let i = 0; i < need[k]; i++) bagTake(k); }); }
+function f9needText(need) { return Object.keys(need).map(k => IT[k].em + IT[k].n + ' ' + need[k]).join(' + '); }
+// 월드 소품: 한 판의 월드와 함께 만들고 지워요
+let FX9 = null;
+const F9_BUILD = [], F9_CTX = [], F9_TICK = [], F9_MAP = [];
+const discGeo = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2);
+const ringGeo = new THREE.RingGeometry(.86, 1, 40).rotateX(-Math.PI / 2);
+function f9label(text, col, y, parent) {
+  const l = label(text, col, 3);
+  l.position.y = y;
+  parent.add(l);
+  FX9.labels.push(l);
+  return l;
+}
+function f9group(x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  FX9.root.add(g);
+  return g;
+}
+// 시드로 정하는 빈 자리 (아이 야영지 · 서로 겹치지 않게)
+function f9spot(rng, near, far, gap) {
+  for (let i = 0; i < 40; i++) {
+    const a = rng() * 6.28, r = near + rng() * (far - near), x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (W.kids.some(k => dist2(k.hx, k.hz, x, z) < 20)) continue;
+    if (FX9.used.some(p => dist2(p.x, p.z, x, z) < gap)) continue;
+    FX9.used.push({ x, z });
+    return { x, z };
+  }
+  return { x: near, z: near * .5 };
+}
+// 장소 둘레의 나무는 치워요
+function f9clear(x, z, rad) {
+  W.trees.forEach((t, i) => { if (dist2(t.x, t.z, x, z) < rad) { t.alive = false; t.gone = 1; t.hp = 0; W.grid.forEach(l => { const j = l.indexOf(i); if (j >= 0) l.splice(j, 1); }); setTree(i); } });
+  treesDirty();
+}
+const _f9Dispose = disposeWorld;
+disposeWorld = function () {
+  if (FX9) {
+    scene.remove(FX9.root);
+    FX9.labels.forEach(l => { l.material.map.dispose(); l.material.dispose(); });
+    FX9 = null;
+  }
+  _f9Dispose();
+};
+const _f9Build = buildWorld;
+buildWorld = function (seed) {
+  _f9Build(seed);
+  FX9 = { root: new THREE.Group(), labels: [], used: [], ponds: [], sites: [], shots: [], trader: null, crate: null, pet: null, den: null, ring: null };
+  scene.add(FX9.root);
+  f9r();
+  const rng = mulberry((seed ^ 0x5f99a7) >>> 0);
+  F9_BUILD.forEach(f => f(rng));
+};
+const _f9Ctx = findCtx;
+findCtx = function () {
+  const L = _f9Ctx();
+  if (!R || !R.alive || !FX9) return L;
+  const mine = [];
+  F9_CTX.forEach(f => f(mine));
+  if (!mine.length) return L;
+  return L.slice(0, Math.max(1, 3 - mine.length)).concat(mine).slice(0, 3);
+};
+const _f9Update = update;
+update = function (dt) {
+  _f9Update(dt);
+  if (R && W && FX9 && R.alive && !anyPanel()) F9_TICK.forEach(f => f(dt));
+};
+const _f9Map = drawMini;
+drawMini = function () {
+  _f9Map();
+  if (!R || !R.map || !FX9) return;
+  const s = 130 / 600;
+  const dot = (x, z, col, r) => { mctx.fillStyle = col; mctx.beginPath(); mctx.arc(65 + x * s, 65 + z * s, r || 2, 0, 6.28); mctx.fill(); };
+  F9_MAP.forEach(f => f(dot));
+};
+// 오른쪽 아래 조작 버튼 위의 보조 버튼 줄 (투척 · 동료)
+const side = document.createElement('div');
+side.id = 'f9side';
+document.body.appendChild(side);
+function f9button(id, fn) {
+  const b = document.createElement('button');
+  b.id = id;
+  side.appendChild(b);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); });
+  return b;
+}
+
+/* =====================================================================
+   🌦️ 날씨: 낮과 밤마다 바뀌어요 (같은 숲 · 같은 밤이면 모두 같은 날씨)
+   ===================================================================== */
+function weatherAt(seed, night, phase) {
+  if (night <= 1 && phase === 'day') return 'clear';
+  const rng = mulberry((seed ^ (night * 7919 + (phase === 'night' ? 3571 : 0))) >>> 0);
+  rng();
+  const keys9 = Object.keys(WEATHER).filter(k => !(k === 'aurora' && phase === 'day') && !(k === 'snow' && night < 4));
+  let x = rng() * keys9.reduce((a, k) => a + WEATHER[k].w, 0);
+  for (const k of keys9) { x -= WEATHER[k].w; if (x <= 0) return k; }
+  return 'clear';
+}
+let wxForce = '';
+function wxId() { return wxForce || (R ? weatherAt(R.seed, R.night, R.phase) : 'clear'); }
+function wx() { return WEATHER[wxId()]; }
+const DROPS = 500;
+const dropGeo = new THREE.BufferGeometry();
+const dropPos = new Float32Array(DROPS * 3);
+for (let i = 0; i < DROPS; i++) { dropPos[i * 3] = rnd(-30, 30); dropPos[i * 3 + 1] = rnd(0, 22); dropPos[i * 3 + 2] = rnd(-30, 30); }
+dropGeo.setAttribute('position', new THREE.BufferAttribute(dropPos, 3));
+const dropMat = new THREE.PointsMaterial({ color: 0x93c5fd, size: .16, transparent: true, opacity: .75, depthWrite: false });
+const drops9 = new THREE.Points(dropGeo, dropMat);
+drops9.visible = false;
+drops9.frustumCulled = false;
+scene.add(drops9);
+const wxChip = document.createElement('div');
+wxChip.className = 'chip';
+wxChip.id = 'wxChip';
+$('hud').appendChild(wxChip);
+let wxShown = '', boltT = 8;
+function updateDrops(dt) {
+  const type = R ? wx().drop : '';
+  drops9.visible = !!type;
+  if (!type) return;
+  const snow = type === 'snow', v = snow ? 3 : 24;
+  dropMat.color.setHex(snow ? 0xffffff : 0x93c5fd);
+  dropMat.size = snow ? .24 : .14;
+  for (let i = 0; i < DROPS; i++) {
+    let y = dropPos[i * 3 + 1] - v * dt;
+    if (y < 0) y += 22;
+    dropPos[i * 3 + 1] = y;
+    if (snow) dropPos[i * 3] += Math.sin(P.t + i) * dt;
+  }
+  dropGeo.attributes.position.needsUpdate = true;
+  drops9.position.set(P.x, 0, P.z);
+}
+const _wxSky = updateSky;
+updateSky = function () {
+  _wxSky();
+  if (!R) return;
+  const w = wx();
+  scene.fog.far *= w.fog;
+  scene.fog.near *= Math.min(1, w.fog);
+  if (wxId() === 'aurora' && isNight()) hemi.intensity += .22 + Math.sin(P.t) * .05;
+};
+const _wxFire = updateFire;
+updateFire = function (dt) { _wxFire(R && R.alive ? dt * wx().fire : dt); };
+const _wxSurv = updateSurvival;
+updateSurvival = function (dt) {
+  const h0 = R.hunger, s0 = R.stam, w = wx();
+  _wxSurv(dt);
+  if (!R || !R.alive) return;
+  if (R.hunger < h0) R.hunger = Math.max(0, h0 - (h0 - R.hunger) * (f9has('coat') ? Math.min(1, w.hunger) : w.hunger));
+  if (w.calm && R.stam > s0) R.stam = Math.min(cls() === 'ranger' ? 150 : 100, R.stam + (R.stam - s0) * .5);
+  if (w.cold && !f9has('coat') && Math.hypot(P.x, P.z) > safeR() + 12 && R.hp > 15) R.hp = Math.max(15, R.hp - 1.1 * dt);
+};
+F9_TICK.push(dt => {
+  const id = wxId(), key = R.night + R.phase + id;
+  if (key !== wxShown) {
+    wxShown = key;
+    wxChip.textContent = WEATHER[id].em + ' ' + WEATHER[id].n;
+    if (id !== 'clear') toast(WEATHER[id].em + ' ' + WEATHER[id].n + ': ' + WEATHER[id].t, 3200);
+  }
+  updateDrops(dt);
+  if (!WEATHER[id].bolt) return;
+  boltT -= dt;
+  if (boltT > 0) return;
+  boltT = rnd(6, 13);
+  const targets = W.mobs.filter(m => !m.dead && !m.special && dist2(m.x, m.z, P.x, P.z) < 35 && !inSafe(m.x, m.z));
+  if (targets.length && Math.random() < .6) {
+    const m = pick(targets);
+    lightning(m.x, m.z);
+    damageMob(m, 90, true);
+  } else {
+    const a = rnd(0, 6.28), d = rnd(9, 24), x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d;
+    lightning(x, z);
+    if (Math.random() < .25) addItem('coal', x, z, null, true);
+  }
+  noise(.6, .09);
+});
+
+/* =====================================================================
+   🎣 연못과 낚시: 낚싯대를 만들면 연못에서 물고기를 낚아요
+   - 움직이는 표시가 초록 칸에 들어왔을 때 '당기기'를 눌러요 · 움직이면 취소돼요
+   ===================================================================== */
+const pondMat = basic(0x2b6cb0, { transparent: true, opacity: .85 });
+F9_BUILD.push(rng => {
+  for (let i = 0; i < 7; i++) {
+    const p = i === 0 ? f9spot(rng, 24, 34, 26) : f9spot(rng, 40, 250, 30);
+    const rad = 3.4 + rng() * 2.2;
+    f9clear(p.x, p.z, rad + 2.5);
+    const g = f9group(p.x, p.z);
+    mesh(discGeo, mat('#3f6212'), rad + .8, 1, rad + .8, 0, .03, 0, g);
+    mesh(discGeo, pondMat, rad, 1, rad, 0, .07, 0, g);
+    for (let j = 0; j < 7; j++) {
+      const a = rng() * 6.28;
+      mesh(CON, mat('#65a30d'), .25, .9 + rng() * .6, .25, Math.cos(a) * (rad + .4), .45, Math.sin(a) * (rad + .4), g);
+    }
+    f9label('🎣 연못', '#bae6fd', 2.2, g);
+    FX9.ponds.push({ x: p.x, z: p.z, r: rad });
+  }
+});
+const fishBox = document.createElement('div');
+fishBox.id = 'fishBox';
+fishBox.innerHTML = '<div id="fishMsg"></div><div id="fishBar"><i></i><b></b></div><div><button id="fishPull">🎣 당기기!</button><button id="fishStop">그만</button></div>';
+document.body.appendChild(fishBox);
+const FS = { on: false, state: '', t: 0, fish: null, pos: 0, zone: .5, x: 0, z: 0 };
+function fishPick() {
+  const au = wxId() === 'aurora';
+  const list = FISH.filter(f => (!f.night || isNight()) && (!f.aurora || au));
+  let x = Math.random() * list.reduce((a, f) => a + f.w, 0);
+  for (const f of list) { x -= f.w; if (x <= 0) return f; }
+  return list[0];
+}
+function fishStart() {
+  if (!f9has('frod')) return toast('🎣 제작대에서 낚싯대를 먼저 만들어요 (고철 7)');
+  if (R.bag.length >= sackCap()) return toast('주머니가 가득 찼어요');
+  Object.assign(FS, { on: true, state: 'wait', t: rnd(1.5, 4.5) / wx().bite, fish: null, x: P.x, z: P.z });
+  fishBox.className = 'on';
+  $('fishMsg').textContent = '🌊 입질을 기다려요…';
+  $('fishBar').style.visibility = 'hidden';
+  sfx(420, .1, 'sine', .04);
+}
+function fishEnd(msg) {
+  FS.on = false;
+  fishBox.className = '';
+  if (msg) toast(msg);
+}
+function fishBite() {
+  const f = FS.fish = fishPick();
+  FS.state = 'bite';
+  FS.t = 6;
+  FS.pos = 0;
+  FS.zone = rnd(f.zone / 2, 1 - f.zone / 2);
+  $('fishMsg').textContent = '❗ 입질! 초록 칸에서 당겨요';
+  const bar = $('fishBar');
+  bar.style.visibility = 'visible';
+  bar.firstElementChild.style.left = ((FS.zone - f.zone / 2) * 100) + '%';
+  bar.firstElementChild.style.width = (f.zone * 100) + '%';
+  sfx(1200, .1); setTimeout(() => sfx(1200, .1), 130);
+}
+function fishPull() {
+  if (!FS.on) return;
+  if (FS.state === 'wait') return fishEnd('너무 일찍 당겼어요');
+  if (Math.abs(FS.pos - FS.zone) > FS.fish.zone / 2) return fishEnd('🐟 물고기가 도망갔어요…');
+  const k = FS.fish.k, m = f9m();
+  m.fish[k] = (m.fish[k] | 0) + 1;
+  f9put(k, 1);
+  f9req('fish', 1);
+  lvAddXp(3);
+  if (Math.random() < .12) f9put(pick(['sdherb', 'sdpump', 'bolt']), 1);
+  sfx(800, .12); setTimeout(() => sfx(1100, .18), 110);
+  fishEnd('🎣 ' + IT[k].em + ' ' + IT[k].n + '을(를) 낚았어요!');
+}
+$('fishPull').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fishPull(); });
+$('fishStop').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fishEnd(); });
+F9_TICK.push(dt => {
+  if (!FS.on) return;
+  if (dist2(P.x, P.z, FS.x, FS.z) > 1.2) return fishEnd('움직여서 낚시를 그만뒀어요');
+  FS.t -= dt;
+  if (FS.state === 'wait') { if (FS.t <= 0) fishBite(); return; }
+  FS.pos = .5 - Math.cos((6 - FS.t) * FS.fish.speed * 2.4) * .5;
+  $('fishBar').lastElementChild.style.left = (FS.pos * 100) + '%';
+  if (FS.t <= 0) fishEnd('🐟 너무 늦었어요…');
+});
+F9_CTX.push(L => {
+  const p = FX9.ponds.find(q => dist2(q.x, q.z, P.x, P.z) < q.r + 1.8);
+  if (p && !FS.on) L.push({ id: 'fish', t: f9has('frod') ? '🎣 낚시하기' : '🎣 낚시 (낚싯대 필요)', fn: fishStart, c: 'b2' });
+});
+F9_MAP.push(dot => FX9.ponds.forEach(p => { if (Math.hypot(p.x, p.z) < fogR) dot(p.x, p.z, '#38bdf8'); }));
+XH.start.push(() => fishEnd());
+XH.runEnd.push(() => fishEnd());
+
+/* =====================================================================
+   🌾 농사 · 훈제 · 빗물: 설치물에 씨앗을 심고 음식을 맡겨요
+   - 설치물 상태(p)는 판 저장에 그대로 남아요
+   ===================================================================== */
+const soilMat = mat('#4a2f1b'), wetMat = mat('#2b1b10');
+PLACE_EXT.planter = {
+  label: '🪴 텃밭',
+  build(p, g) {
+    mesh(BOX, mat('#a16207'), 2.2, .4, 1.4, 0, .2, 0, g);
+    p.soil = mesh(BOX, soilMat, 2, .12, 1.2, 0, .43, 0, g);
+    p.plants = [-.65, 0, .65].map(x => mesh(CON, mat('#22c55e'), .35, .6, .35, x, .75, 0, g));
+    p.fruits = [-.65, 0, .65].map(x => mesh(SPH, mat('#f97316'), .32, .32, .32, x, .7, .22, g));
+    cropLook(p);
+  }
+};
+PLACE_EXT.smoker = {
+  label: '🪵 훈제기',
+  build(p, g) {
+    mesh(BOX, mat('#44403c'), 1.2, 1.5, 1.2, 0, .75, 0, g);
+    mesh(CON, mat('#78350f'), 1.7, .7, 1.7, 0, 1.85, 0, g);
+    p.glow = mesh(BOX, basic(0xff7a1a), .5, .25, .05, 0, .5, .62, g);
+    p.glow.visible = false;
+  }
+};
+PLACE_EXT.collector = {
+  label: '🛢️ 정수통',
+  build(p, g) {
+    mesh(CYL, mat('#1d4ed8'), 1.2, 1.2, 1.2, 0, .6, 0, g);
+    p.water = mesh(CYL, basic(0x7dd3fc), 1.05, .06, 1.05, 0, 1.22, 0, g);
+    p.water.visible = (p.w || 0) >= 30;
+  }
+};
+const lampGlow = basic(0xfde68a);
+PLACE_EXT.lantern = {
+  label: '🏮 등불',
+  build(p, g) {
+    mesh(CYL, mat('#57534e'), .18, 2.6, .18, 0, 1.3, 0, g);
+    mesh(SPH, lampGlow, .6, .7, .6, 0, 2.8, 0, g);
+    mesh(ringGeo, basic(0xfde68a, { transparent: true, opacity: .25 }), LAMP_R, 1, LAMP_R, 0, .08, 0, g);
+  }
+};
+const LAMP_R = 8;
+function nearLamp(x, z) { return !!W && W.placed.some(o => o.p.k === 'lantern' && dist2(o.p.x, o.p.z, x, z) < LAMP_R); }
+function cropLook(p) {
+  if (!p.plants) return;
+  const c = CROPS[p.crop], k = c ? clamp((p.grow || 0) / c.time, 0, 1) : 0;
+  p.plants.forEach(m => { m.visible = !!c; m.scale.set(.15 + k * .3, .15 + k * .55, .15 + k * .3); m.position.y = .5 + k * .25; });
+  p.fruits.forEach(m => { m.visible = !!c && k >= 1; if (c) m.material = mat(c.col); });
+}
+function plantSeed(p, k) {
+  if (p.crop || !IT[k] || !CROPS[IT[k].seed] || !bagTake(k)) return false;
+  p.crop = IT[k].seed;
+  p.grow = 0;
+  p.wet = 0;
+  cropLook(p);
+  sfx(520, .1);
+  toast('🌱 ' + CROPS[p.crop].n + ' 씨앗을 심었어요');
+  updateHud(true);
+  return true;
+}
+function waterCrop(p) {
+  p.wet = 60;
+  if (p.soil) p.soil.material = wetMat;
+  sfx(640, .12, 'sine', .04);
+  toast('💧 물을 줬어요 (1분 동안 더 빨리 자라요)');
+}
+function reapCrop(p) {
+  const c = CROPS[p.crop];
+  if (!c || p.grow < c.time) return false;
+  const n = ri(c.min, c.max);
+  f9put(c.out, n);
+  if (Math.random() < .6) f9put('sd' + (p.crop === 'pumpkin' ? 'pump' : p.crop), 1);
+  const m = f9m();
+  m.crop[p.crop] = (m.crop[p.crop] | 0) + 1;
+  p.crop = '';
+  p.grow = 0;
+  cropLook(p);
+  f9req('farm', 1);
+  lvAddXp(4);
+  sfx(700, .1); setTimeout(() => sfx(940, .14), 100);
+  toast(c.em + ' ' + c.n + ' ' + n + '개 수확!');
+  return true;
+}
+const SMOKE_T = 18;
+function smokerPut(p) {
+  const raw = R.bag.filter(k => IT[k].cook);
+  const room = 4 - (p.q || []).length;
+  if (!raw.length || room <= 0) return toast(room <= 0 ? '훈제기가 가득 찼어요' : '맡길 생고기나 생선이 없어요');
+  p.q = p.q || [];
+  raw.slice(0, room).forEach(k => { bagTake(k); p.q.push(k); });
+  toast('🪵 훈제기에 ' + Math.min(room, raw.length) + '개를 걸었어요');
+  updateHud(true);
+}
+function smokerTake(p) {
+  const n = (p.done || []).length;
+  if (!n) return;
+  p.done.forEach(k => f9put(k, 1));
+  p.done = [];
+  sfx(760, .1);
+  toast('🍖 훈제 음식 ' + n + '개를 꺼냈어요');
+}
+function drinkWater(p) {
+  if ((p.w || 0) < 30) return;
+  p.w -= 30;
+  R.stam = cls() === 'ranger' ? 150 : 100;
+  R.hp = Math.min(R.maxHp, R.hp + 15);
+  if (p.water) p.water.visible = p.w >= 30;
+  sfx(600, .2, 'sine', .05);
+  toast('💧 시원해요! 기력 가득 · 체력 +15');
+}
+F9_TICK.push(dt => {
+  const w = wx(), rain = w.drop === 'rain';
+  for (const o of W.placed) {
+    const p = o.p;
+    if (p.k === 'planter') {
+      if (rain) p.wet = Math.max(p.wet || 0, 20);
+      const c = CROPS[p.crop];
+      p.wet = Math.max(0, (p.wet || 0) - dt);
+      if (p.soil) p.soil.material = p.wet > 0 ? wetMat : soilMat;
+      if (!c || p.grow >= c.time) continue;
+      p.grow += dt * (p.wet > 0 ? 1.6 : 1) * (w.cold ? .5 : 1);
+      p.look = (p.look || 0) - dt;
+      if (p.grow >= c.time) { toast(c.em + ' ' + c.n + '이(가) 다 자랐어요!'); cropLook(p); }
+      else if (p.look <= 0) { p.look = 3; cropLook(p); }
+    } else if (p.k === 'smoker') {
+      if (p.glow) p.glow.visible = !!(p.q && p.q.length);
+      if (!p.q || !p.q.length) { p.st = 0; continue; }
+      p.st = (p.st || 0) + dt;
+      if (p.st < SMOKE_T) continue;
+      p.st = 0;
+      const k = p.q.shift();
+      (p.done = p.done || []).push(IT[k].cook);
+    } else if (p.k === 'collector' && rain) {
+      p.w = Math.min(90, (p.w || 0) + dt * 1.5);
+      if (p.water) p.water.visible = p.w >= 30;
+    }
+  }
+});
+F9_CTX.push(L => {
+  for (const o of W.placed) {
+    const p = o.p;
+    if (dist2(p.x, p.z, P.x, P.z) > 2.8) continue;
+    if (p.k === 'planter') {
+      const c = CROPS[p.crop];
+      if (!c) {
+        const seeds = [...new Set(R.bag.filter(k => IT[k].seed))];
+        if (!seeds.length) L.push({ id: 'noseed', t: '🪴 씨앗이 필요해요 (상자·덤불·상인)', fn: () => toast('덤불을 따거나 상자를 열면 씨앗이 나와요') });
+        else seeds.slice(0, 2).forEach(k => L.push({ id: 'sow' + k, t: IT[k].em + ' ' + CROPS[IT[k].seed].n + ' 심기', fn: () => plantSeed(p, k), c: 'b3' }));
+      } else if (p.grow >= c.time) L.push({ id: 'reap', t: c.em + ' 수확하기', fn: () => reapCrop(p), c: 'b3' });
+      else L.push({ id: 'water' + Math.floor(p.grow / c.time * 10), t: '💧 물주기 · ' + c.n + ' ' + Math.floor(p.grow / c.time * 10) * 10 + '%', fn: () => waterCrop(p), c: 'b2' });
+    } else if (p.k === 'smoker') {
+      if (p.done && p.done.length) L.push({ id: 'smk-out', t: '🍖 꺼내기 (' + p.done.length + ')', fn: () => smokerTake(p) });
+      if (R.bag.some(k => IT[k].cook)) L.push({ id: 'smk-in', t: '🪵 훈제 맡기기', fn: () => smokerPut(p), c: 'b2' });
+    } else if (p.k === 'collector') L.push({ id: 'drink', t: (p.w || 0) >= 30 ? '💧 물 마시기' : '🛢️ 비를 기다려요', fn: () => drinkWater(p), c: 'b2' });
+    break;
+  }
+});
+const _sdHarvest = harvest;
+harvest = function (b) {
+  const before = R.bushes[b.id];
+  _sdHarvest(b);
+  if (R.bushes[b.id] !== before && Math.random() < .22) {
+    const k = b.kind === 'carrot' ? 'sdcarrot' : pick(['sdcarrot', 'sdcorn', 'sdpump', 'sdherb']);
+    f9put(k, 1);
+    toast(IT[k].em + ' ' + IT[k].n + '을(를) 발견했어요');
+  }
+};
+XH.chest.push(c => {
+  if (Math.random() < (c.tier === 'wood' ? .35 : .55)) addItem(pick(['sdcorn', 'sdpump', 'sdherb', 'sdcarrot']), c.x + rnd(-1.5, 1.5), c.z + 1.6, null, true);
+});
+
+/* =====================================================================
+   🎯 투척 도구와 방어구: 제작대에서 만들어 보조 버튼(또는 G 키)으로 던져요
+   ===================================================================== */
+const _grCraft = craft;
+craft = function (id) {
+  const r = RECIPES.find(x => x.id === id);
+  if (!r || !R) return;
+  const gear = r.k === 'gear', need = gear ? GEAR[id].need : r.need || {};
+  if (!gear && r.k !== 'throw') return _grCraft(id);
+  const o = f9r();
+  if (R.bench.lv < r.lv) return toast('제작대 레벨 ' + r.lv + '이 필요해요');
+  if (R.bench.pts < r.c) return toast('고철 점수가 부족해요');
+  if (gear && o.gear[id]) return toast('이미 가지고 있어요');
+  if (!gear && (o.th[id] | 0) >= 9) return toast('같은 투척 도구는 9개까지예요');
+  if (!f9haveAll(need)) return toast('재료가 필요해요: ' + f9needText(need));
+  _grCraft(id);
+  f9takeAll(need);
+  if (gear) {
+    o.gear[id] = 1;
+    if (id === 'charm') { R.maxHp += 25; R.hp += 25; }
+  } else {
+    o.th[id] = (o.th[id] | 0) + 1;
+    o.sel = id;
+  }
+  throwButtons();
+  renderCraft();
+  updateHud(true);
+};
+const _grCraftView = renderCraft;
+renderCraft = function () {
+  _grCraftView();
+  if (!R || !$('ovCraft').classList.contains('on')) return;
+  RECIPES.filter(r => r.k === 'gear' || r.k === 'throw').forEach(r => {
+    const b = $('craftBody').querySelector(`[data-craft="${r.id}"]`);
+    if (!b) return;
+    if (r.k === 'gear' && f9has(r.id)) { b.textContent = '보유'; b.className = 'dis'; return; }
+    const need = r.k === 'gear' ? GEAR[r.id].need : r.need || {};
+    if (!f9haveAll(need)) b.className = 'dis';
+    if (r.k === 'throw') b.textContent += ' · 보유 ' + (f9r().th[r.id] | 0);
+  });
+};
+const _grHurt = hurtPlayer;
+hurtPlayer = function (dmg, src) {
+  const k = f9has('bearmail') ? .7 : f9has('vest') ? .85 : 1;
+  const buff = f9buff('guard') ? .8 : 1;
+  _grHurt(dmg * k * buff, src);
+};
+const _grPlayer = updatePlayer;
+updatePlayer = function (dt) {
+  const x = P.x, z = P.z;
+  _grPlayer(dt);
+  if (!R) return;
+  let k = f9has('boots') ? 1.1 : 1;
+  if (f9buff('swift')) k *= 1.12;
+  if (P.web > 0) { P.web -= dt; k *= f9has('boots') ? .75 : .5; }
+  if (k === 1 || !P.moving) return;
+  P.x = x + (P.x - x) * k;
+  P.z = z + (P.z - z) * k;
+  collide(P, .45);
+  avatar.position.set(P.x, P.y, P.z);
+};
+F9_TICK.push(dt => { if (f9has('charm')) R.hp = Math.min(R.maxHp, R.hp + .35 * dt); });
+const throwBtn = f9button('cThrow', () => throwItem());
+const swapBtn = f9button('cThrowSwap', () => throwCycle());
+let thSig = '';
+function throwButtons() {
+  const o = R && R.alive ? f9r() : null;
+  const have = o ? Object.keys(THROWS).filter(k => o.th[k] > 0) : [];
+  if (o && have.length && !have.includes(o.sel)) o.sel = have[0];
+  const sig = have.length ? o.sel + o.th[o.sel] + ':' + have.length : '';
+  if (sig === thSig) return;
+  thSig = sig;
+  throwBtn.style.display = have.length ? 'block' : 'none';
+  swapBtn.style.display = have.length > 1 ? 'block' : 'none';
+  if (have.length) throwBtn.innerHTML = THROWS[o.sel].em + '<b>' + o.th[o.sel] + '</b>';
+  swapBtn.textContent = '⇄';
+}
+function throwCycle() {
+  if (!R || !R.alive) return;
+  const o = f9r(), have = Object.keys(THROWS).filter(k => o.th[k] > 0);
+  if (!have.length) return;
+  o.sel = have[(have.indexOf(o.sel) + 1) % have.length];
+  toast(THROWS[o.sel].em + ' ' + THROWS[o.sel].n);
+  throwButtons();
+}
+function throwItem() {
+  if (!R || !R.alive || anyPanel() || P.sleep > 0 || !FX9) return false;
+  const o = f9r(), id = o.sel;
+  if (!(o.th[id] > 0)) { toast('던질 것이 없어요 (제작대에서 만들어요)'); return false; }
+  o.th[id]--;
+  const t = THROWS[id], f = P.moving ? { x: Math.sin(P.face), z: Math.cos(P.face) } : camFwd();
+  const m = mesh(SPH, basic(t.col), .4, .4, .4, P.x, 1.6, P.z, FX9.root);
+  FX9.shots.push({ id, m, x: P.x, z: P.z, y: 1.6, vx: f.x * 11, vz: f.z * 11, vy: 5, t: 0, live: 0 });
+  P.swing = .25;
+  f9m().throws++;
+  f9req('throw', 1);
+  sfx(340, .12, 'triangle', .05);
+  throwButtons();
+  return true;
+}
+function throwLand(s) {
+  const t = THROWS[s.id];
+  const near = W.mobs.filter(m => !m.dead && !m.special && dist2(m.x, m.z, s.x, s.z) < t.rad);
+  burst(s.x, .8, s.z, t.col, 18, 6);
+  noise(.35, .08);
+  if (t.lure) {
+    s.live = t.lure;
+  } else if (t.burn) {
+    near.forEach(m => damageMob(m, t.dmg * (m.def.boss ? 2 : 1), true));
+    s.live = t.burn;
+  } else {
+    near.forEach(m => { if (t.dmg) damageMob(m, t.dmg, true); m.stun = m.def.boss ? 1.5 : t.stun; });
+    if (s.id === 'flare') {
+      [W.deer, W.owl].forEach(k => { if (k && dist2(k.x, k.z, s.x, s.z) < t.rad + 6) k.stun = 18; });
+      flashT = .6;
+      s.live = t.stun;
+    }
+  }
+  if (!s.live) { FX9.root.remove(s.m); return; }
+  s.m.position.set(s.x, .3, s.z);
+  if (t.burn) { s.m.geometry = discGeo; s.m.scale.set(t.rad, 1, t.rad); s.m.material = basic(t.col, { transparent: true, opacity: .45 }); s.m.position.y = .12; }
+}
+F9_TICK.push(dt => {
+  throwButtons();
+  for (let i = FX9.shots.length - 1; i >= 0; i--) {
+    const s = FX9.shots[i], t = THROWS[s.id];
+    if (!s.live) {
+      s.t += dt;
+      s.vy -= 16 * dt;
+      s.x += s.vx * dt; s.z += s.vz * dt; s.y += s.vy * dt;
+      s.m.position.set(s.x, s.y, s.z);
+      if (s.y > .2 && s.t < 2) continue;
+      throwLand(s);
+      if (!s.live) FX9.shots.splice(i, 1);
+      continue;
+    }
+    s.live -= dt;
+    if (t.burn) {
+      W.mobs.forEach(m => { if (!m.dead && !m.special && dist2(m.x, m.z, s.x, s.z) < t.rad) damageMob(m, 22 * dt, true); });
+    } else if (t.lure) {
+      W.mobs.forEach(m => {
+        if (m.dead || m.special || m.def.human || m.def.boss || dist2(m.x, m.z, s.x, s.z) > t.rad) return;
+        const a = Math.atan2(s.x - m.x, s.z - m.z), step = dist2(m.x, m.z, s.x, s.z) > 1.5 ? m.def.spd * dt : 0;
+        m.x += Math.sin(a) * step; m.z += Math.cos(a) * step;
+        m.stun = .1; m.face = a;
+        m.m.position.set(m.x, 0, m.z); m.m.rotation.y = a + Math.PI;
+      });
+    }
+    if (s.live <= 0) { FX9.root.remove(s.m); FX9.shots.splice(i, 1); }
+  }
+});
+addEventListener('keydown', e => {
+  if (e.repeat || !R || !R.alive || anyPanel()) return;
+  if (e.code === 'KeyG') throwItem();
+  if (e.code === 'KeyH') throwCycle();
+  if (e.code === 'KeyV') petCommand();
+});
+XH.start.push(() => { thSig = '?'; throwButtons(); P.web = 0; });
+
+/* =====================================================================
+   🐗 새 몬스터: 멧돼지(돌진) · 독거미(거미줄) · 도깨비불(배터리 흡수)
+   ===================================================================== */
+Object.assign(BST_NOTES, {
+  boar: '고개를 낮추면 곧 돌진해요. 옆으로 비켜서 피해요.',
+  spider: '물리면 거미줄에 감겨 느려져요. 장화가 도움이 돼요.',
+  wisp: '밤에 떠다니는 푸른 불. 손전등과 등불에 약해요.',
+  treant: '일곱 번째 밤마다 깨어나는 숲의 주인. 불에 아주 약해요.'
+});
+const _nmBuild = buildMobMesh;
+buildMobMesh = function (kind) {
+  const g = _nmBuild(kind), u = g.userData, d = MOB[kind];
+  if (kind === 'boar') {
+    const s = d.size;
+    [-1, 1].forEach(k => mesh(CON, mat(d.col2), .1, .4, .1, k * .22 * s, 1.05 * s, -1.5 * s, u.body).rotation.x = -1);
+    mesh(BOX, mat('#292524'), .2 * s, .3 * s, 1.1 * s, 0, 1.38 * s, .1, u.body);
+  } else if (d.crawl) {
+    u.body = new THREE.Group();
+    g.add(u.body);
+    mesh(SPH, mat(d.col), 1.1, .7, 1.3, 0, .6, .35, u.body);
+    mesh(SPH, mat(d.col), .7, .5, .6, 0, .55, -.45, u.body);
+    u.eyes = [-.15, .15].map(x => mesh(BOX, basic(d.col2), .1, .08, .04, x, .65, -.76, u.body));
+    for (let i = 0; i < 8; i++) {
+      const side9 = i < 4 ? -1 : 1, l = mesh(LIMB, mat(d.col), .1, .85, .1, side9 * .35, .75, -.45 + (i % 4) * .34, u.body);
+      l.rotation.z = side9 * 1.05;
+      u.legs.push(l);
+    }
+  } else if (d.ghost) {
+    u.body = new THREE.Group();
+    g.add(u.body);
+    mesh(SPH, basic(d.col, { transparent: true, opacity: .55 }), 1.1, 1.3, 1.1, 0, 1.4, 0, u.body);
+    mesh(SPH, basic(d.col2), .45, .55, .45, 0, 1.4, 0, u.body);
+    mesh(CON, basic(d.col, { transparent: true, opacity: .4 }), .7, .9, .7, 0, .6, 0, u.body).rotation.x = Math.PI;
+  } else if (d.boss) {
+    u.body = new THREE.Group();
+    g.add(u.body);
+    mesh(CYL, mat(d.col), 2.2, 3.6, 2.2, 0, 3, 0, u.body);
+    mesh(CON, mat(d.col2), 5, 3, 5, 0, 6.6, 0, u.body);
+    mesh(CON, mat('#365314'), 3.4, 2.4, 3.4, 0, 8.2, 0, u.body);
+    u.eyes = [-.5, .5].map(x => mesh(BOX, basic(0xffb020), .35, .22, .08, x, 3.9, -1.12, u.body));
+    u.legs = [-.7, .7].map(x => mesh(LIMB, mat(d.col), .8, 1.5, .8, x, 1.5, 0, u.body));
+    u.arm = mesh(LIMB, mat(d.col), .7, 2.8, .7, 1.5, 4.2, 0, u.body);
+    mesh(LIMB, mat(d.col), .7, 2.8, .7, -1.5, 4.2, 0, u.body);
+    u.hpBg.position.y = u.hpFg.position.y = 10;
+  }
+  return g;
+};
+const _nmSpawns = updateSpawns;
+let nmT = 4;
+updateSpawns = function (dt) {
+  _nmSpawns(dt);
+  nmT -= dt;
+  if (nmT > 0) return;
+  nmT = 4;
+  const z = zoneOf(P.x, P.z), night = isNight(), cnt = {};
+  W.mobs.forEach(m => { if (!m.dead && dist2(m.x, m.z, P.x, P.z) < 100) cnt[m.k] = (cnt[m.k] || 0) + 1; });
+  const want = {
+    boar: R.night >= 2 && z <= 2 ? 1 + (z >= 1 ? 1 : 0) : 0,
+    spider: R.night >= 3 && z >= 1 ? (wxId() === 'mist' ? 5 : night ? 3 : 1) : 0,
+    wisp: night && R.night >= 5 && !inSafe(P.x, P.z) ? Math.min(3, 1 + Math.floor(R.night / 15)) : 0
+  };
+  const k = Object.keys(want).find(id => (cnt[id] || 0) < want[id]);
+  if (k) spawnAround(k, 32, 55);
+};
+const _nmHurt = hurtPlayer;
+hurtPlayer = function (dmg, src) {
+  const fresh = P.hurtT <= 0;
+  _nmHurt(dmg, src);
+  if (!fresh || !R || !R.alive) return;
+  if (src === MOB.spider.n) { P.web = 3; toast('🕸️ 거미줄에 감겼어요!', 1200); }
+  if (src === MOB.wisp.n && R.bat > 0) { R.bat = Math.max(0, R.bat - 18); toast('✨ 도깨비불이 배터리를 빨아들여요', 1200); }
+};
+function inBeam(x, z) {
+  if (!R.flash || R.bat <= 0) return false;
+  const L = LIGHTS[R.light];
+  return dist2(x, z, P.x, P.z) < L.range && Math.abs(angDiff(P.face, Math.atan2(x - P.x, z - P.z))) < L.ang + .12;
+}
+function boarTick(m, dt) {
+  m.chg = (m.chg === undefined ? 3 : m.chg) - dt;
+  const d = dist2(m.x, m.z, P.x, P.z);
+  if (m.dash > 0) {
+    m.dash -= dt;
+    m.stun = .1;
+    m.x += Math.sin(m.dashA) * 15 * dt; m.z += Math.cos(m.dashA) * 15 * dt;
+    m.face = m.dashA;
+    collide(m, .7);
+    m.m.position.set(m.x, 0, m.z);
+    if (d < 1.8 && !m.rammed) { m.rammed = 1; hurtPlayer(m.dmg * 1.6, m.def.n); }
+    if (m.dash <= 0) m.stun = 1.2;
+  } else if (m.wind > 0) {
+    m.wind -= dt;
+    m.stun = .1;
+    m.m.userData.body.rotation.x = -.25;
+    if (m.wind <= 0) { m.dash = .85; m.rammed = 0; m.dashA = Math.atan2(P.x - m.x, P.z - m.z); m.m.userData.body.rotation.x = 0; }
+  } else if (m.chg <= 0 && d > 5 && d < 15 && m.state === 'chase' && !inSafe(P.x, P.z) && !(m.stun > 0)) {
+    m.chg = 6;
+    m.wind = .7;
+    sfx(120, .4, 'sawtooth', .06);
+  }
+}
+F9_TICK.push(dt => {
+  for (let i = W.mobs.length - 1; i >= 0; i--) {
+    const m = W.mobs[i];
+    if (m.dead || m.special) continue;
+    if (m.k === 'boar') boarTick(m, dt);
+    else if (m.def.ghost) {
+      m.m.position.y = .4 + Math.sin(P.t * 3 + i) * .3;
+      if (inBeam(m.x, m.z)) damageMob(m, 26 * LIGHTS[R.light].stun * dt, true);
+      if (!m.dead && nearLamp(m.x, m.z)) damageMob(m, 20 * dt, true);
+      if (!m.dead && !isNight()) { scene.remove(m.m); W.mobs.splice(i, 1); }
+    }
+  }
+  [W.deer, W.owl].forEach(s => { if (s && s.stun <= 0 && nearLamp(s.x, s.z)) { s.stun = 5; if (dist2(s.x, s.z, P.x, P.z) < 30) toast('🏮 등불이 괴물을 밀어냈어요'); } });
+});
+
+/* =====================================================================
+   🌳 고목 거인: 7번째 밤마다 깨어나는 우두머리
+   - 땅을 내려치기 전에 붉은 원이 보여요 · 체력이 줄면 거미를 불러요 · 새벽이면 돌아가요
+   ===================================================================== */
+const bossBar = document.createElement('div');
+bossBar.id = 'bossBar';
+bossBar.innerHTML = '<b></b><div><i></i></div>';
+document.body.appendChild(bossBar);
+const STOMP_R = 7;
+const warnMat = basic(0xef4444, { transparent: true, opacity: .7, depthWrite: false });
+function bossAlive() { return W ? W.mobs.find(m => m.def.boss && !m.dead) || null : null; }
+function bossSpawn() {
+  if (!R || !R.alive || bossAlive()) return null;
+  const a = rnd(0, 6.28), d = safeR() + 30;
+  const m = spawnMob('treant', Math.cos(a) * d, Math.sin(a) * d, { raid: true, state: 'chase', aggro: 999, stomp: 6, wave: 0 });
+  const grow = 1 + Math.floor(R.night / 7 - 1) * .35;
+  m.hp *= Math.max(1, grow); m.max = m.hp;
+  if (m.elite) { m.elite = 0; m.hp /= 2; m.max = m.hp; m.dmg /= 1.3; m.m.scale.set(1, 1, 1); }
+  f9r().boss = R.night;
+  banner('🌳 고목 거인이 깨어났어요!', '#a3e635', 3600);
+  toast('불(화염병)에 약해요. 붉은 원이 보이면 벗어나요!', 3600);
+  sfx(60, 1.4, 'sawtooth', .1);
+  return m;
+}
+function bossRing(on, m) {
+  if (!FX9.ring) { FX9.ring = mesh(ringGeo, warnMat, STOMP_R, 1, STOMP_R, 0, .15, 0, FX9.root); }
+  FX9.ring.visible = on;
+  if (on) FX9.ring.position.set(m.x, .15, m.z);
+}
+function bossStomp(m) {
+  bossRing(false);
+  burst(m.x, .5, m.z, 0x84cc16, 24, 8);
+  noise(.7, .12);
+  sfx(55, .6, 'square', .09);
+  if (dist2(m.x, m.z, P.x, P.z) < STOMP_R && P.y < .6) hurtPlayer(m.dmg * 1.2, m.def.n);
+  if (m.m.userData.arm) m.m.userData.arm.rotation.x = -2.4;
+  treesNear(m.x, m.z, t => { if (t.alive && dist2(t.x, t.z, m.x, m.z) < 5) { t.alive = false; t.hp = 0; R.chopped[t.id] = R.clock; setTree(t.id); treesDirty(); addItem('log', t.x, t.z, null, true); } });
+}
+F9_TICK.push(dt => {
+  const o = f9r();
+  if (isNight() && R.night % 7 === 0 && o.bossDown !== R.night && R.pt > 12 && !bossAlive()) bossSpawn();
+  const m = bossAlive();
+  bossBar.style.display = m ? 'block' : 'none';
+  if (!m) { if (FX9.ring) FX9.ring.visible = false; return; }
+  bossBar.firstElementChild.textContent = '🌳 ' + m.def.n + ' · ' + Math.ceil(m.hp) + ' / ' + Math.ceil(m.max);
+  bossBar.querySelector('i').style.width = clamp(m.hp / m.max * 100, 0, 100) + '%';
+  if (!isNight() && o.boss && R.night > o.boss) {
+    scene.remove(m.m);
+    W.mobs.splice(W.mobs.indexOf(m), 1);
+    bossRing(false);
+    toast('🌳 고목 거인이 새벽빛을 피해 숲으로 돌아갔어요');
+    return;
+  }
+  if (m.wind > 0) {
+    m.wind -= dt;
+    m.stun = .1;
+    warnMat.opacity = .4 + Math.abs(Math.sin(P.t * 14)) * .5;
+    if (m.wind <= 0) bossStomp(m);
+  } else {
+    m.stomp -= dt;
+    if (m.stomp <= 0 && dist2(m.x, m.z, P.x, P.z) < STOMP_R + 3) { m.stomp = 8; m.wind = 1.4; bossRing(true, m); sfx(200, .8, 'sawtooth', .05); }
+  }
+  const stage = m.hp < m.max * .33 ? 2 : m.hp < m.max * .66 ? 1 : 0;
+  if (stage > m.wave) {
+    m.wave = stage;
+    for (let i = 0; i < 2 + stage; i++) spawnMob('spider', m.x + rnd(-5, 5), m.z + rnd(-5, 5), { raid: true, state: 'chase', aggro: 60 });
+    toast('🕷️ 거인의 껍질에서 거미가 쏟아져요!');
+  }
+});
+XH.kill.push(m => {
+  if (!m.def.boss) return;
+  f9m().boss++;
+  f9r().bossDown = R.night;
+  const v = addDia(6);
+  R.st.dia += v;
+  R.fire.fuel = FIRE_MAX[R.fire.lv];
+  lvAddXp(40);
+  addItem(pick(['sdpump', 'sdherb']), m.x + 2, m.z, null, true);
+  addItem('medkit', m.x - 2, m.z, null, true);
+  banner('🏆 고목 거인을 쓰러뜨렸어요!', '#fde68a', 3600);
+  toast('💎 +' + v + ' · 고목의 심장이 떨어졌어요 · 모닥불이 가득 차요', 3400);
+  bossBar.style.display = 'none';
+  if (FX9.ring) FX9.ring.visible = false;
+});
+XH.start.push(() => { bossBar.style.display = 'none'; });
+
+/* =====================================================================
+   🐶 숲의 동료: 다친 새끼 늑대에게 고기를 세 번 주면 함께 다녀요
+   - 명령: 따라오기(공격) · 지키기(그 자리) · 물어오기(주변 아이템 줍기)
+   ===================================================================== */
+const PET_MODES = [
+  { id: 'follow', em: '🐕', n: '따라오기' },
+  { id: 'guard', em: '🛡️', n: '여기 지키기' },
+  { id: 'fetch', em: '🦴', n: '물어오기' }
+];
+const MEATS = ['morsel', 'steak', 'cmorsel', 'csteak'];
+const petLevel = p => 1 + Math.min(4, Math.floor((p.xp || 0) / 6));
+function petMesh(p) {
+  const g = new THREE.Group(), body = new THREE.Group();
+  g.add(body);
+  mesh(BOX, mat('#d6a46a'), .45, .45, .9, 0, .65, 0, body);
+  mesh(BOX, mat('#d6a46a'), .45, .42, .42, 0, 1, -.55, body);
+  mesh(BOX, mat('#fff7ed'), .24, .18, .25, 0, .9, -.85, body);
+  [-.16, .16].forEach(x => mesh(CON, mat('#92400e'), .18, .28, .1, x, 1.32, -.5, body));
+  mesh(BOX, mat('#dc2626'), .48, .1, .46, 0, .86, -.35, body);
+  const tail = mesh(BOX, mat('#92400e'), .12, .12, .5, 0, .85, .62, body);
+  const legs = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => mesh(LIMB, mat('#a16207'), .14, .45, .14, x * .16, .46, z * .3, body));
+  g.userData = { legs, tail };
+  g.position.set(p.x, 0, p.z);
+  FX9.root.add(g);
+  return g;
+}
+F9_BUILD.push(rng => {
+  const o = f9r(), spot = f9spot(rng, 34, 56, 18);
+  if (o.pet) {
+    o.pet.x = R.px + 1.5; o.pet.z = R.pz + 1;
+    if (o.pet.mode === 'guard') { o.pet.x = o.pet.gx; o.pet.z = o.pet.gz; }
+    FX9.pet = petMesh(o.pet);
+    return;
+  }
+  FX9.den = { x: spot.x, z: spot.z };
+  const den = { x: spot.x, z: spot.z };
+  FX9.pet = petMesh(den);
+  FX9.pet.rotation.z = .3;
+  FX9.den.tag = f9label('🐾 다친 새끼 늑대', '#fcd34d', 2.4, FX9.pet);
+});
+function petFeed() {
+  const o = f9r();
+  if (o.pet || !FX9.den) return false;
+  const k = MEATS.find(x => R.bag.includes(x));
+  if (!k) { toast('🥩 고기를 가져다주면 마음을 열 것 같아요'); return false; }
+  bagTake(k);
+  o.fed = (o.fed || 0) + 1;
+  sfx(640, .12); updateHud(true);
+  if (o.fed < 3) { toast('🐶 낑낑… 조금 나아졌어요 (' + o.fed + '/3)'); return true; }
+  o.pet = { x: FX9.den.x, z: FX9.den.z, mode: 'follow', xp: 0, gx: 0, gz: 0 };
+  FX9.pet.rotation.z = 0;
+  FX9.den.tag.visible = false;
+  FX9.den = null;
+  f9m().tame++;
+  banner('🐶 새로운 동료!', '#fcd34d');
+  toast('새끼 늑대가 함께해요! 오른쪽 아래 🐕 버튼(V 키)으로 명령해요', 3600);
+  return true;
+}
+function petCommand() {
+  if (!R || !R.alive || !R.f9 || !R.f9.pet) return false;
+  const p = R.f9.pet, i = PET_MODES.findIndex(x => x.id === p.mode), next = PET_MODES[(i + 1) % PET_MODES.length];
+  p.mode = next.id;
+  p.gx = p.x; p.gz = p.z;
+  p.carry = p.carry || '';
+  toast(next.em + ' 동료: ' + next.n + ' (Lv.' + petLevel(p) + ')');
+  sfx(560, .08);
+  return true;
+}
+const petBtn = f9button('cPet', () => petCommand());
+function petMove(p, tx, tz, spd, dt, stop) {
+  const d = dist2(p.x, p.z, tx, tz);
+  if (d <= stop + .05) return false;
+  const a = Math.atan2(tx - p.x, tz - p.z), step = Math.min(spd * dt, d - stop);
+  p.x += Math.sin(a) * step; p.z += Math.cos(a) * step;
+  FX9.pet.rotation.y = a + Math.PI;
+  return true;
+}
+function petTick(p, dt) {
+  const lv = petLevel(p);
+  p.cd = (p.cd || 0) - dt;
+  const base = p.mode === 'guard' ? { x: p.gx, z: p.gz } : P;
+  let foe = null, best = p.mode === 'fetch' ? 4 : 10;
+  for (const m of W.mobs) {
+    if (m.dead || m.special || m.def.passive) continue;
+    const d = dist2(m.x, m.z, base.x, base.z);
+    if (d < best) { best = d; foe = m; }
+  }
+  let moving = false;
+  if (foe) {
+    moving = petMove(p, foe.x, foe.z, 11, dt, foe.def.r + .5);
+    if (!moving && p.cd <= 0) {
+      p.cd = 1.1;
+      const had = foe.dead;
+      damageMob(foe, 9 + lv * 5, true);
+      sfx(260, .08, 'square', .03);
+      if (!had && foe.dead) {
+        p.xp = (p.xp || 0) + 1;
+        if (petLevel(p) > lv) toast('🐶 동료가 Lv.' + petLevel(p) + '이 됐어요! 더 세게 물어요');
+      }
+    }
+  } else if (p.mode === 'fetch' && R.bag.length < sackCap()) {
+    const it = W.items.find(i => !i.k.startsWith('tool:') && i.k !== 'dia' && dist2(i.x, i.z, P.x, P.z) < 14 && dist2(i.x, i.z, P.x, P.z) > 3 && Math.hypot(i.x, i.z) > 6);
+    if (it) {
+      moving = petMove(p, it.x, it.z, 10 + lv, dt, .6);
+      if (!moving && p.cd <= 0) { p.cd = 2.2 - lv * .25; toast('🦴 동료가 ' + itemName(it.k) + '을(를) 가져왔어요', 1200); pickup(it); }
+    } else moving = petMove(p, P.x, P.z, 10, dt, 2.5);
+  } else moving = petMove(p, base.x, base.z, 10 + lv * .5, dt, p.mode === 'guard' ? .4 : 2.5);
+  if (p.mode !== 'guard' && dist2(p.x, p.z, P.x, P.z) > 45) { p.x = P.x + 1.5; p.z = P.z + 1.5; }
+  const u = FX9.pet.userData, sw = moving ? Math.sin(P.t * 16) * .7 : 0;
+  u.legs.forEach((l, i) => { l.rotation.x = i % 3 ? -sw : sw; });
+  u.tail.rotation.y = Math.sin(P.t * (moving ? 5 : 12)) * .5;
+  FX9.pet.position.set(p.x, 0, p.z);
+}
+let petSig = '';
+F9_TICK.push(dt => {
+  const p = f9r().pet, sig = p ? p.mode : '';
+  if (sig !== petSig) {
+    petSig = sig;
+    petBtn.style.display = p ? 'block' : 'none';
+    if (p) petBtn.textContent = PET_MODES.find(x => x.id === p.mode).em;
+  }
+  if (p) petTick(p, dt);
+});
+F9_CTX.push(L => {
+  if (FX9.den && dist2(FX9.den.x, FX9.den.z, P.x, P.z) < 3) L.push({ id: 'pup' + (f9r().fed || 0), t: '🥩 고기 주기 (' + (f9r().fed || 0) + '/3)', fn: petFeed, c: 'b3' });
+});
+F9_MAP.push(dot => {
+  if (FX9.den && Math.hypot(FX9.den.x, FX9.den.z) < fogR) dot(FX9.den.x, FX9.den.z, '#fcd34d', 2.5);
+  if (R.f9.pet) dot(R.f9.pet.x, R.f9.pet.z, '#fdba74', 2);
+});
+XH.start.push(() => { petSig = '?'; petBtn.style.display = 'none'; });
+
+/* =====================================================================
+   ⛩️ 숲의 장소: 돌제단(축복) · 감시탑(지도) · 광맥(석탄) · 야영터(보급)
+   - 같은 숲에서는 같은 자리에 있어요 · 한 번 쓴 곳은 며칠 뒤에 다시 쓸 수 있어요
+   ===================================================================== */
+const BUFFS = [
+  { id: 'guard', em: '🛡️', n: '돌의 가호', t: '받는 피해 -20%' },
+  { id: 'swift', em: '💨', n: '바람의 걸음', t: '이동 속도 +12%' },
+  { id: 'might', em: '⚔️', n: '사냥의 힘', t: '공격 피해 +25%' },
+  { id: 'warm', em: '☀️', n: '태양의 온기', t: '체력이 서서히 회복' }
+];
+const SITE_CD = { shrine: 2, tower: 99, mine: 3, camp: 4 };
+function f9buff(id) { return !!(R && R.f9 && R.f9.buff && R.f9.buff.id === id && R.clock < R.f9.buff.end); }
+function giveBuff(id, sec) {
+  const b = BUFFS.find(x => x.id === id);
+  f9r().buff = { id, end: R.clock + sec };
+  banner(b.em + ' ' + b.n, '#ddd6fe');
+  toast(b.t + ' (' + Math.round(sec / 60) + '분)', 2800);
+}
+const SITE_LOOK = {
+  shrine(g) {
+    [-1.2, 1.2].forEach(x => mesh(BOX, mat('#78716c'), .5, 3, .5, x, 1.5, 0, g));
+    mesh(BOX, mat('#a8a29e'), 3.6, .35, .8, 0, 3.1, 0, g);
+    return mesh(SPH, basic(0xc4b5fd), .7, .7, .7, 0, 1.6, 0, g);
+  },
+  tower(g) {
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([x, z]) => mesh(BOX, mat('#7c4a24'), .25, 7, .25, x * 1.1, 3.5, z * 1.1, g));
+    mesh(BOX, mat('#a16207'), 3, .25, 3, 0, 6.4, 0, g);
+    mesh(CON, mat('#7f1d1d'), 3.8, 1.5, 3.8, 0, 8.6, 0, g);
+    return mesh(SPH, basic(0xfcd34d), .5, .5, .5, 0, 7.2, 0, g);
+  },
+  mine(g) {
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; mesh(itemGeo.rock, mat('#52525b'), 2.4, 2 + (i % 3), 2.4, Math.cos(a) * 1.7, .6, Math.sin(a) * 1.7, g); }
+    return mesh(itemGeo.gem, mat('#111827'), 3, 3.6, 3, 0, 1, 0, g);
+  },
+  camp(g) {
+    mesh(CON, mat('#c2410c'), 3.4, 2.4, 3.4, -.8, 1.2, 0, g);
+    mesh(BOX, mat('#111827'), .9, 1, .1, -.8, .5, 1.25, g);
+    return mesh(BOX, mat('#15803d', { emissive: 0x0f3d1f }), .9, .6, .6, 1.8, .3, .6, g);
+  }
+};
+F9_BUILD.push(rng => {
+  Object.keys(SITES).forEach(type => {
+    const d = SITES[type];
+    for (let i = 0; i < d.cnt; i++) {
+      const p = f9spot(rng, d.near, d.far, 24);
+      f9clear(p.x, p.z, 5);
+      const g = f9group(p.x, p.z);
+      const core = SITE_LOOK[type](g);
+      f9label(d.em + ' ' + d.n, d.col, type === 'tower' ? 10.2 : 4.4, g);
+      FX9.sites.push({ id: type + i, type, x: p.x, z: p.z, core });
+    }
+  });
+});
+function siteReady(s) {
+  const last = f9r().sites[s.id];
+  return !last || R.night - last >= SITE_CD[s.type];
+}
+const SITE_USE = {
+  shrine() {
+    const rawFood = R.bag.find(k => IT[k].food);
+    if (!rawFood) { toast('⛩️ 제단에 바칠 음식이 필요해요'); return false; }
+    bagTake(rawFood);
+    giveBuff(pick(BUFFS).id, 150);
+    return true;
+  },
+  tower() {
+    R.map = 1;
+    R.bat = LIGHTS[R.light].bat;
+    const k = W.kids.find(x => !x.saved && !x.follow);
+    banner('🗼 숲이 한눈에 보여요', '#fcd34d');
+    toast('지도를 얻었어요' + (k ? ' · ' + KIDS[k.i].n + '의 굴은 약 ' + Math.round(dist2(k.hx, k.hz, P.x, P.z)) + 'm 거리' : ''), 3600);
+    f9put('battery', 1);
+    return true;
+  },
+  mine() {
+    if (R.stam < 40) { toast('⛏️ 기력이 40 이상 있어야 캘 수 있어요'); return false; }
+    R.stam -= 40;
+    const n = ri(3, 5) + (R.axe >= 2 ? 1 : 0);
+    f9put('coal', n);
+    f9put('sheet', 2);
+    if (Math.random() < .2) f9put('gem', 1);
+    toast('⛏️ 석탄 ' + n + '개와 철판을 캤어요');
+    if (Math.random() < .5) spawnMob('spider', P.x + 6, P.z + 4, { state: 'chase', aggro: 20 });
+    return true;
+  },
+  camp() {
+    const loot = [pick(['bandage', 'medkit']), pick(['battery', 'ammo1', 'ammo2']), pick(['sdcorn', 'sdpump', 'sdherb']), pick(['apple', 'cmorsel', 'cfish'])];
+    loot.forEach(k => f9put(k, 1));
+    if (!f9has('frod')) { f9r().gear.frod = 1; toast('🎣 탐험가가 두고 간 낚싯대를 얻었어요!', 3000); }
+    else toast('⛺ 보급품: ' + loot.map(k => IT[k].em).join(' '));
+    return true;
+  }
+};
+function useSite(s) {
+  if (!siteReady(s)) return toast('아직 다시 쓸 수 없어요');
+  if (!SITE_USE[s.type]()) return;
+  const o = f9r(), first = !o.sites[s.id];
+  o.sites[s.id] = R.night;
+  const m = f9m();
+  m.sites[s.type] = (m.sites[s.type] | 0) + 1;
+  if (first) { f9req('shrine', 1); lvAddXp(8); }
+  sfx(660, .2); setTimeout(() => sfx(990, .25), 130);
+  burst(s.x, 2, s.z, 0xfde68a, 14, 4);
+  updateHud(true);
+}
+const SITE_VERB = { shrine: '⛩️ 음식 바치기', tower: '🗼 감시탑 오르기', mine: '⛏️ 광맥 캐기', camp: '⛺ 야영터 뒤지기' };
+F9_CTX.push(L => {
+  const s = FX9.sites.find(x => dist2(x.x, x.z, P.x, P.z) < 4.2);
+  if (s) L.push({ id: 'site' + s.id + siteReady(s), t: siteReady(s) ? SITE_VERB[s.type] : SITES[s.type].em + ' 이미 다녀갔어요', fn: () => useSite(s), c: 'b2' });
+});
+F9_MAP.push(dot => FX9.sites.forEach(s => { if (Math.hypot(s.x, s.z) < fogR && siteReady(s)) dot(s.x, s.z, SITES[s.type].col, 2.5); }));
+F9_TICK.push(dt => {
+  if (f9buff('warm')) R.hp = Math.min(R.maxHp, R.hp + 1.2 * dt);
+  FX9.sites.forEach(s => { if (dist2(s.x, s.z, P.x, P.z) < 60) { s.core.rotation.y += dt; s.core.visible = s.type !== 'shrine' || siteReady(s); } });
+});
+const _bfDmg = dmgMul;
+dmgMul = function () { return _bfDmg() * (f9buff('might') ? 1.25 : 1); };
+
+/* =====================================================================
+   📦 보급 상자 투하: 3일째부터 4일마다 낮에 하늘에서 상자가 떨어져요
+   ===================================================================== */
+const crateMat = mat('#b45309', { emissive: 0x3a1d00 });
+const beamMat = basic(0xfacc15, { transparent: true, opacity: .28, depthWrite: false });
+function crateShow(c) {
+  const g = f9group(c.x, c.z);
+  const box = mesh(BOX, crateMat, 1.5, 1.5, 1.5, 0, c.fall ? 40 : .75, 0, g);
+  mesh(CYL, beamMat, 1, 60, 1, 0, 30, 0, g);
+  FX9.crate = { g, box, c };
+}
+function crateDrop() {
+  const o = f9r(), reach = Math.min(FIRE_FOG[R.fire.lv] - 12, 150), a = rnd(0, 6.28), d = rnd(30, Math.max(34, reach));
+  o.crate = { x: +(Math.cos(a) * d).toFixed(1), z: +(Math.sin(a) * d).toFixed(1), night: R.night, fall: 1 };
+  if (FX9.crate) FX9.root.remove(FX9.crate.g);
+  crateShow(o.crate);
+  banner('📦 보급 상자 투하!', '#facc15');
+  toast('노란 빛기둥을 따라가요 (약 ' + Math.round(d) + 'm) · 밤이 되기 전에!', 3600);
+  sfx(990, .3); setTimeout(() => sfx(740, .3), 200);
+}
+function crateOpen() {
+  const o = f9r();
+  if (!o.crate || !FX9.crate) return false;
+  const c = o.crate;
+  const loot = ['fuel', 'medkit', pick(['ammo1', 'ammo2']), pick(['sdpump', 'sdherb']), pick(['microwave', 'radio', 'fan']), 'battery'];
+  loot.forEach((k, i) => addItem(k, c.x + Math.cos(i) * 2, c.z + Math.sin(i) * 2, null, true));
+  o.th.flare = Math.min(9, (o.th.flare | 0) + 1);
+  FX9.root.remove(FX9.crate.g);
+  FX9.crate = null;
+  o.crate = null;
+  o.crateDone = R.night;
+  f9m().crates++;
+  burst(c.x, 1, c.z, 0xfacc15, 22, 6);
+  toast('📦 보급품이 쏟아졌어요! 조명탄 +1');
+  return true;
+}
+F9_BUILD.push(() => { const o = f9r(); if (o.crate) crateShow(o.crate); });
+F9_TICK.push(dt => {
+  const o = f9r();
+  if (R.phase === 'day' && R.night >= 3 && (R.night - 3) % 4 === 0 && R.pt > 20 && R.pt < 60 && !o.crate && o.crateDone !== R.night) crateDrop();
+  if (!FX9.crate) return;
+  const k = FX9.crate;
+  if (k.c.fall) {
+    k.box.position.y = Math.max(.75, k.box.position.y - dt * 7);
+    k.box.rotation.y += dt;
+    if (k.box.position.y <= .75) { k.c.fall = 0; noise(.3, .06); }
+  }
+  if (isNight() && R.night > k.c.night) { FX9.root.remove(k.g); FX9.crate = null; o.crate = null; }
+});
+F9_CTX.push(L => {
+  const k = FX9.crate;
+  if (k && !k.c.fall && dist2(k.c.x, k.c.z, P.x, P.z) < 3) L.unshift({ id: 'crate', t: '📦 보급 상자 열기', fn: crateOpen });
+});
+F9_MAP.push(dot => { if (FX9.crate) dot(FX9.crate.c.x, FX9.crate.c.z, '#facc15', 4); });
+
+/* =====================================================================
+   📋 야영 의뢰: 날마다 세 가지 부탁 · 끝내면 고철 점수와 물건을 받아요
+   ===================================================================== */
+function reqList() {
+  const rng = mulberry((R.seed ^ (R.night * 104729)) >>> 0), pool = REQS.slice(), out = [];
+  while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  return out;
+}
+function reqState() {
+  const o = f9r();
+  if (o.req.day !== R.night) o.req = { day: R.night, p: {}, done: {} };
+  return o.req;
+}
+function f9req(id, n) {
+  if (!R || !R.alive) return;
+  const st = reqState(), q = reqList().find(x => x.id === id);
+  if (!q || st.done[id]) return;
+  const was = st.p[id] | 0;
+  st.p[id] = Math.min(q.n, was + n);
+  if (was < q.n && st.p[id] >= q.n) toast('📋 의뢰 달성: ' + q.t(q.n) + ' (위쪽 🧭 야영에서 받아요)', 2800);
+}
+function reqClaim(id) {
+  const st = reqState(), q = reqList().find(x => x.id === id);
+  if (!q || st.done[id] || (st.p[id] | 0) < q.n) return false;
+  st.done[id] = 1;
+  R.bench.pts += q.scrap;
+  f9put(q.item, 1);
+  f9m().reqs++;
+  lvAddXp(6);
+  sfx(760, .15);
+  toast('📋 보상: ⚙️ +' + q.scrap + ' · ' + IT[q.item].em + ' ' + IT[q.item].n);
+  return true;
+}
+const reqReady = () => reqList().filter(q => !reqState().done[q.id] && (reqState().p[q.id] | 0) >= q.n).length;
+XH.chop.push(n => f9req('chop', n));
+XH.kill.push(() => f9req('hunt', 1));
+XH.chest.push(() => f9req('chest', 1));
+XH.eat.push(() => f9req('eat', 1));
+
+/* =====================================================================
+   🧳 떠돌이 상인: 3의 배수 날 낮에 캠프 옆에 와요 · 물물교환만 해요
+   ===================================================================== */
+const TRADER_AT = { x: -7.5, z: -4 };
+const traderDay = () => R.phase === 'day' && R.night % 3 === 0;
+function traderDeals(seed, night) {
+  const rng = mulberry((seed ^ (night * 65537)) >>> 0), pool = DEALS.map((d, i) => i), out = [];
+  while (out.length < 4) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  return out;
+}
+function dealState() {
+  const o = f9r();
+  if (o.deals.day !== R.night) o.deals = { day: R.night, used: {} };
+  return o.deals;
+}
+function trade(i) {
+  const d = DEALS[i], st = dealState();
+  if (!d || !traderDay() || !traderDeals(R.seed, R.night).includes(i)) return false;
+  if ((st.used[i] | 0) >= 2) { toast('이 거래는 오늘 다 했어요'); return false; }
+  if (!f9haveAll(d.give)) { toast('재료가 부족해요: ' + f9needText(d.give)); return false; }
+  f9takeAll(d.give);
+  Object.keys(d.get).forEach(k => f9put(k, d.get[k]));
+  st.used[i] = (st.used[i] | 0) + 1;
+  f9m().trades++;
+  sfx(700, .1); setTimeout(() => sfx(900, .12), 90);
+  return true;
+}
+F9_BUILD.push(() => {
+  const g = f9group(TRADER_AT.x, TRADER_AT.z);
+  mesh(CON, mat('#0f766e'), 1, 1.6, 1, 0, .9, 0, g);
+  mesh(BOX, mat('#e7d3b5'), .45, .45, .45, 0, 1.9, 0, g);
+  mesh(CON, mat('#854d0e'), 1.2, .5, 1.2, 0, 2.35, 0, g);
+  mesh(BOX, mat('#92400e'), .9, 1.1, .7, 0, 1.3, .55, g);
+  mesh(BOX, mat('#a16207'), 1.8, .6, .9, 1.7, .3, 0, g);
+  f9label('🧳 떠돌이 상인', '#99f6e4', 3.2, g);
+  g.visible = false;
+  FX9.trader = g;
+});
+let traderSeen = 0;
+F9_TICK.push(() => {
+  const here = traderDay();
+  FX9.trader.visible = here;
+  if (here && traderSeen !== R.night && R.pt > 6) { traderSeen = R.night; toast('🧳 떠돌이 상인이 캠프에 왔어요! 밤이 되면 떠나요', 3200); }
+});
+F9_CTX.push(L => {
+  if (traderDay() && dist2(P.x, P.z, TRADER_AT.x, TRADER_AT.z) < 3.2) L.unshift({ id: 'trader', t: '🧳 상인과 거래', fn: () => openCamp('trade'), c: 'b2' });
+});
+F9_MAP.push(dot => { if (traderDay()) dot(TRADER_AT.x, TRADER_AT.z, '#2dd4bf', 3); });
+XH.start.push(() => { traderSeen = 0; });
+
+/* =====================================================================
+   🧭 야영 수첩 (판 안): 의뢰 · 날씨 · 장비 · 낚시/농사 · 상인
+   ===================================================================== */
+const CAMP_TABS = [['req', '📋 의뢰'], ['wx', '🌦️ 날씨'], ['gear', '🧰 장비·동료'], ['book', '🎣 낚시·농사'], ['trade', '🧳 상인']];
+let campTab = 'req';
+const row9 = (em, title, sub, btn9) => `<div class="row"><div class="em">${em}</div><div class="tx"><b>${title}</b><small>${sub}</small></div>${btn9 || ''}</div>`;
+const CAMP_VIEW = {
+  req() {
+    const st = reqState();
+    return `<p style="font-size:12px;text-align:center;opacity:.85">${R.night}일차 부탁 · 다음 날이면 새로 바뀌어요</p>` + reqList().map(q => {
+      const n = st.p[q.id] | 0, done = st.done[q.id];
+      return row9(done ? '✅' : q.em, q.t(q.n), `${n} / ${q.n} · 보상 ⚙️${q.scrap} + ${IT[q.item].em}${IT[q.item].n}`, !done && n >= q.n ? `<button class="eq" data-req="${q.id}">받기</button>` : '');
+    }).join('');
+  },
+  wx() {
+    const now = wxId(), next = R.phase === 'day' ? weatherAt(R.seed, R.night, 'night') : weatherAt(R.seed, R.night + 1, 'day');
+    const later = weatherAt(R.seed, R.night + 1, R.phase === 'day' ? 'day' : 'night');
+    const line = (when, id) => row9(WEATHER[id].em, when + ': ' + WEATHER[id].n, WEATHER[id].t);
+    const boss = Math.ceil(R.night / 7) * 7;
+    return line('지금', now) + line('다음', next) + line('그 뒤', later) + row9('🌳', '고목 거인', boss === R.night && f9r().bossDown === R.night ? '오늘 밤은 이미 쓰러뜨렸어요' : boss + '번째 밤에 깨어나요');
+  },
+  gear() {
+    const o = f9r();
+    let h = Object.keys(GEAR).map(k => row9(GEAR[k].em, GEAR[k].n, GEAR[k].t, `<button class="dis">${o.gear[k] ? '착용 중' : '없음'}</button>`)).join('');
+    h += '<h3>🎯 투척 도구</h3>' + Object.keys(THROWS).map(k => row9(THROWS[k].em, THROWS[k].n + ' ×' + (o.th[k] | 0), '범위 ' + THROWS[k].rad + 'm', o.th[k] > 0 ? `<button class="${o.sel === k ? 'eq' : ''}" data-thsel="${k}">${o.sel === k ? '선택됨' : '고르기'}</button>` : '')).join('');
+    h += '<h3>🐶 동료</h3>' + (o.pet ? row9('🐶', '새끼 늑대 Lv.' + petLevel(o.pet), '명령: ' + PET_MODES.find(x => x.id === o.pet.mode).n + ' · 사냥 ' + (o.pet.xp | 0) + '번', '<button class="eq" data-petcmd="1">명령 바꾸기</button>') : row9('🐾', '아직 동료가 없어요', '캠프 근처 어딘가에 다친 새끼 늑대가 있어요. 고기를 세 번 주세요.'));
+    if (o.buff && R.clock < o.buff.end) { const b = BUFFS.find(x => x.id === o.buff.id); h += '<h3>✨ 축복</h3>' + row9(b.em, b.n, b.t + ' · ' + Math.ceil(o.buff.end - R.clock) + '초 남음'); }
+    return h;
+  },
+  book() {
+    const m = f9m();
+    let h = `<p style="font-size:12px;text-align:center;opacity:.85">낚싯대 ${f9has('frod') ? '보유' : '없음 (제작대 Lv.1)'}</p><h3>🎣 물고기</h3>`;
+    h += FISH.map(f => row9(m.fish[f.k] ? IT[f.k].em : '❔', m.fish[f.k] ? IT[f.k].n : '???', (f.night ? '밤에만' : f.aurora ? '오로라 밤에만' : '언제나') + ' · 낚은 횟수 ' + (m.fish[f.k] | 0))).join('');
+    h += '<h3>🌾 작물</h3>' + Object.keys(CROPS).map(k => row9(CROPS[k].em, CROPS[k].n, '자라는 시간 약 ' + CROPS[k].time + '초 · 수확 ' + (m.crop[k] | 0) + '번')).join('');
+    return h;
+  },
+  trade() {
+    if (!traderDay()) return row9('🧳', '상인이 없어요', '3일차, 6일차처럼 3의 배수 날 낮에 와요.');
+    const near = dist2(P.x, P.z, TRADER_AT.x, TRADER_AT.z) < 4.5, st = dealState();
+    return (near ? '' : '<p style="text-align:center;color:#fca5a5;font-size:12px">상인 가까이 가야 거래할 수 있어요</p>') + traderDeals(R.seed, R.night).map(i => {
+      const d = DEALS[i], left = 2 - (st.used[i] | 0), ok = near && left > 0 && f9haveAll(d.give);
+      return row9(IT[Object.keys(d.get)[0]].em, Object.keys(d.get).map(k => IT[k].n + ' ×' + d.get[k]).join(' + '), '내는 것: ' + f9needText(d.give) + ' · 남은 횟수 ' + left, `<button class="${ok ? '' : 'dis'}" ${ok ? `data-deal="${i}"` : ''}>교환</button>`);
+    }).join('');
+  }
+};
+function openCamp(tab) {
+  if (!R || !R.alive) return;
+  closeAll();
+  campTab = tab || campTab;
+  showInfo(`<h2>🧭 야영 수첩</h2><div class="tabs">${CAMP_TABS.map(([k, n]) => `<button data-ct="${k}" class="${k === campTab ? 'on' : ''}">${n}</button>`).join('')}</div>${CAMP_VIEW[campTab]()}<button class="btn" id="campClose">닫기</button>`);
+  const q = s => $('infoCard').querySelectorAll(s);
+  q('[data-ct]').forEach(b => { b.onclick = () => openCamp(b.dataset.ct); });
+  q('[data-req]').forEach(b => { b.onclick = () => { reqClaim(b.dataset.req); openCamp(); }; });
+  q('[data-deal]').forEach(b => { b.onclick = () => { trade(+b.dataset.deal); openCamp(); }; });
+  q('[data-thsel]').forEach(b => { b.onclick = () => { f9r().sel = b.dataset.thsel; throwButtons(); openCamp(); }; });
+  q('[data-petcmd]').forEach(b => { b.onclick = () => { petCommand(); openCamp(); }; });
+  $('campClose').onclick = () => closeAll();
+}
+const campBtn = document.createElement('button');
+campBtn.id = 'bCamp';
+campBtn.textContent = '🧭 야영';
+$('bar').appendChild(campBtn);
+campBtn.onclick = () => openCamp();
+let campBadgeT = 0;
+F9_TICK.push(dt => {
+  campBadgeT -= dt;
+  if (campBadgeT > 0) return;
+  campBadgeT = 1;
+  const n = reqReady();
+  campBtn.textContent = n ? '🧭 야영 🔴' + n : '🧭 야영';
+});
+// 판이 끝나거나 로비로 나가면 판 안 전용 화면을 숨겨요
+const _f9Lobby = showLobby;
+showLobby = function () {
+  _f9Lobby();
+  fishEnd();
+  drops9.visible = false;
+  bossBar.style.display = 'none';
+  throwBtn.style.display = swapBtn.style.display = petBtn.style.display = 'none';
+  thSig = petSig = wxShown = '';
+};
+
+/* =====================================================================
+   🏅 개척 업적 · 로비 기록: 낚시 · 농사 · 우두머리 · 동료 · 장소
+   ===================================================================== */
+ACH_LIST.push(
+  { id: 'f9fish1', em: '🎣', n: '첫 월척', d: '물고기 10번 낚기', v: () => f9sum(f9m().fish), g: 10, dia: 8 },
+  { id: 'f9fish2', em: '🐡', n: '낚시 도감 완성', d: '모든 종류 낚기', v: () => FISH.filter(f => f9m().fish[f.k]).length, g: FISH.length, dia: 25 },
+  { id: 'f9farm1', em: '🌾', n: '새내기 농부', d: '작물 10번 수확', v: () => f9sum(f9m().crop), g: 10, dia: 10 },
+  { id: 'f9farm2', em: '🎃', n: '골고루 농사', d: '네 가지 작물 모두 수확', v: () => Object.keys(CROPS).filter(k => f9m().crop[k]).length, g: 4, dia: 14 },
+  { id: 'f9boss1', em: '🌳', n: '거인 사냥', d: '고목 거인 쓰러뜨리기', v: () => f9m().boss, g: 1, dia: 20, totem: 1 },
+  { id: 'f9boss5', em: '🌲', n: '숲의 평정자', d: '고목 거인 5번 쓰러뜨리기', v: () => f9m().boss, g: 5, dia: 40 },
+  { id: 'f9pet', em: '🐶', n: '좋은 친구', d: '동료 3번 길들이기', v: () => f9m().tame, g: 3, dia: 12 },
+  { id: 'f9site', em: '⛩️', n: '숲길 탐험가', d: '네 종류의 장소 모두 이용', v: () => Object.keys(SITES).filter(k => f9m().sites[k]).length, g: 4, dia: 15 },
+  { id: 'f9trade', em: '🧳', n: '흥정의 달인', d: '상인과 15번 거래', v: () => f9m().trades, g: 15, dia: 12 },
+  { id: 'f9req', em: '📋', n: '믿음직한 야영객', d: '야영 의뢰 20개 완료', v: () => f9m().reqs, g: 20, dia: 18 },
+  { id: 'f9throw', em: '🍾', n: '투척 전문가', d: '투척 도구 30번 사용', v: () => f9m().throws, g: 30, dia: 12 },
+  { id: 'f9crate', em: '📦', n: '보급 추적자', d: '보급 상자 5개 확보', v: () => f9m().crates, g: 5, dia: 14 }
+);
+MORE.find(x => x.id === 'ach').d = ACH_LIST.length + '가지 목표 · 보상';
+MORE.push({
+  id: 'f9', em: '🗺️', n: '개척 기록', d: '낚시 · 농사 · 우두머리',
+  html() {
+    const m = f9m();
+    let h = `<div class="stats"><span>🌳 거인 ${m.boss}</span><span>🐶 동료 ${m.tame}</span><span>📋 의뢰 ${m.reqs}</span><span>🧳 거래 ${m.trades}</span><span>📦 보급 ${m.crates}</span></div><h3>🎣 낚시 도감</h3>`;
+    h += '<div class="grid">' + FISH.map(f => `<div class="cls" style="opacity:${m.fish[f.k] ? 1 : .4}"><div class="e">${m.fish[f.k] ? IT[f.k].em : '❔'}</div><b>${m.fish[f.k] ? IT[f.k].n : '???'}</b>${m.fish[f.k] | 0}번</div>`).join('') + '</div>';
+    h += '<h3>🌾 농사</h3><div class="grid">' + Object.keys(CROPS).map(k => `<div class="cls" style="opacity:${m.crop[k] ? 1 : .4}"><div class="e">${CROPS[k].em}</div><b>${CROPS[k].n}</b>${m.crop[k] | 0}번 수확</div>`).join('') + '</div>';
+    h += '<h3>🌦️ 날씨 안내</h3>' + Object.keys(WEATHER).map(k => row9(WEATHER[k].em, WEATHER[k].n, WEATHER[k].t)).join('');
+    h += '<h3>🗺️ 숲의 장소</h3>' + Object.keys(SITES).map(k => row9(SITES[k].em, SITES[k].n, '이용 ' + (m.sites[k] | 0) + '번 · 한 숲에 ' + SITES[k].cnt + '곳')).join('');
+    return h;
+  }
+});
+QUIZ.push(
+  ['고목 거인은 몇 번째 밤마다 깨어날까요?', ['3번째', '5번째', '7번째', '10번째'], 2, '7의 배수 밤에 깨어나요. 불에 약해요.'],
+  ['낚시를 하려면 무엇이 필요한가요?', ['낚싯대', '창', '건전지', '지도'], 0, '제작대에서 낚싯대를 만들거나 탐험가 야영터에서 얻어요.'],
+  ['비가 오면 텃밭은?', ['빨리 자라요', '사라져요', '멈춰요', '불타요'], 0, '빗물이 저절로 물을 줘요.'],
+  ['한파에 필요한 장비는?', ['털옷', '장화', '미끼', '그물'], 0, '털옷이 있으면 얼지 않아요.']
+);
+TIPS.push(
+  '캠프 가까운 연못에서 낚시하면 밤이 오기 전에 배를 채울 수 있어요.',
+  '다친 새끼 늑대를 찾으면 고기를 세 번 주세요. 든든한 동료가 돼요.',
+  '고목 거인이 오는 밤에는 화염병을 미리 챙겨 두세요.',
+  '등불 기둥은 모닥불 밖의 텃밭을 지키는 데 좋아요.'
+);
+
 requestAnimationFrame(loop);
-window.__f99 = { damageMob, ext: () => ({ EVENTS, evTrigger, dqToday, wkToday, QUIZ, MORE, XH, KITS, CURSES, RESEARCH, rsStart, rsTick, rsLv, DIFFS, BLESS, TALENTS, tRank, lvAddXp, lvInfo, wsBegin, atStamp, luOpen, scAnswer, scToday, evShow, buSet, tsMake, seClaim, cbkKinds }), LB, enterHub, updateLobby, teleportGo, S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
+window.__f99 = { f9: () => ({ f9r, f9m, wxId, weatherAt, setWx: v => { wxForce = v; }, FS, fishStart, fishBite, fishPull, plantSeed, reapCrop, waterCrop, smokerPut, smokerTake, drinkWater, throwItem, throwCycle, bossSpawn, bossAlive, petFeed, petCommand, useSite, siteReady, crateDrop, crateOpen, reqList, reqState, f9req, reqClaim, traderDeals, trade, openCamp, f9buff, giveBuff, inBeam, nearLamp, FX: () => FX9, hurtPlayer: (a, b) => hurtPlayer(a, b), IT, MOB, DEALS, ACH_LIST, achClaim, saveNow, showLobby, closeAll, harvest, useItem, mergeMeta, setS: v => { S = v; }, openPanel }), damageMob, ext: () => ({ EVENTS, evTrigger, dqToday, wkToday, QUIZ, MORE, XH, KITS, CURSES, RESEARCH, rsStart, rsTick, rsLv, DIFFS, BLESS, TALENTS, tRank, lvAddXp, lvInfo, wsBegin, atStamp, luOpen, scAnswer, scToday, evShow, buSet, tsMake, seClaim, cbkKinds }), LB, enterHub, updateLobby, teleportGo, S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
 })();
