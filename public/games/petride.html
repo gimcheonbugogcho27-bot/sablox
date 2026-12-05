@@ -73,6 +73,7 @@ canvas{display:block;width:100%;height:100%}
 #hatchCard{text-align:center}
 #hatchCard .big{font-size:96px;line-height:1.1;animation:pop .6s ease}
 @keyframes pop{0%{transform:scale(.2) rotate(-20deg)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+@media (max-height:520px){#hud{gap:3px}#hud .chip{padding:3px 8px;font-size:12px}#use{bottom:calc(10px + env(safe-area-inset-bottom));gap:4px}#use button{padding:8px 14px;font-size:13px;min-width:170px}}
 </style>
 </head>
 <body>
@@ -115,7 +116,7 @@ canvas{display:block;width:100%;height:100%}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/mp.js?v=2"></script>
 <script src="/js/avatar-items.js?v=5"></script>
-<script src="/games/petride-data.js?v=2"></script>
-<script src="/games/petride.js?v=2"></script>
+<script src="/games/petride-data.js?v=3"></script>
+<script src="/games/petride.js?v=3"></script>
 </body>
 </html>

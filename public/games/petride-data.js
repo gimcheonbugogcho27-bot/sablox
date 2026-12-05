@@ -1,4 +1,4 @@
-/* 펫 타기 월드 — 게임 데이터 (펫 · 알 · 할 일 · 상점 · 장소) */
+/* 펫 타기 월드 — 게임 데이터 (펫 · 알 · 할 일 · 상점 · 장소 · 낚시 · 텃밭 · 요리 · 날씨 · 어질리티) */
 (function () {
   'use strict';
 
@@ -108,7 +108,10 @@
     neon:     { n: '네온 동굴',     em: '✨', x: 112,  z: -88,  r: 10 },
     race:     { n: '레이스 트랙',   em: '🏁', x: 130,  z: 112,  r: 12 },
     sky:      { n: '하늘 섬',       em: '☁️', x: -130, z: 130,  r: 18, y: 60 },
-    beach:    { n: '해변',         em: '🏖️', x: 0,    z: -205, r: 30 }
+    beach:    { n: '해변',         em: '🏖️', x: 0,    z: -205, r: 30 },
+    pond:     { n: '낚시 연못',     em: '🎣', x: 55,   z: -128, r: 14 },
+    farm:     { n: '텃밭',         em: '🥕', x: -52,  z: 128,  r: 16 },
+    agility:  { n: '어질리티 장',   em: '🐕', x: -165, z: 0,    r: 30 }
   };
 
   // 펫 상점 (벅스)
@@ -158,5 +161,84 @@
     { lv: 20, n: '펫 조련사' }, { lv: 35, n: '펫 박사' }, { lv: 50, n: '펫 마스터' }, { lv: 75, n: '전설의 주인' }
   ];
 
-  window.PRD = { RAR, AGES, NEON_AGES, AGE_XP, PETS, EGGS, NEEDS, PLACES, SHOP, ACC, RBSHOP, TITLES };
+  // 물고기: at = pond/beach/both, when = day/night/any, wx = 'rain'|'snow' 일 때만, pull = 힘, size = cm 범위
+  const FISH = [
+    { id: 'minnow',  n: '송사리',     em: '🐟', r: 0, at: 'pond',  when: 'any',   pull: .7,  size: [3, 8],     sell: 12 },
+    { id: 'carp',    n: '붕어',       em: '🐟', r: 0, at: 'pond',  when: 'any',   pull: .9,  size: [10, 28],   sell: 18 },
+    { id: 'loach',   n: '미꾸라지',    em: '🪱', r: 0, at: 'pond',  when: 'night', pull: .8,  size: [8, 18],    sell: 20 },
+    { id: 'koi',     n: '비단잉어',    em: '🎏', r: 2, at: 'pond',  when: 'day',   pull: 1.25, size: [30, 80],  sell: 110 },
+    { id: 'catfish', n: '메기',       em: '🐡', r: 1, at: 'pond',  when: 'night', pull: 1.15, size: [30, 90],  sell: 55 },
+    { id: 'turtle',  n: '아기 거북',   em: '🐢', r: 2, at: 'pond',  when: 'day',   pull: 1.1,  size: [8, 22],   sell: 130 },
+    { id: 'frogf',   n: '비 개구리',   em: '🐸', r: 1, at: 'pond',  when: 'any',   wx: 'rain', pull: .9, size: [4, 12], sell: 70 },
+    { id: 'moonfish', n: '달빛 잉어',  em: '🌙', r: 3, at: 'pond',  when: 'night', pull: 1.5,  size: [40, 95],  sell: 320 },
+    { id: 'anchovy', n: '멸치',       em: '🐟', r: 0, at: 'beach', when: 'any',   pull: .6,  size: [4, 12],    sell: 10 },
+    { id: 'mackerel', n: '고등어',     em: '🐟', r: 0, at: 'beach', when: 'any',   pull: 1,   size: [20, 45],   sell: 22 },
+    { id: 'squid',   n: '오징어',     em: '🦑', r: 1, at: 'beach', when: 'night', pull: 1.05, size: [20, 50],  sell: 60 },
+    { id: 'crab',    n: '꽃게',       em: '🦀', r: 1, at: 'beach', when: 'day',   pull: 1,    size: [8, 22],   sell: 50 },
+    { id: 'puffer',  n: '복어',       em: '🐡', r: 2, at: 'beach', when: 'day',   pull: 1.2,  size: [12, 40],  sell: 120 },
+    { id: 'octopus', n: '문어',       em: '🐙', r: 2, at: 'beach', when: 'any',   pull: 1.35, size: [30, 90],  sell: 150 },
+    { id: 'shark',   n: '아기 상어',   em: '🦈', r: 3, at: 'beach', when: 'night', pull: 1.65, size: [70, 160], sell: 360 },
+    { id: 'icefish', n: '얼음 물고기', em: '❄️', r: 3, at: 'both',  when: 'any',   wx: 'snow', pull: 1.4, size: [15, 40], sell: 300 },
+    { id: 'rainbowf', n: '무지개 송어', em: '🌈', r: 3, at: 'both', when: 'any',   wx: 'rainbow', pull: 1.4, size: [30, 70], sell: 400 },
+    { id: 'goldwhale', n: '황금 고래', em: '🐳', r: 4, at: 'beach', when: 'any',   pull: 1.95, size: [200, 500], sell: 1200 }
+  ];
+  const FISH_WEIGHT = [60, 28, 12, 4, .8];
+  const RODS = [
+    { n: '나무 낚싯대', em: '🎣', price: 0,     ease: 1,    luck: 1 },
+    { n: '튼튼 낚싯대', em: '🎋', price: 2500,  ease: .85,  luck: 1.35 },
+    { n: '탄소 낚싯대', em: '🪝', price: 12000, ease: .72,  luck: 1.8 },
+    { n: '황금 낚싯대', em: '🔱', price: 50000, ease: .6,   luck: 2.6 }
+  ];
+  // 작물: sec = 자라는 시간, qty = 수확량 범위
+  const CROPS = [
+    { id: 'carrot',  n: '당근',    em: '🥕', seed: 20,  sec: 60,   qty: [2, 3], sell: 18,  lv: 1,  col: '#f97316' },
+    { id: 'lettuce', n: '상추',    em: '🥬', seed: 25,  sec: 90,   qty: [2, 3], sell: 23,  lv: 1,  col: '#4ade80' },
+    { id: 'tomato',  n: '토마토',  em: '🍅', seed: 45,  sec: 150,  qty: [2, 4], sell: 30,  lv: 3,  col: '#ef4444' },
+    { id: 'corn',    n: '옥수수',  em: '🌽', seed: 70,  sec: 240,  qty: [2, 4], sell: 44,  lv: 5,  col: '#facc15' },
+    { id: 'berry',   n: '딸기',    em: '🍓', seed: 110, sec: 360,  qty: [3, 5], sell: 52,  lv: 8,  col: '#fb7185' },
+    { id: 'pumpkin', n: '호박',    em: '🎃', seed: 180, sec: 600,  qty: [1, 3], sell: 165, lv: 12, col: '#ea580c' },
+    { id: 'melon',   n: '수박',    em: '🍉', seed: 300, sec: 900,  qty: [1, 3], sell: 280, lv: 16, col: '#15803d' },
+    { id: 'starfruit', n: '별열매', em: '⭐', seed: 700, sec: 1800, qty: [2, 3], sell: 560, lv: 22, col: '#fde047' }
+  ];
+  const PLOT_PRICES = [0, 0, 0, 0, 800, 1500, 2800, 4500, 7000, 10000, 14000, 20000];
+  // 요리: need 의 키는 'c.작물' 또는 'f.물고기', buff = [종류, 지속 초]
+  const RECIPES = [
+    { id: 'salad',   n: '아삭 샐러드',    em: '🥗', need: { 'c.carrot': 2, 'c.lettuce': 2 },                 buff: ['xp', 180],    pxp: 60 },
+    { id: 'skewer',  n: '생선 꼬치',      em: '🍢', need: { 'f.carp': 2, 'c.carrot': 1 },                    buff: ['speed', 150], pxp: 70 },
+    { id: 'soup',    n: '토마토 수프',    em: '🍲', need: { 'c.tomato': 3, 'c.lettuce': 1 },                 buff: ['coin', 180],  pxp: 90 },
+    { id: 'popcorn', n: '팝콘',          em: '🍿', need: { 'c.corn': 3 },                                   buff: ['jump', 180],  pxp: 80 },
+    { id: 'sushi',   n: '모둠 초밥',      em: '🍣', need: { 'f.mackerel': 2, 'f.anchovy': 2, 'c.lettuce': 1 }, buff: ['luck', 240],  pxp: 120 },
+    { id: 'jam',     n: '딸기 잼 빵',     em: '🍞', need: { 'c.berry': 4, 'c.corn': 1 },                     buff: ['magnet', 200], pxp: 140 },
+    { id: 'stew',    n: '메기 매운탕',    em: '🥘', need: { 'f.catfish': 1, 'c.tomato': 2, 'c.carrot': 2 },   buff: ['speed', 360], pxp: 180 },
+    { id: 'pie',     n: '호박 파이',      em: '🥧', need: { 'c.pumpkin': 2, 'c.corn': 2 },                   buff: ['coin', 420],  pxp: 260 },
+    { id: 'seafood', n: '해물 파티',      em: '🍤', need: { 'f.squid': 1, 'f.crab': 1, 'f.octopus': 1 },      buff: ['xp', 480],    pxp: 320 },
+    { id: 'parfait', n: '수박 파르페',    em: '🍨', need: { 'c.melon': 1, 'c.berry': 3 },                    buff: ['luck', 480],  pxp: 340 },
+    { id: 'feast',   n: '별빛 만찬',      em: '🌠', need: { 'c.starfruit': 2, 'f.koi': 1, 'c.pumpkin': 1 },   buff: ['all', 300],   pxp: 800 }
+  ];
+  const BUFFS = {
+    speed:  { n: '쌩쌩',    em: '💨', d: '이동 속도 +20%' },
+    coin:   { n: '부자 기운', em: '💰', d: '벅스를 벌 때 +20%' },
+    xp:     { n: '쑥쑥',    em: '🌱', d: '펫 경험치 +30%' },
+    jump:   { n: '폴짝',    em: '🦘', d: '점프가 35% 높아져요' },
+    luck:   { n: '행운',    em: '🍀', d: '희귀한 물고기와 풍성한 수확' },
+    magnet: { n: '자석',    em: '🧲', d: '가까운 벅스를 끌어와요' }
+  };
+  const WEATHER = [
+    { id: 'clear',   n: '맑음',   em: '☀️', w: 50, d: '평화로운 날이에요' },
+    { id: 'cloudy',  n: '흐림',   em: '☁️', w: 18, d: '물고기가 조금 빨리 물어요' },
+    { id: 'rain',    n: '비',     em: '🌧️', w: 18, d: '텃밭에 물이 저절로 · 비 오는 날 물고기' },
+    { id: 'snow',    n: '눈',     em: '🌨️', w: 9,  d: '얼음 물고기가 나타나요' },
+    { id: 'rainbow', n: '무지개', em: '🌈', w: 5,  d: '벅스 +15% · 무지개 송어' }
+  ];
+  // 어질리티: [종류, x, z] (장 중심 기준) · h = 허들(점프), p = 폴, r = 링
+  const COURSES = [
+    { id: 'c1', n: '새싹 코스', em: '🌱', lv: 1,  medal: [26, 34, 48], reward: [900, 500, 250],
+      pts: [['p', -14, 12], ['h', -2, 12], ['p', 12, 12], ['r', 17, 0], ['h', 6, -10], ['p', -8, -10], ['r', -17, 0]] },
+    { id: 'c2', n: '바람 코스', em: '🍃', lv: 6,  medal: [34, 44, 62], reward: [2200, 1200, 600],
+      pts: [['h', -16, 16], ['p', -6, 6], ['p', 2, 16], ['p', 10, 6], ['h', 19, 14], ['r', 20, -8], ['h', 8, -18], ['p', -4, -6], ['h', -14, -18], ['r', -21, -2]] },
+    { id: 'c3', n: '번개 코스', em: '⚡', lv: 14, medal: [42, 55, 78], reward: [5000, 2800, 1400],
+      pts: [['h', -18, 18], ['r', 0, 21], ['h', 18, 18], ['p', 8, 4], ['p', 20, -4], ['h', 18, -19], ['r', 0, -22], ['h', -18, -18], ['p', -7, -5], ['h', 5, 2], ['p', -10, 8], ['r', -22, 1]] }
+  ];
+
+  window.PRD = { RAR, AGES, NEON_AGES, AGE_XP, PETS, EGGS, NEEDS, PLACES, SHOP, ACC, RBSHOP, TITLES, FISH, FISH_WEIGHT, RODS, CROPS, PLOT_PRICES, RECIPES, BUFFS, WEATHER, COURSES };
 })();
