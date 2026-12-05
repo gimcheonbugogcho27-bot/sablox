@@ -2,7 +2,8 @@
    지옥의 탑 (Tower of Hell) — SABLOX
    - 매 라운드 새로 만들어지는 탑을 시간 안에 꼭대기까지!
    - 체크포인트 없음 · 떨어지면 처음부터 (연습 모드는 구간마다 저장)
-   - 구간 13종 · 장비 6종 · 변덕 5종 · 봇 경쟁 · 상점 · 미션 · 업적
+   - 구간 21종 · 탑 4종 + 훈련장 · 부적 · 펫 · 돌발 이벤트 · 도감 · 주간 도전
+   - 장비 6종 · 변덕 5종 · 봇 경쟁 · 상점 · 미션 · 업적
    ===================================================================== */
 (() => {
 'use strict';
@@ -32,7 +33,7 @@ function mulberry(seed) {
   return f;
 }
 const D = window.TOHD;
-const { SECTIONS, MUTATORS, GEARS, TRAILS, TITLES, STARTGEAR, UPGRADES, MISSIONS, ACHS, RBSHOP } = D;
+const { SECTIONS, SECTIPS, TOWERS, MEDALS, MEDALDEF, CHARMS, PETS, PETNEED, EVENTS, WEEKLY, MUTATORS, GEARS, TRAILS, TITLES, STARTGEAR, UPGRADES, MISSIONS, ACHS, RBSHOP } = D;
 const GMAP = {}; GEARS.forEach(g => { GMAP[g.id] = g; });
 const MUMAP = {}; MUTATORS.forEach(m => { MUMAP[m.id] = m; });
 const TRMAP = {}; TRAILS.forEach(t => { TRMAP[t.id] = t; });
@@ -107,10 +108,13 @@ function defSave() {
   return {
     v: 1, coins: 120, lvl: 1, xp: 0, wins: 0, rounds: 0, falls: 0, bestSec: 0, bestTime: 0, fastWin: 0,
     gearUsed: 0, secsTotal: 0, jumps: 0, playT: 0, bestPlace: 0,
-    own: { trail: { none: 1 }, title: { '': 1 }, startGear: {} },
+    own: { trail: { none: 1 }, title: { '': 1 }, startGear: {}, charm: {}, pet: {} },
     trail: 'none', title: '', equip: [], upg: {}, rbp: {}, tokens: 0,
     mode: 'normal', miss: null, ach: {}, daily: '', streak: 0, tut: 0,
-    set: { sound: 1, quality: 1, view: 'tp', shake: 1, sens: 1 }
+    set: { sound: 1, quality: 1, view: 'tp', shake: 1, sens: 1, events: 1, split: 1 },
+    sec: {}, medal: {}, tbest: {}, charm: '', pet: '', petXp: {}, hist: [], week: null, deaths: {},
+    st: { combo: 0, stars: 0, gems: 0, events: 0, dailyWins: 0, proWins: 0, easyWins: 0, trains: 0, portals: 0 },
+    dly: { day: '', best: 0, done: 0 }, ghost: null, cards: {}, road: {}
   };
 }
 let S = defSave();
@@ -120,7 +124,9 @@ function merge(d) {
   if (d && typeof d === 'object' && d.v) {
     for (const k in s) if (d[k] !== undefined) s[k] = d[k];
     for (const k of ['upg', 'rbp', 'ach', 'set']) s[k] = Object.assign(defSave()[k], d[k] || {});
-    s.own = { trail: Object.assign({ none: 1 }, d.own && d.own.trail), title: Object.assign({ '': 1 }, d.own && d.own.title), startGear: Object.assign({}, d.own && d.own.startGear) };
+    const own = d.own || {};
+    s.own = { charm: Object.assign({}, own.charm), pet: Object.assign({}, own.pet), trail: Object.assign({ none: 1 }, d.own && d.own.trail), title: Object.assign({ '': 1 }, d.own && d.own.title), startGear: Object.assign({}, d.own && d.own.startGear) };
+    mergeExtra(s, d);
     if (!isFinite(s.coins)) s.coins = 0;
     if (!Array.isArray(s.equip)) s.equip = [];
     s.equip = s.equip.filter(g => GMAP[g] && s.own.startGear[g]).slice(0, 3);
@@ -175,7 +181,10 @@ scene.add(sun);
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const SPH = new THREE.SphereGeometry(1, 14, 10);
 const matCache = {};
-function mat(c) { return matCache[c] || (matCache[c] = new THREE.MeshLambertMaterial({ color: c })); }
+function mat(c) {
+  if (!matCache[c]) { matCache[c] = new THREE.MeshLambertMaterial({ color: c }); matCache[c].userData.shared = 1; }
+  return matCache[c];
+}
 function basic(c, o) { return new THREE.MeshBasicMaterial({ color: c, transparent: o != null && o < 1, opacity: o == null ? 1 : o }); }
 function mesh(geo, m, sx, sy, sz, x, y, z, par) {
   const o = new THREE.Mesh(geo, m);
@@ -304,32 +313,39 @@ const KCOL = { solid: null, kill: '#ef4444', ice: '#bae6fd', bounce: '#22c55e', 
 function clearWorld() {
   if (!W) return;
   scene.remove(W.group);
-  W.group.traverse(o => { if (o.geometry && o.geometry !== BOX && o.geometry !== SPH) o.geometry.dispose(); });
+  W.group.traverse(o => {
+    if (o.geometry && o.geometry !== BOX && o.geometry !== SPH && o.geometry !== COIN) o.geometry.dispose();
+    if (o.material && !o.material.userData.shared) o.material.dispose();
+  });
 }
-function buildTower(seed) {
+function buildTower(seed, cfg) {
+  cfg = cfg || {};
+  const count = cfg.secs || SEC_COUNT;
   clearWorld();
   const R = mulberry(seed);
-  W = { group: new THREE.Group(), boxes: [], movers: [], spinners: [], pends: [], ladders: [], tiles: [], pickups: [], rests: [], secs: [], top: 0, seed };
+  W = { blinks: [], lasers: [], crushers: [], rollers: [], winds: [], orbits: [], portals: [], gems: [], star: null, hzT: 0, group: new THREE.Group(), boxes: [], movers: [], spinners: [], pends: [], ladders: [], tiles: [], pickups: [], rests: [], secs: [], top: 0, seed };
   scene.add(W.group);
   const c = { x: 0, y: 0, z: 0, h: 0 };
   addBox(0, -.5, 0, 3.4, .5, 3.4, 'solid', '#e2e8f0');
   W.rests.push({ x: 0, y: 0, z: 0, i: 0 });
   W.start = { x: 0, y: 0, z: 0 };
   const used = [];
-  const poolFor = i => i < 3 ? [0, 1, 2, 7, 9] : i < 6 ? [3, 5, 6, 8, 4, 2, 7, 1] : [10, 11, 12, 4, 6, 8, 3, 5];
+  const poolFor = cfg.pool || (i => sectionPool(cfg.tower, i, count));
   let h = R.i(0, 3);
-  for (let i = 0; i < SEC_COUNT; i++) {
+  for (let i = 0; i < count; i++) {
     let id, tries = 0;
     do { id = R.pick(poolFor(i)); tries++; } while (used.includes(id) && tries < 14);
     used.push(id);
     c.h = h; h = (h + 1) % 4;
+    const from = W.boxes.length;
     const e = genSection(id, c, R, SECCOL[i % SECCOL.length]);
+    scatterGems(from, R);
     advance(c, e.f, e.y);
-    addBox(c.x, c.y - .5, c.z, 3.4, .5, 3.4, 'solid', i === SEC_COUNT - 1 ? '#fde047' : '#f8fafc');
+    addBox(c.x, c.y - .5, c.z, 3.4, .5, 3.4, 'solid', i === count - 1 ? '#fde047' : '#f8fafc');
     const rs = { x: c.x, y: c.y, z: c.z, i: i + 1 };
     W.rests.push(rs);
     W.secs.push({ id, rest: rs });
-    if (i < SEC_COUNT - 1) addPickup(c.x + R.r(-1.6, 1.6), c.y + 1.3, c.z + R.r(-1.6, 1.6), R.pick(GEARS).id);
+    if (i < count - 1) addPickup(c.x + R.r(-1.6, 1.6), c.y + 1.3, c.z + R.r(-1.6, 1.6), R.pick(GEARS).id);
   }
   const last = W.rests[W.rests.length - 1];
   W.top = last.y;
@@ -339,6 +355,7 @@ function buildTower(seed) {
   W.glow = mesh(SPH, basic('#fde047', .25), 2.4, 2.4, 2.4, last.x, last.y + 1.4, last.z, W.group);
   W.lavaMesh = mesh(BOX, basic('#f97316', .88), 500, .5, 500, 0, -60, 0, W.group);
   W.lavaY = -60;
+  if (count > 1) placeStar(R);
   return W;
 }
 function addBox(x, y, z, hx, hy, hz, kind, col, ex) {
@@ -477,7 +494,7 @@ function genSection(id, c, R, col) {
       }
       return { f: f + 24 + 3.4, y };
   }
-  return endRest(0);
+  return genExtra(SECTIONS[id].id, c, R, col);
 }
 function addSpinner(x, y, z, len, w) {
   const g = new THREE.Group();
@@ -513,9 +530,9 @@ function inputVec() {
   return [ix, iy];
 }
 const muHas = id => MT.mu.includes(id);
-function gravMul() { return (muHas('lowgrav') ? .5 : 1) * (P.gravT > 0 ? .45 : 1); }
-function speedNow() { return 9 * (1 + upLv('speed') * .03) * (muHas('fast') ? 1.5 : 1) * (P.speedT > 0 ? 1.6 : 1); }
-function jumpV() { return 15 * (1 + upLv('jump') * .03); }
+function gravMul() { return (muHas('lowgrav') ? .5 : 1) * (P.gravT > 0 ? .45 : 1) * (evOn('moon') ? .6 : 1); }
+function speedNow() { return 9 * (1 + upLv('speed') * .03) * (muHas('fast') ? 1.5 : 1) * (P.speedT > 0 ? 1.6 : 1) * (evOn('wind') ? 1.3 : 1); }
+function jumpV() { return 15 * (1 + upLv('jump') * .03 + petBonus('jump')); }
 function overlapBox(b, x, y, z, m) {
   m = m || 0;
   return x + PW > b.x - b.hx + m && x - PW < b.x + b.hx - m && y + PH > b.y - b.hy + m && y < b.y + b.hy - m + (m ? 0 : 0) && z + PW > b.z - b.hz + m && z - PW < b.z + b.hz - m;
@@ -548,16 +565,19 @@ function physStep(dt) {
   if (lad && (P.jumpHeld || iy > .3)) { P.climb = true; P.vy = 5.8; }
   else if (lad && !P.grounded && P.vy < -2.5) P.vy = -2.5;
   else P.vy -= g * dt;
+  if (S.charm === 'feather' && P.jumpHeld && !P.grounded && P.vy < -6) P.vy = -6;
   // 점프
   P.coyote -= dt; P.jbuf -= dt;
   if (P.grounded) { P.coyote = .1; P.airJ = S.rbp.dj ? 1 : 0; }
   if (P.jbuf > 0) {
-    if (P.coyote > 0) { P.vy = jumpV(); P.coyote = 0; P.jbuf = 0; P.grounded = false; MT.jumps++; jumpSfx(); }
-    else if (P.airJ > 0 && !P.climb) { P.vy = jumpV() * .9; P.airJ--; P.jbuf = 0; MT.jumps++; jumpSfx(); puff(P.x, P.y, P.z, '#fff', 6, 2); }
+    if (P.coyote > 0) { P.vy = jumpV(); P.coyote = 0; P.jbuf = 0; P.grounded = false; MT.jumps++; jumpSfx(); bumpMission('jumps', 1); }
+    else if (P.airJ > 0 && !P.climb) { P.vy = jumpV() * .9; P.airJ--; P.jbuf = 0; MT.jumps++; jumpSfx(); bumpMission('jumps', 1); puff(P.x, P.y, P.z, '#fff', 6, 2); }
   }
   // 컨베이어
   let ex = 0, ez = 0;
   if (P.ground && P.ground.kind === 'conv' && P.grounded) { ex = P.ground.cdir[0] * P.ground.cv; ez = P.ground.cdir[1] * P.ground.cv; }
+  const wind = windAt(P.x, P.y, P.z);
+  ex += wind[0]; ez += wind[1];
   // 수평 이동
   const wasG = P.grounded;
   P.grounded = false;
@@ -573,7 +593,7 @@ function physStep(dt) {
       else { if (P.vy < -9 && !wasG) { landSfx(); puff(P.x, P.y, P.z, '#fff', 4, 2); } P.vy = 0; }
     } else { P.y = hit.y - hit.hy - PH - .001; P.vy = 0; }
   }
-  if (P.grounded && P.ground && P.ground.kind !== 'tile' && P.ground.kind !== 'mover') P.safe = { x: P.x, y: P.y, z: P.z };
+  if (P.grounded && P.ground && P.ground.kind !== 'tile' && P.ground.kind !== 'mover' && !P.ground.unsafe) P.safe = { x: P.x, y: P.y, z: P.z };
   if (!P.grounded) P.ground = null;
 }
 function moveX(dx) {
@@ -696,6 +716,8 @@ if (isTouch) document.body.classList.add('touch');
 let tNow = 0;
 function updWorld(dt) {
   tNow += dt;
+  const hdt = evOn('freeze') ? 0 : dt;
+  W.hzT += hdt;
   for (const b of W.movers) {
     const m = b.mv, o = Math.sin(tNow * m.sp + m.ph) * m.amp;
     const nx = m.ox + m.ax * o, nz = m.oz + m.az * o;
@@ -703,9 +725,9 @@ function updWorld(dt) {
     if (P.ground === b && !P.dead) { P.x += dx; P.z += dz; }
     b.x = nx; b.z = nz; b.mesh.position.x = nx; b.mesh.position.z = nz;
   }
-  for (const s of W.spinners) { s.ang += s.w * dt; s.g.rotation.y = s.ang; }
+  for (const s of W.spinners) { s.ang += s.w * hdt; s.g.rotation.y = s.ang; }
   for (const p of W.pends) {
-    const o = Math.sin(tNow * p.sp * 1.6 + p.ph) * p.amp;
+    const o = Math.sin(W.hzT * p.sp * 1.6 + p.ph) * p.amp;
     p.bx = p.x + p.rx * o; p.bz = p.z + p.rz * o;
     p.ball.position.set(p.bx, p.y, p.bz);
   }
@@ -726,6 +748,8 @@ function updWorld(dt) {
     }
   }
   if (W.glow) { W.glow.rotation.y += dt; W.glow.scale.setScalar(2.4 + Math.sin(tNow * 3) * .2); }
+  updExtra(dt);
+  updGems(dt);
   // 차오르는 용암
   if (muHas('lava') && MT.state === 'run') {
     W.lavaY = -18 + (W.top * .9 + 18) * clamp(MT.t / (MT.limit * 1.05), 0, 1.3);
@@ -752,6 +776,8 @@ function checkKill() {
       if (dx * dx + dy * dy + dz * dz < (p.r + PW * .6) * (p.r + PW * .6)) { why = 'pend'; break; }
     }
   }
+  if (!sh && !why) why = extraKill();
+  if (why && useGuard()) why = '';
   if (!why && P.y < W.lavaY + .4) why = 'lava';
   if (!why && P.y < MT.fallY) why = 'fall';
   if (why) die(why);
@@ -759,36 +785,40 @@ function checkKill() {
 function die(why) {
   if (P.dead) return;
   P.dead = true; P.deadT = 0; MT.falls++; S.falls++;
-  dieSfx();
+  dieSfx(); shake(.45);
   puff(P.x, P.y + 1, P.z, why === 'lava' ? '#f97316' : '#ef4444', 14, 5, .35);
-  const msg = { kill: '🔴 빨간 블록!', spin: '🌀 회전 막대에 맞았어요!', pend: '🔨 철퇴에 맞았어요!', lava: '🌋 용암!', fall: '💥 떨어졌어요!' }[why];
+  const msg = { kill: '🔴 빨간 블록!', spin: '🌀 회전 막대에 맞았어요!', pend: '🔨 철퇴에 맞았어요!', laser: '🚨 레이저!', crush: '🗜️ 납작해졌어요!', rock: '🪨 바위에 치였어요!', meteor: '☄️ 운석에 맞았어요!', lava: '🌋 용암!', fall: '💥 떨어졌어요!' }[why];
   $('deathTxt').textContent = msg;
+  noteDeath(why); noteSectionFall();
   $('deathBox').style.display = 'flex';
-  $('reviveBtn').style.display = (S.tokens > 0 && P.safe) ? 'block' : 'none';
+  $('reviveBtn').style.display = canRevive() ? 'block' : 'none';
   avatar.visible = false;
 }
 function respawn(useSafe) {
   P.dead = false; $('deathBox').style.display = 'none';
   avatar.visible = !cam.fp;
-  let t = null;
+  let t = null, restart = false;
   if (useSafe && P.safe) { t = P.safe; S.tokens--; toast('🔁 되돌리기! 남은 토큰 ' + S.tokens); }
   else if (MT.cp) { t = MT.cp; MT.cp = null; toast('🚩 체크포인트에서 다시!'); }
-  else if (MT.mode === 'practice') t = W.rests[MT.lastRest];
-  else { t = W.start; }
+  else if (isPrac()) t = W.rests[MT.lastRest];
+  else { t = W.start; restart = true; }
   P.x = t.x; P.y = t.y + .05; P.z = t.z; P.vx = P.vy = P.vz = 0; P.grounded = false;
   P.shield = 1.2; avP.shield.visible = true;
-  if (!useSafe && !MT.cp && MT.mode !== 'practice') { MT.secDone = 0; resetPickups(); }
-  MT.fallY = (useSafe ? t.y : (MT.mode === 'practice' ? W.rests[MT.lastRest].y : t.y)) - 22;
+  if (restart) { MT.secDone = 0; MT.lastRest = 0; resetPickups(); }
+  MT.secStart = MT.clock;
+  MT.fallY = (useSafe ? t.y : (isPrac() ? W.rests[MT.lastRest].y : t.y)) - 22;
   if (useSafe) MT.fallY = Math.min(MT.fallY, t.y - 22);
 }
 function resetPickups() { for (const k of W.pickups) { k.taken = false; k.mesh.visible = true; k.warn = 0; } }
-$('reviveBtn').onclick = () => { if (P.dead) respawn(true); };
+const canRevive = () => S.tokens > 0 && !!P.safe && !cardOn('nosave');
+$('reviveBtn').onclick = () => { if (P.dead && canRevive()) respawn(true); };
 
 function useGear(i) {
   if (!MT.on || P.dead || MT.state !== 'run') return;
   const id = MT.gear[i];
   if (!id) return;
-  const ext = 1 + upLv('gear') * .1;
+  if (id === 'check' && cardOn('nosave')) { errSfx(); toast('🚫 배수의 진: 체크포인트를 쓸 수 없어요'); return; }
+  const ext = 1 + upLv('gear') * .1 + petBonus('gear');
   if (id === 'speed') P.speedT = 12 * ext;
   else if (id === 'grav') P.gravT = 14 * ext;
   else if (id === 'check') { MT.cp = { x: P.x, y: P.y, z: P.z }; puff(P.x, P.y, P.z, '#4ade80', 10, 3); }
@@ -796,7 +826,7 @@ function useGear(i) {
   else if (id === 'shield') { P.shield = 6 * ext; }
   else if (id === 'rocket') { P.vy = 32; P.grounded = false; puff(P.x, P.y, P.z, '#f472b6', 12, 4); }
   MT.gear.splice(i, 1);
-  MT.gearsUsed++; S.gearUsed++;
+  MT.gearsUsed++; S.gearUsed++; bumpMission('gears', 1); bumpWeek('gears', 1);
   slide(300, 1000, .3, 'triangle', .06);
   feed('✨ ' + GMAP[id].n + ' 사용!', GMAP[id].col);
   renderGearBar();
@@ -824,9 +854,9 @@ function renderGearBar() {
    10. 라운드 흐름 · 봇
    ===================================================================== */
 const BOTN = ['번개', '토끼', '곰돌이', '쿠키', '호랑이', '펭귄', '별똥별', '다람쥐', '구름', '라이언'];
-function mkBots() {
+function mkBots(n) {
   const arr = [], names = BOTN.slice().sort(() => Math.random() - .5);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < (n == null ? 5 : n); i++) {
     const tint = pick(['#ef4444', '#22c55e', '#eab308', '#ec4899', '#06b6d4', '#a855f7']);
     const m = mkAvatar(.9, tint); m.userData.shield.visible = false;
     const tag = label(names[i], '#fff', .5); tag.position.y = 2.6; m.add(tag);
@@ -835,11 +865,17 @@ function mkBots() {
   }
   return arr;
 }
-function clearBots() { for (const b of MT.bots) scene.remove(b.m); MT.bots = []; }
+function clearBots() {
+  for (const b of MT.bots) {
+    scene.remove(b.m);
+    b.m.traverse(o => { if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+  }
+  MT.bots = [];
+}
 function botPos(b, t) {
   // 진행도를 0~SEC_COUNT 구간 위에서 보간
-  const total = SEC_COUNT;
-  const pr = b.done || (b.fin && t >= b.fin) ? total : clamp((t / (b.fin || 420)) * total * (b.fin ? 1 : .55 * b.pace), 0, b.fin ? total : total * .8);
+  const total = W.rests.length - 1;
+  const pr = b.done || (b.fin && t >= b.fin) ? total : clamp((t / (b.fin || MT.limit)) * total * (b.fin ? 1 : .55 * b.pace), 0, b.fin ? total : total * .8);
   b.prog = pr;
   const i = Math.min(total - 1, Math.floor(pr)), f = pr - i;
   const a = W.rests[i], c = W.rests[i + 1];
@@ -847,22 +883,21 @@ function botPos(b, t) {
   return { x: lerp(a.x, c.x, f), y: lerp(a.y, c.y, f) + hop, z: lerp(a.z, c.z, f) };
 }
 
-function startRound(mode) {
-  MT.mode = mode;
-  MT.mu = [];
-  if (mode === 'challenge') {
-    const n = Math.random() < .5 ? 1 : (Math.random() < .5 ? 0 : 2);
-    const pool = MUTATORS.slice().sort(() => Math.random() - .5);
-    for (let i = 0; i < n; i++) MT.mu.push(pool[i].id);
-  }
-  buildTower((Math.random() * 1e9) | 0);
+function startRound(mode, trainId) {
+  const tw = towerOf(mode);
+  if (tw && S.lvl < tw.lvl) { errSfx(); toast(`⭐ Lv.${tw.lvl}부터 도전할 수 있어요`); return false; }
+  MT.mode = mode; MT.trainId = trainId;
+  MT.mu = tw ? rollMutators(mode, tw.mu) : [];
+  buildTower(towerSeed(mode), towerCfg(mode, trainId));
   scene.fog.near = muHas('fog') ? 6 : 80; scene.fog.far = muHas('fog') ? 55 : 260;
-  MT.limit = BASE_TIME + (S.rbp.time ? 120 : 0);
+  MT.limit = roundLimit(mode);
   MT.t = 0; MT.secDone = 0; MT.falls = 0; MT.cp = null; MT.gearsUsed = 0; MT.jumps = 0; MT.coins = 0; MT.lastRest = 0; MT.fallY = -22;
+  resetRunState(); lockCards(mode);
   MT.gear = S.equip.slice(0, 3);
   if (S.rbp.chk2) { for (let i = 0; i < 2 && MT.gear.length < 3; i++) MT.gear.push('check'); }
+  if (S.charm === 'clover' && MT.gear.length < 3) MT.gear.push(pick(GEARS).id);
   clearBots();
-  if (mode === 'challenge') MT.bots = mkBots();
+  if (tw) MT.bots = mkBots(tw.bots);
   MT.state = 'count'; MT.cnt = 3.2; MT.on = true;
   P.x = 0; P.y = .05; P.z = 0; P.vx = P.vy = P.vz = 0; P.dead = false; P.shield = 0; P.speedT = P.gravT = 0; P.safe = null; P.ground = null;
   clearTrowel();
@@ -872,10 +907,12 @@ function startRound(mode) {
   $('lobby').style.display = 'none'; $('hud').style.display = 'block'; $('deathBox').style.display = 'none';
   $('ovResult').classList.remove('on'); $('ovPause').classList.remove('on');
   $('muTxt').textContent = MT.mu.map(id => MUMAP[id].n).join('  ');
-  $('timer').style.display = mode === 'practice' ? 'none' : 'block';
+  $('timer').style.display = isPrac() ? 'none' : 'block';
+  buildTicks(); showPet(); rollGoals(); startGhost(); placeVendor(); applyCards(); updVendor();
   renderGearBar(); resize(); updHUD();
   if (MT.mu.length) setTimeout(() => toast(MT.mu.map(id => MUMAP[id].n + ' — ' + MUMAP[id].d).join('<br>'), 3500), 600);
   bumpMission('rounds', 1);
+  return true;
 }
 function updRound(dt) {
   if (MT.state === 'count') {
@@ -886,19 +923,21 @@ function updRound(dt) {
     return;
   }
   if (MT.state !== 'run') return;
-  if (MT.mode !== 'practice') MT.t += dt;
+  if (!isPrac()) MT.t += dt;
+  MT.clock += dt;
   S.playT += dt;
-  if (P.dead) { P.deadT += dt; if (P.deadT > (S.tokens > 0 && P.safe ? 3 : 1.4)) respawn(false); return; }
+  if (P.dead) { P.deadT += dt; if (P.deadT > (canRevive() ? 3 : 1.4)) respawn(false); return; }
+  updEvents(dt); updGhost(dt); updVendor(); checkGoals();
   // 구간 통과
   for (let i = MT.lastRest + 1; i < W.rests.length; i++) {
     const r = W.rests[i];
     if (P.grounded && Math.abs(P.x - r.x) < 3.4 && Math.abs(P.z - r.z) < 3.4 && Math.abs(P.y - r.y) < .3) {
       MT.lastRest = i;
-      if (i > MT.secDone) { MT.secDone = i; secClear(i); }
+      if (i > MT.secDone) { MT.secDone = i; if (i > MT.paid) { MT.paid = i; secClear(i); } }
     }
   }
-  if (MT.mode !== 'practice' && MT.t >= MT.limit) return endRound(false);
-  if (MT.secDone >= SEC_COUNT) return endRound(true);
+  if (!isPrac() && MT.t >= MT.limit) return endRound(false);
+  if (MT.secDone >= secN()) return endRound(true);
   // 장비 타이머
   P.speedT = Math.max(0, P.speedT - dt); P.gravT = Math.max(0, P.gravT - dt);
   if (P.shield > 0) { P.shield -= dt; avP.shield.visible = P.shield > 0; if (P.shield <= 0) avP.shield.visible = false; }
@@ -907,51 +946,61 @@ function updRound(dt) {
   for (const b of MT.bots) if (!b.done && b.fin && MT.t >= b.fin) { b.done = true; MT.botFin = (MT.botFin || 0) + 1; feed('🏁 ' + b.name + ' 꼭대기 도착!', '#fde047'); }
 }
 function secClear(i) {
-  S.secsTotal++; bumpMission('secs', 1);
-  const c = Math.floor(20 * i * coinMul());
-  MT.coins += c; S.coins += c; addXp(8 + i * 2);
-  if (i > S.bestSec) S.bestSec = i;
+  const train = MT.mode === 'train';
+  S.secsTotal++; bumpMission('secs', 1); bumpWeek('secs', 1);
+  const rec = recordSection(i);
+  const c = Math.floor(20 * i * coinMul() * secBonus(rec) * cardMul() * (train ? .25 : 1));
+  MT.coins += c; S.coins += c; addXp(Math.floor((8 + i * 2) * (train ? .3 : 1) * (1 + petBonus('xp'))));
+  if (!train && MT.mode !== 'easy') S.bestSec = Math.max(S.bestSec, Math.min(i, SEC_COUNT));
+  feedPet(1);
+  if (rec && rec.time <= 15) MT.quick = 1;
   jingle();
-  banner(i >= SEC_COUNT ? '🏆 꼭대기!' : `✅ ${i}구간 통과`, '#4ade80', 1300, '🪙 +' + fmtInt(c));
+  banner(i >= secN() ? '🏆 꼭대기!' : `✅ ${i}구간 통과`, '#4ade80', 1300, '🪙 +' + fmtInt(c) + splitText(rec));
   checkAch();
 }
 function endRound(win) {
   MT.state = 'end'; MT.on = false;
-  const prac = MT.mode === 'practice';
+  clearEvent(); checkGoals(); $('vendBox').style.display = 'none';
+  const mode = MT.mode, prac = isPrac(), tw = towerOf(mode);
   let place = 1 + MT.bots.filter(b => b.fin && b.fin < MT.t).length;
   if (!win) place = 0;
   let coins = 0, xp = 20 + MT.secDone * 6;
+  if (mode === 'train') xp = win ? 15 : 0;
   if (win) {
-    S.wins++; bumpMission('wins', 1);
-    if (MT.t < 180) S.fastWin = 1;
-    if (!S.bestTime || MT.t < S.bestTime) S.bestTime = MT.t;
-    if (!prac) { coins = Math.floor((300 + (6 - place) * 40) * coinMul()); xp += 100; award(3); }
-    else coins = Math.floor(60 * coinMul());
+    if (mode !== 'easy' && mode !== 'train') { S.wins++; bumpMission('wins', 1); bumpWeek('wins', 1); }
+    if (!prac && mode !== 'easy' && MT.t < 180) S.fastWin = 1;
+    if (mode === 'challenge' && (!S.bestTime || MT.t < S.bestTime)) S.bestTime = MT.t;
+    if (!prac) { coins = Math.floor((300 + (6 - place) * 40) * coinMul() * tw.mul * cardMul()); xp += Math.floor(100 * tw.mul); }
+    else coins = Math.floor((mode === 'train' ? 25 : 60) * coinMul());
+    if (mode === 'challenge') award(3);
     bigJingle();
   } else dieSfx();
-  if (prac) { coins = Math.floor(coins * .4); xp = Math.floor(xp * .5); }
+  if (mode === 'practice') { coins = Math.floor(coins * .4); xp = Math.floor(xp * .5); }
+  const extra = settleRun(win, place);
+  if (saveGhost(win)) extra.push(['👻 유령 기록 갱신', fmtClock(S.ghost.t)]);
   S.coins += coins; addXp(xp);
   const total = coins + MT.coins;
   checkAch(); updateMission(); saveNow(); submitRank();
   const rows = [
-    ['🧗 통과한 구간', MT.secDone + ' / ' + SEC_COUNT],
-    ['⏱️ 걸린 시간', prac ? '-' : fmtClock(MT.t)],
+    ['🧗 통과한 구간', MT.secDone + ' / ' + secN()],
+    ['⏱️ 걸린 시간', prac ? fmtClock(MT.clock) : fmtClock(MT.t)],
     ['💥 떨어진 횟수', MT.falls],
     ['🎒 쓴 장비', MT.gearsUsed],
     ['🪙 번 동전', '+' + fmtInt(total)],
     ['⭐ 경험치', '+' + xp]
-  ];
+  ].concat(extra);
   if (win && !prac) rows.splice(1, 0, ['🏅 순위', place + '등 (' + (MT.bots.length + 1) + '명 중)']);
   $('resT').innerHTML = win ? '🏆 꼭대기 도착!' : '⏰ 시간 끝!';
   $('resBody').innerHTML = rows.map(r => `<div class="row"><div class="tx"><b>${r[0]}</b></div><div style="font-weight:900">${r[1]}</div></div>`).join('') + '<button class="btn g" id="resAgain">🔁 다시 하기</button><button class="btn" id="resLobby">🏠 로비로</button>';
   $('ovResult').classList.add('on');
-  $('resAgain').onclick = () => startRound(MT.mode);
+  $('resAgain').onclick = () => startRound(MT.mode, MT.trainId);
   $('resLobby').onclick = () => toLobby();
 }
 function openPause() {
   if (MT.state !== 'run' && MT.state !== 'count') return;
   MT.state = MT.state === 'run' ? 'pause' : 'pausec';
-  $('pauseBody').innerHTML = `<button class="btn g" id="pResume">▶️ 계속하기</button><button class="btn" id="pSound">${soundOn ? '🔊' : '🔇'} 소리</button><button class="btn" id="pQuit">🏠 포기하고 로비로</button>`;
+  $('pauseBody').innerHTML = `<button class="btn g" id="pResume">▶️ 계속하기</button><button class="btn" id="pSound">${soundOn ? '🔊' : '🔇'} 소리</button><button class="btn" id="pQuit">🏠 포기하고 로비로</button>` + pauseMapHtml();
+  wirePauseMap();
   $('ovPause').classList.add('on');
   $('pResume').onclick = closePause;
   $('pSound').onclick = () => { soundOn = !soundOn; S.set.sound = soundOn ? 1 : 0; openPause2(); };
@@ -964,8 +1013,8 @@ $('viewBtn').onclick = () => setFP(!cam.fp);
 
 function updHUD() {
   $('timer').textContent = fmtClock(MT.limit - MT.t);
-  $('timer').classList.toggle('low', MT.limit - MT.t < 30 && MT.mode !== 'practice');
-  $('secTxt').textContent = `🧗 ${MT.secDone} / ${SEC_COUNT}구간` + (MT.mode === 'practice' ? ' · 연습' : '');
+  $('timer').classList.toggle('low', MT.limit - MT.t < 30 && !isPrac());
+  $('secTxt').textContent = `🧗 ${MT.secDone} / ${secN()}구간` + curSecText();
   const h = clamp((P.y - 0) / Math.max(1, W.top), 0, 1);
   $('hbF').style.height = (h * 100) + '%';
   $('coinChip').textContent = '🪙 ' + fmtInt(S.coins);
@@ -976,6 +1025,7 @@ function updHUD() {
   if (P.trowelT > 0) tm.push('🧱' + Math.ceil(P.trowelT));
   if (MT.cp) tm.push('🚩');
   const gt = $('gearTimers'); gt.style.display = tm.length ? 'block' : 'none'; gt.textContent = tm.join(' ');
+  updTicks(); updCompass();
   // 순위표
   const me = { n: user && user.name || '나', s: MT.secDone + (P.y / Math.max(1, W.top)) * .01, me: 1 };
   const list = MT.bots.map(b => ({ n: b.name, s: b.prog })); list.push(me);
@@ -999,9 +1049,10 @@ function bumpMission(k, n) {
   for (const m of S.miss.list) if (m.k === k) m.p += n;
 }
 function checkAch() {
-  const val = { wins: S.wins, bestSec: S.bestSec, falls: S.falls, fastWin: S.fastWin, gearUsed: S.gearUsed, lvl: S.lvl };
+  const val = Object.assign({ wins: S.wins, bestSec: S.bestSec, falls: S.falls, fastWin: S.fastWin, gearUsed: S.gearUsed, lvl: S.lvl }, achExtra());
   for (const a of ACHS) {
-    if (!S.ach[a.id] && (val[a.k] || 0) >= a.v) { S.ach[a.id] = 1; S.coins += 150; toast('🏅 업적: ' + a.n + ' (+🪙150)'); bigJingle(); }
+    const c = a.coin || 150;
+    if (!S.ach[a.id] && (val[a.k] || 0) >= a.v) { S.ach[a.id] = 1; S.coins += c; toast('🏅 업적: ' + a.n + ' (+🪙' + c + ')'); bigJingle(); }
   }
 }
 
@@ -1009,16 +1060,16 @@ function checkAch() {
    12. 로비
    ===================================================================== */
 let lobbyTab = 'play';
-const TABS = [['play', '🎮 플레이'], ['shop', '🛒 상점'], ['upg', '💪 강화'], ['miss', '📋 미션'], ['ach', '🏅 업적'], ['rank', '🏆 순위'], ['rb', '💎 R$'], ['set', '⚙️ 설정']];
+const TABS = [['play', '🎮 플레이'], ['tower', '🗼 탑'], ['pet', '🐾 동료'], ['codex', '📖 도감'], ['log', '📊 기록·보상'], ['shop', '🛒 상점'], ['upg', '💪 강화'], ['miss', '📋 미션'], ['ach', '🏅 업적'], ['rank', '🏆 순위'], ['rb', '💎 R$'], ['set', '⚙️ 설정']];
 function toLobby() {
-  MT.on = false; MT.state = 'idle'; clearBots();
+  MT.on = false; MT.state = 'idle'; clearBots(); clearEvent(); removeGhost(); vend = null; $('vendBox').style.display = 'none'; $('splitTxt').textContent = '';
   $('hud').style.display = 'none'; $('deathBox').style.display = 'none'; $('ovResult').classList.remove('on');
   scene.fog.near = 80; scene.fog.far = 260;
   buildTower(Math.floor(Math.random() * 1e9));
   P.x = W.start.x; P.y = W.start.y; P.z = W.start.z + 1; P.vy = 0; P.dead = false;
   avatar.visible = true; avP.shield.visible = false; avatar.position.set(P.x, P.y, P.z); avatar.rotation.y = 0;
   $('lobby').style.display = 'block';
-  renderLobby(); resize(); saveNow();
+  showPet(); renderLobby(); resize(); saveNow();
 }
 function renderLobby() {
   $('lbCoins').textContent = '🪙 ' + fmtInt(S.coins);
@@ -1027,17 +1078,17 @@ function renderLobby() {
   $('lbTabs').innerHTML = TABS.map(t => `<button data-t="${t[0]}" class="${t[0] === lobbyTab ? 'on' : ''}">${t[1]}</button>`).join('');
   $('lbTabs').querySelectorAll('button').forEach(b => { b.onclick = () => { lobbyTab = b.dataset.t; sfx(600, .05); renderLobby(); if (lobbyTab === 'rank') reqRank(); }; });
   const body = $('lbBody');
-  body.innerHTML = ({ play: lobbyPlay, shop: lobbyShop, upg: lobbyUpg, miss: lobbyMiss, ach: lobbyAch, rank: lobbyRank, rb: lobbyRb, set: lobbySet }[lobbyTab])();
+  body.innerHTML = ({ tower: lobbyTower, pet: lobbyPet, codex: lobbyCodex, log: lobbyLog, play: lobbyPlay, shop: lobbyShop, upg: lobbyUpg, miss: lobbyMiss, ach: lobbyAch, rank: lobbyRank, rb: lobbyRb, set: lobbySet }[lobbyTab])();
   wireLobby();
 }
 function lobbyPlay() {
   const best = S.bestTime ? fmtClock(S.bestTime) : '-';
   return `<div class="stats"><span>🏆 우승 ${fmtInt(S.wins)}회</span><span>🧗 최고 ${S.bestSec}/${SEC_COUNT}구간</span><span>⏱️ 최고기록 ${best}</span><span>💥 추락 ${fmtInt(S.falls)}</span></div>
-  <button class="bigbtn" data-go="challenge">🗼 도전! (제한시간 ${fmtClock(BASE_TIME + (S.rbp.time ? 120 : 0))})</button>
+  <button class="bigbtn" data-go="challenge">🗼 도전! (제한시간 ${fmtClock(roundLimit('challenge'))})</button>
   <button class="bigbtn b" data-go="practice">🎓 연습 모드 (구간마다 저장·시간 없음)</button>
   <h3>🎒 시작 장비 (${S.equip.length}/3)</h3>
   ${STARTGEAR.map(g => { const G = GMAP[g.id], own = S.own.startGear[g.id], on = S.equip.includes(g.id); return `<div class="row"><div class="em">${G.em}</div><div class="tx"><b>${G.n}</b><small>${G.d}</small></div>${own ? `<button class="${on ? 'eq' : ''}" data-eq="${g.id}">${on ? '장착중' : '장착'}</button>` : `<button data-bg="${g.id}">🪙 ${fmtInt(g.price)}</button>`}</div>`; }).join('')}
-  <h3>📖 도움말</h3><p style="font-size:12px;opacity:.85;line-height:1.5">매번 새로 만들어지는 탑을 시간 안에 꼭대기까지! 빨간 블록·회전 막대·철퇴는 닿으면 처음부터예요. 장비(1·2·3)를 주워 써요. 조작: WASD 이동 · 스페이스 점프 · 마우스 드래그 시점 · V 1인칭.</p>`;
+  <h3>📖 도움말</h3><p style="font-size:12px;opacity:.85;line-height:1.5">매번 새로 만들어지는 탑을 시간 안에 꼭대기까지! 빨간 블록·회전 막대·철퇴는 닿으면 처음부터예요. 장비(1·2·3)를 주워 써요. 탑의 동전과 숨은 별을 모으고, 중간 쉼터의 자판기에서 장비를 살 수 있어요. 🗼 탑 탭에서 다른 탑과 훈련장을 골라 보세요. 조작: WASD 이동 · 스페이스 점프 · 마우스 드래그 시점 · V 1인칭.</p>`;
 }
 function lobbyShop() {
   let h = '<h3>✨ 트레일</h3>';
@@ -1050,7 +1101,7 @@ function lobbyShop() {
     const own = S.own.title[t.id], on = S.title === t.id;
     h += `<div class="row"><div class="tx"><b>${t.id || '없음'}</b></div>${own ? `<button class="${on ? 'eq' : ''}" data-ti="${esc(t.id)}">${on ? '사용중' : '사용'}</button>` : t.rb ? '<button class="dis">💎 전용</button>' : `<button data-bti="${esc(t.id)}">🪙 ${fmtInt(t.price)}</button>`}</div>`;
   }
-  return h;
+  return h + ownedRoadTitles();
 }
 function lobbyUpg() {
   return UPGRADES.map(u => {
@@ -1065,17 +1116,20 @@ function lobbyMiss() {
     const m = S.miss.list[i], d = MISSIONS.find(x => x.k === m.k), goal = d.goal[m.tier], coin = d.coin[m.tier], ok = m.p >= goal;
     h += `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${d.n} ${Math.min(m.p, goal)}/${goal}</b><small>보상 🪙 ${coin}</small><div class="pbar"><b style="width:${Math.min(1, m.p / goal) * 100}%"></b></div></div>${m.claimed ? '<button class="dis">완료</button>' : ok ? `<button data-mc="${i}">받기</button>` : '<button class="dis">진행중</button>'}</div>`;
   }
-  return h + '<p style="font-size:12px;opacity:.7">미션은 매일 새로 바뀌어요.</p>';
+  return h + '<p style="font-size:12px;opacity:.7">미션은 매일 새로 바뀌어요.</p>' + weeklyHtml();
 }
 function lobbyAch() {
-  return ACHS.map(a => `<div class="row"><div class="em">${S.ach[a.id] ? '🏅' : '🔒'}</div><div class="tx"><b>${a.n}</b><small>${a.d}</small></div>${S.ach[a.id] ? '<button class="dis">달성</button>' : ''}</div>`).join('');
+  return ACHS.map(a => `<div class="row"><div class="em">${S.ach[a.id] ? '🏅' : '🔒'}</div><div class="tx"><b>${a.n}</b><small>${a.d} · 🪙 ${a.coin || 150}</small></div>${S.ach[a.id] ? '<button class="dis">달성</button>' : ''}</div>`).join('');
 }
 function lobbyRank() { return '<div id="rankBody"><p style="text-align:center;opacity:.8">불러오는 중...</p></div>'; }
 function reqRank() { if (inFrame) try { parent.postMessage({ type: 'sablox-rank-request', game: 'toh' }, '*'); } catch (e) { /* 무시 */ } else $('rankBody').innerHTML = '<p style="text-align:center">사블록스에서 볼 수 있어요</p>'; }
 function lobbySet() {
   return `<div class="row"><div class="tx"><b>🔊 소리</b></div><button data-set="sound">${soundOn ? '켜짐' : '꺼짐'}</button></div>
   <div class="row"><div class="tx"><b>👁️ 기본 시점</b></div><button data-set="view">${S.set.view === 'fp' ? '1인칭' : '3인칭'}</button></div>
-  <div class="row"><div class="tx"><b>🖱️ 시점 민감도</b></div><button data-set="sens">${S.set.sens}x</button></div>`;
+  <div class="row"><div class="tx"><b>🖱️ 시점 민감도</b></div><button data-set="sens">${S.set.sens}x</button></div>
+  <div class="row"><div class="tx"><b>🎲 돌발 이벤트</b><small>도전하는 탑에서만 일어나요</small></div><button data-set="events">${S.set.events ? '켜짐' : '꺼짐'}</button></div>
+  <div class="row"><div class="tx"><b>📳 화면 흔들림</b></div><button data-set="shake">${S.set.shake ? '켜짐' : '꺼짐'}</button></div>
+  <div class="row"><div class="tx"><b>⏱️ 구간 기록 표시</b></div><button data-set="split">${S.set.split ? '켜짐' : '꺼짐'}</button></div>`;
 }
 const rbPend = {};
 function lobbyRb() {
@@ -1117,6 +1171,7 @@ function wireLobby() {
   q('[data-ti]', b => { b.onclick = () => { S.title = b.dataset.ti; setNameTag(); sfx(600, .05); saveNow(); renderLobby(); }; });
   q('[data-up]', b => { b.onclick = () => { const u = UPGRADES.find(x => x.id === b.dataset.up), lv = upLv(u.id), c = upCost(u, lv); if (S.coins < c) { errSfx(); return toast('동전이 부족해요'); } S.coins -= c; S.upg[u.id] = lv + 1; jingle(); saveNow(); renderLobby(); }; });
   q('[data-mc]', b => { b.onclick = () => { const m = S.miss.list[+b.dataset.mc], d = MISSIONS.find(x => x.k === m.k); m.claimed = 1; S.coins += d.coin[m.tier]; addXp(30); jingle(); saveNow(); renderLobby(); }; });
+  wireExtra(q);
   q('[data-rb]', b => { b.onclick = () => rbBuy(b.dataset.rb); });
   q('[data-set]', b => {
     b.onclick = () => {
@@ -1124,9 +1179,1007 @@ function wireLobby() {
       if (k === 'sound') { soundOn = !soundOn; S.set.sound = soundOn ? 1 : 0; }
       else if (k === 'view') { S.set.view = S.set.view === 'fp' ? 'tp' : 'fp'; setFP(S.set.view === 'fp'); avatar.visible = true; }
       else if (k === 'sens') S.set.sens = S.set.sens >= 2 ? .5 : (S.set.sens >= 1.5 ? 2 : (S.set.sens >= 1 ? 1.5 : 1));
+      else if (k === 'events' || k === 'split' || k === 'shake') S.set[k] = S.set[k] ? 0 : 1;
       saveNow(); renderLobby();
     };
   });
+}
+
+/* =====================================================================
+   12-A. 탑 종류 (입문 · 기본 · 오늘 · 악몽 · 훈련장)
+   ===================================================================== */
+const towerOf = mode => TOWERS.find(t => t.id === mode) || null;
+const isPrac = () => MT.mode === 'practice' || MT.mode === 'train';
+const secN = () => W.secs.length;
+const secIdx = sid => SECTIONS.findIndex(s => s.id === sid);
+const poolOf = ids => ids.map(secIdx);
+const POOL = {
+  low: poolOf(['stairs', 'beams', 'lava', 'bounce', 'ladder', 'zigzag', 'portal']),
+  mid: poolOf(['movers', 'tiles', 'ice', 'conveyor', 'spinners', 'lava', 'bounce', 'beams', 'blink', 'laser', 'wind', 'roller']),
+  high: poolOf(['pendulum', 'poles', 'gauntlet', 'spinners', 'ice', 'conveyor', 'movers', 'tiles', 'crusher', 'orbit', 'laser', 'roller'])
+};
+function sectionPool(tower, i, count) {
+  if (tower === 'easy') return POOL.low;
+  if (tower === 'pro') return i < 2 ? POOL.mid : POOL.high;
+  const r = i / count;
+  return r < .375 ? POOL.low : r < .75 ? POOL.mid : POOL.high;
+}
+function hashStr(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+/* 오늘의 탑은 날짜로 씨앗을 정해서 누구에게나 같아요 */
+const towerSeed = mode => mode === 'daily' ? hashStr('toh-daily-' + today()) : (Math.random() * 1e9) | 0;
+function towerCfg(mode, trainId) {
+  if (mode === 'train') { const k = Math.max(0, secIdx(trainId)); return { secs: 1, pool: () => [k] }; }
+  const tw = towerOf(mode);
+  return { secs: tw ? tw.secs : SEC_COUNT, tower: mode };
+}
+function rollMutators(mode, n) {
+  if (!n) return [];
+  if (n < 0) n = Math.random() < .5 ? 1 : (Math.random() < .5 ? 0 : 2);
+  const R = mode === 'daily' ? mulberry(hashStr('toh-mu-' + today())) : null;
+  const pool = MUTATORS.map(m => m.id), out = [];
+  while (out.length < n && pool.length) out.push(pool.splice(Math.floor((R ? R() : Math.random()) * pool.length), 1)[0]);
+  return out;
+}
+function roundLimit(mode) {
+  const tw = towerOf(mode);
+  return (tw ? tw.time : BASE_TIME) + (S.rbp.time ? 120 : 0) + (S.charm === 'hourglass' ? 45 : 0) + petBonus('time');
+}
+function medalFor(mode, t) {
+  const line = MEDALS[mode];
+  if (!line) return -1;
+  return line.findIndex(v => t <= v);
+}
+
+/* =====================================================================
+   12-B. 추가 구간 8종
+   ===================================================================== */
+function genExtra(sid, c, R, col) {
+  let f = 3.4, y = 0;
+  const [fx, fz] = DIRS[c.h], even = c.h % 2 === 0;
+  const endRest = hf => { f += hf + 3.4 + 1.8; return { f, y }; };
+  const corridor = len => { lbox(c, f + len / 2, 0, 0, len, 5.4, 'solid', col); return { f: f + len + 3.4, y: 0 }; };
+  /* 진행 방향을 가로지르는 장식·장애물 (충돌 없는 모양) */
+  const bar = (lf, top, wf, h, wr, m) => {
+    const [x, z] = lpos(c, lf, 0);
+    return { x, z, y: c.y + top, hx: (even ? wr : wf) / 2, hz: (even ? wf : wr) / 2, hy: h / 2, mesh: mesh(BOX, m, even ? wr : wf, h, even ? wf : wr, x, c.y + top, z, W.group) };
+  };
+  if (sid === 'zigzag') {
+    let side = R.sign();
+    for (let i = 0; i < 8; i++) {
+      f += 3.4; y += .35; side = -side;
+      lbox(c, f, y, side * 2.3, 2.6, 2.6, 'solid', col);
+      if (i % 3 === 2) lbox(c, f, y + 1.3, side * 3.35, .5, .5, 'kill', null, null, 1.3);
+    }
+    return endRest(1.3);
+  }
+  if (sid === 'blink') {
+    for (let i = 0; i < 7; i++) {
+      f += 4.2; y += .35;
+      const b = lbox(c, f, y, R.r(-1.4, 1.4), 3, 3, 'solid', i % 2 ? '#22d3ee' : '#e879f9');
+      b.unsafe = true; b.base = i % 2 ? '#22d3ee' : '#e879f9'; b.ph = i % 2 ? 2 : 0;
+      W.blinks.push(b);
+    }
+    return endRest(1.5);
+  }
+  if (sid === 'laser') {
+    const end = corridor(24);
+    for (let i = 0; i < 5; i++) {
+      const o = bar(f + 4 + i * 4, .6, .18, .22, 5.4, basic('#f43f5e'));
+      o.ph = i * .7 + R.r(0, .3); o.on = true;
+      bar(f + 4 + i * 4, .02, .5, .04, 5.4, mat('#881337'));
+      W.lasers.push(o);
+    }
+    return end;
+  }
+  if (sid === 'crusher') {
+    const end = corridor(24);
+    for (let i = 0; i < 4; i++) {
+      const o = bar(f + 4.5 + i * 5, 5, 2.2, 1.6, 5.2, mat('#475569'));
+      o.floor = c.y; o.ph = i * .9 + R.r(0, .4);
+      bar(f + 4.5 + i * 5, .02, 2.2, .04, 5.2, mat('#fbbf24'));
+      W.crushers.push(o);
+    }
+    return end;
+  }
+  if (sid === 'roller') {
+    const end = corridor(26);
+    for (let i = 0; i < 3; i++) {
+      const ball = mesh(SPH, mat('#78716c'), .85, .85, .85, c.x, c.y + .85, c.z, W.group);
+      mesh(BOX, mat('#44403c'), 2.04, .3, .3, 0, 0, 0, ball);
+      W.rollers.push({ cx: c.x, cz: c.z, y: c.y + .85, fx, fz, f0: f + 1.5, len: 23, lr: R.r(-1.7, 1.7), sp: R.r(4.5, 6), off: i * 7.6 + R.r(0, 2), x: 0, z: 0, ball });
+    }
+    return end;
+  }
+  if (sid === 'wind') {
+    for (let i = 0; i < 6; i++) {
+      f += 5; y += .35;
+      lbox(c, f, y, 0, 3.6, 3.6, 'solid', col);
+      if (i % 2) {
+        const [x, z] = lpos(c, f - 1.5, 0);
+        const side = R.sign(), zone = { x, z, y: c.y + y, hx: even ? 4 : 3.4, hz: even ? 3.4 : 4, dx: -fz * side, dz: fx * side, force: 3.2, ph: R.r(0, 4), on: false, streaks: [] };
+        for (let k = 0; k < 6; k++) zone.streaks.push({ m: mesh(BOX, basic('#e0f2fe', .7), even ? 1 : .1, .08, even ? .1 : 1, x, zone.y + .4 + k * .35, z, W.group), o: k / 6, off: R.r(-3, 3) });
+        W.winds.push(zone);
+      }
+    }
+    return endRest(1.8);
+  }
+  if (sid === 'orbit') {
+    for (let i = 0; i < 3; i++) {
+      f += 6.5; y += .45;
+      const b = lbox(c, f, y, 0, 3, 3, 'mover', '#fb923c');
+      const [ox, oz] = lpos(c, f, 0);
+      b.orb = { ox, oz, r: 2.3, sp: R.r(.8, 1.15) * R.sign(), a: R.r(0, 6) };
+      mesh(BOX, basic('#fef08a'), .35, .35, .35, ox, c.y + y + .3, oz, W.group);
+      W.orbits.push(b);
+      f += 6.5;
+      if (i < 2) lbox(c, f, y, 0, 3, 3, 'solid', col);
+    }
+    return endRest(-1.5);
+  }
+  if (sid === 'portal') {
+    for (let k = 0; k < 2; k++) {
+      f += 4.8;
+      lbox(c, f, y, 0, 6, 7, 'solid', col);
+      const real = R.sign(), nf = f + 11, ny = y + 3.2;
+      for (const side of [-1, 1]) {
+        const [x, z] = lpos(c, f + 1.4, side * 2);
+        const [tx, tz] = lpos(c, nf - 1.6, 0);
+        const ring = mesh(BOX, basic(side === real ? '#22d3ee' : '#818cf8', .75), 1.5, 2.2, 1.5, x, c.y + y + 1.1, z, W.group);
+        W.portals.push({ x, y: c.y + y, z, real: side === real, ring, t: R.r(0, 1), to: { x: tx, y: c.y + ny, z: tz }, back: { x: c.x, y: c.y, z: c.z } });
+      }
+      f = nf - 4.8; y = ny;
+    }
+    f += 4.8;
+    lbox(c, f, y, 0, 6, 7, 'solid', col);
+    return endRest(3);
+  }
+  return endRest(0);
+}
+function updExtra(dt) {
+  const T = W.hzT;
+  for (const b of W.blinks) {
+    const p = (T + b.ph) % 4, on = p < 3;
+    if (on && !b.active && !overlapBox(b, P.x, P.y, P.z)) { b.active = true; b.mesh.visible = true; }
+    else if (!on && b.active) { b.active = false; b.mesh.visible = false; }
+    if (b.active) b.mesh.material = mat(p > 2.3 && p < 3 ? '#f97316' : b.base);
+  }
+  for (const o of W.lasers) { o.on = (T + o.ph) % 3 < 1.6; o.mesh.visible = o.on; }
+  for (const o of W.crushers) {
+    const p = (T + o.ph) % 3.4;
+    const lift = p < 1.7 ? 4.2 : p < 1.95 ? 4.2 * (1 - (p - 1.7) / .25) : p < 2.4 ? 0 : 4.2 * (p - 2.4);
+    o.y = o.floor + o.hy + lift; o.mesh.position.y = o.y;
+  }
+  for (const r of W.rollers) {
+    const along = r.f0 + r.len - ((T * r.sp + r.off) % r.len);
+    r.x = r.cx + r.fx * along - r.fz * r.lr; r.z = r.cz + r.fz * along + r.fx * r.lr;
+    r.ball.position.set(r.x, r.y, r.z);
+    r.ball.rotation.x += dt * r.sp * r.fz; r.ball.rotation.z -= dt * r.sp * r.fx;
+  }
+  for (const w of W.winds) {
+    w.on = (T + w.ph) % 4 < 2.2;
+    for (const s of w.streaks) {
+      s.m.visible = w.on;
+      if (!w.on) continue;
+      s.o = (s.o + dt * 1.2) % 1;
+      const k = (s.o - .5) * 7;
+      s.m.position.x = w.x + w.dx * k + Math.abs(w.dz) * s.off;
+      s.m.position.z = w.z + w.dz * k + Math.abs(w.dx) * s.off;
+    }
+  }
+  for (const b of W.orbits) {
+    const o = b.orb;
+    if (!evOn('freeze')) o.a += o.sp * dt;
+    const nx = o.ox + Math.cos(o.a) * o.r, nz = o.oz + Math.sin(o.a) * o.r;
+    if (P.ground === b && !P.dead) { P.x += nx - b.x; P.z += nz - b.z; }
+    b.x = nx; b.z = nz; b.mesh.position.x = nx; b.mesh.position.z = nz;
+  }
+  updPortals(dt);
+}
+function updPortals(dt) {
+  MT.warpT = Math.max(0, (MT.warpT || 0) - dt);
+  for (const p of W.portals) {
+    p.t += dt; p.ring.rotation.y += dt * 2;
+    if (p.real && p.t > .6) { p.t = 0; puff(p.x, p.y + 2.4, p.z, '#fef9c3', 2, 1.2, .18); }
+    if (!MT.on || P.dead || MT.warpT > 0) continue;
+    if (Math.abs(P.x - p.x) > .9 || Math.abs(P.z - p.z) > .9 || P.y < p.y - .3 || P.y > p.y + 1.8) continue;
+    const to = p.real ? p.to : p.back;
+    P.x = to.x; P.y = to.y + .05; P.z = to.z; P.vx = P.vy = P.vz = 0; P.ground = null; P.grounded = false;
+    cam.camY = P.y; MT.warpT = 1;
+    if (p.real) { S.st.portals++; slide(400, 1200, .3, 'sine', .05); }
+    else { errSfx(); toast('🌀 가짜 문! 처음으로 돌아왔어요'); }
+    puff(P.x, P.y + 1, P.z, p.real ? '#22d3ee' : '#818cf8', 14, 4);
+  }
+}
+function windAt(x, y, z) {
+  for (const w of W.winds) if (w.on && Math.abs(x - w.x) < w.hx && Math.abs(z - w.z) < w.hz && y > w.y - 2 && y < w.y + 5) return [w.dx * w.force, w.dz * w.force];
+  return [0, 0];
+}
+function hitsPlayer(o) {
+  return Math.abs(P.x - o.x) < o.hx + PW - .05 && Math.abs(P.z - o.z) < o.hz + PW - .05 && P.y + PH > o.y - o.hy && P.y < o.y + o.hy;
+}
+function extraKill() {
+  for (const o of W.lasers) if (o.on && hitsPlayer(o)) return 'laser';
+  for (const o of W.crushers) if (hitsPlayer(o)) return 'crush';
+  for (const r of W.rollers) {
+    const cy = clamp(r.y, P.y, P.y + PH), dx = P.x - r.x, dy = cy - r.y, dz = P.z - r.z;
+    if (dx * dx + dy * dy + dz * dz < 1.05) return 'rock';
+  }
+  return meteorHit() ? 'meteor' : '';
+}
+
+/* =====================================================================
+   12-C. 탑 동전 · 숨은 별
+   ===================================================================== */
+const COIN = new THREE.CylinderGeometry(.38, .38, .12, 12);
+COIN.rotateX(Math.PI / 2);
+const coinMat = new THREE.MeshBasicMaterial({ color: '#facc15' });
+coinMat.userData.shared = 1;
+function addGem(x, y, z, star) {
+  const m = mesh(COIN, coinMat, 1, 1, 1, x, y, z, W.group);
+  if (star) { m.scale.set(1.8, 1.8, 2.4); mesh(BOX, basic('#fff7ae', .45), .9, .9, .5, 0, 0, 0, m).rotation.z = Math.PI / 4; }
+  const g = { x, y, z, m, star: !!star, taken: false };
+  W.gems.push(g);
+  return g;
+}
+/* 이번 구간에서 새로 생긴 발판 위에 동전을 뿌려요 */
+function scatterGems(from, R) {
+  const spots = W.boxes.slice(from).filter(b => b.kind === 'solid' || b.kind === 'ice' || b.kind === 'conv');
+  let n = Math.min(4, spots.length);
+  while (n-- > 0) {
+    const b = spots.splice(R.i(0, spots.length - 1), 1)[0];
+    if (b.hx > 4 || b.hz > 4) for (let k = -1; k <= 1; k++) addGem(b.x + (b.hx > b.hz ? k * 3 : 0), b.y + b.hy + 1.1, b.z + (b.hx > b.hz ? 0 : k * 3));
+    else addGem(b.x, b.y + b.hy + 1.1, b.z);
+  }
+}
+/* 쉼터 옆으로 살짝 벗어난 비밀 발판에 별 하나 */
+function placeStar(R) {
+  const k = R.i(1, W.rests.length - 2), r = W.rests[k], next = W.rests[k + 1], prev = W.rests[k - 1];
+  const candidates = DIRS.map(d => ({ x: r.x + d[0] * 8.2, z: r.z + d[1] * 8.2, d }));
+  const far = p => Math.min(Math.hypot(p.x - next.x, p.z - next.z), Math.hypot(p.x - prev.x, p.z - prev.z));
+  candidates.sort((a, b) => far(b) - far(a));
+  const c = candidates[0];
+  addBox(c.x, r.y + .2, c.z, 1.1, .25, 1.1, 'solid', '#fde68a', { unsafe: true });
+  W.star = addGem(c.x, r.y + 1.7, c.z, true);
+}
+function collectGem(g) {
+  if (g.taken) return;
+  g.taken = true; g.m.visible = false;
+  if (g.star) {
+    const c = Math.floor((MT.mode === 'train' ? 30 : 120) * coinMul());
+    S.st.stars++; MT.stars++; MT.coins += c; S.coins += c; bumpWeek('stars', 1);
+    banner('⭐ 숨은 별!', '#fde047', 1500, '🪙 +' + fmtInt(c)); bigJingle();
+    checkAch();
+  } else {
+    const c = Math.max(1, Math.round(2 * coinMul()));
+    S.st.gems++; MT.gems++; MT.coins += c; S.coins += c; bumpWeek('gems', 1);
+    sfx(1200 + (MT.gems % 6) * 90, .07, 'triangle', .04);
+  }
+  puff(g.x, g.y, g.z, '#fde047', g.star ? 16 : 3, g.star ? 5 : 2);
+}
+function updGems(dt) {
+  const reach = 1 + petBonus('reach'), magnet = S.charm === 'magnet';
+  for (const g of W.gems) {
+    if (g.taken) continue;
+    g.m.rotation.y += dt * 3;
+    if (!MT.on || P.dead) continue;
+    const dx = P.x - g.x, dy = P.y + .9 - g.y, dz = P.z - g.z, d = Math.hypot(dx, dy, dz);
+    if (magnet && !g.star && d < 6) {
+      const k = Math.min(1, dt * 9);
+      g.x += dx * k; g.y += dy * k; g.z += dz * k; g.m.position.set(g.x, g.y, g.z);
+    }
+    if (d < 1.15 * reach) collectGem(g);
+  }
+}
+
+/* =====================================================================
+   12-D. 돌발 이벤트
+   ===================================================================== */
+const EV = { id: '', t: 0, next: 30, spawn: 0 };
+const evOn = id => EV.id === id;
+const DROPS = [], METEORS = [];
+for (let i = 0; i < 14; i++) { const m = mesh(COIN, coinMat, 1, 1, 1, 0, 0, 0); m.visible = false; DROPS.push({ m, live: false, vy: 0 }); }
+for (let i = 0; i < 6; i++) {
+  const mark = mesh(BOX, basic('#dc2626', .55), 2.8, .08, 2.8, 0, 0, 0), rock = mesh(SPH, basic('#fb923c'), .8, .8, .8, 0, 0, 0);
+  mark.visible = rock.visible = false;
+  METEORS.push({ mark, rock, t: 0, x: 0, y: 0, z: 0, live: false });
+}
+function clearEvent() {
+  EV.id = ''; EV.t = 0;
+  for (const d of DROPS) { d.live = false; d.m.visible = false; }
+  for (const m of METEORS) { m.live = false; m.mark.visible = m.rock.visible = false; }
+  $('evChip').style.display = 'none';
+}
+function startEvent(id) {
+  const e = EVENTS.find(x => x.id === id);
+  if (!e) return false;
+  clearEvent();
+  EV.id = e.id; EV.t = e.t; EV.spawn = 0;
+  S.st.events++; bumpWeek('events', 1);
+  banner(e.n, e.col, 1800, e.d); sfx(660, .2, 'triangle'); feed('🎲 ' + e.n, e.col);
+  return true;
+}
+function dropCoin() {
+  const d = DROPS.find(x => !x.live);
+  if (!d) return;
+  d.live = true; d.m.visible = true; d.vy = -rnd(3, 5);
+  d.m.position.set(P.x + rnd(-4, 4), P.y + rnd(6, 9), P.z + rnd(-4, 4));
+}
+function dropMeteor() {
+  const m = METEORS.find(x => !x.live);
+  if (!m) return;
+  m.live = true; m.t = 1.4; m.x = P.x + P.vx * .6 + rnd(-3, 3); m.z = P.z + P.vz * .6 + rnd(-3, 3); m.y = P.ground ? P.ground.y + P.ground.hy : P.y;
+  m.mark.position.set(m.x, m.y + .08, m.z); m.mark.visible = m.rock.visible = true;
+}
+function meteorHit() {
+  for (const m of METEORS) if (m.live && m.t < .15 && Math.hypot(P.x - m.x, P.z - m.z) < 1.5 && Math.abs(P.y - m.y) < 2) return true;
+  return false;
+}
+function updDrops(dt) {
+  for (const d of DROPS) {
+    if (!d.live) continue;
+    const p = d.m.position;
+    p.y += d.vy * dt; d.m.rotation.y += dt * 6;
+    if (Math.hypot(p.x - P.x, p.z - P.z) < 1.2 && Math.abs(p.y - P.y - .9) < 1.4) {
+      const c = Math.round(3 * coinMul());
+      MT.coins += c; S.coins += c; sfx(1500, .06, 'triangle', .04);
+      d.live = false; d.m.visible = false;
+    } else if (p.y < P.y - 8) { d.live = false; d.m.visible = false; }
+  }
+  for (const m of METEORS) {
+    if (!m.live) continue;
+    m.t -= dt;
+    m.rock.position.set(m.x, m.y + Math.max(0, m.t) * 12, m.z);
+    if (m.t <= 0) { shake(.2); m.live = false; m.mark.visible = m.rock.visible = false; puff(m.x, m.y + .5, m.z, '#f97316', 8, 4, .35); sfx(90, .2, 'sawtooth', .05); }
+  }
+}
+function updEvents(dt) {
+  updDrops(dt);
+  if (!EV.id) {
+    if (!S.set.events || !towerOf(MT.mode) || MT.mode === 'easy') return;
+    EV.next -= dt;
+    if (EV.next <= 0) { EV.next = cardOn('storm') ? rnd(14, 24) : rnd(35, 60); startEvent(pick(EVENTS).id); }
+    return;
+  }
+  EV.t -= dt; EV.spawn -= dt;
+  if (EV.spawn <= 0 && EV.t > 1.4) {
+    if (EV.id === 'rain') { EV.spawn = .3; dropCoin(); }
+    else if (EV.id === 'meteor') { EV.spawn = .8; dropMeteor(); }
+  }
+  if (EV.t <= 0) { EV.id = ''; $('evChip').style.display = 'none'; toast('이벤트가 끝났어요', 1200); return; }
+  const e = EVENTS.find(x => x.id === EV.id), el = $('evChip');
+  const txt = e.n + ' ' + Math.ceil(EV.t) + 's';
+  if (el.textContent !== txt) { el.textContent = txt; el.style.display = 'block'; el.style.color = e.col; }
+}
+
+/* =====================================================================
+   12-E. 구간 도감 · 숙련 · 연속 통과 · 구간 기록
+   ===================================================================== */
+const MASTERY = [3, 10, 25, 50];
+const secRec = sid => S.sec[sid] || (S.sec[sid] = { c: 0, nf: 0, best: 0 });
+const masteryOf = c => MASTERY.filter(v => c >= v).length;
+function resetRunState() {
+  MT.paid = 0; MT.clock = 0; MT.secStart = 0; MT.fallMark = 0; MT.combo = 0; MT.bestCombo = 0;
+  MT.gems = 0; MT.stars = 0; MT.guard = S.charm === 'guard' ? 1 : 0; MT.warpT = 0;
+  clearEvent(); EV.next = rnd(25, 40);
+  $('splitTxt').textContent = ''; $('comboChip').style.display = 'none';
+}
+function recordSection(i) {
+  const s = W.secs[i - 1];
+  if (!s) return null;
+  const sid = SECTIONS[s.id].id, r = secRec(sid);
+  const time = Math.max(.1, MT.clock - MT.secStart), clean = MT.falls === MT.fallMark;
+  const before = masteryOf(r.c), prev = r.best;
+  r.c++;
+  if (clean) { r.nf++; MT.combo++; bumpWeek('clean', 1); } else MT.combo = 1;
+  if (!r.best || time < r.best) r.best = Math.round(time * 10) / 10;
+  MT.bestCombo = Math.max(MT.bestCombo, MT.combo);
+  S.st.combo = Math.max(S.st.combo, MT.combo);
+  MT.secStart = MT.clock; MT.fallMark = MT.falls;
+  const stars = masteryOf(r.c);
+  if (stars > before) { const c = 100 * stars; S.coins += c; toast(`📖 ${SECTIONS[s.id].n} 숙련 ${'★'.repeat(stars)} (+🪙${c})`); }
+  updCombo();
+  return { sid, time, prev, clean, stars };
+}
+const comboMul = () => 1 + Math.min(5, Math.max(0, MT.combo - 1)) * .1;
+function secBonus(rec) {
+  let m = comboMul();
+  if (rec) m *= 1 + rec.stars * .05;
+  if (S.charm === 'pouch') m *= 1.15;
+  if (evOn('gold')) m *= 2;
+  return m;
+}
+function updCombo() {
+  const el = $('comboChip');
+  el.style.display = MT.combo > 1 ? 'block' : 'none';
+  el.textContent = `🔥 연속 ${MT.combo} · 🪙×${comboMul().toFixed(1)}`;
+}
+function splitText(rec) {
+  if (!rec || !S.set.split) return '';
+  const diff = rec.prev ? rec.time - rec.prev : 0;
+  const tag = !rec.prev ? '첫 기록' : diff < 0 ? '신기록 ' + diff.toFixed(1) + '초' : '+' + diff.toFixed(1) + '초';
+  const el = $('splitTxt');
+  el.textContent = `⏱️ ${rec.time.toFixed(1)}초 (${tag})`;
+  el.style.color = diff <= 0 ? '#86efac' : '#fca5a5';
+  return ` · ${rec.time.toFixed(1)}초`;
+}
+/* 지금 올라가는 구간 이름 */
+function curSecText() {
+  const s = W.secs[MT.lastRest];
+  const mode = MT.mode === 'practice' ? '연습' : MT.mode === 'train' ? '훈련' : MT.mode === 'challenge' ? '' : (towerOf(MT.mode) || {}).n;
+  return (mode ? ' · ' + mode : '') + (s ? ` · ${SECTIONS[s.id].em} ${SECTIONS[s.id].n}` : '');
+}
+/* 높이 막대: 쉼터 눈금과 경쟁자 위치 */
+let tickDots = [];
+function buildTicks() {
+  const bar = $('hbar');
+  bar.querySelectorAll('u,s').forEach(e => e.remove());
+  const top = Math.max(1, W.top);
+  for (let i = 1; i < W.rests.length - 1; i++) {
+    const u = document.createElement('u'); u.style.bottom = clamp(W.rests[i].y / top * 100, 0, 100) + '%'; bar.appendChild(u);
+  }
+  tickDots = MT.bots.map(() => { const d = document.createElement('s'); d.style.background = '#f87171'; bar.appendChild(d); return d; });
+}
+function updTicks() {
+  const top = Math.max(1, W.top), n = W.rests.length - 1;
+  MT.bots.forEach((b, k) => {
+    if (!tickDots[k]) return;
+    const i = Math.min(n - 1, Math.floor(b.prog));
+    const y = lerp(W.rests[i].y, W.rests[i + 1].y, b.prog - i);
+    tickDots[k].style.bottom = clamp(y / top * 100, 0, 100) + '%';
+  });
+}
+/* 추락 분석 + 지금 구간 힌트 */
+function noteDeath(why) {
+  S.deaths[why] = (S.deaths[why] || 0) + 1;
+  MT.combo = 0; updCombo();
+  const s = W.secs[MT.lastRest];
+  $('deathTip').textContent = s ? '💡 ' + SECTIPS[SECTIONS[s.id].id] : '';
+  $('deathTip').style.display = s ? 'block' : 'none';
+}
+function useGuard() {
+  if (!MT.guard) return false;
+  MT.guard = 0; P.shield = Math.max(P.shield, 2.5); avP.shield.visible = true;
+  toast('🔮 수호 구슬이 막아줬어요!'); slide(900, 300, .3, 'triangle', .06);
+  return true;
+}
+
+/* =====================================================================
+   12-F. 라운드 정산 · 메달 · 기록
+   ===================================================================== */
+function settleRun(win, place) {
+  const mode = MT.mode, rows = [];
+  const time = isPrac() ? MT.clock : MT.t;
+  if (MT.gems || MT.stars) rows.push(['🪙 주운 동전 · ⭐ 별', MT.gems + '개 · ' + MT.stars + '개']);
+  if (MT.bestCombo > 1) rows.push(['🔥 최고 연속 통과', MT.bestCombo + '구간']);
+  if (win && mode === 'train') {
+    S.st.trains++; bumpWeek('train', 1);
+    rows.push(['🏋️ 구간 최고기록', secRec(MT.trainId).best.toFixed(1) + '초']);
+  }
+  if (win && towerOf(mode)) {
+    const old = S.tbest[mode];
+    if (!old || time < old) { S.tbest[mode] = Math.floor(time * 10) / 10; if (old) rows.push(['🎉 탑 신기록', fmtClock(time)]); }
+    if (mode === 'easy') S.st.easyWins++;
+    if (mode === 'pro') S.st.proWins++;
+    const m = medalFor(mode, time), had = S.medal[mode];
+    /* 더 좋은 메달을 처음 딸 때만 보상 */
+    if (m >= 0 && (had == null || m < had)) {
+      const def = MEDALDEF[m];
+      S.medal[mode] = m; S.coins += def.coin;
+      rows.push([def.em + ' ' + def.n + ' 획득', '+🪙' + def.coin]);
+    }
+  }
+  if (mode === 'daily') {
+    if (S.dly.day !== today()) S.dly = { day: today(), best: 0, done: 0 };
+    if (win) {
+      if (!S.dly.best || time < S.dly.best) S.dly.best = Math.floor(time);
+      if (!S.dly.done) { S.dly.done = 1; S.st.dailyWins++; S.coins += 800; rows.push(['📅 오늘의 첫 정상', '+🪙800']); }
+    }
+  }
+  S.hist.unshift({ d: today(), m: mode, s: MT.secDone, n: secN(), t: Math.floor(time), f: MT.falls, w: win ? 1 : 0, p: place });
+  S.hist.length = Math.min(S.hist.length, 15);
+  return rows;
+}
+const modeName = m => { const t = towerOf(m); return t ? t.em + ' ' + t.n : m === 'train' ? '🏋️ 훈련장' : '🎓 연습'; };
+
+/* =====================================================================
+   12-G. 주간 도전
+   ===================================================================== */
+function weekKey(d) {
+  const x = new Date(d || Date.now());
+  x.setHours(0, 0, 0, 0);
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x.getFullYear() + '-' + (x.getMonth() + 1) + '-' + x.getDate();
+}
+function updateWeek() {
+  const key = weekKey();
+  if (S.week && S.week.key === key && Array.isArray(S.week.list)) return;
+  const R = mulberry(hashStr('toh-week-' + key)), pool = WEEKLY.slice(), list = [];
+  while (list.length < 4) list.push({ id: pool.splice(R.i(0, pool.length - 1), 1)[0].id, p: 0, got: 0 });
+  S.week = { key, list };
+}
+function bumpWeek(k, n) {
+  updateWeek();
+  for (const q of S.week.list) {
+    const d = WEEKLY.find(w => w.id === q.id);
+    if (!d || d.k !== k || q.p >= d.goal) continue;
+    q.p = Math.min(d.goal, q.p + n);
+    if (q.p >= d.goal) feed('📆 주간 도전 달성: ' + d.n, '#86efac');
+  }
+}
+function weeklyHtml() {
+  updateWeek();
+  let h = '<h3>📆 주간 도전 (월요일마다 교체)</h3>';
+  S.week.list.forEach((q, i) => {
+    const d = WEEKLY.find(w => w.id === q.id);
+    if (!d) return;
+    const btn = q.got ? '<button class="dis">완료</button>' : q.p >= d.goal ? `<button data-wk="${i}">받기</button>` : '<button class="dis">진행중</button>';
+    h += `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${d.n} ${q.p}/${d.goal}</b><small>보상 🪙 ${fmtInt(d.coin)}</small><div class="pbar"><b style="width:${q.p / d.goal * 100}%"></b></div></div>${btn}</div>`;
+  });
+  return h;
+}
+function claimWeek(i) {
+  const q = S.week.list[i], d = q && WEEKLY.find(w => w.id === q.id);
+  if (!d || q.got || q.p < d.goal) return;
+  q.got = 1; S.coins += d.coin; addXp(60); jingle(); saveNow(); renderLobby();
+}
+
+/* =====================================================================
+   12-H. 부적 · 펫
+   ===================================================================== */
+const petDef = () => PETS.find(p => p.id === S.pet) || null;
+const petLv = id => S.own.pet[id] ? PETNEED.filter(v => (S.petXp[id] || 0) >= v).length : 0;
+function petBonus(k) {
+  const p = petDef();
+  return p && p.k === k ? p.per * petLv(p.id) : 0;
+}
+function feedPet(n) {
+  const p = petDef();
+  if (!p) return;
+  const lv = petLv(p.id);
+  S.petXp[p.id] = (S.petXp[p.id] || 0) + n;
+  if (petLv(p.id) > lv) { feed(`${p.em} ${p.n} 레벨 ${petLv(p.id)}!`, p.col); showPet(); }
+}
+let petMesh = null, petShown = '';
+function showPet() {
+  const p = petDef(), key = p ? p.id + petLv(p.id) : '';
+  if (key === petShown) return;
+  if (petMesh) { scene.remove(petMesh); petMesh = null; }
+  petShown = key;
+  if (!p) return;
+  petMesh = new THREE.Group();
+  const size = .26 + petLv(p.id) * .025;
+  mesh(SPH, mat(p.col), size, size, size, 0, 0, 0, petMesh);
+  mesh(SPH, mat(p.col), size * .7, size * .7, size * .7, 0, size * 1.15, -size * .35, petMesh);
+  for (const side of [-1, 1]) {
+    mesh(BOX, mat('#0f172a'), .06, .08, .04, side * size * .3, size * 1.25, -size * 1.02, petMesh);
+    mesh(BOX, mat(p.col), .08, size * (p.id === 'bunny' ? 1.4 : .5), .12, side * size * .4, size * (p.id === 'bunny' ? 2.2 : 1.8), -size * .3, petMesh);
+  }
+  petMesh.position.set(P.x + 1, P.y + 1.8, P.z);
+  scene.add(petMesh);
+}
+function updPet(dt) {
+  if (!petMesh) return;
+  petMesh.visible = !(MT.on && cam.fp);
+  const a = avatar.rotation.y, p = petMesh.position;
+  const tx = P.x + Math.cos(a) * 1.1 + Math.sin(a) * .5, tz = P.z - Math.sin(a) * 1.1 + Math.cos(a) * .5;
+  const ty = P.y + 1.7 + Math.sin(tNow * 4) * .15;
+  const k = Math.hypot(tx - p.x, ty - p.y, tz - p.z) > 15 ? 1 : Math.min(1, dt * 6);
+  p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; p.z += (tz - p.z) * k;
+  petMesh.rotation.y = lerpAng(petMesh.rotation.y, a, Math.min(1, dt * 8));
+}
+function buyOrEquip(kind, list, id) {
+  const it = list.find(x => x.id === id);
+  if (!it) return;
+  if (!S.own[kind][id]) {
+    if (S.coins < it.price) { errSfx(); return toast('동전이 부족해요'); }
+    S.coins -= it.price; S.own[kind][id] = 1; S[kind] = id; jingle();
+  } else { S[kind] = S[kind] === id ? '' : id; sfx(600, .05); }
+  showPet(); checkAch(); saveNow(); renderLobby();
+}
+
+/* =====================================================================
+   12-I. 로비 화면 (탑 · 동료 · 도감 · 기록)
+   ===================================================================== */
+function lobbyTower() {
+  let h = '<h3>🗼 도전할 탑</h3>';
+  for (const t of TOWERS) {
+    const open = S.lvl >= t.lvl, md = S.medal[t.id], best = S.tbest[t.id];
+    const note = (best ? `⏱️ ${fmtClock(best)} ` : '') + (md != null ? MEDALDEF[md].em : '') + ` · 메달 ${MEDALS[t.id].map(fmtClock).join(' / ')}`;
+    const daily = t.id === 'daily' && S.dly.day === today() && S.dly.done ? ' ✅ 오늘 보너스 받음' : '';
+    h += `<div class="row${open ? '' : ' lock'}"><div class="em">${t.em}</div><div class="tx"><b>${t.n}${daily}</b><small>${t.d}<br>${note}</small></div>${open ? `<button data-tw="${t.id}">도전</button>` : `<button class="dis">Lv.${t.lvl}</button>`}</div>`;
+  }
+  h += cardsHtml() + '<h3>🏋️ 훈련장 (한 구간만 반복)</h3><p style="font-size:12px;opacity:.8;margin:2px 0">보상은 적지만 구간 숙련과 기록이 쌓여요. 한 번 이상 통과한 구간과 새 구간을 연습할 수 있어요.</p>';
+  SECTIONS.forEach((s, i) => {
+    const r = S.sec[s.id], open = i >= 13 || (r && r.c > 0);
+    h += `<div class="row${open ? '' : ' lock'}"><div class="em">${s.em}</div><div class="tx"><b>${s.n}</b><small>${'🔥'.repeat(s.hard)}${r && r.best ? ' · 최고 ' + r.best.toFixed(1) + '초' : ''}</small></div>${open ? `<button data-tn="${s.id}">연습</button>` : '<button class="dis">미발견</button>'}</div>`;
+  });
+  return h;
+}
+function lobbyPet() {
+  let h = '<h3>🧿 부적 (하나만 착용)</h3>';
+  for (const c of CHARMS) {
+    const own = S.own.charm[c.id], on = S.charm === c.id;
+    h += `<div class="row"><div class="em">${c.em}</div><div class="tx"><b>${c.n}</b><small>${c.d}</small></div><button class="${on ? 'eq' : ''}" data-cm="${c.id}">${on ? '착용중' : own ? '착용' : '🪙 ' + fmtInt(c.price)}</button></div>`;
+  }
+  h += '<h3>🐾 펫 (함께 구간을 통과하면 자라요)</h3>';
+  for (const p of PETS) {
+    const own = S.own.pet[p.id], on = S.pet === p.id, lv = petLv(p.id), xp = S.petXp[p.id] || 0;
+    const next = PETNEED[lv];
+    const grow = !own ? p.d : next == null ? `${p.d} · 최고 레벨` : `${p.d} · 다음 레벨 ${xp}/${next}`;
+    const pct = !own ? 0 : next == null ? 100 : (xp - PETNEED[lv - 1]) / (next - PETNEED[lv - 1]) * 100;
+    h += `<div class="row"><div class="em">${p.em}</div><div class="tx"><b>${p.n}${own ? ' Lv.' + lv : ''}</b><small>${grow}</small><div class="pbar"><b style="width:${pct}%"></b></div></div><button class="${on ? 'eq' : ''}" data-pt="${p.id}">${on ? '동행중' : own ? '데려가기' : '🪙 ' + fmtInt(p.price)}</button></div>`;
+  }
+  return h;
+}
+const kindsSeen = () => SECTIONS.filter(s => S.sec[s.id] && S.sec[s.id].c > 0).length;
+const masteryTotal = () => SECTIONS.reduce((n, s) => n + (S.sec[s.id] ? masteryOf(S.sec[s.id].c) : 0), 0);
+function lobbyCodex() {
+  let h = `<div class="stats"><span>📖 발견 ${kindsSeen()}/${SECTIONS.length}</span><span>★ 숙련 ${masteryTotal()}/${SECTIONS.length * MASTERY.length}</span><span>숙련 별 하나마다 그 구간 동전 +5%</span></div>`;
+  h += weakHtml();
+  for (const s of SECTIONS) {
+    const r = S.sec[s.id] || { c: 0, nf: 0, best: 0 }, st = masteryOf(r.c), next = MASTERY[st];
+    h += `<div class="row${r.c ? '' : ' lock'}"><div class="em">${s.em}</div><div class="tx"><b>${s.n} <span style="color:#fde047">${'★'.repeat(st)}${'☆'.repeat(MASTERY.length - st)}</span></b><small>통과 ${r.c}${next ? '/' + next : ''} · 무추락 ${r.nf}${r.best ? ' · ' + r.best.toFixed(1) + '초' : ''}<br>💡 ${SECTIPS[s.id]}</small></div></div>`;
+  }
+  return h;
+}
+const WHYN = { kill: '🔴 빨간 블록', spin: '🌀 회전 막대', pend: '🔨 철퇴', lava: '🌋 용암', fall: '💥 낙하', laser: '🚨 레이저', crush: '🗜️ 압축기', rock: '🪨 바위', meteor: '☄️ 운석' };
+function lobbyLog() {
+  const st = S.st;
+  let h = roadHtml();
+  h += `<div class="stats"><span>🎮 라운드 ${fmtInt(S.rounds)}</span><span>🧗 누적 ${fmtInt(S.secsTotal)}구간</span><span>⏳ 플레이 ${fmtInt(S.playT / 60)}분</span><span>🔥 최고 연속 ${st.combo}</span><span>⭐ 별 ${st.stars}</span><span>🪙 주운 동전 ${fmtInt(st.gems)}</span><span>🎲 이벤트 ${st.events}</span><span>🌱 입문 정상 ${st.easyWins}</span><span>👹 악몽 정상 ${st.proWins}</span><span>🌀 순간이동 ${st.portals}</span></div>`;
+  const why = Object.keys(S.deaths).filter(k => WHYN[k]).sort((a, b) => S.deaths[b] - S.deaths[a]);
+  h += '<h3>💥 추락 원인</h3>';
+  if (!why.length) h += '<p style="font-size:12px;opacity:.8">아직 기록이 없어요.</p>';
+  for (const k of why) h += `<div class="row"><div class="tx"><b>${WHYN[k]} ${fmtInt(S.deaths[k])}회</b><div class="pbar"><b style="width:${S.deaths[k] / S.deaths[why[0]] * 100}%"></b></div></div></div>`;
+  h += '<h3>🧾 최근 라운드</h3>';
+  if (!S.hist.length) h += '<p style="font-size:12px;opacity:.8">라운드를 끝내면 여기에 남아요.</p>';
+  for (const r of S.hist) h += `<div class="row"><div class="em">${r.w ? '🏆' : '⏰'}</div><div class="tx"><b>${modeName(r.m)} · ${r.s}/${r.n}구간</b><small>${esc(r.d)} · ${fmtClock(r.t)} · 추락 ${r.f}${r.w && r.p && towerOf(r.m) ? ' · ' + r.p + '등' : ''}</small></div></div>`;
+  return h;
+}
+function wireExtra(q) {
+  q('[data-tw]', b => { b.onclick = () => startRound(b.dataset.tw); });
+  q('[data-tn]', b => { b.onclick = () => startRound('train', b.dataset.tn); });
+  q('[data-cm]', b => { b.onclick = () => buyOrEquip('charm', CHARMS, b.dataset.cm); });
+  q('[data-pt]', b => { b.onclick = () => buyOrEquip('pet', PETS, b.dataset.pt); });
+  q('[data-cd]', b => { b.onclick = () => toggleCard(b.dataset.cd); });
+  q('[data-rd]', b => { b.onclick = () => claimRoad(+b.dataset.rd); });
+  q('[data-wk]', b => { b.onclick = () => claimWeek(+b.dataset.wk); });
+}
+function achExtra() {
+  const md = Object.keys(S.medal);
+  return {
+    combo: S.st.combo, stars: S.st.stars, gems: S.st.gems, events: S.st.events, dailyWins: S.st.dailyWins, proWins: S.st.proWins,
+    kinds: kindsSeen(), mastery: masteryTotal(), medals: md.length, golds: md.filter(k => S.medal[k] === 0).length,
+    petLv: PETS.reduce((n, p) => Math.max(n, petLv(p.id)), 0)
+  };
+}
+/* 저장 데이터의 새 항목을 안전하게 채워요 (옛 저장 호환) */
+function mergeExtra(s, d) {
+  const base = defSave(), obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  for (const k of ['sec', 'medal', 'tbest', 'petXp', 'deaths', 'cards', 'road']) s[k] = Object.assign({}, obj(d[k]));
+  s.st = Object.assign(base.st, obj(d.st));
+  s.dly = Object.assign(base.dly, obj(d.dly));
+  s.hist = Array.isArray(d.hist) ? d.hist.filter(r => r && typeof r === 'object').slice(0, 15) : [];
+  s.ghost = d.ghost && Array.isArray(d.ghost.pts) && d.ghost.pts.length % 3 === 0 ? d.ghost : null;
+  s.week = d.week && Array.isArray(d.week.list) ? d.week : null;
+  const own = obj(d.own);
+  s.charm = CHARMS.some(c => c.id === d.charm) && obj(own.charm)[d.charm] ? d.charm : '';
+  s.pet = PETS.some(p => p.id === d.pet) && obj(own.pet)[d.pet] ? d.pet : '';
+}
+
+/* =====================================================================
+   12-J. 라운드 목표 (매 라운드 3개)
+   ===================================================================== */
+const GOALS = [
+  { id: 'clean', coin: 120, make: () => ({ need: 3 }), n: g => `추락 없이 ${g.need}구간 연속`, v: () => MT.bestCombo },
+  { id: 'coins', coin: 90, make: () => ({ need: ri(8, 14) }), n: g => `탑 동전 ${g.need}개 줍기`, v: () => MT.gems },
+  { id: 'star', coin: 150, make: () => ({ need: 1 }), n: () => '숨은 별 찾기', v: () => MT.stars },
+  { id: 'climb', coin: 100, make: () => ({ need: Math.ceil(secN() * .6) }), n: g => `${g.need}구간까지 오르기`, v: () => MT.paid },
+  { id: 'quick', coin: 120, make: () => ({ need: 1 }), n: () => '한 구간을 15초 안에 통과', v: () => MT.quick },
+  { id: 'nogear', coin: 130, make: () => ({ need: 3 }), n: g => `장비 없이 ${g.need}구간 통과`, v: () => MT.gearsUsed ? 0 : MT.paid },
+  { id: 'gear', coin: 70, make: () => ({ need: 2 }), n: g => `장비 ${g.need}번 사용`, v: () => MT.gearsUsed }
+];
+function rollGoals() {
+  MT.quick = 0; MT.goals = [];
+  if (towerOf(MT.mode)) {
+    /* 맨손 등반 중에는 장비 사용 목표를 뽑지 않아요 */
+    const pool = GOALS.filter(g => !(cardOn('nogear') && g.id === 'gear'));
+    while (MT.goals.length < 3) {
+      const d = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+      MT.goals.push(Object.assign({ id: d.id, done: false }, d.make()));
+    }
+  }
+  renderGoals();
+}
+function checkGoals() {
+  let changed = false;
+  for (const g of MT.goals) {
+    if (g.done) continue;
+    const d = GOALS.find(x => x.id === g.id), v = Math.min(g.need, d.v());
+    if (v !== g.cur) { g.cur = v; changed = true; }
+    if (v >= g.need) {
+      const c = Math.floor(d.coin * coinMul() * (MT.mode === 'easy' ? .5 : 1));
+      g.done = true; MT.coins += c; S.coins += c; changed = true;
+      feed(`🎯 목표 달성! 🪙+${fmtInt(c)}`, '#86efac'); jingle();
+    }
+  }
+  if (changed) renderGoals();
+}
+function renderGoals() {
+  const el = $('goalBox');
+  el.style.display = MT.goals.length ? 'block' : 'none';
+  el.innerHTML = MT.goals.map(g => `<div class="${g.done ? 'ok' : ''}">${g.done ? '✅' : '🎯'} ${GOALS.find(x => x.id === g.id).n(g)}${g.done || g.need < 2 ? '' : ` (${g.cur || 0}/${g.need})`}</div>`).join('');
+}
+
+/* =====================================================================
+   12-K. 오늘의 탑 — 내 최고 기록 유령
+   ===================================================================== */
+const GSTEP = .5, GMAX = 1200;
+let ghostRec = [], ghostMesh = null, ghostT = 0;
+function ghostData() {
+  const g = S.ghost;
+  return g && g.day === today() && Array.isArray(g.pts) && g.pts.length >= 6 ? g : null;
+}
+function startGhost() {
+  ghostRec = []; ghostT = 0;
+  removeGhost();
+  if (MT.mode !== 'daily' || !ghostData()) return;
+  ghostMesh = mkAvatar(.95, '#e2e8f0');
+  ghostMesh.traverse(o => { if (o.material) { o.material.transparent = true; o.material.opacity *= .35; o.material.depthWrite = false; } });
+  const tag = label('👻 내 기록', '#e0f2fe', .5); tag.position.y = 2.6; ghostMesh.add(tag);
+  ghostMesh.position.set(0, 0, 0);
+}
+function removeGhost() {
+  if (!ghostMesh) return;
+  scene.remove(ghostMesh);
+  ghostMesh.traverse(o => { if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+  ghostMesh = null;
+}
+function ghostAt(g, t) {
+  const n = g.pts.length / 3, k = clamp(t / GSTEP, 0, n - 1), i = Math.floor(k), j = Math.min(n - 1, i + 1), f = k - i;
+  const at = (a, o) => g.pts[a * 3 + o] / 10;
+  return { x: lerp(at(i, 0), at(j, 0), f), y: lerp(at(i, 1), at(j, 1), f), z: lerp(at(i, 2), at(j, 2), f) };
+}
+function updGhost(dt) {
+  if (MT.mode !== 'daily' || MT.state !== 'run') return;
+  ghostT -= dt;
+  if (ghostT <= 0 && ghostRec.length < GMAX * 3) { ghostT += GSTEP; ghostRec.push(Math.round(P.x * 10), Math.round(P.y * 10), Math.round(P.z * 10)); }
+  const g = ghostData();
+  if (!ghostMesh || !g) return;
+  const p = ghostAt(g, MT.t), q = ghostAt(g, MT.t + GSTEP);
+  ghostMesh.position.set(p.x, p.y, p.z);
+  if (Math.hypot(q.x - p.x, q.z - p.z) > .1) ghostMesh.rotation.y = Math.atan2(-(q.x - p.x), -(q.z - p.z));
+}
+/* 정상에 도착했고 오늘 기록보다 빠르면 새 유령으로 저장 */
+function saveGhost(win) {
+  if (MT.mode !== 'daily' || !win || ghostRec.length < 6) return false;
+  const old = ghostData();
+  if (old && old.t <= MT.t) return false;
+  S.ghost = { day: today(), t: Math.floor(MT.t * 10) / 10, pts: ghostRec.slice() };
+  return true;
+}
+
+/* =====================================================================
+   12-L. 쉼터 자판기
+   ===================================================================== */
+const VPRICE = { speed: 90, grav: 110, check: 220, trowel: 80, shield: 130, rocket: 180 };
+let vend = null;
+function placeVendor() {
+  vend = null;
+  if (!towerOf(MT.mode)) return;
+  const r = W.rests[Math.floor(secN() / 2)];
+  const x = r.x - 2.5, z = r.z - 2.5;
+  const body = mesh(BOX, mat('#7c3aed'), 1.1, 2, 1.1, x, r.y + 1, z, W.group);
+  mesh(BOX, basic('#a5f3fc'), .8, .7, 1.14, 0, .14, 0, body).scale.set(.72, .34, 1.04);
+  const tag = label('🏪 자판기', '#fde047', .6); tag.position.set(x, r.y + 2.8, z); W.group.add(tag);
+  const stock = GEARS.map(g => g.id).sort(() => Math.random() - .5).slice(0, 3).map(id => ({ id, sold: false }));
+  vend = { x, y: r.y, z, stock, open: false };
+}
+function updVendor() {
+  const near = !!vend && MT.state === 'run' && !P.dead && Math.hypot(P.x - vend.x, P.z - vend.z) < 3 && Math.abs(P.y - vend.y) < 2.5;
+  if (vend && near === vend.open) return;
+  if (vend) vend.open = near;
+  if (near) renderVendor();
+  else $('vendBox').style.display = 'none';
+}
+const vendPrice = id => Math.floor(VPRICE[id] * (MT.mode === 'pro' ? 1.3 : 1));
+function renderVendor() {
+  const el = $('vendBox');
+  el.style.display = 'flex';
+  el.innerHTML = vend.stock.map((it, i) => {
+    const g = GMAP[it.id];
+    return `<button data-v="${i}" class="${it.sold ? 'sold' : ''}"><b>${g.em}</b>${g.n}<small>${it.sold ? '품절' : '🪙 ' + vendPrice(it.id)}</small></button>`;
+  }).join('');
+  el.querySelectorAll('button').forEach(b => { b.addEventListener('pointerdown', e => { e.stopPropagation(); buyVendor(+b.dataset.v); }); });
+}
+function buyVendor(i) {
+  const it = vend && vend.stock[i];
+  if (!it || it.sold || !vend.open) return false;
+  const c = vendPrice(it.id);
+  if (S.coins < c) { errSfx(); toast('동전이 부족해요'); return false; }
+  if (MT.gear.length >= 3) { errSfx(); toast('장비 칸이 가득 찼어요 (최대 3개)'); return false; }
+  S.coins -= c; it.sold = true; MT.gear.push(it.id); jingle();
+  renderGearBar(); renderVendor(); saveNow();
+  return true;
+}
+
+/* =====================================================================
+   12-M. 일시정지 지도 · 연습 순간이동 · 화면 흔들림
+   ===================================================================== */
+function pauseMapHtml() {
+  const rows = W.secs.map((s, i) => {
+    const d = SECTIONS[s.id], done = i < MT.secDone, here = i === MT.lastRest;
+    const jump = MT.mode === 'practice' ? `<button data-warp="${i}">이동</button>` : '';
+    return `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${i + 1}. ${d.n} ${done ? '✅' : here ? '📍' : ''}</b><small>${here ? '💡 ' + SECTIPS[d.id] : '난이도 ' + '🔥'.repeat(d.hard)}</small></div>${jump}</div>`;
+  }).reverse();
+  return '<h3 style="margin:10px 0 2px">🗺️ 이번 탑 (위가 꼭대기)</h3>' + rows.join('');
+}
+function wirePauseMap() {
+  $('pauseBody').querySelectorAll('[data-warp]').forEach(b => { b.onclick = () => warpTo(+b.dataset.warp); });
+}
+/* 연습 모드: 원하는 구간 시작점으로 이동 (건너뛴 구간은 보상 없음) */
+function warpTo(i) {
+  if (MT.mode !== 'practice' || !W.rests[i]) return false;
+  const r = W.rests[i];
+  if (P.dead) { P.dead = false; $('deathBox').style.display = 'none'; avatar.visible = !cam.fp; }
+  P.x = r.x; P.y = r.y + .05; P.z = r.z; P.vx = P.vy = P.vz = 0; P.ground = null; P.grounded = false; P.safe = null;
+  MT.lastRest = i; MT.secDone = i; MT.paid = Math.max(MT.paid, i); MT.fallY = r.y - 22; MT.cp = null;
+  MT.secStart = MT.clock; MT.fallMark = MT.falls; MT.combo = 0; updCombo(); cam.camY = r.y;
+  if ($('ovPause').classList.contains('on')) closePause();
+  return true;
+}
+let shakeT = 0;
+const shake = s => { if (S.set.shake) shakeT = s; };
+function updShake(dt) {
+  if (shakeT <= 0) return;
+  shakeT -= dt;
+  const k = Math.max(0, shakeT) * .8;
+  camera.position.x += rnd(-k, k); camera.position.y += rnd(-k, k);
+}
+
+/* =====================================================================
+   12-N. 도전 카드 (스스로 어렵게 하고 보상 늘리기)
+   ===================================================================== */
+const CARDS = [
+  { id: 'nogear', n: '맨손 등반', em: '✋', d: '시작 장비 · 줍기 · 자판기 금지', bonus: .25 },
+  { id: 'rush', n: '시간 압박', em: '⌛', d: '제한 시간 25% 감소', bonus: .2 },
+  { id: 'dark', n: '한밤중', em: '🌑', d: '앞이 가까이까지만 보여요', bonus: .15 },
+  { id: 'storm', n: '대혼란', em: '🌪️', d: '돌발 이벤트가 훨씬 자주 일어나요', bonus: .2 },
+  { id: 'nosave', n: '배수의 진', em: '🚫', d: '체크포인트 · 되돌리기 토큰 사용 불가', bonus: .3 }
+];
+/* 카드는 라운드를 시작할 때 고정돼요. 오늘의 탑 · 연습 · 훈련에는 적용하지 않아요 */
+const cardsAllowed = mode => mode === 'easy' || mode === 'challenge' || mode === 'pro';
+const cardOn = id => !!(MT.cards && MT.cards.includes(id));
+const cardMul = () => 1 + CARDS.reduce((n, c) => n + (cardOn(c.id) ? c.bonus : 0), 0);
+function lockCards(mode) {
+  MT.cards = cardsAllowed(mode) ? CARDS.filter(c => S.cards[c.id] && (c.id !== 'storm' || S.set.events)).map(c => c.id) : [];
+}
+function applyCards() {
+  if (cardOn('nogear')) {
+    MT.gear = [];
+    for (const k of W.pickups) { k.taken = true; k.mesh.visible = false; }
+    vend = null;
+  }
+  if (cardOn('rush')) MT.limit = Math.round(MT.limit * .75);
+  if (cardOn('dark')) { scene.fog.near = 5; scene.fog.far = 42; }
+  if (cardOn('storm')) EV.next = rnd(8, 14);
+  if (MT.cards.length) $('muTxt').textContent += `  🃏×${cardMul().toFixed(2)}`;
+}
+function cardsHtml() {
+  let h = '<h3>🃏 도전 카드</h3><p style="font-size:12px;opacity:.8;margin:2px 0">입문 · 지옥 · 악몽 탑에서만 적용돼요. 구간과 정상 동전이 늘어나요.</p>';
+  for (const c of CARDS) {
+    const on = !!S.cards[c.id];
+    h += `<div class="row"><div class="em">${c.em}</div><div class="tx"><b>${c.n} <span style="color:#fde047">+${Math.round(c.bonus * 100)}%</span></b><small>${c.d}${c.id === 'storm' && !S.set.events ? ' (설정에서 이벤트를 켜야 해요)' : ''}</small></div><button class="${on ? 'eq' : ''}" data-cd="${c.id}">${on ? '사용중' : '사용'}</button></div>`;
+  }
+  return h;
+}
+function toggleCard(id) {
+  if (!CARDS.some(c => c.id === id)) return;
+  if (S.cards[id]) delete S.cards[id]; else S.cards[id] = 1;
+  sfx(600, .05); saveNow(); renderLobby();
+}
+
+/* =====================================================================
+   12-O. 레벨 보상길
+   ===================================================================== */
+const ROAD = [
+  { lv: 2, coin: 150 }, { lv: 4, token: 1 }, { lv: 6, coin: 400 }, { lv: 8, title: '🌩️ 악몽 도전자' },
+  { lv: 10, charm: 'magnet', coin: 500 }, { lv: 13, token: 2 }, { lv: 16, pet: 'chick', coin: 600 }, { lv: 20, title: '🌠 별을 걷는 자' },
+  { lv: 25, coin: 2000 }, { lv: 30, token: 3, coin: 2500 }
+];
+function roadText(r) {
+  const out = [];
+  if (r.coin) out.push('🪙 ' + fmtInt(r.coin));
+  if (r.token) out.push('🔁 토큰 ' + r.token + '개');
+  if (r.title) out.push('칭호 ' + r.title);
+  if (r.charm) out.push('부적 ' + CHARMS.find(c => c.id === r.charm).n);
+  if (r.pet) out.push('펫 ' + PETS.find(p => p.id === r.pet).n);
+  return out.join(' · ');
+}
+function claimRoad(lv) {
+  const r = ROAD.find(x => x.lv === lv);
+  if (!r || S.road[lv] || S.lvl < lv) return false;
+  S.road[lv] = 1;
+  let coin = r.coin || 0;
+  if (r.token) S.tokens += r.token;
+  if (r.title) { S.own.title[r.title] = 1; S.title = r.title; setNameTag(); }
+  /* 이미 산 부적 · 펫은 값의 절반을 동전으로 돌려줘요 */
+  for (const [kind, list] of [['charm', CHARMS], ['pet', PETS]]) {
+    if (!r[kind]) continue;
+    if (S.own[kind][r[kind]]) coin += Math.floor(list.find(x => x.id === r[kind]).price / 2);
+    else S.own[kind][r[kind]] = 1;
+  }
+  S.coins += coin;
+  jingle(); saveNow(); renderLobby();
+  return true;
+}
+function roadHtml() {
+  let h = '<h3>🛤️ 레벨 보상길</h3>';
+  for (const r of ROAD) {
+    const got = S.road[r.lv], open = S.lvl >= r.lv;
+    h += `<div class="row${open ? '' : ' lock'}"><div class="em">${got ? '✅' : open ? '🎁' : '🔒'}</div><div class="tx"><b>Lv.${r.lv}</b><small>${roadText(r)}</small></div>${got ? '<button class="dis">받음</button>' : open ? `<button data-rd="${r.lv}">받기</button>` : '<button class="dis">잠김</button>'}</div>`;
+  }
+  return h;
+}
+/* 보상길 칭호도 상점의 칭호 목록에서 다시 고를 수 있어요 */
+function ownedRoadTitles() {
+  return ROAD.filter(r => r.title && S.own.title[r.title]).map(r => {
+    const on = S.title === r.title;
+    return `<div class="row"><div class="tx"><b>${r.title}</b><small>레벨 보상</small></div><button class="${on ? 'eq' : ''}" data-ti="${esc(r.title)}">${on ? '사용중' : '사용'}</button></div>`;
+  }).join('');
+}
+
+/* =====================================================================
+   12-P. 별 · 자판기 나침반
+   ===================================================================== */
+const ARROWS = ['⬆️', '↗️', '➡️', '↘️', '⬇️', '↙️', '⬅️', '↖️'];
+function arrowTo(x, z) {
+  const dx = x - P.x, dz = z - P.z;
+  const ahead = -dx * Math.sin(cam.yaw) - dz * Math.cos(cam.yaw);
+  const right = dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw);
+  return ARROWS[(Math.round(Math.atan2(right, ahead) / (Math.PI / 4)) + 8) % 8];
+}
+/* 높이 차이가 14 이내일 때만 알려줘요 */
+function compassText() {
+  const out = [];
+  const add = (em, x, y, z) => {
+    const d = Math.hypot(x - P.x, z - P.z), dy = y - P.y;
+    if (Math.abs(dy) < 14 && d < 40) out.push(`${em} ${arrowTo(x, z)} ${Math.round(d)}m${dy > 2.5 ? ' 위' : dy < -2.5 ? ' 아래' : ''}`);
+  };
+  const s = W.star;
+  if (s && !s.taken) add('⭐', s.x, s.y, s.z);
+  if (vend && vend.stock.some(i => !i.sold)) add('🏪', vend.x, vend.y, vend.z);
+  return out.join('   ');
+}
+function updCompass() {
+  const el = $('compass'), t = compassText();
+  if (el.textContent !== t) el.textContent = t;
+}
+
+/* =====================================================================
+   12-Q. 약한 구간 추천 연습
+   ===================================================================== */
+function noteSectionFall() {
+  const s = W.secs[MT.lastRest];
+  if (!s || MT.secDone >= secN()) return;
+  const r = secRec(SECTIONS[s.id].id);
+  r.f = (r.f || 0) + 1;
+}
+/* 통과 횟수에 비해 많이 떨어진 구간 3곳 */
+function weakSections() {
+  return SECTIONS.map(s => { const r = S.sec[s.id] || {}; return { s, f: r.f || 0, c: r.c || 0 }; })
+    .filter(x => x.f >= 3)
+    .sort((a, b) => b.f / (b.c + 1) - a.f / (a.c + 1))
+    .slice(0, 3);
+}
+function weakHtml() {
+  const list = weakSections();
+  if (!list.length) return '';
+  return '<h3>🩹 추천 연습 (자주 떨어진 곳)</h3>' + list.map(x => `<div class="row"><div class="em">${x.s.em}</div><div class="tx"><b>${x.s.n}</b><small>추락 ${x.f} · 통과 ${x.c}<br>💡 ${SECTIPS[x.s.id]}</small></div><button data-tn="${x.s.id}">연습</button></div>`).join('');
 }
 
 /* =====================================================================
@@ -1184,15 +2237,18 @@ function frame(now) {
     if (sp > .5) avatar.rotation.y = lerpAng(avatar.rotation.y, Math.atan2(-P.vx, -P.vz), .25);
     animAvatar(dt, sp, !P.grounded, now / 1000);
     updTrail(dt, run && sp > 2);
+    updPet(dt);
     for (const b of MT.bots) { const p = botPos(b, MT.t); b.m.position.set(p.x + 1.2, p.y, p.z + 1.2); const q = botPos(b, MT.t + .3); b.m.rotation.y = Math.atan2(-(q.x - p.x), -(q.z - p.z)); animAvatar(dt, 8, false, now / 1000 + b.fin); }
     hudT -= dt; if (hudT <= 0) { hudT = .1; updHUD(); }
   } else {
     updWorld(dt);
     avatar.position.set(P.x, P.y, P.z);
     animAvatar(dt, 0, false, now / 1000);
+    updPet(dt);
   }
   updPart(dt);
   updCamera(dt);
+  updShake(dt);
   renderer.render(scene, camera);
 }
 function lerpAng(a, b, t) { return a + angDiff(a, b) * t; }
@@ -1220,7 +2276,7 @@ function boot() {
 addEventListener('resize', resize);
 addEventListener('pagehide', saveNow);
 setInterval(() => { if (booted && performance.now() - lastSave > 20000) saveNow(); }, 5000);
-if (window.__tohHook) window.__tohHook({ S: () => S, MT, P, cam, W: () => W, startRound, physStep, updWorld, checkKill, updRound, useGear, endRound, toLobby, renderLobby, setLobbyTab: t => { lobbyTab = t; }, genSection, buildTower, die, respawn });
+if (window.__tohHook) window.__tohHook({ S: () => S, MT, P, cam, W: () => W, startRound, physStep, updWorld, checkKill, updRound, useGear, endRound, toLobby, renderLobby, setLobbyTab: t => { lobbyTab = t; }, genSection, buildTower, die, respawn, secClear, merge, setSave: v => { S = v; }, saveNow, startEvent, updEvents, clearEvent, EV, extraKill, windAt, updExtra, updGems, collectGem, useGuard, recordSection, settleRun, checkAch, achExtra, bumpWeek, updateWeek, masteryOf, petLv, petBonus, feedPet, towerSeed, towerCfg, roundLimit, wireLobby, curSecText, weekKey, medalFor, rollGoals, checkGoals, saveGhost, ghostData, ghostAt, updGhost, buyVendor, updVendor, vend: () => vend, warpTo, openPause, closePause, ghostMesh: () => ghostMesh, compassText, arrowTo, weakSections, toggleCard, claimRoad, cardMul, claimWeek, buyOrEquip, useGuard, lockCards, ROAD });
 // 단독 실행 (iframe 밖)
 if (!inFrame) {
   try { const raw = localStorage.getItem('toh_save'); S = merge(raw ? JSON.parse(raw) : null); } catch (e) { S = defSave(); }
