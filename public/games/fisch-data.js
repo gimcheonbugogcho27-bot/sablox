@@ -283,5 +283,92 @@ BOATS.push(
 SPEARS.push({n:'🔱 신의 작살포',em:'🔱',rb:700,p:0,maxRar:6,range:60,hit:5,cd:.25,val:2,maxkg:1e9});
 BOBS.push({id:'flame',n:'🔥 불꽃 찌',rb:80,p:0,c:0xff6a00},{id:'galaxy',n:'🌌 은하 찌',rb:150,p:0,c:0x8b5cf6},{id:'dragon',n:'🐲 용 찌',rb:300,p:0,c:0x22c55e});
 TITLES.push({id:'r1',n:'💎 VIP 낚시꾼',d:'R$ 전용 칭호',rb:100},{id:'r2',n:'👑 낚시 황제',d:'R$ 전용 칭호',rb:400},{id:'r3',n:'🌟 전설의 후원자',d:'R$ 전용 칭호',rb:1000});
-return {RAR,ZONES,ISLN,ISLE,BAITS,REGBAIT,FISH,RODS,ENCH,EXA,MUT,TOT,BOATS,GEAR,POTS,ITEMS,SPEARS,BOBS,TITLES};
+/* ---------- 탐험 확장: 해변 채집 재료 (isl: 그 섬에서만, -1 은 어디서나) ---------- */
+const MATS=[
+{id:'shell',n:'조개껍데기',em:'🐚',isl:-1,w:34,sell:40},
+{id:'wood',n:'떠밀려온 유목',em:'🪵',isl:-1,w:30,sell:35},
+{id:'glass',n:'바다 유리',em:'🔹',isl:-1,w:16,sell:90},
+{id:'star',n:'불가사리',em:'⭐',isl:-1,w:12,sell:120},
+{id:'pine',n:'솔방울',em:'🌰',isl:0,w:20,sell:60},
+{id:'frost',n:'서리 결정',em:'❄️',isl:1,w:20,sell:110},
+{id:'spore',n:'빛나는 포자',em:'🍄',isl:2,w:20,sell:110},
+{id:'amber',n:'사막 호박석',em:'🟠',isl:3,w:20,sell:130},
+{id:'obsid',n:'흑요석',em:'⚫',isl:4,w:20,sell:150},
+{id:'rune',n:'룬 조각',em:'🔶',isl:5,w:20,sell:170},
+{id:'coin',n:'옛 해적 동전',em:'🪙',isl:6,w:20,sell:180},
+{id:'coral',n:'산호 가지',em:'🪸',isl:7,w:20,sell:160},
+{id:'pearl',n:'진주',em:'⚪',isl:-2,w:0,sell:600},
+{id:'bpearl',n:'흑진주',em:'🟣',isl:-2,w:0,sell:3000}
+];
+/* ---------- 부적: 재료로 만들고 최대 2개를 몸에 지녀요. fx 값은 1단계 기준(단계만큼 곱해져요) ---------- */
+const CHARMS=[
+{id:'tide',n:'밀물 부적',em:'🌊',need:{shell:6,wood:3},coin:1500,fx:{lure:.05},t:'입질 시간 -5%'},
+{id:'luck',n:'네잎 조개 부적',em:'🍀',need:{shell:5,star:3},coin:3000,fx:{L:.2},t:'행운 +0.2'},
+{id:'wise',n:'유리눈 부적',em:'👁️',need:{glass:4,pine:3},coin:3500,fx:{xp:.1},t:'경험치 +10%'},
+{id:'calm',n:'잔잔한 마음 부적',em:'🧘',need:{frost:4,wood:5},coin:6000,fx:{ctl:.02},t:'릴 조작 +2%p'},
+{id:'giant',n:'거인의 부적',em:'💪',need:{obsid:4,star:4},coin:12000,fx:{wt:.07},t:'물고기 무게 +7%'},
+{id:'merch',n:'상인의 부적',em:'💰',need:{coin:4,amber:3},coin:15000,fx:{val:.06},t:'물고기 값 +6%'},
+{id:'myst',n:'룬 부적',em:'🔶',need:{rune:4,spore:4},coin:25000,fx:{mut:.12},t:'변이 확률 +12%'},
+{id:'scout',n:'탐험가 부적',em:'🧭',need:{wood:6,amber:2},coin:5000,fx:{grab:.6},t:'채집·표류물 줍는 거리 +0.6'},
+{id:'bubble',n:'물거품 부적',em:'🫧',need:{coral:4,glass:3},coin:14000,fx:{spot:.25},t:'낚시 명당 효과 +25%'},
+{id:'nerve',n:'강심장 부적',em:'🫀',need:{spore:3,star:5},coin:9000,fx:{surge:.25},t:'돌발 행동 대처 시간 +25%'},
+{id:'sea',n:'진주 목걸이',em:'📿',need:{pearl:5,coral:2},coin:40000,fx:{L:.25,val:.04},t:'행운 +0.25 · 값 +4%'},
+{id:'abyss',n:'흑진주 왕관',em:'👑',need:{bpearl:2,pearl:8,rune:3},coin:150000,fx:{L:.4,wt:.06,xp:.08},t:'행운 +0.4 · 무게 +6% · 경험치 +8%'}
+];
+/* ---------- 낚시 명당 ---------- */
+const SPOTS=[
+{id:'bub',n:'물거품 명당',em:'🫧',col:0xbae6fd,w:40,fx:{L:.8},t:'행운 +0.8'},
+{id:'bird',n:'갈매기 떼 명당',em:'🕊️',col:0xf8fafc,w:30,fx:{lure:.45},t:'입질이 훨씬 빨라요'},
+{id:'gold',n:'금빛 물결 명당',em:'✨',col:0xfde047,w:14,fx:{val:.35,L:.3},t:'값 +35% · 행운 +0.3'},
+{id:'deep',n:'검은 그림자 명당',em:'🌑',col:0x6366f1,w:12,fx:{wt:.3,L:.5},t:'무게 +30% · 행운 +0.5'},
+{id:'wise',n:'반짝이 플랑크톤',em:'💫',col:0x5eead4,w:12,fx:{xp:.8},t:'경험치 +80%'}
+];
+/* ---------- 표류물 ---------- */
+const FLOTS=[
+{id:'barrel',n:'나무통',em:'🛢️',w:34,col:'#9a6b3a',r:{c:350,it:{crate1:1}}},
+{id:'bottle',n:'편지가 든 유리병',em:'🍾',w:30,col:'#4ade80',r:{c:120,x:30},letter:1},
+{id:'box',n:'부서진 화물 상자',em:'📦',w:20,col:'#c98a4b',r:{c:500},mats:3},
+{id:'ring',n:'구명 튜브',em:'🛟',w:12,col:'#ef4444',r:{c:250,x:90}},
+{id:'gold',n:'황금 표류 상자',em:'🎁',w:4,col:'#facc15',r:{c:4000,x:200,it:{chest:1}}}
+];
+const LETTERS=[
+'이 병을 주운 낚시꾼에게. 밤바다에서는 미끼를 아끼지 말 것. — 늙은 선장',
+'머쉬그로브의 버섯은 비 오는 날 더 밝게 빛난다. 포자를 놓치지 마라.',
+'검은 그림자가 지나가면 숨을 죽이고 던져라. 큰 놈은 늘 그 아래에 있다.',
+'물고기가 뛰어오를 때 줄을 당기면 끊어진다. 손을 놓을 줄도 알아야 한다.',
+'화산섬 해변에서 검은 돌을 주웠다. 부적을 만들면 팔심이 세진다더라.',
+'다이빙하다 입 벌린 조개를 봤다. 닫혀 있을 땐 절대 손대지 마!',
+'고래를 사진에 담으려면 멀리서 기다리지 말고 다가가서 정면으로 보아라.',
+'갈매기가 모인 곳에는 물고기가 있다. 이것만은 틀린 적이 없다.',
+'지도 조각 네 장이 모이면 어딘가의 땅이 너를 부를 것이다.',
+'내 보물은 모래 아래에 있다. 뜨겁다고 느껴질 때 파라.',
+'산호섬의 바람은 따뜻하다. 하지만 상어 지느러미를 조심해.',
+'오늘도 빈 통. 그래도 바다는 내일 또 다른 얼굴을 보여 주겠지.'
+];
+/* ---------- 바다 생물 (사진첩) ---------- night: 밤에만, far: 해안에서 떨어진 거리 */
+const CREATURES=[
+{id:'gull',n:'갈매기 무리',em:'🕊️',w:28,far:3,sp:5,r:{c:200,x:30},t:'낮 하늘을 빙글빙글 돌아요'},
+{id:'dolphin',n:'돌고래 가족',em:'🐬',w:22,far:8,sp:6,r:{c:500,x:60},t:'물 위로 껑충 뛰어올라요'},
+{id:'turtle',n:'느긋한 바다거북',em:'🐢',w:20,far:4,sp:1.4,r:{c:400,x:50},t:'수면 가까이에서 천천히 헤엄쳐요'},
+{id:'seal',n:'장난꾸러기 물범',em:'🦭',w:14,far:3,sp:2,r:{c:600,x:60},t:'머리만 쏙 내밀고 구경해요'},
+{id:'fin',n:'상어 지느러미',em:'🦈',w:12,far:10,sp:7,r:{c:900,x:90},t:'빠르게 원을 그려요'},
+{id:'manta',n:'날아오르는 만타',em:'🪁',w:9,far:12,sp:3,r:{c:1500,x:130},t:'넓은 날개로 물을 차고 올라요'},
+{id:'whale',n:'혹등고래',em:'🐋',w:6,far:18,sp:2,r:{c:3000,x:250,it:{crate2:1}},t:'물기둥을 뿜어요'},
+{id:'jelly',n:'야광 해파리 떼',em:'🪼',w:14,far:4,sp:.7,night:1,r:{c:800,x:90},t:'밤바다를 파랗게 물들여요'},
+{id:'serpent',n:'전설의 바다뱀',em:'🐍',w:2,far:20,sp:4,night:1,r:{c:12000,x:600,it:{chest:1},rel:1},t:'아주 드물게 밤에 나타나요'}
+];
+/* ---------- 릴링 돌발 행동 ---------- */
+const SURGES=[
+{id:'jump',n:'도약!',em:'🤸',t:'손을 떼세요!',col:'#38bdf8'},
+{id:'dash',n:'돌진!',em:'💨',t:'꾹 누르세요!',col:'#f59e0b'},
+{id:'shake',n:'몸부림!',em:'🌀',t:'톡톡 두 번 이상 두드리세요!',col:'#c084fc'}
+];
+/* ---------- 부표 경주 코스: 부두 앞을 기준으로 [섬 중심에서의 각도, 섬 가장자리에서의 거리] ---------- */
+const COURSES=[
+{id:'ring',n:'섬 한 바퀴',em:'🔁',t:'섬을 크게 돌아 부두 앞으로 돌아와요',pts:[[.9,36],[1.9,38],[3,36],[4.2,38],[5.3,36],[6.28,40]],r:{c:1500,x:100}},
+{id:'zig',n:'지그재그 해협',em:'〰️',t:'안쪽과 바깥쪽 부표를 번갈아 지나요',pts:[[.4,50],[.75,32],[1.1,52],[1.45,32],[1.8,52],[1.45,66],[.75,66],[0,44]],r:{c:2500,x:160}},
+{id:'open',n:'먼바다 왕복',em:'🌊',t:'넓은 바다로 나갔다가 전속력으로 돌아와요',pts:[[.25,55],[-.12,78],[.1,98],[-.25,75],[.05,40]],r:{c:2000,x:130}}
+];
+const XD={MATS,CHARMS,SPOTS,FLOTS,LETTERS,CREATURES,SURGES,COURSES};
+return {RAR,ZONES,ISLN,ISLE,BAITS,REGBAIT,FISH,RODS,ENCH,EXA,MUT,TOT,BOATS,GEAR,POTS,ITEMS,SPEARS,BOBS,TITLES,XD};
 })();

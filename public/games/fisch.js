@@ -972,6 +972,7 @@ function setUi(){
   $('gps').style.display=S.gear.gps?'block':'none';
 }
 let ctxKey='';
+const XCTX=[]; // 확장 기능이 상황 버튼을 더할 때 써요
 function setCtx(){
   const items=[];
   if(!ready){return}
@@ -985,8 +986,9 @@ function setCtx(){
     if((S.items.cage||0)>0&&F.st==='idle'&&!SP.on&&(B.on||canFishSpot()))items.push(['🪤 통발 설치 ('+S.items.cage+')',placeCage]);
     if(nearCage()&&F.st==='idle'){const c=nearCage(),rem=Math.ceil((90000-(Date.now()-c.t))/1000);items.push([rem>0?'🪤 통발 '+rem+'초':'🪤 통발 회수!',collectCage])}
   }
+  XCTX.forEach(f=>{try{f(items)}catch(e){console.error('FIctx',e)}});
   const key=items.map(i=>i[0]).join('|');if(key===ctxKey)return;ctxKey=key;setUi();
-  const el=$('ctx');el.innerHTML='';
+  const el=$('ctx');el.innerHTML='';el.classList.toggle('many',items.length>5);
   items.forEach(([t,fn])=>{const b=document.createElement('button');b.textContent=t;b.onclick=e=>{e.stopPropagation();fn();setCtx()};el.appendChild(b)});
 }
 function closeAll(){document.querySelectorAll('.ov.on').forEach(o=>o.classList.remove('on'))}
@@ -4945,6 +4947,1101 @@ MORE.push({
   bind(q) { q('[data-lc]').forEach(b => { b.onclick = () => { ldClaim(+b.dataset.lc); moreRender(); }; }); }
 });
 
+/* =====================================================================
+   🧭 바다 탐험 공통: 매 프레임 알림 · 물 위 위치 고르기 · 3D 표식 도우미
+   ===================================================================== */
+const { MATS, CHARMS, SPOTS, FLOTS, LETTERS, CREATURES, SURGES } = window.FD.XD;
+XH.frame = [];
+const _xpUpdate = update;
+update = function (dt) {
+  _xpUpdate(dt);
+  if (ready) xfire('frame', dt);
+};
+function xpPick(list) {
+  let t = list.reduce((a, x) => a + x.w, 0) * Math.random();
+  for (const x of list) { t -= x.w; if (t <= 0) return x; }
+  return list[list.length - 1];
+}
+function xpDist(o) { return Math.hypot(o.x - P.x, o.z - P.z); }
+// 부두 끝 앞바다(배를 타면 배 주변)에서 던져서 닿을 수 있는 물 위 자리를 골라요
+function xpWaterSpot(minD, maxD) {
+  for (let k = 0; k < 30; k++) {
+    let x, z;
+    if (B.on) {
+      const a = rnd(0, 6.28), d = rnd(minD + 4, maxD + 14);
+      x = P.x + Math.sin(a) * d;
+      z = P.z + Math.cos(a) * d;
+    } else {
+      const i = ISL[curIsl], a = rnd(-1.35, 1.35), d = rnd(minD, maxD);
+      x = i.x + Math.sin(a) * d;
+      z = i.z + i.r + 24 + Math.cos(a) * d;
+    }
+    if (!nearLand(x, z)) return { x, z };
+  }
+  return null;
+}
+function xpMesh(g, geo, color, sx, sy, sz, x, y, z, opt) {
+  const m = mesh(geo, mat(color, opt), sx, sy, sz, x, y, z, g, false);
+  return m;
+}
+function xpSea(o) { return waterY(o.x, o.z, clock); }
+// 카메라가 목표를 바라보게 돌려요 (태블릿에서도 조준이 쉬워져요)
+function xpLookAt(o) {
+  cam.yaw = Math.atan2(o.x - P.x, o.z - P.z) + Math.PI;
+  P.face = cam.yaw + Math.PI;
+}
+function xpCan() { return ready && !DV.on && !GL.on && !SP.on && F.st === 'idle'; }
+// 부적 효과의 합 (단계가 높을수록 커져요)
+function amData() { return xs('am', { mat: {}, lv: {}, eq: [], made: 0 }); }
+function amFx(key) {
+  const d = amData();
+  return d.eq.reduce((a, id) => {
+    const c = CHARMS.find(x => x.id === id);
+    return a + (c && c.fx[key] ? c.fx[key] * (d.lv[id] || 0) : 0);
+  }, 0);
+}
+function matDef(id) { return MATS.find(m => m.id === id); }
+function matHave(id) { return amData().mat[id] || 0; }
+function matAdd(id, n) {
+  const d = amData();
+  d.mat[id] = Math.max(0, (d.mat[id] || 0) + n);
+  if (n > 0) exData2().got += n;
+}
+// 탐험 기록 (수첩과 업적에서 써요)
+function exData2() {
+  return xs('xp', { got: 0, spot: 0, flot: {}, letters: {}, surgeOk: 0, surgeNo: 0, surgeRow: 0, surgeBest: 0, clam: 0, pinch: 0, dig: 0, maps: 0, claim: {} });
+}
+
+/* =====================================================================
+   🫧 낚시 명당: 바다에 반짝이는 명당이 생겨요. 그 안에 찌를 던지면 보너스!
+   - 명당은 몇 번 낚거나 시간이 지나면 사라져요
+   ===================================================================== */
+const spots = [];
+let spotT = 8;
+function spotSpawn(kind) {
+  const at = xpWaterSpot(7, 13);
+  if (!at) return null;
+  const k = kind || xpPick(SPOTS), g = new THREE.Group();
+  const ringMat = new THREE.MeshBasicMaterial({ color: k.col, transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false });
+  const disc = new THREE.Mesh(new THREE.RingGeometry(2.3, 2.8, 28), ringMat);
+  disc.rotation.x = -Math.PI / 2;
+  g.add(disc);
+  const dots = [];
+  for (let i = 0; i < 7; i++) {
+    const m = xpMesh(g, SPH, '#' + k.col.toString(16).padStart(6, '0'), .16, .16, .16, rnd(-2, 2), 0, rnd(-2, 2), { emissive: k.col, emissiveIntensity: .6 });
+    dots.push(m);
+  }
+  g.position.set(at.x, .15, at.z);
+  scene.add(g);
+  const s = { k, g, dots, disc, x: at.x, z: at.z, t: 75, uses: 3 };
+  spots.push(s);
+  return s;
+}
+function spotRemove(s) {
+  const i = spots.indexOf(s);
+  if (i >= 0) spots.splice(i, 1);
+  scene.remove(s.g);
+  s.disc.geometry.dispose();
+  s.disc.material.dispose();
+}
+function spotAt(x, z) { return spots.find(s => Math.hypot(s.x - x, s.z - z) <= 3.4) || null; }
+function spotNearest() { return spots.slice().sort((a, b) => xpDist(a) - xpDist(b))[0] || null; }
+function spotApply(s, st) {
+  const f = s.k.fx, m = 1 + amFx('spot');
+  if (f.L) st.L += f.L * m;
+  if (f.lure) st.lure *= Math.max(.2, 1 - f.lure * m);
+  if (f.val) st.val *= 1 + f.val * m;
+  if (f.wt) st.wt *= 1 + f.wt * m;
+  if (f.xp) st.xp *= 1 + f.xp * m;
+}
+XH.frame.push(dt => {
+  spotT -= dt;
+  if (spotT <= 0) {
+    spotT = rnd(35, 60);
+    if (spots.length < 2 && !DV.on && !GL.on) {
+      const s = spotSpawn();
+      if (s && xpDist(s) < 45) toast(s.k.em + ' ' + s.k.n + ' 발견! 그 안에 찌를 던져 보세요', 2400);
+    }
+  }
+  for (let i = spots.length - 1; i >= 0; i--) {
+    const s = spots[i];
+    s.t -= dt;
+    if (s.t <= 0 || xpDist(s) > 90) { if (F.hot !== s || F.st === 'idle') spotRemove(s); continue; }
+    s.g.position.y = xpSea(s) + .22;
+    s.disc.material.opacity = .35 + .25 * Math.sin(P.t * 4 + i);
+    s.dots.forEach((m, j) => { m.position.y = Math.abs(Math.sin(P.t * (2 + j * .3) + j)) * (s.k.id === 'bird' ? 2.4 : .7) + (s.k.id === 'bird' ? .8 : 0); });
+  }
+});
+XH.catch.push(() => {
+  const s = F.hot;
+  if (!s) return;
+  F.hot = null;
+  exData2().spot++;
+  s.uses--;
+  if (s.uses <= 0 && spots.indexOf(s) >= 0) {
+    spotRemove(s);
+    toast('🫧 명당의 물고기를 다 낚았어요', 1600);
+  }
+});
+// 던질 세기 눈금: 명당이나 표류물을 바라보면 파워 게이지에 알맞은 위치가 표시돼요
+const aimMark = document.createElement('b');
+aimMark.style.cssText = 'position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:#fff;box-shadow:0 0 6px #000;display:none';
+$('power').style.position = 'relative';
+$('power').appendChild(aimMark);
+function aimPower() {
+  const fx = Math.sin(P.face), fz = Math.cos(P.face), rng = RODS[S.rod].rng;
+  let best = null;
+  spots.concat(flots).forEach(o => {
+    const dx = o.x - P.x, dz = o.z - P.z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+    if (side < 2.6 && along >= 5 && along <= rng && (!best || along < best)) best = along;
+  });
+  return best === null ? -1 : clamp((best - 4) / (rng - 4), 0, 1);
+}
+XH.frame.push(() => {
+  const p = F.st === 'charge' ? aimPower() : -1;
+  aimMark.style.display = p < 0 ? 'none' : 'block';
+  if (p >= 0) aimMark.style.left = (p * 100) + '%';
+});
+XCTX.push(items => {
+  if (!xpCan()) return;
+  const s = spotNearest();
+  if (s && xpDist(s) < 40) items.push([s.k.em + ' 명당 바라보기', () => { xpLookAt(s); toast(s.k.n + ' · ' + s.k.t + ' · 파워 눈금(흰 선)에 맞춰 던져요', 2600); }]);
+});
+
+/* =====================================================================
+   🛟 표류물: 바다에 떠다니는 물건. 배로 다가가거나 찌를 맞히면 건져요
+   ===================================================================== */
+const flots = [];
+let flotT = 18;
+function flotModel(k) {
+  const g = new THREE.Group();
+  if (k.id === 'barrel') {
+    const b = xpMesh(g, CYL, k.col, .45, 1.1, .45, 0, 0, 0);
+    b.rotation.z = Math.PI / 2;
+    xpMesh(g, CYL, '#334155', .48, .1, .48, -.3, 0, 0).rotation.z = Math.PI / 2;
+    xpMesh(g, CYL, '#334155', .48, .1, .48, .3, 0, 0).rotation.z = Math.PI / 2;
+  } else if (k.id === 'bottle') {
+    xpMesh(g, CYL, k.col, .2, .7, .2, 0, .15, 0, { transparent: true, opacity: .75 }).rotation.z = 1;
+    xpMesh(g, CYL, '#fef3c7', .08, .4, .08, 0, .15, 0).rotation.z = 1;
+  } else if (k.id === 'ring') {
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * 6.28;
+      xpMesh(g, SPH, i % 2 ? '#f8fafc' : k.col, .24, .18, .24, Math.cos(a) * .55, .1, Math.sin(a) * .55);
+    }
+  } else {
+    xpMesh(g, BOX, k.col, .9, .6, .9, 0, .1, 0);
+    xpMesh(g, BOX, k.id === 'gold' ? '#fef08a' : '#6b4423', .96, .12, .96, 0, .28, 0, k.id === 'gold' ? { emissive: '#a16207', emissiveIntensity: .6 } : undefined);
+  }
+  return g;
+}
+function flotSpawn(kind) {
+  const at = xpWaterSpot(6, 14);
+  if (!at) return null;
+  const k = kind || xpPick(FLOTS), g = flotModel(k);
+  g.position.set(at.x, 0, at.z);
+  scene.add(g);
+  const o = { k, g, x: at.x, z: at.z, t: 110, ph: rnd(0, 6) };
+  flots.push(o);
+  return o;
+}
+function flotRemove(o) {
+  const i = flots.indexOf(o);
+  if (i >= 0) flots.splice(i, 1);
+  scene.remove(o.g);
+}
+function flotCollect(o) {
+  if (flots.indexOf(o) < 0) return false;
+  const k = o.k, d = exData2(), extra = [];
+  flotRemove(o);
+  d.flot[k.id] = (d.flot[k.id] || 0) + 1;
+  if (k.mats) {
+    for (let i = 0; i < k.mats; i++) {
+      const m = xpPick(MATS.filter(x => x.isl === -1));
+      matAdd(m.id, 1);
+      extra.push(m.em);
+    }
+  }
+  if (k.letter) {
+    const left = LETTERS.map((t, i) => i).filter(i => !d.letters[i]);
+    const n = left.length ? pick(left) : ri(0, LETTERS.length - 1);
+    if (!d.letters[n]) { d.letters[n] = 1; extra.push('✉️ 새 편지'); }
+    if (Math.random() < .65) { tmAddPiece(); extra.push('🗺️ 지도 조각'); }
+  }
+  if (k.id === 'gold') { tmAddPiece(); extra.push('🗺️ 지도 조각'); }
+  const got = xGive(k.r);
+  toast(k.em + ' ' + k.n + ' 건짐! ' + got + (extra.length ? ' · ' + extra.join(' ') : ''), 3200);
+  setUi();
+  return true;
+}
+function flotAt(x, z) { return flots.find(o => Math.hypot(o.x - x, o.z - z) <= 2.6 + amFx('grab') * .5) || null; }
+XH.frame.push(dt => {
+  flotT -= dt;
+  if (flotT <= 0) {
+    flotT = rnd(40, 70);
+    if (flots.length < 3 && !DV.on && !GL.on) flotSpawn();
+  }
+  for (let i = flots.length - 1; i >= 0; i--) {
+    const o = flots[i];
+    o.t -= dt;
+    if (o.t <= 0 || xpDist(o) > 90) { flotRemove(o); continue; }
+    o.x += Math.sin(o.ph) * dt * (W.wind > 0 ? .35 : .08);
+    o.g.position.set(o.x, xpSea(o) + .1, o.z);
+    o.g.rotation.y += dt * .25;
+    o.g.rotation.x = Math.sin(P.t * 1.4 + o.ph) * .15;
+    if (B.on && !DV.on && xpDist(o) < 3.2 + amFx('grab')) flotCollect(o);
+  }
+});
+const _xpStartWait = startWait;
+startWait = function () {
+  F.hot = null;
+  const o = flotAt(F.target.x, F.target.z);
+  if (o) { reelIn(); flotCollect(o); return; }
+  const s = spotAt(F.target.x, F.target.z);
+  if (s) {
+    F.hot = s;
+    spotApply(s, F.s);
+    toast(s.k.em + ' 명당 명중! ' + s.k.t, 1800);
+    sfx(1250, .12);
+  }
+  _xpStartWait();
+};
+XCTX.push(items => {
+  if (!xpCan()) return;
+  const o = flots.slice().sort((a, b) => xpDist(a) - xpDist(b))[0];
+  if (o && xpDist(o) < 40) items.push([o.k.em + ' 표류물 바라보기', () => { xpLookAt(o); toast(B.on ? '배로 가까이 가면 건져요' : '찌를 표류물에 맞히면 건져요 (흰 눈금)', 2400); }]);
+});
+
+/* =====================================================================
+   🤸 릴링 돌발 행동: 희귀 이상 물고기는 릴링 중에 도약 · 돌진 · 몸부림을 해요
+   - 알맞게 대처하면 진행도가 크게 오르고, 놓치면 조금 깎여요
+   ===================================================================== */
+const surgeEl = document.createElement('div');
+surgeEl.style.cssText = 'display:none;text-align:center;font-weight:900;font-size:18px;border-radius:12px;padding:7px 10px;margin-bottom:8px;color:#08111f';
+$('reel').insertBefore(surgeEl, $('reel').firstChild);
+function surgeStart(R, kind) {
+  const k = kind || pick(SURGES), len = (1.5 + (k.id === 'shake' ? .5 : 0)) * (1 + amFx('surge'));
+  // lead 동안은 예고만 하고 판정하지 않아요
+  R.sg = { k, lead: .6, left: len, len, good: 0, taps: 0, was: F.keyDown };
+  surgeEl.style.background = k.col;
+  surgeEl.textContent = k.em + ' ' + k.n + ' ' + k.t;
+  surgeEl.style.display = 'block';
+  sfx(k.id === 'dash' ? 520 : 880, .12, 'square');
+}
+function surgeStep(R, dt) {
+  const g = R.sg;
+  if (g.lead > 0) { g.lead -= dt; g.was = F.keyDown; return; }
+  const step = Math.min(dt, g.left);
+  g.left -= step;
+  if (g.k.id === 'jump' && !F.keyDown) g.good += step;
+  if (g.k.id === 'dash' && F.keyDown) g.good += step;
+  if (g.k.id === 'shake' && F.keyDown && !g.was) g.taps++;
+  g.was = F.keyDown;
+  // 대처하는 동안에는 진행도가 거의 줄지 않아요
+  R.prog = Math.max(R.prog, .06);
+  surgeEl.textContent = g.k.em + ' ' + g.k.n + ' ' + g.k.t + (g.k.id === 'shake' ? ' (' + Math.min(g.taps, 2) + '/2)' : '') + ' ' + '▮'.repeat(Math.max(0, Math.ceil(g.left * 4)));
+  if (g.left <= 0) surgeEnd(R);
+}
+function surgeEnd(R) {
+  const g = R.sg, d = exData2();
+  const ok = g.k.id === 'shake' ? g.taps >= 2 : g.good / g.len >= .6;
+  R.sg = null;
+  R.sgWait = rnd(3.5, 6);
+  surgeEl.style.display = 'none';
+  if (ok) {
+    R.prog += .14;
+    R.sgOk = (R.sgOk || 0) + 1;
+    d.surgeOk++;
+    d.surgeRow++;
+    d.surgeBest = Math.max(d.surgeBest, d.surgeRow);
+    sfx(1350, .12);
+  } else {
+    R.prog -= .08;
+    d.surgeNo++;
+    d.surgeRow = 0;
+    sfx(200, .15, 'sawtooth');
+  }
+  toast(ok ? '👍 멋진 대처! 진행도 상승' : '💦 대처 실패… 진행도 감소', 1000);
+}
+const _xpReel = updateReel;
+updateReel = function (dt) {
+  const R = F.reel, f = F.fish;
+  if (R && f && !f.crate && f.rar >= 1) {
+    if (R.sgWait === undefined) R.sgWait = rnd(1.4, 3);
+    if (R.sg) surgeStep(R, dt);
+    else {
+      R.sgWait -= dt;
+      if (R.sgWait <= 0 && R.prog < .85) surgeStart(R);
+    }
+    if (R.sgOk) F.surgeBonus = R.sgOk;
+  }
+  _xpReel(dt);
+};
+const _xpReelIn = reelIn;
+reelIn = function () {
+  F.hot = null;
+  surgeEl.style.display = 'none';
+  F.surgeBonus = 0;
+  _xpReelIn();
+};
+XH.catch.push((it) => {
+  const n = F.surgeBonus || 0;
+  if (!n) return;
+  F.surgeBonus = 0;
+  const e = Math.round(it.v * .05 * Math.min(4, n));
+  it.v += e;
+});
+XH.lose.push(() => { F.hot = null; });
+
+/* =====================================================================
+   🐚 해변 채집: 섬 곳곳에 재료가 떨어져 있어요. 걸어가면 자동으로 주워요
+   ===================================================================== */
+const forage = [];
+let forageT = 2, forageIsl = -1;
+function forageClear() {
+  forage.forEach(o => scene.remove(o.g));
+  forage.length = 0;
+}
+function forageModel(m) {
+  const g = new THREE.Group();
+  const col = { shell: '#fbcfe8', wood: '#8a5a2b', glass: '#38bdf8', star: '#fb923c', pine: '#7c4a1e', frost: '#e0f2fe', spore: '#a855f7', amber: '#f59e0b', obsid: '#111827', rune: '#5eead4', coin: '#facc15', coral: '#fb7185' }[m.id] || '#ffffff';
+  const glow = { emissive: col, emissiveIntensity: .35 };
+  if (m.id === 'wood') xpMesh(g, CYL, col, .13, .9, .13, 0, .1, 0).rotation.z = Math.PI / 2;
+  else if (m.id === 'coin') xpMesh(g, CYL, col, .28, .08, .28, 0, .1, 0, glow);
+  else if (m.id === 'coral') {
+    xpMesh(g, CYL, col, .09, .6, .09, 0, .3, 0);
+    xpMesh(g, CYL, col, .07, .4, .07, .16, .35, 0).rotation.z = -.7;
+  } else if (m.id === 'star') {
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * 6.28, arm = xpMesh(g, BOX, col, .12, .08, .34, Math.sin(a) * .17, .08, Math.cos(a) * .17);
+      arm.rotation.y = a;
+    }
+  } else xpMesh(g, m.id === 'frost' || m.id === 'rune' ? CON : SPH, col, .24, m.id === 'shell' ? .12 : .26, .24, 0, .18, 0, glow);
+  // 눈에 잘 띄도록 위에 작은 반짝이를 띄워요
+  const sp = xpMesh(g, SPH, '#fff7c2', .07, .07, .07, 0, .9, 0, { emissive: '#fde047', emissiveIntensity: 1 });
+  g.userData.spark = sp;
+  return g;
+}
+function forageSpawn(isl, kind) {
+  const i = ISL[isl], a = rnd(0, 6.28), d = rnd(3, i.r - 3);
+  const m = kind || xpPick(MATS.filter(x => x.isl === -1 || x.isl === isl));
+  const o = { m, isl, x: i.x + Math.cos(a) * d, z: i.z + Math.sin(a) * d, g: forageModel(m) };
+  o.g.position.set(o.x, .42, o.z);
+  scene.add(o.g);
+  forage.push(o);
+  return o;
+}
+// 섬마다 남은 개수를 기억해서, 섬을 오가도 무한히 새로 생기지 않아요
+const forageStock = {};
+function forageGrab(o) {
+  const i = forage.indexOf(o);
+  if (i < 0) return false;
+  forage.splice(i, 1);
+  scene.remove(o.g);
+  matAdd(o.m.id, 1);
+  forageStock[o.isl] = Math.max(0, (forageStock[o.isl] || 0) - 1);
+  toast(o.m.em + ' ' + o.m.n + ' +1 (보유 ' + matHave(o.m.id) + ')', 1300);
+  sfx(990, .08);
+  return true;
+}
+XH.frame.push(dt => {
+  if (forageIsl !== curIsl) {
+    forageIsl = curIsl;
+    forageClear();
+    if (forageStock[curIsl] === undefined) forageStock[curIsl] = 4;
+    for (let k = 0; k < forageStock[curIsl]; k++) forageSpawn(curIsl);
+  }
+  forageT -= dt;
+  if (forageT <= 0) {
+    forageT = 30;
+    for (const k in forageStock) forageStock[k] = Math.min(6, forageStock[k] + 1);
+    if (forage.length < forageStock[curIsl]) forageSpawn(curIsl);
+  }
+  const reach = 1.3 + amFx('grab');
+  for (let i = forage.length - 1; i >= 0; i--) {
+    const o = forage[i];
+    o.g.userData.spark.position.y = .8 + Math.sin(P.t * 3 + i) * .15;
+    if (!B.on && !DV.on && !GL.on && xpDist(o) < reach) forageGrab(o);
+  }
+});
+
+/* =====================================================================
+   📿 부적 공방: 채집한 재료로 부적을 만들고 두 개까지 지녀요 (3단계까지 강화)
+   ===================================================================== */
+const AM_MAX = 3, AM_SLOTS = 2;
+function amNeed(c) {
+  const next = (amData().lv[c.id] || 0) + 1, out = {};
+  for (const k in c.need) out[k] = c.need[k] * next;
+  return out;
+}
+function amCost(c) {
+  const next = (amData().lv[c.id] || 0) + 1;
+  return c.coin * next * next;
+}
+function amCan(c) {
+  if ((amData().lv[c.id] || 0) >= AM_MAX || S.coins < amCost(c)) return false;
+  const n = amNeed(c);
+  return Object.keys(n).every(k => matHave(k) >= n[k]);
+}
+function amCraft(id) {
+  const c = CHARMS.find(x => x.id === id);
+  if (!c || !amCan(c)) { toast('재료나 코인이 부족해요'); return false; }
+  const d = amData(), n = amNeed(c);
+  S.coins -= amCost(c);
+  for (const k in n) matAdd(k, -n[k]);
+  d.lv[id] = (d.lv[id] || 0) + 1;
+  d.made++;
+  if (d.eq.indexOf(id) < 0 && d.eq.length < AM_SLOTS) d.eq.push(id);
+  toast(c.em + ' ' + c.n + ' ' + d.lv[id] + '단계 완성!', 2600);
+  sfx(1100, .15);
+  saveNow();
+  setUi();
+  return true;
+}
+function amEquip(id) {
+  const d = amData(), i = d.eq.indexOf(id);
+  if (i >= 0) d.eq.splice(i, 1);
+  else {
+    if (!d.lv[id]) return false;
+    if (d.eq.length >= AM_SLOTS) d.eq.shift();
+    d.eq.push(id);
+  }
+  saveNow();
+  setUi();
+  return true;
+}
+function matSell(id, all) {
+  const m = matDef(id), have = matHave(id);
+  if (!m || have < 1) return false;
+  const n = all ? have : 1, v = m.sell * n;
+  matAdd(id, -n);
+  S.coins += v;
+  S.st.earned += v;
+  toast('🪙 ' + m.n + ' ' + n + '개를 ' + fmt(v) + '에 팔았어요', 1600);
+  saveNow();
+  setUi();
+  return true;
+}
+const _amStats = stats;
+stats = function () {
+  const s = _amStats();
+  s.L += amFx('L');
+  s.xp *= 1 + amFx('xp');
+  s.lure *= Math.max(.5, 1 - amFx('lure'));
+  s.ctl = Math.min(.72, s.ctl + amFx('ctl'));
+  s.wt *= 1 + amFx('wt');
+  s.val *= 1 + amFx('val');
+  s.mut *= 1 + amFx('mut');
+  return s;
+};
+let amTab = 'charm';
+MORE.push({
+  id: 'am', em: '📿', n: '부적 공방', d: '해변 재료로 부적 만들기',
+  badge: () => CHARMS.some(c => !amData().lv[c.id] && amCan(c)),
+  html() {
+    const d = amData();
+    let h = `<div class="tabs"><button data-at="charm" class="${amTab === 'charm' ? 'on' : ''}">📿 부적</button><button data-at="mat" class="${amTab === 'mat' ? 'on' : ''}">🐚 재료 주머니</button></div>`;
+    if (amTab === 'mat') {
+      h += '<p style="font-size:12px;opacity:.8;text-align:center">섬을 걸어 다니면 재료를 주워요. 진주는 다이빙 중 조개에서 나와요.</p>';
+      MATS.forEach(m => {
+        const n = matHave(m.id), where = m.isl >= 0 ? ISLN[m.isl] : m.isl === -2 ? '다이빙 조개' : '모든 섬 · 표류 상자';
+        h += `<div class="row" style="padding:6px 10px"><div class="em">${m.em}</div><div class="tx"><b>${m.n} × ${n}</b><small>${where} · 개당 🪙 ${fmt(m.sell)}</small></div><button data-as="${m.id}" class="${n ? '' : 'dis'}">1개 팔기</button></div>`;
+      });
+      return h;
+    }
+    h += `<p style="font-size:12px;opacity:.85;text-align:center">지닌 부적 ${d.eq.length}/${AM_SLOTS} · 만들거나 강화한 횟수 ${d.made}</p>`;
+    CHARMS.forEach(c => {
+      const lv = d.lv[c.id] || 0, on = d.eq.indexOf(c.id) >= 0, n = amNeed(c);
+      const need = Object.keys(n).map(k => `${matDef(k).em}${Math.min(matHave(k), n[k])}/${n[k]}`).join(' ');
+      h += `<div class="row" style="${on ? 'outline:2px solid #22d3ee' : ''}"><div class="em">${c.em}</div><div class="tx"><b>${c.n} ${'★'.repeat(lv)}</b><small>${c.t} (단계마다)<br>${lv >= AM_MAX ? '최고 단계' : need + ' · 🪙 ' + fmt(amCost(c))}</small></div>`;
+      h += '<div style="display:flex;flex-direction:column;gap:4px">';
+      if (lv < AM_MAX) h += `<button data-ac="${c.id}" class="${amCan(c) ? '' : 'dis'}">${lv ? '강화' : '제작'}</button>`;
+      if (lv) h += `<button data-ae="${c.id}" class="eq">${on ? '벗기' : '지니기'}</button>`;
+      h += '</div></div>';
+    });
+    return h;
+  },
+  bind(q) {
+    q('[data-at]').forEach(b => { b.onclick = () => { amTab = b.dataset.at; moreRender(); }; });
+    q('[data-ac]').forEach(b => { b.onclick = () => { amCraft(b.dataset.ac); moreRender(); }; });
+    q('[data-ae]').forEach(b => { b.onclick = () => { amEquip(b.dataset.ae); moreRender(); }; });
+    q('[data-as]').forEach(b => { b.onclick = () => { matSell(b.dataset.as); moreRender(); }; });
+  }
+});
+
+/* =====================================================================
+   🗺️ 보물 지도: 지도 조각 4장을 모으면 어느 섬에 보물 자리가 정해져요
+   - 그 섬에서 '파기' 버튼의 온도를 보며 자리를 찾아 파요
+   ===================================================================== */
+const TM_PIECES = 4;
+function tmData() { return xs('tm', { pc: 0, site: null, found: 0, tries: 0 }); }
+function tmNewSite() {
+  const k = ri(0, ISL.length - 1), i = ISL[k], a = rnd(0, 6.28), d = rnd(3, i.r - 4);
+  return { isl: k, x: Math.round((i.x + Math.cos(a) * d) * 10) / 10, z: Math.round((i.z + Math.sin(a) * d) * 10) / 10 };
+}
+function tmAddPiece() {
+  const d = tmData();
+  d.pc++;
+  exData2().maps++;
+  tmAssemble();
+}
+function tmAssemble() {
+  const d = tmData();
+  if (d.site || d.pc < TM_PIECES) return false;
+  d.pc -= TM_PIECES;
+  d.site = tmNewSite();
+  d.tries = 0;
+  const k = d.site.isl;
+  setTimeout(() => toast('🗺️ 보물 지도 완성! ' + ISLE[k] + ' ' + ISLN[k] + '에 보물이 있어요', 3600), 3300);
+  return true;
+}
+function tmBuyPrice() { return xScale(5000); }
+function tmBuyPiece() {
+  const p = tmBuyPrice();
+  if (S.coins < p) { toast('코인이 부족해요'); return false; }
+  S.coins -= p;
+  tmAddPiece();
+  saveNow();
+  setUi();
+  return true;
+}
+function tmHeat(dist) {
+  if (dist < 2) return '🔥 바로 여기!';
+  if (dist < 5) return '♨️ 뜨거워요';
+  if (dist < 10) return '🌤️ 따뜻해요';
+  if (dist < 18) return '🍃 미지근해요';
+  return '🧊 차가워요';
+}
+const tmMarkG = new THREE.Group();
+[.75, -.75].forEach(r => { xpMesh(tmMarkG, BOX, '#dc2626', 1.5, .08, .22, 0, 0, 0).rotation.y = r; });
+tmMarkG.visible = false;
+scene.add(tmMarkG);
+function tmDig() {
+  const d = tmData(), s = d.site;
+  if (!s || !xpCan() || B.on || curIsl !== s.isl) return false;
+  const dist = xpDist(s);
+  d.tries++;
+  ring(P.x, P.z, 0xd6a45c);
+  sfx(130, .2, 'sawtooth');
+  if (dist >= 2) { toast('⛏️ 아무것도 없어요 · ' + tmHeat(dist), 1800); return false; }
+  d.site = null;
+  d.found++;
+  exData2().dig++;
+  const quick = d.tries <= 3;
+  const rw = { c: 6000 + (quick ? 3000 : 0), x: 350, it: { chest: 1 } };
+  if (d.found % 3 === 0) rw.rel = 1;
+  const m = xpPick(MATS.filter(x => x.isl === s.isl));
+  matAdd(m.id, 3);
+  toast('💰 보물 발견! ' + xGive(rw) + ' · ' + m.em + '×3' + (quick ? ' · ⚡ 빠른 발굴' : ''), 3600);
+  tmAssemble();
+  saveNow();
+  setUi();
+  return true;
+}
+XH.frame.push(() => {
+  const s = tmData().site;
+  const show = !!s && curIsl === s.isl && !DV.on && xpDist(s) < 4.5;
+  tmMarkG.visible = show;
+  if (show) tmMarkG.position.set(s.x, .5, s.z);
+});
+XCTX.push(items => {
+  const s = tmData().site;
+  if (!s || !xpCan() || B.on || curIsl !== s.isl || !onIsland(P.x, P.z)) return;
+  items.push(['⛏️ 파기 · ' + tmHeat(xpDist(s)), tmDig]);
+});
+MORE.push({
+  id: 'tm', em: '🗺️', n: '보물 지도', d: '조각 모아 섬에서 발굴',
+  badge: () => !!tmData().site,
+  html() {
+    const d = tmData();
+    let h = `<div class="row"><div class="em">🧩</div><div class="tx"><b>지도 조각 ${d.pc}/${TM_PIECES}</b><small>유리병 · 황금 표류 상자에서 나와요</small><div class="xp2"><i style="width:${Math.min(100, d.pc / TM_PIECES * 100)}%"></i></div></div></div>`;
+    if (d.site) h += `<div class="row" style="outline:2px solid #facc15"><div class="em">${ISLE[d.site.isl]}</div><div class="tx"><b>보물 자리: ${ISLN[d.site.isl]}</b><small>섬에 내려서 '파기' 버튼의 온도를 따라가요 · 파 본 횟수 ${d.tries} (3번 안에 찾으면 보너스)</small></div></div>`;
+    else h += '<p style="font-size:13px;text-align:center;opacity:.8">아직 완성한 지도가 없어요</p>';
+    h += `<button class="btn ${S.coins >= tmBuyPrice() ? 'p' : ''}" data-tb="1">🧓 노인에게 조각 사기 · 🪙 ${fmt(tmBuyPrice())}</button>`;
+    h += `<p style="font-size:12px;text-align:center;opacity:.75">지금까지 찾은 보물 ${d.found}개 · 세 번째마다 🔮 인챈트 유물</p>`;
+    return h;
+  },
+  bind(q) { q('[data-tb]').forEach(b => { b.onclick = () => { tmBuyPiece(); moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🦪 진주 조개: 다이빙하면 바닥에 큰 조개가 있어요. 입을 벌렸을 때 열어야 해요
+   - 닫혀 있을 때 손대면 물려서 산소가 줄어요
+   ===================================================================== */
+const clams = [];
+function clamClear() {
+  clams.forEach(c => scene.remove(c.g));
+  clams.length = 0;
+}
+function clamSpawn(x, z) {
+  const g = new THREE.Group();
+  xpMesh(g, SPH, '#8b7e9e', .85, .28, .7, 0, 0, 0);
+  const lid = new THREE.Group();
+  lid.position.set(0, .12, -.6);
+  xpMesh(lid, SPH, '#a897bd', .85, .25, .7, 0, 0, .6);
+  g.add(lid);
+  const gem = xpMesh(g, SPH, '#f8fafc', .2, .2, .2, 0, .2, .1, { emissive: '#e0f2fe', emissiveIntensity: .8 });
+  g.position.set(x, -5.2, z);
+  scene.add(g);
+  const c = { g, lid, gem, x, z, ph: rnd(0, 4), done: false };
+  clams.push(c);
+  return c;
+}
+function clamIsOpen(c) { return (P.t + c.ph) % 4 < 1.9; }
+function clamOpen(c) {
+  if (!DV.on || c.done || xpDist(c) > 3) return false;
+  const d = exData2();
+  if (!clamIsOpen(c)) {
+    DV.o2 = Math.max(.5, DV.o2 - 4);
+    d.pinch++;
+    toast('🦪 앗! 조개에 물렸어요 (산소 -4초) · 입을 벌릴 때 열어요', 1800);
+    sfx(150, .2, 'sawtooth');
+    return false;
+  }
+  c.done = true;
+  c.gem.visible = false;
+  d.clam++;
+  const r = Math.random();
+  const black = r < .06 + Math.min(.06, S.lv * .001);
+  if (black) { matAdd('bpearl', 1); toast('🟣 흑진주를 찾았어요!', 2400); }
+  else if (r < .75) { const n = r < .15 ? 2 : 1; matAdd('pearl', n); toast('⚪ 진주 ×' + n, 1600); }
+  else { matAdd('coral', 1); toast('🪸 진주 대신 산호 가지가 있었어요', 1600); }
+  sfx(1500, .15);
+  saveNow();
+  return true;
+}
+function clamNearest() { return clams.filter(c => !c.done).sort((a, b) => xpDist(a) - xpDist(b))[0] || null; }
+const _clDive = toggleDive;
+toggleDive = function () {
+  const was = DV.on;
+  _clDive();
+  if (was || !DV.on) return;
+  clamClear();
+  for (let k = 0, n = 0; k < 40 && n < 3; k++) {
+    const a = rnd(0, 6.28), r = rnd(5, 18), x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;
+    if (!nearLand(x, z)) { clamSpawn(x, z); n++; }
+  }
+  setCtx();
+};
+XH.frame.push(() => {
+  if (!DV.on) { if (clams.length) clamClear(); return; }
+  clams.forEach(c => {
+    const open = c.done || clamIsOpen(c);
+    c.lid.rotation.x += ((open ? -.85 : 0) - c.lid.rotation.x) * .2;
+    c.gem.visible = !c.done && open;
+  });
+});
+XCTX.push(items => {
+  if (!DV.on) return;
+  const c = clamNearest();
+  if (c && xpDist(c) < 3) items.push(['🦪 조개 열기', () => { clamOpen(c); }]);
+});
+
+/* =====================================================================
+   📷 바다 생물 사진첩: 가끔 나타나는 바다 생물을 찍어요
+   - 가까이에서, 화면 가운데에 두고 찍을수록 별이 많아요 (최대 3개)
+   ===================================================================== */
+let critter = null, critterT = 25;
+function phData() { return xs('ph', { star: {}, shots: 0, claim: {} }); }
+function critterModel(c) {
+  const g = new THREE.Group(), parts = [];
+  const body = (col, sx, sy, sz, x, y, z, opt) => xpMesh(g, SPH, col, sx, sy, sz, x, y, z, opt);
+  if (c.id === 'gull') {
+    for (let i = 0; i < 4; i++) {
+      const b = new THREE.Group();
+      b.position.set(Math.cos(i * 1.6) * 2, 5 + i * .4, Math.sin(i * 1.6) * 2);
+      xpMesh(b, SPH, '#f8fafc', .2, .18, .4, 0, 0, 0);
+      xpMesh(b, BOX, '#cbd5e1', 1.3, .05, .28, 0, .08, 0);
+      g.add(b);
+      parts.push(b);
+    }
+  } else if (c.id === 'dolphin') {
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Group();
+      b.position.x = (i - 1) * 2.2;
+      xpMesh(b, SPH, '#64748b', .45, .45, 1.2, 0, 0, 0);
+      xpMesh(b, CON, '#475569', .22, .55, .12, 0, .55, 0);
+      xpMesh(b, BOX, '#475569', .9, .08, .35, 0, 0, -1.3);
+      g.add(b);
+      parts.push(b);
+    }
+  } else if (c.id === 'turtle') {
+    body('#3f7d3a', 1.1, .45, 1.3, 0, 0, 0);
+    body('#86efac', .35, .3, .4, 0, .1, 1.45);
+    [[-1, .6], [1, .6], [-1, -.7], [1, -.7]].forEach(p => parts.push(xpMesh(g, BOX, '#65a30d', .75, .1, .35, p[0], -.05, p[1])));
+  } else if (c.id === 'seal') {
+    body('#7c6f64', .6, .75, .6, 0, .25, 0);
+    body('#1c1917', .09, .09, .09, -.22, .55, .52);
+    body('#1c1917', .09, .09, .09, .22, .55, .52);
+    parts.push(body('#a8a29e', .3, .18, .25, 0, .28, .55));
+  } else if (c.id === 'fin') {
+    parts.push(xpMesh(g, CON, '#475569', .55, 1.3, .14, 0, .5, 0));
+    xpMesh(g, CON, '#334155', .25, .55, .09, 0, .2, -1.6);
+  } else if (c.id === 'manta') {
+    body('#1e293b', .8, .22, 1.2, 0, 0, 0);
+    [-1, 1].forEach(s => parts.push(xpMesh(g, BOX, '#334155', 1.8, .1, 1, s * 1.45, 0, 0)));
+    xpMesh(g, BOX, '#1e293b', .08, .06, 1.8, 0, 0, -1.9);
+  } else if (c.id === 'whale') {
+    body('#334e68', 1.8, 1.2, 4, 0, -.3, 0);
+    xpMesh(g, BOX, '#243b53', 2.6, .15, .9, 0, .1, -4.3);
+    for (let i = 0; i < 6; i++) parts.push(body('#e0f2fe', .22, .22, .22, 0, 2, 2, { transparent: true, opacity: .8 }));
+  } else if (c.id === 'jelly') {
+    for (let i = 0; i < 9; i++) parts.push(body('#67e8f9', .35, .25, .35, rnd(-3, 3), 0, rnd(-3, 3), { emissive: '#22d3ee', emissiveIntensity: 1, transparent: true, opacity: .8 }));
+  } else {
+    for (let i = 0; i < 9; i++) parts.push(body(i ? '#15803d' : '#22c55e', .75 - i * .05, .75 - i * .05, .8, 0, 0, -i * 1.15));
+    [-.3, .3].forEach(x => body('#fde047', .12, .12, .12, x, 1.3, .6, { emissive: '#facc15', emissiveIntensity: 1 }));
+  }
+  g.userData.parts = parts;
+  return g;
+}
+function critterAnimate(o, dt) {
+  const p = o.g.userData.parts, t = o.age, id = o.c.id;
+  o.a += dt * o.c.sp / o.rad;
+  o.x = o.cx + Math.cos(o.a) * o.rad;
+  o.z = o.cz + Math.sin(o.a) * o.rad;
+  let y = xpSea(o);
+  if (id === 'gull') p.forEach((b, i) => { b.children[1].scale.y = .05; b.children[1].rotation.z = Math.sin(t * 7 + i) * .35; });
+  else if (id === 'dolphin') p.forEach((b, i) => { const k = Math.sin(t * 2.2 + i * 1.3); b.position.y = Math.max(-1, k * 2.1); b.rotation.x = -Math.cos(t * 2.2 + i * 1.3) * .7; });
+  else if (id === 'turtle') p.forEach((m, i) => { m.rotation.y = Math.sin(t * 3 + i * 1.5) * .45; });
+  else if (id === 'seal') y += Math.sin(t * .9) * .5 - .15;
+  else if (id === 'manta') { y += Math.max(0, Math.sin(t * .8)) * 2.4 - .1; p.forEach((m, i) => { m.rotation.z = Math.sin(t * 3) * (i ? -.4 : .4); }); }
+  else if (id === 'whale') p.forEach((m, i) => { const k = (t * .8 + i / 6) % 1; m.visible = (t % 6) < 2.4; m.position.set(Math.sin(i * 2.1) * k * .9, 1 + k * 3, 2); });
+  else if (id === 'jelly') p.forEach((m, i) => { m.position.y = Math.sin(t * 1.5 + i) * .3 - .1; });
+  else if (id === 'serpent') p.forEach((m, i) => { m.position.y = Math.sin(t * 3 - i * .8) * .9 + (i ? 0 : 1); });
+  o.g.position.set(o.x, y, o.z);
+  o.g.rotation.y = -o.a;
+}
+function critterPlace(c) {
+  for (let k = 0; k < 60; k++) {
+    const a = rnd(0, 6.28), d = rnd(12, 34), cx = P.x + Math.sin(a) * d, cz = P.z + Math.cos(a) * d, rad = rnd(3.5, 6);
+    if (dist2land(cx, cz) > c.far + rad) return { cx, cz, rad };
+  }
+  return null;
+}
+function critterRemove() {
+  if (!critter) return;
+  scene.remove(critter.g);
+  critter = null;
+}
+function critterSpawn(kind) {
+  const c = kind || xpPick(CREATURES.filter(x => !x.night || isNight()));
+  const at = critterPlace(c);
+  if (!at) return null;
+  critterRemove();
+  const g = critterModel(c);
+  critter = Object.assign({ c, g, a: rnd(0, 6.28), age: 0, t: 50, shot: false, x: at.cx, z: at.cz }, at);
+  scene.add(g);
+  critterAnimate(critter, 0);
+  toast('📷 ' + c.em + ' ' + c.n + ' 출현! 사진을 찍어 보세요', 2600);
+  return critter;
+}
+function photoStars(o) {
+  const dist = xpDist(o);
+  let diff = Math.atan2(o.x - P.x, o.z - P.z) - (cam.yaw + Math.PI);
+  diff = Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff)));
+  if (diff > .75 || dist > 48) return 0;
+  return 1 + (dist < 22 ? 1 : 0) + (diff < .22 ? 1 : 0);
+}
+const flashEl = document.createElement('div');
+flashEl.style.cssText = 'position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:15;transition:opacity .35s';
+document.body.appendChild(flashEl);
+function photoShoot() {
+  const o = critter;
+  if (!o || !ready || DV.on) return false;
+  if (o.shot) { toast('이미 찍었어요. 다음 기회를 기다려요'); return false; }
+  const n = photoStars(o);
+  if (!n) { toast(xpDist(o) > 48 ? '너무 멀어요! 더 가까이 가요' : '화면 가운데에 오도록 시점을 돌려요'); return false; }
+  const d = phData(), c = o.c, old = d.star[c.id] || 0;
+  o.shot = true;
+  o.t = Math.min(o.t, 12);
+  d.shots++;
+  flashEl.style.opacity = .85;
+  setTimeout(() => { flashEl.style.opacity = 0; }, 90);
+  sfx(1800, .05, 'square');
+  let msg = c.em + ' ' + c.n + ' ' + '⭐'.repeat(n);
+  if (n > old) {
+    d.star[c.id] = n;
+    const share = (n - old) / 3;
+    msg += ' · ' + (old ? '최고 기록! ' : '새 사진! ') + xGive({ c: Math.round(c.r.c * share), x: Math.round(c.r.x * share), it: old ? undefined : c.r.it, rel: old ? undefined : c.r.rel });
+  } else {
+    const v = xScale(Math.round(c.r.c * .08));
+    S.coins += v;
+    S.st.earned += v;
+    msg += ' · 잡지사 원고료 🪙 ' + fmt(v);
+    saveNow();
+  }
+  toast(msg, 3200);
+  setUi();
+  return true;
+}
+XH.frame.push(dt => {
+  if (!critter) {
+    critterT -= dt;
+    if (critterT <= 0) {
+      critterT = rnd(55, 100);
+      if (!DV.on && !GL.on) critterSpawn();
+    }
+    return;
+  }
+  critter.age += dt;
+  critter.t -= dt;
+  critterAnimate(critter, dt);
+  if (critter.t <= 0 || xpDist(critter) > 100 || (critter.c.night && !isNight())) critterRemove();
+});
+XCTX.push(items => {
+  if (!critter || critter.shot || !xpCan() || xpDist(critter) > 60) return;
+  const o = critter, n = photoStars(o);
+  items.push(['📷 사진 찍기 ' + (n ? '⭐'.repeat(n) : '(조준 필요)'), photoShoot]);
+  items.push([o.c.em + ' 생물 바라보기', () => { xpLookAt(o); setCtx(); }]);
+});
+function phTotal() { return CREATURES.reduce((a, c) => a + (phData().star[c.id] || 0), 0); }
+const PH_RW = [
+  { n: 5, r: { c: 3000, x: 150 } },
+  { n: 11, r: { c: 10000, x: 400, it: { crate2: 2 } } },
+  { n: 18, r: { c: 30000, x: 900, it: { chest: 2 } } },
+  { n: 27, r: { c: 120000, x: 3000, it: { chest: 3 }, rel: 2 } }
+];
+function phReady(i) { return phTotal() >= PH_RW[i].n && !phData().claim[i]; }
+function phClaim(i) {
+  if (!phReady(i)) return false;
+  phData().claim[i] = 1;
+  toast('📷 사진전 보상 ' + xGive(PH_RW[i].r), 3000);
+  return true;
+}
+MORE.push({
+  id: 'ph', em: '📷', n: '바다 사진첩', d: '바다 생물을 찍어 별 모으기',
+  badge: () => PH_RW.some((x, i) => phReady(i)),
+  html() {
+    const d = phData();
+    let h = `<p style="text-align:center;font-size:13px">모은 별 <b>${phTotal()}</b>/${CREATURES.length * 3} · 찍은 사진 ${d.shots}장</p><div class="pgrid">`;
+    CREATURES.forEach(c => {
+      const n = d.star[c.id] || 0;
+      h += `<div class="pc" style="cursor:default;opacity:${n ? 1 : .6}"><div class="e">${n ? c.em : '❓'}</div><b>${n ? c.n : '???'}</b>${'⭐'.repeat(n) || (c.night ? '🌙 밤에만' : '아직')}<br><span style="opacity:.75">${c.t}</span></div>`;
+    });
+    h += '</div><h3>사진전 보상</h3>';
+    PH_RW.forEach((x, i) => { h += `<div class="row" style="padding:6px 10px"><div class="tx"><b>별 ${x.n}개</b><small>${xRw(x.r)}</small></div><button data-pr="${i}" class="${phReady(i) ? '' : 'dis'}">${d.claim[i] ? '✅' : '받기'}</button></div>`; });
+    return h;
+  },
+  bind(q) { q('[data-pr]').forEach(b => { b.onclick = () => { phClaim(+b.dataset.pr); moreRender(); }; }); }
+});
+
+/* =====================================================================
+   🧳 탐험 수첩: 명당 · 표류물 · 돌발 대처 · 채집 · 조개 · 발굴 기록과 단계 목표, 주운 편지
+   ===================================================================== */
+const XG = [
+  { id: 'spot', em: '🫧', n: '명당에서 낚기', v: () => exData2().spot, g: [5, 30, 100], c: 1500 },
+  { id: 'flot', em: '🛟', n: '표류물 건지기', v: () => Object.values(exData2().flot).reduce((a, b) => a + b, 0), g: [5, 25, 80], c: 1800 },
+  { id: 'surge', em: '🤸', n: '돌발 행동 대처', v: () => exData2().surgeOk, g: [10, 60, 200], c: 1600 },
+  { id: 'row', em: '🔥', n: '연속 대처 기록', v: () => exData2().surgeBest, g: [3, 8, 15], c: 2500 },
+  { id: 'mat', em: '🐚', n: '재료 모으기', v: () => exData2().got, g: [30, 150, 500], c: 1200 },
+  { id: 'clam', em: '🦪', n: '진주 조개 열기', v: () => exData2().clam, g: [3, 20, 60], c: 2200 },
+  { id: 'dig', em: '💰', n: '보물 발굴', v: () => exData2().dig, g: [1, 5, 15], c: 4000 },
+  { id: 'mail', em: '✉️', n: '병 편지 모으기', v: () => Object.keys(exData2().letters).length, g: [3, 7, LETTERS.length], c: 3000 }
+];
+function xgStage(g) { return exData2().claim[g.id] || 0; }
+function xgReady(g) { const s = xgStage(g); return s < g.g.length && g.v() >= g.g[s]; }
+function xgReward(g) {
+  const s = xgStage(g), r = { c: g.c * Math.pow(4, s), x: 100 * (s + 1) * (s + 1) };
+  if (s === 1) r.it = { crate2: 1 };
+  if (s === 2) { r.it = { chest: 2 }; r.rel = 1; }
+  return r;
+}
+function xgClaim(id) {
+  const g = XG.find(x => x.id === id);
+  if (!g || !xgReady(g)) return false;
+  const r = xgReward(g);
+  exData2().claim[id] = xgStage(g) + 1;
+  toast(g.em + ' ' + g.n + ' 단계 달성! ' + xGive(r), 3000);
+  return true;
+}
+let xbTab = 'goal';
+MORE.push({
+  id: 'xb', em: '🧳', n: '탐험 수첩', d: '바다 탐험 기록 · 편지',
+  badge: () => XG.some(xgReady),
+  html() {
+    const d = exData2();
+    let h = `<div class="tabs">${[['goal', '🎯 목표'], ['mail', '✉️ 편지'], ['help', '❓ 방법']].map(t => `<button data-xt="${t[0]}" class="${xbTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
+    if (xbTab === 'mail') {
+      LETTERS.forEach((t, i) => { h += `<div class="row" style="padding:6px 10px;opacity:${d.letters[i] ? 1 : .5}"><div class="em" style="font-size:20px">${d.letters[i] ? '✉️' : '🔒'}</div><div class="tx"><small>${d.letters[i] ? t : '아직 못 주운 편지'}</small></div></div>`; });
+    } else if (xbTab === 'help') {
+      SPOTS.forEach(s => { h += `<div class="row" style="padding:6px 10px"><div class="em">${s.em}</div><div class="tx"><b>${s.n}</b><small>${s.t}</small></div></div>`; });
+      SURGES.forEach(s => { h += `<div class="row" style="padding:6px 10px"><div class="em">${s.em}</div><div class="tx"><b>${s.n}</b><small>릴링 중 ${s.t} · 성공하면 진행도 상승, 잡은 물고기 값 +5% (최대 +20%)</small></div></div>`; });
+      FLOTS.forEach(f => { h += `<div class="row" style="padding:6px 10px"><div class="em">${f.em}</div><div class="tx"><b>${f.n} · ${d.flot[f.id] || 0}개 건짐</b><small>배로 다가가거나 찌를 맞혀요</small></div></div>`; });
+    } else {
+      h += `<p style="font-size:12px;text-align:center;opacity:.8">돌발 대처 성공 ${d.surgeOk} · 실패 ${d.surgeNo} · 조개에 물린 횟수 ${d.pinch} · 지도 조각 ${d.maps}장</p>`;
+      XG.forEach(g => {
+        const s = xgStage(g), done = s >= g.g.length, goal = g.g[Math.min(s, g.g.length - 1)], v = g.v();
+        h += `<div class="row"><div class="em">${g.em}</div><div class="tx"><b>${g.n} ${'★'.repeat(s)}</b><small>${done ? '모두 달성!' : Math.min(v, goal) + '/' + goal + ' · ' + xRw(xgReward(g))}</small><div class="xp2"><i style="width:${done ? 100 : Math.min(100, v / goal * 100)}%"></i></div></div><button data-xg="${g.id}" class="${xgReady(g) ? '' : 'dis'}">${done ? '✅' : '받기'}</button></div>`;
+      });
+    }
+    return h;
+  },
+  bind(q) {
+    q('[data-xt]').forEach(b => { b.onclick = () => { xbTab = b.dataset.xt; moreRender(); }; });
+    q('[data-xg]').forEach(b => { b.onclick = () => { xgClaim(b.dataset.xg); moreRender(); }; });
+  }
+});
+[
+  { id: 'xp_spot', em: '🫧', n: '명당 사냥꾼', d: '명당에서 50마리 낚기', v: () => exData2().spot, g: 50, r: { c: 20000, it: { crate2: 2 } } },
+  { id: 'xp_surge', em: '🤸', n: '바다의 곡예사', d: '돌발 행동 100번 대처', v: () => exData2().surgeOk, g: 100, r: { c: 40000, it: { chest: 1 } } },
+  { id: 'xp_charm', em: '📿', n: '부적 장인', d: '부적 10번 만들거나 강화', v: () => amData().made, g: 10, r: { c: 50000, rel: 1 } },
+  { id: 'xp_photo', em: '📷', n: '해양 사진가', d: '사진 별 15개', v: () => phTotal(), g: 15, r: { c: 30000, it: { chest: 1 } } },
+  { id: 'xp_dig', em: '🗺️', n: '보물 사냥꾼', d: '보물 3번 발굴', v: () => tmData().found, g: 3, r: { c: 25000, it: { crate2: 2 } } }
+].forEach(a => { if (!FI_ACH.some(x => x.id === a.id)) FI_ACH.push(a); });
+window.__fxp = { spots, flots, forage, clams, F, S: () => S, crit: () => critter, spotSpawn, spotRemove, spotAt, flotSpawn, flotCollect, surgeStart, surgeStep, forageSpawn, forageGrab, amData, amCraft, amEquip, amFx, matAdd, matHave, matSell, tmData, tmAddPiece, tmBuyPiece, tmDig, clamSpawn, clamOpen, clamIsOpen, critterSpawn, critterRemove, photoShoot, photoStars, phData, phTotal, phClaim, exData2, xgClaim, aimPower, mergeSave, setS: v => { S = v; }, reel: dt => updateReel(dt), startWait: () => startWait(), setCtx: () => { ctxKey = ''; setCtx(); }, setCur: v => { curIsl = v; }, CREATURES, SPOTS, FLOTS, SURGES };
+
+
+/* =====================================================================
+   🏁 부표 경주: 배를 타고 부표를 순서대로 지나요. 지금 타는 배의 속도에 맞춰 메달 기준이 정해져요
+   ===================================================================== */
+const { COURSES } = window.FD.XD;
+const MEDALS = [{ n: '동메달', em: '🥉', k: 2.2, add: 9, mul: 1 }, { n: '은메달', em: '🥈', k: 1.65, add: 6, mul: 2 }, { n: '금메달', em: '🥇', k: 1.3, add: 4, mul: 4 }];
+let race = null;
+function rcData() { return xs('rc', { medal: {}, best: {}, d: '', today: {}, runs: 0, gold: 0 }); }
+function rcPoints(c, isl) {
+  const i = ISL[isl];
+  return c.pts.map(p => {
+    let d = p[1], q;
+    // 다른 섬이나 바다 끝에 걸리는 부표는 출발한 섬 쪽으로 당겨요
+    do {
+      q = { x: i.x + Math.sin(p[0]) * (i.r + d), z: i.z + Math.cos(p[0]) * (i.r + d) };
+      d -= 4;
+    } while (d > 12 && (nearLand(q.x, q.z) || Math.hypot(q.x, q.z) > 322));
+    return q;
+  });
+}
+// 부두 앞 출발점부터 부표를 잇는 길이로, 배의 최고 속도에 맞는 기준 시간을 구해요
+function rcTargets(c, isl, boat) {
+  const i = ISL[isl], vmax = BOATS[boat].sp * .33;
+  let px = i.x, pz = i.z + i.r + 30, len = 0;
+  rcPoints(c, isl).forEach(p => { len += Math.hypot(p.x - px, p.z - pz); px = p.x; pz = p.z; });
+  return MEDALS.map(m => Math.round(len / vmax * m.k + m.add));
+}
+const raceEl = document.createElement('div');
+raceEl.className = 'chip';
+raceEl.style.cssText = 'position:absolute;left:50%;top:172px;transform:translateX(-50%);display:none;z-index:6;pointer-events:none;white-space:nowrap';
+document.body.appendChild(raceEl);
+function buoyModel(n) {
+  const g = new THREE.Group();
+  xpMesh(g, CYL, '#f97316', .6, 1.1, .6, 0, .5, 0);
+  xpMesh(g, CYL, '#f8fafc', .63, .25, .63, 0, .55, 0);
+  xpMesh(g, CYL, '#334155', .07, 2.2, .07, 0, 2, 0);
+  const flag = xpMesh(g, BOX, n ? '#ef4444' : '#22c55e', .9, .55, .06, .45, 2.8, 0);
+  g.userData.flag = flag;
+  return g;
+}
+function rcClear() {
+  if (!race) return;
+  race.buoys.forEach(b => scene.remove(b.g));
+  race = null;
+  raceEl.style.display = 'none';
+}
+function rcStart(id) {
+  const c = COURSES.find(x => x.id === id);
+  if (!c || race) return false;
+  if (!B.on || DV.on || F.st !== 'idle') { toast('⛵ 배를 탄 상태에서 시작해요'); return false; }
+  if (dist2land(B.x, B.z) > 75) { toast('섬 가까이에서 시작해요'); return false; }
+  const isl = curIsl, pts = rcPoints(c, isl);
+  const buoys = pts.map((p, n) => {
+    const g = buoyModel(n);
+    g.position.set(p.x, 0, p.z);
+    scene.add(g);
+    return { x: p.x, z: p.z, g };
+  });
+  const i = ISL[isl];
+  B.x = i.x;
+  B.z = i.z + i.r + 30;
+  B.h = Math.atan2(pts[0].x - B.x, pts[0].z - B.z);
+  B.v = 0;
+  P.x = B.x;
+  P.z = B.z;
+  cam.yaw = B.h + Math.PI;
+  const goal = rcTargets(c, isl, B.id);
+  race = { c, isl, buoys, next: 0, t: 0, wait: 3, goal, limit: goal[0] * 1.6 };
+  closeAll();
+  setCtx();
+  return true;
+}
+function rcFinish() {
+  const r = race, d = rcData(), id = r.c.id, t = Math.round(r.t * 10) / 10;
+  let tier = 0;
+  r.goal.forEach((g, k) => { if (t <= g) tier = k + 1; });
+  const old = d.medal[id] || 0;
+  d.runs++;
+  if (!d.best[id] || t < d.best[id]) d.best[id] = t;
+  if (d.d !== xDay()) { d.d = xDay(); d.today = {}; }
+  let msg = '🏁 완주 ' + t + '초 · ' + (tier ? MEDALS[tier - 1].em + ' ' + MEDALS[tier - 1].n : '메달 없음');
+  if (tier > old) {
+    let mul = 0;
+    for (let k = old; k < tier; k++) mul += MEDALS[k].mul;
+    d.medal[id] = tier;
+    if (tier === 3) d.gold++;
+    msg += ' · 새 메달 ' + xGive({ c: r.c.r.c * mul, x: r.c.r.x * mul, it: tier === 3 ? { chest: 1 } : undefined });
+  } else if (tier && !d.today[id]) {
+    msg += ' · 오늘의 완주 보상 ' + xGive(r.c.r);
+  }
+  if (tier) d.today[id] = 1;
+  rcClear();
+  toast(msg, 3800);
+  sfx(1320, .2);
+  saveNow();
+  setUi();
+  setCtx();
+}
+function rcAbort(why) {
+  rcClear();
+  toast(why || '🏳️ 경주를 포기했어요');
+  setCtx();
+}
+function rcStep(dt) {
+  const r = race;
+  if (!r) return;
+  if (!B.on || DV.on) { rcAbort('🏳️ 배에서 내려 경주가 끝났어요'); return; }
+  raceEl.style.display = 'block';
+  if (r.wait > 0) {
+    r.wait -= dt;
+    B.v = 0;
+    raceEl.textContent = '🚦 준비… ' + Math.max(1, Math.ceil(r.wait));
+    if (r.wait <= 0) sfx(1500, .25, 'square');
+    return;
+  }
+  r.t += dt;
+  const n = r.buoys[r.next];
+  let rel = Math.atan2(n.x - P.x, n.z - P.z) - (cam.yaw + Math.PI);
+  rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+  const arrow = ARR[((Math.round(-rel / (Math.PI / 4)) % 8) + 8) % 8];
+  raceEl.textContent = `🏁 ${r.next + 1}/${r.buoys.length} ${arrow} ${Math.round(xpDist(n))}m · ⏱️ ${r.t.toFixed(1)}초 · 🥇 ${r.goal[2]}초`;
+  r.buoys.forEach((b, k) => {
+    b.g.visible = k >= r.next;
+    b.g.position.y = xpSea(b);
+    b.g.scale.setScalar(k === r.next ? 1.35 + Math.sin(P.t * 6) * .12 : .85);
+    if (k === r.next) b.g.userData.flag.rotation.y += dt * 4;
+  });
+  if (xpDist(n) < 4.6) {
+    ring(n.x, n.z, 0x22c55e);
+    sfx(900 + r.next * 90, .1);
+    r.next++;
+    if (r.next >= r.buoys.length) rcFinish();
+  } else if (r.t > r.limit) rcAbort('⌛ 시간 초과! 다시 도전해요');
+}
+XH.frame.push(dt => { if (!anyPanel()) rcStep(dt); });
+XCTX.push(items => {
+  if (race) { items.push(['🏳️ 경주 포기', () => rcAbort()]); return; }
+  if (B.on && xpCan() && dist2land(B.x, B.z) <= 75) items.push(['🏁 부표 경주', () => { moreSub = 'rc'; openMore(); }]);
+});
+MORE.push({
+  id: 'rc', em: '🏁', n: '부표 경주', d: '배로 겨루는 시간 도전',
+  html() {
+    const d = rcData(), boat = B.on ? B.id : S.boat;
+    let h = `<p style="text-align:center;font-size:12px;opacity:.85">완주 ${d.runs}번 · 금메달 ${d.gold}개 · ${B.on ? '지금 섬: ' + ISLN[curIsl] : '배를 타면 시작할 수 있어요'}</p>`;
+    COURSES.forEach(c => {
+      const m = d.medal[c.id] || 0, g = boat >= 0 ? rcTargets(c, curIsl, boat) : null;
+      h += `<div class="row"><div class="em">${c.em}</div><div class="tx"><b>${c.n} ${m ? MEDALS[m - 1].em : ''}</b><small>${c.t}<br>${g ? '🥉' + g[0] + ' 🥈' + g[1] + ' 🥇' + g[2] + '초' : '배가 필요해요'}${d.best[c.id] ? ' · 최고 ' + d.best[c.id] + '초' : ''}</small></div><button data-rs="${c.id}" class="${B.on ? '' : 'dis'}">출발</button></div>`;
+    });
+    return h;
+  },
+  bind(q) { q('[data-rs]').forEach(b => { b.onclick = () => { if (!rcStart(b.dataset.rs)) moreRender(); }; }); }
+});
+Object.assign(window.__fxp, { rcStart, rcStep, rcAbort, rcData, rcPoints, rcTargets, race: () => race, COURSES, ISL, B, P, DV, W, cam, toggleDive, endDive, nearLand, xpDist });
 window.__fix = { MORE, XH, openMore, moreRender, setSub: id => { moreSub = id; }, xs, xGive, xRw, dxCount, achClaimAll, achCount };
 
 requestAnimationFrame(loop);
