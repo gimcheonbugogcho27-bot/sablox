@@ -3996,7 +3996,7 @@ function gdClaim(id) {
 function gdClaimAll() { let n = 0; GUIDE.forEach(g => { if (gdClaim(g.id)) n++; }); return n; }
 let gdChip = null, gdT = 0;
 START_HOOKS.push(function () {
-  gdChip = el('div', { className: 'chip', style: 'left:10px;top:246px;font-size:11px;max-width:58vw;line-height:1.45;cursor:pointer;display:none' }, '');
+  gdChip = el('div', { className: 'chip', style: 'left:10px;top:280px;font-size:11px;max-width:58vw;line-height:1.45;cursor:pointer;display:none' }, '');
   document.getElementById('hud').appendChild(gdChip);
   gdChip.onclick = () => { if (!UI.cur) openPanel('guide'); };
 });
@@ -4740,7 +4740,7 @@ function cbClaim(i) {
   return true;
 }
 START_HOOKS.push(function () {
-  CB.chip = el('div', { className: 'chip', style: 'right:10px;top:300px;font-size:13px;display:none;text-align:center;pointer-events:none' }, '');
+  CB.chip = el('div', { className: 'chip', style: 'right:10px;top:340px;font-size:13px;display:none;text-align:center;pointer-events:none' }, '');
   document.getElementById('hud').appendChild(CB.chip);
 });
 TICK_HOOKS.push(function (dt) {
@@ -4890,7 +4890,7 @@ HARVEST_HOOKS.push(function (i, c, m, v) {
   if (CH.on) { CH.sum += v; CH.n++; }
 });
 START_HOOKS.push(function () {
-  CH.chip = el('div', { className: 'chip', style: 'right:10px;top:250px;font-size:12px;display:none;text-align:center;pointer-events:none' }, '');
+  CH.chip = el('div', { className: 'chip', style: 'right:10px;top:290px;font-size:12px;display:none;text-align:center;pointer-events:none' }, '');
   document.getElementById('hud').appendChild(CH.chip);
 });
 TICK_HOOKS.push(function (dt) {
@@ -5113,6 +5113,7 @@ ACHS.push({ id: 'sw10', t: '씨앗 알림을 10번 받기', test: s => !!(s.sw &
 function apKind(f) {
   const id = f.id || '';
   if (id.indexOf('dish:') === 0) return '🍽️ 요리';
+  if (id.indexOf('proc:') === 0) return '🏭 가공품';
   if (id.indexOf('fish:') === 0) return '🐟 물고기';
   if (id.indexOf('ins:') === 0 || id.indexOf('bug:') === 0) return '🦋 곤충';
   const c = CMAP[id];
@@ -5253,6 +5254,1208 @@ PANEL_EXT.compare = function () {
 };
 HUB_ADD.push(['compare', '⚖️', '작물 비교기', '두 작물 비교']);
 /* ============================================================
+   🧰 확장 공통 도구: 재료 창고 · 가방 고르기 · 패널 틀 · 남은 시간 표시
+   - 재료(나무·돌·꽃가루·수정)는 탐험대가 가져오고, 공방 · 교배 · 장터에서 써요
+   - 재료와 새 시설은 환생해도 남아요
+   ============================================================ */
+const MATS = [
+  { id: 'wood', n: '나무', e: '🪵', price: 4000 },
+  { id: 'stone', n: '돌', e: '🪨', price: 9000 },
+  { id: 'pollen', n: '꽃가루', e: '🌼', price: 20000 },
+  { id: 'gem', n: '수정 조각', e: '🔮', price: 150000 }
+];
+const MAT_MAP = {}; MATS.forEach(m => { MAT_MAP[m.id] = m; });
+extendDefault({ mats: { wood: 0, stone: 0, pollen: 0, gem: 0 }, matBuy: 0 });
+const xpObj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const xpInt = v => Math.max(0, Math.floor(+v || 0));
+SAVE_FIX.push(s => {
+  s.mats = xpObj(s.mats);
+  MATS.forEach(m => { s.mats[m.id] = xpInt(s.mats[m.id]); });
+  s.matBuy = xpInt(s.matBuy);
+});
+function matText(cost) { return Object.keys(cost).map(k => MAT_MAP[k].e + cost[k]).join(' '); }
+function matHas(cost) { return Object.keys(cost).every(k => S.mats[k] >= cost[k]); }
+function matPay(cost) {
+  if (!matHas(cost)) return false;
+  Object.keys(cost).forEach(k => { S.mats[k] -= cost[k]; });
+  return true;
+}
+function matGain(loot) { Object.keys(loot).forEach(k => { S.mats[k] += loot[k]; }); }
+// 재료가 모자랄 때는 비싼 값에 살 수도 있어요 (산 만큼 값이 조금씩 올라요)
+function matPrice(id) { return Math.floor(dayMoney(MAT_MAP[id].price) * (1 + Math.min(3, S.matBuy * 0.02))); }
+function matPurchase(id) {
+  const cost = matPrice(id);
+  if (S.money < cost) { SBX.toast('돈이 부족해요'); Snd.no(); return false; }
+  S.money -= cost; S.mats[id]++; S.matBuy++;
+  Snd.sell(); persist(); refreshBar();
+  return true;
+}
+function matBar() {
+  return '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px">' + MATS.map(m => '<button class="btn" data-mat="' + m.id + '" style="padding:4px 8px;font-size:12px;background:#334155">' + m.e + ' ' + S.mats[m.id] + ' <small style="opacity:.75">+1 (💰' + SBX.fmt(matPrice(m.id)) + ')</small></button>').join('') + '</div>';
+}
+// 가방에서 순수 작물(요리·물고기·가공품 제외)의 위치를 조건에 맞게 찾아요
+const isCropItem = f => !!CMAP[f.id];
+function bagFind(test, best) {
+  let bi = -1;
+  S.bag.forEach((f, i) => { if (test(f) && (bi < 0 || (best ? f.v > S.bag[bi].v : f.v < S.bag[bi].v))) bi = i; });
+  return bi;
+}
+const bagCount = test => S.bag.reduce((a, f) => a + (test(f) ? 1 : 0), 0);
+function bagTake(i) { return i < 0 ? null : S.bag.splice(i, 1)[0]; }
+function bagPut(item) { S.bag.push(item); if (S.bag.length > 500) S.bag.shift(); }
+// 패널 공통 틀: 다시 그려도 스크롤 위치를 지켜요
+function xpPanel(key, title, body) {
+  const keep = UI.cur === key ? UI.box.scrollTop : 0;
+  UI.cur = key; UI.panel.style.display = 'flex';
+  UI.box.innerHTML = head(title) + body; bindX();
+  UI.box.scrollTop = keep;
+  UI.box.querySelectorAll('[data-mat]').forEach(b => b.onclick = () => { matPurchase(b.dataset.mat); PANEL_EXT[key](); });
+}
+function xpOn(attr, key, fn) {
+  UI.box.querySelectorAll('[data-' + attr + ']').forEach(b => b.onclick = () => { fn(b.getAttribute('data-' + attr)); if (UI.cur === key) PANEL_EXT[key](); });
+}
+function xpBtn(attr, val, label, off, cls) {
+  return '<button class="btn ' + (cls || '') + '" data-' + attr + '="' + val + '" style="padding:7px 10px;font-size:12px" ' + (off ? 'disabled' : '') + '>' + label + '</button>';
+}
+function xpRow(left, right) { return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:5px 0;padding:7px 9px;background:#ffffff10;border-radius:10px;font-size:13px"><span>' + left + '</span><span style="text-align:right;white-space:nowrap">' + right + '</span></div>'; }
+function xpNote(t) { return '<div style="font-size:12px;opacity:.75;margin:4px 0 8px">' + t + '</div>'; }
+function xpClock(sec) {
+  sec = Math.max(0, Math.ceil(sec));
+  return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+}
+const xpLeft = until => '<span data-until="' + until + '">' + xpClock((until - Date.now()) / 1000) + '</span>';
+let xpClockT = 0;
+TICK_HOOKS.push(function (dt) {
+  xpClockT -= dt;
+  if (xpClockT > 0 || !UI.cur || !UI.box) return;
+  xpClockT = 0.5;
+  let done = false;
+  UI.box.querySelectorAll('[data-until]').forEach(n => {
+    const left = (+n.dataset.until - Date.now()) / 1000;
+    n.textContent = xpClock(left);
+    if (left <= 0) done = true;
+  });
+  if (done && PANEL_EXT[UI.cur]) PANEL_EXT[UI.cur]();
+});
+// 3D 물건에 표시를 붙여 두면 탭했을 때 알맞은 동작을 해요
+const XP_TAPS = [];       // { obj, run }
+function xpTappable(obj, run) { XP_TAPS.push({ obj, run }); }
+function xpUntap(obj) { const i = XP_TAPS.findIndex(t => t.obj === obj); if (i >= 0) XP_TAPS.splice(i, 1); }
+TAP_HOOKS.push(function (ray) {
+  let best = null, dist = Infinity;
+  XP_TAPS.forEach(t => {
+    if (!t.obj.visible) return;
+    const h = ray.intersectObject(t.obj, true)[0];
+    if (h && h.distance < dist) { dist = h.distance; best = t; }
+  });
+  if (!best) return false;
+  best.run(); return true;
+});
+function xpBox(w, h, d, color, x, y, z) {
+  const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshLambertMaterial({ color }));
+  m.position.set(x, y, z); m.castShadow = true;
+  return m;
+}
+function xpCyl(rt, rb, h, color, x, y, z) {
+  const m = new T.Mesh(new T.CylinderGeometry(rt, rb, h, 12), new T.MeshLambertMaterial({ color }));
+  m.position.set(x, y, z); m.castShadow = true;
+  return m;
+}
+/* ============================================================
+   🏭 가공 공방: 수확한 작물을 기계에 넣어 비싼 가공품을 만들어요
+   - 기계 7종 · 단계 5까지 업그레이드 (칸 증가 · 시간 단축 · 값 상승)
+   - 접속하지 않아도 시간은 흘러요. 다 되면 꺼내서 가방에 담아요
+   - 드물게 '명품'이 나와 값이 두 배가 돼요
+   ============================================================ */
+const MACHINES = [
+  { id: 'jam', n: '잼 솥', e: '🫙', pn: '잼', need: 2, sec: 90, k: 1.45, cost: 15000, mats: { wood: 3 }, color: 0xb0402a },
+  { id: 'juice', n: '착즙기', e: '🧃', pn: '주스', need: 3, sec: 150, k: 1.6, cost: 120000, mats: { wood: 4, stone: 2 }, color: 0xff9a2a },
+  { id: 'dry', n: '건조대', e: '🍘', pn: '말랭이', need: 4, sec: 300, k: 1.8, cost: 900000, mats: { wood: 8, stone: 3 }, color: 0xc8a060 },
+  { id: 'pickle', n: '장아찌 항아리', e: '🏺', pn: '장아찌', need: 5, sec: 600, k: 2.1, cost: 7000000, mats: { stone: 10, pollen: 3 }, color: 0x7a4a2a },
+  { id: 'perfume', n: '향수 증류기', e: '🧴', pn: '향수', need: 4, sec: 480, k: 2.2, cost: 60000000, mats: { stone: 12, pollen: 8, gem: 1 }, color: 0xb060d8, mutOnly: true },
+  { id: 'cellar', n: '숙성 창고', e: '🛢️', pn: '숙성 원액', need: 6, sec: 1800, k: 2.8, cost: 500000000, mats: { wood: 30, stone: 20, gem: 3 }, color: 0x5a3a1a },
+  { id: 'mill', n: '꽃가루 제분기', e: '⚙️', pn: '꽃가루', need: 5, sec: 200, k: 0, cost: 50000, mats: { wood: 6, stone: 4 }, color: 0x8a8a98 }
+];
+const MC_MAP = {}; MACHINES.forEach(m => { MC_MAP[m.id] = m; });
+const MC_MAXLV = 5;
+extendDefault({ fac: {}, facMade: 0, facLux: 0, facSeen: {} });
+SAVE_FIX.push(s => {
+  s.fac = xpObj(s.fac); s.facSeen = xpObj(s.facSeen);
+  s.facMade = xpInt(s.facMade); s.facLux = xpInt(s.facLux);
+  Object.keys(s.fac).forEach(k => {
+    const f = s.fac[k];
+    if (!MC_MAP[k] || !f || typeof f !== 'object') { delete s.fac[k]; return; }
+    f.lv = Math.max(1, Math.min(MC_MAXLV, f.lv | 0));
+    f.jobs = (Array.isArray(f.jobs) ? f.jobs : []).filter(j => j && +j.done > 0 && typeof j.n === 'string').slice(0, 6);
+    f.pick = f.pick === 'rich' ? 'rich' : 'cheap';
+    f.repeat = !!f.repeat;
+  });
+});
+const mcSlots = f => 1 + Math.floor(f.lv / 2);
+const mcSec = (d, f) => Math.round(d.sec * (1 - 0.08 * (f.lv - 1)));
+const mcMul = (d, f) => d.k * (1 + 0.06 * (f.lv - 1));
+const mcLuxChance = f => 0.04 + 0.02 * (f.lv - 1);
+function mcUpCost(d, f) {
+  const mats = {};
+  Object.keys(d.mats).forEach(k => { mats[k] = d.mats[k] * (f.lv + 1); });
+  return { money: Math.floor(d.cost * Math.pow(2.5, f.lv)), mats };
+}
+function mcBuild(id) {
+  const d = MC_MAP[id];
+  if (!d || S.fac[id]) return false;
+  if (S.money < d.cost || !matHas(d.mats)) { SBX.toast('돈이나 재료가 부족해요'); Snd.no(); return false; }
+  S.money -= d.cost; matPay(d.mats);
+  S.fac[id] = { lv: 1, jobs: [], pick: 'cheap', repeat: false };
+  Snd.hatch(); persist(); refreshBar(); rebuildFactory(); checkAch();
+  SBX.banner(d.e + ' ' + d.n + ' 설치!<br><small style="font-size:14px">정원 왼쪽 공방에서 돌아가요</small>', 2200);
+  return true;
+}
+function mcUpgrade(id) {
+  const d = MC_MAP[id], f = S.fac[id];
+  if (!f || f.lv >= MC_MAXLV) return false;
+  const c = mcUpCost(d, f);
+  if (S.money < c.money || !matHas(c.mats)) { SBX.toast('돈이나 재료가 부족해요'); Snd.no(); return false; }
+  S.money -= c.money; matPay(c.mats); f.lv++;
+  Snd.hatch(); persist(); refreshBar(); rebuildFactory(); checkAch();
+  return true;
+}
+const mcAccepts = (d, x) => isCropItem(x) && (!d.mutOnly || x.n !== CMAP[x.id].n);
+const mcReady = id => (S.fac[id] ? S.fac[id].jobs.filter(j => Date.now() >= j.done).length : 0);
+const facAnyReady = () => Object.keys(S.fac).some(id => mcReady(id) > 0);
+// 작업 시작: 설정(싼 것부터/비싼 것부터)에 따라 재료를 골라 넣어요
+function mcStart(id, quiet) {
+  const d = MC_MAP[id], f = S.fac[id];
+  if (!f || f.jobs.length >= mcSlots(f)) return false;
+  if (bagCount(x => mcAccepts(d, x)) < d.need) {
+    if (!quiet) { SBX.toast(d.mutOnly ? '변이 작물이 ' + d.need + '개 필요해요' : '작물이 ' + d.need + '개 필요해요'); Snd.no(); }
+    return false;
+  }
+  let sum = 0, main = null;
+  for (let k = 0; k < d.need; k++) {
+    const x = bagTake(bagFind(y => mcAccepts(d, y), f.pick === 'rich'));
+    sum += x.v;
+    if (!main || x.v > main.v) main = x;
+  }
+  const crop = CMAP[main.id];
+  f.jobs.push({ done: Date.now() + mcSec(d, f) * 1000, n: crop.n, c: main.id, v: Math.floor(sum * mcMul(d, f)), sum });
+  if (!quiet) Snd.plant();
+  persist(); refreshBar();
+  return true;
+}
+function mcCollect(id) {
+  const d = MC_MAP[id], f = S.fac[id];
+  if (!f) return 0;
+  const now = Date.now(), ready = f.jobs.filter(j => now >= j.done);
+  if (!ready.length) return 0;
+  f.jobs = f.jobs.filter(j => now < j.done);
+  ready.forEach(j => {
+    const lux = Math.random() < mcLuxChance(f);
+    if (id === 'mill') {
+      const got = (lux ? 2 : 1) * (1 + (f.lv >= 4 ? 1 : 0));
+      S.mats.pollen += got;
+      SBX.toast('🌼 꽃가루 +' + got, '#fde047');
+    } else {
+      bagPut({ n: (lux ? '명품 ' : '') + j.n + ' ' + d.pn, e: d.e, v: j.v * (lux ? 2 : 1), id: 'proc:' + id });
+    }
+    S.facMade++;
+    if (lux) S.facLux++;
+    S.facSeen[id + ':' + j.c] = 1;
+  });
+  if (f.repeat) { while (mcStart(id, true)); }
+  Snd.harvest(); persist(); refreshBar(); checkAch();
+  return ready.length;
+}
+function facCollectAll() { return Object.keys(S.fac).reduce((a, id) => a + mcCollect(id), 0); }
+function facFillAll() {
+  let n = 0;
+  Object.keys(S.fac).forEach(id => { while (mcStart(id, true)) n++; });
+  return n;
+}
+// ---------- 공방 3D ----------
+const facMeshes = {};
+let facGroup = null;
+function buildMachine(d, lv) {
+  const g = new T.Group();
+  g.add(xpBox(1.5, 0.2, 1.5, 0x8a7a68, 0, 0.1, 0));
+  g.add(xpCyl(0.45, 0.55, 0.9, d.color, 0, 0.65, 0));
+  g.add(xpCyl(0.5, 0.5, 0.12, 0x333844, 0, 1.15, 0));
+  for (let k = 0; k < lv; k++) g.add(xpBox(0.16, 0.16, 0.08, 0xffd84a, -0.5 + k * 0.25, 0.3, 0.76));
+  const icon = emojiSprite(d.e); icon.position.y = 1.8; icon.scale.set(0.9, 0.9, 1); g.add(icon);
+  const bell = emojiSprite('✅'); bell.position.y = 2.7; bell.scale.set(0.8, 0.8, 1); bell.visible = false; g.add(bell);
+  g.userData = { bell, icon };
+  return g;
+}
+function disposeTree(o) {
+  o.traverse(c => {
+    if (c.geometry && !c.isSprite) c.geometry.dispose();
+    if (c.material) { if (c.material.map) c.material.map.dispose(); c.material.dispose(); }
+  });
+}
+function rebuildFactory() {
+  Object.keys(facMeshes).forEach(id => { xpUntap(facMeshes[id]); facGroup.remove(facMeshes[id]); disposeTree(facMeshes[id]); delete facMeshes[id]; });
+  if (!facGroup) return;
+  MACHINES.forEach((d, k) => {
+    const f = S.fac[d.id];
+    if (!f) return;
+    const g = buildMachine(d, f.lv);
+    g.position.set(-10.2 - (k % 2) * 2, 0, -8 + Math.floor(k / 2) * 2.6);
+    facGroup.add(g); facMeshes[d.id] = g;
+    xpTappable(g, () => { if (!mcCollect(d.id)) openPanel('factory'); });
+  });
+}
+START_HOOKS.push(function () {
+  facGroup = new T.Group();
+  const sign = emojiSprite('🏭'); sign.position.set(-11.2, 2.2, -10.4); facGroup.add(sign);
+  xpTappable(sign, () => openPanel('factory'));
+  scene.add(facGroup);
+  rebuildFactory();
+});
+TICK_HOOKS.push(function () {
+  const t = performance.now() / 200, now = Date.now();
+  Object.keys(facMeshes).forEach(id => {
+    const g = facMeshes[id], f = S.fac[id];
+    if (!f) return;
+    const busy = f.jobs.some(j => now < j.done);
+    g.userData.icon.position.y = 1.8 + (busy ? Math.abs(Math.sin(t)) * 0.18 : 0);
+    g.userData.bell.visible = f.jobs.some(j => now >= j.done);
+  });
+});
+// ---------- 공방 패널 ----------
+function mcJobsHtml(d, f) {
+  let h = '';
+  f.jobs.forEach(j => {
+    const done = Date.now() >= j.done;
+    h += '<div style="font-size:12px;margin:2px 0">' + (done ? '✅' : '⏳') + ' ' + j.n + ' ' + d.pn + (d.k ? ' (💰' + SBX.fmt(j.v) + ')' : '') + ' ' + (done ? '완성!' : xpLeft(j.done)) + '</div>';
+  });
+  for (let k = f.jobs.length; k < mcSlots(f); k++) h += '<div style="font-size:12px;opacity:.5">▫️ 빈 칸</div>';
+  return h;
+}
+function mcCard(d) {
+  const f = S.fac[d.id];
+  const info = d.k ? '작물 ' + d.need + '개 → 합계 ×' + (f ? mcMul(d, f) : d.k).toFixed(2) : '작물 ' + d.need + '개 → 꽃가루';
+  if (!f) return xpRow(d.e + ' <b>' + d.n + '</b><br><small>' + info + ' · ' + xpClock(d.sec) + (d.mutOnly ? ' · 변이 작물만' : '') + '</small>', xpBtn('mb', d.id, '설치 💰' + SBX.fmt(d.cost) + ' ' + matText(d.mats), S.money < d.cost || !matHas(d.mats), 'o'));
+  const up = f.lv < MC_MAXLV ? mcUpCost(d, f) : null;
+  let h = '<div style="margin:7px 0;padding:8px;background:#ffffff10;border-radius:10px"><div style="font-size:13px">' + d.e + ' <b>' + d.n + '</b> Lv.' + f.lv + ' <small>' + info + ' · ' + xpClock(mcSec(d, f)) + ' · 명품 ' + Math.round(mcLuxChance(f) * 100) + '%</small></div>';
+  h += mcJobsHtml(d, f);
+  h += '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">';
+  h += xpBtn('ms', d.id, '▶ 넣기', f.jobs.length >= mcSlots(f) || bagCount(x => mcAccepts(d, x)) < d.need, 'g');
+  h += xpBtn('mc', d.id, '📦 꺼내기', !mcReady(d.id));
+  h += xpBtn('mp', d.id, f.pick === 'rich' ? '비싼 것부터' : '싼 것부터', false);
+  h += xpBtn('mr', d.id, '🔁 자동 이어하기 ' + (f.repeat ? 'ON' : 'OFF'), false, f.repeat ? 'g' : '');
+  h += up ? xpBtn('mu', d.id, '⬆ 💰' + SBX.fmt(up.money) + ' ' + matText(up.mats), S.money < up.money || !matHas(up.mats), 'o') : '<small>최고 단계</small>';
+  return h + '</div></div>';
+}
+PANEL_EXT.factory = function () {
+  let h = matBar();
+  h += xpNote('지금까지 ' + S.facMade + '개 가공 · 명품 ' + S.facLux + '개 · 만들어 본 조합 ' + Object.keys(S.facSeen).length + '가지');
+  h += '<div style="display:flex;gap:5px;margin-bottom:4px">' + xpBtn('fall', 1, '📦 모두 꺼내기', !facAnyReady(), 'g') + xpBtn('ffill', 1, '▶ 빈 칸 모두 채우기', !Object.keys(S.fac).length) + '</div>';
+  h += MACHINES.map(mcCard).join('');
+  xpPanel('factory', '🏭 가공 공방', h);
+  xpOn('mb', 'factory', mcBuild);
+  xpOn('ms', 'factory', id => mcStart(id));
+  xpOn('mc', 'factory', mcCollect);
+  xpOn('mu', 'factory', mcUpgrade);
+  xpOn('mp', 'factory', id => { const f = S.fac[id]; f.pick = f.pick === 'rich' ? 'cheap' : 'rich'; persist(); });
+  xpOn('mr', 'factory', id => { const f = S.fac[id]; f.repeat = !f.repeat; persist(); });
+  xpOn('fall', 'factory', () => { const n = facCollectAll(); SBX.toast('📦 ' + n + '개 꺼냈어요', '#86efac'); });
+  xpOn('ffill', 'factory', () => { const n = facFillAll(); SBX.toast(n ? '▶ 작업 ' + n + '건 시작' : '채울 수 있는 칸이 없어요'); });
+};
+HUB_ADD.push(['factory', '🏭', '가공 공방', '잼·주스·향수']);
+/* ============================================================
+   🧬 교배 연구실: 두 작물의 열매와 꽃가루로 새로운 교배종 씨앗을 만들어요
+   - 교배종 16종은 상점에서 팔지 않아요. 밭에 심고 수확할 수 있어요
+   - 교배는 확률이에요. 실패해도 '연구 노트'가 쌓여 다음 확률이 올라가요
+   - 교배종마다 처음 수확하면 정원 전체에 작은 영구 보너스가 생겨요
+   ============================================================ */
+const HYBRIDS = [
+  { id: 'h_sweetcar', n: '꿀당근', e: '🥕', c: 0xffb04a, a: 'carrot', b: 'straw', dur: 60, sell: 520, chance: 0.9, pollen: 0, buff: 'grow' },
+  { id: 'h_milkberry', n: '우유딸기', e: '🍓', c: 0xffc0d0, a: 'straw', b: 'blue', dur: 110, sell: 2600, chance: 0.85, pollen: 0, buff: 'sell' },
+  { id: 'h_sunpotato', n: '햇살감자', e: '🥔', c: 0xffd860, a: 'potato', b: 'corn', dur: 220, sell: 13000, chance: 0.8, pollen: 1, buff: 'grow' },
+  { id: 'h_moonpump', n: '달호박', e: '🎃', c: 0xb0a0ff, a: 'pump', b: 'eggplant', dur: 360, sell: 45000, chance: 0.75, pollen: 2, buff: 'mut' },
+  { id: 'h_cherrymel', n: '체리수박', e: '🍉', c: 0xff4a7a, a: 'cherry', b: 'melon', dur: 520, sell: 150000, chance: 0.7, pollen: 3, buff: 'sell' },
+  { id: 'h_goldapple', n: '꿀금사과', e: '🍏', c: 0xe8e050, a: 'apple', b: 'peach', dur: 650, sell: 320000, chance: 0.65, pollen: 4, buff: 'sell' },
+  { id: 'h_lemonboo', n: '레몬대나무', e: '🎋', c: 0xd8ff4a, a: 'bamboo', b: 'lemon', dur: 760, sell: 600000, chance: 0.65, pollen: 4, buff: 'grow' },
+  { id: 'h_snowcoco', n: '눈코코넛', e: '🥥', c: 0xeaf6ff, a: 'coco', b: 'orange', dur: 950, sell: 1300000, chance: 0.6, pollen: 5, buff: 'mut' },
+  { id: 'h_firecact', n: '화염선인장', e: '🌵', c: 0xff5a2a, a: 'cactus', b: 'pine', dur: 1100, sell: 2500000, chance: 0.55, pollen: 6, buff: 'sell' },
+  { id: 'h_dragrape', n: '용포도', e: '🍇', c: 0xe040ff, a: 'dragon', b: 'grape', dur: 1700, sell: 12000000, chance: 0.5, pollen: 8, buff: 'grow' },
+  { id: 'h_mangomush', n: '망고버섯', e: '🍄', c: 0xffa820, a: 'mango', b: 'mush', dur: 1900, sell: 24000000, chance: 0.5, pollen: 9, buff: 'mut' },
+  { id: 'h_ghostcacao', n: '유령카카오', e: '👻', c: 0x9a90b0, a: 'pepper', b: 'cacao', dur: 2500, sell: 75000000, chance: 0.45, pollen: 11, buff: 'sell' },
+  { id: 'h_lotusfire', n: '불꽃연꽃', e: '🪔', c: 0xff7a30, a: 'ember', b: 'lotus', dur: 3100, sell: 220000000, chance: 0.4, pollen: 14, buff: 'grow' },
+  { id: 'h_candysakura', n: '솜사탕벚꽃', e: '🍬', c: 0xffa8e8, a: 'sugar', b: 'sakura', dur: 3600, sell: 480000000, chance: 0.35, pollen: 16, buff: 'mut' },
+  { id: 'h_starclover', n: '별클로버', e: '🌟', c: 0x80ff90, a: 'clover', b: 'starf', dur: 4800, sell: 3500000000, chance: 0.3, pollen: 24, buff: 'sell' },
+  { id: 'h_cosmos', n: '우주수', e: '🪐', c: 0x5060ff, a: 'worldleaf', b: 'galaxy', dur: 9000, sell: 1.6e11, chance: 0.25, pollen: 40, buff: 'grow' }
+];
+const HB_MAP = {};
+HYBRIDS.forEach((h, k) => {
+  HB_MAP[h.id] = h;
+  CMAP[h.id] = { id: h.id, n: h.n, e: h.e, c: h.c, price: Math.floor(h.sell * 0.4), dur: h.dur, sell: h.sell, stock: 0, season: null, rank: CROPS.length + k, hybrid: true };
+});
+const HB_BUFF = {
+  grow: { n: '성장 속도', v: 0.015 },
+  sell: { n: '판매가', v: 0.015 },
+  mut: { n: '황금 변이 기회', v: 0.004 }
+};
+extendDefault({ lab: { notes: {}, found: {}, grown: {}, tries: 0, made: 0 } });
+SAVE_FIX.push(s => {
+  s.lab = xpObj(s.lab);
+  ['notes', 'found', 'grown'].forEach(k => { s.lab[k] = xpObj(s.lab[k]); });
+  s.lab.tries = xpInt(s.lab.tries); s.lab.made = xpInt(s.lab.made);
+});
+function hbBonus(kind) { return HYBRIDS.reduce((a, h) => a + (h.buff === kind && S.lab.grown[h.id] ? HB_BUFF[kind].v : 0), 0); }
+GROW_MULS.push(() => 1 + hbBonus('grow'));
+SELL_MULS.push(() => 1 + hbBonus('sell'));
+MUT_HOOKS.push((pl, list) => { if (Math.random() < hbBonus('mut') && !list.includes(GOLD_MUT)) list.push(GOLD_MUT); });
+const hbParents = h => [CMAP[h.a], CMAP[h.b]];
+const hbHave = id => bagCount(f => f.id === id);
+const hbChance = h => Math.min(1, h.chance + 0.1 * (S.lab.notes[h.id] | 0));
+// 부모를 둘 다 수확해 본 적이 있어야 연구 대상이 보여요
+const hbVisible = h => !!(S.lab.found[h.id] || (S.codexSeen[h.a] && S.codexSeen[h.b]));
+const hbCanCross = h => hbHave(h.a) >= 2 && hbHave(h.b) >= 2 && S.mats.pollen >= h.pollen;
+const labAnyReady = () => HYBRIDS.some(h => !S.lab.found[h.id] && hbCanCross(h));
+function hbCross(id, roll) {
+  const h = HB_MAP[id];
+  if (!h || !hbVisible(h)) return null;
+  if (!hbCanCross(h)) { SBX.toast('부모 작물 2개씩과 꽃가루가 필요해요'); Snd.no(); return null; }
+  [h.a, h.a, h.b, h.b].forEach(p => bagTake(bagFind(f => f.id === p, false)));
+  S.mats.pollen -= h.pollen; S.lab.tries++;
+  const ok = (roll === undefined ? Math.random() : roll) < hbChance(h);
+  if (ok) {
+    const n = 2 + (Math.random() < 0.25 ? 1 : 0);
+    S.seeds[id] = (S.seeds[id] | 0) + n; S.lab.made += n;
+    const first = !S.lab.found[id];
+    S.lab.found[id] = 1; S.lab.notes[id] = 0;
+    S.sel = id; tool = 'seed';
+    Snd.hatch();
+    SBX.banner(h.e + ' ' + h.n + ' 씨앗 ' + n + '개!' + (first ? '<br><small style="font-size:14px">새로운 교배종을 발견했어요</small>' : ''), 2600);
+  } else {
+    S.lab.notes[id] = (S.lab.notes[id] | 0) + 1;
+    Snd.no(); SBX.toast('🧪 교배 실패… 연구 노트 +1 (다음 확률 ' + Math.round(hbChance(h) * 100) + '%)', '#fca5a5');
+  }
+  persist(); refreshBar(); checkAch();
+  return ok;
+}
+HARVEST_HOOKS.push((i, c) => {
+  if (!c.hybrid || S.lab.grown[c.id]) return;
+  S.lab.grown[c.id] = 1;
+  const b = HB_BUFF[HB_MAP[c.id].buff];
+  setTimeout(() => SBX.toast('🧬 ' + c.n + ' 첫 수확! ' + b.n + ' 영구 보너스', '#c4b5fd'), 900);
+});
+// 이미 발견한 교배종은 열매 하나와 꽃가루로 씨앗을 다시 받을 수 있어요
+function hbReseed(id) {
+  const h = HB_MAP[id], cost = Math.ceil(h.pollen / 3) + 1;
+  if (!S.lab.found[id]) return false;
+  if (hbHave(id) < 1 || S.mats.pollen < cost) { SBX.toast('교배종 열매 1개와 꽃가루 ' + cost + '개가 필요해요'); Snd.no(); return false; }
+  bagTake(bagFind(f => f.id === id, false));
+  S.mats.pollen -= cost; S.seeds[id] = (S.seeds[id] | 0) + 2; S.lab.made += 2;
+  Snd.plant(); persist(); refreshBar(); checkAch();
+  return true;
+}
+// 하단 바에 교배종 씨앗 칸을 붙여요
+const _rbHybrid = refreshBar;
+refreshBar = function () {
+  _rbHybrid();
+  const list = HYBRIDS.filter(h => (S.seeds[h.id] | 0) > 0 || (S.sel === h.id && tool === 'seed'));
+  if (!list.length) return;
+  UI.bar.insertAdjacentHTML('afterbegin', list.map(h => '<button class="btn ' + (S.sel === h.id && tool === 'seed' ? 'g' : '') + '" data-hs="' + h.id + '" style="min-width:56px;padding:5px 7px;font-size:20px;border:2px solid #c4b5fd">' + h.e + '<br><small style="font-size:11px">🧬×' + (S.seeds[h.id] | 0) + '</small></button>').join(''));
+  UI.bar.querySelectorAll('[data-hs]').forEach(b => b.onclick = () => { S.sel = b.dataset.hs; tool = 'seed'; refreshBar(); SBX.toast(HB_MAP[S.sel].e + ' ' + HB_MAP[S.sel].n + ' 선택'); });
+};
+START_HOOKS.push(function () {
+  const g = new T.Group();
+  g.add(xpBox(3.2, 0.2, 2.6, 0x9aa8b0, 0, 0.1, 0));
+  const glass = new T.Mesh(new T.BoxGeometry(3, 1.6, 2.4), new T.MeshLambertMaterial({ color: 0xaee8ff, transparent: true, opacity: 0.35 }));
+  glass.position.y = 1; g.add(glass);
+  const top = new T.Mesh(new T.ConeGeometry(2.3, 1, 4), new T.MeshLambertMaterial({ color: 0x6ac8a0, transparent: true, opacity: 0.75 }));
+  top.position.y = 2.3; top.rotation.y = Math.PI / 4; g.add(top);
+  [-0.8, 0, 0.8].forEach((x, k) => { g.add(xpCyl(0.25, 0.18, 0.4, 0xb06a3a, x, 0.4, 0)); g.add(xpCyl(0.01, 0.28, 0.6, [0xff7ac8, 0x8a7aff, 0x7aff9a][k], x, 0.9, 0)); });
+  const icon = emojiSprite('🧬'); icon.position.y = 3.4; g.add(icon);
+  g.position.set(11, 0, -8.5); scene.add(g);
+  xpTappable(g, () => openPanel('lab'));
+});
+function hbCard(h) {
+  if (!hbVisible(h)) return xpRow('❔ <b>???</b><br><small>부모 작물을 수확해 보면 드러나요 (' + (S.codexSeen[h.a] ? CMAP[h.a].n : '?') + ' + ' + (S.codexSeen[h.b] ? CMAP[h.b].n : '?') + ')</small>', '🔒');
+  const found = S.lab.found[h.id], ps = hbParents(h);
+  const need = ps.map(p => p.e + ' ' + p.n + ' ' + Math.min(2, hbHave(p.id)) + '/2').join(' + ') + (h.pollen ? ' + 🌼' + h.pollen : '');
+  let left = h.e + ' <b>' + (found ? h.n : '미발견 교배종') + '</b> <small>' + HB_BUFF[h.buff].n + (S.lab.grown[h.id] ? ' ✔' : '') + '</small><br><small>' + need + '</small>';
+  if (found) left += '<br><small>💰' + SBX.fmt(h.sell) + ' · ' + xpClock(h.dur) + ' · 씨앗 ' + (S.seeds[h.id] | 0) + '개</small>';
+  let right = xpBtn('hx', h.id, '교배 ' + Math.round(hbChance(h) * 100) + '%', !hbCanCross(h), 'g');
+  if (found) right += '<br>' + xpBtn('hr', h.id, '씨앗 받기 (열매1)', hbHave(h.id) < 1 || S.mats.pollen < Math.ceil(h.pollen / 3) + 1);
+  return xpRow(left, right);
+}
+PANEL_EXT.lab = function () {
+  const found = Object.keys(S.lab.found).length, grown = Object.keys(S.lab.grown).length;
+  let h = matBar();
+  h += xpNote('발견 ' + found + ' / ' + HYBRIDS.length + ' · 재배 성공 ' + grown + '종 · 시도 ' + S.lab.tries + '번<br>현재 보너스: 성장 +' + (hbBonus('grow') * 100).toFixed(1) + '% · 판매 +' + (hbBonus('sell') * 100).toFixed(1) + '% · 황금 기회 +' + (hbBonus('mut') * 100).toFixed(1) + '%');
+  h += HYBRIDS.map(hbCard).join('');
+  xpPanel('lab', '🧬 교배 연구실', h);
+  xpOn('hx', 'lab', id => hbCross(id));
+  xpOn('hr', 'lab', hbReseed);
+};
+HUB_ADD.push(['lab', '🌱', '교배 연구실', '새 품종 16']);
+/* ============================================================
+   🛎️ 손님 장터: 판매대 앞으로 손님이 찾아와 원하는 물건을 주문해요
+   - 손님(또는 말풍선)을 탭하면 가방에서 건네줘요. 시세보다 훨씬 비싸게 사 줘요
+   - 기다리다 지치면 돌아가요. 연속으로 응대하면 팁이 커져요
+   - 단골이 되면 선물을 주고, 가게를 꾸미면 손님이 더 자주, 오래 머물러요
+   ============================================================ */
+const CUSTOMERS = [
+  { id: 'kid', n: '동네 꼬마', e: '🧒', color: 0xffd04a, want: 'crop', max: 3, pay: 1.35, wait: 75, gift: 'wood' },
+  { id: 'granny', n: '이웃 할머니', e: '👵', color: 0x9a7ac8, want: 'crop', max: 4, pay: 1.4, wait: 110, gift: 'pollen' },
+  { id: 'farmer', n: '옆 마을 농부', e: '👨‍🌾', color: 0x4a8a4a, want: 'bulk', max: 6, pay: 1.5, wait: 100, gift: 'wood' },
+  { id: 'chef', n: '식당 주방장', e: '👨‍🍳', color: 0xf0f0f0, want: 'dish', max: 1, pay: 1.75, wait: 120, gift: 'stone' },
+  { id: 'angler', n: '횟집 사장', e: '🧔', color: 0x3a6ab8, want: 'fish', max: 2, pay: 1.7, wait: 120, gift: 'stone' },
+  { id: 'collector', n: '희귀품 수집가', e: '🕵️', color: 0x4a3a5a, want: 'mut', max: 2, pay: 1.9, wait: 90, gift: 'gem' },
+  { id: 'student', n: '곤충 연구생', e: '🧑‍🎓', color: 0x5ac8c8, want: 'bug', max: 2, pay: 1.8, wait: 120, gift: 'pollen' },
+  { id: 'merchant', n: '도매 상인', e: '🧑‍💼', color: 0x8a5a2a, want: 'proc', max: 2, pay: 1.6, wait: 130, gift: 'stone' },
+  { id: 'rancher', n: '빵집 주인', e: '👩‍🍳', color: 0xe8a070, want: 'prod', max: 4, pay: 1.8, wait: 110, gift: 'wood' },
+  { id: 'queen', n: '여왕의 시종', e: '🤵', color: 0x20242c, want: 'rich', max: 1, pay: 1.8, wait: 80, gift: 'gem', rare: true }
+];
+const CU_MAP = {}; CUSTOMERS.forEach(c => { CU_MAP[c.id] = c; });
+const WANT_TEXT = { crop: '작물', bulk: '아무 작물', dish: '요리', fish: '물고기', mut: '변이 작물', bug: '곤충', proc: '가공품', prod: '목장 생산물', rich: '가장 귀한 물건' };
+const SHOPUPS = [
+  { id: 'sign', n: '반짝 간판', e: '🪧', max: 5, cost: 20000, mats: { wood: 3 }, desc: '손님이 12% 더 빨리 와요' },
+  { id: 'bench', n: '대기 의자', e: '🪑', max: 5, cost: 45000, mats: { wood: 5 }, desc: '손님이 15% 더 오래 기다려요' },
+  { id: 'wrap', n: '예쁜 포장', e: '🎀', max: 5, cost: 150000, mats: { pollen: 3 }, desc: '판매가 +6%' },
+  { id: 'seat', n: '줄 늘리기', e: '🚩', max: 2, cost: 800000, mats: { wood: 15, stone: 10 }, desc: '동시에 오는 손님 +1' },
+  { id: 'bell', n: '자동 응대 종', e: '🔔', max: 1, cost: 20000000, mats: { stone: 25, gem: 2 }, desc: '가방에 물건이 있으면 지치기 직전 손님에게 자동으로 건네요' }
+];
+const SU_MAP = {}; SHOPUPS.forEach(u => { SU_MAP[u.id] = u; });
+const FRIEND_STEP = 5;
+extendDefault({ stall: { open: true, up: {}, friend: {}, served: 0, missed: 0, earned: 0, streak: 0, best: 0 } });
+SAVE_FIX.push(s => {
+  s.stall = xpObj(s.stall);
+  const st = s.stall;
+  st.up = xpObj(st.up); st.friend = xpObj(st.friend); st.open = st.open !== false;
+  ['served', 'missed', 'earned', 'streak', 'best'].forEach(k => { st[k] = xpInt(st[k]); });
+  SHOPUPS.forEach(u => { st.up[u.id] = Math.min(u.max, xpInt(st.up[u.id])); });
+});
+const suLv = id => S.stall.up[id] | 0;
+const stSlots = () => 2 + suLv('seat');
+const stGap = () => 34 * Math.pow(0.88, suLv('sign'));
+const friendLv = id => Math.min(10, Math.floor((S.stall.friend[id] | 0) / FRIEND_STEP));
+const STALL = { list: [], next: 25, spots: [[-3.4, 11.3], [3.4, 11.3], [-5.8, 11.3], [5.8, 11.3]] };
+function wantMatch(order, f) {
+  const id = f.id || '';
+  if (order.want === 'crop') return id === order.crop;
+  if (order.want === 'bulk') return isCropItem(f);
+  if (order.want === 'mut') return isCropItem(f) && f.n !== CMAP[id].n;
+  if (order.want === 'rich') return true;
+  if (order.want === 'bug') return id.indexOf('bug:') === 0 || id.indexOf('ins:') === 0;
+  return id.indexOf(order.want + ':') === 0;
+}
+// 지금 상황에서 나올 수 있는 손님만 골라요 (공방이 없으면 도매 상인은 안 와요)
+function custPool() {
+  return CUSTOMERS.filter(c => {
+    if (c.want === 'proc') return Object.keys(S.fac).some(id => id !== 'mill');
+    if (c.want === 'prod') return Object.keys(S.farm).some(id => S.farm[id].n > 0);
+    if (c.want === 'dish' || c.want === 'fish' || c.want === 'bug') return S.harvested >= 40;
+    if (c.want === 'mut' || c.want === 'rich') return S.harvested >= 100;
+    return true;
+  });
+}
+function favoriteCrop() {
+  const grown = CROPS.filter(c => S.codexSeen[c.id]);
+  const pool = grown.length ? grown.slice(-8) : [CMAP.carrot];
+  return pick(pool).id;
+}
+function makeOrder(def) {
+  const o = { def: def.id, want: def.want, count: 1 + Math.floor(Math.random() * def.max), crop: null };
+  if (def.want === 'crop') o.crop = favoriteCrop();
+  if (def.want === 'bulk') o.count = Math.max(3, o.count);
+  o.total = def.wait * (1 + 0.15 * suLv('bench'));
+  o.left = o.total;
+  return o;
+}
+function orderText(o) {
+  const name = o.want === 'crop' ? CMAP[o.crop].e + ' ' + CMAP[o.crop].n : WANT_TEXT[o.want];
+  return name + ' ' + o.count + '개';
+}
+function bubbleSprite(def, o) {
+  const c = document.createElement('canvas'); c.width = 192; c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fffffff2'; g.fillRect(4, 4, 184, 88);
+  g.fillStyle = '#222'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '40px sans-serif'; g.fillText(def.e + ' ' + (o.want === 'crop' ? CMAP[o.crop].e : '❓'), 96, 32);
+  g.font = 'bold 24px sans-serif'; g.fillText(WANT_TEXT[o.want] + ' ×' + o.count, 96, 72);
+  const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthTest: false }));
+  s.scale.set(2, 1, 1);
+  return s;
+}
+function custSpawn(forceId) {
+  if (STALL.list.length >= stSlots()) return null;
+  const pool = custPool();
+  const common = pool.filter(c => !c.rare);
+  const def = forceId ? CU_MAP[forceId] : Math.random() < 0.05 && pool.length > common.length ? CU_MAP.queen : pick(common);
+  const used = STALL.list.map(v => v.spot);
+  const spot = STALL.spots.findIndex((p, k) => !used.includes(k));
+  const o = makeOrder(def);
+  const g = buildNpc({ id: null, body: def.color, hat: def.color });
+  g.userData.mark.visible = false;
+  const bubble = bubbleSprite(def, o); bubble.position.y = 2.7; g.add(bubble);
+  g.position.set(STALL.spots[spot][0] + (spot % 2 ? 6 : -6), 0, STALL.spots[spot][1]);
+  g.rotation.y = Math.PI;
+  scene.add(g);
+  const v = { o, g, spot, bubble };
+  STALL.list.push(v);
+  xpTappable(g, () => custServe(v));
+  return v;
+}
+function custLeave(v) {
+  const i = STALL.list.indexOf(v);
+  if (i < 0) return;
+  STALL.list.splice(i, 1);
+  xpUntap(v.g); scene.remove(v.g);
+  disposeTree(v.g);
+  if (UI.cur === 'stall') PANEL_EXT.stall();
+}
+const custHave = v => bagCount(f => wantMatch(v.o, f));
+function custPrice(v, items) {
+  const def = CU_MAP[v.o.def];
+  const raw = items.reduce((a, f) => a + f.v * (f.id ? marketMul(f.id) : 1), 0);
+  const tip = 1 + Math.min(10, S.stall.streak) * 0.03 + (v.o.left / v.o.total) * 0.15;
+  return Math.floor(raw * asUnit() * def.pay * tip * (1 + 0.06 * suLv('wrap') + 0.02 * friendLv(def.id)));
+}
+function custServe(v) {
+  if (!STALL.list.includes(v)) return 0;
+  const def = CU_MAP[v.o.def];
+  if (custHave(v) < v.o.count) { SBX.toast(def.e + ' ' + def.n + ': "' + orderText(v.o) + ' 주세요" (보유 ' + custHave(v) + ')'); Snd.no(); return 0; }
+  const items = [];
+  // 수집가·시종에게는 가장 좋은 것을, 나머지에게는 가장 싼 것을 건네요
+  const best = v.o.want === 'rich' || v.o.want === 'mut';
+  for (let k = 0; k < v.o.count; k++) items.push(bagTake(bagFind(f => wantMatch(v.o, f), best)));
+  const pay = custPrice(v, items), st = S.stall;
+  S.money += pay; S.earned += pay; st.earned += pay; st.served++; st.streak++;
+  st.best = Math.max(st.best, st.streak);
+  questAdd('earn', pay);
+  SELL_HOOKS.forEach(f => f(pay, items.length));
+  const before = friendLv(def.id);
+  st.friend[def.id] = (st.friend[def.id] | 0) + 1;
+  if (friendLv(def.id) > before) {
+    const n = def.gift === 'gem' ? 1 : 2 + Math.floor(friendLv(def.id) / 2);
+    S.mats[def.gift] += n;
+    SBX.banner(def.e + ' ' + def.n + ' 단골 Lv.' + friendLv(def.id) + '<br><small style="font-size:14px">선물 ' + MAT_MAP[def.gift].e + ' ×' + n + '</small>', 2400);
+  } else SBX.toast(def.e + ' 고마워요! 💰 ' + SBX.fmt(pay) + (st.streak > 1 ? ' · 연속 ' + st.streak : ''), '#fde047');
+  Snd.sell(); custLeave(v); persist(); refreshBar(); checkAch();
+  return pay;
+}
+TICK_HOOKS.push(function (dt) {
+  if (S.stall.open && S.harvested >= 10) {
+    STALL.next -= dt;
+    if (STALL.next <= 0) { STALL.next = stGap() * rand(0.8, 1.3); if (custSpawn()) SBX.toast('🛎️ 판매대에 손님이 왔어요', '#fcd34d'); }
+  }
+  for (let i = STALL.list.length - 1; i >= 0; i--) {
+    const v = STALL.list[i], spot = STALL.spots[v.spot], dx = spot[0] - v.g.position.x;
+    const walking = Math.abs(dx) > 0.05;
+    if (walking) v.g.position.x += Math.sign(dx) * Math.min(Math.abs(dx), dt * 3.5);
+    else v.o.left -= dt;
+    v.g.position.y = walking ? Math.abs(Math.sin(performance.now() / 120)) * 0.15 : 0;
+    const ratio = v.o.left / v.o.total;
+    v.bubble.material.color.setHex(ratio > 0.5 ? 0xffffff : ratio > 0.22 ? 0xffe08a : 0xff9a9a);
+    if (suLv('bell') && ratio < 0.2 && custHave(v) >= v.o.count && v.o.want !== 'rich') { custServe(v); continue; }
+    if (v.o.left <= 0) {
+      S.stall.missed++; S.stall.streak = 0;
+      SBX.toast(CU_MAP[v.o.def].e + ' 손님이 지쳐서 돌아갔어요', '#fca5a5');
+      custLeave(v);
+    }
+  }
+});
+function suCost(u) {
+  const lv = suLv(u.id), mats = {};
+  Object.keys(u.mats).forEach(k => { mats[k] = u.mats[k] * (lv + 1); });
+  return { money: Math.floor(u.cost * Math.pow(4, lv)), mats };
+}
+function suBuy(id) {
+  const u = SU_MAP[id];
+  if (!u || suLv(id) >= u.max) return false;
+  const c = suCost(u);
+  if (S.money < c.money || !matHas(c.mats)) { SBX.toast('돈이나 재료가 부족해요'); Snd.no(); return false; }
+  S.money -= c.money; matPay(c.mats); S.stall.up[id] = suLv(id) + 1;
+  Snd.hatch(); persist(); refreshBar(); checkAch();
+  return true;
+}
+PANEL_EXT.stall = function () {
+  const st = S.stall;
+  let h = matBar();
+  h += '<div style="display:flex;justify-content:space-between;align-items:center"><b>장터 ' + (st.open ? '영업 중' : '쉬는 중') + '</b>' + xpBtn('sto', 1, st.open ? '영업 ON' : '영업 OFF', false, st.open ? 'g' : '') + '</div>';
+  h += xpNote('응대 ' + st.served + ' · 놓침 ' + st.missed + ' · 연속 ' + st.streak + ' (최고 ' + st.best + ') · 장터 수입 💰' + SBX.fmt(st.earned) + (S.harvested < 10 ? '<br>작물을 10개 수확하면 손님이 오기 시작해요' : ''));
+  h += '<b>🧍 기다리는 손님</b>';
+  if (!STALL.list.length) h += xpNote('지금은 손님이 없어요');
+  STALL.list.forEach((v, k) => {
+    const def = CU_MAP[v.o.def];
+    h += xpRow(def.e + ' <b>' + def.n + '</b> <small>×' + def.pay + '</small><br><small>' + orderText(v.o) + ' · 보유 ' + custHave(v) + ' · 남은 ' + Math.ceil(v.o.left) + '초</small>', xpBtn('stv', k, '건네기', custHave(v) < v.o.count, 'g') + ' ' + xpBtn('stx', k, '거절', false, 'r'));
+  });
+  h += '<b>🛠 가게 꾸미기</b>' + SHOPUPS.map(u => {
+    const lv = suLv(u.id), c = lv < u.max ? suCost(u) : null;
+    return xpRow(u.e + ' <b>' + u.n + '</b> ' + lv + '/' + u.max + '<br><small>' + u.desc + '</small>', c ? xpBtn('stu', u.id, '💰' + SBX.fmt(c.money) + '<br>' + matText(c.mats), S.money < c.money || !matHas(c.mats), 'o') : '완료');
+  }).join('');
+  h += '<b>🤝 단골 수첩</b>' + CUSTOMERS.map(c => {
+    const n = st.friend[c.id] | 0;
+    return xpRow((n ? c.e + ' <b>' + c.n + '</b>' : '❔ 아직 못 만난 손님') + '<br><small>' + (n ? WANT_TEXT[c.want] + '을 찾아요 · 선물 ' + MAT_MAP[c.gift].e : '장터를 열고 기다려 보세요') + '</small>', 'Lv.' + friendLv(c.id) + '<br><small>' + n + '번</small>');
+  }).join('');
+  xpPanel('stall', '🛎️ 손님 장터', h);
+  xpOn('sto', 'stall', () => { S.stall.open = !S.stall.open; if (!S.stall.open) STALL.list.slice().forEach(custLeave); persist(); });
+  xpOn('stv', 'stall', k => { if (STALL.list[k]) custServe(STALL.list[k]); });
+  xpOn('stx', 'stall', k => { if (STALL.list[k]) { S.stall.streak = 0; custLeave(STALL.list[k]); persist(); } });
+  xpOn('stu', 'stall', suBuy);
+};
+HUB_ADD.push(['stall', '🛎️', '손님 장터', '주문 응대']);
+/* ============================================================
+   🧭 탐험대: 대원을 정원 밖으로 보내 재료 · 유물 · 씨앗을 가져와요
+   - 목적지 8곳. 도시락(작물)을 챙겨 보내면 시간이 지난 뒤 돌아와요
+   - 대원은 탐험할수록 레벨이 올라 더 빨리, 더 많이 가져와요
+   - 유물 24개를 모으면 목적지별로 영구 보너스를 받아요
+   ============================================================ */
+const EXPLORERS = [
+  { id: 'tori', n: '토리', e: '🐿️', cost: 0, trait: 'wood', desc: '나무를 25% 더 가져와요' },
+  { id: 'dudu', n: '두두', e: '🦔', cost: 300000, trait: 'stone', desc: '돌을 25% 더 가져와요' },
+  { id: 'nabi', n: '나비', e: '🧚', cost: 8000000, trait: 'pollen', desc: '꽃가루를 25% 더 가져와요' },
+  { id: 'bori', n: '보리', e: '🐕', cost: 150000000, trait: 'relic', desc: '유물을 찾을 확률이 높아요' }
+];
+const PLACES = [
+  { id: 'wood', n: '뒷산 숲', e: '🌲', min: 3, food: 3, unlock: 0, loot: { wood: [3, 6] }, relics: [['acorn', '황금 도토리', '🌰'], ['owl', '부엉이 깃털', '🪶'], ['axe', '녹슨 도끼', '🪓']], buff: 'grow' },
+  { id: 'brook', n: '자갈 개울', e: '🏞️', min: 5, food: 4, unlock: 1, loot: { stone: [2, 5], wood: [1, 2] }, relics: [['pearl', '민물 진주', '🦪'], ['coin', '옛 동전', '🪙'], ['bottle', '편지 든 병', '🍾']], buff: 'sell' },
+  { id: 'meadow', n: '들꽃 언덕', e: '🌷', min: 8, food: 5, unlock: 2, loot: { pollen: [2, 5] }, relics: [['ribbon', '바랜 리본', '🎀'], ['kite', '연 조각', '🪁'], ['hive', '빈 벌집', '🍯']], buff: 'grow' },
+  { id: 'mine', n: '버려진 광산', e: '⛏️', min: 15, food: 6, unlock: 4, loot: { stone: [5, 10], gem: [0, 1] }, relics: [['lamp', '광부의 등', '🏮'], ['gear', '황동 톱니', '⚙️'], ['ore', '별빛 원석', '💠']], buff: 'sell' },
+  { id: 'swamp', n: '안개 늪', e: '🐸', min: 22, food: 7, unlock: 8, loot: { wood: [5, 11], pollen: [3, 6] }, relics: [['frog', '개구리 왕관', '👑'], ['jar', '도깨비불 병', '🫙'], ['root', '천년 뿌리', '🫚']], buff: 'mut' },
+  { id: 'ruin', n: '옛 정원 유적', e: '🏛️', min: 35, food: 9, unlock: 13, loot: { stone: [7, 14], pollen: [3, 7], gem: [0, 2] }, relics: [['statue', '정원사 조각상', '🗿'], ['map', '낡은 설계도', '🗺️'], ['key', '온실 열쇠', '🗝️']], buff: 'grow' },
+  { id: 'peak', n: '구름 봉우리', e: '🏔️', min: 55, food: 12, unlock: 19, loot: { gem: [1, 3], stone: [8, 16] }, relics: [['feather', '무지개 깃', '🌈'], ['bell', '바람 종', '🔔'], ['snow', '녹지 않는 눈', '❄️']], buff: 'sell' },
+  { id: 'star', n: '별똥별 분지', e: '🌠', min: 90, food: 15, unlock: 28, loot: { gem: [2, 5], pollen: [8, 15], wood: [8, 15] }, relics: [['meteor', '운석 심장', '☄️'], ['lens', '별 관측 렌즈', '🔭'], ['seed', '태초의 씨앗', '🫘']], buff: 'mut' }
+];
+const PL_MAP = {}; PLACES.forEach(p => { PL_MAP[p.id] = p; });
+const EXP_EVENTS = [
+  { t: '길에서 도시락을 나눠 먹고 힘이 났어요', mul: 1.3, w: 14 },
+  { t: '지름길을 찾았어요. 짐이 가득해요', mul: 1.5, w: 8 },
+  { t: '소나기를 만나 조금만 챙겨 왔어요', mul: 0.7, w: 10 },
+  { t: '친절한 여행자가 짐을 덜어 줬어요', mul: 1.15, w: 18 },
+  { t: '별일 없이 다녀왔어요', mul: 1, w: 40 },
+  { t: '숨겨진 상자를 발견했어요!', mul: 1.2, w: 6, gem: 1 }
+];
+const EXP_MAXLV = 10;
+extendDefault({ exp: { team: { tori: { xp: 0 } }, trips: {}, relics: {}, done: 0, log: [] } });
+SAVE_FIX.push(s => {
+  s.exp = xpObj(s.exp);
+  const x = s.exp;
+  x.team = xpObj(x.team); x.trips = xpObj(x.trips); x.relics = xpObj(x.relics); x.done = xpInt(x.done);
+  x.log = Array.isArray(x.log) ? x.log.slice(0, 8) : [];
+  if (!x.team.tori) x.team.tori = { xp: 0 };
+  Object.keys(x.team).forEach(k => { x.team[k] = { xp: xpInt(x.team[k] && x.team[k].xp) }; });
+  Object.keys(x.trips).forEach(k => { const t = x.trips[k]; if (!x.team[k] || !t || !PL_MAP[t.p] || !(+t.done > 0)) delete x.trips[k]; });
+});
+const exLv = id => Math.min(EXP_MAXLV, Math.floor(Math.sqrt((S.exp.team[id] ? S.exp.team[id].xp : 0) / 3)));
+const placeOpen = p => S.exp.done >= p.unlock;
+const placeRelics = p => p.relics.filter(r => S.exp.relics[r[0]]).length;
+function relicBonus(kind) {
+  return PLACES.reduce((a, p) => a + (p.buff === kind && placeRelics(p) === p.relics.length ? (kind === 'mut' ? 0.002 : 0.03) : 0), 0);
+}
+GROW_MULS.push(() => 1 + relicBonus('grow'));
+SELL_MULS.push(() => 1 + relicBonus('sell'));
+MUT_HOOKS.push((pl, list) => { if (Math.random() < relicBonus('mut') && !list.includes(RAINBOW_MUT)) list.push(RAINBOW_MUT); });
+function expHire(id) {
+  const d = EXPLORERS.find(x => x.id === id);
+  if (!d || S.exp.team[id]) return false;
+  if (S.money < d.cost) { SBX.toast('돈이 부족해요'); Snd.no(); return false; }
+  S.money -= d.cost; S.exp.team[id] = { xp: 0 };
+  Snd.hatch(); persist(); refreshBar(); checkAch();
+  return true;
+}
+const tripMs = (p, id) => Math.round(p.min * 60000 * (1 - 0.03 * exLv(id)));
+const tripReady = id => !!S.exp.trips[id] && Date.now() >= S.exp.trips[id].done;
+const expAnyReady = () => Object.keys(S.exp.trips).some(tripReady);
+function expSend(id, placeId) {
+  const p = PL_MAP[placeId];
+  if (!p || !S.exp.team[id] || S.exp.trips[id] || !placeOpen(p)) return false;
+  if (bagCount(isCropItem) < p.food) { SBX.toast('🍱 도시락으로 작물 ' + p.food + '개가 필요해요'); Snd.no(); return false; }
+  for (let k = 0; k < p.food; k++) bagTake(bagFind(isCropItem, false));
+  S.exp.trips[id] = { p: placeId, done: Date.now() + tripMs(p, id) };
+  Snd.plant(); persist(); refreshBar(); refreshCamp();
+  return true;
+}
+function expLoot(p, id, ev) {
+  const d = EXPLORERS.find(x => x.id === id), out = {};
+  Object.keys(p.loot).forEach(k => {
+    const r = p.loot[k];
+    let n = r[0] + Math.floor(Math.random() * (r[1] - r[0] + 1));
+    n = n * ev.mul * (1 + 0.06 * exLv(id)) * (d.trait === k ? 1.25 : 1);
+    n = Math.floor(n + Math.random());
+    if (n > 0) out[k] = n;
+  });
+  if (ev.gem) out.gem = (out.gem || 0) + ev.gem;
+  return out;
+}
+function expRelic(p, id, roll) {
+  const chance = 0.16 + 0.015 * exLv(id) + (id === 'bori' ? 0.14 : 0);
+  if ((roll === undefined ? Math.random() : roll) >= chance) return null;
+  const missing = p.relics.filter(r => !S.exp.relics[r[0]]);
+  return missing.length ? pick(missing) : null;
+}
+function expClaim(id, roll) {
+  if (!tripReady(id)) return null;
+  const p = PL_MAP[S.exp.trips[id].p], d = EXPLORERS.find(x => x.id === id);
+  const ev = EXP_EVENTS[wpick(EXP_EVENTS.map((e, k) => [k, e.w]))];
+  const loot = expLoot(p, id, ev), relic = expRelic(p, id, roll);
+  matGain(loot);
+  delete S.exp.trips[id];
+  S.exp.done++;
+  const before = exLv(id);
+  S.exp.team[id].xp += 1 + Math.floor(p.min / 12);
+  let text = d.e + ' ' + p.e + ' ' + ev.t + ' → ' + (Object.keys(loot).length ? matText(loot) : '빈손');
+  if (relic) { S.exp.relics[relic[0]] = 1; text += ' · 유물 ' + relic[2] + ' ' + relic[1]; }
+  if (exLv(id) > before) text += ' · ' + d.n + ' Lv.' + exLv(id);
+  S.exp.log.unshift(text); S.exp.log = S.exp.log.slice(0, 8);
+  if (relic) SBX.banner(relic[2] + ' ' + relic[1] + ' 발견!<br><small style="font-size:14px">' + p.n + ' 유물 ' + placeRelics(p) + '/' + p.relics.length + '</small>', 2600);
+  else SBX.toast(d.e + ' ' + d.n + ' 귀환! ' + matText(loot), '#86efac');
+  Snd.hatch(); persist(); refreshBar(); refreshCamp(); checkAch();
+  return { loot, relic };
+}
+function expClaimAll() { return Object.keys(S.exp.trips).filter(tripReady).map(id => expClaim(id)).length; }
+// ---------- 야영지 ----------
+let camp = null;
+function refreshCamp() {
+  if (!camp) return;
+  EXPLORERS.forEach((d, k) => { camp.who[k].visible = !!S.exp.team[d.id] && !S.exp.trips[d.id]; });
+}
+START_HOOKS.push(function () {
+  const g = new T.Group();
+  const tent = new T.Mesh(new T.ConeGeometry(1.5, 1.8, 4), new T.MeshLambertMaterial({ color: 0xd8702a }));
+  tent.position.y = 0.9; tent.rotation.y = Math.PI / 4; g.add(tent);
+  g.add(xpBox(0.5, 0.8, 0.06, 0x5a2a10, 0, 0.4, 1.08));
+  g.add(xpCyl(0.1, 0.1, 0.9, 0x6a4424, 1.7, 0.45, 0.6));
+  const flame = emojiSprite('🔥'); flame.position.set(1.7, 1.1, 0.6); flame.scale.set(0.8, 0.8, 1); g.add(flame);
+  const who = EXPLORERS.map((d, k) => { const s = emojiSprite(d.e); s.position.set(-1.6 + k * 1.1, 0.6, 1.9); s.scale.set(0.9, 0.9, 1); g.add(s); return s; });
+  const bell = emojiSprite('🎒'); bell.position.y = 2.7; bell.visible = false; g.add(bell);
+  g.position.set(11.5, 0, 5); scene.add(g);
+  camp = { g, who, bell, flame };
+  refreshCamp();
+  xpTappable(g, () => { if (!expClaimAll()) openPanel('expedition'); });
+});
+TICK_HOOKS.push(function () {
+  if (!camp) return;
+  const t = performance.now() / 160;
+  camp.flame.scale.set(0.75 + Math.sin(t) * 0.08, 0.8 + Math.cos(t * 1.3) * 0.1, 1);
+  camp.bell.visible = expAnyReady();
+  camp.bell.position.y = 2.7 + Math.sin(t * 0.4) * 0.15;
+});
+// ---------- 탐험 패널 ----------
+let expPick = 'tori', expTab = 'go';
+function expGoHtml() {
+  let h = '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">' + EXPLORERS.map(d => {
+    if (!S.exp.team[d.id]) return xpBtn('eh', d.id, d.e + ' ' + d.n + ' 영입 💰' + SBX.fmt(d.cost), S.money < d.cost, 'o');
+    return xpBtn('ep', d.id, d.e + ' ' + d.n + ' Lv.' + exLv(d.id) + (S.exp.trips[d.id] ? (tripReady(d.id) ? ' 🎒' : ' 🚶') : ''), false, expPick === d.id ? 'g' : '');
+  }).join('') + '</div>';
+  const d = EXPLORERS.find(x => x.id === expPick), trip = S.exp.trips[expPick];
+  h += xpNote(d.desc + ' · 레벨마다 시간 -3%, 짐 +6%');
+  if (trip) {
+    const p = PL_MAP[trip.p];
+    h += xpRow(p.e + ' <b>' + p.n + '</b> 탐험 중<br><small>' + (tripReady(expPick) ? '돌아왔어요!' : '남은 시간 ' + xpLeft(trip.done)) + '</small>', xpBtn('ec', expPick, '짐 풀기', !tripReady(expPick), 'g'));
+  }
+  h += PLACES.map(p => {
+    if (!placeOpen(p)) return xpRow('🔒 <b>' + p.n + '</b><br><small>탐험 ' + p.unlock + '번을 마치면 열려요</small>', '');
+    const loot = Object.keys(p.loot).map(k => MAT_MAP[k].e + p.loot[k][0] + '~' + p.loot[k][1]).join(' ');
+    return xpRow(p.e + ' <b>' + p.n + '</b> <small>유물 ' + placeRelics(p) + '/3</small><br><small>' + loot + ' · ' + Math.round(tripMs(p, expPick) / 60000) + '분 · 도시락 ' + p.food + '</small>', xpBtn('es', p.id, '보내기', !!trip || bagCount(isCropItem) < p.food));
+  }).join('');
+  return h;
+}
+function expRelicHtml() {
+  let h = xpNote('목적지의 유물 3개를 모두 모으면 영구 보너스: 성장 +' + Math.round(relicBonus('grow') * 100) + '% · 판매 +' + Math.round(relicBonus('sell') * 100) + '% · 무지개 기회 +' + (relicBonus('mut') * 100).toFixed(1) + '%');
+  h += PLACES.map(p => xpRow(p.e + ' <b>' + p.n + '</b><br><small>' + p.relics.map(r => (S.exp.relics[r[0]] ? r[2] + ' ' + r[1] : '❔')).join(' · ') + '</small>', placeRelics(p) === 3 ? '✅ ' + { grow: '성장', sell: '판매', mut: '무지개' }[p.buff] : placeRelics(p) + '/3')).join('');
+  h += '<b>📓 최근 탐험 기록</b>' + (S.exp.log.length ? S.exp.log.map(t => '<div style="font-size:12px;margin:3px 0;opacity:.85">' + t + '</div>').join('') : xpNote('아직 기록이 없어요'));
+  return h;
+}
+PANEL_EXT.expedition = function () {
+  if (!S.exp.team[expPick]) expPick = 'tori';
+  let h = matBar();
+  h += '<div style="display:flex;gap:5px;margin-bottom:6px">' + xpBtn('et', 'go', '🧭 출발', false, expTab === 'go' ? 'g' : '') + xpBtn('et', 'relic', '🏺 유물 ' + Object.keys(S.exp.relics).length + '/24', false, expTab === 'relic' ? 'g' : '') + xpBtn('ea', 1, '🎒 모두 맞이하기', !expAnyReady()) + '</div>';
+  h += expTab === 'go' ? expGoHtml() : expRelicHtml();
+  xpPanel('expedition', '🧭 탐험대 <small style="opacity:.7">' + S.exp.done + '번 귀환</small>', h);
+  xpOn('et', 'expedition', v => { expTab = v; });
+  xpOn('ep', 'expedition', v => { expPick = v; });
+  xpOn('eh', 'expedition', id => { if (expHire(id)) expPick = id; });
+  xpOn('es', 'expedition', p => expSend(expPick, p));
+  xpOn('ec', 'expedition', id => expClaim(id));
+  xpOn('ea', 'expedition', expClaimAll);
+};
+HUB_ADD.push(['expedition', '🏕️', '탐험대', '재료·유물']);
+/* ============================================================
+   🐹 두더지 소동: 60초 동안 밭에서 튀어나오는 두더지를 탭해서 쫓아내요
+   - 일반 / 안전모(두 번) / 황금 / 시계(시간+) / 고슴도치(치면 감점)
+   - 점수로 '두더지 코인'을 받아 영구 능력을 사요. 작물은 다치지 않아요
+   - 도전은 2분마다 한 번, 단계가 높을수록 빠르고 코인이 많아요
+   ============================================================ */
+const MOLES = [
+  { id: 'plain', e: '🐹', hp: 1, pts: 10, w: 62, up: 1.5 },
+  { id: 'helmet', e: '⛑️', hp: 2, pts: 25, w: 16, up: 2.0 },
+  { id: 'gold', e: '🌟', hp: 1, pts: 60, w: 6, up: 1.0 },
+  { id: 'clock', e: '⏰', hp: 1, pts: 5, w: 5, up: 1.3, time: 4 },
+  { id: 'spike', e: '🦔', hp: 1, pts: -30, w: 11, up: 1.6, bad: true }
+];
+const MOLE_LV = [
+  { n: '산책', gap: 1.0, speed: 1, coin: 1, need: 0 },
+  { n: '소란', gap: 0.8, speed: 1.2, coin: 1.5, need: 250 },
+  { n: '대소동', gap: 0.62, speed: 1.4, coin: 2.2, need: 500 },
+  { n: '지진', gap: 0.48, speed: 1.65, coin: 3.2, need: 800 }
+];
+const MPERKS = [
+  { id: 'hammer', n: '튼튼 망치', e: '🔨', max: 1, cost: [60], desc: '안전모 두더지를 한 번에' },
+  { id: 'watch', n: '넉넉한 모래시계', e: '⌛', max: 4, cost: [30, 70, 140, 260], desc: '소동 시간 +5초' },
+  { id: 'snack', n: '두더지 간식', e: '🥜', max: 4, cost: [40, 90, 180, 320], desc: '두더지가 10% 더 오래 머물러요' },
+  { id: 'soil', n: '두더지 흙갈이', e: '🪱', max: 5, cost: [50, 100, 180, 300, 480], desc: '정원 성장 +2% (영구)' },
+  { id: 'pelt', n: '부드러운 장갑', e: '🧤', max: 1, cost: [150], desc: '고슴도치를 쳐도 감점이 절반' },
+  { id: 'trade', n: '코인 환전 수완', e: '💱', max: 3, cost: [80, 200, 400], desc: '코인 획득 +10%' }
+];
+const MOLE_CD = 120000, MOLE_TIME = 60;
+extendDefault({ mole: { coin: 0, best: 0, runs: 0, hits: 0, last: 0, lv: 0, perk: {} } });
+SAVE_FIX.push(s => {
+  s.mole = xpObj(s.mole);
+  const m = s.mole;
+  ['coin', 'best', 'runs', 'hits', 'lv'].forEach(k => { m[k] = xpInt(m[k]); });
+  m.last = +m.last || 0; m.perk = xpObj(m.perk);
+  MPERKS.forEach(p => { m.perk[p.id] = Math.min(p.max, xpInt(m.perk[p.id])); });
+  m.lv = Math.min(MOLE_LV.length - 1, m.lv);
+});
+const mpLv = id => S.mole.perk[id] | 0;
+GROW_MULS.push(() => 1 + 0.02 * mpLv('soil'));
+const MG = { on: false, left: 0, score: 0, combo: 0, next: 0, holes: [], pool: [], hud: null, last: null };
+const moleOpen = i => MOLE_LV[i] && S.mole.best >= MOLE_LV[i].need;
+const moleWait = () => Math.max(0, S.mole.last + MOLE_CD - Date.now());
+// 두더지 모양은 미리 만들어 두고 돌려 써요
+function moleMesh() {
+  const g = new T.Group();
+  const body = new T.Mesh(new T.SphereGeometry(0.5, 12, 10), new T.MeshLambertMaterial({ color: 0x7a5236 }));
+  body.scale.y = 1.2; body.position.y = 0.45; g.add(body);
+  g.add(xpCyl(0.75, 0.85, 0.12, 0x3a2412, 0, 0.04, 0));
+  const faces = {};
+  MOLES.forEach(d => { const s = emojiSprite(d.e); s.position.y = 1.35; s.scale.set(1.5, 1.5, 1); s.visible = false; g.add(s); faces[d.id] = s; });
+  g.visible = false; scene.add(g);
+  return { g, body, faces, used: false };
+}
+function molePop(kindId, tile) {
+  const free = [];
+  for (let i = 0; i < S.unlocked; i++) if (!MG.holes.some(h => h.i === i)) free.push(i);
+  if (!free.length || MG.holes.length >= 6) return null;
+  const want = kindId || wpick(MOLES.map(m => [m.id, m.w]));
+  const def = MOLES.find(d => d.id === want);
+  const i = tile !== undefined ? tile : pick(free);
+  let slot = MG.pool.find(p => !p.used);
+  if (!slot) { slot = moleMesh(); MG.pool.push(slot); }
+  slot.used = true; slot.g.visible = true;
+  Object.keys(slot.faces).forEach(k => { slot.faces[k].visible = k === def.id; });
+  slot.body.material.color.setHex(def.bad ? 0x4a4a52 : def.id === 'gold' ? 0xffc82a : 0x7a5236);
+  slot.g.position.set(tiles[i].position.x, 0.3, tiles[i].position.z);
+  const life = def.up / MOLE_LV[S.mole.lv].speed * (1 + 0.1 * mpLv('snack'));
+  const h = { i, def, slot, hp: def.id === 'helmet' && mpLv('hammer') ? 1 : def.hp, age: 0, life: Math.max(0.7, life) };
+  MG.holes.push(h);
+  return h;
+}
+function moleHide(h) {
+  h.slot.used = false; h.slot.g.visible = false;
+  const k = MG.holes.indexOf(h);
+  if (k >= 0) MG.holes.splice(k, 1);
+}
+function moleWhack(h) {
+  if (!MG.on || !MG.holes.includes(h)) return 0;
+  h.hp--;
+  if (h.hp > 0) { Snd.tone(250, 0.08, 'square', 0.05); h.slot.faces.helmet.scale.set(1.1, 1.1, 1); return 0; }
+  let pts = h.def.pts;
+  if (h.def.bad) {
+    if (mpLv('pelt')) pts = Math.ceil(pts / 2);
+    MG.combo = 0; Snd.no();
+  } else {
+    MG.combo++; S.mole.hits++;
+    pts = Math.floor(pts * (1 + Math.min(20, MG.combo) * 0.05));
+    Snd.tone(420 + Math.min(12, MG.combo) * 50, 0.09, 'triangle', 0.07, 200);
+  }
+  if (h.def.time) MG.left += h.def.time;
+  h.slot.faces.helmet.scale.set(1.5, 1.5, 1);
+  MG.score = Math.max(0, MG.score + pts);
+  moleHide(h);
+  moleHud();
+  return pts;
+}
+function moleStart(lv) {
+  if (MG.on || !moleOpen(lv)) return false;
+  if (moleWait() > 0) { SBX.toast('두더지들이 아직 쉬고 있어요'); return false; }
+  S.mole.lv = lv;
+  MG.on = true; MG.left = MOLE_TIME + 5 * mpLv('watch'); MG.score = 0; MG.combo = 0; MG.next = 0.8; MG.last = null;
+  MG.hud.style.display = 'flex';
+  closePanel(); moleHud();
+  SBX.banner('🐹 두더지 소동 (' + MOLE_LV[lv].n + ')<br><small style="font-size:14px">두더지를 탭! 🦔 고슴도치는 피해요</small>', 1800);
+  return true;
+}
+function moleCoins(score, lv) { return Math.floor(score / 12 * MOLE_LV[lv].coin * (1 + 0.1 * mpLv('trade'))); }
+function moleEnd(quit) {
+  if (!MG.on) return null;
+  MG.on = false;
+  MG.holes.slice().forEach(moleHide);
+  MG.hud.style.display = 'none';
+  const m = S.mole, coin = moleCoins(MG.score, m.lv), rec = MG.score > m.best;
+  m.coin += coin; m.runs++; m.last = quit && MG.score === 0 ? 0 : Date.now();
+  if (rec) m.best = MG.score;
+  MG.last = { score: MG.score, coin, rec };
+  Snd.hatch(); persist(); checkAch();
+  SBX.banner('🐹 점수 ' + MG.score + (rec ? ' · 신기록!' : '') + '<br><small style="font-size:14px">두더지 코인 +' + coin + '</small>', 2800);
+  return MG.last;
+}
+function moleHud() {
+  if (!MG.hud) return;
+  MG.text.innerHTML = '🐹 ' + Math.max(0, Math.ceil(MG.left)) + '초 · ' + MG.score + '점' + (MG.combo > 1 ? ' · ' + MG.combo + '콤보' : '');
+}
+START_HOOKS.push(function () {
+  MG.hud = el('div', { style: 'position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:9;display:none;gap:8px;align-items:center;background:#0f172af0;border:2px solid #fbbf24;border-radius:12px;padding:5px 8px 5px 12px;font-weight:800;font-size:14px;white-space:nowrap' });
+  MG.text = el('span', {});
+  const stop = el('button', { className: 'btn r', style: 'padding:6px 10px;font-size:12px' }, '그만');
+  stop.onclick = () => moleEnd(true);
+  MG.hud.append(MG.text, stop);
+  document.body.appendChild(MG.hud);
+});
+let moleHudT = 0;
+TICK_HOOKS.push(function (dt) {
+  if (!MG.on) return;
+  MG.left -= dt;
+  if (MG.left <= 0) { moleEnd(); return; }
+  MG.next -= dt;
+  if (MG.next <= 0) { MG.next = MOLE_LV[S.mole.lv].gap * rand(0.75, 1.25); molePop(); }
+  for (let k = MG.holes.length - 1; k >= 0; k--) {
+    const h = MG.holes[k];
+    h.age += dt;
+    const rise = Math.min(1, h.age * 7, (h.life - h.age) * 6);
+    h.slot.g.scale.y = Math.max(0.05, rise);
+    if (h.age >= h.life) { if (!h.def.bad) MG.combo = 0; moleHide(h); }
+  }
+  moleHudT -= dt;
+  if (moleHudT <= 0) { moleHudT = 0.25; moleHud(); }
+});
+// 소동 중에는 모든 밭 탭을 두더지가 가져가요 (실수로 심거나 수확하지 않도록)
+TAP_HOOKS.unshift(function (ray) {
+  if (!MG.on) return false;
+  let best = null, dist = Infinity;
+  MG.holes.forEach(h => {
+    const hit = ray.intersectObjects([h.slot.body, h.slot.faces[h.def.id], tiles[h.i]], false)[0];
+    if (hit && hit.distance < dist) { dist = hit.distance; best = h; }
+  });
+  if (best) moleWhack(best); else MG.combo = 0;
+  return true;
+});
+function molePerkBuy(id) {
+  const p = MPERKS.find(x => x.id === id), lv = mpLv(id);
+  if (!p || lv >= p.max) return false;
+  if (S.mole.coin < p.cost[lv]) { SBX.toast('두더지 코인이 부족해요'); Snd.no(); return false; }
+  S.mole.coin -= p.cost[lv]; S.mole.perk[id] = lv + 1;
+  Snd.hatch(); persist(); checkAch();
+  return true;
+}
+// 남는 코인은 재료로 바꿀 수 있어요
+const MOLE_TRADE = { wood: 12, stone: 18, pollen: 25, gem: 120 };
+function moleTrade(id) {
+  if (!MOLE_TRADE[id] || S.mole.coin < MOLE_TRADE[id]) return false;
+  S.mole.coin -= MOLE_TRADE[id]; S.mats[id]++;
+  Snd.plant(); persist();
+  return true;
+}
+PANEL_EXT.mole = function () {
+  const m = S.mole, wait = moleWait();
+  let h = xpNote('최고 ' + m.best + '점 · ' + m.runs + '번 · 쫓아낸 두더지 ' + m.hits + '마리 · 🪙 <b>' + m.coin + '</b>');
+  if (MG.last) h += xpRow('방금 결과: <b>' + MG.last.score + '점</b>' + (MG.last.rec ? ' 🎉' : ''), '🪙 +' + MG.last.coin);
+  if (wait > 0) h += xpNote('다음 소동까지 ' + xpLeft(m.last + MOLE_CD));
+  h += MOLE_LV.map((l, i) => xpRow('<b>' + l.n + '</b><br><small>' + (moleOpen(i) ? '코인 ×' + l.coin : '최고 ' + l.need + '점이 되면 열려요') + '</small>', xpBtn('mgo', i, '▶ 시작', !moleOpen(i) || wait > 0, 'g'))).join('');
+  h += '<div style="font-size:12px;opacity:.8;margin:6px 0">' + MOLES.map(d => d.e + (d.bad ? ' ' + d.pts : ' +' + d.pts) + (d.hp > 1 ? '(2번)' : '') + (d.time ? '(+' + d.time + '초)' : '')).join(' · ') + '</div>';
+  h += '<b>🪙 능력 상점</b>' + MPERKS.map(p => {
+    const lv = mpLv(p.id);
+    return xpRow(p.e + ' <b>' + p.n + '</b> ' + lv + '/' + p.max + '<br><small>' + p.desc + '</small>', lv < p.max ? xpBtn('mpk', p.id, '🪙 ' + p.cost[lv], m.coin < p.cost[lv], 'o') : '완료');
+  }).join('');
+  h += '<b>🔄 재료 교환</b><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">' + MATS.map(x => xpBtn('mtr', x.id, x.e + ' 1개 = 🪙' + MOLE_TRADE[x.id], m.coin < MOLE_TRADE[x.id])).join('') + '</div>';
+  xpPanel('mole', '🐹 두더지 소동', h);
+  xpOn('mgo', 'mole', i => moleStart(+i));
+  xpOn('mpk', 'mole', molePerkBuy);
+  xpOn('mtr', 'mole', moleTrade);
+};
+HUB_ADD.push(['mole', '🐹', '두더지 소동', '탭 미니게임']);
+/* ============================================================
+   🎗️ 농산물 품평회: 15분마다 주제가 바뀌어요. 가방의 작물 하나를 출품해요
+   - 점수 = 작물 가치 + 주제 가산점 + 심사위원의 기분
+   - 이웃 5명과 겨뤄 순위를 매기고, 리본을 모아 칭호와 상품을 받아요
+   - 출품한 작물은 심사에 쓰이고 돌아오지 않아요 (대신 상금을 받아요)
+   ============================================================ */
+const FAIR_MS = 15 * 60 * 1000;
+const FAIR_THEMES = [
+  { id: 'mut', n: '신기한 변이', e: '🧬', test: f => f.n !== CMAP[f.id].n },
+  { id: 'cheap', n: '소박한 텃밭', e: '🥬', test: f => CMAP[f.id].price <= 2000 },
+  { id: 'season', n: '제철의 맛', e: '🍂', test: f => seasonFit(CMAP[f.id]) > 0 },
+  { id: 'regrow', n: '다시 열리는 나무', e: '🌳', test: f => !!CMAP[f.id].rg },
+  { id: 'red', n: '붉은 빛깔', e: '❤️', test: f => { const c = CMAP[f.id].c; return (c >> 16) > 180 && ((c >> 8) & 255) < 140; } },
+  { id: 'green', n: '푸른 싱그러움', e: '💚', test: f => { const c = CMAP[f.id].c; return ((c >> 8) & 255) > (c >> 16) && ((c >> 8) & 255) > (c & 255); } },
+  { id: 'hybrid', n: '새로운 품종', e: '🧪', test: f => !!CMAP[f.id].hybrid },
+  { id: 'slow', n: '오래 기다린 결실', e: '⏳', test: f => CMAP[f.id].dur >= 900 }
+];
+const FAIR_RIVALS = ['봄 할아버지', '꼬마 미나', '요리사 루미', '과수원 박씨', '온실 윤여사', '허수아비 클럽', '옆집 쌍둥이', '약초꾼 한씨'];
+const FAIR_PRIZE = [
+  { e: '🥇', money: 2.2, ribbon: 5, mats: { gem: 1, pollen: 4 } },
+  { e: '🥈', money: 1.5, ribbon: 3, mats: { pollen: 4 } },
+  { e: '🥉', money: 1.15, ribbon: 2, mats: { stone: 3 } },
+  { e: '🎖️', money: 0.9, ribbon: 1, mats: { wood: 2 } }
+];
+const FAIR_TITLES = [
+  { need: 0, n: '새내기 출품자', bonus: 0 }, { need: 10, n: '동네 자랑', bonus: 0.02 }, { need: 30, n: '장터의 별', bonus: 0.04 },
+  { need: 70, n: '명품 농장주', bonus: 0.06 }, { need: 150, n: '전설의 재배가', bonus: 0.1 }
+];
+extendDefault({ fair: { slot: 0, ribbon: 0, entries: 0, wins: 0, best: 0, hist: [] } });
+SAVE_FIX.push(s => {
+  s.fair = xpObj(s.fair);
+  ['slot', 'ribbon', 'entries', 'wins', 'best'].forEach(k => { s.fair[k] = xpInt(s.fair[k]); });
+  s.fair.hist = Array.isArray(s.fair.hist) ? s.fair.hist.slice(0, 6) : [];
+});
+const fairSlot = () => Math.floor(Date.now() / FAIR_MS);
+const fairTheme = slot => FAIR_THEMES[Math.floor(hash32('fair:' + slot) * FAIR_THEMES.length)];
+const fairTitle = () => FAIR_TITLES.filter(t => S.fair.ribbon >= t.need).pop();
+SELL_MULS.push(() => 1 + fairTitle().bonus);
+const fairCanEnter = () => S.fair.slot !== fairSlot();
+function fairScore(f, theme) {
+  const base = Math.log10(Math.max(10, f.v)) * 100;
+  return Math.floor(base + (theme.test(f) ? 120 : 0) + masteryLv(f.id) * 6);
+}
+// 이웃들의 점수는 내 농장 수준(숙련·환생·심은 작물)에 맞춰 정해져요
+function fairLevel() {
+  const top = CROPS.filter(c => S.codexSeen[c.id]).reduce((a, c) => Math.max(a, c.sell), 100);
+  return Math.log10(top) * 100;
+}
+function fairRivals(slot) {
+  const names = FAIR_RIVALS.slice().sort((a, b) => hash32(a + slot) - hash32(b + slot)).slice(0, 5);
+  const lv = fairLevel();
+  return names.map((n, k) => ({ n, s: Math.floor(lv - 30 + k * 28 + hash32('s:' + n + slot) * 70) }));
+}
+function fairCandidates() {
+  const theme = fairTheme(fairSlot()), seen = new Map();
+  S.bag.forEach((f, i) => {
+    if (!isCropItem(f)) return;
+    const old = seen.get(f.id + f.n);
+    if (!old || S.bag[old.i].v < f.v) seen.set(f.id + f.n, { i, s: fairScore(f, theme), fit: theme.test(f) });
+  });
+  return Array.from(seen.values()).sort((a, b) => b.s - a.s).slice(0, 6);
+}
+function fairEnter(i) {
+  const f = S.bag[i], slot = fairSlot();
+  if (!f || !isCropItem(f) || !fairCanEnter()) return null;
+  const theme = fairTheme(slot), mood = Math.floor(Math.random() * 61) - 20;
+  const mine = fairScore(f, theme) + mood;
+  const board = fairRivals(slot).concat([{ n: '나', s: mine, me: true }]).sort((a, b) => b.s - a.s);
+  const rank = board.findIndex(x => x.me);
+  bagTake(i);
+  const prize = FAIR_PRIZE[rank] || null, F = S.fair;
+  const money = Math.floor(f.v * asUnit() * (prize ? prize.money : 0.6));
+  S.money += money; S.earned += money; questAdd('earn', money);
+  F.slot = slot; F.entries++; F.best = Math.max(F.best, mine);
+  const before = fairTitle().n;
+  if (prize) { F.ribbon += prize.ribbon; matGain(prize.mats); }
+  if (rank === 0) F.wins++;
+  F.hist.unshift({ e: prize ? prize.e : '📋', t: theme.n, item: f.n, rank: rank + 1, s: mine });
+  F.hist = F.hist.slice(0, 6);
+  Snd.hatch(); persist(); refreshBar(); checkAch();
+  const up = fairTitle().n !== before;
+  SBX.banner((prize ? prize.e : '📋') + ' 품평회 ' + (rank + 1) + '등!<br><small style="font-size:14px">상금 💰 ' + SBX.fmt(money) + (up ? ' · 새 칭호 ' + fairTitle().n : '') + '</small>', 3000);
+  FAIR.board = board; FAIR.mood = mood; FAIR.slot = slot;
+  return { rank, money, board };
+}
+const FAIR = { board: null, mood: 0, slot: 0 };
+function fairBoardHtml() {
+  if (!FAIR.board || FAIR.slot !== fairSlot()) return '';
+  return '<b>📋 이번 심사 결과</b> <small>심사위원 기분 ' + (FAIR.mood >= 0 ? '+' : '') + FAIR.mood + '</small>' + FAIR.board.map((x, k) => xpRow((k + 1) + '. ' + (x.me ? '<b style="color:#fde047">나</b>' : x.n), x.s + '점')).join('');
+}
+PANEL_EXT.fair = function () {
+  const F = S.fair, theme = fairTheme(fairSlot()), title = fairTitle(), next = FAIR_TITLES.find(t => t.need > F.ribbon);
+  let h = xpRow(theme.e + ' <b>이번 주제: ' + theme.n + '</b><br><small>주제에 맞으면 +120점 · 숙련도 Lv당 +6점</small>', xpLeft((fairSlot() + 1) * FAIR_MS));
+  h += xpNote('🎀 리본 ' + F.ribbon + ' · ' + title.n + ' (판매 +' + Math.round(title.bonus * 100) + '%)' + (next ? ' · 다음 칭호까지 ' + (next.need - F.ribbon) : '') + '<br>출품 ' + F.entries + ' · 우승 ' + F.wins + ' · 최고점 ' + F.best);
+  if (fairCanEnter()) {
+    const list = fairCandidates();
+    h += '<b>🧺 출품할 작물</b>' + (list.length ? list.map(c => { const f = S.bag[c.i]; return xpRow(f.e + ' <b>' + f.n + '</b>' + (c.fit ? ' ⭐' : '') + '<br><small>가치 💰' + SBX.fmt(f.v) + '</small>', c.s + '점 ' + xpBtn('fe', c.i, '출품', false, 'g')); }).join('') : xpNote('가방에 작물이 없어요'));
+    h += '<b>🧑‍🌾 이웃들의 예상 점수</b>' + xpNote(fairRivals(fairSlot()).map(r => r.n + ' 약 ' + (Math.round(r.s / 20) * 20)).join(' · '));
+  } else h += xpNote('이번 주제에는 이미 출품했어요. 다음 주제를 기다려요.') + fairBoardHtml();
+  if (F.hist.length) h += '<b>📚 지난 기록</b>' + F.hist.map(r => xpRow(r.e + ' ' + r.t + '<br><small>' + r.item + '</small>', r.rank + '등 · ' + r.s + '점')).join('');
+  xpPanel('fair', '🎗️ 농산물 품평회', h);
+  xpOn('fe', 'fair', i => fairEnter(+i));
+};
+HUB_ADD.push(['fair', '🎗️', '품평회', '15분 주제']);
+/* ============================================================
+   📜 개척 수첩: 새 시설(공방 · 연구실 · 장터 · 탐험대 · 두더지 · 품평회)의 단계 목표
+   - 목표마다 3단계. 달성한 단계는 직접 눌러 재료와 상금을 받아요
+   - 환생하면 공방과 연구실에서 돌아가던 작업은 정리돼요
+   ============================================================ */
+const BOOK = [
+  { id: 'make', e: '🏭', n: '가공품 만들기', go: 'factory', val: () => S.facMade, tiers: [5, 40, 200], mat: 'wood' },
+  { id: 'lux', e: '💠', n: '명품 만들기', go: 'factory', val: () => S.facLux, tiers: [1, 8, 40], mat: 'gem' },
+  { id: 'mach', e: '🔧', n: '공방 기계 단계 합계', go: 'factory', val: () => Object.keys(S.fac).reduce((a, k) => a + S.fac[k].lv, 0), tiers: [2, 10, 25], mat: 'stone' },
+  { id: 'hyb', e: '🧬', n: '교배종 발견', go: 'lab', val: () => Object.keys(S.lab.found).length, tiers: [2, 7, 16], mat: 'pollen' },
+  { id: 'grow', e: '🌱', n: '교배종 재배 성공', go: 'lab', val: () => Object.keys(S.lab.grown).length, tiers: [1, 6, 14], mat: 'gem' },
+  { id: 'serve', e: '🛎️', n: '손님 응대', go: 'stall', val: () => S.stall.served, tiers: [5, 40, 200], mat: 'wood' },
+  { id: 'streak', e: '🔥', n: '손님 연속 응대', go: 'stall', val: () => S.stall.best, tiers: [3, 10, 25], mat: 'pollen' },
+  { id: 'trip', e: '🧭', n: '탐험 마치기', go: 'expedition', val: () => S.exp.done, tiers: [3, 25, 100], mat: 'stone' },
+  { id: 'relic', e: '🏺', n: '유물 수집', go: 'expedition', val: () => Object.keys(S.exp.relics).length, tiers: [3, 12, 24], mat: 'gem' },
+  { id: 'mole', e: '🐹', n: '두더지 쫓기', go: 'mole', val: () => S.mole.hits, tiers: [30, 200, 1000], mat: 'wood' },
+  { id: 'ribbon', e: '🎀', n: '품평회 리본', go: 'fair', val: () => S.fair.ribbon, tiers: [5, 30, 150], mat: 'pollen' }
+];
+const BOOK_MONEY = [3000, 60000, 1500000];
+const BOOK_QTY = { wood: [6, 15, 40], stone: [4, 12, 30], pollen: [3, 9, 22], gem: [1, 3, 8] };
+extendDefault({ book: {} });
+SAVE_FIX.push(s => {
+  s.book = xpObj(s.book);
+  BOOK.forEach(b => { s.book[b.id] = Math.min(3, xpInt(s.book[b.id])); });
+});
+const bookTier = id => S.book[id] | 0;
+const bookCan = b => bookTier(b.id) < 3 && b.val() >= b.tiers[bookTier(b.id)];
+const bookAnyReady = () => BOOK.some(bookCan);
+function bookClaim(id) {
+  const b = BOOK.find(x => x.id === id);
+  if (!b || !bookCan(b)) return false;
+  const t = bookTier(id), money = dayMoney(BOOK_MONEY[t]), loot = {};
+  loot[b.mat] = BOOK_QTY[b.mat][t];
+  S.money += money; matGain(loot); S.book[id] = t + 1;
+  Snd.sell(); persist(); refreshBar(); checkAch();
+  SBX.toast('📜 ' + b.n + ' ' + (t + 1) + '단계! 💰 ' + SBX.fmt(money) + ' ' + matText(loot), '#fde047');
+  return true;
+}
+PANEL_EXT.book = function () {
+  const got = BOOK.reduce((a, b) => a + bookTier(b.id), 0);
+  let h = matBar() + xpNote('받은 단계 ' + got + ' / ' + BOOK.length * 3);
+  h += BOOK.map(b => {
+    const t = bookTier(b.id), goal = b.tiers[Math.min(2, t)], v = b.val();
+    const bar = '<div style="height:6px;width:150px;background:#0006;border-radius:4px;margin-top:3px"><div style="height:6px;width:' + Math.min(100, v / goal * 100) + '%;background:#22c55e;border-radius:4px"></div></div>';
+    const right = t >= 3 ? '🏆 완료' : bookCan(b) ? xpBtn('bk', b.id, '보상 받기', false, 'g') : xpBtn('bg', b.go, '가기', false);
+    return xpRow(b.e + ' <b>' + b.n + '</b> ' + '★'.repeat(t) + '☆'.repeat(3 - t) + '<br><small>' + SBX.fmt(v) + ' / ' + goal + ' · ' + MAT_MAP[b.mat].e + '</small>' + bar, right);
+  }).join('');
+  xpPanel('book', '🗂️ 개척 수첩', h);
+  xpOn('bk', 'book', bookClaim);
+  xpOn('bg', 'book', k => openPanel(k));
+};
+HUB_ADD.push(['book', '🗂️', '개척 수첩', '새 시설 목표']);
+// 환생: 지난 생의 작물로 돌리던 공방 작업은 정리해요 (기계·재료·발견 기록은 유지)
+const _rebirthXp = doRebirth;
+doRebirth = function () {
+  const ok = _rebirthXp();
+  if (ok) {
+    Object.keys(S.fac).forEach(id => { S.fac[id].jobs = []; });
+    STALL.list.slice().forEach(custLeave);
+    if (MG.on) moleEnd(true);
+    S.stall.streak = 0;
+    persist(); refreshBar();
+  }
+  return ok;
+};
+ACHS.push(
+  { id: 'fc1', t: '공방에서 첫 가공품 만들기', test: s => s.facMade >= 1, r: 20000 },
+  { id: 'fcall', t: '공방 기계 7종 모두 설치', test: s => Object.keys(s.fac || {}).length >= MACHINES.length, r: 90000000 },
+  { id: 'hb1', t: '첫 교배종 발견', test: s => !!(s.lab && Object.keys(s.lab.found).length >= 1), r: 30000 },
+  { id: 'hball', t: '교배종 16종 모두 발견', test: s => !!(s.lab && Object.keys(s.lab.found).length >= HYBRIDS.length), r: 2e9 },
+  { id: 'st100', t: '손님 100명 응대', test: s => !!(s.stall && s.stall.served >= 100), r: 5000000 },
+  { id: 'rel24', t: '탐험 유물 24개 완성', test: s => !!(s.exp && Object.keys(s.exp.relics).length >= 24), r: 5e8 },
+  { id: 'mg800', t: '두더지 소동 800점', test: s => !!(s.mole && s.mole.best >= 800), r: 3000000 },
+  { id: 'fr1', t: '품평회 첫 우승', test: s => !!(s.fair && s.fair.wins >= 1), r: 200000 }
+);
+// 테스트와 점검에 쓰는 작은 창구
+window.__gardenTest = {
+  get S() { return S; }, CMAP, UI, MG, STALL, XP_TAPS, HYBRIDS, MACHINES, PLACES, CUSTOMERS, BOOK, HUB: () => HUB, panel: k => openPanel(k), close: () => closePanel(),
+  mergeSave, persist, refreshBar, matPurchase, mcBuild, mcStart, mcCollect, mcUpgrade, facFillAll, facCollectAll, rebuildFactory,
+  hbCross, hbReseed, hbBonus, custSpawn, custServe, custLeave, custHave, suBuy, expHire, expSend, expClaim, expClaimAll, relicBonus,
+  moleStart, molePop, moleWhack, moleEnd, molePerkBuy, moleTrade, fairEnter, fairTheme, fairSlot, fairCandidates, fairTitle, bookClaim, doRebirth,
+  plantAt, harvest, sellAll, tick: dt => TICK_HOOKS.forEach(f => f(dt)), tapRay: r => TAP_HOOKS.some(f => f(r)), cam, tiles, T
+};
+/* ============================================================
    허브 메뉴 연결: 03 · 04 모듈이 모아 둔 메뉴 칸을 메뉴(HUB)에 넣어요
    - 받을 보상이 있는 칸에는 빨간 점이 떠요
    ============================================================ */
@@ -5260,7 +6463,10 @@ HUB_ADD.forEach(x => { if (!HUB.some(h => h[0] === x[0])) HUB.push(x); });
 const HUB_DOTS = {
   almanac: () => almAnyReady(), flv: () => flAnyReady(), mutdex: () => mdAnyReady(), guide: () => gdAnyReady(),
   special: () => !!specialToday() && !specialDone(), mailbox: () => S.mb.box.length > 0,
-  mastery: () => masAnyReady(), combo: () => cbAnyReady(), challenge: () => CH.on
+  mastery: () => masAnyReady(), combo: () => cbAnyReady(), challenge: () => CH.on,
+  factory: () => facAnyReady(), lab: () => labAnyReady(), stall: () => STALL.list.length > 0,
+  expedition: () => expAnyReady(), mole: () => !MG.on && moleWait() <= 0 && S.harvested >= 10,
+  fair: () => fairCanEnter() && S.bag.some(isCropItem), book: () => bookAnyReady()
 };
 const _hubBase = PANEL_EXT.hub;
 PANEL_EXT.hub = function () {
