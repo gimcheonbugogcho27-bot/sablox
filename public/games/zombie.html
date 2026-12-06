@@ -198,8 +198,18 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
 .augc small{font-size:12px;opacity:.9;line-height:1.4}
 #cardStrip span.on{border-color:#f0abfc;background:#701a75}
 .augc small.syn{color:#f0abfc;font-weight:900}
+#supBox{display:none;flex-direction:column;gap:4px;align-self:flex-start;pointer-events:auto}
+#supBar{width:112px;height:7px;background:#0008;border:1px solid #ffffff55;border-radius:5px;overflow:hidden}
+#supFill{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#a78bfa)}
+#supBtns{display:flex;gap:6px}
+#supBtns button{width:53px;height:48px;border-radius:12px;border:2px solid #ffffff44;background:#0f172ad0;color:#fff;font-size:20px;line-height:1.1;cursor:pointer;touch-action:manipulation;opacity:.7;padding:0}
+#supBtns button.ok{border-color:#fde047;background:#4c1d95e8;opacity:1}
+#supBtns button small{display:block;font-size:10px;font-weight:900}
+#waveTxt small b{font-size:inherit}
+.opbtns{display:flex;flex-direction:column;gap:4px}
+.mapc.opc{background:linear-gradient(160deg,#334155,#0f172a)}
 .statline{display:flex;justify-content:space-between;font-size:13px;padding:3px 2px}
-@media (max-height:520px){body.touch #cardStrip,body.touch #objChip,body.touch #cardBtn,body.touch #timers{margin-left:84px}}
+@media (max-height:520px){body.touch #cardStrip,body.touch #objChip,body.touch #cardBtn,body.touch #supBox,body.touch #timers{margin-left:84px}}
 @media (max-height:520px) and (max-width:1000px){#wepBox{left:36%}}
 @media (max-height:520px){#useBtn{bottom:calc(132px + env(safe-area-inset-bottom))}.augc .e{font-size:26px}}
 @media (max-height:520px){#minimap{width:90px;height:90px}#feed{top:140px}#act{grid-template-columns:repeat(6,52px)}#act button{width:52px;height:52px;font-size:20px}}
@@ -220,6 +230,7 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
     <div id="cardStrip"></div>
     <div class="chip" id="objChip"></div>
     <button id="cardBtn">🃏 증강 카드 고르기 (N)</button>
+    <div id="supBox"><div id="supBar"><b id="supFill"></b></div><div id="supBtns"></div></div>
     <div id="timers"></div>
   </div>
   <div class="chip" id="waveTxt">🌊 <b>0</b>웨이브</div>
@@ -268,7 +279,7 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/mp.js?v=2"></script>
 <script src="/js/avatar-items.js?v=5"></script>
-<script src="/games/zombie-data.js?v=3"></script>
-<script src="/games/zombie.js?v=5"></script>
+<script src="/games/zombie-data.js?v=4"></script>
+<script src="/games/zombie.js?v=6"></script>
 </body>
 </html>

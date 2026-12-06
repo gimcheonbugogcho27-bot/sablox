@@ -3,6 +3,7 @@
    무기 24종 · 좀비 18종 + 보스 5종 · 경기장 5곳 · 클래스 8종
    매치 상점 · 매치 강화(퍼크) · 영구 강화 · 미션 · 업적 · 로벅스 상품
    증강 카드 · 투척 장비 · 무기 부품 · 생존 기지 · 현장 임무 · 경기장 장치
+   돌연변이 좀비 · 작전 모드 · 전술 지원 · 작전 특전
    ===================================================================== */
 (function () {
   'use strict';
@@ -319,5 +320,70 @@
     MD('m_shld', '방패 부수기', '🛡️', 'shields', 20, 15)
   ];
 
-  window.ZAD = { SYNERGIES, CARDS, CARD_RAR, GADGETS, SLOTS, PARTS, FACILITIES, EXPEDITIONS, OBJECTIVES, DEVICES, MEDALS, WEAPONS, WPRICE, WGEM, ZOMBIES, BOSSES, MAPS, CLASSES, SHOPITEMS, PERKS, POWERUPS, UPGRADES, MISSIONS, ACHS, RBSHOP };
+  /* ---------- 돌연변이 좀비 4종 (돌진 · 박격 · 수호 · 둥지) ---------- */
+  Object.assign(ZOMBIES, {
+    charger: Z('charger', '돌진 좀비', { hp: 210, spd: 2.7, dmg: 18, coin: 70, col: '#b45309', shirt: '#450a0a', charger: 1, big: 1.3, r: .8, from: 8 }),
+    mortar:  Z('mortar', '박격 좀비', { hp: 140, spd: 2.2, dmg: 16, coin: 70, col: '#84cc16', shirt: '#3f3f46', mortar: 1, from: 10 }),
+    warden:  Z('warden', '수호 좀비', { hp: 260, spd: 2.2, dmg: 14, coin: 90, col: '#5eead4', shirt: '#134e4a', warden: 1, big: 1.2, r: .75, from: 13 }),
+    nest:    Z('nest', '좀비 둥지', { hp: 650, spd: 0, dmg: 0, coin: 120, col: '#86198f', shirt: '#4a044e', nest: 1, r: 1.5, h: 3, from: 999 })
+  });
+
+  /* ---------- 작전 모드: 지역 5곳 × 작전 3개 ---------- */
+  // type: 목표 종류, lvl: 좀비 세기(웨이브 환산), goal: 목표 수치, par: ⭐ 기준 시간(초), rate: 등장 간격(초), pool: 나오는 좀비
+  const OP = (id, map, type, n, o) => Object.assign({ id, map, type, n, lvl: 5, goal: 1, par: 200, rate: 2.4, batch: 2, cap: 18, pool: ['walker'] }, o);
+  const OP_CHAPTERS = [
+    { id: 'city', n: '1장 · 불 꺼진 도시', em: '🏙️', story: '마지막 통신탑이 조용해졌어요. 도시의 전기를 되살려요.' },
+    { id: 'base', n: '2장 · 기지 탈환', em: '🪖', story: '버려진 군사 기지에 보급품이 남아 있대요.' },
+    { id: 'grave', n: '3장 · 묘지의 속삭임', em: '🪦', story: '밤마다 묘지에서 둥지가 자라나고 있어요.' },
+    { id: 'mall', n: '4장 · 쇼핑몰 대피', em: '🛍️', story: '지붕 위에 생존자들이 갇혀 있어요.' },
+    { id: 'volcano', n: '5장 · 근원지', em: '🌋', story: '화산 섬 깊은 곳이 감염의 시작점이에요.' }
+  ];
+  const OP_STAGES = [
+    OP('o11', 'city', 'beacon', '전력 복구', { lvl: 3, goal: 3, par: 110, rate: 2.8, pool: ['walker', 'walker', 'runner'], d: '발전 장치 3곳의 원 안에서 버텨 전기를 켜요' }),
+    OP('o12', 'city', 'defend', '통신탑 사수', { lvl: 5, goal: 100, par: 100, rate: 2.5, core: 900, pool: ['walker', 'walker', 'runner', 'crawler', 'boomer'], d: '100초 동안 통신 장치를 지켜요' }),
+    OP('o13', 'city', 'boss', '타이탄의 그림자', { lvl: 7, goal: 1, par: 150, rate: 3.4, boss: 'titan', pool: ['walker', 'runner', 'crawler'], d: '도시를 부수는 타이탄을 쓰러뜨려요' }),
+    OP('o21', 'base', 'fuel', '연료 회수', { lvl: 7, goal: 8, par: 170, rate: 2.4, pool: ['walker', 'runner', 'armored', 'brute'], d: '연료통 8개를 보급 지점으로 옮겨요 (한 번에 3개)' }),
+    OP('o22', 'base', 'escort', '보급 수레 호위', { lvl: 9, goal: 4, par: 150, rate: 2.5, core: 1100, pool: ['walker', 'runner', 'armored', 'charger', 'leaper'], d: '곁에 있어야 수레가 움직여요. 4곳을 지나가요' }),
+    OP('o23', 'base', 'hunt', '탈주 실험체', { lvl: 11, goal: 3, par: 170, rate: 2.7, targets: ['charger', 'brute', 'mortar'], pool: ['walker', 'runner', 'armored', 'spitter'], d: '이름 붙은 실험체 셋을 차례로 잡아요' }),
+    OP('o31', 'grave', 'nest', '둥지 소탕', { lvl: 10, goal: 3, par: 140, rate: 3, pool: ['walker', 'crawler', 'ghost', 'toxic'], d: '좀비를 낳는 둥지 3개를 부숴요' }),
+    OP('o32', 'grave', 'extract', '한밤의 탈출', { lvl: 13, goal: 80, par: 115, rate: 2.2, pool: ['walker', 'runner', 'ghost', 'screamer', 'digger'], d: '80초를 버티고 헬기 착륙장에서 10초 대기' }),
+    OP('o33', 'grave', 'boss', '묘지의 왕', { lvl: 15, goal: 1, par: 180, rate: 3.2, boss: 'king', pool: ['walker', 'ghost', 'summoner', 'warden'], d: '되살아난 좀비 왕을 다시 재워요' }),
+    OP('o41', 'mall', 'defend', '대피소 방어', { lvl: 13, goal: 130, par: 130, rate: 2.2, core: 1500, pool: ['walker', 'runner', 'screamer', 'charger', 'splitter', 'medic'], d: '130초 동안 대피소 문을 지켜요' }),
+    OP('o42', 'mall', 'beacon', '비상등 점화', { lvl: 15, goal: 4, par: 160, rate: 2.1, pool: ['runner', 'armored', 'shielder', 'mortar', 'leaper'], d: '비상등 4개를 켜서 길을 밝혀요' }),
+    OP('o43', 'mall', 'escort', '생존자 수송', { lvl: 17, goal: 5, par: 190, rate: 2.2, core: 1700, pool: ['runner', 'armored', 'warden', 'charger', 'boomer'], d: '생존자 수송대를 5곳까지 호위해요' }),
+    OP('o51', 'volcano', 'nest', '용암 둥지', { lvl: 17, goal: 4, par: 200, rate: 2.4, pool: ['fire', 'runner', 'brute', 'mortar', 'warden'], d: '용암을 피해 둥지 4개를 부숴요' }),
+    OP('o52', 'volcano', 'fuel', '냉각제 확보', { lvl: 19, goal: 12, par: 230, rate: 2, pool: ['fire', 'armored', 'charger', 'splitter', 'ghost'], d: '냉각제 12개를 모아 장치에 넣어요' }),
+    OP('o53', 'volcano', 'boss', '감염의 근원', { lvl: 22, goal: 1, par: 240, rate: 2.8, boss: 'dragon', cap: 16, pool: ['fire', 'warden', 'charger', 'medic'], d: '근원지를 지키는 좀비 드래곤을 처치해요' })
+  ];
+
+  /* ---------- 전술 지원 (⭐ 별로 해금 · 🔩 고철로 강화) ---------- */
+  const SUP = (id, n, em, star, cost, col, d) => ({ id, n, em, star, cost, col, d });
+  const SUPPORTS = [
+    SUP('napalm', '소이탄 폭격', '🔥', 0, 55, '#f97316', '바라보는 방향으로 불길이 길게 깔려요'),
+    SUP('drop', '긴급 보급', '🎒', 0, 60, '#eab308', '체력 · 방어구 · 탄약을 바로 채워요'),
+    SUP('emp', '전자 충격파', '⚡', 3, 45, '#38bdf8', '주변 좀비를 모두 마비시켜요'),
+    SUP('swarm', '자폭 드론 편대', '🛸', 8, 65, '#a78bfa', '드론들이 가까운 좀비에게 날아가 터져요'),
+    SUP('sanct', '치유 성역', '💚', 14, 60, '#22c55e', '원 안에서 체력이 차고 좀비는 느려져요'),
+    SUP('vortex', '중력 소용돌이', '🌀', 22, 70, '#818cf8', '좀비를 한곳에 빨아들인 뒤 터뜨려요'),
+    SUP('orbital', '위성 광선', '☄️', 30, 95, '#f43f5e', '좀비가 가장 많은 곳에 거대한 광선')
+  ];
+
+  /* ---------- 작전 특전 (모은 ⭐ 별을 배분 · 언제든 초기화) ---------- */
+  const TL = (id, n, em, v, d) => ({ id, n, em, v, d, max: 3 });
+  const OP_TALENTS = [
+    TL('charge', '무전 증폭', '📡', .12, '지원 게이지가 12% 빨리 차요'),
+    TL('ready', '사전 준비', '🔋', 15, '지원 게이지 15를 채우고 시작해요'),
+    TL('power', '정밀 좌표', '🎯', .1, '지원 효과 +10%'),
+    TL('thrift', '절약 통신', '💾', .06, '지원 사용 비용 -6%'),
+    TL('core', '보강 장갑', '🧱', .15, '지켜야 할 목표의 체력 +15%'),
+    TL('fund', '작전 자금', '💰', 250, '작전 시작 동전 +250'),
+    TL('quick', '숙련 대원', '⏱️', .12, '장치 점화 · 연료 운반이 12% 수월해요'),
+    TL('angel', '구조 약속', '🪽', 1, '작전마다 쓰러질 때 버티기 +1번')
+  ];
+  MEDALS.push(
+    MD('m_op1', '첫 작전', '🎖️', 'opwin', 1, 10), MD('m_op20', '베테랑 대원', '🪖', 'opwin', 20, 30), MD('m_sup50', '무전의 달인', '📻', 'sups', 50, 20),
+    MD('m_nest', '둥지 청소부', '🧹', 'nests', 15, 20), MD('m_chg', '투우사', '🐂', 'chargers', 25, 15), MD('m_war', '방벽 붕괴', '💠', 'wardens', 15, 15)
+  );
+
+  window.ZAD = { OP_CHAPTERS, OP_STAGES, SUPPORTS, OP_TALENTS, SYNERGIES, CARDS, CARD_RAR, GADGETS, SLOTS, PARTS, FACILITIES, EXPEDITIONS, OBJECTIVES, DEVICES, MEDALS, WEAPONS, WPRICE, WGEM, ZOMBIES, BOSSES, MAPS, CLASSES, SHOPITEMS, PERKS, POWERUPS, UPGRADES, MISSIONS, ACHS, RBSHOP };
 })();

@@ -3,6 +3,7 @@
    - 웨이브마다 몰려오는 좀비를 막아내는 3D 슈팅 게임
    - 5웨이브마다 보스! 경기장 5곳 · 무기 24종 · 좀비 18종 · 보스 5종
    - 증강 카드 · 현장 임무 · 경기장 장치 · 투척 장비 · 무기 부품 · 생존 기지
+   - 작전 모드(15개) · 전술 지원 7종 · 돌연변이 좀비 4종
    - 동전으로 매치 중 무기 · 퍼크 · 포탑을 사고, 보석으로 영구 강화
    - 클래스 8종 · 스킬 · 수류탄 · 대시 · 파워업 · 미션 · 업적
    ===================================================================== */
@@ -208,6 +209,7 @@ function defSave() {
     tut: 0, title: '', mode: 'normal', wheelDay: '',
     scrap: 0, xs: {}, medal: {}, cardSeen: {}, partOwn: {}, wpart: {}, gadOwn: {}, gad: 'frag', base: {}, exp: null,
     pet: '', petOwn: {}, petLv: {}, passXp: 0, passGot: {}, titles: {}, wUp: {}, codes: {}, chDone: '', zdex: {},
+    op: {},
     set: { view: 'tp', sound: 1, quality: 1, autofire: isTouch ? 1 : 0, assist: 1, shake: 1, dmgNum: 1 }
   };
 }
@@ -230,6 +232,7 @@ function merge(d) {
     if (s.pet && !s.petOwn[s.pet]) s.pet = '';
     fixExtraSave(s);
   }
+  fixOpSave(s);
   return s;
 }
 let lastSave = 0;
@@ -273,7 +276,8 @@ const upLv = id => S.upg[id] | 0;
 const upCost = (u, lv) => Math.floor(u.base * Math.pow(1.55, lv));
 const mastLv = id => Math.min(10, Math.floor(Math.sqrt((S.mastery[id] | 0) / 12)));
 const mastNext = id => { const l = mastLv(id); return l >= 10 ? 0 : 12 * (l + 1) * (l + 1); };
-const curMap = () => MAPS.find(m => m.id === S.map) || MAPS[0];
+let OPMAP = null;            // 작전 중에는 작전의 경기장을 써요 (고른 경기장은 그대로)
+const curMap = () => OPMAP || MAPS.find(m => m.id === S.map) || MAPS[0];
 const mapOpen = m => S.bestWave >= m.need || RBADMIN;
 
 /* =====================================================================
@@ -874,6 +878,7 @@ function playerSpeed() {
   if (S.cls === 'ninja') s *= 1.25;
   s *= mutVal('spd', 1);
   s *= 1 + cardSum('spd');
+  s *= opCarrySlow();
   const w = curW() && WMAP[curW().id];
   if (w && (w.id === 'minigun' || w.id === 'goldmini' || w.id === 'lmg')) s *= .85;
   if (P.slow > 0) s *= .55;
@@ -1109,7 +1114,8 @@ function buildZombieMesh(def) {
     u.parts.push(m);
     return m;
   };
-  if (def.spider) {
+  if (def.nest) buildNestMesh(u, g, add);
+  else if (def.spider) {
     add(SPH, def.col, 2.4, 1.4, 3, 0, 1.4, .4);
     add(SPH, def.col, 1.4, 1.1, 1.4, 0, 1.3, -1.4);
     add(SPH, def.shirt, 1.6, .8, 2, 0, 2, .6);
@@ -1244,6 +1250,7 @@ function spawnZombie(type, opt) {
     spawnT: opt.noRise ? 0 : .9, dead: false, deathT: 0, t: rnd(0, 9), buffT: 0, leapT: 0, face: 0,
     minion: !!opt.minion
   };
+  if (MT.op) opEase(z);
   if (opt.elite) { z.elite = true; z.hp *= 2.5; z.maxHp *= 2.5; z.dmg *= 1.4; }
   z.mesh = buildZombieMesh(def);
   if (z.elite) {
@@ -1252,6 +1259,7 @@ function spawnZombie(type, opt) {
     z.mesh.userData.aura = aura;
   }
   decorZombie(z);
+  decorMutant(z);
   z.mesh.position.set(z.x, -2, z.z);
   scene.add(z.mesh);
   ZS.push(z);
@@ -1271,7 +1279,7 @@ function zTarget(z) {
   let best = P.down ? null : { x: P.x, z: P.z, kind: 'p' }, bd = best ? d2(z.x, z.z, P.x, P.z) : 1e9;
   for (const m of MERCS) { if (m.dead) continue; const d = d2(z.x, z.z, m.x, m.z) + 3; if (d < bd) { bd = d; best = { x: m.x, z: m.z, kind: 'm', o: m }; } }
   for (const t of TURRETS) { const d = d2(z.x, z.z, t.x, t.z) + 5; if (d < bd && d < 12) { bd = d; best = { x: t.x, z: t.z, kind: 't', o: t }; } }
-  return decoyTarget(z) || best;
+  return decoyTarget(z) || opTarget(z) || best;
 }
 function updateZombies(dt) {
   const scream = [];
@@ -1353,6 +1361,9 @@ function updateZombies(dt) {
     if (z.boss) bossAbility(z, tg, dist, dt);
     specialZombie(z, dist);
     if (z.spawnT > 0) continue;
+    const held = mutantAct(z, dist, dt);
+    if (z.dead) continue;
+    if (held) { move = false; z.atkT = Math.max(z.atkT, .4); }
     if (D2.cloud && u.cloud) u.cloud.scale.setScalar(1.6 + Math.sin(z.t * 3) * .2);
     if (u.flame) u.flame.scale.y = .7 + Math.sin(z.t * 18) * .15;
     if (u.belly) u.belly.scale.setScalar(.7 + Math.sin(z.t * 6) * .05 + (dist < 4 ? .2 : 0));
@@ -1413,7 +1424,7 @@ function updateZombies(dt) {
       z.atkT -= dt;
       if (z.atkT <= 0) {
         z.atkT = z.boss ? 1.3 : 1;
-        if (D2.boom) { zombieExplode(z); continue; }
+        if (D2.boom) { if (tg.kind === 'o') opDamage(z.dmg * 1.5); zombieExplode(z); continue; }
         u.lunge = .25;
         if (tg.kind === 'p') {
           hurtPlayer(z.dmg, D2.id, z);
@@ -1421,6 +1432,7 @@ function updateZombies(dt) {
           if (D2.ignite) P.burn = 3;
           if (D2.knock || z.boss) { const k = z.boss ? 14 : 9; P.dvx = dx / dist * k; P.dvz = dz / dist * k; P.dashT = .15; }
         } else if (tg.kind === 'd') tg.o.hp -= z.dmg;
+        else if (tg.kind === 'o') opDamage(z.dmg);
         else if (tg.kind === 'm') hurtMerc(tg.o, z.dmg);
         else if (tg.kind === 't') damageTurret(tg.o, z.dmg);
       }
@@ -1484,8 +1496,8 @@ function hitZombie(z, dmg, o) {
   }
   let d = dmg;
   if (z.def.armor && !o.splash && !o.pierce && !o.burnTick) d *= 1 - z.def.armor;
-  d = modHit(z, d, o);
-  if (MT.instaT > 0 && !z.boss) d = z.hp + 1;
+  d = modHit(z, d, o) * wardGuard(z);
+  if (MT.instaT > 0 && !z.boss && !z.def.nest) d = z.hp + 1;
   z.hp -= d;
   MT.dmgDealt += d;
   if (MT.perks.vamp && !o.burnTick) MT.hp = Math.min(MT.maxHp, MT.hp + d * .03);
@@ -1545,6 +1557,7 @@ function killZombie(z, o) {
   scrapFromKill(z);
   cardOnKill(z, o);
   specialDeath(z);
+  warKill(z);
   // 파워업
   let pc = .035 * (MT.perks.lucky ? 2 : 1);
   if (z.elite) pc = .5;
@@ -1656,7 +1669,7 @@ function usePower(p) {
   if (p.id === 'nuke') {
     flashScreen('#fff');
     shake(1);
-    for (const z of ZS.slice()) if (!z.dead && !z.boss) killZombie(z, {});
+    for (const z of ZS.slice()) if (!z.dead && !z.boss && !z.def.nest) killZombie(z, {});
     addCoins(400);
   } else if (p.id === 'insta') MT.instaT = 20;
   else if (p.id === 'double') MT.doubleT = 20;
@@ -1798,7 +1811,7 @@ function bossDown(z) {
   for (let i = 0; i < 3; i++) dropPower(z.x + rnd(-3, 3), z.z + rnd(-3, 3));
   boom(z.x, z.z, 6, 0xfacc15);
   shake(1);
-  award(MT.wave >= 20 ? 3 : 1);
+  if (!MT.op) award(MT.wave >= 20 ? 3 : 1);
 }
 function updateBossBar() {
   const z = MT.bossZ;
@@ -2558,11 +2571,11 @@ function maxHpCalc() {
 }
 function startMatch() {
   const M = curMap();
-  if (!mapOpen(M)) { toast('🔒 최고 ' + M.need + '웨이브를 넘으면 열려요'); return; }
+  if (!OPMAP && !mapOpen(M)) { toast('🔒 최고 ' + M.need + '웨이브를 넘으면 열려요'); return; }
   closeAll();
   clearMatchObjects();
   MT = newMT();
-  MT.mut = S.dm ? dailyMut() : null;
+  MT.mut = S.dm && !OPMAP ? dailyMut() : null;
   MT.on = true;
   MT.state = 'prep';
   buildArena();
@@ -2590,6 +2603,7 @@ function startMatch() {
   setNameTag();
   spawnPet();
   xStart();
+  supSetup();
   S.games++;
   $('lobby').style.display = 'none';
   $('hudWrap').style.display = 'block';
@@ -2622,6 +2636,7 @@ function clearMatchObjects() {
   clearDefenses();
   clearMore();
   xClear();
+  warClear();
   TIME_SLOW = 0;
   $('bossBar').style.display = 'none';
   $('downBox').style.display = 'none';
@@ -2757,6 +2772,7 @@ function skipPrep() {
 function endMatch(quit) {
   if (!MT.on || MT.ended) return;
   if (MT.practice) { MT.ended = true; leaveToLobby(); return; }
+  if (MT.op) { opFinish(false, quit); return; }
   MT.ended = true;
   const survived = Math.max(0, MT.state === 'prep' ? MT.wave : MT.wave - 1);
   const dm = DIFFS[S.diff];
@@ -2781,6 +2797,7 @@ function endMatch(quit) {
 function leaveToLobby() {
   MT.on = false;
   clearMatchObjects();
+  OPMAP = null;
   $('hudWrap').style.display = 'none';
   $('lobby').style.display = 'flex';
   $('results').classList.remove('on');
@@ -2971,6 +2988,7 @@ function updateHud(dt) {
   $('dashBtn').classList.toggle('cd', P.dashCd > 0);
 }
 function updateWaveHud() {
+  if (MT.op) { opHud(); return; }
   let t;
   if (MT.state === 'prep') t = MT.wave === 0 ? `준비 시간 ${Math.ceil(MT.prepT)}초` : `다음 웨이브 ${Math.ceil(MT.prepT)}초`;
   else {
@@ -3241,7 +3259,7 @@ function openPause() {
   if (!MT.on || MT.ended) return;
   openPanel('Pause');
   const c = CMAP[S.cls];
-  $('pauseBody').innerHTML = `<div class="stats"><span>${curMap().em} ${esc(curMap().n)}</span><span>🌊 ${MT.wave}웨이브</span><span>🧟 ${MT.kills}</span></div>
+  $('pauseBody').innerHTML = `<div class="stats"><span>${curMap().em} ${esc(curMap().n)}</span><span>${MT.op ? '🎖️ ' + esc(MT.op.def.n) : '🌊 ' + MT.wave + '웨이브'}</span><span>🧟 ${MT.kills}</span></div>
     <div class="stats"><span>${c.em} ${esc(c.n)}</span><span>${DIFFS[S.diff].em} ${DIFFS[S.diff].n}</span></div>
     ${cardListHtml()}
     ${settingsHtml()}
@@ -3366,12 +3384,13 @@ function renderLobby() {
   $('lbRank').innerHTML = rankChip();
   ensureMissions();
   const missReady = S.miss.list.some(m => !m.claimed && m.p >= MISSIONS.find(x => x.k === m.k).goal[m.tier]);
-  const tabs = [['play', '▶️ 플레이'], ['cls', '🧑 클래스'], ['arm', '🔫 무기고'], ['upg', '⬆️ 강화'], ['work', '🔧 작업장'], ['base', '🏕️ 기지' + (baseReady() ? ' 🔴' : '')], ['miss', '📜 미션' + (missReady ? ' 🔴' : '')], ['pet', '🐶 펫'], ['pass', '🎟️ 패스'], ['dex', '📖 도감'], ['ach', '🏅 업적'], ['trial', '🎖 시련' + (trialSummary().ready ? ' 🔴' : '')], ['stats', '📊 기록'], ['rank', '🏆 순위'], ['rb', '💎 R$ 상점'], ['set', '⚙️ 설정']];
+  const tabs = [['play', '▶️ 플레이'], ['op', '🎖️ 작전'], ['cls', '🧑 클래스'], ['arm', '🔫 무기고'], ['upg', '⬆️ 강화'], ['work', '🔧 작업장'], ['base', '🏕️ 기지' + (baseReady() ? ' 🔴' : '')], ['miss', '📜 미션' + (missReady ? ' 🔴' : '')], ['pet', '🐶 펫'], ['pass', '🎟️ 패스'], ['dex', '📖 도감'], ['ach', '🏅 업적'], ['trial', '🎖 시련' + (trialSummary().ready ? ' 🔴' : '')], ['stats', '📊 기록'], ['rank', '🏆 순위'], ['rb', '💎 R$ 상점'], ['set', '⚙️ 설정']];
   $('lbTabs').innerHTML = tabs.map(([k, n]) => `<button data-t="${k}" class="${lobbyTab === k ? 'on' : ''} ${k === 'rb' ? 'rb' : ''}">${n}</button>`).join('');
   $('lbTabs').querySelectorAll('button').forEach(b => { b.onclick = () => { lobbyTab = b.dataset.t; renderLobby(); if (lobbyTab === 'rank') requestRank(); }; });
   const body = $('lbBody');
   let h = '';
   if (lobbyTab === 'play') h = lobbyPlay();
+  else if (lobbyTab === 'op') h = lobbyOps();
   else if (lobbyTab === 'cls') h = lobbyClass();
   else if (lobbyTab === 'arm') h = lobbyArmory();
   else if (lobbyTab === 'upg') h = lobbyUpg();
@@ -3516,6 +3535,7 @@ function bindLobby(root) {
   bindTrial(root);
   bindWork(root);
   bindBase(root);
+  bindOps(root);
   const pb = $('playBtn');
   if (pb) pb.onclick = () => { try { audio(); } catch (e) { /* 무시 */ } startMatch(); };
   on('[data-cls]', b => { S.cls = b.dataset.cls; saveNow(); setupLobbyScene(); renderLobby(); });
@@ -3681,6 +3701,7 @@ function drawMinimap(dt) {
   mmc.fillStyle = '#94a3b8';
   for (const t of TURRETS) mmc.fillRect(tx(t.x) - 2, tz(t.z) - 2, 4, 4);
   xMinimap(tx, tz);
+  opMinimap(tx, tz);
   // 나
   mmc.save();
   mmc.translate(tx(P.x), tz(P.z));
@@ -3853,7 +3874,7 @@ function openCrate() {
 }
 
 /* ---------- 보스 러시 모드 ---------- */
-function isRush() { return S.mode === 'rush'; }
+function isRush() { return S.mode === 'rush' && !OPMAP; }
 
 /* ---------- 하루 한 번 행운의 룰렛 ---------- */
 const WHEEL = [
@@ -4339,6 +4360,7 @@ function updateMore(dt) {
   updatePractice(dt);
   ev2Update(dt);
   xUpdate(dt);
+  updateWarfare(dt);
   showTip();
 }
 function clearMore() {
@@ -4794,7 +4816,7 @@ function update(dt) {
   for (const k of ['instaT', 'doubleT', 'godT', 'fireT', 'shieldT', 'abilityCd']) MT[k] = Math.max(0, MT[k] - dt);
   MT.comboT -= dt;
   if (MT.comboT <= 0) MT.combo = 0;
-  if (!MT.ended) updateWave(dt);
+  if (!MT.ended) { if (MT.op) updateOp(dt); else updateWave(dt); }
   updatePlayer(dt);
   if (!P.down) updateWeapon(dt);
   updateZombies(dt);
@@ -5285,7 +5307,7 @@ function modHit(z, d, o) {
 }
 function tryExecute(z, o) {
   const th = cardSum('execute');
-  if (!th || z.boss || z.dummy || z.hp <= 0 || z.hp > z.maxHp * th) return;
+  if (!th || z.boss || z.dummy || z.def.nest || z.hp <= 0 || z.hp > z.maxHp * th) return;
   z.hp = 0;
   floatAt('☠️', z.x, z.h + .8, z.z, '#f87171', 22);
 }
@@ -6017,7 +6039,7 @@ function baseExpHtml() {
 function baseMedalHtml() {
   const got = MEDALS.filter(m => S.medal[m.id]).length;
   let h = `<div class="stats"><span>🎗 훈장 ${got} / ${MEDALS.length}</span></div><div class="agrid">`;
-  const names = { obj: '현장 임무', cards: '카드 고르기', carddex: '카드 종류', barrels: '폭발통', devices: '장치 사용', rescue: '생존자 구출', scrap: '누적 고철', parts: '부품 제작', gadgets: '투척 장비 종류', exps: '원정 완료', baselv: '시설 단계 합', splitk: '분열 좀비', shields: '방패 파괴' };
+  const names = { opwin: '작전 성공', sups: '지원 호출', nests: '둥지 파괴', chargers: '돌진 좀비', wardens: '수호 좀비', obj: '현장 임무', cards: '카드 고르기', carddex: '카드 종류', barrels: '폭발통', devices: '장치 사용', rescue: '생존자 구출', scrap: '누적 고철', parts: '부품 제작', gadgets: '투척 장비 종류', exps: '원정 완료', baselv: '시설 단계 합', splitk: '분열 좀비', shields: '방패 파괴' };
   for (const m of MEDALS) h += `<div class="ac ${S.medal[m.id] ? '' : 'lock'}"><div class="e">${S.medal[m.id] ? m.em : '🔒'}</div><b>${m.n}</b><small>${names[m.k]} ${fmtInt(Math.min(medalValue(m.k), m.v))}/${fmtInt(m.v)}<br>💎 ${m.gem}</small></div>`;
   return h + '</div>';
 }
@@ -6070,6 +6092,1108 @@ addEventListener('keydown', e => {
 });
 
 /* =====================================================================
+   49. 🧬 돌연변이 좀비 — 돌진 · 박격 · 수호 · 둥지
+   - 모든 공격은 바닥 표시를 먼저 보여 줘서 보고 피할 수 있어요
+   ===================================================================== */
+Object.assign(ZINFO, {
+  charger: '빨간 길이 보이면 옆으로 비켜요! 벽에 부딪히면 잠깐 기절해요.',
+  mortar: '멀리서 폭탄을 쏘아 올려요. 빨간 원에서 벗어나요. 좀비도 같이 맞아요.',
+  warden: '청록색 원 안의 좀비는 피해를 덜 받아요. 가장 먼저 잡아요!',
+  nest: '움직이지 않지만 좀비를 계속 낳아요. 작전 모드에서 만나요.'
+});
+TIPS.push(
+  '💡 돌진 좀비를 벽 쪽으로 유인하면 스스로 기절해요',
+  '💡 박격 좀비의 폭탄은 다른 좀비도 다치게 해요',
+  '💡 💠 수호 좀비가 있으면 먼저 처치해야 피해가 제대로 들어가요',
+  '💡 로비 🎖️ 작전에서 별을 모으면 새 전술 지원이 열려요',
+  '💡 지원 게이지가 차면 왼쪽 위 버튼(U · I)으로 불러요'
+);
+const WARDENS = [];
+const SHELLS = [];
+const WARD_R = 7;
+function flatRing(col, op, r, parent) {
+  const ring = mesh(RING, basic(col, op), r, r, 1, 0, .1, 0, parent);
+  ring.rotation.x = -Math.PI / 2;
+  return ring;
+}
+function decorMutant(z) {
+  const def = z.def, g = z.mesh, u = g.userData;
+  const part = (geo, m, sx, sy, sz, x, y, zz) => {
+    const o = mesh(geo, m, sx, sy, sz, x, y, zz, g);
+    o.userData.base = o.material;
+    u.parts.push(o);
+    return o;
+  };
+  const s = u.s || 1;
+  if (def.charger) {
+    for (const side of [-1, 1]) {
+      const horn = part(CON, mat('#fef3c7'), .16, .55, .16, side * .26, 2.18, -.2);
+      horn.rotation.x = -1.1;
+      part(BOX, mat('#7c2d12'), .4, .3, .5, side * .55, 1.65, 0);
+    }
+    // 돌진 예고 길 (좀비가 바라보는 쪽)
+    const lane = mesh(PLANE, basic(0xef4444, .35), 1.5 / s, 15 / s, 1, 0, .12, -8 / s, g);
+    lane.rotation.x = -Math.PI / 2;
+    lane.visible = false;
+    z.lane = lane;
+    z.cs = 'idle';
+    z.cT = rnd(.6, 1.8);
+  }
+  if (def.mortar) {
+    const tube = part(CYL, mat('#27272a'), .42, 1.1, .42, 0, 1.85, .42);
+    tube.rotation.x = .5;
+    part(BOX, mat('#52525b'), .7, .6, .3, 0, 1.25, .38);
+    z.cT = rnd(2, 4);
+  }
+  if (def.warden) {
+    const orb = part(SPH_LO, glowMat('#2dd4bf', .9), .45, .45, .45, 0, 2.55, 0);
+    orb.userData.orb = 1;
+    z.orb = orb;
+    z.wardRing = flatRing(0x2dd4bf, .35, WARD_R / s, g);
+  }
+}
+function buildNestMesh(u, g, add) {
+  add(SPH, '#701a75', 3, 1.5, 3, 0, .55, 0);
+  add(SPH, '#86198f', 2, 1.6, 2, .2, 1.3, .1);
+  add(SPH_LO, '#a21caf', 1.2, 1.2, 1.2, -.4, 2.1, -.2);
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * Math.PI * 2;
+    const thorn = add(CON, '#4a044e', .35, 1.1, .35, Math.cos(a) * 1.35, .8, Math.sin(a) * 1.35);
+    thorn.rotation.set(Math.sin(a) * .7, 0, -Math.cos(a) * .7);
+    mesh(SPH_LO, basic(0xf0abfc), .22, .22, .22, Math.cos(a + .4) * 1.05, 1.15 + (i % 3) * .25, Math.sin(a + .4) * 1.05, g).userData.eye = 1;
+  }
+}
+function setLane(z, on) { if (z.lane) z.lane.visible = on; }
+function chargerAct(z, dist, dt) {
+  if (z.stun > 0 || z.frozen > 0) {
+    if (z.cs !== 'idle') { z.cs = 'idle'; z.cT = 3; setLane(z, false); }
+    return false;
+  }
+  z.cT -= dt;
+  if (z.cs === 'idle') {
+    if (z.cT <= 0 && !P.down && dist > 4 && dist < 16) {
+      z.cs = 'aim';
+      z.cT = .95;
+      const a = Math.atan2(P.x - z.x, P.z - z.z);
+      z.cdx = Math.sin(a);
+      z.cdz = Math.cos(a);
+      setLane(z, true);
+      sfx(110, .5, 'sawtooth', .05);
+    }
+    return false;
+  }
+  z.face = Math.atan2(z.cdx, z.cdz);
+  if (z.cs === 'aim') {
+    if (z.cT <= 0) { z.cs = 'dash'; z.cT = .75; z.cHit = false; setLane(z, false); slide(500, 90, .5, 'square', .04); }
+    return true;
+  }
+  if (z.cs === 'dash') {
+    const sp = 21 * (z.slowT > 0 ? .55 : 1) * (TIME_SLOW > 0 ? .35 : 1);
+    const nx = z.x + z.cdx * sp * dt, nz = z.z + z.cdz * sp * dt;
+    const o = { x: nx, z: nz };
+    pushOut(o, z.r * .8);
+    const crashed = Math.abs(o.x - nx) + Math.abs(o.z - nz) > .12;
+    z.x = o.x;
+    z.z = o.z;
+    if (Math.random() < .7) puff(z.x, .4, z.z, '#a8a29e', 1.2, .4);
+    if (!z.cHit && !P.down && d2(z.x, z.z, P.x, P.z) < z.r + .9) {
+      z.cHit = true;
+      hurtPlayer(z.dmg * 1.7, 'charger', z);
+      P.dvx = z.cdx * 17;
+      P.dvz = z.cdz * 17;
+      P.dashT = .18;
+      shake(.5);
+    }
+    if (!z.cHit && opHitBy(z)) { z.cHit = true; opDamage(z.dmg * 2); }
+    if (crashed) {
+      z.cs = 'idle';
+      z.cT = 4.5;
+      z.stun = 2.2;
+      floatAt('💫 쾅!', z.x, z.h + 1, z.z, '#fde047', 20);
+      noise(.3, .1, 500);
+      shake(.35);
+      hitZombie(z, z.maxHp * .12, { splash: 1 });
+    } else if (z.cT <= 0) { z.cs = 'idle'; z.cT = 4; }
+    return true;
+  }
+  return false;
+}
+function mortarAct(z, dist, dt) {
+  if (z.stun > 0 || z.frozen > 0) return false;
+  z.cT -= dt;
+  if (z.cT <= 0 && dist < 30 && !P.down) {
+    z.cT = 4.6;
+    // 플레이어가 가던 방향을 조금 앞서 노려요
+    fireShell(z, clamp(P.x + P.vx * .55, -ARENA, ARENA), clamp(P.z + P.vz * .55, -ARENA, ARENA));
+  }
+  return dist < 17 && dist > 6;
+}
+function fireShell(z, x, zz) {
+  const g = new THREE.Group();
+  flatRing(0xef4444, .8, 3.2, g);
+  const fill = flatRing(0xf97316, .4, .5, g);
+  g.position.set(x, 0, zz);
+  scene.add(g);
+  const orb = mesh(SPH_LO, glowMat('#f97316', .9), .6, .6, .6, z.x, 2.4, z.z);
+  SHELLS.push({ x, z: zz, sx: z.x, sz: z.z, t: 0, T: 1.45, ring: g, fill, orb, dmg: z.dmg * 1.3 });
+  slide(260, 800, .4, 'triangle', .035);
+}
+function updateShells(dt) {
+  for (let i = SHELLS.length - 1; i >= 0; i--) {
+    const s = SHELLS[i];
+    s.t += dt;
+    const k = Math.min(1, s.t / s.T);
+    s.orb.position.set(lerp(s.sx, s.x, k), 2.4 * (1 - k) + Math.sin(k * Math.PI) * 9, lerp(s.sz, s.z, k));
+    s.fill.scale.setScalar(.4 + k * 2.8);
+    if (k < 1) continue;
+    dropShell(i);
+    boom(s.x, s.z, 3.4, 0xf97316);
+    if (!P.down && d2(P.x, P.z, s.x, s.z) < 3.3) hurtPlayer(s.dmg, 'mortar');
+    for (const o of ZS) if (!o.dead && !o.def.mortar && !o.def.nest && d2(o.x, o.z, s.x, s.z) < 3.3) hitZombie(o, 90 + MT.wave * 8, { splash: 1 });
+    opSplash(s.x, s.z, 3.3, s.dmg);
+    barrelsInRadius(s.x, s.z, 3, 80);
+  }
+}
+function dropShell(i) {
+  const s = SHELLS[i];
+  scene.remove(s.ring);
+  scene.remove(s.orb);
+  SHELLS.splice(i, 1);
+}
+function nestAct(z, dt) {
+  if (z.homeX === undefined) { z.homeX = z.x; z.homeZ = z.z; z.cT = 2.5; }
+  z.x = z.homeX;
+  z.z = z.homeZ;
+  z.kvx = z.kvz = 0;
+  const pulse = 1 + Math.sin(z.t * 3) * .04;
+  z.mesh.scale.set(pulse, 2 - pulse, pulse);
+  if (z.stun > 0 || z.frozen > 0) return;
+  z.cT -= dt;
+  if (z.cT > 0) return;
+  z.cT = 6.5;
+  if (ZS.length >= MT.maxAlive + 6) return;
+  const pool = MT.op ? MT.op.def.pool : ['walker'];
+  for (let i = 0; i < 2; i++) {
+    const a = rnd(0, Math.PI * 2);
+    spawnZombie(pick(pool), { at: { x: z.x + Math.cos(a) * 2.6, z: z.z + Math.sin(a) * 2.6 }, minion: 1 });
+  }
+  for (let i = 0; i < 6; i++) spark(z.x, 2, z.z, 0xe879f9, 2);
+  sfx(120, .3, 'sawtooth', .035);
+}
+// 좀비 한 마리의 특별 행동. true 를 돌려주면 이번 프레임에는 걷지 않아요
+function mutantAct(z, dist, dt) {
+  const def = z.def;
+  if (def.charger) return chargerAct(z, dist, dt);
+  if (def.mortar) return mortarAct(z, dist, dt);
+  if (def.nest) { nestAct(z, dt); return true; }
+  if (def.warden) {
+    z.wardRing.rotation.z += dt * .6;
+    z.orb.position.y = 2.55 + Math.sin(z.t * 4) * .12;
+  }
+  return false;
+}
+function wardGuard(z) {
+  if (z.def.warden || z.boss) return 1;
+  for (const w of WARDENS) if (!w.dead && w.stun <= 0 && w.frozen <= 0 && d2(w.x, w.z, z.x, z.z) < WARD_R) return .6;
+  return 1;
+}
+function mutantKill(z) {
+  const def = z.def;
+  if (def.charger) { setLane(z, false); xAdd('chargers'); }
+  if (def.warden) { z.wardRing.visible = false; xAdd('wardens'); floatAt('💠 방벽 해제!', z.x, z.h + 1.2, z.z, '#5eead4', 17); }
+  if (def.nest) {
+    xAdd('nests');
+    boom(z.x, z.z, 5, 0xc026d3);
+    addPool(z.x, z.z, 2.6, 5, 'toxic');
+  }
+}
+function refreshWardens() {
+  WARDENS.length = 0;
+  for (const z of ZS) if (z.def.warden && !z.dead && z.spawnT <= 0) WARDENS.push(z);
+}
+
+/* =====================================================================
+   50. 📻 전술 지원 7종 — 게이지를 모아 무전으로 부르는 한 방
+   - 로비의 🎖️ 작전 → 지원 탭에서 두 개를 골라 들고 가요 (모든 모드에서 사용)
+   ===================================================================== */
+const { OP_CHAPTERS, OP_STAGES, SUPPORTS, OP_TALENTS } = D;
+const SUPMAP = {};
+SUPPORTS.forEach(s => { SUPMAP[s.id] = s; });
+const SUP_MAX_LV = 3;
+const supQueue = [];
+const SWARM = [];
+const SUPZONES = [];
+const talLv = id => S.op.tal[id] | 0;
+const talVal = id => talLv(id) * OP_TALENTS.find(t => t.id === id).v;
+function stageStars(id) {
+  const m = S.op.stars[id] | 0;
+  return (m & 1) + (m >> 1 & 1) + (m >> 2 & 1);
+}
+const totalStars = () => OP_STAGES.reduce((a, s) => a + stageStars(s.id), 0);
+const supOpen = id => !!SUPMAP[id] && (totalStars() >= SUPMAP[id].star || RBADMIN);
+const supLv = id => clamp(S.op.supLv[id] | 0, 1, SUP_MAX_LV);
+const supCostOf = def => Math.round(def.cost * (1 - talVal('thrift')));
+const supPower = id => (1 + (supLv(id) - 1) * .3) * (1 + talVal('power'));
+const supUpCost = id => 80 * supLv(id) + SUPMAP[id].cost;
+const supDamage = base => base * dmgMul() * (1 + MT.wave * .07);
+function addEnergy(v) {
+  if (!MT.sup) return;
+  MT.sup.e = Math.min(100, MT.sup.e + v * (1 + talVal('charge')));
+}
+function supSetup() {
+  MT.sup = { e: Math.min(100, talVal('ready')), cd: 0, used: 0, shown: '' };
+  const box = $('supBox');
+  box.style.display = 'flex';
+  $('supBtns').innerHTML = S.op.load.map((id, i) => `<button data-sup="${i}">${SUPMAP[id].em}<small></small></button>`).join('');
+  $('supBtns').querySelectorAll('button').forEach(b => {
+    b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); callSupport(+b.dataset.sup); });
+  });
+  updateSupHud();
+}
+function updateSupHud() {
+  if (!MT.sup) return;
+  const e = Math.floor(MT.sup.e);
+  const key = e + '|' + (MT.sup.cd > 0 ? 1 : 0);
+  if (MT.sup.shown === key) return;
+  MT.sup.shown = key;
+  $('supFill').style.width = e + '%';
+  const btns = $('supBtns').children;
+  for (let i = 0; i < btns.length; i++) {
+    const def = SUPMAP[S.op.load[i]], cost = supCostOf(def);
+    const ok = e >= cost && MT.sup.cd <= 0;
+    btns[i].classList.toggle('ok', ok);
+    btns[i].lastElementChild.textContent = ok ? (isTouch ? '준비' : 'UI'[i]) : e + '/' + cost;
+  }
+}
+function callSupport(i) {
+  const id = S.op.load[i], def = SUPMAP[id];
+  if (!def || !MT.on || !MT.sup || MT.ended || P.down || anyPanel() || MT.sup.cd > 0) return false;
+  const cost = supCostOf(def);
+  if (MT.sup.e < cost) { errSfx(); toast(def.em + ' ' + def.n + ' — 게이지가 더 필요해요 (' + Math.floor(MT.sup.e) + '/' + cost + ')', 1300); return false; }
+  MT.sup.e -= cost;
+  MT.sup.cd = 3;
+  MT.sup.used++;
+  banner(def.em + ' ' + def.n, def.col, 1300);
+  slide(1200, 700, .18, 'square', .035);
+  SUP_RUN[id](supPower(id), supLv(id));
+  xAdd('sups');
+  updateSupHud();
+  return true;
+}
+const later = (t, fn) => supQueue.push({ t, fn });
+function supNapalm(pw, lv) {
+  const ox = P.x, oz = P.z, dx = P.ax, dz = P.az, n = 5 + lv;
+  for (let i = 0; i < n; i++) {
+    later(.25 + i * .13, () => {
+      const x = clamp(ox + dx * (4 + i * 3.6), -ARENA, ARENA), z = clamp(oz + dz * (4 + i * 3.6), -ARENA, ARENA);
+      explodeAt(x, z, 3.2, supDamage(65) * pw, 'support', 0xf97316, { safe: 1 });
+      addPool(x, z, 2.8, 4 + lv, 'fire');
+    });
+  }
+}
+function supDrop(pw, lv) {
+  MT.hp = Math.min(MT.maxHp, MT.hp + MT.maxHp * Math.min(1, .45 * pw));
+  MT.armor = Math.min(100, MT.armor + Math.round(35 * pw));
+  MT.weps.forEach(w => { w.ammo = magOf(w); w.reserve = resOf(WMAP[w.id], w); });
+  MT.grenades += lv;
+  P.burn = P.poison = P.slow = 0;
+  updateWeaponHud();
+  boom(P.x, P.z, 4, 0xfde047, true);
+  floatAt('🎒 보급 완료!', P.x, 3.2, P.z, '#fde047', 20);
+}
+function supEmp(pw) {
+  const R = 20;
+  boom(P.x, P.z, R * .6, 0x38bdf8, true);
+  flashScreen('#38bdf855');
+  noise(.4, .1, 3000);
+  for (const z of ZS) {
+    if (z.dead || z.spawnT > 0 || d2(z.x, z.z, P.x, P.z) > R) continue;
+    z.stun = Math.max(z.stun, (z.boss ? 1.2 : 3.2) * Math.min(1.8, pw));
+    zap(z.x, 4, z.z, z.x, 1, z.z);
+    breakShield(z);
+    hitZombie(z, supDamage(30) * pw, { splash: 1 });
+  }
+  for (let i = SHELLS.length - 1; i >= 0; i--) dropShell(i);
+  EPROJ.forEach(p => scene.remove(p.mesh));
+  EPROJ.length = 0;
+}
+function nearestZombie(x, z, maxD) {
+  let best = null, bd = maxD;
+  for (const o of ZS) {
+    if (o.dead || o.spawnT > 0) continue;
+    const d = d2(x, z, o.x, o.z);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+function supSwarm(pw, lv) {
+  const n = 5 + lv * 2;
+  for (let i = 0; i < n; i++) {
+    const g = new THREE.Group();
+    mesh(BOX, mat('#4c1d95'), .45, .18, .45, 0, 0, 0, g);
+    mesh(SPH_LO, glowMat('#a78bfa', .9), .22, .22, .22, 0, -.1, 0, g);
+    const rotor = mesh(BOX, basic(0xe9d5ff, .6), .95, .03, .1, 0, .16, 0, g);
+    const a = i / n * Math.PI * 2;
+    const d = { x: P.x + Math.cos(a) * 1.6, z: P.z + Math.sin(a) * 1.6, y: 3.5, a, mesh: g, rotor, wait: .3 + i * .22, life: 14, dmg: supDamage(110) * pw, tg: null };
+    g.position.set(d.x, d.y, d.z);
+    scene.add(g);
+    SWARM.push(d);
+  }
+}
+function updateSwarm(dt) {
+  for (let i = SWARM.length - 1; i >= 0; i--) {
+    const d = SWARM[i];
+    d.wait -= dt;
+    d.life -= dt;
+    d.rotor.rotation.y += dt * 30;
+    d.a += dt * 2.5;
+    if (d.wait <= 0 && (!d.tg || d.tg.dead)) d.tg = nearestZombie(d.x, d.z, 60);
+    const t = d.wait <= 0 ? d.tg : null;
+    const tx = t ? t.x : P.x + Math.cos(d.a) * 2.2, tz = t ? t.z : P.z + Math.sin(d.a) * 2.2;
+    const dist = d2(d.x, d.z, tx, tz);
+    const sp = Math.min(dist, (t ? 17 : 9) * dt);
+    if (dist > .01) { d.x += (tx - d.x) / dist * sp; d.z += (tz - d.z) / dist * sp; }
+    d.y = lerp(d.y, t && dist < 4 ? 1.4 : 3.5, Math.min(1, dt * 5));
+    d.mesh.position.set(d.x, d.y, d.z);
+    const hit = t && dist < t.r + .6;
+    if (!hit && d.life > 0) continue;
+    scene.remove(d.mesh);
+    SWARM.splice(i, 1);
+    explodeAt(d.x, d.z, 2.8, d.dmg, 'support', 0xa78bfa, { safe: 1 });
+  }
+}
+function addZone(kind, x, z, r, life, col, pw) {
+  const g = new THREE.Group();
+  const ring = flatRing(col, .8, r, g);
+  const inner = flatRing(col, .35, r * .6, g);
+  mesh(CYL, basic(col, .14), .9, 9, .9, 0, 4.5, 0, g);
+  g.position.set(x, 0, z);
+  scene.add(g);
+  const o = { kind, x, z, r, life, t: 0, tick: 0, mesh: g, ring, inner, pw };
+  SUPZONES.push(o);
+  return o;
+}
+const supSanct = (pw, lv) => { addZone('sanct', P.x, P.z, 5.5, 7 + lv, 0x22c55e, pw); };
+function supVortex(pw) {
+  const x = clamp(P.x + P.ax * 10, -ARENA + 3, ARENA - 3), z = clamp(P.z + P.az * 10, -ARENA + 3, ARENA - 3);
+  addZone('vortex', x, z, 11, 3.2, 0x818cf8, pw);
+  slide(900, 60, 3, 'sine', .05);
+}
+function densestSpot() {
+  let best = null, bn = 0;
+  for (const a of ZS) {
+    if (a.dead || a.spawnT > 0) continue;
+    let n = a.boss ? 6 : 1;
+    for (const b of ZS) if (b !== a && !b.dead && d2(a.x, a.z, b.x, b.z) < 6) n++;
+    if (n > bn) { bn = n; best = a; }
+  }
+  return best ? { x: best.x, z: best.z } : { x: P.x + P.ax * 10, z: P.z + P.az * 10 };
+}
+function supOrbital(pw) {
+  const s = densestSpot();
+  addZone('orbital', s.x, s.z, 8, 1.5, 0xf43f5e, pw);
+  sfx(1500, 1.2, 'sawtooth', .025);
+}
+function zoneTick(o, dt) {
+  o.ring.rotation.z += dt * 2;
+  o.inner.rotation.z -= dt * 3;
+  if (o.kind === 'sanct') {
+    if (!P.down && d2(P.x, P.z, o.x, o.z) < o.r) MT.hp = Math.min(MT.maxHp, MT.hp + MT.maxHp * .07 * o.pw * dt);
+    for (const m of MERCS) if (!m.dead && d2(m.x, m.z, o.x, o.z) < o.r) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * .1 * dt);
+    for (const z of ZS) if (!z.dead && d2(z.x, z.z, o.x, o.z) < o.r) z.slowT = Math.max(z.slowT, .2);
+    opRepair(o, dt);
+  } else if (o.kind === 'vortex') {
+    o.inner.scale.setScalar(o.r * (1 - o.t * 2 % 1));
+    for (const z of ZS) {
+      if (z.dead || z.spawnT > 0 || z.boss || z.def.nest) continue;
+      const d = d2(z.x, z.z, o.x, o.z);
+      if (d > o.r || d < .8) continue;
+      const pull = Math.min(d, 8 * dt);
+      z.x += (o.x - z.x) / d * pull;
+      z.z += (o.z - z.z) / d * pull;
+      z.stun = Math.max(z.stun, .12);
+    }
+  } else o.inner.scale.setScalar(Math.max(.3, o.r * (1 - o.t / o.life)));
+}
+function zoneEnd(o) {
+  if (o.kind === 'vortex') explodeAt(o.x, o.z, 5, supDamage(260) * o.pw, 'support', 0x818cf8, { safe: 1 });
+  if (o.kind === 'orbital') {
+    tracer(o.x, 40, o.z, o.x, 0, o.z, '#fb7185', 2.4, .5);
+    explodeAt(o.x, o.z, o.r, supDamage(600) * o.pw, 'support', 0xf43f5e, { safe: 1 });
+    flashScreen('#fb718588');
+    shake(.9);
+  }
+}
+function removeZone(i) {
+  scene.remove(SUPZONES[i].mesh);
+  SUPZONES.splice(i, 1);
+}
+function updateZones(dt) {
+  for (let i = SUPZONES.length - 1; i >= 0; i--) {
+    const o = SUPZONES[i];
+    o.t += dt;
+    zoneTick(o, dt);
+    if (o.t < o.life) continue;
+    removeZone(i);
+    zoneEnd(o);
+  }
+}
+const SUP_RUN = { napalm: supNapalm, drop: supDrop, emp: supEmp, swarm: supSwarm, sanct: supSanct, vortex: supVortex, orbital: supOrbital };
+function updateWarfare(dt) {
+  refreshWardens();
+  updateShells(dt);
+  if (!MT.sup) return;
+  MT.sup.cd = Math.max(0, MT.sup.cd - dt);
+  if (MT.state === 'wave') addEnergy(dt * .7);
+  if (MT.practice) MT.sup.e = 100;
+  for (let i = supQueue.length - 1; i >= 0; i--) {
+    const q = supQueue[i];
+    q.t -= dt;
+    if (q.t > 0) continue;
+    supQueue.splice(i, 1);
+    q.fn();
+  }
+  updateSwarm(dt);
+  updateZones(dt);
+  updateSupHud();
+}
+function warKill(z) {
+  mutantKill(z);
+  addEnergy(z.boss ? 25 : z.elite ? 6 : z.minion ? .7 : 1.5);
+  opKill(z);
+}
+function warClear() {
+  while (SHELLS.length) dropShell(SHELLS.length - 1);
+  while (SUPZONES.length) removeZone(SUPZONES.length - 1);
+  SWARM.forEach(d => scene.remove(d.mesh));
+  SWARM.length = 0;
+  supQueue.length = 0;
+  WARDENS.length = 0;
+  opClear();
+  $('supBox').style.display = 'none';
+}
+
+/* =====================================================================
+   51. 🎖️ 작전 모드 — 지역 5곳 15개 작전 · 목표 8가지 · ⭐ 별 3개
+   - 웨이브 대신 목표를 이루면 승리 (웨이브 최고 기록에는 영향이 없어요)
+   ===================================================================== */
+const OPMAPPED = {};
+OP_STAGES.forEach(s => { OPMAPPED[s.id] = s; });
+const OP_TYPE = {
+  beacon: { em: '💡', n: '점화' }, defend: { em: '🛡️', n: '방어' }, boss: { em: '👑', n: '토벌' }, fuel: { em: '⛽', n: '회수' },
+  escort: { em: '🚚', n: '호위' }, hunt: { em: '🎯', n: '추적' }, nest: { em: '🕸️', n: '소탕' }, extract: { em: '🚁', n: '탈출' }
+};
+const HUNT_NAMES = ['붉은 뿔', '무쇠 턱', '포격수 모그'];
+const CARRY_MAX = 3;
+function opStageOpen(def) {
+  const i = OP_STAGES.indexOf(def);
+  return i === 0 || RBADMIN || !!(S.op.stars[OP_STAGES[i - 1].id] & 1);
+}
+function opMarker(x, z, col, r, txt) {
+  const m = objMarker(x, z, col, r, txt);
+  MT.op.meshes.push(m);
+  return m;
+}
+function opDrop(m) {
+  scene.remove(m);
+  disposeTree(m);
+  const i = MT.op.meshes.indexOf(m);
+  if (i >= 0) MT.op.meshes.splice(i, 1);
+}
+// 서로 너무 붙지 않는 자리를 골라요
+function opSpot(taken, gap, reach) {
+  let s = freeSpot(9, 2.2, reach);
+  for (let k = 0; k < 25 && taken.some(t => d2(t.x, t.z, s.x, s.z) < gap); k++) s = freeSpot(9, 2.2, reach);
+  taken.push(s);
+  return s;
+}
+function coreMesh(type) {
+  const g = new THREE.Group();
+  if (type === 'escort') {
+    mesh(BOX, mat('#a16207'), 2, .8, 2.6, 0, 1.1, 0, g);
+    mesh(BOX, mat('#fbbf24'), 1.6, .6, 1.2, 0, 1.8, .4, g);
+    mesh(BOX, mat('#65a30d'), .8, .55, .8, -.2, 1.75, -.8, g);
+    for (const [x, z] of [[-1.15, -1], [1.15, -1], [-1.15, 1], [1.15, 1]]) mesh(CYL, glowMat('#38bdf8', .7), .7, .16, .7, x, .55, z, g);
+  } else {
+    mesh(CYL, mat('#475569'), 2.4, .6, 2.4, 0, .3, 0, g);
+    mesh(BOX, mat('#64748b'), .5, 3.6, .5, 0, 2.2, 0, g);
+    for (let i = 0; i < 3; i++) mesh(TOR, glowMat('#22d3ee', .8), 2 - i * .45, 2 - i * .45, 1, 0, 1.6 + i * .9, 0, g).rotation.x = Math.PI / 2;
+    mesh(SPH_LO, glowMat('#f43f5e', .9), .55, .55, .55, 0, 4.2, 0, g);
+  }
+  const l = label(type === 'escort' ? '🚚 수송 수레' : '📡 지켜야 해요', '#a5f3fc', .8);
+  l.position.y = 5;
+  g.add(l);
+  scene.add(g);
+  MT.op.meshes.push(g);
+  return g;
+}
+function makeCore(x, z) {
+  const op = MT.op;
+  const hp = Math.round(op.def.core * (1 + talVal('core')));
+  const m = coreMesh(op.def.type);
+  m.position.set(x, 0, z);
+  op.core = { x, z, hp, max: hp, mesh: m, warnT: 0 };
+}
+const OP_SETUP = {
+  defend() {
+    const s = freeSpot(5, 3, 9);
+    makeCore(s.x, s.z);
+    opMarker(s.x, s.z, 0x22d3ee, 3.4);
+  },
+  escort() {
+    const op = MT.op, taken = [{ x: 0, z: 0 }];
+    const start = freeSpot(4, 2, 7);
+    const turn = Math.random() < .5 ? 1 : -1, a0 = rnd(0, 6.28);
+    op.path = [];
+    for (let i = 0; i < op.def.goal; i++) {
+      const a = a0 + turn * i * 1.5;
+      const o = { x: Math.cos(a) * (14 + i % 2 * 7), z: Math.sin(a) * (14 + i % 2 * 7) };
+      pushOut(o, 2);
+      taken.push(o);
+      op.path.push(o);
+    }
+    makeCore(start.x, start.z);
+    op.flag = opMarker(op.path[0].x, op.path[0].z, 0xfacc15, 2.2, '🏁 1');
+  },
+  beacon() {
+    const op = MT.op, taken = [];
+    op.items = [];
+    for (let i = 0; i < op.def.goal; i++) {
+      const s = opSpot(taken, 14, 28);
+      const mark = opMarker(s.x, s.z, 0xf59e0b, 3.4, '💡 ' + (i + 1));
+      op.items.push({ x: s.x, z: s.z, mark, charge: 0, done: false });
+    }
+    scene.fog.near = 12;
+    scene.fog.far = 52;
+  },
+  nest() {
+    const op = MT.op, taken = [];
+    for (let i = 0; i < op.def.goal; i++) {
+      const s = opSpot(taken, 16, 28);
+      const z = spawnZombie('nest', { at: s, noRise: true, minion: 1 });
+      z.x = s.x;
+      z.z = s.z;
+      z.opNest = true;
+      opMarker(s.x, s.z, 0xd946ef, 2.6, '🕸️');
+      z.opMark = op.meshes[op.meshes.length - 1];
+    }
+  },
+  fuel() {
+    const op = MT.op, s = freeSpot(5, 3, 10);
+    op.depot = { x: s.x, z: s.z };
+    op.items = [];
+    op.carry = 0;
+    op.dropT = 2;
+    opMarker(s.x, s.z, 0x38bdf8, 3.4, '⛽ 보급 지점');
+    for (let i = 0; i < 3; i++) opSpawnCan(freeSpot(10, 1.5, 26));
+  },
+  extract() { MT.op.zone = null; },
+  hunt() {
+    MT.op.target = null;
+    MT.op.nextT = 3;
+  },
+  boss() { MT.op.nextT = 4; }
+};
+function opSpawnCan(s) {
+  const op = MT.op;
+  if (op.items.length >= 7) return;
+  const m = opMarker(s.x, s.z, 0xef4444, 1.1, '⛽');
+  mesh(BOX, mat('#dc2626'), .7, .9, .45, 0, .65, 0, m);
+  mesh(BOX, mat('#facc15'), .25, .2, .2, .15, 1.2, 0, m);
+  op.items.push({ x: s.x, z: s.z, mesh: m });
+}
+function startOp(id) {
+  const def = OPMAPPED[id];
+  if (!def) return false;
+  if (!opStageOpen(def)) { toast('🔒 앞의 작전을 먼저 성공해요'); return false; }
+  OPMAP = MAPS.find(m => m.id === def.map);
+  startMatch();
+  MT.op = { def, t: 0, p: 0, meshes: [], items: [], core: null, spawnT: 3, cardT: 28, hud: '', done: false, eliteT: 22 };
+  MT.wave = def.lvl;
+  MT.coins = 800 + def.lvl * 350 + upLv('start') * 300 + talVal('fund');
+  MT.prepT = 9;
+  MT.maxAlive = Math.min(def.cap, S.set.quality === 0 ? 14 : 24);
+  MT.guards = (MT.guards | 0) + talVal('angel');
+  OP_SETUP[def.type]();
+  updateWaveHud();
+  banner(OP_TYPE[def.type].em + ' ' + def.n, '#fde047', 3200, def.d);
+  return true;
+}
+// 작전은 매번 새 장비로 시작하니 같은 웨이브보다 좀비를 약하게 해요
+function opEase(z) {
+  z.hp = z.maxHp = z.maxHp * (z.boss ? .6 : .7);
+  z.dmg *= .7;
+}
+function opSpawner(dt) {
+  const op = MT.op, def = op.def;
+  op.spawnT -= dt;
+  op.eliteT -= dt;
+  if (op.spawnT > 0) return;
+  // 시간이 지날수록 조금씩 빨라져요
+  op.spawnT = def.rate * Math.max(.65, 1 - op.t / 500);
+  let alive = 0;
+  for (const z of ZS) if (!z.dead && !z.def.nest) alive++;
+  for (let i = 0; i < def.batch && alive + i < MT.maxAlive; i++) {
+    const elite = op.eliteT <= 0;
+    if (elite) op.eliteT = 30;
+    const z = spawnZombie(pick(def.pool), { elite });
+    if (def.core && Math.random() < .55) z.sab = true;
+    MT.alive++;
+  }
+}
+// 방해꾼 좀비는 플레이어가 아주 가깝지 않으면 목표물을 노려요
+function opTarget(z) {
+  const op = MT.on && MT.op;
+  if (!op || !op.core || !z.sab) return null;
+  if (!P.down && d2(z.x, z.z, P.x, P.z) < 4.5) return null;
+  return { x: op.core.x, z: op.core.z, kind: 'o' };
+}
+function opHitBy(z) {
+  const c = MT.op && MT.op.core;
+  return !!c && d2(z.x, z.z, c.x, c.z) < z.r + 1.4;
+}
+function opDamage(d) {
+  const op = MT.op;
+  if (!op || !op.core || op.done || MT.ended) return;
+  const c = op.core;
+  c.hp -= d;
+  spark(c.x, 2, c.z, 0xf87171, 2);
+  if (c.warnT <= 0) {
+    c.warnT = 6;
+    killFeed('⚠️ 목표물이 공격받고 있어요!', '#fca5a5');
+    sfx(880, .12, 'square', .04);
+  }
+  if (c.hp <= 0) {
+    c.hp = 0;
+    boom(c.x, c.z, 7, 0xef4444);
+    opFinish(false, false, '목표물이 부서졌어요');
+  }
+}
+function opSplash(x, z, r, d) {
+  const c = MT.op && MT.op.core;
+  if (c && d2(c.x, c.z, x, z) < r + 1) opDamage(d);
+}
+function opRepair(o, dt) {
+  const c = MT.op && MT.op.core;
+  if (c && d2(c.x, c.z, o.x, o.z) < o.r + 1) c.hp = Math.min(c.max, c.hp + c.max * .02 * o.pw * dt);
+}
+function opKill(z) {
+  const op = MT.op;
+  if (!op || op.done) return;
+  if (z.opNest) {
+    op.p++;
+    if (z.opMark) opDrop(z.opMark);
+    banner('🕸️ 둥지 파괴! ' + op.p + ' / ' + op.def.goal, '#f0abfc', 1500);
+  }
+  if (z === op.target) {
+    op.p++;
+    op.target = null;
+    op.nextT = 5;
+    gainScrap(8);
+    dropPower(z.x, z.z);
+    banner('🎯 ' + z.opName + ' 처치!', '#4ade80', 1800);
+  }
+  if (z.opBoss) op.p++;
+  if (op.def.type === 'fuel' && !z.minion && Math.random() < .13) opSpawnCan({ x: z.x, z: z.z });
+}
+const OP_UPDATE = {
+  defend(op) { op.p = op.t; },
+  beacon(op, dt) {
+    for (const b of op.items) {
+      if (b.done) continue;
+      const inside = !P.down && d2(P.x, P.z, b.x, b.z) < 3.4;
+      b.charge = clamp(b.charge + (inside ? dt * (1 + talVal('quick')) : -dt * .35), 0, 9);
+      b.mark.children[0].rotation.z += dt * (inside ? 5 : .5);
+      if (b.charge < 9) continue;
+      b.done = true;
+      op.p++;
+      opDrop(b.mark);
+      const lamp = opMarker(b.x, b.z, 0x4ade80, 1.4, '✅');
+      mesh(SPH_LO, glowMat('#fde047', 1), 1, 1, 1, 0, 2.2, 0, lamp);
+      scene.fog.far += 12;
+      boom(b.x, b.z, 8, 0xfde047, true);
+      for (const z of ZS) if (!z.dead && d2(z.x, z.z, b.x, b.z) < 8) z.stun = Math.max(z.stun, z.boss ? .5 : 2.5);
+      banner('💡 점화 ' + op.p + ' / ' + op.def.goal, '#fde047', 1500);
+    }
+  },
+  escort(op, dt) {
+    const c = op.core, wp = op.path[op.p];
+    if (!wp) return;
+    const near = !P.down && d2(P.x, P.z, c.x, c.z) < 7.5;
+    let blocked = false;
+    for (const z of ZS) if (!z.dead && z.spawnT <= 0 && d2(z.x, z.z, c.x, c.z) < 2.8) { blocked = true; break; }
+    op.moving = near && !blocked;
+    op.why = !near ? '가까이 오세요' : blocked ? '좀비가 막고 있어요' : '이동 중';
+    c.mesh.position.y = Math.sin(op.t * 4) * .1;
+    if (!op.moving) return;
+    const dist = d2(c.x, c.z, wp.x, wp.z);
+    const sp = Math.min(dist, 2.4 * dt);
+    if (dist > .05) {
+      c.x += (wp.x - c.x) / dist * sp;
+      c.z += (wp.z - c.z) / dist * sp;
+      c.mesh.position.x = c.x;
+      c.mesh.position.z = c.z;
+      c.mesh.rotation.y = Math.atan2(wp.x - c.x, wp.z - c.z);
+    }
+    if (dist > .4) return;
+    op.p++;
+    jingle();
+    c.hp = Math.min(c.max, c.hp + c.max * .12);
+    gainScrap(4);
+    opDrop(op.flag);
+    const next = op.path[op.p];
+    if (next) op.flag = opMarker(next.x, next.z, 0xfacc15, 2.2, '🏁 ' + (op.p + 1));
+  },
+  fuel(op, dt) {
+    op.dropT -= dt;
+    if (op.dropT <= 0) { op.dropT = 9; opSpawnCan(freeSpot(9, 1.5, 28)); }
+    if (P.down) return;
+    for (let i = op.items.length - 1; i >= 0 && op.carry < CARRY_MAX; i--) {
+      const it = op.items[i];
+      if (d2(P.x, P.z, it.x, it.z) > 1.8) continue;
+      opDrop(it.mesh);
+      op.items.splice(i, 1);
+      op.carry++;
+      coinSfx();
+      floatAt('⛽ ' + op.carry + ' / ' + CARRY_MAX, P.x, 3, P.z, '#fca5a5', 17);
+    }
+    if (op.carry && d2(P.x, P.z, op.depot.x, op.depot.z) < 3.4) {
+      op.p = Math.min(op.def.goal, op.p + op.carry);
+      addCoins(op.carry * 120);
+      addEnergy(op.carry * 6);
+      op.carry = 0;
+      jingle();
+    }
+  },
+  nest() { /* 둥지가 부서질 때 opKill 에서 세요 */ },
+  extract(op, dt) {
+    if (op.t < op.def.goal) { op.p = 0; return; }
+    if (!op.zone) {
+      const s = freeSpot(12, 3, 26);
+      op.zone = { x: s.x, z: s.z, hold: 0 };
+      opMarker(s.x, s.z, 0x4ade80, 4.5, '🚁 착륙장');
+      banner('🚁 헬기가 왔어요!', '#4ade80', 2600, '착륙장에서 10초만 버텨요');
+      bigJingle();
+    }
+    const inside = !P.down && d2(P.x, P.z, op.zone.x, op.zone.z) < 4.5;
+    op.zone.hold = clamp(op.zone.hold + (inside ? dt : -dt * .5), 0, 10);
+    if (op.zone.hold >= 10) op.p = op.def.goal;
+  },
+  hunt(op, dt) {
+    if (op.target) {
+      if (!ZS.includes(op.target)) { op.target = null; op.nextT = 1; }
+      return;
+    }
+    if (op.p >= op.def.goal) return;
+    op.nextT -= dt;
+    if (op.nextT > 0) return;
+    const type = op.def.targets[op.p % op.def.targets.length];
+    const z = spawnZombie(type, { elite: true });
+    z.hp = z.maxHp = z.maxHp * 3.2;
+    z.opName = HUNT_NAMES[op.p % HUNT_NAMES.length];
+    const l = label('🎯 ' + z.opName, '#fda4af', 1);
+    l.position.y = (z.h + 1.3) / (z.mesh.userData.s || 1);
+    z.mesh.add(l);
+    op.target = z;
+    MT.alive++;
+    banner('🎯 목표 등장: ' + z.opName, '#fda4af', 2200, z.def.n);
+  },
+  boss(op, dt) {
+    if (op.bossUp) return;
+    op.nextT -= dt;
+    if (op.nextT > 0) return;
+    op.bossUp = true;
+    const bd = BOSSES.find(b => b.id === op.def.boss);
+    const b = spawnZombie(null, { boss: bd, at: pick(SPAWNS.filter(s => !s.grave)) });
+    b.opBoss = true;
+    if (bd.dragon) b.y = 3;
+    MT.alive++;
+    banner(bd.em + ' 보스 등장!', '#ef4444', 2600, bd.n);
+    updateBossBar();
+    bossIntro(b);
+    shake(.6);
+  }
+};
+function updateOp(dt) {
+  const op = MT.op;
+  if (op.done) return;
+  if (MT.state === 'prep') {
+    MT.prepT -= dt;
+    if (MT.prepT <= 0) { MT.state = 'wave'; slide(200, 600, .6, 'sawtooth', .05); }
+    opHud();
+    return;
+  }
+  op.t += dt;
+  if (op.core) op.core.warnT -= dt;
+  opSpawner(dt);
+  OP_UPDATE[op.def.type](op, dt);
+  if (op.done) return;
+  op.cardT -= dt;
+  if (op.cardT <= 0) { op.cardT = 48; offerCards(); }
+  if (op.p >= op.def.goal) { opFinish(true, false); return; }
+  opHud();
+}
+function opProgressText(op) {
+  const def = op.def, c = op.core;
+  const hp = c ? ' · 🔋 ' + Math.ceil(c.hp / c.max * 100) + '%' : '';
+  if (MT.state === 'prep') return '준비 시간 ' + Math.ceil(MT.prepT) + '초';
+  if (def.type === 'defend') return '남은 시간 ' + Math.ceil(def.goal - op.t) + '초' + hp;
+  if (def.type === 'escort') return '지점 ' + op.p + '/' + def.goal + ' · ' + (op.why || '') + hp;
+  if (def.type === 'beacon') {
+    const cur = op.items.find(b => !b.done && b.charge > 0);
+    return '점화 ' + op.p + '/' + def.goal + (cur ? ' · ' + Math.floor(cur.charge / 9 * 100) + '%' : '');
+  }
+  if (def.type === 'fuel') return '납품 ' + op.p + '/' + def.goal + ' · 들고 있음 ' + op.carry + '/' + CARRY_MAX;
+  if (def.type === 'extract') return op.zone ? '착륙장 대기 ' + Math.floor(op.zone.hold) + '/10초' : '헬기까지 ' + Math.ceil(def.goal - op.t) + '초';
+  if (def.type === 'hunt') return '실험체 ' + op.p + '/' + def.goal + (op.target ? ' · 추적 중' : ' · 신호 탐색');
+  if (def.type === 'nest') return '둥지 ' + op.p + '/' + def.goal;
+  return op.bossUp ? '보스를 쓰러뜨려요' : '보스가 다가와요…';
+}
+function opHud() {
+  const op = MT.op;
+  const html = `${OP_TYPE[op.def.type].em} <b>${esc(op.def.n)}</b><small>${opProgressText(op)}${MT.state === 'prep' ? '' : ' · ⏱ ' + fmtTime(op.t)}</small>`;
+  if (op.hud !== html) {
+    op.hud = html;
+    $('waveTxt').innerHTML = html;
+  }
+  const show = MT.state === 'prep' ? 'block' : 'none';
+  if ($('readyBtn').style.display !== show) $('readyBtn').style.display = show;
+}
+function opStarMask(op) {
+  let m = 1;
+  const healthy = op.core ? op.core.hp >= op.core.max * .5 : MT.dmgTaken < MT.maxHp * 1.5;
+  if (healthy) m |= 2;
+  if (op.t <= op.def.par + .5) m |= 4;
+  return m;
+}
+const opStarText = def => [
+  '작전 성공',
+  def.core ? '목표물 체력 50% 이상' : '받은 피해가 최대 체력의 1.5배 미만',
+  fmtTime(def.par) + ' 안에 끝내기'
+];
+function opReward(win, mask) {
+  const def = MT.op.def, dm = DIFFS[S.diff];
+  const old = S.op.stars[def.id] | 0;
+  let fresh = 0;
+  for (let b = 0; b < 3; b++) if (mask & ~old & (1 << b)) fresh++;
+  const gems = Math.floor(((win ? 6 + def.lvl : 0) + MT.kills / 25) * dm.gem) + fresh * 8 + MT.gemsFound;
+  const scrap = win ? Math.round((8 + def.lvl) * (1 + facLv('junk') * .1)) + fresh * 15 : 0;
+  return { gems: S.rbp.x2gem ? gems * 2 : gems, scrap, fresh, xp: MT.kills * 2 + (win ? 120 + def.lvl * 12 : 30) };
+}
+function opFinish(win, quit, why) {
+  const op = MT.op;
+  if (!op || op.done || MT.ended) return;
+  op.done = true;
+  MT.ended = true;
+  closeAll();
+  $('downBox').style.display = 'none';
+  const def = op.def;
+  const mask = win ? opStarMask(op) : 0;
+  const r = opReward(win, mask);
+  const before = totalStars();
+  S.op.stars[def.id] = (S.op.stars[def.id] | 0) | mask;
+  S.op.runs++;
+  if (win) {
+    const t = Math.round(op.t);
+    if (!S.op.best[def.id] || t < S.op.best[def.id]) S.op.best[def.id] = t;
+    xAdd('opwin');
+    bigJingle();
+  }
+  S.gems += r.gems;
+  S.scrap += r.scrap;
+  if (r.scrap) xAdd('scrap', r.scrap);
+  const lvUp = addXp(r.xp);
+  addPassXp(r.xp);
+  S.playT += MT.time;
+  const unlocked = SUPPORTS.filter(s => s.star > before && s.star <= totalStars());
+  checkAch();
+  saveNow();
+  opResults(def, { win, quit, why, mask, r, lvUp, unlocked, t: op.t });
+}
+function opResults(def, res) {
+  const el = $('results');
+  const next = OP_STAGES[OP_STAGES.indexOf(def) + 1];
+  const stars = opStarText(def).map((txt, i) => `<div class="statline"><span>${res.mask & (1 << i) ? '⭐' : '☆'} ${txt}</span></div>`).join('');
+  el.innerHTML = `<div class="card">
+    <h2>${res.win ? '🎖️ 작전 성공!' : res.quit ? '🏳️ 작전 중단' : '💀 작전 실패'}</h2>
+    <p style="text-align:center;margin:4px 0">${OP_TYPE[def.type].em} ${esc(def.n)} · ${DIFFS[S.diff].em} ${DIFFS[S.diff].n}${res.why ? '<br>' + res.why : ''}</p>
+    ${stars}
+    <div class="stats"><span>⏱️ ${fmtTime(res.t)}</span><span>🧟 ${fmtInt(MT.kills)}</span><span>📻 지원 ${MT.sup ? MT.sup.used : 0}회</span></div>
+    <div class="reward">💎 +${res.r.gems} &nbsp; 🔩 +${res.r.scrap + (MT.scrap | 0)} &nbsp; ⭐ 경험치 +${res.r.xp}${res.lvUp ? ' 🎉' : ''}</div>
+    ${res.unlocked.map(s => `<p style="text-align:center;color:#86efac;font-weight:900">${s.em} 새 전술 지원 해금: ${s.n}</p>`).join('')}
+    ${res.win && next ? '<button class="btn y" id="opNext">➡️ 다음 작전: ' + esc(next.n) + '</button>' : ''}
+    <button class="btn g" id="opAgain">🔁 다시 하기</button>
+    <button class="btn" id="opBack">🏠 작전 지도로</button>
+  </div>`;
+  el.classList.add('on');
+  const go = id => { el.classList.remove('on'); startOp(id); };
+  if ($('opNext')) $('opNext').onclick = () => go(next.id);
+  $('opAgain').onclick = () => go(def.id);
+  $('opBack').onclick = () => { lobbyTab = 'op'; opTab = 'map'; leaveToLobby(); };
+}
+function opMinimap(tx, tz) {
+  const op = MT.op;
+  if (!op) return;
+  const dot = (x, z, col, r) => { mmc.fillStyle = col; mmc.beginPath(); mmc.arc(tx(x), tz(z), r, 0, 7); mmc.fill(); };
+  if (op.core) dot(op.core.x, op.core.z, '#22d3ee', 6);
+  if (op.path && op.path[op.p]) dot(op.path[op.p].x, op.path[op.p].z, '#facc15', 5);
+  if (op.depot) dot(op.depot.x, op.depot.z, '#38bdf8', 6);
+  for (const it of op.items) if (!it.done) dot(it.x, it.z, op.def.type === 'fuel' ? '#ef4444' : '#f59e0b', 4.5);
+  if (op.zone) dot(op.zone.x, op.zone.z, '#4ade80', 6);
+  if (op.target && !op.target.dead) dot(op.target.x, op.target.z, '#f472b6', 5.5);
+  for (const z of ZS) if (z.def.nest && !z.dead) dot(z.x, z.z, '#d946ef', 5);
+}
+function opClear() {
+  if (!MT.op) return;
+  MT.op.meshes.slice().forEach(opDrop);
+  MT.op = null;
+}
+function opCarrySlow() {
+  const op = MT.op;
+  return op && op.carry ? 1 - op.carry * .07 * Math.max(0, 1 - talVal('quick') * 1.5) : 1;
+}
+
+/* =====================================================================
+   52. 🗺️ 작전 로비 — 작전 지도 · 전술 지원 · 특전 · 기록
+   ===================================================================== */
+let opTab = 'map';
+let opSel = 'o11';
+const talSpent = () => OP_TALENTS.reduce((a, t) => a + talLv(t.id) * (talLv(t.id) + 1) / 2, 0);
+const talFree = () => totalStars() - talSpent();
+function buyTalent(id) {
+  const t = OP_TALENTS.find(x => x.id === id);
+  if (!t) return false;
+  const lv = talLv(id);
+  if (lv >= t.max) return false;
+  if (talFree() < lv + 1) { errSfx(); toast('⭐ 남은 별이 부족해요'); return false; }
+  S.op.tal[id] = lv + 1;
+  jingle();
+  saveNow();
+  return true;
+}
+function resetTalents() {
+  S.op.tal = {};
+  toast('↩️ 별을 모두 돌려받았어요');
+  saveNow();
+}
+function upgradeSupport(id) {
+  if (!supOpen(id) || supLv(id) >= SUP_MAX_LV) return false;
+  const c = supUpCost(id);
+  if (S.scrap < c) { errSfx(); toast('🔩 고철이 부족해요'); return false; }
+  S.scrap -= c;
+  S.op.supLv[id] = supLv(id) + 1;
+  jingle();
+  toast(SUPMAP[id].em + ' ' + SUPMAP[id].n + ' ' + supLv(id) + '단계!');
+  saveNow();
+  return true;
+}
+// 새로 고른 지원은 오래된 칸을 밀어내요 (항상 서로 다른 두 개)
+function equipSupport(id) {
+  if (!supOpen(id) || S.op.load.includes(id)) return false;
+  S.op.load = [S.op.load[1], id];
+  saveNow();
+  return true;
+}
+const starRow = id => [0, 1, 2].map(b => (S.op.stars[id] | 0) & (1 << b) ? '⭐' : '☆').join('');
+function opDetailHtml(def) {
+  const best = S.op.best[def.id];
+  const map = MAPS.find(m => m.id === def.map);
+  const foes = [...new Set(def.pool)].map(id => ZOMBIES[id].n).join(' · ');
+  const lines = opStarText(def).map((t, i) => `<div class="statline"><span>${(S.op.stars[def.id] | 0) & (1 << i) ? '⭐' : '☆'} ${t}</span></div>`).join('');
+  return `<div class="detail"><h3>${OP_TYPE[def.type].em} ${esc(def.n)} <small>${OP_TYPE[def.type].n} · 위험도 ${def.lvl}</small></h3>
+    <p class="hint">${def.d}<br>${map.em} ${esc(map.n)} · 나오는 좀비: ${foes}</p>${lines}
+    <p class="hint">${best ? '🏁 최고 기록 ' + fmtTime(best) : '아직 성공한 적이 없어요'} · 난이도 ${DIFFS[S.diff].em} ${DIFFS[S.diff].n} (▶️ 플레이 탭에서 바꿔요)</p>
+    <button class="btn g" data-opgo="${def.id}">🚀 작전 시작</button></div>`;
+}
+function opMapHtml() {
+  let h = '';
+  for (const ch of OP_CHAPTERS) {
+    const list = OP_STAGES.filter(s => s.map === ch.id);
+    const got = list.reduce((a, s) => a + stageStars(s.id), 0);
+    h += `<h3>${ch.em} ${ch.n} <small>⭐ ${got}/${list.length * 3}</small></h3><p class="hint">${ch.story}</p><div class="mapgrid">`;
+    for (const s of list) {
+      const open = opStageOpen(s);
+      h += `<div class="mapc opc ${opSel === s.id ? 'on' : ''} ${open ? '' : 'lock'}" data-opsel="${s.id}"><div class="e">${open ? OP_TYPE[s.type].em : '🔒'}</div><b>${esc(s.n)}</b><small>${starRow(s.id)}</small></div>`;
+    }
+    h += '</div>';
+    const sel = list.find(s => s.id === opSel);
+    if (sel && opStageOpen(sel)) h += opDetailHtml(sel);
+  }
+  return h;
+}
+function opSupHtml() {
+  let h = '<p class="hint">두 개를 골라 들고 가요. 좀비를 잡으면 게이지가 차고, 매치 중 왼쪽 위 버튼(PC: U · I)으로 불러요.</p>';
+  for (const s of SUPPORTS) {
+    const open = supOpen(s.id), lv = supLv(s.id), slot = S.op.load.indexOf(s.id);
+    let btns = `<button class="dis">🔒 ⭐${s.star}</button>`;
+    if (open) {
+      btns = slot >= 0 ? `<button class="eq">${slot + 1}번 칸</button>` : `<button data-supeq="${s.id}">장착</button>`;
+      btns += lv >= SUP_MAX_LV ? '<button class="dis">MAX</button>' : `<button data-supup="${s.id}" class="${S.scrap < supUpCost(s.id) ? 'dis' : ''}">🔩 ${supUpCost(s.id)}</button>`;
+    }
+    h += `<div class="row ${open ? '' : 'lockrow'}"><div class="em">${s.em}</div><div class="tx"><b>${s.n} <small>Lv.${lv} · 게이지 ${supCostOf(s)}</small></b><small>${s.d}</small></div><div class="opbtns">${btns}</div></div>`;
+  }
+  return h;
+}
+function opTalHtml() {
+  let h = `<div class="stats"><span>남은 별 ⭐ ${talFree()}</span><span>사용 ${talSpent()}</span></div><p class="hint">특전 단계가 오를수록 별이 1 · 2 · 3개 들어요. 초기화는 무료예요.</p>`;
+  for (const t of OP_TALENTS) {
+    const lv = talLv(t.id);
+    const btn = lv >= t.max ? '<button class="dis">MAX</button>' : `<button data-tal="${t.id}" class="${talFree() < lv + 1 ? 'dis' : ''}">⭐ ${lv + 1}</button>`;
+    h += `<div class="row"><div class="em">${t.em}</div><div class="tx"><b>${t.n} <small>Lv.${lv}/${t.max}</small></b><small>${t.d} (단계마다)</small><div class="pips">${[0, 1, 2].map(i => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div>${btn}</div>`;
+  }
+  return h + '<button class="btn" data-talreset="1">↩️ 특전 초기화</button>';
+}
+function lobbyOps() {
+  const tabs = [['map', '🗺️ 작전 지도'], ['sup', '📻 전술 지원'], ['tal', '⭐ 특전' + (talFree() > 0 ? ' 🔴' : '')]];
+  const body = { map: opMapHtml, sup: opSupHtml, tal: opTalHtml }[opTab] || opMapHtml;
+  const wins = OP_STAGES.filter(s => S.op.stars[s.id] & 1).length;
+  return `<div class="stats"><span>⭐ ${totalStars()} / ${OP_STAGES.length * 3}</span><span>🎖️ ${wins} / ${OP_STAGES.length}</span><span>🔩 ${fmtInt(S.scrap)}</span></div>
+    <div class="tabs">${tabs.map(([k, n]) => `<button data-optab="${k}" class="${opTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body()}`;
+}
+function bindOps(root) {
+  const on = (sel, fn) => root.querySelectorAll(sel).forEach(b => {
+    b.onclick = () => {
+      const keep = root.scrollTop;
+      if (fn(b) === 'stay') return;
+      renderLobby();
+      root.scrollTop = keep;
+    };
+  });
+  on('[data-optab]', b => { opTab = b.dataset.optab; });
+  on('[data-opsel]', b => {
+    const def = OPMAPPED[b.dataset.opsel];
+    if (!opStageOpen(def)) toast('🔒 앞의 작전을 먼저 성공해요');
+    else opSel = def.id;
+  });
+  on('[data-opgo]', b => {
+    try { audio(); } catch (e) { /* 무시 */ }
+    startOp(b.dataset.opgo);
+    return 'stay';
+  });
+  on('[data-supeq]', b => { equipSupport(b.dataset.supeq); });
+  on('[data-supup]', b => { upgradeSupport(b.dataset.supup); });
+  on('[data-tal]', b => { buyTalent(b.dataset.tal); });
+  on('[data-talreset]', resetTalents);
+}
+// 옛 저장이나 망가진 값은 기본값으로 되돌려요
+function fixOpSave(s) {
+  const o = s.op && typeof s.op === 'object' ? s.op : {};
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? Object.assign({}, v) : {});
+  const stars = obj(o.stars), best = obj(o.best), tal = obj(o.tal), lv = obj(o.supLv);
+  for (const id in stars) if (!OPMAPPED[id]) delete stars[id]; else stars[id] = clamp(stars[id] | 0, 0, 7);
+  for (const id in best) if (!OPMAPPED[id] || !(best[id] > 0)) delete best[id];
+  for (const id in tal) if (!OP_TALENTS.some(t => t.id === id)) delete tal[id]; else tal[id] = clamp(tal[id] | 0, 0, 3);
+  const load = (Array.isArray(o.load) ? o.load : []).filter((id, i, a) => SUPMAP[id] && a.indexOf(id) === i).slice(0, 2);
+  for (const id of ['napalm', 'drop']) if (load.length < 2 && !load.includes(id)) load.push(id);
+  s.op = { stars, best, tal, supLv: lv, load, runs: Math.max(0, o.runs | 0) };
+}
+addEventListener('keydown', e => {
+  if (e.repeat || !MT.on || anyPanel()) return;
+  if (e.code === 'KeyU') callSupport(0);
+  if (e.code === 'KeyI') callSupport(1);
+});
+
+/* =====================================================================
    34. 시작
    ===================================================================== */
 function boot() {
@@ -6094,6 +7218,7 @@ window.__za = {
   S: () => S, MT: () => MT, P, ZS, MERCS, TURRETS, step: dt => update(dt), startMatch, endMatch, startWave, spawnZombie,
   giveWeapon, buyItem, buyPerk, useAbility, throwGrenade, renderLobby, openShop, renderShop, leaveToLobby, keys, mouse, closeAll, usePower,
   setTab: t => { lobbyTab = t; renderLobby(); }, evt: () => EVT, pushHistory, seeEvent, setEvt: id => { eventEnd(); EVT = EVENTS.find(e => e.id === id) || null; if (EVT) ev2Start(EVT); }, ev2: EV2, dailyMut, trialClaim, trialReady, trialSummary, milestoneChest, comboMul, curMapRef: () => curMap(), setArm: id => { armSel = id; }, rbApply, openWheel: () => openWheel(), cam,
+  w: { startOp, opFinish, callSupport, buyTalent, resetTalents, upgradeSupport, equipSupport, totalStars, talFree, fireShell, SHELLS, SWARM, SUPZONES, WARDENS, wardGuard, addEnergy, opDamage, supOpen, stages: OP_STAGES, setOp: (t, id) => { opTab = t; if (id) opSel = id; }, curMap },
   x: { merge, saveNow, offerCards, openCards, takeCard, rerollCards, cardSum, buyPart, equipPart, partStat, buyGadget, cycleGadget, buyFacility, sendExpedition, claimExpedition, startObjective, updateObjective, obj: () => OBJ, BARRELS, PADS: GADGET_PADS, DECOYS, useDevice, hitZombie, hurtPlayer, killZombie, gainScrap, magOf, resOf, maxHpCalc, weaponDmg, fireRate, reloadTime, waveClear, checkMedals, hurtBarrel, setWork: (a, b) => { workTab = a; if (b) workWep = b; }, setBase: a => { baseTab = a; }, setSave: v => { S = v; } }
 };
 if (inFrame) {
