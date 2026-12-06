@@ -17,7 +17,8 @@
     { key: 'toh', title: '지옥의 탑', desc: '매번 새로 생기는 탑을 시간 안에 꼭대기까지! (3D)' },
     { key: 'mm2', title: '머더 미스터리', desc: '살인자·보안관·시민! 정체를 숨기고 끝까지 살아남기 (3D)' },
     { key: 'doors', title: '도어즈', desc: '방을 지나 100번째 문까지! 괴물이 오면 옷장에 숨어요 (3D)' },
-    { key: 'garden', title: '정원 가꾸기', desc: '씨앗을 심고 키워 수확해 팔고 밭을 넓혀요 (3D)' }
+    { key: 'garden', title: '정원 가꾸기', desc: '씨앗을 심고 키워 수확해 팔고 밭을 넓혀요 (3D)' },
+    { key: 'poop', title: '똥 장사 타이쿤', desc: '하수구 친구들의 똥을 모아 팔고 부가티를 사요 (3D)' }
   ];
   const EMAIL_DOMAIN = 'sablox.invalid';
 
