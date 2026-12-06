@@ -266,5 +266,118 @@
     camp:   { n: '탐험가 야영터', em: '⛺', col: '#fdba74', cnt: 3, near: 40, far: 180 }
   };
 
-  window.F99 = { WEATHER, FISH, CROPS, THROWS, GEAR, DEALS, REQS, SITES, IT, AXES, WEAPONS, LIGHTS, SACKS, MOB, KIDS, FIRE_GROW, FIRE_FOG, FIRE_MAX, BENCH_UP, RECIPES, CHESTS, CLASSES, RBSHOP };
+  /* ---------- 지하 폐광: 광석 ---------- */
+  // hp: 캐는 데 필요한 힘, min: 처음 나오는 층, w: 나올 비중, worth: 의뢰·점수 가치
+  const ORES = {
+    copper:   { n: '구리 광석',   em: '🟤', col: '#c2703d', hp: 4,  min: 1,  w: 50, worth: 1 },
+    iron:     { n: '철광석',      em: '⚪', col: '#cbd5e1', hp: 7,  min: 2,  w: 32, worth: 2 },
+    silver:   { n: '은광석',      em: '🔘', col: '#f8fafc', hp: 9,  min: 4,  w: 20, worth: 3 },
+    crystal:  { n: '푸른 수정',   em: '🔷', col: '#38bdf8', hp: 11, min: 5,  w: 16, worth: 5 },
+    obsidian: { n: '흑요석',      em: '🟣', col: '#7c3aed', hp: 16, min: 10, w: 12, worth: 8 }
+  };
+
+  /* ---------- 지하 폐광: 갱도 종류와 층 특성 ---------- */
+  const UG_THEMES = [
+    { from: 1,  n: '흙 갱도',    em: '🪨', wall: '#5b4636', floor: '#33281f', sky: 0x0b0705, glow: '#fdba74', mobs: ['cavebat', 'grub', 'spider'] },
+    { from: 5,  n: '수정 동굴',  em: '💎', wall: '#334155', floor: '#17202e', sky: 0x030912, glow: '#7dd3fc', mobs: ['cavebat', 'grub', 'shade', 'rockling'] },
+    { from: 10, n: '용암 심층',  em: '🌋', wall: '#44201c', floor: '#1c0d0b', sky: 0x140302, glow: '#fb7185', mobs: ['shade', 'rockling', 'grub', 'cavebat', 'rockling'], lava: 1 }
+  ];
+  // ore: 광맥 배율, mob: 몬스터 배율, oil: 기름 소모 배율, rock: 낙석, relic: 유물 상자 추가
+  const UG_TRAITS = {
+    plain:    { n: '평범한 층',     em: '⛏️', w: 30, ore: 1,   mob: 1,   oil: 1,   t: '특별한 것은 없어요' },
+    rich:     { n: '풍성한 광맥',   em: '💰', w: 16, ore: 1.7, mob: 1.1, oil: 1,   t: '광석이 훨씬 많아요' },
+    dark:     { n: '짙은 어둠',     em: '🌑', w: 13, ore: 1.2, mob: 1,   oil: 1.7, t: '등불 기름이 빨리 닳아요' },
+    swarm:    { n: '박쥐 둥지',     em: '🦇', w: 13, ore: 1,   mob: 1.6, oil: 1,   t: '몬스터가 떼로 나와요' },
+    unstable: { n: '무너지는 갱도', em: '🪨', w: 14, ore: 1.35, mob: .9, oil: 1,   rock: 1, t: '붉은 원에 돌이 떨어져요' },
+    quiet:    { n: '고요한 층',     em: '🕯️', w: 8,  ore: .8,  mob: .45, oil: .8,  t: '몬스터가 적어요' },
+    vault:    { n: '비밀 창고',     em: '🗝️', w: 6,  ore: .9,  mob: 1.2, oil: 1,   relic: 1, t: '유물 상자가 하나 더 있어요' }
+  };
+
+  /* ---------- 지하 폐광: 대장간 강화 (판마다) ---------- */
+  const FORGE = {
+    pick:    { n: '곡괭이 날',    em: '⛏️', max: 5, t: l => '채굴 힘 +' + l * 35 + '%', cost: [{ copper: 4 }, { copper: 6, iron: 3 }, { iron: 8, silver: 3 }, { silver: 7, crystal: 4 }, { crystal: 8, obsidian: 4 }] },
+    edge:    { n: '날 벼리기',    em: '🗡️', max: 5, t: l => '모든 공격 피해 +' + l * 9 + '%', cost: [{ copper: 6 }, { iron: 6 }, { iron: 8, silver: 5 }, { crystal: 7, silver: 6 }, { obsidian: 7, crystal: 8 }] },
+    plate:   { n: '덧댄 갑옷',    em: '🛡️', max: 5, t: l => '받는 피해 -' + l * 5 + '%', cost: [{ copper: 5, iron: 2 }, { iron: 7 }, { iron: 9, silver: 4 }, { silver: 8, crystal: 5 }, { obsidian: 8, silver: 8 }] },
+    lamp:    { n: '큰 기름통',    em: '🏮', max: 4, t: l => '등불 기름 최대 +' + l * 30, cost: [{ copper: 5 }, { copper: 8, iron: 4 }, { silver: 5, crystal: 2 }, { crystal: 8 }] },
+    satchel: { n: '광석 자루',    em: '👜', max: 4, t: l => '광석 보관 +' + l * 20 + '칸', cost: [{ copper: 6 }, { iron: 8 }, { silver: 8 }, { crystal: 8, obsidian: 2 }] },
+    ember:   { n: '수정 화로',    em: '🔥', max: 3, t: l => '모닥불 소모 -' + l * 9 + '%', cost: [{ iron: 6, crystal: 2 }, { silver: 7, crystal: 5 }, { obsidian: 6, crystal: 10 }] }
+  };
+  // 대장간에서 만드는 소모품
+  const UG_GOODS = {
+    oil:   { n: '기름병',      em: '🫙', max: 6, t: '등불 기름 +60 (Y 키)', cost: { copper: 3 } },
+    bomb:  { n: '폭약',        em: '🧨', max: 6, t: '주변 광맥을 부수고 몬스터에게 큰 피해 (T 키)', cost: { copper: 2, iron: 2 } },
+    rope:  { n: '귀환 밧줄',   em: '🪢', max: 3, t: '어디서든 광석을 모두 지킨 채 지상으로', cost: { iron: 3 } },
+    tonic: { n: '광부의 강장제', em: '🧪', max: 4, t: '체력 55 · 기력 가득', cost: { silver: 2, copper: 3 } },
+    brick: { n: '고철 덩이',   em: '⚙️', max: 99, t: '제작대 고철 점수 +18', cost: { iron: 3 } },
+    gemcut:{ n: '다듬은 보석', em: '💎', max: 99, t: '다이아 +3', cost: { crystal: 6, silver: 3 } }
+  };
+
+  /* ---------- 지하 폐광: 유물 (한 번에 3개) ---------- */
+  const RELICS = {
+    fang:    { n: '박쥐 송곳니',     em: '🦇', t: '준 피해의 8%만큼 체력 회복' },
+    heart:   { n: '돌 심장',         em: '🫀', t: '받는 피해 -14%' },
+    wick:    { n: '꺼지지 않는 심지', em: '🕯️', t: '기름 소모 -35%' },
+    gloves:  { n: '광부의 장갑',     em: '🧤', t: '채굴 힘 +50%' },
+    clover:  { n: '화석 네잎클로버', em: '🍀', t: '광석이 가끔 두 개 나와요' },
+    feather: { n: '카나리아 깃털',   em: '🐤', t: '낙석·함정·용암 피해 -60%' },
+    spurs:   { n: '녹슨 박차',       em: '🥾', t: '지하에서 이동 +14%' },
+    ember:   { n: '용암 파편',       em: '☄️', t: '모든 공격 피해 +18%' },
+    idol:    { n: '황금 우상',       em: '🗿', t: '층을 내려갈 때마다 다이아 +1' },
+    moss:    { n: '빛나는 이끼',     em: '🌿', t: '기름이 없어도 앞이 보이고 서서히 회복' },
+    powder:  { n: '검은 화약 주머니', em: '💣', t: '폭약 위력 2배 · 층마다 폭약 +1' },
+    compass: { n: '깊이 나침반',     em: '🧭', t: '지하 지도에 층 전체와 사다리가 보여요' },
+    mirror:  { n: '그림자 거울',     em: '🪞', t: '맞으면 근처 적에게 피해를 돌려줘요' },
+    bread:   { n: '마르지 않는 빵',  em: '🥖', t: '배고픔이 30% 천천히 줄어요' }
+  };
+
+  /* ---------- 광부 할아버지의 이야기 (판마다) ---------- */
+  // k: 확인할 기록, n: 목표
+  const UG_STORY = [
+    { k: 'visits', n: 1,  title: '첫 발걸음',      say: '갱도에 발을 들여 봐. 등불 기름부터 챙기고.', rew: { goods: { oil: 2 } } },
+    { k: 'mined',  n: 8,  title: '곡괭이질',       say: '도끼로 광맥을 두드리면 광석이 나온단다. 여덟 개만 캐 와.', rew: { ore: { copper: 6 }, goods: { bomb: 1 } } },
+    { k: 'depth',  n: 3,  title: '더 아래로',      say: '사다리를 타고 지하 3층까지 가 봐.', rew: { goods: { rope: 1 }, scrap: 15 } },
+    { k: 'kills',  n: 15, title: '어둠의 주민들',  say: '박쥐와 벌레가 너무 늘었어. 열다섯 마리만 쫓아 줘.', rew: { goods: { tonic: 2 }, ore: { iron: 5 } } },
+    { k: 'forged', n: 3,  title: '대장장이의 손',  say: '캔 광석으로 장비를 세 번 벼려 봐.', rew: { ore: { silver: 4, iron: 4 } } },
+    { k: 'golem',  n: 1,  title: '수정 골렘',      say: '5층에는 내 동료들을 내쫓은 골렘이 있어. 쓰러뜨려 주게.', rew: { relic: 1, scrap: 30 } },
+    { k: 'relics', n: 3,  title: '잃어버린 유물',  say: '옛 광부들의 유물을 세 번 찾아 줘.', rew: { goods: { bomb: 2, oil: 2 }, ore: { crystal: 5 } } },
+    { k: 'depth',  n: 12, title: '심장부',         say: '용암 심층 12층… 그곳에 우리가 마지막으로 판 광맥이 있다네.', rew: { relic: 1, ore: { obsidian: 6 }, dia: 25 } }
+  ];
+
+  /* ---------- 갱도에서 만나는 일 ---------- */
+  const UG_EVENTS = {
+    miner:  { n: '길 잃은 광부',   em: '👷', t: '"배가 고파 움직일 수가 없어… 먹을 것 좀 주게."', a: '음식 건네기', b: '그냥 지나가기' },
+    altar:  { n: '검은 제단',      em: '🩸', t: '제단이 피를 원해요. 체력 25를 바치면 유물이 나타나요.', a: '체력 바치기', b: '물러나기' },
+    cart:   { n: '버려진 광차',    em: '🛒', t: '광차에 무언가 실려 있어요. 밀면 소리가 크게 날 거예요.', a: '광차 뒤지기', b: '놔두기' },
+    spring: { n: '지하 샘물',      em: '💧', t: '맑은 물이 솟아요.', a: '마시고 쉬기', b: '아껴 두기' },
+    dice:   { n: '유령의 주사위',  em: '🎲', t: '"구리 다섯 개를 걸어 보겠나? 이기면 세 배라네."', a: '내기하기', b: '거절하기' }
+  };
+
+  /* ---------- 지상 광석 의뢰 · 영구 광부 상점 ---------- */
+  const UG_ORDERS = [
+    { give: { copper: 8 },   scrap: 22, item: 'bandage' },
+    { give: { copper: 12 },  scrap: 30, item: 'fuel' },
+    { give: { iron: 7 },     scrap: 34, item: 'medkit' },
+    { give: { iron: 4, copper: 6 }, scrap: 32, item: 'cfish2' },
+    { give: { silver: 5 },   scrap: 40, item: 'microwave' },
+    { give: { crystal: 4 },  scrap: 45, item: 'medkit', dia: 3 },
+    { give: { obsidian: 3 }, scrap: 60, item: 'heartwood', dia: 5 }
+  ];
+  const UG_PERKS = {
+    oil:   { n: '넉넉한 등불',   em: '🏮', t: l => '시작 기름병 +' + l, cost: [10, 22, 40] },
+    bomb:  { n: '폭약 상자',     em: '🧨', t: l => '시작 폭약 +' + l, cost: [14, 28, 48] },
+    ore:   { n: '밑천 광석',     em: '🟤', t: l => '시작 구리 +' + l * 5, cost: [12, 24, 42] },
+    tough: { n: '광부의 근성',   em: '💪', t: l => '지하에서 받는 피해 -' + l * 6 + '%', cost: [18, 36, 60] },
+    eye:   { n: '광맥 감식안',   em: '👁️', t: l => '광석 추가 획득 확률 +' + l * 8 + '%', cost: [20, 40, 70] }
+  };
+
+  /* ---------- 지하 몬스터 ---------- */
+  Object.assign(MOB, {
+    cavebat:  { n: '동굴 박쥐',   hp: 30,  dmg: 6,  spd: 6.6, r: .5,  col: '#4c1d95', col2: '#f87171', drop: [['morsel', .18]], aggro: 13, bold: 1, cave: 'bat' },
+    grub:     { n: '바위 벌레',   hp: 85,  dmg: 11, spd: 4.2, r: .75, col: '#a8a29e', col2: '#fda4af', drop: [['silk', .35]], aggro: 11, bold: 1, cave: 'grub' },
+    shade:    { n: '광부 망령',   hp: 110, dmg: 13, spd: 4.6, r: .65, col: '#1e293b', col2: '#67e8f9', drop: [['ecto', .3], ['battery', .15]], aggro: 16, bold: 1, cave: 'shade' },
+    rockling: { n: '돌 꼬마',     hp: 210, dmg: 17, spd: 3.4, r: .85, col: '#78716c', col2: '#facc15', drop: [['coal', .7], ['bolt', .4]], aggro: 10, bold: 1, cave: 'rock' },
+    golem:    { n: '수정 골렘',   hp: 780, dmg: 25, spd: 3.1, r: 1.5, col: '#0e7490', col2: '#a5f3fc', drop: [['gem', 1], ['coal', 1], ['coal', 1]], aggro: 40, bold: 1, cave: 'golem', chief: 1 }
+  });
+
+  window.F99 = { ORES, UG_THEMES, UG_TRAITS, FORGE, UG_GOODS, RELICS, UG_STORY, UG_EVENTS, UG_ORDERS, UG_PERKS, WEATHER, FISH, CROPS, THROWS, GEAR, DEALS, REQS, SITES, IT, AXES, WEAPONS, LIGHTS, SACKS, MOB, KIDS, FIRE_GROW, FIRE_FOG, FIRE_MAX, BENCH_UP, RECIPES, CHESTS, CLASSES, RBSHOP };
 })();

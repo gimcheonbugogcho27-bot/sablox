@@ -2307,8 +2307,9 @@ function renderMenu() {
     🦌 밤에는 사슴 괴물이 다가와요. 손전등(🔦)으로 비추면 놀라서 도망가요. 모닥불 빛 안은 안전해요.<br>
     🔴 2번째 밤부터 컬트 신도가 캠프로 쳐들어와요. 모닥불 연료를 빼앗으니 막아요!<br>
     🧒 숲 곳곳의 굴에 갇힌 아이 4명을 구하면 다이아와 최대 체력이 늘어요.<br>
-    ⌨️ 이동 WASD · 공격 클릭 · 줍기 E · 손전등 F · 달리기 Shift · 점프 Space · 무기 바꾸기 Q · 먹기 R · 주머니 B · 제작 C · 던지기 G · 투척 바꾸기 H · 동료 명령 V<br>
-    🧭 위쪽 야영 버튼에서 의뢰 · 날씨 · 장비 · 상인을 봐요.</p>
+    ⌨️ 이동 WASD · 공격 클릭 · 줍기 E · 손전등 F · 달리기 Shift · 점프 Space · 무기 바꾸기 Q · 먹기 R · 주머니 B · 제작 C · 던지기 G · 투척 바꾸기 H · 동료 명령 V · 폭약 T · 기름병 Y · 광산 수첩 U<br>
+    🧭 위쪽 야영 버튼에서 의뢰 · 날씨 · 장비 · 상인을 봐요.<br>
+    ⛏️ 캠프 근처 갱도 입구로 내려가면 광석을 캐고 유물을 찾아요. 광석은 입구나 제작대에서 장비를 벼리는 데 써요.</p>
     <button class="btn y" id="mSave">💾 저장하고 로비로</button>
     <button class="btn r" id="mGiveUp">🏳️ 이번 판 포기하기</button>`;
   $('mSave').onclick = () => { saveNow(); closeAll(); showLobby(); };
@@ -6490,6 +6491,1379 @@ TIPS.push(
   '등불 기둥은 모닥불 밖의 텃밭을 지키는 데 좋아요.'
 );
 
+/* =====================================================================
+   ⛏️ 지하 폐광 공통: 판 안 상태(R.ug) · 계정 기록(S.x.ug) · 광석 · 강화 계산
+   - 지상 월드에서 아주 먼 자리(UG_X)에 층을 만들어서 지상은 그대로 남아요
+   - 층 모양은 판에 저장하지 않고, 들어갈 때마다 새로 파여요
+   ===================================================================== */
+const { ORES, UG_THEMES, UG_TRAITS, FORGE, UG_GOODS, RELICS, UG_STORY, UG_EVENTS, UG_ORDERS, UG_PERKS } = D;
+const UG_X = 2000, UG_N = 11, UG_C = 6, UG_HALF = UG_N * UG_C / 2, UG_WALL_H = 2.4;
+const UG_RELIC_MAX = 3, UG_ORE_BASE = 40, UG_OIL_BASE = 120, UG_CHECK = [1, 6, 11];
+let UG = null;                                   // 지금 내려가 있는 층 (지상이면 null)
+function ugm() { return xs('ug', { best: 0, ore: {}, relics: {}, golem: 0, visits: 0, orders: 0, bombs: 0, perk: {}, claim: {}, story: 0 }); }
+function ugPerk(id) { return Math.min(UG_PERKS[id].cost.length, ugm().perk[id] | 0); }
+function ugr() {
+  if (!R.ug || typeof R.ug !== 'object') R.ug = {};
+  const o = R.ug;
+  ['ore', 'forge', 'goods', 'rec', 'order'].forEach(k => { if (!o[k] || typeof o[k] !== 'object') o[k] = {}; });
+  if (!Array.isArray(o.relics)) o.relics = [];
+  o.relics = o.relics.filter(id => RELICS[id]).slice(0, UG_RELIC_MAX);
+  if (!o.start) {
+    o.start = 1;
+    o.goods.oil = (o.goods.oil | 0) + ugPerk('oil');
+    o.goods.bomb = (o.goods.bomb | 0) + ugPerk('bomb');
+    if (ugPerk('ore')) o.ore.copper = (o.ore.copper | 0) + ugPerk('ore') * 5;
+  }
+  if (typeof o.oil !== 'number') o.oil = UG_OIL_BASE;
+  if (typeof o.step !== 'number') o.step = 0;
+  return o;
+}
+const ugHas = id => !!(R && R.ug && Array.isArray(R.ug.relics) && R.ug.relics.includes(id));
+const ugLv = id => (R && R.ug && R.ug.forge && R.ug.forge[id]) | 0;
+const ugOilMax = () => UG_OIL_BASE + ugLv('lamp') * 30;
+const ugOreCap = () => UG_ORE_BASE + ugLv('satchel') * 20;
+const ugOreSum = () => Object.keys(ORES).reduce((a, k) => a + (ugr().ore[k] | 0), 0);
+const ugPower = () => (1 + ugLv('pick') * .35) * (ugHas('gloves') ? 1.5 : 1);
+const ugCostText = c => Object.keys(c).map(k => ORES[k].em + ORES[k].n + ' ' + c[k]).join(' + ');
+const ugCanPay = c => Object.keys(c).every(k => (ugr().ore[k] | 0) >= c[k]);
+function ugPay(c) {
+  if (!ugCanPay(c)) return false;
+  Object.keys(c).forEach(k => { ugr().ore[k] -= c[k]; });
+  return true;
+}
+// 광석은 주머니 칸을 쓰지 않고 광석 자루에 담아요
+function ugGainOre(k, n) {
+  const o = ugr(), got = Math.max(0, Math.min(n, ugOreCap() - ugOreSum()));
+  if (!got) { toast('👜 광석 자루가 가득 찼어요 (' + ugOreCap() + ') · 대장간에서 쓰거나 늘려요'); return 0; }
+  o.ore[k] = (o.ore[k] | 0) + got;
+  const m = ugm();
+  m.ore[k] = (m.ore[k] | 0) + got;
+  return got;
+}
+function ugRec(k, n) {
+  if (!R) return;
+  const r = ugr().rec;
+  r[k] = k === 'depth' ? Math.max(r[k] | 0, n) : (r[k] | 0) + n;
+}
+const ugTheme = d => UG_THEMES.reduce((a, t) => (d >= t.from ? t : a), UG_THEMES[0]);
+const ugIsBoss = d => d % 5 === 0;
+
+/* =====================================================================
+   🗺️ 층 만들기: 칸 격자를 파 내려가며 길을 만들고, 먼 칸에 사다리를 놓아요
+   ===================================================================== */
+const ugIdx = (i, j) => j * UG_N + i;
+const ugCellX = i => UG_X - UG_HALF + (i + .5) * UG_C;
+const ugCellZ = j => -UG_HALF + (j + .5) * UG_C;
+const ugColOf = x => Math.floor((x - UG_X + UG_HALF) / UG_C);
+const ugRowOf = z => Math.floor((z + UG_HALF) / UG_C);
+const ugSolid = (i, j) => !UG || i < 0 || j < 0 || i >= UG_N || j >= UG_N || !UG.open[ugIdx(i, j)];
+function ugCarve(rng, depth) {
+  const open = new Uint8Array(UG_N * UG_N), start = { i: UG_N >> 1, j: UG_N - 2 };
+  const want = Math.min(78, 40 + depth * 3);
+  let i = start.i, j = start.j, count = 0, guard = 0;
+  const dig = (a, b) => { if (!open[ugIdx(a, b)]) { open[ugIdx(a, b)] = 1; count++; } };
+  dig(i, j);
+  while (count < want && guard++ < 4000) {
+    if (rng() < .08) {
+      // 이미 판 칸에서 새 갈래를 시작해요
+      const dug = [];
+      open.forEach((v, k) => { if (v) dug.push(k); });
+      const k = dug[Math.floor(rng() * dug.length)];
+      i = k % UG_N; j = Math.floor(k / UG_N);
+    }
+    const d = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(rng() * 4)];
+    const a = i + d[0], b = j + d[1];
+    if (a < 1 || b < 1 || a > UG_N - 2 || b > UG_N - 2) continue;
+    i = a; j = b;
+    dig(i, j);
+    if (rng() < .1 && a + 1 < UG_N - 1 && b + 1 < UG_N - 1) { dig(a + 1, b); dig(a, b + 1); dig(a + 1, b + 1); }
+  }
+  return { open, start };
+}
+// 시작 칸에서의 걸음 수 (사다리는 가장 먼 칸에)
+function ugDistances(open, start) {
+  const dist = new Int16Array(UG_N * UG_N).fill(-1), queue = [ugIdx(start.i, start.j)];
+  dist[queue[0]] = 0;
+  for (let h = 0; h < queue.length; h++) {
+    const k = queue[h], i = k % UG_N, j = Math.floor(k / UG_N);
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dz]) => {
+      const a = i + dx, b = j + dz;
+      if (a < 0 || b < 0 || a >= UG_N || b >= UG_N) return;
+      const n = ugIdx(a, b);
+      if (open[n] && dist[n] < 0) { dist[n] = dist[k] + 1; queue.push(n); }
+    });
+  }
+  return { dist, order: queue };
+}
+function ugDeadEnds(open, order) {
+  return order.filter(k => {
+    const i = k % UG_N, j = Math.floor(k / UG_N);
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => open[ugIdx(i + dx, j + dz)]).length === 1;
+  });
+}
+function ugPickTrait(rng, depth) {
+  if (depth === 1 || ugIsBoss(depth)) return 'plain';
+  const keys9 = Object.keys(UG_TRAITS);
+  let x = rng() * keys9.reduce((a, k) => a + UG_TRAITS[k].w, 0);
+  for (const k of keys9) { x -= UG_TRAITS[k].w; if (x <= 0) return k; }
+  return 'plain';
+}
+function ugPickOre(rng, depth) {
+  const list = Object.keys(ORES).filter(k => ORES[k].min <= depth);
+  const weight = k => ORES[k].w * (1 + Math.max(0, depth - ORES[k].min) * (ORES[k].worth > 2 ? .12 : 0));
+  let x = rng() * list.reduce((a, k) => a + weight(k), 0);
+  for (const k of list) { x -= weight(k); if (x <= 0) return k; }
+  return 'copper';
+}
+// 층의 설계도: 어디에 무엇이 놓일지 (같은 씨앗이면 같은 모양)
+function ugPlan(seed, depth, visit) {
+  const rng = mulberry((seed ^ (depth * 92821) ^ (visit * 68917)) >>> 0);
+  rng(); rng();
+  const { open, start } = ugCarve(rng, depth);
+  const { dist, order } = ugDistances(open, start);
+  const trait = ugPickTrait(rng, depth), tr = UG_TRAITS[trait];
+  const far = order[order.length - 1], used = new Set([ugIdx(start.i, start.j), far]);
+  const free = order.filter(k => dist[k] >= 2 && k !== far);
+  const take = list => {
+    const l = list.filter(k => !used.has(k));
+    if (!l.length) return -1;
+    const k = l[Math.floor(rng() * l.length)];
+    used.add(k);
+    return k;
+  };
+  const plan = { open, start, dist, ladder: far, trait, depth, ores: [], chests: [], events: [], traps: [], lava: [], barrels: [], kegs: [], mobs: [] };
+  const ends = ugDeadEnds(open, order);
+  const chests = 1 + (tr.relic ? 1 : 0);
+  for (let n = 0; n < chests; n++) { let k = take(ends); if (k < 0) k = take(free); if (k >= 0) plan.chests.push(k); }
+  if (rng() < .75) { const k = take(free); if (k >= 0) { const ids = Object.keys(UG_EVENTS); plan.events.push({ k, id: ids[Math.floor(rng() * ids.length)] }); } }
+  for (let n = 0; n < 2; n++) { const k = take(free); if (k >= 0) plan.barrels.push(k); }
+  for (let n = 0; n < 1 + (rng() < .4 ? 1 : 0); n++) { const k = take(free); if (k >= 0) plan.kegs.push(k); }
+  const traps = depth < 2 ? 0 : Math.min(7, 1 + Math.floor(depth / 2));
+  for (let n = 0; n < traps; n++) { const k = take(free); if (k >= 0) plan.traps.push({ k, off: rng() * 3 }); }
+  if (ugTheme(depth).lava) for (let n = 0; n < Math.min(8, depth - 6); n++) { const k = take(free); if (k >= 0) plan.lava.push(k); }
+  const oreN = Math.round((10 + Math.min(10, depth)) * tr.ore);
+  const walkable = order.filter(k => dist[k] >= 1 && k !== far);
+  for (let n = 0; n < oreN; n++) {
+    const k = walkable[Math.floor(rng() * walkable.length)], a = rng() * 6.28, r = 1.2 + rng() * 1.2;
+    plan.ores.push({ type: ugPickOre(rng, depth), x: ugCellX(k % UG_N) + Math.cos(a) * r, z: ugCellZ(Math.floor(k / UG_N)) + Math.sin(a) * r });
+  }
+  const kinds = ugTheme(depth).mobs;
+  const mobN = Math.round(Math.min(16, 4 + depth * .9) * tr.mob);
+  const spots = order.filter(k => dist[k] >= 3);
+  for (let n = 0; n < mobN && spots.length; n++) {
+    const k = spots[Math.floor(rng() * spots.length)];
+    const kind = trait === 'swarm' && rng() < .7 ? 'cavebat' : kinds[Math.floor(rng() * kinds.length)];
+    plan.mobs.push({ kind, x: ugCellX(k % UG_N) + (rng() - .5) * 3, z: ugCellZ(Math.floor(k / UG_N)) + (rng() - .5) * 3 });
+  }
+  return plan;
+}
+/* =====================================================================
+   🏗️ 층 그리기: 벽·바닥·광맥·상자·함정을 한 묶음(UG.root)에 만들고 한 번에 치워요
+   ===================================================================== */
+const ugLight = new THREE.PointLight(0xffd7a0, 0, 30, 1.6);
+scene.add(ugLight);
+const ugLavaMat = basic(0xff5a1f), ugLavaCoreMat = basic(0xfacc15), ugFuseMat = basic(0xfde047), ugBloodMat = basic(0xdc2626), ugSpringMat = basic(0x7dd3fc);
+const ugGhostMat = basic(0x67e8f9, { transparent: true, opacity: .5 });
+const ugWarnMat = basic(0xef4444, { transparent: true, opacity: .6, depthWrite: false });
+const ugPlateMat = mat('#57534e'), ugSpikeMat = mat('#d6d3d1'), ugRockMat = mat('#78716c');
+const ugLadderOn = basic(0x86efac, { transparent: true, opacity: .45, depthWrite: false });
+const ugLadderOff = basic(0xf87171, { transparent: true, opacity: .45, depthWrite: false });
+const ugOreMats = {};
+Object.keys(ORES).forEach(k => { ugOreMats[k] = mat(ORES[k].col, { emissive: new THREE.Color(ORES[k].col).multiplyScalar(.28) }); });
+function ugAt(k) { return { x: ugCellX(k % UG_N), z: ugCellZ(Math.floor(k / UG_N)) }; }
+function ugProp(x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  UG.root.add(g);
+  return g;
+}
+function ugLabel(text, col, y, g) {
+  const l = label(text, col, 2.6);
+  l.position.y = y;
+  g.add(l);
+  UG.labels.push(l);
+  return l;
+}
+function ugBuildWalls(theme) {
+  const cells = [];
+  for (let j = 0; j < UG_N; j++) for (let i = 0; i < UG_N; i++) {
+    if (!ugSolid(i, j)) continue;
+    // 길에 닿은 벽만 그려요
+    let near = false;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!ugSolid(i + a, j + b)) near = true;
+    if (near) cells.push([i, j]);
+  }
+  const walls = new THREE.InstancedMesh(BOX, mat(theme.wall), cells.length);
+  const dummy = new THREE.Object3D();
+  cells.forEach(([i, j], n) => {
+    const h = UG_WALL_H + ((i * 7 + j * 13) % 5) * .18;
+    dummy.position.set(ugCellX(i), h / 2, ugCellZ(j));
+    dummy.scale.set(UG_C, h, UG_C);
+    dummy.updateMatrix();
+    walls.setMatrixAt(n, dummy.matrix);
+  });
+  walls.frustumCulled = false;
+  UG.root.add(walls);
+  UG.walls = walls;
+  mesh(BOX, mat(theme.floor), UG_N * UG_C, .2, UG_N * UG_C, UG_X, -.09, 0, UG.root);
+}
+function ugBuildOre(o) {
+  const g = ugProp(o.x, o.z);
+  mesh(itemGeo.rock, ugRockMat, 1.5, 1.1, 1.5, 0, .3, 0, g);
+  for (let n = 0; n < 3; n++) mesh(itemGeo.gem, ugOreMats[o.type], .75, 1.1, .75, Math.cos(n * 2.1) * .38, .7 + (n % 2) * .2, Math.sin(n * 2.1) * .38, g);
+  const hp = ORES[o.type].hp;
+  UG.ores.push({ type: o.type, x: o.x, z: o.z, g, hp, max: hp });
+}
+function ugBuildChest(k) {
+  const p = ugAt(k), g = ugProp(p.x, p.z);
+  mesh(BOX, mat('#6d28d9'), 1.4, .8, 1, 0, .4, 0, g);
+  const lid = mesh(BOX, mat('#a78bfa'), 1.5, .3, 1.1, 0, .95, 0, g);
+  mesh(BOX, mat('#fde047', { emissive: 0x6b5200 }), .25, .3, .1, 0, .75, .56, g);
+  ugLabel('🏺 유물 상자', '#ddd6fe', 2.1, g);
+  UG.chests.push({ x: p.x, z: p.z, lid, open: false });
+}
+function ugBuildBarrel(k) {
+  const p = ugAt(k), g = ugProp(p.x + 1.4, p.z - 1.4);
+  mesh(CYL, mat('#92400e'), 1, 1.2, 1, 0, .6, 0, g);
+  mesh(CYL, mat('#f59e0b'), 1.06, .16, 1.06, 0, .85, 0, g);
+  ugLabel('🛢️ 기름통', '#fdba74', 1.9, g);
+  UG.barrels.push({ x: g.position.x, z: g.position.z, g });
+}
+function ugBuildKeg(k) {
+  const p = ugAt(k), g = ugProp(p.x - 1.4, p.z + 1.2);
+  mesh(CYL, mat('#b91c1c'), .9, 1.1, .9, 0, .55, 0, g);
+  mesh(CYL, mat('#1f2937'), .96, .14, .96, 0, .75, 0, g);
+  mesh(SPH, ugFuseMat, .16, .16, .16, 0, 1.25, 0, g);
+  UG.kegs.push({ x: g.position.x, z: g.position.z, g, live: true });
+}
+function ugBuildTrap(t) {
+  const p = ugAt(t.k), g = ugProp(p.x, p.z);
+  mesh(BOX, ugPlateMat, 3.2, .08, 3.2, 0, .05, 0, g);
+  const spikes = new THREE.Group();
+  g.add(spikes);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) mesh(CON, ugSpikeMat, .3, 1, .3, a, .5, b, spikes);
+  spikes.position.y = -1;
+  UG.traps.push({ x: p.x, z: p.z, t: t.off, spikes, up: false });
+}
+function ugBuildLava(k) {
+  const p = ugAt(k), g = ugProp(p.x, p.z);
+  mesh(discGeo, ugLavaMat, 2.1, 1, 2.1, 0, .06, 0, g);
+  mesh(discGeo, ugLavaCoreMat, 1, 1, 1, .4, .08, -.3, g);
+  UG.lava.push({ x: p.x, z: p.z, r: 2.1 });
+}
+const UG_EVENT_LOOK = {
+  miner(g) { mesh(CON, mat('#b45309'), .8, 1.2, .8, 0, .6, 0, g); mesh(BOX, mat('#e7d3b5'), .42, .42, .42, 0, 1.4, 0, g); mesh(CYL, mat('#facc15'), .56, .2, .56, 0, 1.7, 0, g); },
+  altar(g) { mesh(BOX, mat('#1f1b2e'), 1.8, .9, 1.2, 0, .45, 0, g); mesh(SPH, ugBloodMat, .5, .5, .5, 0, 1.4, 0, g); },
+  cart(g) { mesh(BOX, mat('#57534e'), 1.7, .8, 1.1, 0, .75, 0, g); [-.6, .6].forEach(x => mesh(itemGeo.tire, mat('#111827'), 1, 1, 1, x, .3, .6, g).rotation.x = Math.PI / 2); },
+  spring(g) { mesh(CYL, mat('#64748b'), 2.4, .35, 2.4, 0, .18, 0, g); mesh(discGeo, ugSpringMat, 1, 1, 1, 0, .38, 0, g); },
+  dice(g) { mesh(SPH, ugGhostMat, .9, 1.5, .9, 0, 1.1, 0, g); mesh(BOX, mat('#f8fafc'), .45, .45, .45, .8, .3, .3, g).rotation.y = .6; }
+};
+function ugBuildEvent(e) {
+  const p = ugAt(e.k), g = ugProp(p.x, p.z), d = UG_EVENTS[e.id];
+  UG_EVENT_LOOK[e.id](g);
+  ugLabel(d.em + ' ' + d.n, '#fef3c7', 2.6, g);
+  UG.events.push({ id: e.id, x: p.x, z: p.z, g, done: false });
+}
+function ugBuildExits(plan) {
+  const s = { x: ugCellX(plan.start.i), z: ugCellZ(plan.start.j) }, up = ugProp(s.x, s.z - 2.1);
+  [-.45, .45].forEach(x => mesh(BOX, mat('#a16207'), .14, 3.4, .14, x, 1.7, 0, up));
+  for (let n = 0; n < 6; n++) mesh(BOX, mat('#854d0e'), .9, .1, .1, 0, .4 + n * .5, 0, up);
+  ugLabel('⬆️ 지상으로', '#fde68a', 3.9, up);
+  UG.up = { x: up.position.x, z: up.position.z };
+  const l = ugAt(plan.ladder), down = ugProp(l.x, l.z);
+  mesh(discGeo, mat('#000000'), 1.5, 1, 1.5, 0, .07, 0, down);
+  const ring = mesh(ringGeo, ugLadderOn, 1.9, 1, 1.9, 0, .1, 0, down);
+  ugLabel('⬇️ 아래층', '#bbf7d0', 2.4, down);
+  UG.down = { x: l.x, z: l.z, ring, locked: ugIsBoss(plan.depth) };
+  ring.material = UG.down.locked ? ugLadderOff : ugLadderOn;
+}
+// 지하 몬스터는 밤 수가 아니라 깊이에 따라 강해져요
+function ugSpawn(kind, x, z, opt) {
+  const m = spawnMob(kind, x, z, Object.assign({ ug: 1, home: { x, z } }, opt || {}));
+  const k = 1 + Math.max(0, UG.depth - 1) * .11;
+  if (m.elite && m.def.chief) { m.elite = 0; m.hp /= 2; m.dmg /= 1.3; m.m.scale.set(1, 1, 1); }
+  m.hp *= k; m.max = m.hp; m.dmg *= 1 + Math.max(0, UG.depth - 1) * .045;
+  return m;
+}
+function ugClearFloor() {
+  if (!UG || !UG.root) return;
+  scene.remove(UG.root);
+  UG.labels.forEach(l => { l.material.map.dispose(); l.material.dispose(); });
+  if (UG.walls) UG.walls.dispose();
+  UG.rocks.forEach(r => scene.remove(r.ring));
+  if (!W) return;
+  for (let i = W.mobs.length - 1; i >= 0; i--) if (W.mobs[i].ug) { scene.remove(W.mobs[i].m); W.mobs.splice(i, 1); }
+  for (let i = W.items.length - 1; i >= 0; i--) if (W.items[i].x > UG_X / 2) removeItem(W.items[i]);
+  W.shots.forEach(s => scene.remove(s.m));
+  W.shots.length = 0;
+}
+function ugBuildFloor(depth) {
+  const o = ugr();
+  ugClearFloor();
+  const visit = o.rec.floors | 0, plan = ugPlan(R.seed, depth, visit);
+  const entry = UG && UG.entry;
+  UG = { depth, plan, open: plan.open, trait: plan.trait, theme: ugTheme(depth), entry, root: new THREE.Group(), labels: [], ores: [], chests: [], barrels: [], kegs: [], traps: [], lava: [], events: [], rocks: [], seen: new Uint8Array(UG_N * UG_N), rockT: 6, warn: 0, spawnT: 12 };
+  scene.add(UG.root);
+  ugBuildWalls(UG.theme);
+  plan.ores.forEach(ugBuildOre);
+  plan.chests.forEach(ugBuildChest);
+  plan.barrels.forEach(ugBuildBarrel);
+  plan.kegs.forEach(ugBuildKeg);
+  plan.traps.forEach(ugBuildTrap);
+  plan.lava.forEach(ugBuildLava);
+  plan.events.forEach(ugBuildEvent);
+  ugBuildExits(plan);
+  P.x = ugCellX(plan.start.i); P.z = ugCellZ(plan.start.j); P.y = 0; P.vy = 0;
+  cam.yaw = 0;
+  plan.mobs.forEach(s => ugSpawn(s.kind, s.x, s.z));
+  if (ugIsBoss(depth)) {
+    const g = ugSpawn('golem', UG.down.x, UG.down.z + .5, { slam: 5, shard: 3 });
+    const grow = 1 + (depth / 5 - 1) * .45;
+    g.hp *= grow; g.max = g.hp;
+  }
+  o.rec.floors = visit + 1;
+  ugRec('depth', depth);
+  const m = ugm();
+  if (depth > m.best) m.best = depth;
+  if (ugHas('powder')) o.goods.bomb = Math.min(UG_GOODS.bomb.max, (o.goods.bomb | 0) + 1);
+}
+/* =====================================================================
+   🚪 드나들기: 지상의 갱도 입구 · 내려가기 · 올라오기
+   ===================================================================== */
+let ugEntrance = null;
+F9_BUILD.push(rng => {
+  const p = f9spot(rng, 27, 44, 20);
+  f9clear(p.x, p.z, 6);
+  const g = f9group(p.x, p.z);
+  [-1.6, 1.6].forEach(x => mesh(BOX, mat('#7c4a24'), .5, 3.2, .6, x, 1.6, 0, g));
+  mesh(BOX, mat('#a16207'), 4.2, .5, .8, 0, 3.4, 0, g);
+  mesh(BOX, basic(0x050302), 2.7, 3, .2, 0, 1.5, -.25, g);
+  for (let i = 0; i < 7; i++) mesh(itemGeo.rock, ugRockMat, 2.6, 2 + (i % 3) * .7, 2.4, -3 + i, .7, -1.5 - (i % 2) * .4, g);
+  mesh(CYL, mat('#57534e'), .2, 1.6, .2, 2.7, .8, .6, g);
+  mesh(SPH, basic(0xfde68a), .45, .5, .45, 2.7, 1.8, .6, g);
+  mesh(CON, mat('#475569'), .9, 1.4, .9, -3, .8, 1.1, g);
+  mesh(BOX, mat('#e7d3b5'), .42, .42, .42, -3, 1.75, 1.1, g);
+  mesh(CYL, mat('#facc15'), .6, .22, .6, -3, 2.05, 1.1, g);
+  f9label('⛏️ 지하 폐광', '#fdba74', 4.5, g);
+  ugEntrance = { x: p.x, z: p.z + 1.6 };
+  ugr();
+});
+const ugStartDepths = () => UG_CHECK.filter(d => d === 1 || (ugr().rec.depth | 0) >= d);
+function ugEnter(depth) {
+  if (!R || !R.alive || UG || !ugEntrance) return false;
+  if (W.kids.some(k => k.follow)) { toast('🧒 아이를 먼저 모닥불까지 데려다주세요'); return false; }
+  if (!ugStartDepths().includes(depth)) return false;
+  const o = ugr();
+  closeAll();
+  fishEnd();
+  UG = { entry: { x: ugEntrance.x, z: ugEntrance.z + 1, yaw: cam.yaw, pitch: cam.pitch }, rocks: [], labels: [] };
+  o.oil = Math.max(o.oil, ugOilMax() * .75);
+  ugBuildFloor(depth);
+  ugRec('visits', 1);
+  ugm().visits++;
+  ugShowHud(true);
+  ugAnnounce();
+  sfx(220, .4, 'sine', .07); setTimeout(() => sfx(160, .5, 'sine', .07), 200);
+  ctxKey = '';
+  updateHud(true);
+  return true;
+}
+function ugAnnounce() {
+  const th = UG.theme, tr = UG_TRAITS[UG.trait];
+  banner(th.em + ' 지하 ' + UG.depth + '층', th.glow, 2600);
+  toast(ugIsBoss(UG.depth) ? '💎 수정 골렘이 사다리를 지키고 있어요!' : tr.em + ' ' + th.n + ' · ' + tr.n + ': ' + tr.t, 3200);
+}
+function ugDescend() {
+  if (!UG || !UG.down) return false;
+  if (UG.down.locked) { toast('🔒 골렘을 쓰러뜨려야 사다리가 열려요'); return false; }
+  const next = UG.depth + 1;
+  if (ugHas('idol')) { const v = addDia(1); R.st.dia += v; }
+  ugBuildFloor(next);
+  lvAddXp(5 + next);
+  ugAnnounce();
+  sfx(300, .25, 'sine', .06); setTimeout(() => sfx(200, .35, 'sine', .06), 150);
+  ctxKey = '';
+  return true;
+}
+// 층을 치우고 지상으로 (teleport=false 면 위치는 그대로 둬요)
+function ugLeave(teleport) {
+  if (!UG) return false;
+  const entry = UG.entry;
+  ugClearFloor();
+  UG = null;
+  ugLight.intensity = 0;
+  ugShowHud(false);
+  if (teleport !== false && entry) {
+    P.x = entry.x; P.z = entry.z;
+    cam.yaw = entry.yaw; cam.pitch = entry.pitch;
+  }
+  $('mist').style.opacity = 0;
+  wxShown = '';
+  ctxKey = '';
+  if (R) updateHud(true);
+  return true;
+}
+function ugClimb() {
+  if (!ugLeave(true)) return false;
+  toast('⬆️ 지상으로 올라왔어요');
+  sfx(520, .2); setTimeout(() => sfx(700, .2), 120);
+  saveNow();
+  return true;
+}
+const _ugDispose = disposeWorld;
+disposeWorld = function () {
+  if (UG) { ugClearFloor(); UG = null; ugLight.intensity = 0; ugShowHud(false); }
+  ugEntrance = null;
+  _ugDispose();
+};
+// 저장할 때는 입구 앞에 서 있는 것으로 남겨요 (층은 저장하지 않아요)
+const _ugSnap = snapshot;
+snapshot = function () {
+  const o = _ugSnap();
+  if (UG && UG.entry) { o.px = UG.entry.x; o.pz = UG.entry.z; }
+  if (Array.isArray(o.drops)) o.drops = o.drops.filter(d => d.x < UG_X / 2);
+  return o;
+};
+
+/* ---------------- 지하의 규칙: 벽 · 안개 · 스폰 · 날씨 ---------------- */
+function ugCollide(o, rad) {
+  const i = ugColOf(o.x), j = ugRowOf(o.z);
+  if (ugSolid(i, j)) {
+    // 벽 속에 끼면 가장 가까운 길로
+    let best = null, bd = 1e9;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      if (ugSolid(i + a, j + b)) continue;
+      const d = dist2(o.x, o.z, ugCellX(i + a), ugCellZ(j + b));
+      if (d < bd) { bd = d; best = [i + a, j + b]; }
+    }
+    if (!best) best = [UG.plan.start.i, UG.plan.start.j];
+    o.x = clamp(o.x, ugCellX(best[0]) - UG_C / 2 + rad, ugCellX(best[0]) + UG_C / 2 - rad);
+    o.z = clamp(o.z, ugCellZ(best[1]) - UG_C / 2 + rad, ugCellZ(best[1]) + UG_C / 2 - rad);
+    return;
+  }
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    if ((!a && !b) || !ugSolid(i + a, j + b)) continue;
+    const cx = ugCellX(i + a), cz = ugCellZ(j + b), h = UG_C / 2;
+    const nx = clamp(o.x, cx - h, cx + h), nz = clamp(o.z, cz - h, cz + h);
+    const dx = o.x - nx, dz = o.z - nz, d = Math.hypot(dx, dz);
+    if (d < rad && d > .0001) { o.x = nx + dx / d * rad; o.z = nz + dz / d * rad; }
+  }
+  for (const r of UG.ores) {
+    if (r.hp <= 0) continue;
+    const dx = o.x - r.x, dz = o.z - r.z, d = Math.hypot(dx, dz), rr = .65 + rad;
+    if (d < rr && d > .001) { o.x = r.x + dx / d * rr; o.z = r.z + dz / d * rr; }
+  }
+}
+const _ugCollide = collide;
+collide = function (o, rad) {
+  if (o.x < UG_X / 2) return _ugCollide(o, rad);
+  if (UG && UG.open) ugCollide(o, rad);
+};
+const _ugSpawns = updateSpawns;
+updateSpawns = function (dt) { if (!UG) _ugSpawns(dt); };
+const _ugStalk = updateStalker;
+updateStalker = function (s, dt) {
+  if (s.m) s.m.visible = !UG;
+  if (!UG) _ugStalk(s, dt);
+};
+const _ugWx = wxId;
+wxId = function () { return UG ? 'clear' : _ugWx(); };
+const _ugSurv = updateSurvival;
+updateSurvival = function (dt) {
+  if (!UG) return _ugSurv(dt);
+  const fog = fogR, h = R.hunger;
+  fogR = 1e9;
+  _ugSurv(dt);
+  fogR = fog;
+  if (R && ugHas('bread') && R.hunger < h) R.hunger = h - (h - R.hunger) * .7;
+};
+const _ugFire = updateFire;
+updateFire = function (dt) { _ugFire(dt * (1 - ugLv('ember') * .09)); };
+const _ugSky = updateSky;
+updateSky = function () {
+  _ugSky();
+  if (!UG || !R) return;
+  const o = ugr(), k = clamp(o.oil / 45, 0, 1), moss = ugHas('moss') ? .45 : 0, v = Math.max(k, moss);
+  cTmp.setHex(UG.theme.sky);
+  scene.background = cTmp;
+  scene.fog.color.copy(cTmp);
+  scene.fog.near = 6 + v * 14;
+  scene.fog.far = 17 + v * 33 + (R.flash ? 7 : 0);
+  hemi.intensity = .22 + v * .3;
+  sun.intensity = 0;
+  stars.material.opacity = 0;
+  moon.visible = false;
+  ugLight.intensity = .35 + v * 1.25 + Math.sin(P.t * 11) * .05;
+  ugLight.position.set(P.x, 4.2, P.z);
+};
+const _ugCam = updateCamera;
+updateCamera = function () {
+  if (!UG) return _ugCam();
+  const dist = cam.dist, pitch = cam.pitch;
+  cam.pitch = Math.max(.95, pitch);
+  cam.dist = Math.min(11.5, dist);
+  _ugCam();
+  cam.dist = dist; cam.pitch = pitch;
+};
+const _ugMove = updatePlayer;
+updatePlayer = function (dt) {
+  const x = P.x, z = P.z;
+  _ugMove(dt);
+  if (!UG || !R || !P.moving || !ugHas('spurs')) return;
+  P.x = x + (P.x - x) * 1.14;
+  P.z = z + (P.z - z) * 1.14;
+  collide(P, .45);
+  avatar.position.set(P.x, P.y, P.z);
+};
+const _ugCraft = craft;
+craft = function (id) {
+  const r = RECIPES.find(x => x.id === id);
+  if (UG && r) return toast('⛏️ 지하에서는 제작대를 쓸 수 없어요');
+  return _ugCraft(id);
+};
+/* =====================================================================
+   ⚒️ 채굴 · 전투 · 폭약: 도끼로 광맥을 두드려요
+   ===================================================================== */
+function ugBreakOre(r) {
+  r.hp = 0;
+  r.g.visible = false;
+  burst(r.x, .8, r.z, new THREE.Color(ORES[r.type].col).getHex(), 10, 3.5);
+  noise(.22, .05);
+  let n = 1 + (Math.random() < .35 ? 1 : 0);
+  if (ugHas('clover') && Math.random() < .35) n++;
+  if (Math.random() < ugPerk('eye') * .08) n++;
+  const got = ugGainOre(r.type, n);
+  if (!got) { r.hp = 1; r.g.visible = true; return false; }
+  ugRec('mined', got);
+  lvAddXp(1);
+  toast(ORES[r.type].em + ' ' + ORES[r.type].n + ' +' + got, 1100);
+  if (Math.random() < .08) addItem('coal', r.x, r.z, null, true);
+  updateHud(true);
+  return true;
+}
+function ugNearestOre(reach) {
+  let best = null, bd = reach;
+  for (const r of UG.ores) {
+    if (r.hp <= 0) continue;
+    const d = dist2(r.x, r.z, P.x, P.z);
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+function ugMine(chop) {
+  const r = ugNearestOre(3);
+  if (!r) return false;
+  P.face = Math.atan2(r.x - P.x, r.z - P.z);
+  P.swing = .25;
+  r.hp -= chop * ugPower();
+  r.g.scale.setScalar(.75 + .25 * clamp(r.hp / r.max, 0, 1));
+  sfx(520 + Math.random() * 120, .05, 'square', .05);
+  burst(r.x, .8, r.z, 0x9ca3af, 3, 2);
+  if (r.hp <= 0) ugBreakOre(r);
+  return true;
+}
+const _ugMelee = melee;
+melee = function (dmg, reach, chop) {
+  if (!UG) return _ugMelee(dmg, reach, chop);
+  const foe = W.mobs.some(m => !m.dead && m.ug && dist2(m.x, m.z, P.x, P.z) - m.def.r * .6 <= reach);
+  const keg = UG.kegs.find(k => k.live && dist2(k.x, k.z, P.x, P.z) < reach);
+  if (!foe && keg) { P.swing = .25; return ugBoom(keg.x, keg.z, 1, keg); }
+  if (!foe && chop && ugMine(chop)) return;
+  _ugMelee(dmg, reach, foe ? chop : 0);
+};
+const _ugDmgMul = dmgMul;
+dmgMul = function () { return _ugDmgMul() * (1 + ugLv('edge') * .09) * (ugHas('ember') ? 1.18 : 1); };
+// 총과 투척 도구에도 대장간 날 벼리기가 적용돼요
+const _ugDamage = damageMob;
+damageMob = function (m, dmg, noLife) {
+  const hp = m.hp;
+  const gun = R && R.hand === 'wep' && R.wep && WEAPONS[R.wep] && !WEAPONS[R.wep].melee && !noLife;
+  _ugDamage(m, gun ? dmg * (1 + ugLv('edge') * .09) : dmg, noLife);
+  if (!noLife && ugHas('fang') && R.alive) R.hp = Math.min(R.maxHp, R.hp + Math.max(0, hp - Math.max(0, m.hp)) * .08);
+};
+const _ugHurt = hurtPlayer;
+hurtPlayer = function (dmg, src) {
+  const fresh = P.hurtT <= 0;
+  let k = (1 - ugLv('plate') * .05) * (ugHas('heart') ? .86 : 1);
+  if (UG) k *= 1 - ugPerk('tough') * .06;
+  _ugHurt(dmg * k, src);
+  if (!fresh || !R || !R.alive || !ugHas('mirror') || !W) return;
+  const m = W.mobs.find(x => !x.dead && !x.special && !x.def.passive && dist2(x.x, x.z, P.x, P.z) < 4);
+  if (m) { damageMob(m, 20 + dmg, true); tracer(P.x, 1.4, P.z, m.x, 1, m.z, 0xc4b5fd); }
+};
+// 함정·낙석·용암처럼 갱도에서 오는 피해
+function ugHazard(dmg, src) { hurtPlayer(dmg * (ugHas('feather') ? .4 : 1), src); }
+function ugBoom(x, z, mul, keg) {
+  if (!UG) return false;
+  if (keg) { keg.live = false; keg.g.visible = false; }
+  const rad = 6, power = 150 * mul * (ugHas('powder') ? 2 : 1);
+  burst(x, 1, z, 0xff7a1a, 26, 8);
+  burst(x, 1.4, z, 0xfde047, 14, 5);
+  noise(.7, .14);
+  flashT = .35;
+  W.mobs.forEach(m => { if (!m.dead && m.ug && dist2(m.x, m.z, x, z) < rad) { damageMob(m, power, true); m.stun = m.def.chief ? .6 : 2; } });
+  UG.ores.forEach(r => { if (r.hp > 0 && dist2(r.x, r.z, x, z) < rad) ugBreakOre(r); });
+  UG.kegs.forEach(k => { if (k.live && dist2(k.x, k.z, x, z) < rad) ugBoom(k.x, k.z, 1, k); });
+  if (keg && dist2(x, z, P.x, P.z) < 3.4) ugHazard(18, '폭발');
+  return true;
+}
+
+/* ---------------- 소모품 ---------------- */
+function ugUse(id) {
+  if (!R || !R.alive) return false;
+  const o = ugr();
+  if (!(o.goods[id] > 0)) { toast(UG_GOODS[id].em + ' ' + UG_GOODS[id].n + '이(가) 없어요 (대장간에서 만들어요)'); return false; }
+  if (id === 'oil') {
+    if (o.oil >= ugOilMax() - 5) { toast('🏮 기름이 이미 가득해요'); return false; }
+    o.oil = Math.min(ugOilMax(), o.oil + 60);
+    sfx(700, .12, 'sine', .05);
+  } else if (id === 'bomb') {
+    if (!UG) { toast('🧨 폭약은 지하에서만 써요'); return false; }
+    if (UG.fuse) return false;
+    const f = camFwd(), face = P.moving ? { x: Math.sin(P.face), z: Math.cos(P.face) } : f;
+    const spot = { x: P.x + face.x * 2.2, z: P.z + face.z * 2.2 };
+    ugCollide(spot, .4);
+    const stick = mesh(CYL, mat('#b91c1c'), .35, .8, .35, spot.x, .45, spot.z, UG.root);
+    UG.fuse = { x: spot.x, z: spot.z, t: 1.3, m: stick };
+    ugm().bombs++;
+    toast('🧨 폭약에 불을 붙였어요!', 1000);
+    sfx(900, .5, 'sawtooth', .03);
+  } else if (id === 'rope') {
+    if (!UG) { toast('🪢 밧줄은 지하에서만 써요'); return false; }
+    o.goods.rope--;
+    return ugClimb();
+  } else if (id === 'tonic') {
+    R.hp = Math.min(R.maxHp, R.hp + 55);
+    R.stam = cls() === 'ranger' ? 150 : 100;
+    toast('🧪 힘이 솟아요! 체력 +55');
+    sfx(880, .2);
+  } else return false;
+  o.goods[id]--;
+  ugButtons();
+  updateHud(true);
+  return true;
+}
+
+/* ---------------- 유물 ---------------- */
+function ugRollRelics(n) {
+  const pool = Object.keys(RELICS).filter(id => !ugHas(id)), out = [];
+  while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return out;
+}
+function ugTakeRelic(id, slot) {
+  const o = ugr();
+  if (!RELICS[id] || ugHas(id)) return false;
+  if (o.relics.length < UG_RELIC_MAX) o.relics.push(id);
+  else if (slot >= 0 && slot < UG_RELIC_MAX) o.relics[slot] = id;
+  else return false;
+  const m = ugm();
+  m.relics[id] = (m.relics[id] | 0) + 1;
+  ugRec('relics', 1);
+  if (id === 'wick') o.oil = ugOilMax();
+  banner(RELICS[id].em + ' ' + RELICS[id].n, '#ddd6fe', 2600);
+  toast(RELICS[id].t, 3000);
+  sfx(660, .2); setTimeout(() => sfx(990, .2), 120); setTimeout(() => sfx(1320, .3), 240);
+  return true;
+}
+function ugOffer() {
+  const o = ugr();
+  if (!o.offer || !o.offer.every(id => RELICS[id] && !ugHas(id))) o.offer = ugRollRelics(3);
+  if (!o.offer.length) { o.offer = null; ugGainOre('crystal', 4); return toast('유물을 모두 가졌어요! 대신 수정 4개'); }
+  ugOfferView(-1);
+}
+// 고르기 전에 상자를 또 열면 차례를 쌓아 둬요
+function ugGrantPick() {
+  const o = ugr();
+  if (o.offer) o.queue = (o.queue | 0) + 1;
+  ugOffer();
+}
+function ugPickDone() {
+  const o = ugr();
+  o.offer = null;
+  closeAll();
+  if (!(o.queue > 0)) return;
+  o.queue--;
+  ugOffer();
+}
+function ugOfferView(pickI) {
+  const o = ugr();
+  if (!o.offer) return;
+  let h = '<h2>🏺 유물 고르기</h2>';
+  if (pickI >= 0) {
+    const id = o.offer[pickI];
+    h += `<p style="text-align:center;font-size:13px">${RELICS[id].em} <b>${RELICS[id].n}</b>와 바꿀 유물을 골라요</p>`;
+    h += o.relics.map((r, s) => row9(RELICS[r].em, RELICS[r].n, RELICS[r].t, `<button class="eq" data-swap="${s}">버리기</button>`)).join('');
+    h += '<button class="btn" id="ugBack">◀ 다시 고르기</button>';
+  } else {
+    h += `<p style="text-align:center;font-size:12px;opacity:.8">가진 유물 ${o.relics.length} / ${UG_RELIC_MAX} · 한 가지만 가져갈 수 있어요</p>`;
+    h += o.offer.map((id, i) => row9(RELICS[id].em, RELICS[id].n, RELICS[id].t, `<button class="eq" data-relic="${i}">고르기</button>`)).join('');
+    h += '<button class="btn" id="ugSkip">가져가지 않기</button>';
+  }
+  showInfo(h);
+  const q = s => $('infoCard').querySelectorAll(s);
+  q('[data-relic]').forEach(b => {
+    b.onclick = () => {
+      const i = +b.dataset.relic;
+      if (ugr().relics.length >= UG_RELIC_MAX) return ugOfferView(i);
+      if (ugTakeRelic(ugr().offer[i], -1)) ugPickDone();
+    };
+  });
+  q('[data-swap]').forEach(b => { b.onclick = () => { if (ugTakeRelic(ugr().offer[pickI], +b.dataset.swap)) ugPickDone(); }; });
+  q('#ugBack').forEach(b => { b.onclick = () => ugOfferView(-1); });
+  q('#ugSkip').forEach(b => { b.onclick = ugPickDone; });
+}
+function ugOpenChest(c) {
+  if (c.open) return false;
+  c.open = true;
+  c.lid.rotation.x = -1.1;
+  c.lid.position.z = -.4;
+  ugGainOre(ugPickOre(Math.random, UG.depth), ri(2, 4));
+  if (Math.random() < .5) ugr().goods.oil = Math.min(UG_GOODS.oil.max, (ugr().goods.oil | 0) + 1);
+  burst(c.x, 1.2, c.z, 0xa78bfa, 14, 4);
+  ugButtons();
+  ugGrantPick();
+  return true;
+}
+
+/* ---------------- 갱도에서 만나는 일 ---------------- */
+const UG_EVENT_DO = {
+  miner(e) {
+    const food = R.bag.filter(k => IT[k].food).sort((a, b) => IT[a].food - IT[b].food)[0];
+    if (!food) { toast('👷 건넬 음식이 없어요'); return false; }
+    bagTake(food);
+    ugr().goods.bomb = Math.min(UG_GOODS.bomb.max, (ugr().goods.bomb | 0) + 1);
+    ugGainOre(ugPickOre(Math.random, UG.depth + 2), 4);
+    UG.seen.fill(1);
+    toast('👷 "고맙네! 이 층 지도와 광석을 가져가게." (폭약 +1)', 3400);
+    return true;
+  },
+  altar() {
+    if (R.hp <= 30) { toast('🩸 바칠 체력이 모자라요'); return false; }
+    R.hp -= 25;
+    hurtFx(.7);
+    ugGrantPick();
+    return true;
+  },
+  cart(e) {
+    const loot = [pick(['bandage', 'medkit']), pick(['ammo1', 'battery', 'fuel']), 'coal'];
+    loot.forEach((k, i) => addItem(k, e.x + Math.cos(i * 2) * 1.8, e.z + Math.sin(i * 2) * 1.8, null, true));
+    ugGainOre('copper', ri(3, 6));
+    for (let i = 0; i < 3; i++) { const s = { x: e.x + rnd(-4, 4), z: e.z + rnd(-4, 4) }; ugCollide(s, .6); ugSpawn('cavebat', s.x, s.z, { state: 'chase', aggro: 30 }); }
+    toast('🛒 덜컹! 소리를 듣고 박쥐가 몰려와요', 2600);
+    return true;
+  },
+  spring() {
+    R.hp = R.maxHp;
+    R.stam = cls() === 'ranger' ? 150 : 100;
+    R.hunger = Math.min(100, R.hunger + 25);
+    toast('💧 몸이 개운해요! 체력 가득 · 배고픔 +25');
+    return true;
+  },
+  dice() {
+    if (!ugPay({ copper: 5 })) { toast('🎲 구리 광석 5개가 필요해요'); return false; }
+    if (Math.random() < .45) { ugGainOre('copper', 15); toast('🎲 이겼어요! 구리 15개'); sfx(1200, .3); }
+    else { toast('🎲 졌어요… 유령이 낄낄 웃어요'); sfx(150, .4, 'sawtooth', .05); }
+    return true;
+  }
+};
+function ugDoEvent(e) {
+  if (!UG || e.done || !UG_EVENT_DO[e.id](e)) return false;
+  e.done = true;
+  e.g.visible = false;
+  ugRec('events', 1);
+  updateHud(true);
+  return true;
+}
+function ugEventView(e) {
+  const d = UG_EVENTS[e.id];
+  showInfo(`<h2>${d.em} ${d.n}</h2><p style="text-align:center;font-size:14px;line-height:1.7">${d.t}</p><button class="btn g" id="ugEvA">${d.a}</button><button class="btn" id="ugEvB">${d.b}</button>`);
+  $('ugEvA').onclick = () => { closeAll(); ugDoEvent(e); };
+  $('ugEvB').onclick = () => closeAll();
+}
+/* =====================================================================
+   🕯️ 지하의 시간: 등불 기름 · 함정 · 낙석 · 지하 몬스터의 버릇
+   ===================================================================== */
+const _ugMesh = buildMobMesh;
+buildMobMesh = function (kind) {
+  const g = _ugMesh(kind), u = g.userData, d = MOB[kind];
+  if (!d.cave) return g;
+  const body = new THREE.Group();
+  g.add(body);
+  u.body = body;
+  const eyes = (y, z, gap, col) => { u.eyes = [-gap, gap].map(x => mesh(BOX, basic(col), .12, .08, .04, x, y, z, body)); };
+  if (d.cave === 'bat') {
+    mesh(SPH, mat(d.col), .6, .55, .6, 0, 1.4, 0, body);
+    u.wings = [-1, 1].map(s => mesh(BOX, mat(d.col), .9, .06, .45, s * .65, 1.45, 0, body));
+    eyes(1.45, -.3, .12, d.col2);
+  } else if (d.cave === 'grub') {
+    [0, 1, 2, 3].forEach(i => mesh(SPH, mat(i ? d.col : d.col2), .95 - i * .13, .7 - i * .08, .85, 0, .45, i * .55 - .55, body));
+    eyes(.65, -.98, .18, 0xfef08a);
+  } else if (d.cave === 'shade') {
+    mesh(CON, mat(d.col, { transparent: true, opacity: .75 }), 1, 1.8, 1, 0, 1, 0, body);
+    mesh(SPH, mat(d.col), .65, .65, .65, 0, 2.05, 0, body);
+    mesh(CYL, mat('#a16207'), .85, .2, .85, 0, 2.4, 0, body);
+    eyes(2.05, -.33, .13, d.col2);
+  } else {
+    const s = d.chief ? 2 : 1;
+    mesh(itemGeo.rock, mat(d.col), 1.9 * s, 1.7 * s, 1.6 * s, 0, 1 * s, 0, body);
+    mesh(itemGeo.rock, mat(d.col), 1.05 * s, .95 * s, 1 * s, 0, 1.85 * s, -.15 * s, body);
+    u.legs = [-.4, .4].map(x => mesh(LIMB, mat(d.col), .36 * s, .6 * s, .36 * s, x * s, .35 * s, 0, body));
+    u.arm = mesh(LIMB, mat(d.col), .34 * s, 1 * s, .34 * s, .85 * s, 1.1 * s, 0, body);
+    mesh(LIMB, mat(d.col), .34 * s, 1 * s, .34 * s, -.85 * s, 1.1 * s, 0, body);
+    if (d.chief) [-.6, 0, .6].forEach((x, i) => mesh(itemGeo.gem, mat(d.col2, { emissive: 0x155e75 }), 1.6, 2.6, 1.6, x * s, 2.3 * s - Math.abs(x), .4 + i * .1, body));
+    eyes(1.9 * s, -.66 * s, .2 * s, d.col2);
+  }
+  u.hpBg.position.y = u.hpFg.position.y = d.chief ? 5.6 : d.cave === 'grub' ? 1.4 : 2.9;
+  return g;
+};
+Object.assign(BST_NOTES, {
+  cavebat: '갱도를 날아다니는 박쥐. 약하지만 떼로 몰려와요.',
+  grub: '땅속으로 숨었다가 발밑에서 튀어나와요.',
+  shade: '가까이 오면 등불 기름을 빨아들여요. 손전등 빛에 약해요.',
+  rockling: '느리고 단단해요. 폭약이 잘 통해요.',
+  golem: '5층마다 사다리를 지켜요. 붉은 원과 수정 파편을 피해요.'
+});
+function ugBat(m, dt, i) {
+  m.m.position.y = Math.sin(P.t * 5 + i) * .25 + (dist2(m.x, m.z, P.x, P.z) < 2.5 ? -.35 : .15);
+  const w = m.m.userData.wings;
+  if (w) w.forEach((x, s) => { x.rotation.z = (s ? 1 : -1) * Math.sin(P.t * 18 + i) * .6; });
+}
+function ugGrub(m, dt) {
+  m.dig = (m.dig === undefined ? rnd(2, 5) : m.dig) - dt;
+  if (m.under > 0) {
+    m.under -= dt;
+    m.stun = .1;
+    m.x += clamp(P.x - m.x, -5 * dt, 5 * dt); m.z += clamp(P.z - m.z, -5 * dt, 5 * dt);
+    collide(m, .5);
+    m.m.position.set(m.x, -1.3, m.z);
+    if (Math.random() < dt * 6) burst(m.x, .15, m.z, 0x78716c, 2, 1.5);
+    if (m.under <= 0) {
+      m.m.position.y = 0;
+      burst(m.x, .5, m.z, 0xa8a29e, 12, 4);
+      if (dist2(m.x, m.z, P.x, P.z) < 2.2 && P.y < .5) ugHazard(m.dmg * 1.3, m.def.n);
+    }
+  } else if (m.dig <= 0 && m.state === 'chase' && dist2(m.x, m.z, P.x, P.z) > 3.5) {
+    m.dig = rnd(6, 9);
+    m.under = 1.6;
+  }
+}
+function ugShade(m, dt) {
+  const o = ugr(), d = dist2(m.x, m.z, P.x, P.z);
+  m.m.position.y = .25 + Math.sin(P.t * 2.4) * .15;
+  if (d < 5 && o.oil > 0) o.oil = Math.max(0, o.oil - 2.2 * dt);
+  if (inBeam(m.x, m.z)) damageMob(m, 22 * LIGHTS[R.light].stun * dt, true);
+}
+function ugRing(x, z, rad) {
+  const ring = mesh(ringGeo, ugWarnMat, rad, 1, rad, x, .14, z);
+  return ring;
+}
+function ugGolem(m, dt) {
+  const d = dist2(m.x, m.z, P.x, P.z);
+  if (d > 24) return;
+  if (m.wind > 0) {
+    m.wind -= dt;
+    m.stun = .1;
+    if (m.wind > 0) return;
+    const r = m.ring;
+    if (r) { UG.rocks.splice(UG.rocks.indexOf(r), 1); scene.remove(r.ring); m.ring = null; }
+    burst(m.x, .5, m.z, 0x67e8f9, 24, 8);
+    noise(.6, .12);
+    if (d < 6 && P.y < .6) ugHazard(m.dmg * 1.3, m.def.n);
+    return;
+  }
+  m.slam -= dt;
+  m.shard -= dt;
+  if (m.slam <= 0 && d < 8) {
+    m.slam = 7;
+    m.wind = 1.3;
+    m.ring = { ring: ugRing(m.x, m.z, 6), t: 99, boss: 1 };
+    UG.rocks.push(m.ring);
+    sfx(180, .7, 'sawtooth', .06);
+  } else if (m.shard <= 0 && d > 4) {
+    m.shard = m.hp < m.max * .5 ? 3 : 5;
+    const base = Math.atan2(P.x - m.x, P.z - m.z), n = m.hp < m.max * .5 ? 5 : 3;
+    for (let i = 0; i < n; i++) {
+      const a = base + (i - (n - 1) / 2) * .28, s = mesh(itemGeo.gem, mat('#a5f3fc', { emissive: 0x0e7490 }), 1, 1.6, 1, m.x, 1.3, m.z);
+      W.shots.push({ m: s, x: m.x, z: m.z, vx: Math.sin(a) * 13, vz: Math.cos(a) * 13, t: 0, dmg: m.dmg * .6 });
+    }
+    sfx(1100, .2, 'triangle', .05);
+  }
+  if (m.hp < m.max * .5 && !m.called) {
+    m.called = 1;
+    for (let i = 0; i < 2; i++) { const s = { x: m.x + rnd(-4, 4), z: m.z + rnd(-4, 4) }; ugCollide(s, .9); ugSpawn('rockling', s.x, s.z, { state: 'chase', aggro: 30 }); }
+    toast('💎 골렘이 돌 꼬마를 깨웠어요!');
+  }
+}
+const UG_BEHAVE = { cavebat: ugBat, grub: ugGrub, shade: ugShade, golem: ugGolem };
+function ugOilTick(dt) {
+  const o = ugr(), drain = UG_TRAITS[UG.trait].oil * (ugHas('wick') ? .65 : 1);
+  const was = o.oil;
+  o.oil = Math.max(0, o.oil - drain * dt);
+  if (was > 30 && o.oil <= 30) toast('🏮 기름이 얼마 안 남았어요! 기름병이나 기름통을 찾아요', 2800);
+  if (ugHas('moss')) { R.hp = Math.min(R.maxHp, R.hp + .4 * dt); return; }
+  if (o.oil > 0) return;
+  // 캄캄하면 서서히 다치고 망령이 다가와요
+  R.hp -= 1.4 * dt;
+  UG.spawnT -= dt;
+  if (UG.spawnT <= 0) {
+    UG.spawnT = 14;
+    const s = { x: P.x + rnd(-9, 9), z: P.z + rnd(-9, 9) };
+    ugCollide(s, .7);
+    if (W.mobs.filter(m => m.ug && !m.dead).length < 18) ugSpawn('shade', s.x, s.z, { state: 'chase', aggro: 40 });
+    toast('🌑 어둠 속에서 무언가 다가와요…');
+  }
+  if (R.hp <= 0) die('어둠');
+}
+function ugTrapTick(dt) {
+  for (const t of UG.traps) {
+    t.t = (t.t + dt) % 3.4;
+    const up = t.t > 2.4, soon = t.t > 1.9 && !up;
+    t.spikes.position.y = up ? 0 : soon ? -.72 : -1;
+    t.up = up;
+    if (up && P.y < .5 && Math.abs(P.x - t.x) < 1.6 && Math.abs(P.z - t.z) < 1.6) ugHazard(14 + UG.depth, '가시 함정');
+  }
+  for (const l of UG.lava) if (P.y < .4 && dist2(l.x, l.z, P.x, P.z) < l.r) ugHazard(18, '용암');
+}
+function ugRockTick(dt) {
+  if (UG_TRAITS[UG.trait].rock) {
+    UG.rockT -= dt;
+    if (UG.rockT <= 0) {
+      UG.rockT = rnd(2.5, 5);
+      const x = P.x + rnd(-3, 3), z = P.z + rnd(-3, 3);
+      UG.rocks.push({ x, z, t: 1.4, ring: ugRing(x, z, 2) });
+    }
+  }
+  ugWarnMat.opacity = .35 + Math.abs(Math.sin(P.t * 12)) * .5;
+  for (let i = UG.rocks.length - 1; i >= 0; i--) {
+    const r = UG.rocks[i];
+    if (r.boss) continue;
+    r.t -= dt;
+    if (r.t > 0) continue;
+    scene.remove(r.ring);
+    UG.rocks.splice(i, 1);
+    burst(r.x, .6, r.z, 0x78716c, 16, 5);
+    noise(.25, .07);
+    if (dist2(r.x, r.z, P.x, P.z) < 2) ugHazard(20 + UG.depth, '낙석');
+    W.mobs.forEach(m => { if (m.ug && !m.dead && dist2(m.x, m.z, r.x, r.z) < 2) damageMob(m, 60, true); });
+  }
+}
+function ugReveal() {
+  const i = ugColOf(P.x), j = ugRowOf(P.z);
+  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+    const x = i + a, z = j + b;
+    if (x >= 0 && z >= 0 && x < UG_N && z < UG_N) UG.seen[ugIdx(x, z)] = 1;
+  }
+}
+F9_TICK.push(dt => {
+  if (!UG) return;
+  // 다른 이유로 지상에 옮겨지면(다시 태어나기 등) 층을 정리해요
+  if (P.x < UG_X / 2) { ugLeave(false); return; }
+  ugReveal();
+  ugOilTick(dt);
+  if (!UG || !R.alive) return;
+  ugTrapTick(dt);
+  if (!UG || !R.alive) return;
+  ugRockTick(dt);
+  if (!UG || !R.alive) return;
+  if (UG.fuse) {
+    const f = UG.fuse;
+    f.t -= dt;
+    f.m.scale.y = .8 + Math.sin(f.t * 30) * .1;
+    if (f.t <= 0) { UG.root.remove(f.m); UG.fuse = null; ugBoom(f.x, f.z, 1.4); }
+  }
+  for (let i = W.mobs.length - 1; i >= 0 && UG; i--) {
+    const m = W.mobs[i];
+    if (!m.ug || m.dead || !UG_BEHAVE[m.k]) continue;
+    UG_BEHAVE[m.k](m, dt, i);
+  }
+});
+XH.kill.push(m => {
+  if (!UG || !m.ug) return;
+  ugRec('kills', 1);
+  if (m.k === 'rockling' && Math.random() < .6) ugGainOre(ugPickOre(Math.random, UG.depth), 1);
+  if (!m.def.chief) return;
+  if (m.ring) { scene.remove(m.ring.ring); UG.rocks.splice(UG.rocks.indexOf(m.ring), 1); m.ring = null; }
+  UG.down.locked = false;
+  UG.down.ring.material = ugLadderOn;
+  ugRec('golem', 1);
+  ugm().golem++;
+  ugGainOre('crystal', 5);
+  ugGainOre(UG.depth >= 10 ? 'obsidian' : 'silver', 3);
+  const v = addDia(5);
+  R.st.dia += v;
+  lvAddXp(30);
+  banner('🏆 수정 골렘을 쓰러뜨렸어요!', '#a5f3fc', 3200);
+  toast('💎 +' + v + ' · 사다리가 열렸어요', 3000);
+});
+// 쓰러졌지만 다시 일어날 수 있으면, 먼저 입구 밖으로 끌려 나와요
+const _ugDie = die;
+die = function (src) {
+  if (!UG || !R || !R.alive) return _ugDie(src);
+  const bed = !!W.placed.find(o => o.p.k === 'bed') && !R.bedUsed;
+  if (bed || S.totems > 0) {
+    const o = ugr();
+    let lost = 0;
+    Object.keys(o.ore).forEach(k => { const n = Math.floor((o.ore[k] | 0) / 3); o.ore[k] -= n; lost += n; });
+    // 몬스터 목록을 도는 중일 수 있어서, 층 정리는 다음 틱(지상 감지)에 맡겨요
+    P.x = UG.entry.x; P.z = UG.entry.z;
+    if (lost) setTimeout(() => toast('⛏️ 끌려 나오며 광석 ' + lost + '개를 잃었어요', 3000), 600);
+  }
+  _ugDie(src);
+};
+/* =====================================================================
+   🔨 대장간 · 광부 할아버지 · 광석 의뢰: 갱도 입구와 지하 화면에서 열어요
+   ===================================================================== */
+const ugNearGate = () => !UG && !!ugEntrance && dist2(P.x, P.z, ugEntrance.x, ugEntrance.z) < 8;
+const ugNearForge = () => ugNearGate() || (!UG && dist2(P.x, P.z, BENCH.x, BENCH.z) < 4.5);
+function ugForge(id) {
+  const f = FORGE[id], lv = ugLv(id);
+  if (!f || !R || !R.alive) return false;
+  if (!ugNearForge()) { toast('🔨 갱도 입구나 제작대 옆에서 벼릴 수 있어요'); return false; }
+  if (lv >= f.max) { toast('이미 최고 단계예요'); return false; }
+  if (!ugPay(f.cost[lv])) { toast('광석이 부족해요: ' + ugCostText(f.cost[lv])); return false; }
+  ugr().forge[id] = lv + 1;
+  if (id === 'lamp') ugr().oil = ugOilMax();
+  ugRec('forged', 1);
+  sfx(420, .1, 'square', .06); setTimeout(() => sfx(980, .25), 130);
+  toast(f.em + ' ' + f.n + ' ' + (lv + 1) + '단계: ' + f.t(lv + 1), 2600);
+  updateHud(true);
+  return true;
+}
+function ugMake(id) {
+  const g = UG_GOODS[id];
+  if (!g || !R || !R.alive) return false;
+  if (!ugNearForge()) { toast('🔨 갱도 입구나 제작대 옆에서 만들 수 있어요'); return false; }
+  const o = ugr();
+  if ((o.goods[id] | 0) >= g.max) { toast('더 들 수 없어요'); return false; }
+  if (!ugPay(g.cost)) { toast('광석이 부족해요: ' + ugCostText(g.cost)); return false; }
+  if (id === 'brick') R.bench.pts += 18;
+  else if (id === 'gemcut') { const v = addDia(3); R.st.dia += v; }
+  else o.goods[id] = (o.goods[id] | 0) + 1;
+  sfx(760, .12);
+  toast(g.em + ' ' + g.n + ' 완성!');
+  ugButtons();
+  updateHud(true);
+  return true;
+}
+function ugStoryNow() { return UG_STORY[ugr().step] || null; }
+function ugStoryProg(q) { return Math.min(q.n, ugr().rec[q.k] | 0); }
+function ugStoryReady() { const q = ugStoryNow(); return !!q && ugStoryProg(q) >= q.n; }
+function ugRewardText(r) {
+  const out = [];
+  if (r.ore) out.push(ugCostText(r.ore));
+  if (r.goods) out.push(Object.keys(r.goods).map(k => UG_GOODS[k].em + UG_GOODS[k].n + ' ' + r.goods[k]).join(' + '));
+  if (r.scrap) out.push('⚙️ 고철 ' + r.scrap);
+  if (r.relic) out.push('🏺 유물 고르기');
+  if (r.dia) out.push('💎 ' + r.dia);
+  return out.join(' · ');
+}
+function ugStoryClaim() {
+  if (!R || !R.alive || !ugStoryReady()) return false;
+  if (!ugNearGate()) { toast('👷 광부 할아버지에게 가까이 가요'); return false; }
+  const q = ugStoryNow(), r = q.rew, o = ugr();
+  if (r.ore) Object.keys(r.ore).forEach(k => ugGainOre(k, r.ore[k]));
+  if (r.goods) Object.keys(r.goods).forEach(k => { o.goods[k] = Math.min(UG_GOODS[k].max, (o.goods[k] | 0) + r.goods[k]); });
+  if (r.scrap) R.bench.pts += r.scrap;
+  if (r.dia) { const v = addDia(r.dia); R.st.dia += v; }
+  o.step++;
+  const m = ugm();
+  if (o.step > m.story) m.story = o.step;
+  lvAddXp(12);
+  banner('📖 ' + q.title + ' 완료', '#fde68a', 2400);
+  sfx(784, .2); setTimeout(() => sfx(1046, .3), 140);
+  ugButtons();
+  updateHud(true);
+  if (r.relic) ugGrantPick();
+  return true;
+}
+// 날마다 두 가지 광석 의뢰 (같은 숲 · 같은 날이면 같아요)
+function ugOrders(seed, night) {
+  const rng = mulberry((seed ^ (night * 49157)) >>> 0);
+  const limit = night < 3 ? 4 : night < 8 ? 5 : UG_ORDERS.length;
+  const pool = UG_ORDERS.slice(0, limit).map((x, i) => i), out = [];
+  while (out.length < 2 && pool.length) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  return out;
+}
+function ugOrderState() {
+  const o = ugr();
+  if (o.order.day !== R.night) o.order = { day: R.night, done: {} };
+  return o.order;
+}
+function ugDeliver(i) {
+  const q = UG_ORDERS[i], st = ugOrderState();
+  if (!q || st.done[i] || !ugOrders(R.seed, R.night).includes(i)) return false;
+  if (!ugNearGate()) { toast('👷 광부 할아버지에게 가까이 가요'); return false; }
+  if (!ugPay(q.give)) { toast('광석이 부족해요: ' + ugCostText(q.give)); return false; }
+  st.done[i] = 1;
+  R.bench.pts += q.scrap;
+  f9put(q.item, 1);
+  if (q.dia) { const v = addDia(q.dia); R.st.dia += v; }
+  ugm().orders++;
+  lvAddXp(7);
+  sfx(760, .15);
+  toast('📦 납품 완료: ⚙️ +' + q.scrap + ' · ' + IT[q.item].em + ' ' + IT[q.item].n);
+  return true;
+}
+const UG_TABS = [['go', '⛏️ 갱도'], ['forge', '🔨 대장간'], ['bag', '🎒 광부 가방'], ['story', '👷 할아버지']];
+let ugTab = 'go';
+const ugBtnHtml = (ok, attr, text) => `<button class="${ok ? 'eq' : 'dis'}" ${attr}>${text}</button>`;
+const ugOreHtml = () => `<div class="stats">${Object.keys(ORES).map(k => `<span>${ORES[k].em} ${ugr().ore[k] | 0}</span>`).join('')}<span>👜 ${ugOreSum()}/${ugOreCap()}</span></div>`;
+const UG_VIEW = {
+  go() {
+    if (UG) {
+      const tr = UG_TRAITS[UG.trait];
+      return row9(UG.theme.em, '지하 ' + UG.depth + '층 · ' + UG.theme.n, tr.em + ' ' + tr.n + ': ' + tr.t) +
+        row9('🏮', '등불 기름 ' + Math.ceil(ugr().oil) + ' / ' + ugOilMax(), '다 닳으면 어두워지고 체력이 줄어요') +
+        row9('🪜', '지상으로 돌아가기', '시작한 자리의 사다리로 가거나 귀환 밧줄을 써요');
+    }
+    const near = ugNearGate();
+    let h = `<p style="text-align:center;font-size:12px;opacity:.85">${near ? '어느 층부터 내려갈까요? 낮과 밤은 지하에서도 흘러요' : '숲의 갱도 입구(지도의 주황 점)로 가면 내려갈 수 있어요'}</p>`;
+    h += UG_CHECK.map(d => {
+      const open = ugStartDepths().includes(d), th = ugTheme(d);
+      return row9(open ? th.em : '🔒', '지하 ' + d + '층 · ' + th.n, open ? '여기부터 시작' : '이번 판에 ' + d + '층까지 가면 열려요', ugBtnHtml(open && near, open && near ? `data-ugo="${d}"` : '', '내려가기'));
+    }).join('');
+    return h + row9('📏', '이번 판 가장 깊이 ' + (ugr().rec.depth | 0) + '층', '전체 최고 ' + ugm().best + '층 · 5층마다 수정 골렘');
+  },
+  forge() {
+    const near = ugNearForge();
+    let h = ugOreHtml() + (near ? '' : '<p style="text-align:center;color:#fca5a5;font-size:12px">갱도 입구나 제작대 옆에서 쓸 수 있어요</p>');
+    h += '<h3>⚒️ 강화 (이번 판)</h3>' + Object.keys(FORGE).map(id => {
+      const f = FORGE[id], lv = ugLv(id), max = lv >= f.max, ok = near && !max && ugCanPay(f.cost[lv]);
+      return row9(f.em, f.n + ' ' + lv + '/' + f.max, (max ? f.t(lv) : '다음: ' + f.t(lv + 1) + ' · ' + ugCostText(f.cost[lv])), ugBtnHtml(ok, ok ? `data-forge="${id}"` : '', max ? '완성' : '벼리기'));
+    }).join('');
+    h += '<h3>🧰 만들기</h3>' + Object.keys(UG_GOODS).map(id => {
+      const g = UG_GOODS[id], ok = near && ugCanPay(g.cost) && (ugr().goods[id] | 0) < g.max;
+      return row9(g.em, g.n + (g.max < 99 ? ' ×' + (ugr().goods[id] | 0) : ''), g.t + ' · ' + ugCostText(g.cost), ugBtnHtml(ok, ok ? `data-make="${id}"` : '', '만들기'));
+    }).join('');
+    return h;
+  },
+  bag() {
+    const o = ugr();
+    let h = ugOreHtml() + '<h3>🧰 소모품</h3>' + ['oil', 'bomb', 'rope', 'tonic'].map(id => {
+      const g = UG_GOODS[id], ok = (o.goods[id] | 0) > 0 && (UG || id === 'oil' || id === 'tonic');
+      return row9(g.em, g.n + ' ×' + (o.goods[id] | 0), g.t, ugBtnHtml(ok, ok ? `data-use="${id}"` : '', '쓰기'));
+    }).join('');
+    h += '<h3>🏺 지닌 유물 ' + o.relics.length + '/' + UG_RELIC_MAX + '</h3>';
+    h += o.relics.length ? o.relics.map(id => row9(RELICS[id].em, RELICS[id].n, RELICS[id].t)).join('') : row9('❔', '유물이 없어요', '지하의 보라색 상자에서 찾아요');
+    if (o.offer) h += '<button class="btn p" id="ugPending">🏺 고르지 않은 유물 보기</button>';
+    return h;
+  },
+  story() {
+    const near = ugNearGate(), q = ugStoryNow(), st = ugOrderState();
+    let h = q ? row9('👷', (ugr().step + 1) + '. ' + q.title + ' (' + ugStoryProg(q) + '/' + q.n + ')', '"' + q.say + '"<br>보상: ' + ugRewardText(q.rew), ugBtnHtml(near && ugStoryReady(), near && ugStoryReady() ? 'data-story="1"' : '', '받기'))
+      : row9('👷', '이야기를 모두 들었어요', '"자네 덕분에 갱도가 다시 살아났네."');
+    h += '<h3>📦 오늘의 광석 납품</h3>' + ugOrders(R.seed, R.night).map(i => {
+      const d = UG_ORDERS[i], done = st.done[i], ok = near && !done && ugCanPay(d.give);
+      return row9(done ? '✅' : IT[d.item].em, ugCostText(d.give), '보상: ⚙️' + d.scrap + ' + ' + IT[d.item].n + (d.dia ? ' + 💎' + d.dia : ''), ugBtnHtml(ok, ok ? `data-order="${i}"` : '', done ? '완료' : '납품'));
+    }).join('');
+    return h + (near ? '' : '<p style="text-align:center;font-size:12px;opacity:.75">갱도 입구에서 할아버지와 이야기해요</p>');
+  }
+};
+function ugOpen(tab) {
+  if (!R || !R.alive) return;
+  closeAll();
+  ugTab = tab || ugTab;
+  showInfo(`<h2>⛏️ 광부 수첩</h2><div class="tabs">${UG_TABS.map(([k, n]) => `<button data-ut="${k}" class="${k === ugTab ? 'on' : ''}">${n}</button>`).join('')}</div>${UG_VIEW[ugTab]()}<button class="btn" id="ugClose">닫기</button>`);
+  const q = s => $('infoCard').querySelectorAll(s);
+  const act = (attr, fn) => q('[data-' + attr + ']').forEach(b => { b.onclick = () => { const v = b.getAttribute('data-' + attr); fn(v); ugOpen(); }; });
+  q('[data-ut]').forEach(b => { b.onclick = () => ugOpen(b.dataset.ut); });
+  q('[data-ugo]').forEach(b => { b.onclick = () => ugEnter(+b.dataset.ugo); });
+  q('[data-use]').forEach(b => { b.onclick = () => { closeAll(); ugUse(b.dataset.use); }; });
+  act('forge', ugForge);
+  act('make', ugMake);
+  q('[data-story]').forEach(b => { b.onclick = () => { const now = ugStoryNow(); if (ugStoryClaim() && !now.rew.relic) ugOpen(); }; });
+  act('order', v => ugDeliver(+v));
+  q('#ugPending').forEach(b => { b.onclick = () => ugOffer(); });
+  $('ugClose').onclick = () => closeAll();
+}
+
+/* ---------------- 지하 화면: 기름 막대 · 보조 버튼 · 지도 ---------------- */
+const ugBtn = document.createElement('button');
+ugBtn.id = 'bMine';
+ugBtn.textContent = '⛏️ 광산';
+$('bar').appendChild(ugBtn);
+ugBtn.onclick = () => ugOpen(UG ? 'bag' : undefined);
+const ugChip = document.createElement('div');
+ugChip.className = 'chip';
+ugChip.id = 'ugChip';
+ugChip.innerHTML = '<span></span><div class="bar"><i></i><b></b></div><small></small>';
+$('hud').insertBefore(ugChip, $('hand'));
+const ugBombBtn = f9button('cBomb', () => ugUse('bomb'));
+const ugOilBtn = f9button('cOil', () => ugUse('oil'));
+let ugSig = '';
+function ugButtons() {
+  const o = UG && R && R.alive ? ugr() : null;
+  const sig = o ? (o.goods.bomb | 0) + ':' + (o.goods.oil | 0) : '';
+  if (sig === ugSig) return;
+  ugSig = sig;
+  ugBombBtn.style.display = ugOilBtn.style.display = o ? 'block' : 'none';
+  if (!o) return;
+  ugBombBtn.innerHTML = '🧨<b>' + (o.goods.bomb | 0) + '</b>';
+  ugOilBtn.innerHTML = '🫙<b>' + (o.goods.oil | 0) + '</b>';
+}
+function ugShowHud(on) {
+  ugChip.style.display = on ? 'block' : 'none';
+  wxChip.style.display = on ? 'none' : '';
+  ugSig = '?';
+  ugButtons();
+}
+let ugHudSig = '';
+function ugHud() {
+  const o = ugr(), sig = UG.depth + ':' + Math.ceil(o.oil) + ':' + ugOreSum() + ':' + UG.down.locked + ':' + o.relics.join();
+  ugButtons();
+  if (sig === ugHudSig && ugChip.firstElementChild.textContent) return;
+  ugHudSig = sig;
+  ugChip.firstElementChild.textContent = UG.theme.em + ' 지하 ' + UG.depth + '층' + (UG.down.locked ? ' 🔒' : '');
+  const bar = ugChip.querySelector('.bar');
+  bar.firstElementChild.style.width = clamp(o.oil / ugOilMax() * 100, 0, 100) + '%';
+  bar.lastElementChild.textContent = '🏮 기름 ' + Math.ceil(o.oil);
+  ugChip.lastElementChild.textContent = '👜 ' + ugOreSum() + '/' + ugOreCap() + ' ' + o.relics.map(id => RELICS[id].em).join('');
+}
+const _ugHudBase = updateHud;
+updateHud = function (force) {
+  _ugHudBase(force);
+  if (!R || !UG) return;
+  ugHud();
+  $('mini').style.display = 'block';
+};
+const _ugMini = drawMini;
+drawMini = function () {
+  if (!UG) return _ugMini();
+  const s = 130 / UG_N, all = ugHas('compass');
+  mctx.clearRect(0, 0, 130, 130);
+  mctx.fillStyle = '#0a0705';
+  mctx.fillRect(0, 0, 130, 130);
+  for (let j = 0; j < UG_N; j++) for (let i = 0; i < UG_N; i++) {
+    const k = ugIdx(i, j);
+    if (!UG.open[k] || !(all || UG.seen[k])) continue;
+    mctx.fillStyle = '#57534e';
+    mctx.fillRect(i * s, j * s, s + .5, s + .5);
+  }
+  const px = x => (x - UG_X + UG_HALF) / (UG_N * UG_C) * 130, pz = z => (z + UG_HALF) / (UG_N * UG_C) * 130;
+  const dot = (x, z, col, r) => { if (!all && !UG.seen[ugIdx(ugColOf(x), ugRowOf(z))]) return; mctx.fillStyle = col; mctx.fillRect(px(x) - r, pz(z) - r, r * 2, r * 2); };
+  UG.ores.forEach(r => { if (r.hp > 0) dot(r.x, r.z, ORES[r.type].col, 1.3); });
+  UG.chests.forEach(c => { if (!c.open) dot(c.x, c.z, '#a78bfa', 3); });
+  UG.events.forEach(e => { if (!e.done) dot(e.x, e.z, '#fef08a', 2.5); });
+  UG.barrels.forEach(b => { if (b.g.visible) dot(b.x, b.z, '#fb923c', 2); });
+  dot(UG.up.x, UG.up.z, '#fde68a', 3);
+  dot(UG.down.x, UG.down.z, UG.down.locked ? '#f87171' : '#4ade80', 3.5);
+  mctx.fillStyle = '#fff';
+  mctx.beginPath(); mctx.arc(px(P.x), pz(P.z), 3, 0, 6.28); mctx.fill();
+};
+F9_CTX.push(L => {
+  if (!UG) {
+    if (ugNearGate() && dist2(P.x, P.z, ugEntrance.x, ugEntrance.z) < 4.2) {
+      L.unshift({ id: 'ugtalk' + ugStoryReady(), t: ugStoryReady() ? '👷 이야기 보상 받기' : '👷 할아버지 · 대장간', fn: () => ugOpen(ugStoryReady() ? 'story' : 'forge'), c: 'b2' });
+      L.unshift({ id: 'uggo', t: '⛏️ 갱도로 내려가기', fn: () => (ugStartDepths().length > 1 ? ugOpen('go') : ugEnter(1)) });
+    }
+    return;
+  }
+  if (dist2(P.x, P.z, UG.up.x, UG.up.z) < 2.4) L.push({ id: 'ugup', t: '⬆️ 지상으로 올라가기', fn: ugClimb, c: 'b2' });
+  if (dist2(P.x, P.z, UG.down.x, UG.down.z) < 2.6) L.unshift({ id: 'ugdn' + UG.down.locked, t: UG.down.locked ? '🔒 골렘이 지키는 사다리' : '⬇️ 지하 ' + (UG.depth + 1) + '층으로', fn: ugDescend });
+  const c = UG.chests.find(x => !x.open && dist2(x.x, x.z, P.x, P.z) < 2.6);
+  if (c) L.unshift({ id: 'ugchest', t: '🏺 유물 상자 열기', fn: () => ugOpenChest(c) });
+  const e = UG.events.find(x => !x.done && dist2(x.x, x.z, P.x, P.z) < 2.8);
+  if (e) L.unshift({ id: 'ugev' + e.id, t: UG_EVENTS[e.id].em + ' ' + UG_EVENTS[e.id].n, fn: () => ugEventView(e), c: 'b3' });
+  const b = UG.barrels.find(x => x.g.visible && dist2(x.x, x.z, P.x, P.z) < 2.4);
+  if (b) L.push({ id: 'ugoil', t: '🛢️ 등불에 기름 붓기', fn: () => { if (!b.g.visible) return; b.g.visible = false; ugr().oil = Math.min(ugOilMax(), ugr().oil + 70); sfx(640, .15, 'sine', .05); toast('🏮 기름 +70'); updateHud(true); }, c: 'b3' });
+  if (ugr().oil < ugOilMax() - 35 && R.bag.includes('coal')) L.push({ id: 'ugcoal', t: '⚫ 석탄으로 등불 지피기', fn: () => { if (!bagTake('coal')) return; ugr().oil = Math.min(ugOilMax(), ugr().oil + 35); sfx(300, .2); toast('🏮 기름 +35'); updateHud(true); } });
+});
+F9_MAP.push(dot => { if (ugEntrance) dot(ugEntrance.x, ugEntrance.z, '#f97316', 3.5); });
+addEventListener('keydown', e => {
+  if (e.repeat || !R || !R.alive || anyPanel()) return;
+  if (e.code === 'KeyT') ugUse('bomb');
+  if (e.code === 'KeyY') ugUse('oil');
+  if (e.code === 'KeyU') ugOpen();
+});
+let ugBadgeT = 0;
+F9_TICK.push(dt => {
+  ugBadgeT -= dt;
+  if (ugBadgeT > 0) return;
+  ugBadgeT = 1;
+  ugBtn.textContent = ugStoryReady() || ugr().offer ? '⛏️ 광산 🔴' : '⛏️ 광산';
+});
+XH.start.push(() => { ugShowHud(false); ugHudSig = ''; });
+const _ugLobby = showLobby;
+showLobby = function () {
+  _ugLobby();
+  ugShowHud(false);
+};
+
+/* =====================================================================
+   📕 로비 '폐광 기록': 광석·유물 도감과 영구 광부 상점 · 업적
+   ===================================================================== */
+const UG_DEPTH_REW = [
+  { n: 3, dia: 6 }, { n: 5, dia: 10 }, { n: 8, dia: 14 }, { n: 10, dia: 18, totem: 1 }, { n: 15, dia: 30, totem: 1 }, { n: 20, dia: 50, totem: 2 }
+];
+const ugDepthReady = r => ugm().best >= r.n && !ugm().claim[r.n];
+function ugDepthClaim(n) {
+  const r = UG_DEPTH_REW.find(x => x.n === n);
+  if (!r || !ugDepthReady(r)) return false;
+  ugm().claim[n] = 1;
+  xGive(r.dia, r.totem || 0);
+  toast('📕 ' + n + '층 도달 보상! ' + xRewardText(r.dia, r.totem || 0));
+  return true;
+}
+function ugBuyPerk(id) {
+  const p = UG_PERKS[id];
+  if (!p) return false;
+  const lv = ugPerk(id);
+  if (lv >= p.cost.length) return false;
+  if (S.dia < p.cost[lv]) { toast('💎 다이아가 부족해요 (' + p.cost[lv] + ' 필요)'); return false; }
+  S.dia -= p.cost[lv];
+  ugm().perk[id] = lv + 1;
+  sfx(900, .2);
+  toast(p.em + ' ' + p.n + ' ' + (lv + 1) + '단계! 새 게임부터 확실하게 적용돼요');
+  saveNow();
+  return true;
+}
+MORE.push({
+  id: 'ug', em: '📕', n: '폐광 기록', d: '깊이 · 광석 · 유물 · 광부 상점',
+  badge: () => UG_DEPTH_REW.some(ugDepthReady),
+  html() {
+    const m = ugm();
+    let h = `<div class="stats"><span>📏 최고 ${m.best}층</span><span>💎 골렘 ${m.golem}</span><span>🚪 탐험 ${m.visits}</span><span>📦 납품 ${m.orders}</span><span>📖 이야기 ${m.story}/${UG_STORY.length}</span></div><h3>📏 깊이 보상</h3>`;
+    h += UG_DEPTH_REW.map(r => row9(m.claim[r.n] ? '✅' : m.best >= r.n ? '🎁' : '🔒', '지하 ' + r.n + '층 도달', xRewardText(r.dia, r.totem || 0), ugDepthReady(r) ? `<button class="eq" data-ugd="${r.n}">받기</button>` : '')).join('');
+    h += '<h3>🛒 광부 상점 (영구 · 💎)</h3>' + Object.keys(UG_PERKS).map(id => {
+      const p = UG_PERKS[id], lv = ugPerk(id), max = lv >= p.cost.length;
+      return row9(p.em, p.n + ' ' + lv + '/' + p.cost.length, max ? p.t(lv) : '다음: ' + p.t(lv + 1), max ? '<button class="dis">완성</button>' : `<button class="${S.dia >= p.cost[lv] ? 'rb' : 'dis'}" data-ugp="${id}">💎 ${p.cost[lv]}</button>`);
+    }).join('');
+    h += '<h3>⛏️ 광석 도감</h3><div class="grid">' + Object.keys(ORES).map(k => `<div class="cls" style="opacity:${m.ore[k] ? 1 : .4}"><div class="e">${m.ore[k] ? ORES[k].em : '❔'}</div><b>${m.ore[k] ? ORES[k].n : '???'}</b>지하 ${ORES[k].min}층부터<br>${fmt(m.ore[k] | 0)}개</div>`).join('') + '</div>';
+    h += '<h3>🏺 유물 도감 ' + Object.keys(RELICS).filter(k => m.relics[k]).length + '/' + Object.keys(RELICS).length + '</h3><div class="grid">' + Object.keys(RELICS).map(k => `<div class="cls" style="opacity:${m.relics[k] ? 1 : .4}"><div class="e">${m.relics[k] ? RELICS[k].em : '❔'}</div><b>${m.relics[k] ? RELICS[k].n : '???'}</b>${m.relics[k] ? RELICS[k].t : '아직 못 찾았어요'}</div>`).join('') + '</div>';
+    h += '<h3>🪨 갱도 안내</h3>' + UG_THEMES.map(t => row9(t.em, '지하 ' + t.from + '층부터 · ' + t.n, [...new Set(t.mobs)].map(k => MOB[k].n).join(' · '))).join('');
+    return h;
+  },
+  bind(q) {
+    q('[data-ugd]').forEach(b => { b.onclick = () => { ugDepthClaim(+b.dataset.ugd); renderLobby(); }; });
+    q('[data-ugp]').forEach(b => { b.onclick = () => { ugBuyPerk(b.dataset.ugp); renderLobby(); }; });
+  }
+});
+ACH_LIST.push(
+  { id: 'ug1', em: '⛏️', n: '지하의 문', d: '갱도에 처음 들어가기', v: () => ugm().visits, g: 1, dia: 4 },
+  { id: 'ug5', em: '📏', n: '깊은 숨', d: '지하 5층 도달', v: () => ugm().best, g: 5, dia: 10 },
+  { id: 'ug12', em: '🌋', n: '심장부 도달', d: '지하 12층 도달', v: () => ugm().best, g: 12, dia: 30, totem: 1 },
+  { id: 'ugore', em: '🟤', n: '부지런한 광부', d: '광석 200개 모으기', v: () => f9sum(ugm().ore), g: 200, dia: 18 },
+  { id: 'ugkind', em: '💎', n: '광석 수집가', d: '다섯 가지 광석 모두 캐기', v: () => Object.keys(ORES).filter(k => ugm().ore[k]).length, g: 5, dia: 20 },
+  { id: 'uggo', em: '🗿', n: '골렘 사냥꾼', d: '수정 골렘 3번 쓰러뜨리기', v: () => ugm().golem, g: 3, dia: 25 },
+  { id: 'ugrel', em: '🏺', n: '유물 학자', d: '유물 10종 찾기', v: () => Object.keys(RELICS).filter(k => ugm().relics[k]).length, g: 10, dia: 25 },
+  { id: 'ugbomb', em: '🧨', n: '발파 기술자', d: '폭약 20번 사용', v: () => ugm().bombs, g: 20, dia: 12 },
+  { id: 'ugord', em: '📦', n: '믿음직한 납품', d: '광석 의뢰 12번 납품', v: () => ugm().orders, g: 12, dia: 15 },
+  { id: 'ugtale', em: '📖', n: '할아버지의 마지막 이야기', d: '광부 이야기를 끝까지', v: () => ugm().story, g: UG_STORY.length, dia: 35, totem: 1 }
+);
+MORE.find(x => x.id === 'ach').d = ACH_LIST.length + '가지 목표 · 보상';
+QUIZ.push(
+  ['지하 폐광에서 광석을 캐려면?', ['도끼로 두드려요', '낚싯대를 써요', '횃불을 던져요', '손으로 파요'], 0, '광맥 가까이에서 공격 버튼을 누르면 도끼로 캐요.'],
+  ['수정 골렘은 몇 층마다 나올까요?', ['2층', '3층', '5층', '9층'], 2, '5의 배수 층에서 사다리를 지켜요.'],
+  ['등불 기름이 다 떨어지면?', ['어두워지고 다쳐요', '지상으로 돌아가요', '광석이 사라져요', '아무 일 없어요'], 0, '기름병·기름통·석탄으로 채워요.'],
+  ['광부 망령에게 잘 통하는 것은?', ['손전등', '당근', '미끼', '침대'], 0, '손전등 빛을 비추면 피해를 받아요.']
+);
+TIPS.push(
+  '갱도에 가기 전에 석탄을 챙기면 등불 기름 대신 쓸 수 있어요.',
+  '가시 함정은 올라오기 직전에 끝이 살짝 보여요. 그때 기다려요.',
+  '폭약은 광맥 여러 개를 한 번에 부술 수 있어요.',
+  '위험하면 귀환 밧줄을 써요. 광석을 하나도 잃지 않아요.'
+);
+
 requestAnimationFrame(loop);
-window.__f99 = { f9: () => ({ f9r, f9m, wxId, weatherAt, setWx: v => { wxForce = v; }, FS, fishStart, fishBite, fishPull, plantSeed, reapCrop, waterCrop, smokerPut, smokerTake, drinkWater, throwItem, throwCycle, bossSpawn, bossAlive, petFeed, petCommand, useSite, siteReady, crateDrop, crateOpen, reqList, reqState, f9req, reqClaim, traderDeals, trade, openCamp, f9buff, giveBuff, inBeam, nearLamp, FX: () => FX9, hurtPlayer: (a, b) => hurtPlayer(a, b), IT, MOB, DEALS, ACH_LIST, achClaim, saveNow, showLobby, closeAll, harvest, useItem, mergeMeta, setS: v => { S = v; }, openPanel }), damageMob, ext: () => ({ EVENTS, evTrigger, dqToday, wkToday, QUIZ, MORE, XH, KITS, CURSES, RESEARCH, rsStart, rsTick, rsLv, DIFFS, BLESS, TALENTS, tRank, lvAddXp, lvInfo, wsBegin, atStamp, luOpen, scAnswer, scToday, evShow, buSet, tsMake, seClaim, cbkKinds }), LB, enterHub, updateLobby, teleportGo, S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
+window.__f99 = { ug: () => ({ UG: () => UG, ugr, ugm, ugEnter, ugDescend, ugClimb, ugLeave, ugPlan, ugDistances, ugForge, ugMake, ugUse, ugBoom, ugMine, ugBreakOre, ugNearestOre, ugGainOre, ugOffer, ugTakeRelic, ugOpenChest, ugDoEvent, ugOpen, ugStoryClaim, ugStoryReady, ugOrders, ugDeliver, ugBuyPerk, ugDepthClaim, ugSpawn, ugEntrance: () => ugEntrance, ugSolid, ugColOf, ugRowOf, snapshot: () => snapshot(), UG_EVENTS, UG_X, FORGE, RELICS }), f9: () => ({ f9r, f9m, wxId, weatherAt, setWx: v => { wxForce = v; }, FS, fishStart, fishBite, fishPull, plantSeed, reapCrop, waterCrop, smokerPut, smokerTake, drinkWater, throwItem, throwCycle, bossSpawn, bossAlive, petFeed, petCommand, useSite, siteReady, crateDrop, crateOpen, reqList, reqState, f9req, reqClaim, traderDeals, trade, openCamp, f9buff, giveBuff, inBeam, nearLamp, FX: () => FX9, hurtPlayer: (a, b) => hurtPlayer(a, b), IT, MOB, DEALS, ACH_LIST, achClaim, saveNow, showLobby, closeAll, harvest, useItem, mergeMeta, setS: v => { S = v; }, openPanel }), damageMob, ext: () => ({ EVENTS, evTrigger, dqToday, wkToday, QUIZ, MORE, XH, KITS, CURSES, RESEARCH, rsStart, rsTick, rsLv, DIFFS, BLESS, TALENTS, tRank, lvAddXp, lvInfo, wsBegin, atStamp, luOpen, scAnswer, scToday, evShow, buSet, tsMake, seClaim, cbkKinds }), LB, enterHub, updateLobby, teleportGo, S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
 })();
