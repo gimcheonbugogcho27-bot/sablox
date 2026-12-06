@@ -1,6 +1,6 @@
 /* =====================================================================
    지옥의 탑 (Tower of Hell) — 게임 데이터
-   구간 21종 · 탑 4종 · 부적 · 펫 · 이벤트 · 주간 도전 · 장비 6종 · 변덕(뮤테이터) 5종 · 트레일 · 칭호 · 상점 · 미션 · 업적
+   구간 26종 · 탑 4종 · 원정 · 무한 탑 · 수호자 · 특기 · 공방 · 부적 · 펫 · 이벤트 · 주간 도전 · 장비 6종 · 변덕(뮤테이터) 5종 · 트레일 · 칭호 · 상점 · 미션 · 업적
    ===================================================================== */
 (function () {
   'use strict';
@@ -175,7 +175,7 @@
     { id: 'gm300', n: '동전 청소기', d: '탑 동전 300개', k: 'gems', v: 300, coin: 500 },
     { id: 'ev20', n: '어떤 일에도 침착', d: '돌발 이벤트 20번', k: 'events', v: 20, coin: 400 },
     { id: 'cx10', n: '구간 탐험가', d: '서로 다른 구간 10종 통과', k: 'kinds', v: 10, coin: 400 },
-    { id: 'cx21', n: '구간 박사', d: '모든 구간 21종 통과', k: 'kinds', v: 21, coin: 1500 },
+    { id: 'cx21', n: '구간 박사', d: '서로 다른 구간 21종 통과', k: 'kinds', v: 21, coin: 1500 },
     { id: 'ms5', n: '구간 장인', d: '숙련 별 합계 15개', k: 'mastery', v: 15, coin: 700 },
     { id: 'md3', n: '메달 수집', d: '메달 있는 탑 3곳', k: 'medals', v: 3, coin: 600 },
     { id: 'gold1', n: '금빛 질주', d: '금메달 획득', k: 'golds', v: 1, coin: 700 },
@@ -198,5 +198,105 @@
     { id: 'ti_king', g: '✨ 전용', n: '👑 지옥탑 정복자 칭호', t: '이름 옆에 멋진 칭호', rb: 80, k: 'title', v: '👑 지옥탑 정복자' }
   ];
 
-  window.TOHD = { SECTIONS, SECTIPS, TOWERS, MEDALS, MEDALDEF, CHARMS, PETS, PETNEED, EVENTS, WEEKLY, MUTATORS, GEARS, TRAILS, TITLES, STARTGEAR, UPGRADES, MISSIONS, ACHS, RBSHOP };
+  /* =============== 모험 확장: 새 구간 · 원정 · 무한 탑 · 수호자 · 특기 · 공방 =============== */
+  SECTIONS.push(
+    { id: 'firejet', n: '불기둥 복도', em: '♨️', hard: 3 },
+    { id: 'piston', n: '밀치기 다리', em: '🥊', hard: 3 },
+    { id: 'switch', n: '스위치 다리', em: '🔘', hard: 2 },
+    { id: 'updraft', n: '상승 기류', em: '🎈', hard: 2 },
+    { id: 'keygate', n: '열쇠 문', em: '🗝️', hard: 3 }
+  );
+  Object.assign(SECTIPS, {
+    firejet: '불은 좌우가 번갈아 나와요. 꺼진 쪽으로 옮겨 가요.', piston: '주먹이 들어간 직후에 지나가요. 맞으면 밀려나요!',
+    switch: '노란 스위치를 밟으면 다리가 잠깐 생겨요. 바로 건너요.', updraft: '바람 기둥 안에서 충분히 떠오른 뒤 앞 발판으로 넘어가요.',
+    keygate: '양옆 발판의 열쇠를 모두 모으면 문이 열려요.'
+  });
+
+  /* 원정: 장(章)마다 정해진 구간을 목숨 제한으로 돌파 · 별 3개 = 클리어 / 제한 시간 / 추락 수 */
+  const st = (id, n, secs, par, falls, mu) => ({ id, n, secs, par, falls, mu: mu || [] });
+  const CHAPTERS = [
+    { id: 'c1', n: '이끼 낀 입구', em: '🌿', coin: 800, stages: [
+      st('c1a', '첫걸음', ['stairs', 'zigzag'], 45, 1), st('c1b', '다리 건너기', ['beams', 'switch'], 50, 1),
+      st('c1c', '바람의 우물', ['updraft', 'bounce', 'stairs'], 65, 2), st('c1d', '입구의 시험', ['lava', 'switch', 'ladder'], 75, 2)] },
+    { id: 'c2', n: '톱니 공장', em: '⚙️', coin: 1100, stages: [
+      st('c2a', '벨트 라인', ['conveyor', 'movers'], 55, 2), st('c2b', '주먹 통로', ['piston', 'stairs', 'piston'], 70, 2),
+      st('c2c', '압축실', ['crusher', 'spinners', 'switch'], 85, 3), st('c2d', '야간 근무', ['conveyor', 'laser', 'keygate'], 90, 3, ['fog'])] },
+    { id: 'c3', n: '화산 심장', em: '🌋', coin: 1500, stages: [
+      st('c3a', '불길 복도', ['firejet', 'lava'], 55, 2), st('c3b', '굴러오는 위협', ['roller', 'firejet', 'tiles'], 85, 3),
+      st('c3c', '끓어오름', ['lava', 'updraft', 'movers'], 75, 3, ['lava']), st('c3d', '심장부', ['firejet', 'pendulum', 'crusher', 'keygate'], 125, 4)] },
+    { id: 'c4', n: '얼음 하늘', em: '🧊', coin: 1900, stages: [
+      st('c4a', '살얼음', ['ice', 'tiles'], 60, 3), st('c4b', '눈보라 다리', ['wind', 'ice', 'beams'], 85, 3),
+      st('c4c', '달빛 점프', ['poles', 'updraft', 'blink'], 85, 3, ['lowgrav']), st('c4d', '빙벽 정상', ['ice', 'orbit', 'piston', 'blink'], 135, 4, ['slip'])] },
+    { id: 'c5', n: '왕좌의 길', em: '👑', coin: 2600, stages: [
+      st('c5a', '시험의 문', ['keygate', 'laser', 'gauntlet'], 95, 3), st('c5b', '무자비', ['pendulum', 'poles', 'firejet'], 95, 3, ['fast']),
+      st('c5c', '혼돈', ['orbit', 'portal', 'piston', 'crusher'], 125, 4, ['fog']), st('c5d', '왕좌', ['gauntlet', 'keygate', 'firejet', 'pendulum', 'poles'], 175, 5)] }
+  ];
+
+  /* 무한 탑 유물: k = 효과 종류, v = 한 개당 크기, max = 중첩 */
+  const RELICS = [
+    { id: 'boots', n: '바람 장화', em: '👢', d: '이동 속도 +8%', k: 'speed', v: .08, max: 3 },
+    { id: 'frog', n: '개구리 반지', em: '🐸', d: '점프 힘 +6%', k: 'jump', v: .06, max: 3 },
+    { id: 'cloud', n: '구름 조각', em: '☁️', d: '중력 -8%', k: 'grav', v: .08, max: 2 },
+    { id: 'sand', n: '느린 모래', em: '⌛', d: '움직이는 장애물 -10%', k: 'slow', v: .1, max: 3 },
+    { id: 'purse', n: '황금 지갑', em: '💰', d: '층 보상 +25%', k: 'coin', v: .25, max: 4 },
+    { id: 'heart', n: '불사조 깃', em: '❤️‍🔥', d: '목숨 +2', k: 'life', v: 2, max: 9, once: true },
+    { id: 'watch', n: '회중시계', em: '🕰️', d: '층 제한 시간 +20초', k: 'time', v: 20, max: 3 },
+    { id: 'ward', n: '수호 문장', em: '🛡️', d: '층마다 장애물 1번 방어', k: 'ward', v: 1, max: 2 },
+    { id: 'bag', n: '마법 가방', em: '🎒', d: '층마다 무작위 장비 1개', k: 'gear', v: 1, max: 2 },
+    { id: 'core', n: '특기 증폭기', em: '🔋', d: '특기 대기시간 -20%', k: 'cd', v: .2, max: 3 },
+    { id: 'wing', n: '작은 날개', em: '🪽', d: '공중 점프 +1', k: 'air', v: 1, max: 1 },
+    { id: 'gamble', n: '도박 주사위', em: '🎲', d: '보상 +60% 대신 장애물 +15% 빠름', k: 'risk', v: 1, max: 2 }
+  ];
+
+  /* 수호자: atk = 사용하는 공격, hp = 필요한 수정 수, gap = 공격 간격 */
+  const GUARDIANS = [
+    { id: 'golem', n: '이끼 골렘', em: '🗿', col: '#65a30d', hp: 6, gap: 3.4, time: 150, coin: 600, lvl: 1, atk: ['rock', 'ring'] },
+    { id: 'piper', n: '톱니 감독관', em: '🤖', col: '#64748b', hp: 8, gap: 3, time: 170, coin: 900, lvl: 5, atk: ['lane', 'beam', 'ring'] },
+    { id: 'wyrm', n: '용암 이무기', em: '🐉', col: '#dc2626', hp: 10, gap: 2.6, time: 190, coin: 1300, lvl: 10, atk: ['rock', 'orb', 'lane'] },
+    { id: 'king', n: '지옥의 왕', em: '😈', col: '#7e22ce', hp: 14, gap: 2.2, time: 240, coin: 2200, lvl: 15, atk: ['ring', 'rock', 'lane', 'beam', 'orb'] }
+  ];
+
+  /* 특기 (E 키 또는 버튼) */
+  const SKILLS = [
+    { id: 'dash', n: '순간 돌진', em: '💨', d: '보는 방향으로 빠르게 돌진해요', cd: 9, price: 800 },
+    { id: 'hover', n: '공중 정지', em: '🕊️', d: '1.4초 동안 떨어지지 않아요', cd: 14, price: 1500 },
+    { id: 'slow', n: '시간 늦추기', em: '🐌', d: '5초 동안 움직이는 장애물이 느려져요', cd: 22, price: 2200 },
+    { id: 'recall', n: '되감기', em: '⏪', d: '3초 전 위치로 돌아가요', cd: 25, price: 3000 }
+  ];
+
+  /* 공방 재료 · 레시피 (cost = 재료 수) */
+  const MATS = [
+    { id: 'bolt', n: '나사', em: '🔩' }, { id: 'spring', n: '스프링', em: '🌀' },
+    { id: 'gem', n: '수정 가루', em: '💠' }, { id: 'core', n: '수호자 핵', em: '🟣' }
+  ];
+  const ITEMS = [
+    { id: 'chute', n: '낙하산', em: '🪂', d: '10초 동안 천천히 떨어져요', cost: { bolt: 3, spring: 1 } },
+    { id: 'shoes', n: '용수철 신발', em: '🥾', d: '12초 동안 점프 +22%', cost: { spring: 4 } },
+    { id: 'jam', n: '전파 방해기', em: '📡', d: '6초 동안 움직이는 장애물 정지', cost: { bolt: 4, gem: 2 } },
+    { id: 'sand', n: '시간 모래', em: '⏱️', d: '남은 시간 +30초', cost: { gem: 3 } },
+    { id: 'vac', n: '동전 회오리', em: '🌪️', d: '주변 25m의 동전을 모두 주워요', cost: { bolt: 2, spring: 2 } },
+    { id: 'net', n: '안전 그물', em: '🕸️', d: '다음 낙하 1번을 마지막 발판으로 구조해요', cost: { bolt: 3, spring: 3, gem: 1 } },
+    { id: 'heart', n: '생명 물약', em: '🧪', d: '원정·무한·수호자에서 목숨 +1', cost: { gem: 4, core: 1 } },
+    { id: 'box', n: '장비 상자', em: '📦', d: '빈 칸을 무작위 장비로 채워요', cost: { bolt: 5, spring: 2 } }
+  ];
+  /* 영구 설비: 레벨마다 cost × 레벨 */
+  const BENCH = [
+    { id: 'sieve', n: '재료 체', em: '🧺', d: '구간 통과 때 재료를 하나 더 얻을 확률 +15%', max: 4, cost: { bolt: 6, gem: 2 } },
+    { id: 'press', n: '압축 제작기', em: '🏭', d: '제작할 때 하나 더 만들 확률 +12%', max: 4, cost: { spring: 6, core: 1 } },
+    { id: 'belt', n: '공구 벨트', em: '🧰', d: '라운드마다 각 아이템 사용 횟수 +1', max: 2, cost: { bolt: 10, spring: 8, core: 2 } }
+  ];
+
+  /* 모험 업적 (직접 받기) */
+  const ADVACHS = [
+    { id: 'a_st1', n: '원정 시작', k: 'stars', v: 3, coin: 300 }, { id: 'a_st30', n: '별 수집 원정대', k: 'stars', v: 30, coin: 1500 },
+    { id: 'a_st60', n: '완벽한 원정', k: 'stars', v: 60, coin: 5000 }, { id: 'a_en5', n: '다섯 층 너머', k: 'floor', v: 5, coin: 500 },
+    { id: 'a_en12', n: '하늘 끝으로', k: 'floor', v: 12, coin: 1800 }, { id: 'a_rel', n: '유물 감정가', k: 'relics', v: 10, coin: 900 },
+    { id: 'a_bs1', n: '첫 수호자 격파', k: 'bosses', v: 1, coin: 600 }, { id: 'a_bs4', n: '모든 수호자 격파', k: 'bosses', v: 4, coin: 3000 },
+    { id: 'a_cr10', n: '견습 장인', k: 'crafts', v: 10, coin: 500 }, { id: 'a_cr60', n: '대장장이', k: 'crafts', v: 60, coin: 1800 },
+    { id: 'a_sk50', n: '특기 달인', k: 'skills', v: 50, coin: 900 }, { id: 'a_cry', n: '수정 사냥꾼', k: 'crystals', v: 100, coin: 1500 }
+  ];
+  /* 업적 항목 이름 */
+  const ADVKEY = { stars: '원정 별', floor: '무한 탑 최고 층', relics: '발견한 유물 종류', bosses: '격파한 수호자', crafts: '제작 횟수', skills: '특기 사용', crystals: '부순 수정' };
+
+  window.TOHD = { CHAPTERS, RELICS, GUARDIANS, SKILLS, MATS, ITEMS, BENCH, ADVACHS, ADVKEY, SECTIONS, SECTIPS, TOWERS, MEDALS, MEDALDEF, CHARMS, PETS, PETNEED, EVENTS, WEEKLY, MUTATORS, GEARS, TRAILS, TITLES, STARTGEAR, UPGRADES, MISSIONS, ACHS, RBSHOP };
 })();

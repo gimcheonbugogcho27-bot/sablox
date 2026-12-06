@@ -2,8 +2,9 @@
    지옥의 탑 (Tower of Hell) — SABLOX
    - 매 라운드 새로 만들어지는 탑을 시간 안에 꼭대기까지!
    - 체크포인트 없음 · 떨어지면 처음부터 (연습 모드는 구간마다 저장)
-   - 구간 21종 · 탑 4종 + 훈련장 · 부적 · 펫 · 돌발 이벤트 · 도감 · 주간 도전
+   - 구간 26종 · 탑 4종 + 훈련장 · 부적 · 펫 · 돌발 이벤트 · 도감 · 주간 도전
    - 장비 6종 · 변덕 5종 · 봇 경쟁 · 상점 · 미션 · 업적
+   - 모험: 원정 20단계 · 무한 탑(유물) · 수호자 4종 · 특기 · 제작 공방
    ===================================================================== */
 (() => {
 'use strict';
@@ -34,6 +35,7 @@ function mulberry(seed) {
 }
 const D = window.TOHD;
 const { SECTIONS, SECTIPS, TOWERS, MEDALS, MEDALDEF, CHARMS, PETS, PETNEED, EVENTS, WEEKLY, MUTATORS, GEARS, TRAILS, TITLES, STARTGEAR, UPGRADES, MISSIONS, ACHS, RBSHOP } = D;
+const { CHAPTERS, RELICS, GUARDIANS, SKILLS, MATS, ITEMS, BENCH, ADVACHS, ADVKEY } = D;
 const GMAP = {}; GEARS.forEach(g => { GMAP[g.id] = g; });
 const MUMAP = {}; MUTATORS.forEach(m => { MUMAP[m.id] = m; });
 const TRMAP = {}; TRAILS.forEach(t => { TRMAP[t.id] = t; });
@@ -114,15 +116,16 @@ function defSave() {
     set: { sound: 1, quality: 1, view: 'tp', shake: 1, sens: 1, events: 1, split: 1 },
     sec: {}, medal: {}, tbest: {}, charm: '', pet: '', petXp: {}, hist: [], week: null, deaths: {},
     st: { combo: 0, stars: 0, gems: 0, events: 0, dailyWins: 0, proWins: 0, easyWins: 0, trains: 0, portals: 0 },
-    dly: { day: '', best: 0, done: 0 }, ghost: null, cards: {}, road: {}
+    dly: { day: '', best: 0, done: 0 }, ghost: null, cards: {}, road: {}, adv: defAdv()
   };
 }
 let S = defSave();
 let user = null, RB = 0, RBADMIN = false;
 function merge(d) {
   const s = defSave();
+  s.adv = normAdv(d && d.adv);
   if (d && typeof d === 'object' && d.v) {
-    for (const k in s) if (d[k] !== undefined) s[k] = d[k];
+    for (const k in s) if (k !== 'adv' && d[k] !== undefined) s[k] = d[k];
     for (const k of ['upg', 'rbp', 'ach', 'set']) s[k] = Object.assign(defSave()[k], d[k] || {});
     const own = d.own || {};
     s.own = { charm: Object.assign({}, own.charm), pet: Object.assign({}, own.pet), trail: Object.assign({ none: 1 }, d.own && d.own.trail), title: Object.assign({ '': 1 }, d.own && d.own.title), startGear: Object.assign({}, d.own && d.own.startGear) };
@@ -320,10 +323,11 @@ function clearWorld() {
 }
 function buildTower(seed, cfg) {
   cfg = cfg || {};
-  const count = cfg.secs || SEC_COUNT;
+  const count = cfg.secs == null ? SEC_COUNT : cfg.secs;
   clearWorld();
   const R = mulberry(seed);
   W = { blinks: [], lasers: [], crushers: [], rollers: [], winds: [], orbits: [], portals: [], gems: [], star: null, hzT: 0, group: new THREE.Group(), boxes: [], movers: [], spinners: [], pends: [], ladders: [], tiles: [], pickups: [], rests: [], secs: [], top: 0, seed };
+  advWorldInit(W);
   scene.add(W.group);
   const c = { x: 0, y: 0, z: 0, h: 0 };
   addBox(0, -.5, 0, 3.4, .5, 3.4, 'solid', '#e2e8f0');
@@ -530,9 +534,9 @@ function inputVec() {
   return [ix, iy];
 }
 const muHas = id => MT.mu.includes(id);
-function gravMul() { return (muHas('lowgrav') ? .5 : 1) * (P.gravT > 0 ? .45 : 1) * (evOn('moon') ? .6 : 1); }
-function speedNow() { return 9 * (1 + upLv('speed') * .03) * (muHas('fast') ? 1.5 : 1) * (P.speedT > 0 ? 1.6 : 1) * (evOn('wind') ? 1.3 : 1); }
-function jumpV() { return 15 * (1 + upLv('jump') * .03 + petBonus('jump')); }
+function gravMul() { return advGravMul() * (muHas('lowgrav') ? .5 : 1) * (P.gravT > 0 ? .45 : 1) * (evOn('moon') ? .6 : 1); }
+function speedNow() { return 9 * advSpeedMul() * (1 + upLv('speed') * .03) * (muHas('fast') ? 1.5 : 1) * (P.speedT > 0 ? 1.6 : 1) * (evOn('wind') ? 1.3 : 1); }
+function jumpV() { return 15 * advJumpMul() * (1 + upLv('jump') * .03 + petBonus('jump')); }
 function overlapBox(b, x, y, z, m) {
   m = m || 0;
   return x + PW > b.x - b.hx + m && x - PW < b.x + b.hx - m && y + PH > b.y - b.hy + m && y < b.y + b.hy - m + (m ? 0 : 0) && z + PW > b.z - b.hz + m && z - PW < b.z + b.hz - m;
@@ -568,11 +572,12 @@ function physStep(dt) {
   if (S.charm === 'feather' && P.jumpHeld && !P.grounded && P.vy < -6) P.vy = -6;
   // 점프
   P.coyote -= dt; P.jbuf -= dt;
-  if (P.grounded) { P.coyote = .1; P.airJ = S.rbp.dj ? 1 : 0; }
+  if (P.grounded) { P.coyote = .1; P.airJ = (S.rbp.dj ? 1 : 0) + relicSum('air'); }
   if (P.jbuf > 0) {
     if (P.coyote > 0) { P.vy = jumpV(); P.coyote = 0; P.jbuf = 0; P.grounded = false; MT.jumps++; jumpSfx(); bumpMission('jumps', 1); }
     else if (P.airJ > 0 && !P.climb) { P.vy = jumpV() * .9; P.airJ--; P.jbuf = 0; MT.jumps++; jumpSfx(); bumpMission('jumps', 1); puff(P.x, P.y, P.z, '#fff', 6, 2); }
   }
+  kitPhys();
   // 컨베이어
   let ex = 0, ez = 0;
   if (P.ground && P.ground.kind === 'conv' && P.grounded) { ex = P.ground.cdir[0] * P.ground.cv; ez = P.ground.cdir[1] * P.ground.cv; }
@@ -716,7 +721,7 @@ if (isTouch) document.body.classList.add('touch');
 let tNow = 0;
 function updWorld(dt) {
   tNow += dt;
-  const hdt = evOn('freeze') ? 0 : dt;
+  const hdt = evOn('freeze') ? 0 : dt * advHazMul();
   W.hzT += hdt;
   for (const b of W.movers) {
     const m = b.mv, o = Math.sin(tNow * m.sp + m.ph) * m.amp;
@@ -749,6 +754,7 @@ function updWorld(dt) {
   }
   if (W.glow) { W.glow.rotation.y += dt; W.glow.scale.setScalar(2.4 + Math.sin(tNow * 3) * .2); }
   updExtra(dt);
+  updAdvSections(dt);
   updGems(dt);
   // 차오르는 용암
   if (muHas('lava') && MT.state === 'run') {
@@ -776,41 +782,43 @@ function checkKill() {
       if (dx * dx + dy * dy + dz * dz < (p.r + PW * .6) * (p.r + PW * .6)) { why = 'pend'; break; }
     }
   }
-  if (!sh && !why) why = extraKill();
+  if (!sh && !why) why = extraKill() || bossHit();
   if (why && useGuard()) why = '';
   if (!why && P.y < W.lavaY + .4) why = 'lava';
   if (!why && P.y < MT.fallY) why = 'fall';
-  if (why) die(why);
+  if (why && !netSave(why)) die(why);
 }
 function die(why) {
   if (P.dead) return;
   P.dead = true; P.deadT = 0; MT.falls++; S.falls++;
   dieSfx(); shake(.45);
   puff(P.x, P.y + 1, P.z, why === 'lava' ? '#f97316' : '#ef4444', 14, 5, .35);
-  const msg = { kill: '🔴 빨간 블록!', spin: '🌀 회전 막대에 맞았어요!', pend: '🔨 철퇴에 맞았어요!', laser: '🚨 레이저!', crush: '🗜️ 납작해졌어요!', rock: '🪨 바위에 치였어요!', meteor: '☄️ 운석에 맞았어요!', lava: '🌋 용암!', fall: '💥 떨어졌어요!' }[why];
+  const msg = { kill: '🔴 빨간 블록!', spin: '🌀 회전 막대에 맞았어요!', pend: '🔨 철퇴에 맞았어요!', laser: '🚨 레이저!', crush: '🗜️ 납작해졌어요!', rock: '🪨 바위에 치였어요!', meteor: '☄️ 운석에 맞았어요!', fire: '♨️ 앗 뜨거!', boss: '👹 수호자의 공격!', lava: '🌋 용암!', fall: '💥 떨어졌어요!' }[why];
   $('deathTxt').textContent = msg;
-  noteDeath(why); noteSectionFall();
+  noteDeath(why); noteSectionFall(); advOnDeath(); KIT.dashT = KIT.hoverT = 0;
   $('deathBox').style.display = 'flex';
   $('reviveBtn').style.display = canRevive() ? 'block' : 'none';
   avatar.visible = false;
 }
 function respawn(useSafe) {
+  if (advOutOfLives()) return;
   P.dead = false; $('deathBox').style.display = 'none';
   avatar.visible = !cam.fp;
+  clearAttacks(); KIT.hist.length = 0;
   let t = null, restart = false;
   if (useSafe && P.safe) { t = P.safe; S.tokens--; toast('🔁 되돌리기! 남은 토큰 ' + S.tokens); }
   else if (MT.cp) { t = MT.cp; MT.cp = null; toast('🚩 체크포인트에서 다시!'); }
-  else if (isPrac()) t = W.rests[MT.lastRest];
+  else if (keepRest()) t = W.rests[MT.lastRest];
   else { t = W.start; restart = true; }
   P.x = t.x; P.y = t.y + .05; P.z = t.z; P.vx = P.vy = P.vz = 0; P.grounded = false;
   P.shield = 1.2; avP.shield.visible = true;
   if (restart) { MT.secDone = 0; MT.lastRest = 0; resetPickups(); }
   MT.secStart = MT.clock;
-  MT.fallY = (useSafe ? t.y : (isPrac() ? W.rests[MT.lastRest].y : t.y)) - 22;
+  MT.fallY = (useSafe ? t.y : (keepRest() ? W.rests[MT.lastRest].y : t.y)) - 22;
   if (useSafe) MT.fallY = Math.min(MT.fallY, t.y - 22);
 }
-function resetPickups() { for (const k of W.pickups) { k.taken = false; k.mesh.visible = true; k.warn = 0; } }
-const canRevive = () => S.tokens > 0 && !!P.safe && !cardOn('nosave');
+function resetPickups() { resetAdvSections(); for (const k of W.pickups) { k.taken = false; k.mesh.visible = true; k.warn = 0; } }
+const canRevive = () => !isAdv() && S.tokens > 0 && !!P.safe && !cardOn('nosave');
 $('reviveBtn').onclick = () => { if (P.dead && canRevive()) respawn(true); };
 
 function useGear(i) {
@@ -886,9 +894,12 @@ function botPos(b, t) {
 function startRound(mode, trainId) {
   const tw = towerOf(mode);
   if (tw && S.lvl < tw.lvl) { errSfx(); toast(`⭐ Lv.${tw.lvl}부터 도전할 수 있어요`); return false; }
-  MT.mode = mode; MT.trainId = trainId;
-  MT.mu = tw ? rollMutators(mode, tw.mu) : [];
-  buildTower(towerSeed(mode), towerCfg(mode, trainId));
+  const adv = advPrepare(mode, trainId);
+  if (adv === false) return false;
+  advCleanup();
+  MT.mode = mode; MT.trainId = trainId; MT.adv = adv;
+  MT.mu = adv ? adv.mu : tw ? rollMutators(mode, tw.mu) : [];
+  if (adv) advBuild(adv); else buildTower(towerSeed(mode), towerCfg(mode, trainId));
   scene.fog.near = muHas('fog') ? 6 : 80; scene.fog.far = muHas('fog') ? 55 : 260;
   MT.limit = roundLimit(mode);
   MT.t = 0; MT.secDone = 0; MT.falls = 0; MT.cp = null; MT.gearsUsed = 0; MT.jumps = 0; MT.coins = 0; MT.lastRest = 0; MT.fallY = -22;
@@ -908,7 +919,7 @@ function startRound(mode, trainId) {
   $('ovResult').classList.remove('on'); $('ovPause').classList.remove('on');
   $('muTxt').textContent = MT.mu.map(id => MUMAP[id].n).join('  ');
   $('timer').style.display = isPrac() ? 'none' : 'block';
-  buildTicks(); showPet(); rollGoals(); startGhost(); placeVendor(); applyCards(); updVendor();
+  buildTicks(); showPet(); rollGoals(); startGhost(); placeVendor(); applyCards(); updVendor(); advStart();
   renderGearBar(); resize(); updHUD();
   if (MT.mu.length) setTimeout(() => toast(MT.mu.map(id => MUMAP[id].n + ' — ' + MUMAP[id].d).join('<br>'), 3500), 600);
   bumpMission('rounds', 1);
@@ -927,7 +938,8 @@ function updRound(dt) {
   MT.clock += dt;
   S.playT += dt;
   if (P.dead) { P.deadT += dt; if (P.deadT > (canRevive() ? 3 : 1.4)) respawn(false); return; }
-  updEvents(dt); updGhost(dt); updVendor(); checkGoals();
+  updEvents(dt); updGhost(dt); updVendor(); checkGoals(); updKit(dt); updBoss(dt);
+  if (MT.state !== 'run') return;
   // 구간 통과
   for (let i = MT.lastRest + 1; i < W.rests.length; i++) {
     const r = W.rests[i];
@@ -937,7 +949,7 @@ function updRound(dt) {
     }
   }
   if (!isPrac() && MT.t >= MT.limit) return endRound(false);
-  if (MT.secDone >= secN()) return endRound(true);
+  if (!BOSS && MT.secDone >= secN()) return MT.adv && MT.adv.floor ? floorClear() : endRound(true);
   // 장비 타이머
   P.speedT = Math.max(0, P.speedT - dt); P.gravT = Math.max(0, P.gravT - dt);
   if (P.shield > 0) { P.shield -= dt; avP.shield.visible = P.shield > 0; if (P.shield <= 0) avP.shield.visible = false; }
@@ -951,14 +963,15 @@ function secClear(i) {
   const rec = recordSection(i);
   const c = Math.floor(20 * i * coinMul() * secBonus(rec) * cardMul() * (train ? .25 : 1));
   MT.coins += c; S.coins += c; addXp(Math.floor((8 + i * 2) * (train ? .3 : 1) * (1 + petBonus('xp'))));
-  if (!train && MT.mode !== 'easy') S.bestSec = Math.max(S.bestSec, Math.min(i, SEC_COUNT));
-  feedPet(1);
+  if (!train && !isAdv() && MT.mode !== 'easy') S.bestSec = Math.max(S.bestSec, Math.min(i, SEC_COUNT));
+  feedPet(1); sectionDrop();
   if (rec && rec.time <= 15) MT.quick = 1;
   jingle();
   banner(i >= secN() ? '🏆 꼭대기!' : `✅ ${i}구간 통과`, '#4ade80', 1300, '🪙 +' + fmtInt(c) + splitText(rec));
   checkAch();
 }
 function endRound(win) {
+  if (isAdv()) { clearEvent(); return advEnd(win); }
   MT.state = 'end'; MT.on = false;
   clearEvent(); checkGoals(); $('vendBox').style.display = 'none';
   const mode = MT.mode, prac = isPrac(), tw = towerOf(mode);
@@ -980,6 +993,7 @@ function endRound(win) {
   if (saveGhost(win)) extra.push(['👻 유령 기록 갱신', fmtClock(S.ghost.t)]);
   S.coins += coins; addXp(xp);
   const total = coins + MT.coins;
+  $('kitBox').style.display = 'none';
   checkAch(); updateMission(); saveNow(); submitRank();
   const rows = [
     ['🧗 통과한 구간', MT.secDone + ' / ' + secN()],
@@ -1026,6 +1040,7 @@ function updHUD() {
   if (MT.cp) tm.push('🚩');
   const gt = $('gearTimers'); gt.style.display = tm.length ? 'block' : 'none'; gt.textContent = tm.join(' ');
   updTicks(); updCompass();
+  if (isAdv()) return updAdvHud();
   // 순위표
   const me = { n: user && user.name || '나', s: MT.secDone + (P.y / Math.max(1, W.top)) * .01, me: 1 };
   const list = MT.bots.map(b => ({ n: b.name, s: b.prog })); list.push(me);
@@ -1060,9 +1075,9 @@ function checkAch() {
    12. 로비
    ===================================================================== */
 let lobbyTab = 'play';
-const TABS = [['play', '🎮 플레이'], ['tower', '🗼 탑'], ['pet', '🐾 동료'], ['codex', '📖 도감'], ['log', '📊 기록·보상'], ['shop', '🛒 상점'], ['upg', '💪 강화'], ['miss', '📋 미션'], ['ach', '🏅 업적'], ['rank', '🏆 순위'], ['rb', '💎 R$'], ['set', '⚙️ 설정']];
+const TABS = [['play', '🎮 플레이'], ['tower', '🗼 탑'], ['adv', '🧭 모험'], ['craft', '🔧 공방'], ['pet', '🐾 동료'], ['codex', '📖 도감'], ['log', '📊 기록·보상'], ['shop', '🛒 상점'], ['upg', '💪 강화'], ['miss', '📋 미션'], ['ach', '🏅 업적'], ['rank', '🏆 순위'], ['rb', '💎 R$'], ['set', '⚙️ 설정']];
 function toLobby() {
-  MT.on = false; MT.state = 'idle'; clearBots(); clearEvent(); removeGhost(); vend = null; $('vendBox').style.display = 'none'; $('splitTxt').textContent = '';
+  MT.on = false; MT.state = 'idle'; advCleanup(); $('kitChip').style.display = 'none'; clearBots(); clearEvent(); removeGhost(); vend = null; $('vendBox').style.display = 'none'; $('splitTxt').textContent = '';
   $('hud').style.display = 'none'; $('deathBox').style.display = 'none'; $('ovResult').classList.remove('on');
   scene.fog.near = 80; scene.fog.far = 260;
   buildTower(Math.floor(Math.random() * 1e9));
@@ -1078,7 +1093,7 @@ function renderLobby() {
   $('lbTabs').innerHTML = TABS.map(t => `<button data-t="${t[0]}" class="${t[0] === lobbyTab ? 'on' : ''}">${t[1]}</button>`).join('');
   $('lbTabs').querySelectorAll('button').forEach(b => { b.onclick = () => { lobbyTab = b.dataset.t; sfx(600, .05); renderLobby(); if (lobbyTab === 'rank') reqRank(); }; });
   const body = $('lbBody');
-  body.innerHTML = ({ tower: lobbyTower, pet: lobbyPet, codex: lobbyCodex, log: lobbyLog, play: lobbyPlay, shop: lobbyShop, upg: lobbyUpg, miss: lobbyMiss, ach: lobbyAch, rank: lobbyRank, rb: lobbyRb, set: lobbySet }[lobbyTab])();
+  body.innerHTML = ({ adv: lobbyAdv, craft: lobbyCraft, tower: lobbyTower, pet: lobbyPet, codex: lobbyCodex, log: lobbyLog, play: lobbyPlay, shop: lobbyShop, upg: lobbyUpg, miss: lobbyMiss, ach: lobbyAch, rank: lobbyRank, rb: lobbyRb, set: lobbySet }[lobbyTab])();
   wireLobby();
 }
 function lobbyPlay() {
@@ -1172,6 +1187,7 @@ function wireLobby() {
   q('[data-up]', b => { b.onclick = () => { const u = UPGRADES.find(x => x.id === b.dataset.up), lv = upLv(u.id), c = upCost(u, lv); if (S.coins < c) { errSfx(); return toast('동전이 부족해요'); } S.coins -= c; S.upg[u.id] = lv + 1; jingle(); saveNow(); renderLobby(); }; });
   q('[data-mc]', b => { b.onclick = () => { const m = S.miss.list[+b.dataset.mc], d = MISSIONS.find(x => x.k === m.k); m.claimed = 1; S.coins += d.coin[m.tier]; addXp(30); jingle(); saveNow(); renderLobby(); }; });
   wireExtra(q);
+  wireAdv(q);
   q('[data-rb]', b => { b.onclick = () => rbBuy(b.dataset.rb); });
   q('[data-set]', b => {
     b.onclick = () => {
@@ -1194,9 +1210,9 @@ const secN = () => W.secs.length;
 const secIdx = sid => SECTIONS.findIndex(s => s.id === sid);
 const poolOf = ids => ids.map(secIdx);
 const POOL = {
-  low: poolOf(['stairs', 'beams', 'lava', 'bounce', 'ladder', 'zigzag', 'portal']),
-  mid: poolOf(['movers', 'tiles', 'ice', 'conveyor', 'spinners', 'lava', 'bounce', 'beams', 'blink', 'laser', 'wind', 'roller']),
-  high: poolOf(['pendulum', 'poles', 'gauntlet', 'spinners', 'ice', 'conveyor', 'movers', 'tiles', 'crusher', 'orbit', 'laser', 'roller'])
+  low: poolOf(['stairs', 'beams', 'lava', 'bounce', 'ladder', 'zigzag', 'portal', 'switch', 'updraft']),
+  mid: poolOf(['movers', 'tiles', 'ice', 'conveyor', 'spinners', 'lava', 'bounce', 'beams', 'blink', 'laser', 'wind', 'roller', 'firejet', 'piston', 'keygate']),
+  high: poolOf(['pendulum', 'poles', 'gauntlet', 'spinners', 'ice', 'conveyor', 'movers', 'tiles', 'crusher', 'orbit', 'laser', 'roller', 'firejet', 'piston', 'keygate'])
 };
 function sectionPool(tower, i, count) {
   if (tower === 'easy') return POOL.low;
@@ -1337,7 +1353,7 @@ function genExtra(sid, c, R, col) {
     lbox(c, f, y, 0, 6, 7, 'solid', col);
     return endRest(3);
   }
-  return endRest(0);
+  return genAdvSection(sid, c, R, col);
 }
 function updExtra(dt) {
   const T = W.hzT;
@@ -1403,6 +1419,7 @@ function hitsPlayer(o) {
 }
 function extraKill() {
   for (const o of W.lasers) if (o.on && hitsPlayer(o)) return 'laser';
+  for (const o of W.jets) if (o.on && hitsPlayer(o)) return 'fire';
   for (const o of W.crushers) if (hitsPlayer(o)) return 'crush';
   for (const r of W.rollers) {
     const cy = clamp(r.y, P.y, P.y + PH), dx = P.x - r.x, dy = cy - r.y, dz = P.z - r.z;
@@ -1826,7 +1843,7 @@ function lobbyCodex() {
   }
   return h;
 }
-const WHYN = { kill: '🔴 빨간 블록', spin: '🌀 회전 막대', pend: '🔨 철퇴', lava: '🌋 용암', fall: '💥 낙하', laser: '🚨 레이저', crush: '🗜️ 압축기', rock: '🪨 바위', meteor: '☄️ 운석' };
+const WHYN = { kill: '🔴 빨간 블록', spin: '🌀 회전 막대', pend: '🔨 철퇴', lava: '🌋 용암', fall: '💥 낙하', laser: '🚨 레이저', crush: '🗜️ 압축기', rock: '🪨 바위', meteor: '☄️ 운석', fire: '♨️ 불기둥', boss: '👹 수호자' };
 function lobbyLog() {
   const st = S.st;
   let h = roadHtml();
@@ -2183,6 +2200,1011 @@ function weakHtml() {
 }
 
 /* =====================================================================
+   12-R. 새 구간 5종 (불기둥 · 밀치기 · 스위치 · 상승 기류 · 열쇠 문)
+   ===================================================================== */
+function advWorldInit(w) { w.jets = []; w.pistons = []; w.switches = []; w.drafts = []; w.keys = []; w.gates = []; }
+function genAdvSection(sid, c, R, col) {
+  let f = 3.4, y = 0;
+  const [fx, fz] = DIRS[c.h], even = c.h % 2 === 0;
+  const rx = -fz, rz = fx;
+  const endRest = hf => { f += hf + 3.4 + 1.8; return { f, y }; };
+  /* 지역 크기(앞 wf, 옆 wr)를 가진 장식 상자 */
+  const deco = (lf, top, lr, wf, h, wr, m) => {
+    const [x, z] = lpos(c, lf, lr);
+    return { x, z, y: c.y + top, hx: (even ? wr : wf) / 2, hz: (even ? wf : wr) / 2, hy: h / 2, mesh: mesh(BOX, m, even ? wr : wf, h, even ? wf : wr, x, c.y + top, z, W.group) };
+  };
+  if (sid === 'firejet') {
+    lbox(c, f + 12, 0, 0, 24, 5.4, 'solid', col);
+    const flame = basic('#fb923c', .8);
+    for (let i = 0; i < 5; i++) {
+      const ph = R.r(0, 1);
+      for (const side of [-1, 1]) {
+        const o = deco(f + 4 + i * 4, 1.1, side * 1.35, 1, 2.2, 2.6, flame);
+        o.ph = i * .55 + ph + (side > 0 ? 1.5 : 0); o.on = false;
+        deco(f + 4 + i * 4, .03, side * 1.35, 1.2, .05, 2.5, mat('#7c2d12'));
+        W.jets.push(o);
+      }
+    }
+    return { f: f + 24 + 3.4, y };
+  }
+  if (sid === 'piston') {
+    lbox(c, f + 12, 0, 0, 24, 3.2, 'solid', col);
+    for (let i = 0; i < 5; i++) {
+      const side = i % 2 ? 1 : -1;
+      const o = deco(f + 4 + i * 4, 1, side * 4, 1.5, 1.6, 2.4, mat('#be123c'));
+      deco(f + 4 + i * 4, 1, side * 5.6, 1.9, 2, .8, mat('#334155'));
+      Object.assign(o, { bx: o.x, bz: o.z, dx: -rx * side, dz: -rz * side, ph: i * .8 + R.r(0, .5), ext: 0 });
+      W.pistons.push(o);
+    }
+    return { f: f + 24 + 3.4, y };
+  }
+  if (sid === 'switch') {
+    for (let k = 0; k < 3; k++) {
+      f += 4.4;
+      lbox(c, f, y, 0, 4, 5, 'solid', col);
+      const plate = deco(f, y + .08, k % 2 ? 1.2 : -1.2, 1.3, .12, 1.3, basic('#facc15'));
+      const bridge = lbox(c, f + 8, y, 0, 12, 2, 'bridge', '#67e8f9', { unsafe: true });
+      bridge.active = false; bridge.mesh.visible = false;
+      /* 다리 자리를 알 수 있게 희미한 윤곽 */
+      deco(f + 8, y - .32, 0, 12, .04, .12, basic('#a5f3fc', .5));
+      W.switches.push({ plate, bridge, t: 0 });
+      f += 16;
+      lbox(c, f, y, 0, 4, 5, 'solid', col);
+      f += 1.2; y += .3;
+    }
+    return endRest(.8);
+  }
+  if (sid === 'updraft') {
+    for (let k = 0; k < 3; k++) {
+      f += 4.5;
+      lbox(c, f, y, 0, 3.4, 3.4, 'solid', col);
+      f += 4.4;
+      const z = deco(f, y + 3.5, 0, 4.2, 9, 4.2, basic('#bae6fd', .14));
+      z.y = c.y + y + 3.5; z.streaks = [];
+      for (let i = 0; i < 7; i++) {
+        const [x, zz] = lpos(c, f + R.r(-1.6, 1.6), R.r(-1.6, 1.6));
+        z.streaks.push({ m: mesh(BOX, basic('#f0f9ff', .7), .08, .8, .08, x, z.y, zz, W.group), o: i / 7 });
+      }
+      W.drafts.push(z);
+      f += 5.2; y += 5;
+      lbox(c, f, y, 0, 4.6, 4.6, 'solid', col);
+    }
+    return endRest(.6);
+  }
+  if (sid === 'keygate') {
+    lbox(c, f + 10, 0, 0, 20, 5, 'solid', col);
+    const group = { keys: [], gate: null };
+    for (let i = 0; i < 3; i++) {
+      const side = i % 2 ? -1 : 1, lf = f + 4 + i * 5;
+      lbox(c, lf, .45, side * 6.2, 2.2, 2.2, 'solid', '#fde68a', { unsafe: true });
+      const [x, z] = lpos(c, lf, side * 6.2);
+      const m = mesh(SPH, basic('#facc15'), .35, .35, .35, x, c.y + 1.7, z, W.group);
+      mesh(BOX, basic('#facc15'), .4, 2.2, .4, 0, -1.4, 0, m);
+      const key = { x, y: c.y + 1.7, z, m, got: false };
+      group.keys.push(key); W.keys.push(key);
+    }
+    group.gate = lbox(c, f + 19, 9, 0, .8, 11, 'gate', '#92400e', { unsafe: true }, 9);
+    W.gates.push(group);
+    return { f: f + 20 + 3.4, y };
+  }
+  return endRest(0);
+}
+function resetAdvSections() {
+  for (const g of W.gates) {
+    g.gate.active = true; g.gate.mesh.visible = true;
+    for (const k of g.keys) { k.got = false; k.m.visible = true; }
+  }
+}
+function updJets(T) {
+  for (const o of W.jets) {
+    const p = (T + o.ph) % 3;
+    o.on = p < 1.25;
+    /* 켜지기 직전에는 작은 불씨로 미리 알려줘요 */
+    const warn = p > 2.5;
+    o.mesh.visible = o.on || warn;
+    o.mesh.scale.y = o.on ? 2.2 : .25;
+    o.mesh.position.y = o.on ? o.y : o.y - .95;
+  }
+}
+function updPistons(T, dt) {
+  for (const o of W.pistons) {
+    const p = (T + o.ph) % 3.2;
+    const ext = p < 1.9 ? 0 : p < 2.15 ? (p - 1.9) / .25 : p < 2.6 ? 1 : 1 - (p - 2.6) / .6;
+    const rising = ext > o.ext;
+    o.ext = ext;
+    o.x = o.bx + o.dx * ext * 3.6; o.z = o.bz + o.dz * ext * 3.6;
+    o.mesh.position.x = o.x; o.mesh.position.z = o.z;
+    if (!MT.on || P.dead || P.shield > 0 || !hitsPlayer(o)) continue;
+    const force = rising ? 15 : 4;
+    moveX(o.dx * force * dt); moveZ(o.dz * force * dt);
+    if (rising && !o.hitT) { o.hitT = 1; sfx(160, .12, 'square', .05); shake(.15); P.vy = Math.max(P.vy, 3); }
+    if (!rising) o.hitT = 0;
+  }
+}
+function updSwitches(dt) {
+  for (const s of W.switches) {
+    const p = s.plate;
+    const on = MT.on && !P.dead && P.grounded && Math.abs(P.x - p.x) < 1 && Math.abs(P.z - p.z) < 1 && Math.abs(P.y - p.y) < .4;
+    if (on) {
+      if (s.t <= 0) { slide(500, 900, .18, 'triangle', .05); feed('🔘 다리가 생겼어요!', '#67e8f9'); }
+      s.t = 6;
+    }
+    if (s.t > 0) {
+      s.t -= dt;
+      s.bridge.active = s.t > 0;
+      /* 사라지기 1.5초 전부터 깜빡여요 */
+      s.bridge.mesh.visible = s.t > 1.5 || (s.t > 0 && Math.floor(s.t * 8) % 2 === 0);
+    }
+    p.mesh.position.y = p.y - (s.t > 0 ? .05 : 0);
+  }
+}
+function updDrafts(dt) {
+  for (const z of W.drafts) {
+    for (const s of z.streaks) {
+      s.o = (s.o + dt * .8) % 1;
+      s.m.position.y = z.y - z.hy + s.o * z.hy * 2;
+    }
+    if (MT.on && !P.dead && hitsPlayer(z) && P.vy < 8.5) { P.vy = Math.min(8.5, P.vy + 85 * dt); P.grounded = false; }
+  }
+}
+function updKeys(dt) {
+  for (const g of W.gates) {
+    for (const k of g.keys) {
+      if (k.got) continue;
+      k.m.rotation.y += dt * 3;
+      if (!MT.on || P.dead || Math.hypot(P.x - k.x, P.z - k.z) > 1.1 || Math.abs(P.y + 1 - k.y) > 1.5) continue;
+      k.got = true; k.m.visible = false; sfx(1000, .12, 'triangle', .05);
+      const left = g.keys.filter(x => !x.got).length;
+      if (left) toast(`🗝️ 열쇠 획득! ${left}개 남음`, 1200);
+      else { g.gate.active = false; g.gate.mesh.visible = false; jingle(); toast('🚪 문이 열렸어요!', 1500); }
+    }
+  }
+}
+function updAdvSections(dt) {
+  const T = W.hzT;
+  updJets(T);
+  updPistons(T, evOn('freeze') || advHazMul() === 0 ? 0 : dt);
+  updSwitches(dt);
+  updDrafts(dt);
+  updKeys(dt);
+}
+
+/* =====================================================================
+   12-S. 모험 공통 (저장 · 목숨 · 라운드 연결) · 원정
+   ===================================================================== */
+const ADV_MODES = ['story', 'endless', 'boss'];
+const isAdv = () => ADV_MODES.includes(MT.mode);
+const keepRest = () => isPrac() || isAdv();
+const STAGES = [];
+CHAPTERS.forEach(ch => ch.stages.forEach(s => STAGES.push(Object.assign({ ch }, s))));
+function defAdv() {
+  return { stars: {}, chest: {}, floor: 0, runs: 0, relics: {}, boss: {}, mats: {}, items: {}, slots: [], bench: {}, skill: '', skills: {}, ach: {}, n: { crafts: 0, skills: 0, crystals: 0 } };
+}
+/* 옛 저장에는 adv 가 없어요. 모르는 항목과 이상한 값은 버려요 */
+function normAdv(v) {
+  const a = defAdv();
+  if (!v || typeof v !== 'object') return a;
+  const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+  const num = (x, max) => clamp(Math.floor(+x) || 0, 0, max);
+  const copy = (key, list, max) => { for (const it of list) { const n = num(obj(v[key])[it.id], max); if (n) a[key][it.id] = n; } };
+  copy('stars', STAGES, 7); copy('chest', CHAPTERS, 1); copy('relics', RELICS, 999);
+  copy('mats', MATS, 9999); copy('items', ITEMS, 999); copy('bench', BENCH, 4);
+  copy('skills', SKILLS, 3); copy('ach', ADVACHS, 1);
+  for (const g of GUARDIANS) {
+    const r = obj(v.boss)[g.id];
+    if (r) a.boss[g.id] = { w: num(r.w, 99999), best: Math.max(0, +r.best || 0) };
+  }
+  a.floor = num(v.floor, 99999); a.runs = num(v.runs, 999999);
+  a.slots = Array.isArray(v.slots) ? v.slots.filter(id => ITEMS.some(i => i.id === id)).slice(0, 2) : [];
+  a.skill = a.skills[v.skill] ? v.skill : '';
+  for (const k in a.n) a.n[k] = num(obj(v.n)[k], 9999999);
+  return a;
+}
+/* 원정 별은 비트로 저장해요: 1 클리어 · 2 시간 · 4 추락 */
+const bitCount = m => (m & 1) + (m >> 1 & 1) + (m >> 2 & 1);
+const stageStars = id => bitCount(S.adv.stars[id] | 0);
+const totalStars = () => STAGES.reduce((n, s) => n + stageStars(s.id), 0);
+const chapterStars = ch => ch.stages.reduce((n, s) => n + stageStars(s.id), 0);
+function stageOpen(id) {
+  const i = STAGES.findIndex(s => s.id === id);
+  return i === 0 || (i > 0 && (S.adv.stars[STAGES[i - 1].id] & 1) === 1);
+}
+/* 라운드 시작 전에 모험 설정을 만들어요. 잠겨 있으면 false */
+function advPrepare(mode, arg) {
+  if (!ADV_MODES.includes(mode)) return null;
+  if (mode === 'story') {
+    const s = STAGES.find(x => x.id === arg);
+    if (!s || !stageOpen(arg)) { errSfx(); toast('🔒 앞의 원정을 먼저 클리어해요'); return false; }
+    const lives = 3 + Math.floor(s.secs.length / 2);
+    return { stage: s, lives, limit: s.par * 3 + 60, mu: s.mu.slice(), title: `${s.ch.em} ${s.n}` };
+  }
+  if (mode === 'boss') {
+    const g = GUARDIANS.find(x => x.id === arg);
+    if (!g || S.lvl < g.lvl) { errSfx(); toast(g ? `⭐ Lv.${g.lvl}부터 도전할 수 있어요` : '없는 수호자예요'); return false; }
+    return { guard: g, lives: 3, limit: g.time, mu: [], title: `${g.em} ${g.n}` };
+  }
+  return { floor: 1, lives: 4, limit: 100, mu: [], relics: {}, bank: 0, title: '♾️ 무한 탑 1층' };
+}
+function advBuild(a) {
+  if (a.stage) {
+    const ids = a.stage.secs.map(secIdx);
+    buildTower(hashStr('toh-story-' + a.stage.id), { secs: ids.length, pool: i => [ids[i]] });
+  } else if (a.guard) {
+    buildTower(hashStr('toh-boss-' + a.guard.id), { secs: 0 });
+    buildArena(a.guard);
+  } else buildStratum(a);
+}
+/* startRound 마지막에 호출: HUD · 특기 · 아이템 준비 */
+function advStart() {
+  const a = MT.adv;
+  if (a) {
+    MT.limit = a.limit + (S.rbp.time ? 30 : 0);
+    MT.lives = a.lives;
+    $('muTxt').textContent = a.title + (a.mu.length ? '  ' + a.mu.map(id => MUMAP[id].n).join(' ') : '');
+    if (a.floor) applyFloorRelics();
+  }
+  $('bossBar').style.display = a && a.guard ? 'block' : 'none';
+  resetKit();
+  updAdvHud();
+}
+function advCleanup() {
+  MT.adv = null; BOSS = null;
+  $('bossBar').style.display = 'none'; $('lifeChip').style.display = 'none';
+  $('ovAdv').classList.remove('on');
+  $('kitBox').style.display = 'none';
+}
+function updAdvHud() {
+  const el = $('lifeChip');
+  el.style.display = MT.adv ? 'block' : 'none';
+  if (!MT.adv) return;
+  const txt = '❤️ ' + MT.lives + (MT.adv.floor ? ` · 🏢 ${MT.adv.floor}층 · 🏦 ${fmtInt(MT.adv.bank)}` : '');
+  if (el.textContent !== txt) el.textContent = txt;
+  if (BOSS) {
+    $('secTxt').textContent = `${BOSS.def.em} 수정 ${BOSS.def.hp - BOSS.hp}/${BOSS.def.hp}`;
+    $('bossF').style.width = (BOSS.hp / BOSS.def.hp * 100) + '%';
+  }
+  $('rankList').innerHTML = '';
+}
+function advOnDeath() {
+  if (!isAdv()) return;
+  MT.lives = Math.max(0, MT.lives - 1);
+  $('deathTip').textContent = MT.lives ? `남은 목숨 ${MT.lives}` : '목숨을 모두 잃었어요';
+  $('deathTip').style.display = 'block';
+  updAdvHud();
+}
+/* 부활 직전 확인: 목숨이 없으면 라운드를 끝내요 */
+function advOutOfLives() {
+  if (!isAdv() || MT.lives > 0) return false;
+  P.dead = false; $('deathBox').style.display = 'none';
+  endRound(false);
+  return true;
+}
+function advResult(title, rows, buttons) {
+  $('resT').textContent = title;
+  $('resBody').innerHTML = rows.map(r => `<div class="row"><div class="tx"><b>${r[0]}</b></div><div style="font-weight:900">${r[1]}</div></div>`).join('')
+    + buttons.map((b, i) => `<button class="btn ${i ? '' : 'g'}" data-res="${i}">${b[0]}</button>`).join('');
+  $('resBody').querySelectorAll('[data-res]').forEach(el => { el.onclick = buttons[+el.dataset.res][1]; });
+  $('ovResult').classList.add('on');
+}
+const backToAdv = () => { lobbyTab = 'adv'; toLobby(); };
+function advEnd(win) {
+  if (MT.adv.floor) return endlessEnd(win);
+  MT.state = 'end'; MT.on = false;
+  $('vendBox').style.display = 'none'; $('kitBox').style.display = 'none';
+  if (win) bigJingle(); else dieSfx();
+  if (MT.adv.guard) bossEnd(win); else storyEnd(win);
+  checkAch(); saveNow();
+}
+function storyEnd(win) {
+  const s = MT.adv.stage, old = S.adv.stars[s.id] | 0;
+  let mask = 0;
+  if (win) mask = 1 | (MT.t <= s.par ? 2 : 0) | (MT.falls <= s.falls ? 4 : 0);
+  const fresh = bitCount((old | mask) ^ old);
+  S.adv.stars[s.id] = old | mask;
+  const idx = STAGES.findIndex(x => x.id === s.id);
+  /* 새 별은 넉넉히, 다시 깨기는 조금 */
+  const coin = win ? Math.floor((fresh * (90 + idx * 12) + 40) * coinMul()) : MT.secDone * 15;
+  const drops = win ? giveMats(1 + fresh, s.secs.length >= 4) : '';
+  S.coins += coin; addXp(win ? 40 + fresh * 30 : 10);
+  const mark = (bit, text) => [text, mask & bit ? '⭐' : old & bit ? '★(이전)' : '☆'];
+  const rows = [mark(1, '🏁 클리어'), mark(2, `⏱️ ${s.par}초 이내 (${Math.ceil(MT.t)}초)`), mark(4, `💥 추락 ${s.falls}번 이하 (${MT.falls}번)`), ['🪙 보상', '+' + fmtInt(coin + MT.coins)]];
+  if (drops) rows.push(['🧰 재료', drops]);
+  const next = STAGES[idx + 1], buttons = [];
+  if (win && next) buttons.push(['⏭️ 다음: ' + next.n, () => startRound('story', next.id)]);
+  buttons.push(['🔁 다시', () => startRound('story', s.id)], ['🧭 원정 목록', backToAdv]);
+  advResult(win ? '🏆 원정 성공!' : '💀 원정 실패', rows, buttons);
+}
+function claimChest(id) {
+  const ch = CHAPTERS.find(c => c.id === id);
+  if (!ch || S.adv.chest[id] || chapterStars(ch) < 10) return false;
+  S.adv.chest[id] = 1; S.coins += ch.coin; addMat('core', 2); addMat('gem', 6);
+  jingle(); toast(`🎁 ${ch.n} 상자: 🪙${fmtInt(ch.coin)} · 🟣2 · 💠6`);
+  saveNow(); renderLobby();
+  return true;
+}
+
+/* =====================================================================
+   12-T. 무한 탑 (층마다 3구간 · 유물 선택 · 보상 쌓아두기)
+   ===================================================================== */
+const RMAP = {}; RELICS.forEach(r => { RMAP[r.id] = r; });
+/* 지금 판에서 모은 유물의 효과 합계 */
+function relicSum(k) {
+  const a = MT.on && MT.adv;
+  if (!a || !a.relics) return 0;
+  let n = 0;
+  for (const id in a.relics) if (RMAP[id].k === k) n += RMAP[id].v * a.relics[id];
+  return n;
+}
+function floorPool(floor) {
+  if (floor <= 2) return POOL.low;
+  if (floor <= 5) return POOL.mid.concat(poolOf(['switch', 'updraft']));
+  return POOL.high;
+}
+function buildStratum(a) {
+  const pool = floorPool(a.floor);
+  buildTower((Math.random() * 1e9) | 0, { secs: 3, pool: () => pool });
+}
+function floorMutators(floor) {
+  if (floor < 4 || floor % 2) return [];
+  const ids = MUTATORS.map(m => m.id);
+  const out = [ids.splice(ri(0, ids.length - 1), 1)[0]];
+  if (floor >= 10) out.push(pick(ids));
+  return out;
+}
+/* 층을 시작할 때 한 번 적용되는 유물 */
+function applyFloorRelics() {
+  MT.guard = Math.max(MT.guard, relicSum('ward'));
+  for (let i = 0; i < relicSum('gear') && MT.gear.length < 3; i++) MT.gear.push(pick(GEARS).id);
+  MT.limit = MT.adv.limit + relicSum('time') + (S.rbp.time ? 30 : 0);
+  renderGearBar();
+}
+const floorReward = a => Math.floor((90 + a.floor * 35) * coinMul() * (1 + relicSum('coin') + relicSum('risk') * .6));
+function relicChoices(a) {
+  const pool = RELICS.filter(r => r.once || (a.relics[r.id] || 0) < r.max);
+  const out = [];
+  while (out.length < 3 && pool.length) out.push(pool.splice(ri(0, pool.length - 1), 1)[0]);
+  return out;
+}
+/* 층 정상: 보상을 은행에 쌓고 유물을 고르게 해요 */
+function floorClear() {
+  const a = MT.adv, reward = floorReward(a);
+  a.bank += reward;
+  S.adv.floor = Math.max(S.adv.floor, a.floor);
+  const drops = giveMats(1, a.floor % 3 === 0);
+  if (a.floor % 5 === 0) { MT.lives++; feed('❤️ 5층 보너스: 목숨 +1', '#fca5a5'); }
+  MT.state = 'pick';
+  a.choices = relicChoices(a);
+  bigJingle(); showRelicPick(reward, drops);
+  addXp(25 + a.floor * 6); checkAch(); saveNow();
+}
+function showRelicPick(reward, drops) {
+  const a = MT.adv;
+  const cards = a.choices.map((r, i) => `<div class="row"><div class="em">${r.em}</div><div class="tx"><b>${r.n}${a.relics[r.id] ? ' ×' + a.relics[r.id] : ''}</b><small>${r.d}</small></div><button data-relic="${i}">선택</button></div>`).join('');
+  $('advTitle').textContent = `🏢 ${a.floor}층 돌파!`;
+  $('advBody').innerHTML = `<div class="stats"><span>🪙 층 보상 +${fmtInt(reward)}</span><span>🏦 쌓인 보상 ${fmtInt(a.bank)}</span><span>❤️ ${MT.lives}</span>${drops ? `<span>🧰 ${drops}</span>` : ''}</div><p style="font-size:12px;opacity:.85">유물을 하나 고르면 다음 층으로 가요. 지금 내리면 쌓인 보상을 모두 받고, 목숨을 다 잃으면 절반만 받아요.</p>${cards}<button class="btn y" id="advLeave">🪂 여기서 내려가기 (🪙 ${fmtInt(a.bank)})</button>`;
+  $('advBody').querySelectorAll('[data-relic]').forEach(b => { b.onclick = () => takeRelic(+b.dataset.relic); });
+  $('advLeave').onclick = () => { $('ovAdv').classList.remove('on'); endlessEnd(true); };
+  $('ovAdv').classList.add('on');
+}
+function takeRelic(i) {
+  const a = MT.adv, r = a && a.choices && a.choices[i];
+  if (!r || MT.state !== 'pick') return false;
+  a.relics[r.id] = (a.relics[r.id] || 0) + 1;
+  S.adv.relics[r.id] = (S.adv.relics[r.id] || 0) + 1;
+  if (r.k === 'life') MT.lives += r.v;
+  a.choices = null;
+  $('ovAdv').classList.remove('on');
+  nextFloor();
+  return true;
+}
+function nextFloor() {
+  const a = MT.adv;
+  a.floor++;
+  a.limit = 100 + Math.min(60, a.floor * 5);
+  a.title = `♾️ 무한 탑 ${a.floor}층`;
+  a.mu = floorMutators(a.floor);
+  MT.mu = a.mu;
+  buildStratum(a);
+  scene.fog.near = muHas('fog') ? 6 : 80; scene.fog.far = muHas('fog') ? 55 : 260;
+  MT.t = 0; MT.secDone = 0; MT.lastRest = 0; MT.paid = 0; MT.cp = null; MT.fallY = -22; MT.secStart = MT.clock;
+  P.x = 0; P.y = .05; P.z = 0; P.vx = P.vy = P.vz = 0; P.safe = null; P.ground = null; P.trowel = null; P.trowelT = 0; P.shield = 0;
+  avP.shield.visible = false; cam.yaw = 0; cam.camY = 0;
+  KIT.hist.length = 0; KIT.netOn = false;
+  applyFloorRelics();
+  MT.state = 'count'; MT.cnt = 2.2;
+  $('muTxt').textContent = a.title + (a.mu.length ? '  ' + a.mu.map(id => MUMAP[id].n).join(' ') : '');
+  buildTicks(); updAdvHud(); updHUD();
+}
+function endlessEnd(safe) {
+  const a = MT.adv;
+  MT.state = 'end'; MT.on = false;
+  $('kitBox').style.display = 'none'; $('ovAdv').classList.remove('on');
+  const coin = safe ? a.bank : Math.floor(a.bank / 2);
+  const cleared = S.adv.floor;
+  S.coins += coin; S.adv.runs++;
+  if (safe) bigJingle(); else dieSfx();
+  const owned = Object.keys(a.relics).map(id => RMAP[id].em + (a.relics[id] > 1 ? '×' + a.relics[id] : '')).join(' ');
+  advResult(safe ? '🪂 무사히 내려왔어요' : '💀 무한 탑 종료', [
+    ['🏢 도달한 층', a.floor + '층'], ['🏆 최고 돌파', cleared + '층'],
+    ['🏦 받은 보상', '🪙 ' + fmtInt(coin) + (safe ? '' : ' (절반)')], ['🧿 유물', owned || '없음'], ['💥 추락', MT.falls]
+  ], [['🔁 처음부터', () => startRound('endless')], ['🧭 모험 목록', backToAdv]]);
+  checkAch(); saveNow();
+}
+
+/* =====================================================================
+   12-U. 수호자 전투 (넓은 경기장 · 예고 공격 · 수정으로 반격)
+   ===================================================================== */
+let BOSS = null;
+const AR = 13;
+const ATKN = { rock: '🪨 낙석! 붉은 칸을 피해요', ring: '⭕ 충격파! 점프해서 넘어요', lane: '🟥 돌진로! 빨간 길에서 벗어나요', beam: '🚨 회전 광선! 뛰어넘어요', orb: '🔮 추적 구슬! 계속 움직여요' };
+function buildArena(def) {
+  addBox(0, -.55, 0, AR, .5, AR, 'solid', '#334155');
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) mesh(BOX, mat(def.col), 1.2, 3, 1.2, x * (AR + 1), 1, z * (AR + 1), W.group);
+  const body = new THREE.Group();
+  mesh(BOX, mat(def.col), 4.5, 4.5, 3, 0, 0, 0, body);
+  mesh(BOX, mat(def.col), 2.6, 2.2, 2.4, 0, 3.4, 0, body);
+  for (const s of [-1, 1]) {
+    mesh(SPH, basic('#fef08a'), .35, .35, .35, s * .65, 3.6, 1.25, body);
+    mesh(BOX, mat('#1e293b'), 1.3, 3.6, 1.3, s * 3.4, -.4, 0, body);
+  }
+  body.position.set(0, 3.5, -AR - 4);
+  W.group.add(body);
+  const red = basic('#dc2626', .4), solidRed = basic('#ef4444');
+  const rocks = [];
+  for (let i = 0; i < 10; i++) {
+    const mark = mesh(BOX, red, 3.2, .06, 3.2, 0, .02, 0, W.group), rock = mesh(BOX, mat('#78716c'), 2.8, 2.2, 2.8, 0, 20, 0, W.group);
+    mark.visible = rock.visible = false;
+    rocks.push({ mark, rock, t: 0, x: 0, z: 0, live: false });
+  }
+  const ringGeo = new THREE.TorusGeometry(1, .035, 6, 48);
+  const rings = [0, 1].map(() => {
+    const m = mesh(ringGeo, basic('#fb923c'), 1, 1, 6, 0, .45, 0, W.group);
+    m.rotation.x = Math.PI / 2; m.visible = false;
+    return { m, r: 0, live: false };
+  });
+  const lanes = [0, 1, 2].map(() => {
+    const m = mesh(BOX, red, 4, .08, AR * 2, 0, .04, 0, W.group);
+    m.visible = false;
+    return { m, t: 0, v: 0, alongX: false, live: false };
+  });
+  const beam = mesh(BOX, solidRed, AR * 2.6, .35, .35, 0, .55, 0, W.group);
+  beam.visible = false;
+  const orbs = [0, 1, 2].map(() => {
+    const m = mesh(SPH, basic('#c084fc'), .65, .65, .65, 0, 1, 0, W.group);
+    m.visible = false;
+    return { m, t: 0, vx: 0, vz: 0, live: false };
+  });
+  const crystal = mesh(SPH, basic('#22d3ee'), .55, 1, .55, 0, 1.2, 0, W.group);
+  mesh(BOX, basic('#a5f3fc', .35), .5, 8, .5, 0, 3, 0, crystal);
+  BOSS = { def, body, rocks, rings, lanes, beam: { m: beam, a: 0, t: 0, w: 1.3, live: false }, orbs, crystal, hp: def.hp, cd: 3, t: 0, rage: false, flash: 0 };
+  spawnCrystal();
+}
+function spawnCrystal() {
+  let x = 0, z = 0;
+  for (let i = 0; i < 12; i++) {
+    x = rnd(-AR + 2, AR - 2); z = rnd(-AR + 2, AR - 2);
+    if (Math.hypot(x - P.x, z - P.z) > 9) break;
+  }
+  BOSS.crystal.position.set(x, 1.2, z);
+}
+function clearAttacks() {
+  if (!BOSS) return;
+  for (const r of BOSS.rocks) { r.live = false; r.mark.visible = r.rock.visible = false; }
+  for (const r of BOSS.rings) { r.live = false; r.m.visible = false; }
+  for (const l of BOSS.lanes) { l.live = false; l.m.visible = false; }
+  for (const o of BOSS.orbs) { o.live = false; o.m.visible = false; }
+  BOSS.beam.live = false; BOSS.beam.m.visible = false;
+  BOSS.cd = 2.5;
+}
+const ATTACK = {
+  rock() {
+    let n = BOSS.rage ? 7 : 5;
+    for (const r of BOSS.rocks) {
+      if (r.live || n <= 0) continue;
+      /* 첫 바위는 플레이어가 갈 곳을 노려요 */
+      const aim = n === (BOSS.rage ? 7 : 5);
+      r.x = clamp(aim ? P.x + P.vx * .5 : rnd(-AR, AR), -AR + 1.5, AR - 1.5);
+      r.z = clamp(aim ? P.z + P.vz * .5 : rnd(-AR, AR), -AR + 1.5, AR - 1.5);
+      r.t = 1.5 + n * .08; r.live = true; n--;
+      r.mark.position.set(r.x, .04, r.z); r.mark.visible = r.rock.visible = true;
+    }
+  },
+  ring() {
+    const r = BOSS.rings.find(x => !x.live);
+    if (!r) return;
+    r.r = .5; r.live = true; r.m.visible = true;
+    slide(200, 60, .6, 'sawtooth', .05);
+  },
+  lane() {
+    let n = BOSS.rage ? 3 : 2;
+    for (const l of BOSS.lanes) {
+      if (l.live || n <= 0) continue;
+      l.alongX = Math.random() < .5;
+      const own = l.alongX ? P.z : P.x;
+      l.v = clamp(n === 1 ? own : rnd(-AR + 2, AR - 2), -AR + 2, AR - 2);
+      l.t = 1.7 + n * .25; l.live = true; n--;
+      l.m.position.set(l.alongX ? 0 : l.v, .04, l.alongX ? l.v : 0);
+      l.m.rotation.y = l.alongX ? Math.PI / 2 : 0;
+      l.m.scale.set(4, .08, AR * 2); l.m.visible = true;
+    }
+  },
+  beam() {
+    const b = BOSS.beam;
+    if (b.live) return;
+    b.live = true; b.t = 6;
+    /* 플레이어에게서 가장 먼 각도에서 시작해요 */
+    b.a = Math.atan2(-P.z, P.x) + Math.PI / 2;
+    b.w = (BOSS.rage ? 1.7 : 1.25) * (Math.random() < .5 ? -1 : 1);
+    b.m.visible = true;
+  },
+  orb() {
+    const o = BOSS.orbs.find(x => !x.live);
+    if (!o) return;
+    o.live = true; o.t = BOSS.rage ? 8 : 6.5; o.vx = o.vz = 0;
+    o.m.position.set(rnd(-6, 6), 1, -AR); o.m.visible = true;
+  }
+};
+function bossAttack(id) {
+  if (!BOSS || !ATTACK[id]) return false;
+  ATTACK[id]();
+  toast(ATKN[id], 1300); sfx(240, .15, 'square', .04);
+  BOSS.flash = .4;
+  return true;
+}
+function updRocks(dt) {
+  for (const r of BOSS.rocks) {
+    if (!r.live) continue;
+    r.t -= dt;
+    r.rock.position.set(r.x, 1.1 + Math.max(0, r.t) * 14, r.z);
+    if (r.t > -.35) continue;
+    r.live = false; r.mark.visible = r.rock.visible = false;
+    puff(r.x, .8, r.z, '#a8a29e', 6, 4, .35); shake(.12);
+  }
+}
+function updAttacks(dt) {
+  updRocks(dt);
+  for (const r of BOSS.rings) {
+    if (!r.live) continue;
+    r.r += dt * (BOSS.rage ? 11 : 8.5);
+    r.m.scale.set(r.r, r.r, 6);
+    if (r.r > AR * 1.5) { r.live = false; r.m.visible = false; }
+  }
+  for (const l of BOSS.lanes) {
+    if (!l.live) continue;
+    l.t -= dt;
+    /* t < 0 부터 0.35초 동안 실제로 때려요 */
+    if (l.t < 0 && l.m.scale.y < 1) { l.m.scale.y = 2.4; l.m.position.y = 1.2; sfx(110, .2, 'sawtooth', .05); shake(.2); }
+    if (l.t < -.35) { l.live = false; l.m.visible = false; }
+  }
+  const b = BOSS.beam;
+  if (b.live) {
+    b.t -= dt;
+    if (b.t < 5) b.a += b.w * dt;
+    b.m.rotation.y = b.a;
+    /* 처음 1초는 깜빡이는 예고 */
+    b.m.visible = b.t < 5 || Math.floor(b.t * 10) % 2 === 0;
+    if (b.t <= 0) { b.live = false; b.m.visible = false; }
+  }
+  for (const o of BOSS.orbs) {
+    if (!o.live) continue;
+    o.t -= dt;
+    const p = o.m.position, dx = P.x - p.x, dz = P.z - p.z, d = Math.hypot(dx, dz) || 1;
+    const sp = BOSS.rage ? 7 : 5.6;
+    o.vx += (dx / d * sp - o.vx) * Math.min(1, dt * 1.6); o.vz += (dz / d * sp - o.vz) * Math.min(1, dt * 1.6);
+    p.x += o.vx * dt; p.z += o.vz * dt; p.y += (P.y + 1 - p.y) * Math.min(1, dt * 3);
+    if (o.t <= 0) { o.live = false; o.m.visible = false; puff(p.x, p.y, p.z, '#c084fc', 8, 3); }
+  }
+}
+function bossHit() {
+  if (!BOSS) return '';
+  for (const r of BOSS.rocks) if (r.live && r.t < .08 && Math.abs(P.x - r.x) < 1.6 && Math.abs(P.z - r.z) < 1.6 && P.y < 2.4) return 'boss';
+  for (const r of BOSS.rings) if (r.live && P.y < .7 && Math.abs(Math.hypot(P.x, P.z) - r.r) < .55) return 'boss';
+  for (const l of BOSS.lanes) if (l.live && l.t < 0 && Math.abs((l.alongX ? P.z : P.x) - l.v) < 2 + PW * .5 && P.y < 2.5) return 'boss';
+  const b = BOSS.beam;
+  if (b.live && b.t < 5 && P.y < .72) {
+    const lz = P.x * Math.sin(b.a) + P.z * Math.cos(b.a);
+    if (Math.abs(lz) < .18 + PW) return 'boss';
+  }
+  for (const o of BOSS.orbs) {
+    const p = o.m.position;
+    if (o.live && Math.hypot(P.x - p.x, P.y + 1 - p.y, P.z - p.z) < 1) return 'boss';
+  }
+  return '';
+}
+function breakCrystal() {
+  const p = BOSS.crystal.position;
+  BOSS.hp--; S.adv.n.crystals++;
+  puff(p.x, p.y, p.z, '#22d3ee', 18, 6, .35); jingle(); shake(.2);
+  BOSS.flash = .8;
+  if (BOSS.hp <= 0) return endRound(true);
+  if (!BOSS.rage && BOSS.hp <= BOSS.def.hp / 2) {
+    BOSS.rage = true;
+    banner('😡 분노!', '#f87171', 1500, '공격이 거세져요');
+  } else toast(`💠 명중! 수정 ${BOSS.hp}개 남음`, 1100);
+  /* 세 번째 수정마다 장비 보급 */
+  if (BOSS.hp % 3 === 0 && MT.gear.length < 3) { MT.gear.push(pick(['speed', 'grav', 'shield', 'rocket'])); renderGearBar(); }
+  spawnCrystal();
+}
+function updBoss(dt) {
+  if (!BOSS || MT.state !== 'run') return;
+  BOSS.t += dt;
+  const body = BOSS.body;
+  body.position.y = 3.5 + Math.sin(BOSS.t * 1.7) * .5;
+  body.position.x = Math.sin(BOSS.t * .45) * 6;
+  BOSS.flash = Math.max(0, BOSS.flash - dt);
+  body.scale.setScalar(1 + BOSS.flash * .2 + (BOSS.rage ? .12 : 0));
+  const c = BOSS.crystal;
+  c.rotation.y += dt * 2;
+  const slow = advHazMul();
+  updAttacks(dt * slow);
+  BOSS.cd -= dt * slow;
+  if (BOSS.cd <= 0) {
+    BOSS.cd = BOSS.def.gap * (BOSS.rage ? .72 : 1);
+    bossAttack(pick(BOSS.def.atk));
+  }
+  if (!P.dead && Math.hypot(P.x - c.position.x, P.z - c.position.z) < 1.3 && P.y < 2.8) breakCrystal();
+}
+function bossEnd(win) {
+  const g = MT.adv.guard, rec = S.adv.boss[g.id] || { w: 0, best: 0 };
+  const first = !rec.w;
+  let coin = (g.hp - (BOSS ? BOSS.hp : g.hp)) * 20, drops = '';
+  if (win) {
+    rec.w++;
+    if (!rec.best || MT.t < rec.best) rec.best = Math.round(MT.t * 10) / 10;
+    coin = g.coin * (first ? 2 : 1) * (MT.falls ? 1 : 1.5);
+    const cores = (first ? 2 : 1) + (MT.falls ? 0 : 1);
+    addMat('core', cores);
+    drops = `🟣×${cores} ` + giveMats(3, true);
+    S.adv.boss[g.id] = rec;
+    award(2);
+  }
+  coin = Math.floor(coin * coinMul());
+  S.coins += coin; addXp(win ? 80 + g.hp * 10 : 20);
+  const rows = [['💠 부순 수정', `${g.hp - (BOSS ? BOSS.hp : g.hp)} / ${g.hp}`], ['⏱️ 시간', fmtClock(MT.t)], ['🪙 보상', '+' + fmtInt(coin + MT.coins)]];
+  if (win) rows.push(['🧰 재료', drops], ['🏅 최고 기록', rec.best.toFixed(1) + '초' + (first ? ' · 첫 격파 2배' : '')]);
+  if (win && !MT.falls) rows.push(['✨ 무피해', '보상 1.5배']);
+  advResult(win ? `🏆 ${g.n} 격파!` : '💀 패배', rows, [['🔁 재도전', () => startRound('boss', g.id)], ['🧭 모험 목록', backToAdv]]);
+}
+
+/* =====================================================================
+   12-V. 특기 · 제작 아이템 · 공방
+   ===================================================================== */
+const SKMAP = {}; SKILLS.forEach(s => { SKMAP[s.id] = s; });
+const ITMAP = {}; ITEMS.forEach(i => { ITMAP[i.id] = i; });
+/* 라운드 동안만 쓰는 상태 */
+const KIT = { cd: 0, dashT: 0, dx: 0, dz: 0, hoverT: 0, slowT: 0, chuteT: 0, shoesT: 0, jamT: 0, netOn: false, used: {}, hist: [], histT: 0, sig: '' };
+/* 오늘의 탑은 모두 같은 조건, 맨손 등반 카드는 도구 금지 */
+const kitAllowed = () => MT.mode !== 'daily' && !cardOn('nogear');
+const skillLv = id => S.adv.skills[id] | 0;
+const skillCd = s => s.cd * (1 - (skillLv(s.id) - 1) * .12) * Math.max(.3, 1 - relicSum('cd'));
+const itemUses = () => 1 + (S.adv.bench.belt | 0);
+function resetKit() {
+  Object.assign(KIT, { cd: 0, dashT: 0, hoverT: 0, slowT: 0, chuteT: 0, shoesT: 0, jamT: 0, netOn: false, used: {}, histT: 0, sig: '' });
+  KIT.hist.length = 0;
+  renderKit();
+}
+function renderKit() {
+  const el = $('kitBox');
+  if (!MT.on || !kitAllowed()) { el.style.display = 'none'; return; }
+  const buttons = [];
+  for (const id of S.adv.slots) {
+    const it = ITMAP[id], have = S.adv.items[id] | 0, left = itemUses() - (KIT.used[id] | 0);
+    const n = Math.max(0, Math.min(have, left));
+    buttons.push(`<button data-item="${id}" class="${n ? '' : 'off'}" title="${it.n}">${it.em}<small>${n}</small></button>`);
+  }
+  const s = SKMAP[S.adv.skill];
+  if (s) buttons.push(`<button data-skill="1" id="skillBtn" class="sk${KIT.cd > 0 ? ' off' : ''}">${s.em}<small>${KIT.cd > 0 ? Math.ceil(KIT.cd) : 'E'}</small></button>`);
+  el.innerHTML = buttons.join('');
+  el.style.display = buttons.length ? 'flex' : 'none';
+  el.querySelectorAll('button').forEach(b => {
+    b.addEventListener('pointerdown', e => {
+      e.stopPropagation(); e.preventDefault();
+      if (b.dataset.skill) useSkill(); else useItem(b.dataset.item);
+    });
+  });
+}
+function useSkill() {
+  const s = SKMAP[S.adv.skill];
+  if (!s || !MT.on || MT.state !== 'run' || P.dead || !kitAllowed()) return false;
+  if (KIT.cd > 0) { toast(`⏳ ${Math.ceil(KIT.cd)}초 뒤에 쓸 수 있어요`, 800); return false; }
+  const lv = skillLv(s.id);
+  if (s.id === 'dash') {
+    const a = avatar.rotation.y;
+    KIT.dx = -Math.sin(cam.fp ? cam.yaw : a); KIT.dz = -Math.cos(cam.fp ? cam.yaw : a);
+    KIT.dashT = .2 + lv * .02;
+  } else if (s.id === 'hover') KIT.hoverT = 1.1 + lv * .3;
+  else if (s.id === 'slow') KIT.slowT = 4 + lv;
+  else {
+    /* 되감기: 약 3초 전에 서 있던 발판 */
+    const past = KIT.hist[0];
+    if (!past) { toast('아직 되감을 기록이 없어요', 900); return false; }
+    puff(P.x, P.y + 1, P.z, '#93c5fd', 12, 3);
+    P.x = past.x; P.y = past.y + .05; P.z = past.z; P.vx = P.vy = P.vz = 0; P.ground = null; P.grounded = false;
+    P.shield = Math.max(P.shield, .8); avP.shield.visible = true; cam.camY = P.y;
+    KIT.hist.length = 0;
+  }
+  KIT.cd = skillCd(s); S.adv.n.skills++;
+  slide(400, 1100, .2, 'triangle', .05); puff(P.x, P.y + .8, P.z, '#e0f2fe', 8, 3);
+  renderKit();
+  return true;
+}
+const ITEMFX = {
+  chute() { KIT.chuteT = 10; },
+  shoes() { KIT.shoesT = 12; },
+  jam() { KIT.jamT = 6; },
+  sand() { if (isPrac()) return '시간 제한이 없는 모드예요'; MT.t = Math.max(0, MT.t - 30); },
+  vac() {
+    let n = 0;
+    for (const g of W.gems) if (!g.taken && !g.star && Math.hypot(g.x - P.x, g.y - P.y, g.z - P.z) < 25) { collectGem(g); n++; }
+    if (!n) return '주변에 동전이 없어요';
+    toast(`🌪️ 동전 ${n}개 회수!`, 1200);
+  },
+  net() { if (KIT.netOn) return '이미 그물이 펼쳐져 있어요'; KIT.netOn = true; },
+  heart() { if (!isAdv()) return '모험 모드에서만 쓸 수 있어요'; MT.lives++; updAdvHud(); },
+  box() {
+    if (MT.gear.length >= 3) return '장비 칸이 가득 찼어요';
+    while (MT.gear.length < 3) MT.gear.push(pick(GEARS).id);
+    renderGearBar();
+  }
+};
+function useItem(id) {
+  const it = ITMAP[id];
+  if (!it || !MT.on || MT.state !== 'run' || P.dead || !kitAllowed() || !S.adv.slots.includes(id)) return false;
+  if ((S.adv.items[id] | 0) < 1) { toast('가진 게 없어요. 공방에서 만들어요', 1100); return false; }
+  if ((KIT.used[id] | 0) >= itemUses()) { toast('이번 라운드에는 더 쓸 수 없어요', 1100); return false; }
+  /* 효과가 없는 상황이면 문자열을 돌려주고 아이템은 그대로 둬요 */
+  const refuse = ITEMFX[id]();
+  if (refuse) { errSfx(); toast(refuse, 1100); return false; }
+  S.adv.items[id]--; KIT.used[id] = (KIT.used[id] | 0) + 1;
+  feed(`${it.em} ${it.n} 사용!`, '#a5f3fc'); jingle();
+  renderKit();
+  return true;
+}
+/* 안전 그물: 낙하나 용암으로 죽기 직전에 마지막 발판으로 */
+function netSave(why) {
+  if (!KIT.netOn || (why !== 'fall' && why !== 'lava') || !P.safe) return false;
+  if (why === 'lava' && P.safe.y < W.lavaY + 1) return false;
+  KIT.netOn = false;
+  P.x = P.safe.x; P.y = P.safe.y + .1; P.z = P.safe.z; P.vx = P.vy = P.vz = 0; P.shield = Math.max(P.shield, 1.5); avP.shield.visible = true;
+  cam.camY = P.y; toast('🕸️ 안전 그물이 구해줬어요!'); slide(200, 800, .3, 'triangle', .06);
+  return true;
+}
+/* 움직이는 장애물 속도 배율: 방해기 · 시간 늦추기 · 유물 */
+function advHazMul() {
+  if (!MT.on) return 1;
+  if (KIT.jamT > 0) return 0;
+  return (KIT.slowT > 0 ? .4 : 1) * Math.max(.4, 1 - relicSum('slow') + relicSum('risk') * .15);
+}
+const advSpeedMul = () => 1 + relicSum('speed');
+const advJumpMul = () => 1 + relicSum('jump') + (KIT.shoesT > 0 ? .22 : 0);
+const advGravMul = () => Math.max(.5, 1 - relicSum('grav'));
+/* 물리 한 단계 뒤에 특기·아이템의 속도를 덮어써요 */
+function kitPhys() {
+  if (KIT.dashT > 0) { P.vx = KIT.dx * 27; P.vz = KIT.dz * 27; P.vy = Math.max(P.vy, 0); }
+  if (KIT.hoverT > 0 && P.vy < 0) P.vy = 0;
+  if (KIT.chuteT > 0 && P.vy < -4.5) P.vy = -4.5;
+}
+function updKit(dt) {
+  const before = Math.ceil(KIT.cd);
+  KIT.cd = Math.max(0, KIT.cd - dt);
+  if (KIT.dashT > 0) { KIT.dashT -= dt; if (KIT.dashT <= 0) { P.vx *= .3; P.vz *= .3; } }
+  for (const k of ['hoverT', 'slowT', 'chuteT', 'shoesT', 'jamT']) KIT[k] = Math.max(0, KIT[k] - dt);
+  KIT.histT -= dt;
+  if (KIT.histT <= 0) {
+    KIT.histT = .5;
+    if (P.grounded && P.safe) {
+      KIT.hist.push({ x: P.safe.x, y: P.safe.y, z: P.safe.z });
+      if (KIT.hist.length > 6) KIT.hist.shift();
+    }
+  }
+  /* 버튼은 숫자가 바뀔 때만 고쳐요 */
+  if (before !== Math.ceil(KIT.cd)) {
+    const b = $('skillBtn');
+    if (b) { b.classList.toggle('off', KIT.cd > 0); b.lastChild.textContent = KIT.cd > 0 ? Math.ceil(KIT.cd) : 'E'; }
+  }
+  const fx = [['🕊️', KIT.hoverT], ['🐌', KIT.slowT], ['🪂', KIT.chuteT], ['🥾', KIT.shoesT], ['📡', KIT.jamT]].filter(x => x[1] > 0).map(x => x[0] + Math.ceil(x[1])).join(' ') + (KIT.netOn ? ' 🕸️' : '');
+  if (fx !== KIT.sig) { KIT.sig = fx; $('kitChip').textContent = fx; $('kitChip').style.display = fx ? 'block' : 'none'; }
+}
+function addMat(id, n) { S.adv.mats[id] = Math.min(9999, (S.adv.mats[id] | 0) + n); }
+/* 재료 n개를 무작위로 (rare 면 수정 가루 확률 증가). 표시용 문자열을 돌려줘요 */
+function giveMats(n, rare) {
+  const got = {};
+  for (let i = 0; i < n; i++) {
+    const r = Math.random();
+    const id = r < (rare ? .35 : .15) ? 'gem' : r < .65 ? 'bolt' : 'spring';
+    got[id] = (got[id] || 0) + 1; addMat(id, 1);
+  }
+  return MATS.filter(m => got[m.id]).map(m => m.em + '×' + got[m.id]).join(' ');
+}
+/* 구간 통과 보상 재료 (훈련장은 낮은 확률) */
+function sectionDrop() {
+  const s = W.secs[MT.lastRest - 1];
+  if (!s) return;
+  const hard = SECTIONS[s.id].hard;
+  if (MT.mode === 'train' && Math.random() > .25) return;
+  if (Math.random() > .35 + hard * .12) return;
+  const n = 1 + (Math.random() < (S.adv.bench.sieve | 0) * .15 ? 1 : 0);
+  feed('🧰 재료 ' + giveMats(n, hard >= 4), '#cbd5e1');
+}
+const canPay = (cost, mul) => Object.keys(cost).every(k => (S.adv.mats[k] | 0) >= cost[k] * (mul || 1));
+const pay = (cost, mul) => { for (const k in cost) S.adv.mats[k] -= cost[k] * (mul || 1); };
+const costText = (cost, mul) => Object.keys(cost).map(k => { const m = MATS.find(x => x.id === k); return `${m.em}${S.adv.mats[k] | 0}/${cost[k] * (mul || 1)}`; }).join(' ');
+function craft(id) {
+  const it = ITMAP[id];
+  if (!it || !canPay(it.cost)) { errSfx(); toast('재료가 부족해요'); return false; }
+  pay(it.cost);
+  const n = 1 + (Math.random() < (S.adv.bench.press | 0) * .12 ? 1 : 0);
+  S.adv.items[id] = Math.min(999, (S.adv.items[id] | 0) + n);
+  S.adv.n.crafts++;
+  /* 빈 칸이 있으면 바로 챙겨요 */
+  if (!S.adv.slots.includes(id) && S.adv.slots.length < 2) S.adv.slots.push(id);
+  jingle(); toast(`${it.em} ${it.n} ${n}개 제작!`, 1200);
+  checkAch(); saveNow(); renderLobby();
+  return true;
+}
+function buildBench(id) {
+  const b = BENCH.find(x => x.id === id);
+  if (!b) return false;
+  const lv = S.adv.bench[id] | 0;
+  if (lv >= b.max) return false;
+  if (!canPay(b.cost, lv + 1)) { errSfx(); toast('재료가 부족해요'); return false; }
+  pay(b.cost, lv + 1); S.adv.bench[id] = lv + 1;
+  bigJingle(); saveNow(); renderLobby();
+  return true;
+}
+function toggleSlot(id) {
+  const i = S.adv.slots.indexOf(id);
+  if (i >= 0) S.adv.slots.splice(i, 1);
+  else if (S.adv.slots.length < 2) S.adv.slots.push(id);
+  else { toast('아이템은 2칸까지 챙길 수 있어요'); return; }
+  sfx(600, .05); saveNow(); renderLobby();
+}
+const skillPrice = s => Math.floor(s.price * Math.pow(1.7, skillLv(s.id)));
+function pickSkill(id) {
+  const s = SKMAP[id];
+  if (!s) return false;
+  if (!skillLv(id)) return buySkill(id);
+  S.adv.skill = S.adv.skill === id ? '' : id;
+  sfx(600, .05); saveNow(); renderLobby();
+  return true;
+}
+function buySkill(id) {
+  const s = SKMAP[id];
+  if (!s || skillLv(id) >= 3) return false;
+  const c = skillPrice(s);
+  if (S.coins < c) { errSfx(); toast('동전이 부족해요'); return false; }
+  S.coins -= c; S.adv.skills[id] = skillLv(id) + 1; S.adv.skill = id;
+  jingle(); saveNow(); renderLobby();
+  return true;
+}
+
+/* =====================================================================
+   12-W. 모험 · 공방 로비 화면 · 모험 업적
+   ===================================================================== */
+let advView = 'story';
+const ADVVIEWS = [['story', '🗺️ 원정'], ['endless', '♾️ 무한 탑'], ['boss', '👹 수호자'], ['goal', '🎖️ 모험 업적']];
+const subTabs = (list, cur, attr) => `<div class="subtabs">${list.map(v => `<button ${attr}="${v[0]}" class="${v[0] === cur ? 'on' : ''}">${v[1]}</button>`).join('')}</div>`;
+function advStoryHtml() {
+  let h = `<div class="stats"><span>⭐ 원정 별 ${totalStars()}/${STAGES.length * 3}</span><span>목숨 안에 돌파 · 떨어지면 마지막 쉼터에서</span></div>`;
+  for (const ch of CHAPTERS) {
+    const n = chapterStars(ch), got = S.adv.chest[ch.id];
+    const chest = got ? '<button class="dis">받음</button>' : n >= 10 ? `<button data-chest="${ch.id}">상자 열기</button>` : `<button class="dis">★${n}/10</button>`;
+    h += `<div class="row chap"><div class="em">${ch.em}</div><div class="tx"><b>${ch.n}</b><small>별 10개 상자: 🪙${fmtInt(ch.coin)} + 재료</small></div>${chest}</div>`;
+    for (const s of ch.stages) {
+      const open = stageOpen(s.id), mask = S.adv.stars[s.id] | 0;
+      /* 아직 잠긴 장은 첫 줄만 보여줘서 목록을 짧게 */
+      if (!open && s !== ch.stages[0]) continue;
+      const stars = [1, 2, 4].map(b => mask & b ? '⭐' : '☆').join('');
+      const secs = s.secs.map(id => SECTIONS[secIdx(id)].em).join('');
+      const mu = s.mu.map(id => MUMAP[id].n).join(' ');
+      h += `<div class="row${open ? '' : ' lock'}"><div class="tx"><b>${s.n} ${stars}</b><small>${secs} · ⏱️${s.par}초 · 추락 ${s.falls} 이하${mu ? ' · ' + mu : ''}</small></div>${open ? `<button data-stage="${s.id}">출발</button>` : '<button class="dis">잠김</button>'}</div>`;
+    }
+  }
+  return h;
+}
+function advEndlessHtml() {
+  const seen = RELICS.filter(r => S.adv.relics[r.id]).length;
+  let h = `<div class="stats"><span>🏆 최고 돌파 ${S.adv.floor}층</span><span>🎮 도전 ${S.adv.runs}번</span><span>🧿 유물 ${seen}/${RELICS.length}</span></div>
+  <p style="font-size:12px;opacity:.85;line-height:1.5">3구간짜리 층을 계속 올라가요. 층마다 유물을 하나 고르고, 4층부터는 변덕이 섞여요. 목숨 4개로 시작하고 5층마다 하나를 돌려받아요.</p>
+  <button class="bigbtn" data-endless="1">♾️ 무한 탑 오르기</button><h3>🧿 유물 도감</h3>`;
+  for (const r of RELICS) {
+    const n = S.adv.relics[r.id] | 0;
+    h += `<div class="row${n ? '' : ' lock'}"><div class="em">${n ? r.em : '❔'}</div><div class="tx"><b>${n ? r.n : '???'}</b><small>${n ? r.d + ' · 지금까지 ' + n + '번 선택' : '무한 탑에서 골라 보세요'}</small></div></div>`;
+  }
+  return h;
+}
+function advBossHtml() {
+  let h = '<p style="font-size:12px;opacity:.85;line-height:1.5">경기장에서 파란 수정을 부수면 수호자가 약해져요. 붉은 예고를 보고 피하세요. 무피해 격파는 보상 1.5배!</p>';
+  for (const g of GUARDIANS) {
+    const r = S.adv.boss[g.id], open = S.lvl >= g.lvl;
+    const atk = g.atk.map(a => ATKN[a].split(' ')[0]).join('');
+    h += `<div class="row${open ? '' : ' lock'}"><div class="em">${g.em}</div><div class="tx"><b>${g.n}</b><small>수정 ${g.hp} · 공격 ${atk} · 🪙${fmtInt(g.coin)}<br>${r ? `격파 ${r.w}번 · 최고 ${r.best.toFixed(1)}초` : '첫 격파 보상 2배'}</small></div>${open ? `<button data-boss="${g.id}">도전</button>` : `<button class="dis">Lv.${g.lvl}</button>`}</div>`;
+  }
+  return h;
+}
+function advValues() {
+  return {
+    stars: totalStars(), floor: S.adv.floor, relics: RELICS.filter(r => S.adv.relics[r.id]).length,
+    bosses: GUARDIANS.filter(g => S.adv.boss[g.id] && S.adv.boss[g.id].w).length,
+    crafts: S.adv.n.crafts, skills: S.adv.n.skills, crystals: S.adv.n.crystals
+  };
+}
+function advGoalHtml() {
+  const val = advValues();
+  return ADVACHS.map(a => {
+    const v = Math.min(a.v, val[a.k]), done = S.adv.ach[a.id];
+    const btn = done ? '<button class="dis">완료</button>' : v >= a.v ? `<button data-aach="${a.id}">받기</button>` : '<button class="dis">진행중</button>';
+    return `<div class="row"><div class="em">${done ? '🎖️' : '🔒'}</div><div class="tx"><b>${a.n}</b><small>${ADVKEY[a.k]} ${v}/${a.v} · 🪙${fmtInt(a.coin)}</small><div class="pbar"><b style="width:${v / a.v * 100}%"></b></div></div>${btn}</div>`;
+  }).join('');
+}
+function claimAdvAch(id) {
+  const a = ADVACHS.find(x => x.id === id);
+  if (!a || S.adv.ach[id] || advValues()[a.k] < a.v) return false;
+  S.adv.ach[id] = 1; S.coins += a.coin; addXp(60);
+  bigJingle(); saveNow(); renderLobby();
+  return true;
+}
+function lobbyAdv() {
+  const body = { story: advStoryHtml, endless: advEndlessHtml, boss: advBossHtml, goal: advGoalHtml }[advView]();
+  return subTabs(ADVVIEWS, advView, 'data-av') + body;
+}
+let craftView = 'item';
+const CRAFTVIEWS = [['item', '🧪 아이템'], ['skill', '✨ 특기'], ['bench', '🏭 설비']];
+function craftItemHtml() {
+  let h = `<p style="font-size:12px;opacity:.85">챙긴 아이템 ${S.adv.slots.length}/2 · 라운드마다 종류별 ${itemUses()}번 사용 (오늘의 탑 제외)</p>`;
+  for (const it of ITEMS) {
+    const on = S.adv.slots.includes(it.id), have = S.adv.items[it.id] | 0;
+    h += `<div class="row"><div class="em">${it.em}</div><div class="tx"><b>${it.n} ×${have}</b><small>${it.d}<br>${costText(it.cost)}</small></div><div class="two"><button class="${canPay(it.cost) ? '' : 'dis'}" data-craft="${it.id}">제작</button><button class="${on ? 'eq' : 'dis'}" data-slot="${it.id}">${on ? '챙김' : '챙기기'}</button></div></div>`;
+  }
+  return h;
+}
+function craftSkillHtml() {
+  let h = '<p style="font-size:12px;opacity:.85">특기는 하나만 장착해요. 라운드 중에 E 키나 오른쪽 버튼으로 써요. (오늘의 탑 · 맨손 등반 제외)</p>';
+  for (const s of SKILLS) {
+    const lv = skillLv(s.id), on = S.adv.skill === s.id;
+    const main = `<button class="${on ? 'eq' : ''}" data-sk="${s.id}">${on ? '장착중' : lv ? '장착' : '🪙 ' + fmtInt(skillPrice(s))}</button>`;
+    const up = lv && lv < 3 ? `<button data-skup="${s.id}">강화 🪙${fmtInt(skillPrice(s))}</button>` : '';
+    const cd = lv ? s.cd * (1 - (lv - 1) * .12) : s.cd;
+    h += `<div class="row"><div class="em">${s.em}</div><div class="tx"><b>${s.n}${lv ? ' Lv.' + lv : ''}</b><small>${s.d} · 대기 ${cd.toFixed(1)}초</small></div><div class="two">${main}${up}</div></div>`;
+  }
+  return h;
+}
+function craftBenchHtml() {
+  return BENCH.map(b => {
+    const lv = S.adv.bench[b.id] | 0, max = lv >= b.max;
+    const btn = max ? '<button class="dis">최대</button>' : `<button class="${canPay(b.cost, lv + 1) ? '' : 'dis'}" data-bench="${b.id}">건설</button>`;
+    return `<div class="row"><div class="em">${b.em}</div><div class="tx"><b>${b.n} Lv.${lv}/${b.max}</b><small>${b.d}${max ? '' : '<br>' + costText(b.cost, lv + 1)}</small></div>${btn}</div>`;
+  }).join('');
+}
+function lobbyCraft() {
+  const bag = `<div class="stats">${MATS.map(m => `<span>${m.em} ${m.n} ${S.adv.mats[m.id] | 0}</span>`).join('')}</div>`;
+  const body = { item: craftItemHtml, skill: craftSkillHtml, bench: craftBenchHtml }[craftView]();
+  return bag + subTabs(CRAFTVIEWS, craftView, 'data-cv') + body + '<p style="font-size:12px;opacity:.7">재료는 구간 통과 · 원정 · 무한 탑 · 수호자에게서 나와요.</p>';
+}
+function wireAdv(q) {
+  const on = (attr, fn) => q(`[data-${attr}]`, b => { b.onclick = () => fn(b.getAttribute('data-' + attr)); });
+  const view = () => { sfx(600, .05); renderLobby(); $('lbBody').scrollTop = 0; };
+  on('av', v => { advView = v; view(); });
+  on('cv', v => { craftView = v; view(); });
+  on('stage', id => startRound('story', id));
+  on('endless', () => startRound('endless'));
+  on('boss', id => startRound('boss', id));
+  on('chest', claimChest);
+  on('aach', claimAdvAch);
+  on('craft', craft);
+  on('slot', toggleSlot);
+  on('sk', pickSkill);
+  on('skup', buySkill);
+  on('bench', buildBench);
+}
+addEventListener('keydown', e => {
+  if (e.repeat || !MT.on) return;
+  if (e.code === 'KeyE') useSkill();
+  if (e.code === 'KeyZ' && S.adv.slots[0]) useItem(S.adv.slots[0]);
+  if (e.code === 'KeyX' && S.adv.slots[1]) useItem(S.adv.slots[1]);
+});
+
+/* =====================================================================
    13. 메시지 (사블록스)
    ===================================================================== */
 let booted = false;
@@ -2276,7 +3298,7 @@ function boot() {
 addEventListener('resize', resize);
 addEventListener('pagehide', saveNow);
 setInterval(() => { if (booted && performance.now() - lastSave > 20000) saveNow(); }, 5000);
-if (window.__tohHook) window.__tohHook({ S: () => S, MT, P, cam, W: () => W, startRound, physStep, updWorld, checkKill, updRound, useGear, endRound, toLobby, renderLobby, setLobbyTab: t => { lobbyTab = t; }, genSection, buildTower, die, respawn, secClear, merge, setSave: v => { S = v; }, saveNow, startEvent, updEvents, clearEvent, EV, extraKill, windAt, updExtra, updGems, collectGem, useGuard, recordSection, settleRun, checkAch, achExtra, bumpWeek, updateWeek, masteryOf, petLv, petBonus, feedPet, towerSeed, towerCfg, roundLimit, wireLobby, curSecText, weekKey, medalFor, rollGoals, checkGoals, saveGhost, ghostData, ghostAt, updGhost, buyVendor, updVendor, vend: () => vend, warpTo, openPause, closePause, ghostMesh: () => ghostMesh, compassText, arrowTo, weakSections, toggleCard, claimRoad, cardMul, claimWeek, buyOrEquip, useGuard, lockCards, ROAD });
+if (window.__tohHook) window.__tohHook({ S: () => S, MT, P, cam, W: () => W, startRound, physStep, updWorld, checkKill, updRound, useGear, endRound, toLobby, renderLobby, setLobbyTab: t => { lobbyTab = t; }, genSection, buildTower, die, respawn, secClear, merge, setSave: v => { S = v; }, saveNow, startEvent, updEvents, clearEvent, EV, extraKill, windAt, updExtra, updGems, collectGem, useGuard, recordSection, settleRun, checkAch, achExtra, bumpWeek, updateWeek, masteryOf, petLv, petBonus, feedPet, towerSeed, towerCfg, roundLimit, wireLobby, curSecText, weekKey, medalFor, rollGoals, checkGoals, saveGhost, ghostData, ghostAt, updGhost, buyVendor, updVendor, vend: () => vend, warpTo, openPause, closePause, ghostMesh: () => ghostMesh, compassText, arrowTo, weakSections, toggleCard, claimRoad, cardMul, claimWeek, adv: { KIT, boss: () => BOSS, bossAttack, bossHit, updBoss, breakCrystal, useSkill, useItem, craft, buildBench, toggleSlot, pickSkill, buySkill, claimChest, claimAdvAch, takeRelic, floorClear, normAdv, giveMats, updAdvSections, stageOpen, totalStars, kitPhys, updKit, netSave, STAGES, setView: (a, c) => { if (a) advView = a; if (c) craftView = c; } }, buyOrEquip, useGuard, lockCards, ROAD });
 // 단독 실행 (iframe 밖)
 if (!inFrame) {
   try { const raw = localStorage.getItem('toh_save'); S = merge(raw ? JSON.parse(raw) : null); } catch (e) { S = defSave(); }

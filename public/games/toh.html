@@ -54,6 +54,21 @@ body:not(.touch) #gearBar{bottom:14px}
 #vendBox button b{display:block;font-size:22px}
 #vendBox button small{display:block;color:#fde047}
 #vendBox button.sold{opacity:.45}
+#lifeChip,#kitChip{display:none}
+#bossBar{position:absolute;left:50%;top:134px;transform:translateX(-50%);z-index:5;display:none;width:min(220px,50vw);height:10px;background:#0009;border:2px solid #fff6;border-radius:6px;overflow:hidden;pointer-events:none}
+#bossBar b{display:block;height:100%;width:100%;background:linear-gradient(90deg,#a855f7,#ef4444);transition:width .2s}
+#kitBox{position:absolute;right:30px;bottom:calc(136px + env(safe-area-inset-bottom));z-index:7;display:none;flex-direction:column;gap:8px}
+#kitBox button{width:58px;height:58px;border-radius:50%;border:3px solid #67e8f9;background:#0f172ae0;color:#fff;font-size:24px;position:relative;cursor:pointer;touch-action:none;padding:0}
+#kitBox button.sk{width:68px;height:68px;border-color:#fde047;margin-left:-5px}
+#kitBox button small{position:absolute;right:-2px;bottom:-2px;background:#000c;border-radius:8px;font-size:11px;font-weight:900;padding:0 5px}
+#kitBox button.off{opacity:.45}
+body:not(.touch) #kitBox{bottom:24px}
+@media (max-height:480px){#kitBox{flex-direction:row-reverse;right:130px;bottom:90px;align-items:center}}
+.subtabs{display:flex;gap:5px;flex-wrap:wrap;margin:4px 0 6px}
+.subtabs button{border:0;border-radius:9px;background:#334155;color:#fff;font-weight:800;font-size:12px;padding:9px 11px;cursor:pointer}
+.subtabs button.on{background:#0ea5e9}
+.row.chap{background:#312e81;margin-top:12px}
+.row .two{display:flex;flex-direction:column;gap:4px;flex:0 0 auto}
 /* 로비 */
 #lobby{position:absolute;inset:0;z-index:10;display:none;pointer-events:none}
 #lbTop{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:auto}
@@ -93,11 +108,12 @@ body:not(.touch) #gearBar{bottom:14px}
   <div id="timer">7:00</div>
   <div id="secTxt"></div><div id="muTxt"></div><div id="splitTxt"></div><div id="compass"></div>
   <div id="hbar"><b id="hbF"></b></div>
-  <div id="chipsL"><div class="chip" id="coinChip">🪙 0</div><div class="chip" id="gearTimers" style="display:none"></div><div class="chip" id="comboChip" style="display:none"></div><div class="chip" id="evChip" style="display:none"></div><div id="goalBox"></div></div>
+  <div id="chipsL"><div class="chip" id="coinChip">🪙 0</div><div class="chip" id="gearTimers" style="display:none"></div><div class="chip" id="comboChip" style="display:none"></div><div class="chip" id="evChip" style="display:none"></div><div class="chip" id="lifeChip"></div><div class="chip" id="kitChip"></div><div id="goalBox"></div></div>
   <div id="rankList"></div>
   <div id="topBtns"><button id="viewBtn">👁️</button><button id="pauseBtn">⏸️</button></div>
   <div id="gearBar"></div>
   <div id="vendBox"></div>
+  <div id="kitBox"></div><div id="bossBar"><b id="bossF"></b></div>
   <div id="feed"></div>
   <div id="joy"><i></i></div>
   <button id="jumpBtn">점프</button>
@@ -109,11 +125,12 @@ body:not(.touch) #gearBar{bottom:14px}
 </div>
 <div id="toast"></div><div id="banner"></div>
 <div class="ov" id="ovPause"><div class="card"><h2>⏸️ 일시정지</h2><div id="pauseBody"></div></div></div>
+<div class="ov" id="ovAdv"><div class="card"><h2 id="advTitle"></h2><div id="advBody"></div></div></div>
 <div class="ov" id="ovResult"><div class="card"><h2 id="resT">결과</h2><div id="resBody"></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/mp.js?v=2"></script>
 <script src="/js/avatar-items.js?v=5"></script>
-<script src="/games/toh-data.js?v=2"></script>
-<script src="/games/toh.js?v=2"></script>
+<script src="/games/toh-data.js?v=3"></script>
+<script src="/games/toh.js?v=3"></script>
 </body>
 </html>
