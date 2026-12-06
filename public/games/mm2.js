@@ -6861,3 +6861,1350 @@ function officeOptions() {
 ACHIEVEMENTS.push(
   { id: 'a_det_cctv', t: '감시 카메라 10번 보기', test: s => s.det.stat.cctv >= 10, r: 150 }
 );
+
+/* ============================================================
+   🏮 야간 경비 — 혼자 하는 생존 방어전 (데이터 · 저장)
+   - 로비의 남색 발판이나 메뉴에서 시작해요
+   - 밤마다 몰려오는 그림자에게서 마을의 등불과 나를 지켜요
+   - 새 재화 🌙 월석: 무기와 경비 특기를 영구히 강화해요
+   ============================================================ */
+const NW_WEAPONS = [
+  { id: 'pistol', e: '🔫', n: '경비 권총', cost: 0, dmg: 14, rate: 0.55, range: 17, kind: 'single', c: 0x93c5fd, d: '가장 가까운 그림자를 정확히 맞혀요' },
+  { id: 'smg', e: '🪫', n: '속사 소총', cost: 25, dmg: 6.5, rate: 0.17, range: 14, kind: 'single', c: 0xfde047, d: '약하지만 아주 빨라요' },
+  { id: 'shotgun', e: '💥', n: '산탄총', cost: 40, dmg: 11, rate: 0.95, range: 9, kind: 'spread', c: 0xfb923c, d: '앞쪽 부채꼴의 적을 모두 맞히고 밀어내요' },
+  { id: 'rail', e: '📍', n: '관통 석궁', cost: 60, dmg: 34, rate: 1.25, range: 26, kind: 'pierce', c: 0x5eead4, d: '일직선의 적을 모두 꿰뚫어요' },
+  { id: 'launcher', e: '🎇', n: '폭죽 발사기', cost: 90, dmg: 30, rate: 1.5, range: 20, kind: 'splash', c: 0xf472b6, d: '터지면서 주변까지 피해를 줘요' },
+  { id: 'beam', e: '🔆', n: '등불 광선', cost: 140, dmg: 12, rate: 0.38, range: 15, kind: 'chain', c: 0xfef08a, d: '빛이 옆의 적에게 세 번까지 옮겨 붙어요' }
+];
+const NW_FOES = {
+  shade: { n: '그림자', e: '👤', hp: 26, spd: 2.8, dmg: 7, c: 0x312e81, s: 1, part: 1, d: '가장 흔한 그림자. 등불을 향해 걸어와요' },
+  runner: { n: '질주귀', e: '💨', hp: 17, spd: 5.1, dmg: 5, c: 0x9f1239, s: 0.8, part: 1, d: '빠르게 경비원을 쫓아와요' },
+  brute: { n: '덩치', e: '🪨', hp: 105, spd: 1.8, dmg: 18, c: 0x44403c, s: 1.6, part: 3, d: '느리지만 바리케이드를 금방 부숴요' },
+  spitter: { n: '독뱉개', e: '🧪', hp: 32, spd: 2.3, dmg: 9, c: 0x3f6212, s: 1, part: 2, d: '멀리서 독 덩어리를 뱉어요' },
+  wisp: { n: '도깨비불', e: '🔵', hp: 22, spd: 3.1, dmg: 8, c: 0x38bdf8, s: 0.7, part: 2, ghost: true, d: '벽을 통과해서 떠다녀요' },
+  popper: { n: '터지개', e: '💣', hp: 28, spd: 3.5, dmg: 26, c: 0xea580c, s: 1, part: 2, d: '가까이 오면 부풀다가 터져요' },
+  mother: { n: '갈라지개', e: '🫧', hp: 62, spd: 2.2, dmg: 10, c: 0x7e22ce, s: 1.3, part: 3, d: '쓰러지면 작은 조각 셋으로 갈라져요' },
+  mite: { n: '조각', e: '▪️', hp: 9, spd: 4.2, dmg: 3, c: 0xc084fc, s: 0.5, part: 0, d: '갈라지개에서 나온 작은 조각' },
+  slasher: { n: '그림자 칼잡이', e: '🗡️', hp: 520, spd: 3, dmg: 20, c: 0x7f1d1d, s: 2, part: 15, boss: true, d: '보스. 붉은 선을 긋고 돌진해요. 선에서 비켜나세요' },
+  puppeteer: { n: '인형술사', e: '🎭', hp: 800, spd: 2.2, dmg: 14, c: 0x86198f, s: 2.1, part: 22, boss: true, d: '보스. 순간이동하며 그림자를 불러내요' },
+  nightlord: { n: '밤의 군주', e: '🌑', hp: 1300, spd: 1.9, dmg: 24, c: 0x0b0720, s: 2.7, part: 35, boss: true, d: '보스. 땅을 울리면 점프해서 파동을 넘으세요' }
+};
+const NW_SITES = [
+  { id: 'gate', n: '저택 정문', map: 'mansion', waves: 5, hp: 1, moon: 12, foes: ['shade', 'runner', 'brute'], boss: 'slasher' },
+  { id: 'dock', n: '얼어붙은 초소', map: 'ice', waves: 7, hp: 1.15, moon: 18, foes: ['shade', 'runner', 'spitter', 'wisp'], boss: 'slasher' },
+  { id: 'yard', n: '고성 망루', map: 'castle', waves: 8, hp: 1.3, moon: 24, foes: ['shade', 'brute', 'popper', 'spitter'], boss: 'puppeteer' },
+  { id: 'woods', n: '안개 숲 야영지', map: 'forest', waves: 10, hp: 1.45, moon: 32, foes: ['runner', 'wisp', 'mother', 'popper'], boss: 'puppeteer' },
+  { id: 'lava', n: '분화구 관측소', map: 'volcano', waves: 10, hp: 1.7, moon: 40, foes: ['brute', 'popper', 'mother', 'spitter', 'runner'], boss: 'nightlord' },
+  { id: 'abyss', n: '지하 미로 심층', map: 'maze', waves: 12, hp: 2, moon: 60, foes: ['shade', 'wisp', 'mother', 'brute', 'popper', 'spitter'], boss: 'nightlord' }
+];
+const NW_BUILDS = [
+  { id: 'wall', e: '🧱', n: '바리케이드', cost: 4, hp: 150, d: '길을 막아요. 그림자가 부수려고 멈춰요' },
+  { id: 'turret', e: '🗼', n: '자동 포탑', cost: 12, hp: 70, life: 45, d: '가까운 적을 45초 동안 쏴요' },
+  { id: 'mine', e: '🧨', n: '지뢰', cost: 5, hp: 1, d: '밟으면 크게 터져요' },
+  { id: 'brazier', e: '🔥', n: '회복 화로', cost: 10, hp: 60, life: 30, d: '곁에 있으면 체력이 차올라요' },
+  { id: 'snare', e: '🕸️', n: '끈끈이 장판', cost: 6, hp: 1, life: 35, d: '위를 지나는 적이 느려져요' }
+];
+const NW_CARDS = [
+  { id: 'dmg', e: '⚔️', n: '날 선 탄환', max: 5, d: '무기 피해 +18%' },
+  { id: 'rate', e: '⏱️', n: '빠른 손', max: 5, d: '발사 간격 −10%' },
+  { id: 'range', e: '🔭', n: '망원 조준기', max: 3, d: '사거리 +14%' },
+  { id: 'hp', e: '❤️', n: '두꺼운 외투', max: 4, d: '최대 체력 +25, 그만큼 회복' },
+  { id: 'speed', e: '👟', n: '가벼운 장화', max: 3, d: '이동 속도 +8%' },
+  { id: 'leech', e: '🩹', n: '숨 고르기', max: 3, d: '적을 쓰러뜨릴 때마다 체력 +1.5' },
+  { id: 'crit', e: '🎯', n: '급소 노리기', max: 4, d: '12% 확률로 피해 2.5배' },
+  { id: 'sweep', e: '🏮', n: '큰 등불', max: 3, d: '휘두르기 범위 +20%, 피해 +30%' },
+  { id: 'cool', e: '🔋', n: '재충전', max: 3, d: '집중·휘두르기 대기시간 −15%' },
+  { id: 'scrap', e: '🔩', n: '부품 수집가', max: 3, d: '얻는 부품 +25%' },
+  { id: 'magnet', e: '🧲', n: '긴 손', max: 2, d: '부품을 끌어오는 거리 +70%' },
+  { id: 'builder', e: '🛠️', n: '튼튼한 시공', max: 3, d: '설치물 내구·지속 +30%' },
+  { id: 'burn', e: '🔥', n: '불씨 탄', max: 3, d: '맞은 적이 3초 동안 불타요' },
+  { id: 'frost', e: '❄️', n: '서리 탄', max: 2, d: '맞은 적이 잠깐 느려져요' },
+  { id: 'wick', e: '🕯️', n: '긴 심지', max: 3, d: '등불 최대 내구 +20%, 즉시 수리' },
+  { id: 'pulse', e: '💠', n: '등불 파동', max: 3, d: '등불이 8초마다 주변 적을 태워요' },
+  { id: 'guard', e: '🛡️', n: '단단한 자세', max: 3, d: '받는 피해 −10%' },
+  { id: 'angel', e: '🪽', n: '한 번의 기적', max: 1, d: '쓰러지면 한 번 다시 일어나요' }
+];
+const NW_NIGHTS = [
+  { id: 'calm', n: '고요한 밤', e: '🌌', d: '특별한 일은 없어요' },
+  { id: 'fog', n: '짙은 안개', e: '🌫️', d: '시야가 좁아지고 도깨비불이 섞여요', fog: [6, 30] },
+  { id: 'blood', n: '붉은 달', e: '🩸', d: '적이 빠르고 아프지만 부품이 1.5배', spd: 1.2, dmg: 1.2, part: 1.5 },
+  { id: 'swarm', n: '떼 지어 오는 밤', e: '🐜', d: '적은 약하지만 아주 많아요', count: 1.6, hp: 0.65 },
+  { id: 'iron', n: '무쇠의 밤', e: '⛓️', d: '적이 단단하지만 수가 적어요', count: 0.7, hp: 1.5 },
+  { id: 'gift', n: '보급의 밤', e: '📦', d: '하늘에서 보급품이 자주 떨어져요', supply: 0.4 },
+  { id: 'wind', n: '순풍의 밤', e: '🍃', d: '경비원이 빨라지고 적도 조금 빨라요', me: 1.2, spd: 1.1 },
+  { id: 'dim', n: '꺼져 가는 등불', e: '🕯️', d: '등불이 서서히 약해져요. 빨리 끝내세요', drain: 1.1 }
+];
+const NW_TALENTS = [
+  { id: 'vital', e: '❤️', n: '체력 단련', max: 5, cost: 10, d: lv => '시작 체력 +' + lv * 12 },
+  { id: 'aim', e: '🎯', n: '사격 훈련', max: 5, cost: 12, d: lv => '무기 피해 +' + lv * 7 + '%' },
+  { id: 'stock', e: '🔩', n: '비축 부품', max: 4, cost: 8, d: lv => '시작 부품 +' + lv * 4 },
+  { id: 'lamp', e: '🏮', n: '등불 손질', max: 5, cost: 10, d: lv => '등불 내구 +' + lv * 10 + '%' },
+  { id: 'mend', e: '🪛', n: '아침 정비', max: 3, cost: 16, d: lv => '밤이 끝날 때 등불 ' + lv * 7 + '% 수리' },
+  { id: 'luck', e: '🍀', n: '달빛 행운', max: 3, cost: 20, d: lv => '얻는 월석 +' + lv * 10 + '%' },
+  { id: 'redraw', e: '🔁', n: '다시 뽑기', max: 3, cost: 14, d: lv => '한 판에 카드를 ' + lv + '번 다시 뽑기' }
+];
+
+function nwDefaults() {
+  return { moon: 0, weps: { pistol: 1 }, wep: 'pistol', tal: {}, stars: {}, best: {}, seen: {}, site: 'gate', auto: 1, build: 'wall',
+    stat: { runs: 0, kills: 0, bosses: 0, nights: 0, builds: 0, clears: 0, parts: 0, earned: 0 }, log: [] };
+}
+function nwNormalize(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const d = Object.assign(nwDefaults(), src);
+  d.moon = Math.max(0, d.moon | 0);
+  ['weps', 'tal', 'stars', 'best', 'seen'].forEach(k => { if (!d[k] || typeof d[k] !== 'object') d[k] = {}; });
+  d.weps.pistol = 1;
+  if (!NW_WEAPONS.some(w => w.id === d.wep) || !d.weps[d.wep]) d.wep = 'pistol';
+  if (!NW_SITES.some(s => s.id === d.site)) d.site = 'gate';
+  if (!NW_BUILDS.some(b => b.id === d.build)) d.build = 'wall';
+  d.stat = Object.assign(nwDefaults().stat, d.stat || {});
+  if (!Array.isArray(d.log)) d.log = [];
+  return d;
+}
+Object.assign(S, { nw: nwDefaults() });
+const _mergeSaveBase5 = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveBase5(save);
+  S.nw = nwNormalize(save && save.nw);
+};
+function nwWeapon() { return NW_WEAPONS.find(w => w.id === S.nw.wep) || NW_WEAPONS[0]; }
+function nwTal(id) {
+  const t = NW_TALENTS.find(x => x.id === id);
+  return t ? Math.min(t.max, S.nw.tal[id] | 0) : 0;
+}
+function nwTalCost(t) { return t.cost * (nwTal(t.id) + 1); }
+function nwSiteOpen(i) { return i === 0 || (S.nw.stars[NW_SITES[i - 1].id] | 0) > 0; }
+function nwStarTotal() { return NW_SITES.reduce((a, s) => a + (S.nw.stars[s.id] | 0), 0); }
+
+/* ============================================================
+   🏮 야간 경비 — 한 판 상태 · 등불 · 그림자
+   ============================================================ */
+const NW = {
+  on: false, site: null, phase: 'off', wave: 0, t: 0, hp: 100, maxHp: 100, parts: 0, kills: 0, moon: 0,
+  lamp: null, foes: [], builds: [], drops: [], shots: [], rings: [], queue: [], spawnT: 0, night: NW_NIGHTS[0],
+  cards: {}, offer: null, redraw: 0, cdFire: 0, cdFocus: 0, focusT: 0, cdSweep: 0, hurtT: 0, supplyT: 12, pulseT: 8,
+  lowest: 1, angelUsed: false, grid: null, result: null, cleared: false, boss: null, fogSave: null, hudAcc: 0
+};
+function nwCard(id) { return NW.cards[id] | 0; }
+
+// ---------- 공유 도형 / 재질 (적이 늘어도 새로 만들지 않아요) ----------
+const NW_GEO = {
+  body: new T.BoxGeometry(0.8, 1.1, 0.55), head: new T.BoxGeometry(0.6, 0.55, 0.55), eye: new T.BoxGeometry(0.13, 0.09, 0.05),
+  orb: new T.SphereGeometry(0.5, 10, 8), drop: new T.OctahedronGeometry(0.28), glob: new T.SphereGeometry(0.28, 8, 6),
+  ring: new T.RingGeometry(0.92, 1, 40), line: new T.BoxGeometry(1, 0.06, 1), box: new T.BoxGeometry(0.9, 0.9, 0.9)
+};
+const NW_MAT = {};
+function nwMat(color, glow) {
+  const key = color + ':' + (glow || 0);
+  if (!NW_MAT[key]) NW_MAT[key] = new T.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: glow || 0.15 });
+  return NW_MAT[key];
+}
+const nwEyeMat = new T.MeshBasicMaterial({ color: 0xff4040 });
+const nwLineMat = new T.MeshBasicMaterial({ color: 0xff2030, transparent: true, opacity: 0.4 });
+const nwRingMat = new T.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.75, side: T.DoubleSide });
+function nwMesh(geo, material, x, y, z, parent) {
+  const m = new T.Mesh(geo, material);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+
+function nwOpenSpot(cx, cz, r) {
+  for (let ring = 0; ring < 14; ring++) {
+    for (let k = 0; k < 10; k++) {
+      const a = k / 10 * Math.PI * 2 + ring;
+      const x = cx + Math.cos(a) * ring * 1.2, z = cz + Math.sin(a) * ring * 1.2;
+      if (Math.abs(x) < AR - 2 && Math.abs(z) < AR - 2 && isFree(x, z, r)) return { x, z };
+    }
+  }
+  return { x: cx, z: cz };
+}
+function nwLampBuild() {
+  const q = nwOpenSpot(0, 0, 1.8);
+  const g = new T.Group();
+  nwMesh(NW_GEO.box, nwMat(0x57534e), 0, 0.45, 0, g).scale.set(2, 1, 2);
+  nwMesh(NW_GEO.box, nwMat(0x292524), 0, 2, 0, g).scale.set(0.35, 2.4, 0.35);
+  const flame = nwMesh(NW_GEO.orb, nwMat(0xfbbf24, 0.9), 0, 3.6, 0, g);
+  const light = new T.PointLight(0xffc860, 1.4, 22);
+  light.position.y = 3.8;
+  g.add(light, makeLabel('🏮 마을 등불', '#fde047'));
+  g.children[g.children.length - 1].position.y = 5;
+  g.position.set(q.x, 0, q.z);
+  scene.add(g);
+  const max = Math.round(300 * (1 + 0.1 * nwTal('lamp')));
+  NW.lamp = { x: q.x, z: q.z, m: g, flame, light, hp: max, max };
+}
+function nwFoeMesh(def) {
+  const g = new T.Group();
+  const skin = nwMat(def.c, def.ghost ? 0.8 : 0.2);
+  if (def.ghost) nwMesh(NW_GEO.orb, skin, 0, 1.4, 0, g).scale.set(1.2, 1.2, 1.2);
+  else {
+    nwMesh(NW_GEO.body, skin, 0, 0.75, 0, g);
+    nwMesh(NW_GEO.head, skin, 0, 1.6, 0, g);
+  }
+  const ey = def.ghost ? 1.5 : 1.65;
+  nwMesh(NW_GEO.eye, nwEyeMat, -0.15, ey, def.ghost ? 0.58 : 0.3, g);
+  nwMesh(NW_GEO.eye, nwEyeMat, 0.15, ey, def.ghost ? 0.58 : 0.3, g);
+  g.scale.setScalar(def.s);
+  return g;
+}
+function nwEdgeSpot() {
+  for (let k = 0; k < 60; k++) {
+    const side = Math.floor(Math.random() * 4), u = rand(-(AR - 3), AR - 3), v = AR - rand(2.5, 5);
+    const x = side === 0 ? u : side === 1 ? u : side === 2 ? v : -v;
+    const z = side === 0 ? v : side === 1 ? -v : u;
+    if (isFree(x, z, 1) && Math.hypot(x - me.x, z - me.z) > 9 && NW.grid.lamp.dist[nwCellOf(x, z)] > 0) return { x, z };
+  }
+  return nwOpenSpot(AR - 5, AR - 5, 1);
+}
+function nwSpawn(kind, at) {
+  const def = NW_FOES[kind];
+  if (!def || NW.foes.length >= 60) return null;
+  const q = at || nwEdgeSpot();
+  const night = NW.night;
+  const hpMul = NW.site.hp * (1 + 0.11 * (NW.wave - 1)) * (def.boss ? 1 : night.hp || 1);
+  const f = {
+    kind, def, x: q.x, z: q.z, hp: def.hp * hpMul, max: def.hp * hpMul, m: nwFoeMesh(def), cd: rand(0.5, 1.5),
+    skill: def.boss ? 4 : 2, burnT: 0, slowT: 0, stunT: 0, kx: 0, kz: 0, stuck: 0, side: Math.random() < 0.5 ? 1 : -1,
+    detour: 0, pathT: 0, direct: true, fuse: 0, dash: null, dead: false, hunter: kind === 'runner' || def.boss === true || Math.random() < 0.3
+  };
+  f.m.position.set(f.x, 0, f.z);
+  scene.add(f.m);
+  NW.foes.push(f);
+  S.nw.seen[kind] = (S.nw.seen[kind] | 0) || 1;
+  emit(f.x, 1, f.z, 0x7c3aed, 6, 3, 0.5);
+  if (def.boss) {
+    NW.boss = f;
+    SBX.banner(def.e + ' <span style="color:#f87171">' + def.n + '</span> 등장!<br><small style="font-size:13px">' + def.d + '</small>', 3200);
+    Snd.lose();
+  }
+  return f;
+}
+function nwFoeRemove(f) {
+  f.dead = true;
+  scene.remove(f.m);
+  if (f.dash && f.dash.line) scene.remove(f.dash.line);
+  if (NW.boss === f) NW.boss = null;
+}
+
+// ---------- 피해 ----------
+function nwHurtMe(n) {
+  if (!NW.on || n <= 0 || NW.hurtT > 0) return;
+  NW.hp -= n * (1 - 0.1 * nwCard('guard'));
+  NW.hurtT = 0.35;
+  NW.lowest = Math.min(NW.lowest, Math.max(0, NW.hp) / NW.maxHp);
+  camShake(0.3, 0.2);
+  emit(me.x, 1.3, me.z, 0xef4444, 8, 4, 0.4);
+  Snd.stab();
+  if (NW.hp > 0) return;
+  if (nwCard('angel') && !NW.angelUsed) {
+    NW.angelUsed = true;
+    NW.hp = NW.maxHp * 0.6;
+    NW.hurtT = 2;
+    nwBlast(me.x, me.z, 7, 60, 0xfef9c3);
+    SBX.toast('🪽 기적! 다시 일어났어요', '#fde047');
+    return;
+  }
+  NW.hp = 0;
+  nwFinish('down');
+}
+function nwHurtLamp(n) {
+  if (!NW.on || !NW.lamp) return;
+  const before = NW.lamp.hp / NW.lamp.max;
+  NW.lamp.hp = Math.max(0, NW.lamp.hp - n);
+  const now = NW.lamp.hp / NW.lamp.max;
+  if (before >= 0.3 && now < 0.3) { SBX.toast('🏮 등불이 위험해요!', '#fca5a5'); Snd.warn(); }
+  if (NW.lamp.hp <= 0) nwFinish('lamp');
+}
+function nwHit(f, dmg, opt) {
+  if (f.dead) return false;
+  const o = opt || {};
+  let d = dmg;
+  if (!o.noCrit && nwCard('crit') && Math.random() < nwCard('crit') * 0.12) { d *= 2.5; emit(f.x, 2.2, f.z, 0xfde047, 5, 4, 0.35); }
+  f.hp -= d;
+  if (o.bullet) {
+    if (nwCard('burn')) f.burnT = 3;
+    if (nwCard('frost')) f.slowT = Math.max(f.slowT, 0.5 + nwCard('frost') * 0.4);
+  }
+  if (o.push && !f.def.boss) { f.kx += o.push.x; f.kz += o.push.z; }
+  if (!o.quiet) emit(f.x, 1.2 * f.def.s, f.z, 0xa78bfa, 3, 3, 0.3);
+  if (f.hp <= 0) { nwKill(f); return true; }
+  return false;
+}
+function nwKill(f) {
+  if (f.dead) return;
+  nwFoeRemove(f);
+  NW.kills++;
+  S.nw.stat.kills++;
+  S.nw.seen[f.kind] = (S.nw.seen[f.kind] | 0) + 1;
+  emit(f.x, 1, f.z, f.def.c, 14, 5, 0.7);
+  if (nwCard('leech')) NW.hp = Math.min(NW.maxHp, NW.hp + 1.5 * nwCard('leech'));
+  for (let i = 0; i < Math.min(5, f.def.part); i++) nwDrop('part', f.x + rand(-0.8, 0.8), f.z + rand(-0.8, 0.8), Math.ceil(f.def.part / 5));
+  if (f.kind === 'mother') for (let i = 0; i < 3; i++) nwSpawn('mite', nwOpenSpot(f.x + rand(-1, 1), f.z + rand(-1, 1), 0.5));
+  if (f.def.boss) {
+    S.nw.stat.bosses++;
+    NW.moon += 8;
+    nwDrop('heal', f.x, f.z, 45);
+    addFeed('👑 ' + f.def.n + ' 처치! 🌙 +8');
+    Snd.win();
+  }
+}
+function nwBlast(x, z, r, dmg, color) {
+  emit(x, 1, z, color || 0xfb923c, 22, 7, 0.6);
+  NW.foes.slice().forEach(f => {
+    const d = Math.hypot(f.x - x, f.z - z);
+    if (d < r + f.def.s * 0.4) nwHit(f, dmg * (1 - 0.4 * Math.min(1, d / r)), { quiet: true, push: { x: (f.x - x) / (d || 1) * 7, z: (f.z - z) / (d || 1) * 7 } });
+  });
+}
+
+/* ============================================================
+   🏮 야간 경비 — 그림자 움직임 · 보스 기술
+   ============================================================ */
+function nwWalk(f, tx, tz, sp, dt) {
+  let dx = tx - f.x, dz = tz - f.z;
+  const d = Math.hypot(dx, dz) || 1;
+  dx /= d; dz /= d;
+  // 벽에 걸리면 잠깐 옆으로 돌아가요
+  if (f.detour > 0) {
+    f.detour -= dt;
+    const sx = -dz * f.side, sz = dx * f.side;
+    dx = sx * 0.9 + dx * 0.3; dz = sz * 0.9 + dz * 0.3;
+  }
+  const pr = { x: f.x + (dx * sp + f.kx) * dt, z: f.z + (dz * sp + f.kz) * dt };
+  if (!f.def.ghost) SBX.collide(pr, walls, 0.45 * f.def.s);
+  pr.x = Math.max(-AR + 1, Math.min(AR - 1, pr.x));
+  pr.z = Math.max(-AR + 1, Math.min(AR - 1, pr.z));
+  const moved = Math.hypot(pr.x - f.x, pr.z - f.z);
+  if (sp > 0 && moved < sp * dt * 0.4) f.stuck += dt; else f.stuck = Math.max(0, f.stuck - dt);
+  if (f.stuck > 0.45) {
+    f.stuck = 0;
+    f.detour = rand(0.6, 1.5);
+    if (Math.random() < 0.4) f.side = -f.side;
+  }
+  f.x = pr.x; f.z = pr.z;
+  f.m.rotation.y = Math.atan2(tx - f.x, tz - f.z);
+}
+// ---------- 길찾기: 목표에서 퍼져 나가는 거리 지도 (벽 뒤의 목표도 돌아서 찾아가요) ----------
+const NW_CELL = 1.1;
+function nwGridBuild() {
+  const n = Math.ceil(AR * 2 / NW_CELL);
+  const open = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const x = -AR + (i + 0.5) * NW_CELL, z = -AR + (j + 0.5) * NW_CELL;
+      open[j * n + i] = isFree(x, z, 0.35) ? 1 : 0;
+    }
+  }
+  const field = () => ({ dist: new Int16Array(n * n), at: -1 });
+  NW.grid = { n, open, queue: new Int32Array(n * n), lamp: field(), me: field(), meT: 0 };
+}
+function nwCellOf(x, z) {
+  const n = NW.grid.n;
+  const i = Math.max(0, Math.min(n - 1, Math.floor((x + AR) / NW_CELL)));
+  const j = Math.max(0, Math.min(n - 1, Math.floor((z + AR) / NW_CELL)));
+  return j * n + i;
+}
+function nwNeighbors(c, fn) {
+  const n = NW.grid.n, i = c % n;
+  if (i > 0) fn(c - 1);
+  if (i < n - 1) fn(c + 1);
+  if (c >= n) fn(c - n);
+  if (c < n * (n - 1)) fn(c + n);
+}
+function nwFlood(field, x, z) {
+  const G = NW.grid, start = nwCellOf(x, z);
+  if (field.at === start) return;
+  field.at = start;
+  field.dist.fill(-1);
+  field.dist[start] = 0;
+  G.queue[0] = start;
+  let head = 0, tail = 1;
+  let cur = 0;
+  const visit = c => {
+    if (field.dist[c] >= 0 || !G.open[c]) return;
+    field.dist[c] = field.dist[cur] + 1;
+    G.queue[tail++] = c;
+  };
+  while (head < tail) {
+    cur = G.queue[head++];
+    nwNeighbors(cur, visit);
+  }
+}
+// 지금 칸에서 목표에 가장 가까워지는 옆 칸의 가운데를 돌려줘요
+function nwWaypoint(field, x, z) {
+  const here = nwCellOf(x, z), n = NW.grid.n;
+  let best = -1, bd = field.dist[here] < 0 ? 32767 : field.dist[here];
+  nwNeighbors(here, c => {
+    const v = field.dist[c];
+    if (v >= 0 && v < bd) { bd = v; best = c; }
+  });
+  if (best < 0) return null;
+  return { x: -AR + (best % n + 0.5) * NW_CELL, z: -AR + (Math.floor(best / n) + 0.5) * NW_CELL };
+}
+function nwApproach(f, toMe, tx, tz, sp, dt) {
+  if (f.def.ghost) { nwWalk(f, tx, tz, sp, dt); return; }
+  f.pathT -= dt;
+  if (f.pathT <= 0) {
+    f.pathT = rand(0.2, 0.35);
+    f.direct = nwSight(f.x, f.z, tx, tz);
+  }
+  const way = f.direct ? null : nwWaypoint(toMe ? NW.grid.me : NW.grid.lamp, f.x, f.z);
+  if (way) nwWalk(f, way.x, way.z, sp, dt);
+  else nwWalk(f, tx, tz, sp, dt);
+}
+function nwBlockerFor(f) {
+  if (f.def.ghost) return null;
+  for (const b of NW.builds) {
+    if (b.def.id === 'wall' && Math.hypot(b.x - f.x, b.z - f.z) < 1.5 + 0.45 * f.def.s) return b;
+  }
+  return null;
+}
+function nwGlob(f, tx, tz, speed, dmg) {
+  const d = Math.hypot(tx - f.x, tz - f.z) || 1;
+  const m = nwMesh(NW_GEO.glob, nwMat(0x84cc16, 0.9), f.x, 1.4, f.z, scene);
+  NW.shots.push({ m, x: f.x, z: f.z, vx: (tx - f.x) / d * speed, vz: (tz - f.z) / d * speed, t: 2.4, dmg });
+}
+function nwDashStart(f) {
+  const dx = me.x - f.x, dz = me.z - f.z, d = Math.hypot(dx, dz) || 1;
+  const len = Math.min(20, d + 5);
+  const line = nwMesh(NW_GEO.line, nwLineMat, f.x + dx / d * len / 2, 0.15, f.z + dz / d * len / 2, scene);
+  line.scale.set(1.8, 1, len);
+  line.rotation.y = Math.atan2(dx, dz);
+  f.dash = { wind: 0.95, left: len, ux: dx / d, uz: dz / d, line, hit: false };
+  Snd.warn();
+}
+function nwDashUpdate(f, dt) {
+  const k = f.dash;
+  if (k.wind > 0) {
+    k.wind -= dt;
+    f.m.rotation.y = Math.atan2(k.ux, k.uz);
+    if (k.wind <= 0) { scene.remove(k.line); k.line = null; Snd.power(); }
+    return;
+  }
+  const step = Math.min(k.left, 28 * dt);
+  k.left -= step;
+  const pr = { x: f.x + k.ux * step, z: f.z + k.uz * step };
+  SBX.collide(pr, walls, 0.7);
+  f.x = Math.max(-AR + 1, Math.min(AR - 1, pr.x));
+  f.z = Math.max(-AR + 1, Math.min(AR - 1, pr.z));
+  emit(f.x, 0.6, f.z, 0xef4444, 2, 2, 0.3);
+  if (!k.hit && me.y < 1.4 && Math.hypot(me.x - f.x, me.z - f.z) < 1.8) { k.hit = true; nwHurtMe(f.def.dmg * 1.5); }
+  if (k.left <= 0) { f.dash = null; f.stunT = 0.9; }
+}
+function nwShockwave(f) {
+  const m = nwMesh(NW_GEO.ring, nwRingMat, f.x, 0.35, f.z, scene);
+  m.rotation.x = -Math.PI / 2;
+  NW.rings.push({ m, x: f.x, z: f.z, r: 1, dmg: f.def.dmg, hitMe: false, hitLamp: false });
+  SBX.toast('🌑 파동! 점프하세요', '#d8b4fe');
+  Snd.warn();
+}
+function nwBossSkill(f, dt) {
+  if (f.dash) { nwDashUpdate(f, dt); return true; }
+  f.skill -= dt;
+  if (f.skill > 0) return false;
+  const rage = f.hp < f.max * 0.4 ? 0.7 : 1;
+  if (f.kind === 'slasher') {
+    nwDashStart(f);
+    f.skill = 4.5 * rage;
+  } else if (f.kind === 'puppeteer') {
+    emit(f.x, 1.5, f.z, 0xe879f9, 20, 6, 0.6);
+    const q = nwOpenSpot(me.x + rand(-9, 9), me.z + rand(-9, 9), 1.2);
+    f.x = q.x; f.z = q.z;
+    for (let i = 0; i < 3; i++) nwSpawn(pick(['shade', 'runner']), nwOpenSpot(f.x + rand(-3, 3), f.z + rand(-3, 3), 0.8));
+    for (let i = -1; i <= 1; i++) nwGlob(f, me.x + i * 2.5, me.z + i * 2.5, 9, f.def.dmg);
+    f.skill = 7 * rage;
+  } else {
+    nwShockwave(f);
+    f.summon = (f.summon | 0) + 1;
+    if (f.summon % 2 === 0) for (let i = 0; i < 2; i++) nwSpawn(pick(['wisp', 'popper']));
+    f.skill = 5.5 * rage;
+  }
+  return true;
+}
+function nwFoeUpdate(f, dt) {
+  if (f.burnT > 0) {
+    f.burnT -= dt;
+    if (Math.random() < dt * 6) emit(f.x, 1.2, f.z, 0xf97316, 1, 1.5, 0.35);
+    if (nwHit(f, 4 * nwCard('burn') * dt, { quiet: true, noCrit: true })) return;
+  }
+  f.kx *= Math.max(0, 1 - dt * 6);
+  f.kz *= Math.max(0, 1 - dt * 6);
+  f.cd -= dt;
+  if (f.slowT > 0) f.slowT -= dt;
+  if (f.stunT > 0) {
+    f.stunT -= dt;
+    nwWalk(f, me.x, me.z, 0, dt);
+  } else if (!(f.def.boss && nwBossSkill(f, dt))) nwFoeAct(f, dt);
+  if (f.dead) return;
+  const hover = f.def.ghost ? Math.sin(NW.t * 4 + f.max) * 0.25 : 0;
+  f.m.position.set(f.x, hover, f.z);
+}
+function nwFoeAct(f, dt) {
+  const night = NW.night;
+  const sp = f.def.spd * (night.spd || 1) * (f.slowT > 0 ? 0.5 : 1) * (f.snared ? 0.4 : 1);
+  const dmg = f.def.dmg * (0.7 + 0.3 * NW.site.hp) * (night.dmg || 1) * (1 + 0.04 * (NW.wave - 1));
+  const dm = Math.hypot(me.x - f.x, me.z - f.z), dl = Math.hypot(NW.lamp.x - f.x, NW.lamp.z - f.z);
+  const chaseMe = f.hunter ? dm < dl * 2 + 6 : dm < 7;
+  const tx = chaseMe ? me.x : NW.lamp.x, tz = chaseMe ? me.z : NW.lamp.z;
+  const dist = chaseMe ? dm : dl;
+  const reach = 1 + 0.55 * f.def.s + (chaseMe ? 0 : 0.9);
+  if (f.kind === 'popper') {
+    if (f.fuse > 0) {
+      f.fuse -= dt;
+      f.m.scale.setScalar(1 + (0.8 - f.fuse) * 0.6 + Math.sin(f.fuse * 40) * 0.08);
+      if (f.fuse > 0) return;
+      if (dm < 3.6) nwHurtMe(dmg);
+      nwHurtLamp(dl < 4 ? dmg : 0);
+      NW.builds.slice().forEach(b => { if (Math.hypot(b.x - f.x, b.z - f.z) < 3.5) nwBuildHurt(b, dmg * 2); });
+      emit(f.x, 1, f.z, 0xf97316, 24, 7, 0.6);
+      camShake(0.35, 0.25);
+      if (!f.dead && NW.on) nwFoeRemove(f);
+      return;
+    }
+    if (dist < reach + 0.6 || nwBlockerFor(f)) { f.fuse = 0.8; Snd.tick(); return; }
+  }
+  const wall = nwBlockerFor(f);
+  if (wall && f.cd <= 0) {
+    f.cd = 1;
+    nwBuildHurt(wall, dmg * (f.kind === 'brute' ? 2.5 : 1));
+    return;
+  }
+  if (f.kind === 'spitter' && dist < 11 && dist > 3) {
+    nwWalk(f, tx, tz, 0, dt);
+    if (f.cd <= 0) { f.cd = 2.4; nwGlob(f, tx, tz, 10, dmg); }
+    return;
+  }
+  if (dist > reach) { nwApproach(f, chaseMe, tx, tz, sp, dt); return; }
+  if (f.cd > 0) return;
+  f.cd = 1.1;
+  if (!chaseMe) nwHurtLamp(dmg);
+  else if (me.y < 1.2) nwHurtMe(dmg);
+}
+function nwShotsUpdate(dt) {
+  for (let i = NW.shots.length - 1; i >= 0 && NW.on; i--) {
+    const s = NW.shots[i];
+    s.t -= dt;
+    s.x += s.vx * dt; s.z += s.vz * dt;
+    s.m.position.set(s.x, 1.4, s.z);
+    let gone = s.t <= 0 || !isFree(s.x, s.z, 0.1) && Math.hypot(s.x - NW.lamp.x, s.z - NW.lamp.z) > 1.6;
+    if (Math.hypot(me.x - s.x, me.z - s.z) < 0.9 && me.y < 1.3) { nwHurtMe(s.dmg); gone = true; }
+    else if (Math.hypot(NW.lamp.x - s.x, NW.lamp.z - s.z) < 1.4) { nwHurtLamp(s.dmg); gone = true; }
+    if (gone && NW.on) { scene.remove(s.m); NW.shots.splice(i, 1); }
+  }
+  for (let i = NW.rings.length - 1; i >= 0 && NW.on; i--) {
+    const w = NW.rings[i];
+    w.r += 11 * dt;
+    w.m.scale.set(w.r, w.r, 1);
+    const dm = Math.hypot(me.x - w.x, me.z - w.z);
+    if (!w.hitMe && Math.abs(dm - w.r) < 0.7 && me.y < 0.5) { w.hitMe = true; nwHurtMe(w.dmg); }
+    if (!w.hitLamp && NW.on && Math.hypot(NW.lamp.x - w.x, NW.lamp.z - w.z) < w.r) { w.hitLamp = true; nwHurtLamp(w.dmg * 0.7); }
+    if (w.r > 22 && NW.on) { scene.remove(w.m); NW.rings.splice(i, 1); }
+  }
+}
+
+/* ============================================================
+   🏮 야간 경비 — 무기 · 설치물 · 떨어진 물건
+   ============================================================ */
+function nwSight(x0, z0, x1, z1) {
+  const steps = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.8);
+  for (let i = 1; i < steps; i++) {
+    const x = x0 + (x1 - x0) * i / steps, z = z0 + (z1 - z0) * i / steps;
+    for (const b of walls) {
+      if (!b.nw && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return false;
+    }
+  }
+  return true;
+}
+function nwNearestFoe(x, z, range, skip) {
+  let best = null, bd = range;
+  for (const f of NW.foes) {
+    if (f.dead || (skip && skip.includes(f))) continue;
+    const d = Math.hypot(f.x - x, f.z - z) - 0.3 * f.def.s;
+    if (d < bd && (f.def.ghost || nwSight(x, z, f.x, f.z))) { bd = d; best = f; }
+  }
+  return best;
+}
+function nwTracer(x0, z0, x1, z1, color) {
+  const n = Math.min(9, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.6));
+  for (let i = 1; i <= n; i++) emit(x0 + (x1 - x0) * i / n, 1.35, z0 + (z1 - z0) * i / n, color, 1, 0.3, 0.14);
+}
+function nwDamage() { return (1 + 0.18 * nwCard('dmg')) * (1 + 0.07 * nwTal('aim')) * (NW.focusT > 0 ? 1.35 : 1); }
+function nwRange(w) { return w.range * (1 + 0.14 * nwCard('range')); }
+function nwFire() {
+  const w = nwWeapon();
+  const range = nwRange(w);
+  const target = nwNearestFoe(me.x, me.z, range);
+  if (!target) return false;
+  const dx = target.x - me.x, dz = target.z - me.z, d = Math.hypot(dx, dz) || 1;
+  const ux = dx / d, uz = dz / d;
+  const dmg = w.dmg * nwDamage();
+  me.mface = Math.atan2(dx, dz);
+  if (w.kind === 'single') {
+    nwTracer(me.x, me.z, target.x, target.z, w.c);
+    nwHit(target, dmg, { bullet: true });
+  } else if (w.kind === 'spread') {
+    NW.foes.slice().forEach(f => {
+      const fx = f.x - me.x, fz = f.z - me.z, fd = Math.hypot(fx, fz) || 1;
+      if (fd > range || (fx * ux + fz * uz) / fd < 0.78) return;
+      nwHit(f, dmg * (1.3 - 0.6 * fd / range), { bullet: true, push: { x: ux * 9, z: uz * 9 } });
+    });
+    for (let i = -2; i <= 2; i++) nwTracer(me.x, me.z, me.x + (ux - uz * i * 0.18) * range, me.z + (uz + ux * i * 0.18) * range, w.c);
+  } else if (w.kind === 'pierce') {
+    nwTracer(me.x, me.z, me.x + ux * range, me.z + uz * range, w.c);
+    NW.foes.slice().forEach(f => {
+      const fx = f.x - me.x, fz = f.z - me.z;
+      const along = fx * ux + fz * uz, off = Math.abs(fx * uz - fz * ux);
+      if (along > 0 && along < range && off < 0.5 + 0.45 * f.def.s) nwHit(f, dmg, { bullet: true });
+    });
+  } else if (w.kind === 'splash') {
+    nwTracer(me.x, me.z, target.x, target.z, w.c);
+    nwBlast(target.x, target.z, 3.6, dmg, w.c);
+  } else {
+    const chain = [target];
+    let from = me, cur = target, power = dmg;
+    for (let i = 0; i < 4 && cur; i++) {
+      nwTracer(from.x, from.z, cur.x, cur.z, w.c);
+      nwHit(cur, power, { bullet: true });
+      from = cur;
+      power *= 0.75;
+      cur = nwNearestFoe(from.x, from.z, 6, chain);
+      if (cur) chain.push(cur);
+    }
+  }
+  NW.cdFire = w.rate * Math.pow(0.9, nwCard('rate')) * (NW.focusT > 0 ? 0.55 : 1);
+  Snd.tone(w.kind === 'splash' ? 90 : 220, 0.06, 'square', 0.035, -100);
+  return true;
+}
+function nwFocus() {
+  if (NW.cdFocus > 0) return false;
+  NW.focusT = 4;
+  NW.cdFocus = 18 * (1 - 0.15 * nwCard('cool'));
+  SBX.toast('🎯 집중! 4초 동안 연사와 피해 증가', '#fde047');
+  Snd.power();
+  return true;
+}
+function nwSweep() {
+  if (NW.cdSweep > 0) return false;
+  NW.cdSweep = 5 * (1 - 0.15 * nwCard('cool'));
+  const r = 4.2 * (1 + 0.2 * nwCard('sweep'));
+  for (let i = 0; i < 18; i++) {
+    const a = i / 18 * Math.PI * 2;
+    emit(me.x + Math.cos(a) * r, 1, me.z + Math.sin(a) * r, 0xfde68a, 1, 0.5, 0.3);
+  }
+  NW.foes.slice().forEach(f => {
+    const dx = f.x - me.x, dz = f.z - me.z, d = Math.hypot(dx, dz) || 1;
+    if (d > r + 0.4 * f.def.s) return;
+    if (!f.def.boss) f.stunT = 0.7;
+    nwHit(f, 18 * (1 + 0.3 * nwCard('sweep')) * nwDamage(), { push: { x: dx / d * 14, z: dz / d * 14 } });
+  });
+  // 휘두르는 빛은 날아오는 독도 지워요
+  for (let i = NW.shots.length - 1; i >= 0; i--) {
+    if (Math.hypot(NW.shots[i].x - me.x, NW.shots[i].z - me.z) < r) { scene.remove(NW.shots[i].m); NW.shots.splice(i, 1); }
+  }
+  camShake(0.2, 0.15);
+  Snd.tele();
+  return true;
+}
+
+// ---------- 설치물 ----------
+function nwBuildDef(id) { return NW_BUILDS.find(b => b.id === id); }
+function nwBuildMesh(def) {
+  const g = new T.Group();
+  const add = (color, sx, sy, sz, y, glow) => nwMesh(NW_GEO.box, nwMat(color, glow), 0, y, 0, g).scale.set(sx, sy, sz);
+  if (def.id === 'wall') {
+    add(0x92400e, 2.2, 1.5, 2.2, 0.68);
+    add(0xd97706, 2.35, 0.2, 2.35, 1.1);
+  } else if (def.id === 'turret') {
+    add(0x475569, 0.9, 0.9, 0.9, 0.4);
+    const head = new T.Group();
+    nwMesh(NW_GEO.box, nwMat(0x38bdf8, 0.4), 0, 0, 0, head).scale.set(0.7, 0.5, 0.7);
+    nwMesh(NW_GEO.box, nwMat(0x0f172a), 0, 0, 0.65, head).scale.set(0.18, 0.18, 0.9);
+    head.position.y = 1.15;
+    g.add(head);
+    g.userData.head = head;
+  } else if (def.id === 'mine') {
+    add(0x1c1917, 0.8, 0.2, 0.8, 0.1);
+    add(0xef4444, 0.22, 0.18, 0.22, 0.28, 0.9);
+  } else if (def.id === 'brazier') {
+    add(0x44403c, 0.8, 0.7, 0.8, 0.32);
+    g.userData.flame = nwMesh(NW_GEO.orb, nwMat(0xfb7185, 0.9), 0, 1.1, 0, g);
+  } else add(0xe2e8f0, 4.2, 0.06, 4.2, 0.05, 0.3);
+  return g;
+}
+function nwPlace(id) {
+  const def = nwBuildDef(id || S.nw.build);
+  if (!def || !NW.on) return false;
+  if (NW.parts < def.cost) { SBX.toast('🔩 부품이 모자라요 (' + def.cost + ' 필요)'); Snd.deny(); return false; }
+  if (NW.builds.length >= 14) { SBX.toast('설치물이 너무 많아요 (최대 14개)'); return false; }
+  const reach = def.id === 'wall' ? 2.4 : 1.4;
+  const x = me.x + Math.sin(me.face) * reach, z = me.z + Math.cos(me.face) * reach;
+  const solid = def.id === 'wall';
+  if (Math.abs(x) > AR - 2 || Math.abs(z) > AR - 2 || !isFree(x, z, solid ? 1 : 0.3) || Math.hypot(x - NW.lamp.x, z - NW.lamp.z) < 2.2) {
+    SBX.toast('여기에는 설치할 수 없어요');
+    return false;
+  }
+  const boost = 1 + 0.3 * nwCard('builder');
+  const b = { def, x, z, m: nwBuildMesh(def), hp: def.hp * boost, max: def.hp * boost, life: def.life ? def.life * boost : 0, cd: 0.3, box: null };
+  b.m.position.set(x, 0, z);
+  scene.add(b.m);
+  if (solid) {
+    b.box = { x0: x - 1.1, x1: x + 1.1, z0: z - 1.1, z1: z + 1.1, nw: true };
+    walls.push(b.box);
+  }
+  NW.builds.push(b);
+  NW.parts -= def.cost;
+  S.nw.stat.builds++;
+  Snd.buy();
+  return true;
+}
+function nwBuildRemove(b) {
+  const i = NW.builds.indexOf(b);
+  if (i < 0) return;
+  NW.builds.splice(i, 1);
+  scene.remove(b.m);
+  if (b.box) {
+    const w = walls.indexOf(b.box);
+    if (w >= 0) walls.splice(w, 1);
+  }
+}
+function nwBuildHurt(b, n) {
+  b.hp -= n;
+  emit(b.x, 1.2, b.z, 0xd97706, 4, 3, 0.35);
+  if (b.hp > 0) {
+    if (b.def.id === 'wall') b.m.scale.y = 0.45 + 0.55 * b.hp / b.max;
+    return;
+  }
+  emit(b.x, 0.8, b.z, 0x92400e, 14, 5, 0.6);
+  nwBuildRemove(b);
+}
+function nwBuildsUpdate(dt) {
+  NW.foes.forEach(f => { f.snared = false; });
+  for (let i = NW.builds.length - 1; i >= 0; i--) {
+    const b = NW.builds[i];
+    if (!b) continue;
+    if (b.life) {
+      b.life -= dt;
+      if (b.life <= 0) { nwBuildRemove(b); continue; }
+    }
+    b.cd -= dt;
+    if (b.def.id === 'turret') {
+      const t = nwNearestFoe(b.x, b.z, 13);
+      if (!t) continue;
+      b.m.userData.head.rotation.y = Math.atan2(t.x - b.x, t.z - b.z);
+      if (b.cd > 0) continue;
+      b.cd = 0.6;
+      nwTracer(b.x, b.z, t.x, t.z, 0x38bdf8);
+      nwHit(t, 9 * (1 + 0.07 * nwTal('aim')), { noCrit: true });
+    } else if (b.def.id === 'mine') {
+      if (b.cd > 0 || !NW.foes.some(f => !f.def.ghost && Math.hypot(f.x - b.x, f.z - b.z) < 1.2 + 0.4 * f.def.s)) continue;
+      nwBuildRemove(b);
+      nwBlast(b.x, b.z, 4.2, 90 * (1 + 0.1 * nwCard('dmg')));
+      camShake(0.3, 0.2);
+      Snd.burn();
+    } else if (b.def.id === 'brazier') {
+      b.m.userData.flame.scale.setScalar(0.8 + Math.sin(NW.t * 9) * 0.15);
+      if (Math.hypot(me.x - b.x, me.z - b.z) < 3.5) NW.hp = Math.min(NW.maxHp, NW.hp + 6 * dt);
+    } else if (b.def.id === 'snare') {
+      NW.foes.forEach(f => { if (!f.def.ghost && Math.hypot(f.x - b.x, f.z - b.z) < 2.4) f.snared = true; });
+    }
+  }
+}
+
+// ---------- 떨어진 물건: 부품 · 회복약 · 보급 상자 ----------
+const NW_DROPS = { part: { c: 0x94a3b8, s: 1 }, heal: { c: 0xf43f5e, s: 1.5 }, crate: { c: 0xfacc15, s: 2.2 } };
+function nwDrop(kind, x, z, v) {
+  if (NW.drops.length >= 70) {
+    const old = NW.drops.findIndex(d => d.kind === 'part');
+    if (old >= 0) { NW.parts += NW.drops[old].v; scene.remove(NW.drops[old].m); NW.drops.splice(old, 1); }
+  }
+  const def = NW_DROPS[kind];
+  const m = nwMesh(NW_GEO.drop, nwMat(def.c, 0.5), x, 0.6, z, scene);
+  m.scale.setScalar(def.s);
+  NW.drops.push({ kind, x, z, v, m, t: 40 });
+}
+function nwTake(d) {
+  if (d.kind === 'part') {
+    const gain = d.v * (1 + 0.25 * nwCard('scrap')) * (NW.night.part || 1);
+    const whole = Math.floor(gain) + (Math.random() < gain % 1 ? 1 : 0);
+    NW.parts += whole;
+    S.nw.stat.parts += whole;
+    Snd.tick();
+  } else if (d.kind === 'heal') {
+    NW.hp = Math.min(NW.maxHp, NW.hp + d.v);
+    SBX.toast('❤️ 체력 +' + d.v, '#fda4af');
+    Snd.coin();
+  } else {
+    const roll = Math.floor(Math.random() * 4);
+    if (roll === 0) { NW.parts += 10; SBX.toast('📦 부품 +10', '#fde047'); }
+    else if (roll === 1) { NW.hp = NW.maxHp; SBX.toast('📦 구급 상자! 체력 가득', '#fde047'); }
+    else if (roll === 2) { NW.lamp.hp = Math.min(NW.lamp.max, NW.lamp.hp + NW.lamp.max * 0.25); SBX.toast('📦 등유! 등불 25% 수리', '#fde047'); }
+    else { NW.focusT = 8; SBX.toast('📦 각성제! 8초 집중', '#fde047'); }
+    Snd.power();
+  }
+}
+function nwDropsUpdate(dt) {
+  const pull = 3 * (1 + 0.7 * nwCard('magnet') + myPet('magnet'));
+  for (let i = NW.drops.length - 1; i >= 0; i--) {
+    const d = NW.drops[i];
+    d.t -= dt;
+    const dist = Math.hypot(me.x - d.x, me.z - d.z);
+    if (dist < pull && d.kind !== 'crate') {
+      const k = Math.min(1, 11 * dt / (dist || 1));
+      d.x += (me.x - d.x) * k; d.z += (me.z - d.z) * k;
+    }
+    d.m.position.set(d.x, 0.6 + Math.sin(NW.t * 4 + i) * 0.15, d.z);
+    d.m.rotation.y += dt * 2;
+    const got = dist < 1.2;
+    if (got) nwTake(d);
+    if (got || d.t <= 0) { scene.remove(d.m); NW.drops.splice(i, 1); }
+  }
+}
+
+/* ============================================================
+   🏮 야간 경비 — 시작 · 밤 진행 · 카드 · 정산
+   ============================================================ */
+function nwWaveList(wave) {
+  const site = NW.site, night = NW.night;
+  const count = Math.min(48, Math.round((5 + wave * 1.8) * (night.count || 1)));
+  const known = Math.min(site.foes.length, 1 + Math.floor(wave / 2));
+  const list = [];
+  for (let i = 0; i < count; i++) list.push(site.foes[i < 2 ? known - 1 : Math.floor(Math.random() * known)]);
+  if (night.id === 'fog') for (let i = 0; i < 2 + Math.floor(wave / 4); i++) list.push('wisp');
+  // 목표 밤에는 지정 보스, 무한 근무에서는 5밤마다 돌아가며 등장
+  if (wave === site.waves) list.splice(Math.floor(list.length / 2), 0, site.boss);
+  else if (wave > site.waves && wave % 5 === 0) list.push(['slasher', 'puppeteer', 'nightlord'][Math.floor(wave / 5) % 3]);
+  return list;
+}
+function nwFog(night) {
+  if (!NW.fogSave) NW.fogSave = { near: scene.fog.near, far: scene.fog.far };
+  scene.fog.near = night.fog ? night.fog[0] : NW.fogSave.near;
+  scene.fog.far = night.fog ? night.fog[1] : NW.fogSave.far;
+  scene.background.setHex(night.id === 'blood' ? 0x3a0710 : curMap.fog);
+  scene.fog.color.setHex(night.id === 'blood' ? 0x3a0710 : curMap.fog);
+}
+function nwStartWave() {
+  if (!NW.on || NW.phase === 'wave') return false;
+  NW.wave++;
+  NW.phase = 'wave';
+  NW.offer = null;
+  NW.night = NW.wave === 1 || NW.wave === NW.site.waves ? NW_NIGHTS[0] : pick(NW_NIGHTS);
+  NW.queue = nwWaveList(NW.wave);
+  NW.spawnT = 1.2;
+  NW.supplyT = rand(8, 14);
+  nwFog(NW.night);
+  SBX.banner('🌙 ' + NW.wave + '번째 밤<br><small style="font-size:14px">' + NW.night.e + ' ' + NW.night.n + ' — ' + NW.night.d + '</small>', 2600);
+  Snd.warn();
+  return true;
+}
+function nwOfferCards() {
+  const pool = NW_CARDS.filter(c => nwCard(c.id) < c.max);
+  const out = [];
+  while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id);
+  return out;
+}
+function nwPickCard(id) {
+  if (!NW.on || !NW.offer || !NW.offer.includes(id)) return false;
+  NW.cards[id] = nwCard(id) + 1;
+  NW.offer = null;
+  if (id === 'hp') { NW.maxHp += 25; NW.hp += 25; }
+  if (id === 'wick') {
+    NW.lamp.max = Math.round(NW.lamp.max * 1.2);
+    NW.lamp.hp = Math.min(NW.lamp.max, NW.lamp.hp + NW.lamp.max * 0.3);
+  }
+  Snd.level();
+  return true;
+}
+function nwRedraw() {
+  if (!NW.offer || NW.redraw <= 0) return false;
+  NW.redraw--;
+  NW.offer = nwOfferCards();
+  Snd.click();
+  return true;
+}
+function nwWaveDone() {
+  NW.phase = 'break';
+  S.nw.stat.nights++;
+  const gain = 2 + Math.floor(NW.wave / 2);
+  NW.moon += gain;
+  NW.parts += 3;
+  NW.hp = Math.min(NW.maxHp, NW.hp + NW.maxHp * 0.4);
+  NW.lamp.hp = Math.min(NW.lamp.max, NW.lamp.hp + NW.lamp.max * 0.07 * nwTal('mend'));
+  S.nw.best[NW.site.id] = Math.max(S.nw.best[NW.site.id] | 0, NW.wave);
+  nwFog(NW_NIGHTS[0]);
+  NW.drops.forEach(d => { d.x = me.x + rand(-1, 1); d.z = me.z + rand(-1, 1); });
+  if (NW.wave === NW.site.waves && !NW.cleared) nwClearSite();
+  NW.offer = nwOfferCards();
+  SBX.toast('🌅 아침이 왔어요! 🌙 +' + gain, '#fde047');
+  Snd.win();
+  persist();
+  openPanel('nwcard');
+}
+function nwStarsNow() { return 1 + (NW.lamp.hp >= NW.lamp.max * 0.5 ? 1 : 0) + (NW.lowest >= 0.3 ? 1 : 0); }
+function nwClearSite() {
+  NW.cleared = true;
+  S.nw.stat.clears++;
+  const stars = nwStarsNow();
+  const prev = S.nw.stars[NW.site.id] | 0;
+  S.nw.stars[NW.site.id] = Math.max(prev, stars);
+  const bonus = prev ? Math.round(NW.site.moon * 0.35) : NW.site.moon;
+  NW.moon += bonus + Math.max(0, stars - prev) * 5;
+  SBX.banner('🏆 ' + NW.site.n + ' 사수 성공! ' + '★'.repeat(stars) + '<br><small style="font-size:13px">계속 남으면 무한 근무가 이어져요</small>', 3200);
+}
+function nwStart(siteId) {
+  const i = NW_SITES.findIndex(s => s.id === (siteId || S.nw.site));
+  if (i < 0 || !nwSiteOpen(i)) { SBX.toast('🔒 앞 초소를 먼저 지켜 내세요'); return false; }
+  if (state !== 'hub') { SBX.toast('마을(로비)에서 시작할 수 있어요'); return false; }
+  if (typeof SBXNet !== 'undefined' && SBXNet.room) { SBX.toast('방에 있는 동안엔 야간 경비를 할 수 없어요'); return false; }
+  const site = NW_SITES[i];
+  S.nw.site = site.id;
+  closePanel();
+  if (TutState.on) tutStop();
+  clearRound();
+  mapIndex = Math.max(0, MAPS.findIndex(m => m.id === site.map));
+  buildMap(MAPS[mapIndex]);
+  curMode = MODES[0];
+  gravity = 20;
+  window.SBX_MP_HIDE = true;
+  if (typeof SBXNet !== 'undefined') SBXNet.setState('play');
+  players.length = 0;
+  pool.forEach(p => { if (!p.isMe) { p.alive = false; p.mesh.visible = false; p.lb.visible = false; } });
+  players.push(me);
+  const maxHp = 100 + nwTal('vital') * 12;
+  Object.assign(NW, {
+    on: true, site, phase: 'ready', wave: 0, t: 0, hp: maxHp, maxHp, parts: 8 + nwTal('stock') * 4, kills: 0, moon: 0,
+    queue: [], night: NW_NIGHTS[0], cards: {}, offer: null, redraw: nwTal('redraw'), cdFire: 0, cdFocus: 0, focusT: 0, cdSweep: 0,
+    hurtT: 0, pulseT: 8, lowest: 1, cleared: false, boss: null, fogSave: null, angelUsed: false, hudAcc: 1
+  });
+  nwLampBuild();
+  nwGridBuild();
+  nwFlood(NW.grid.lamp, NW.lamp.x, NW.lamp.z);
+  const q = nwOpenSpot(NW.lamp.x, NW.lamp.z + 5, 1);
+  Object.assign(me, { x: q.x, z: q.z, y: 0, vy: 0, alive: true, role: 'sh', hero: false, speedT: 0, shieldT: 0, ghostT: 0, dashT: 0, ivx: 0, ivz: 0 });
+  me.mesh.visible = true;
+  me.mesh.rotation.set(0, 0, 0);
+  me.shieldMesh.visible = false;
+  applyLook(me);
+  state = 'watch';
+  stTime = 0;
+  S.nw.stat.runs++;
+  nwHudShow(true);
+  SBX.banner('🏮 ' + site.n + ' · ' + site.waves + '밤을 버티세요<br><small style="font-size:13px">사격은 자동 · 🎯 집중 · 🏮 휘두르기 · 🛠️ 설치</small>', 3200);
+  persist();
+  return true;
+}
+function nwCleanup() {
+  NW.foes.slice().forEach(nwFoeRemove);
+  NW.foes.length = 0;
+  NW.builds.slice().forEach(nwBuildRemove);
+  ['drops', 'shots', 'rings'].forEach(k => { NW[k].forEach(o => scene.remove(o.m)); NW[k].length = 0; });
+  if (NW.lamp) {
+    scene.remove(NW.lamp.m);
+    NW.lamp.m.children.forEach(c => { if (c.isSprite) { c.material.map.dispose(); c.material.dispose(); } });
+    NW.lamp = null;
+  }
+  if (NW.fogSave) { nwFog(NW_NIGHTS[0]); NW.fogSave = null; }
+  NW.queue = [];
+  NW.offer = null;
+  NW.boss = null;
+  NW.on = false;
+  NW.phase = 'off';
+  nwHudShow(false);
+}
+function nwFinish(why) {
+  if (!NW.on) return null;
+  const site = NW.site;
+  const survived = NW.phase === 'wave' ? NW.wave - 1 : NW.wave;
+  const moon = Math.round(NW.moon * (1 + 0.1 * nwTal('luck')));
+  const coins = survived * 12 + Math.floor(NW.kills * 0.8) + (NW.cleared ? 60 : 0);
+  S.nw.moon += moon;
+  S.nw.stat.earned += moon;
+  S.coins += coins;
+  S.xp += survived * 8 + (NW.cleared ? 40 : 0);
+  if (coins) SBX.award(coins);
+  if (survived) seasonAdd(survived * 4);
+  S.nw.log.unshift({ s: site.n, w: survived, k: NW.kills, m: moon, ok: NW.cleared, t: today() });
+  if (S.nw.log.length > 8) S.nw.log.length = 8;
+  const res = { why, site, survived, moon, coins, kills: NW.kills, cleared: NW.cleared, cards: Object.assign({}, NW.cards) };
+  nwCleanup();
+  NW.result = res;
+  checkAchievements();
+  refreshTitles();
+  persist();
+  enterHub();
+  refreshCoinUi();
+  openPanel('nwend');
+  if (res.cleared) Snd.win(); else Snd.lose();
+  return res;
+}
+function nwUpdate(dt) {
+  if (!NW.on || state !== 'watch') return;
+  NW.t += dt;
+  ['cdFire', 'cdFocus', 'focusT', 'cdSweep', 'hurtT'].forEach(k => { if (NW[k] > 0) NW[k] -= dt; });
+  NW.grid.meT -= dt;
+  if (NW.grid.meT <= 0) {
+    NW.grid.meT = 0.4;
+    nwFlood(NW.grid.me, me.x, me.z);
+  }
+  if (S.nw.auto && NW.cdFire <= 0) nwFire();
+  if (NW.phase === 'wave') {
+    NW.spawnT -= dt;
+    if (NW.spawnT <= 0 && NW.queue.length && NW.foes.length < 28) {
+      nwSpawn(NW.queue.shift());
+      NW.spawnT = Math.max(0.35, 1.5 - NW.wave * 0.08) / (NW.night.count || 1);
+    }
+    NW.supplyT -= dt;
+    if (NW.supplyT <= 0) {
+      NW.supplyT = rand(18, 28) * (NW.night.supply || 1);
+      const q = randPos(5);
+      nwDrop('crate', q.x, q.z, 1);
+      addFeed('📦 보급 상자가 떨어졌어요');
+    }
+    if (NW.night.drain) nwHurtLamp(NW.night.drain * dt);
+  }
+  if (!NW.on) return;
+  for (let i = 0; i < NW.foes.length && NW.on; i++) if (!NW.foes[i].dead) nwFoeUpdate(NW.foes[i], dt);
+  if (!NW.on) return;
+  NW.foes = NW.foes.filter(f => !f.dead);
+  nwBuildsUpdate(dt);
+  nwShotsUpdate(dt);
+  if (!NW.on) return;
+  nwDropsUpdate(dt);
+  if (nwCard('pulse')) {
+    NW.pulseT -= dt;
+    if (NW.pulseT <= 0) { NW.pulseT = 8; nwBlast(NW.lamp.x, NW.lamp.z, 7, 22 * nwCard('pulse'), 0xfef08a); }
+  }
+  zones.forEach(z => {
+    if (me.y < 0.4 && ((z.t === 'lava' && inZone(z, me.x, me.z, 0)) || (z.t === 'laser' && laserHit(z, me.x, me.z, 0.3)))) nwHurtMe(9);
+  });
+  if (!NW.on) return;
+  const f = NW.lamp.hp / NW.lamp.max;
+  NW.lamp.flame.scale.setScalar(0.5 + f * 0.8 + Math.sin(NW.t * 8) * 0.05);
+  NW.lamp.light.intensity = 0.4 + f * 1.2;
+  if (NW.phase === 'wave' && !NW.queue.length && !NW.foes.some(x => !x.dead)) nwWaveDone();
+}
+
+/* ============================================================
+   🏮 야간 경비 — 경기 화면 (체력 · 버튼 · 미니맵 · 루프 연결)
+   ============================================================ */
+const NwUI = { box: null, hp: null, lamp: null, info: null, boss: null, build: null, go: null, quit: null };
+function nwMeter(color) {
+  const wrap = el('div', { style: 'position:relative;height:17px;width:100%;background:#000a;border-radius:7px;overflow:hidden;border:1px solid #ffffff44' });
+  const fill = el('div', { style: 'height:100%;width:100%;background:' + color });
+  const text = el('div', { style: 'position:absolute;inset:0;text-align:center;font-size:11px;line-height:15px;font-weight:900;text-shadow:0 1px 2px #000' });
+  wrap.append(fill, text);
+  return { wrap, fill, text, last: '' };
+}
+function nwMeterSet(m, ratio, text) {
+  const sig = Math.round(ratio * 200) + text;
+  if (m.last === sig) return;
+  m.last = sig;
+  m.fill.style.width = Math.max(0, Math.min(1, ratio)) * 100 + '%';
+  m.text.textContent = text;
+}
+function nwBuildHud() {
+  const hud = document.getElementById('hud');
+  if (!hud || NwUI.box) return;
+  NwUI.box = el('div', { id: 'nwHud', style: 'display:none' });
+  const bars = el('div', { style: 'position:absolute;left:10px;top:82px;width:min(200px,42vw);display:flex;flex-direction:column;gap:4px;z-index:6;pointer-events:none' });
+  NwUI.hp = nwMeter('#dc2626');
+  NwUI.lamp = nwMeter('#d97706');
+  NwUI.boss = nwMeter('#7e22ce');
+  NwUI.info = el('div', { style: 'font-size:12px;font-weight:800;background:#0f172acc;border-radius:8px;padding:4px 7px;line-height:1.5' });
+  bars.append(NwUI.hp.wrap, NwUI.lamp.wrap, NwUI.boss.wrap, NwUI.info);
+  const mid = el('div', { style: 'position:absolute;left:50%;top:56%;transform:translateX(-50%);z-index:7;display:flex;flex-direction:column;align-items:center;gap:6px' });
+  NwUI.go = el('button', { className: 'btn g', style: 'display:none;min-height:50px;font-size:16px;white-space:nowrap' });
+  mid.append(NwUI.go);
+  const side = el('div', { style: 'position:absolute;right:136px;top:8px;z-index:7;display:flex;flex-direction:column;gap:6px;align-items:flex-end' });
+  NwUI.build = el('button', { className: 'btn', style: 'min-height:44px;font-size:13px;background:#334155;white-space:nowrap' });
+  NwUI.quit = el('button', { className: 'btn r', style: 'min-height:40px;font-size:13px;white-space:nowrap' }, '🚪 철수');
+  side.append(NwUI.build, NwUI.quit);
+  NwUI.box.append(bars, mid, side);
+  hud.appendChild(NwUI.box);
+  const press = (b, fn) => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); });
+  press(NwUI.build, nwCycleBuild);
+  press(NwUI.go, () => { if (NW.offer) openPanel('nwcard'); else nwStartWave(); });
+  NwUI.quit.onclick = () => openPanel('nwquit');
+}
+function nwHudShow(on) {
+  nwBuildHud();
+  if (!NwUI.box) return;
+  NwUI.box.style.display = on ? 'block' : 'none';
+  const narrow = innerWidth < 560;
+  // 좁은 화면: 오른쪽 위 메뉴 버튼과 겹치지 않게 아래로 내려요
+  const side = NwUI.build.parentNode;
+  side.style.right = narrow ? '8px' : '136px';
+  side.style.top = narrow ? (S.set.minimap ? '306px' : '120px') : '8px';
+  UI.status.style.visibility = UI.lvl.style.visibility = UI.emoteBtn.style.visibility = on ? 'hidden' : '';
+  UI.role.style.maxWidth = on && narrow ? '36vw' : '58vw';
+  UI.role.style.overflow = 'hidden';
+  UI.role.style.whiteSpace = on && narrow ? 'nowrap' : '';
+  if (!on) return;
+  const labels = [S.nw.auto ? '🎯<br>집중' : '🔫<br>발사', '🏮<br>휘두르기', '🛠️<br>설치'];
+  labels.forEach((t, i) => { const b = document.getElementById('btnA' + (i + 1)); if (b) b.innerHTML = t; });
+  UI.role.textContent = '🏮 야간 경비 · ' + NW.site.n;
+  UI.role.style.background = '#312e81d9';
+}
+function nwCycleBuild() {
+  const i = NW_BUILDS.findIndex(b => b.id === S.nw.build);
+  S.nw.build = NW_BUILDS[(i + 1) % NW_BUILDS.length].id;
+  const b = nwBuildDef(S.nw.build);
+  SBX.toast(b.e + ' ' + b.n + ' (🔩 ' + b.cost + ') — ' + b.d);
+  NW.hudAcc = 1;
+  Snd.click();
+}
+function nwHudRefresh() {
+  if (!NW.on || !NwUI.box) return;
+  const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  nwMeterSet(NwUI.hp, NW.hp / NW.maxHp, '❤️ ' + Math.ceil(NW.hp) + ' / ' + NW.maxHp);
+  nwMeterSet(NwUI.lamp, NW.lamp.hp / NW.lamp.max, '🏮 ' + Math.ceil(NW.lamp.hp) + ' / ' + NW.lamp.max);
+  const boss = NW.boss && !NW.boss.dead ? NW.boss : null;
+  NwUI.boss.wrap.style.display = boss ? 'block' : 'none';
+  if (boss) nwMeterSet(NwUI.boss, boss.hp / boss.max, boss.def.e + ' ' + boss.def.n);
+  const w = nwWeapon();
+  const cd = n => n > 0 ? Math.ceil(n) + 's' : '준비';
+  set(NwUI.info, w.e + ' ' + w.n + ' · 🔩 ' + NW.parts + ' · 🎯 ' + cd(NW.cdFocus) + ' · 🏮 ' + cd(NW.cdSweep));
+  const b = nwBuildDef(S.nw.build);
+  set(NwUI.build, '🔄 ' + b.e + ' ' + b.n + ' 🔩' + b.cost);
+  NwUI.go.style.display = NW.phase === 'wave' || UI.cur ? 'none' : 'block';
+  set(NwUI.go, NW.offer ? '🃏 강화 카드 고르기' : '🌙 ' + (NW.wave + 1) + '번째 밤 시작');
+}
+function nwHeader() {
+  UI.time.textContent = NW.wave ? '🌙 ' + NW.wave + (NW.wave > NW.site.waves ? ' ∞' : '/' + NW.site.waves) : '🏮 준비';
+  const left = NW.queue.length + NW.foes.length;
+  UI.alive.textContent = NW.phase === 'wave' ? '남은 그림자 ' + left : '정비 시간 · 쓰러뜨린 수 ' + NW.kills;
+}
+const _updateMeBase5 = updateMe;
+updateMe = function (dt) {
+  if (state !== 'watch' || !NW.on) { _updateMeBase5(dt); return; }
+  const a1 = SBX.eat('a1'), a2 = SBX.eat('a2'), a3 = SBX.eat('a3');
+  nwHeader();
+  if (UI.cur) { me.spd = 0; return; }
+  const ground = me.tSpd || 1;
+  me.tSpd = ground * (1 + 0.08 * nwCard('speed')) * (NW.night.me || 1);
+  _updateMeBase5(dt);
+  me.tSpd = ground;
+  if (a1) { if (!S.nw.auto && NW.cdFire <= 0) nwFire(); else nwFocus(); }
+  if (a2) nwSweep();
+  if (a3) nwPlace();
+  nwUpdate(dt);
+  if (!NW.on) return;
+  NW.hudAcc += dt;
+  if (NW.hudAcc >= 0.12) { NW.hudAcc = 0; nwHudRefresh(); }
+};
+const _clearRoundBase5 = clearRound;
+clearRound = function () {
+  if (NW.on) nwCleanup();
+  _clearRoundBase5();
+};
+const _drawMinimapBase5 = drawMinimap;
+drawMinimap = function () {
+  _drawMinimapBase5();
+  if (!NW.on) return;
+  const g = UI.mini.getContext('2d'), k = UI.mini.width / (AR * 2);
+  const dot = (o, color, s) => { g.fillStyle = color; g.fillRect((o.x + AR) * k - s / 2, (o.z + AR) * k - s / 2, s, s); };
+  dot(NW.lamp, '#fbbf24', 8);
+  NW.builds.forEach(b => dot(b, '#38bdf8', 3));
+  NW.drops.forEach(d => { if (d.kind !== 'part') dot(d, d.kind === 'heal' ? '#fb7185' : '#fde047', 5); });
+  NW.foes.forEach(f => dot(f, f.def.boss ? '#e879f9' : '#ef4444', f.def.boss ? 7 : 3.5));
+};
+addEventListener('keydown', e => {
+  if (!NW.on || UI.cur) return;
+  if (e.code === 'KeyC') nwCycleBuild();
+  else if (e.code === 'Enter' && NW.phase !== 'wave') { if (NW.offer) openPanel('nwcard'); else nwStartWave(); }
+});
+
+/* ============================================================
+   🏮 야간 경비 — 패널: 초소 · 무기고 · 특기 · 도감 · 카드 · 결과
+   ============================================================ */
+let nwTab = 'site';
+const NW_TABS = [['site', '🗺️ 초소'], ['arm', '🔫 무기고'], ['tal', '🧬 특기'], ['dex', '👁️ 도감'], ['rec', '📒 기록']];
+function nwBox(inner, extra) { return '<div style="margin:7px 0;padding:8px 10px;border-radius:10px;background:#1e293b;' + (extra || '') + '">' + inner + '</div>'; }
+function nwRow(left, right) { return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="flex:1;min-width:0">' + left + '</div>' + right + '</div>'; }
+function nwBtn(cls, attr, text, off) { return '<button class="btn ' + cls + '" ' + attr + ' style="padding:10px 12px;font-size:13px;min-width:66px" ' + (off ? 'disabled' : '') + '>' + text + '</button>'; }
+function nwSitesHtml() {
+  let h = '<div style="font-size:13px;margin-bottom:4px">모은 별 <b style="color:#fde047">' + nwStarTotal() + ' / ' + NW_SITES.length * 3 + '</b> · ★ 사수 · ★ 등불 50% 이상 · ★ 체력이 30% 아래로 안 떨어짐</div>';
+  NW_SITES.forEach((s, i) => {
+    const open = nwSiteOpen(i), map = MAPS.find(m => m.id === s.map);
+    const info = '<b>' + (i + 1) + '. ' + s.n + '</b> ' + starText(S.nw.stars[s.id] | 0) +
+      '<div style="font-size:12px;opacity:.8">' + (map ? map.n : '') + ' · ' + s.waves + '밤 · 최고 ' + (S.nw.best[s.id] | 0) + '밤 · 첫 사수 🌙 ' + s.moon + '</div>' +
+      (open ? '<div style="font-size:12px">' + s.foes.map(k => NW_FOES[k].e).join(' ') + ' · 보스 ' + NW_FOES[s.boss].e + ' ' + NW_FOES[s.boss].n + '</div>' : '');
+    h += nwBox(nwRow(info, nwBtn('g', 'data-nws="' + s.id + '"', open ? '출근' : '🔒', !open)), 'opacity:' + (open ? 1 : 0.5));
+  });
+  h += '<div style="font-size:12px;opacity:.75;line-height:1.6">사격은 자동이에요. E 집중 · F 휘두르기 · Q 설치 · C 설치물 바꾸기 · Enter 다음 밤</div>';
+  return h + nwRow('<span style="font-size:13px">🤖 자동 사격 (끄면 E 가 수동 발사, 쏠 수 없을 때는 집중)</span>', nwBtn(S.nw.auto ? 'g' : '', 'data-nwauto="1"', S.nw.auto ? '켜짐' : '꺼짐'));
+}
+function nwBuyWeapon(id) {
+  const w = NW_WEAPONS.find(x => x.id === id);
+  if (!w) return false;
+  if (!S.nw.weps[id]) {
+    if (S.nw.moon < w.cost) { SBX.toast('🌙 월석이 모자라요'); Snd.deny(); return false; }
+    S.nw.moon -= w.cost;
+    S.nw.weps[id] = 1;
+    Snd.buy();
+    SBX.toast(w.e + ' ' + w.n + ' 구입!', '#fde047');
+  }
+  S.nw.wep = id;
+  checkAchievements();
+  persist();
+  return true;
+}
+function nwArmoryHtml() {
+  return NW_WEAPONS.map(w => {
+    const own = !!S.nw.weps[w.id], eq = S.nw.wep === w.id;
+    const dps = Math.round(w.dmg / w.rate);
+    const info = '<b>' + w.e + ' ' + w.n + '</b><div style="font-size:12px;opacity:.8">' + w.d + '</div><div style="font-size:12px;color:#7dd3fc">피해 ' + w.dmg + ' · 초당 ' + dps + ' · 사거리 ' + w.range + '</div>';
+    return nwBox(nwRow(info, nwBtn(eq ? 'g' : own ? '' : 'o', 'data-nww="' + w.id + '"', eq ? '장착 중' : own ? '장착' : '🌙 ' + w.cost, eq || (!own && S.nw.moon < w.cost))));
+  }).join('') + '<b style="font-size:13px">🛠️ 설치물 (경기에서 부품으로 지어요)</b>' +
+    NW_BUILDS.map(b => '<div style="font-size:12px;margin:3px 0">' + b.e + ' <b>' + b.n + '</b> 🔩 ' + b.cost + ' · ' + b.d + '</div>').join('');
+}
+function nwLearn(id) {
+  const t = NW_TALENTS.find(x => x.id === id);
+  if (!t || nwTal(id) >= t.max) return false;
+  const cost = nwTalCost(t);
+  if (S.nw.moon < cost) { SBX.toast('🌙 월석이 모자라요'); Snd.deny(); return false; }
+  S.nw.moon -= cost;
+  S.nw.tal[id] = nwTal(id) + 1;
+  Snd.level();
+  checkAchievements();
+  persist();
+  return true;
+}
+function nwTalentHtml() {
+  return NW_TALENTS.map(t => {
+    const lv = nwTal(t.id), full = lv >= t.max;
+    const info = '<b>' + t.e + ' ' + t.n + '</b> <small>Lv.' + lv + '/' + t.max + '</small><div style="font-size:12px;opacity:.8">' + t.d(lv) + (full ? '' : ' → ' + t.d(lv + 1)) + '</div>' + bar(lv / t.max * 100, '#818cf8');
+    return nwBox(nwRow(info, nwBtn('o', 'data-nwt="' + t.id + '"', full ? '최대' : '🌙 ' + nwTalCost(t), full || S.nw.moon < nwTalCost(t))));
+  }).join('');
+}
+function nwDexHtml() {
+  const keys = Object.keys(NW_FOES);
+  const found = keys.filter(k => S.nw.seen[k]).length;
+  return '<div style="font-size:13px">만난 그림자 ' + found + ' / ' + keys.length + '</div>' + keys.map(k => {
+    const f = NW_FOES[k], n = S.nw.seen[k] | 0;
+    if (!n) return nwBox('<b>❔ ???</b><div style="font-size:12px;opacity:.6">아직 만난 적이 없어요</div>');
+    return nwBox('<b>' + f.e + ' ' + f.n + '</b> <small>본 기록 ' + n + '</small><div style="font-size:12px;opacity:.85">' + f.d + '</div><div style="font-size:12px;color:#7dd3fc">체력 ' + f.hp + ' · 속도 ' + f.spd + ' · 공격 ' + f.dmg + '</div>');
+  }).join('') + '<b style="font-size:13px">🌌 밤의 종류</b>' + NW_NIGHTS.map(n => '<div style="font-size:12px;margin:3px 0">' + n.e + ' <b>' + n.n + '</b> · ' + n.d + '</div>').join('');
+}
+function nwRecordHtml() {
+  const s = S.nw.stat;
+  const rows = [['출근', s.runs], ['버틴 밤', s.nights], ['쓰러뜨린 그림자', s.kills], ['보스 처치', s.bosses], ['초소 사수', s.clears], ['세운 설치물', s.builds], ['주운 부품', s.parts], ['번 월석', s.earned]];
+  let h = '<table style="width:100%;font-size:13px">' + rows.map(r => '<tr><td style="opacity:.75">' + r[0] + '</td><td style="text-align:right"><b>' + r[1] + '</b></td></tr>').join('') + '</table><hr style="opacity:.2">';
+  if (!S.nw.log.length) return h + '<p style="font-size:13px;opacity:.7">아직 근무 기록이 없어요.</p>';
+  return h + S.nw.log.map(l => '<div style="font-size:12px;margin:3px 0">' + (l.ok ? '🏆' : '🌘') + ' ' + escapeHtml(l.s) + ' · ' + (l.w | 0) + '밤 · 처치 ' + (l.k | 0) + ' · 🌙 +' + (l.m | 0) + ' <small style="opacity:.6">' + escapeHtml(l.t) + '</small></div>').join('');
+}
+function renderNight() {
+  if (NW.on) {
+    UI.panelBox.innerHTML = panelHead('🏮 야간 경비') + '<p style="font-size:14px">근무 중이에요. 지금까지 고른 카드</p>' + nwCardList(NW.cards);
+    bindClose();
+    return;
+  }
+  let h = panelHead('🏮 야간 경비 <small style="opacity:.8">🌙 ' + S.nw.moon + '</small>');
+  h += '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px">' + NW_TABS.map(t => nwBtn(nwTab === t[0] ? 'g' : '', 'data-nwtab="' + t[0] + '"', t[1])).join('') + '</div>';
+  h += ({ site: nwSitesHtml, arm: nwArmoryHtml, tal: nwTalentHtml, dex: nwDexHtml, rec: nwRecordHtml }[nwTab] || nwSitesHtml)();
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  const q = (sel, fn) => UI.panelBox.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b.dataset));
+  q('[data-nwtab]', d => { nwTab = d.nwtab; Snd.click(); renderNight(); });
+  q('[data-nws]', d => nwStart(d.nws));
+  q('[data-nww]', d => { nwBuyWeapon(d.nww); renderNight(); });
+  q('[data-nwt]', d => { nwLearn(d.nwt); renderNight(); });
+  q('[data-nwauto]', () => { S.nw.auto = S.nw.auto ? 0 : 1; persist(); renderNight(); });
+}
+function nwCardList(cards) {
+  const ids = Object.keys(cards);
+  if (!ids.length) return '<p style="font-size:12px;opacity:.7">고른 카드가 없어요</p>';
+  return '<div style="display:flex;flex-wrap:wrap;gap:5px">' + ids.map(id => {
+    const c = NW_CARDS.find(x => x.id === id);
+    return '<span style="font-size:12px;background:#1e293b;border-radius:8px;padding:4px 7px">' + c.e + ' ' + c.n + ' ×' + cards[id] + '</span>';
+  }).join('') + '</div>';
+}
+function renderNightCards() {
+  if (!NW.on || !NW.offer) { closePanel(); return; }
+  let h = panelHead('🃏 강화 카드 <small style="opacity:.8">' + NW.wave + '번째 밤 완료</small>');
+  h += '<div style="font-size:13px;margin-bottom:4px">❤️ ' + Math.ceil(NW.hp) + '/' + NW.maxHp + ' · 🏮 ' + Math.ceil(NW.lamp.hp) + '/' + NW.lamp.max + ' · 🔩 ' + NW.parts + ' · 모은 🌙 ' + NW.moon + '</div>';
+  NW.offer.forEach(id => {
+    const c = NW_CARDS.find(x => x.id === id);
+    h += '<button class="btn" data-nwc="' + id + '" style="display:block;width:100%;text-align:left;margin:7px 0;padding:12px;background:#312e81">' + c.e + ' ' + c.n + ' <small style="opacity:.7">Lv.' + nwCard(id) + ' → ' + (nwCard(id) + 1) + '</small><div style="font-size:12px;font-weight:600">' + c.d + '</div></button>';
+  });
+  const repair = NW.parts >= 6 && NW.lamp.hp < NW.lamp.max;
+  h += '<div style="display:flex;gap:6px;flex-wrap:wrap">' + nwBtn('o', 'id="nwRe"', '🔁 다시 뽑기 ' + NW.redraw, NW.redraw <= 0) +
+    nwBtn('', 'id="nwFix"', '🪛 등불 수리 (🔩 6 → 20%)', !repair) + nwBtn('r', 'id="nwHome"', '🏠 보상 받고 퇴근') + '</div>';
+  h += '<hr style="opacity:.2">' + nwCardList(NW.cards);
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  UI.panelBox.querySelectorAll('[data-nwc]').forEach(b => b.onclick = () => { if (nwPickCard(b.dataset.nwc)) { closePanel(); nwHudRefresh(); } });
+  $('nwRe').onclick = () => { nwRedraw(); renderNightCards(); };
+  $('nwFix').onclick = () => { nwRepair(); renderNightCards(); };
+  $('nwHome').onclick = () => { closePanel(); nwFinish('home'); };
+}
+function nwRepair() {
+  if (!NW.on || NW.phase === 'wave' || NW.parts < 6 || NW.lamp.hp >= NW.lamp.max) return false;
+  NW.parts -= 6;
+  NW.lamp.hp = Math.min(NW.lamp.max, NW.lamp.hp + NW.lamp.max * 0.2);
+  Snd.buy();
+  return true;
+}
+function renderNightQuit() {
+  if (!NW.on) { closePanel(); return; }
+  UI.panelBox.innerHTML = panelHead('🚪 철수할까요?') + '<p style="font-size:14px">지금까지 버틴 밤의 보상과 월석은 받아요. 창이 열려 있는 동안은 멈춰 있어요.</p><button class="btn r" id="nwYes" style="width:100%">철수하기</button>';
+  bindClose();
+  $('nwYes').onclick = () => { closePanel(); nwFinish('home'); };
+}
+function renderNightEnd() {
+  const r = NW.result;
+  if (!r) { renderNight(); return; }
+  const title = r.why === 'lamp' ? '🏮 등불이 꺼졌어요' : r.why === 'down' ? '💫 경비원이 쓰러졌어요' : r.cleared ? '🏆 근무 성공!' : '🏠 퇴근';
+  let h = panelHead(title);
+  h += '<div style="font-size:14px;line-height:1.8">' + r.site.n + ' · <b>' + r.survived + '</b>밤 버팀 · 그림자 <b>' + r.kills + '</b>마리<br>보상: 🌙 월석 <b>+' + r.moon + '</b> · 🪙 <b>+' + r.coins + '</b>' + (r.cleared ? '<br>' + starText(S.nw.stars[r.site.id] | 0) : '') + '</div>';
+  h += '<hr style="opacity:.2">' + nwCardList(r.cards);
+  h += '<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">' + nwBtn('g', 'id="nwAgain"', '🔁 다시 근무') + nwBtn('', 'id="nwDesk"', '🏮 경비실로') + '</div>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  $('nwAgain').onclick = () => nwStart(r.site.id);
+  $('nwDesk').onclick = () => openPanel('night');
+}
+MENU_ITEMS.push(['night', '🏮', '야간 경비']);
+PANEL_EXT.night = renderNight;
+PANEL_EXT.nwcard = renderNightCards;
+PANEL_EXT.nwquit = renderNightQuit;
+PANEL_EXT.nwend = renderNightEnd;
+const _renderMenuBase5 = renderMenu;
+renderMenu = function () {
+  _renderMenuBase5();
+  const ready = NW_TALENTS.some(t => nwTal(t.id) < t.max && S.nw.moon >= nwTalCost(t)) || NW_WEAPONS.some(w => !S.nw.weps[w.id] && S.nw.moon >= w.cost);
+  const b = UI.panelBox.querySelector('[data-m="night"]');
+  if (ready && b) b.insertAdjacentHTML('beforeend', ' <span style="color:#818cf8">●</span>');
+};
+
+// ---------- 로비 발판 · 업적 · 칭호 · 소식 ----------
+HUB_PADS.push({ id: 'night', x: 0, z: 19, r: 2.6, color: 0x6366f1, label: '🏮 야간 경비' });
+const _onPadBase = onPad;
+onPad = function (id) {
+  if (id !== 'night') { _onPadBase(id); return; }
+  Snd.click();
+  openPanel('night');
+};
+ACHIEVEMENTS.push(
+  { id: 'a_nw_first', t: '첫 야간 근무 (1밤 버티기)', test: s => s.nw.stat.nights >= 1, r: 50 },
+  { id: 'a_nw_n50', t: '50밤 버티기', test: s => s.nw.stat.nights >= 50, r: 500 },
+  { id: 'a_nw_k100', t: '그림자 100마리', test: s => s.nw.stat.kills >= 100, r: 150 },
+  { id: 'a_nw_k1000', t: '그림자 1,000마리', test: s => s.nw.stat.kills >= 1000, r: 900 },
+  { id: 'a_nw_boss', t: '첫 밤의 보스 처치', test: s => s.nw.stat.bosses >= 1, r: 150 },
+  { id: 'a_nw_lord', t: '밤의 군주를 쓰러뜨리기', test: s => (s.nw.seen.nightlord | 0) >= 2, r: 600 },
+  { id: 'a_nw_build', t: '설치물 60개', test: s => s.nw.stat.builds >= 60, r: 250 },
+  { id: 'a_nw_arm', t: '야간 무기 모두 모으기', test: s => NW_WEAPONS.every(w => s.nw.weps[w.id]), r: 800 },
+  { id: 'a_nw_all', t: '모든 초소 사수', test: s => NW_SITES.every(x => s.nw.stars[x.id]), r: 900 },
+  { id: 'a_nw_star', t: '모든 초소 별 3개', test: s => NW_SITES.every(x => s.nw.stars[x.id] >= 3), r: 2000 },
+  { id: 'a_nw_endless', t: '한 초소에서 20밤 버티기', test: s => Object.values(s.nw.best).some(n => n >= 20), r: 1200 }
+);
+TITLES.push(
+  { n: '야경꾼', cond: '30밤 버티기', test: s => s.nw.stat.nights >= 30 },
+  { n: '등불지기', cond: '야간 초소 별 12개', test: s => Object.values(s.nw.stars).reduce((a, n) => a + n, 0) >= 12 },
+  { n: '그림자 사냥꾼', cond: '보스 10번 처치', test: s => s.nw.stat.bosses >= 10 }
+);
+TIPS.gen.push(
+  '🏮 로비 남쪽 남색 발판에서 야간 경비에 출근할 수 있어요.',
+  '🧱 야간 경비에서는 바리케이드로 길목을 막고 포탑을 세워 보세요.'
+);
+NEWS.unshift({ v: '3.2', d: '야간 경비', t: '🏮 혼자 하는 생존 방어전, 야간 경비',
+  body: '밤마다 몰려오는 그림자에게서 마을 등불을 지켜요. 초소 6곳, 그림자 8종과 보스 3종, 무기 6종, 설치물 5종, 강화 카드 18장, 월석으로 배우는 특기가 있어요.' });
