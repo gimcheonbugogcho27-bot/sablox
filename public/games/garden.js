@@ -6557,3 +6557,1144 @@ function gameStep(dt) {
     cam.lookAt(P.x, 0.5, P.z - 2);
     renderer.render(scene, cam);
 }
+/* ============================================================
+   🛡️ 정원 수호전 (1) 자료: 전장 · 식물 포탑 · 해충 · 축복 · 기술 · 연구
+   - 해충 떼가 길을 따라 창고로 몰려와요. 빈 칸에 식물 포탑을 심어 막아요
+   - 포탑은 짝이 되는 작물의 숙련도만큼 더 강해져요
+   ============================================================ */
+const TD_COLS = 11, TD_ROWS = 8, TD_CELL = 2;
+const TD_MAPS = [
+  { id: 'yard', n: '앞마당 오솔길', e: '🏡', waves: 10, k: 1, ground: 0x5fae4a, path: 0xc8a46a, sky: 0x9fdcff,
+    way: [[0, 1], [8, 1], [8, 4], [2, 4], [2, 6], [10, 6]], rocks: [[5, 3], [10, 0], [0, 7]], rich: [[4, 2], [7, 3], [5, 5]], tip: '긴 오솔길. 굽이 안쪽에 심으면 오래 때려요.' },
+  { id: 'creek', n: '개울 갈림목', e: '🏞️', waves: 12, k: 1.12, ground: 0x4f9a62, path: 0xb8a888, sky: 0x8fd0e8,
+    way: [[0, 3], [3, 3], [3, 0], [7, 0], [7, 6], [10, 6]], rocks: [[5, 3], [5, 4], [9, 2], [1, 6]], rich: [[4, 1], [6, 5], [8, 5]], tip: '개울가의 바위 때문에 자리가 좁아요.' },
+  { id: 'orchard', n: '과수원 나선길', e: '🍎', waves: 14, k: 1.28, ground: 0x8a9a3e, path: 0xa8784a, sky: 0xe8c89a,
+    way: [[0, 0], [9, 0], [9, 7], [1, 7], [1, 2], [7, 2], [7, 5], [4, 5]], rocks: [[3, 4], [10, 3]], rich: [[8, 1], [2, 3], [6, 4], [5, 3]], tip: '길이 안으로 감겨요. 가운데 비옥토가 명당!' },
+  { id: 'cellar', n: '지하 저장고', e: '🕯️', waves: 15, k: 1.45, ground: 0x4a4258, path: 0x8a7a68, sky: 0x231c38,
+    way: [[0, 6], [2, 6], [2, 1], [5, 1], [5, 6], [8, 6], [8, 1], [10, 1]], rocks: [[3, 3], [4, 4], [6, 3], [7, 4], [10, 7]], rich: [[1, 2], [4, 2], [9, 2]], tip: '지그재그 길. 두 길 사이 칸은 양쪽을 노려요.' },
+  { id: 'snow', n: '눈 덮인 언덕', e: '🏔️', waves: 16, k: 1.65, ground: 0xdcecf4, path: 0x9ab0c0, sky: 0xcfe4f0,
+    way: [[10, 0], [6, 0], [6, 4], [9, 4], [9, 7], [3, 7], [3, 2], [0, 2]], rocks: [[8, 2], [1, 5], [5, 5], [2, 0]], rich: [[7, 3], [4, 6], [2, 3]], tip: '날아오는 해충이 많아요. 대공 포탑을 챙겨요.' },
+  { id: 'tree', n: '세계수 뿌리', e: '🌳', waves: 20, k: 1.9, ground: 0x2f6a4a, path: 0x6a5238, sky: 0x1a3a4a,
+    way: [[0, 4], [2, 4], [2, 7], [4, 7], [4, 0], [6, 0], [6, 7], [8, 7], [8, 3], [10, 3]], rocks: [[0, 0], [10, 7], [1, 1]], rich: [[3, 5], [5, 3], [7, 5], [9, 4]], tip: '마지막 전장. 모든 기술과 연구가 필요해요.' }
+];
+// dmg/rate(발/초)/range(칸). air: 날벌레를 맞힐 수 있는지. crop: 숙련도가 연결되는 작물
+const TD_TOWERS = [
+  { id: 'pea', n: '완두 발사대', e: '🫛', c: 0x5acf5a, cost: 60, dmg: 14, rate: 1.4, range: 2.4, air: true, crop: 'pea', star: 0, desc: '빠르고 든든한 기본 포탑',
+    br: [{ n: '삼연발 완두', desc: '세 마리를 동시에 쏴요', mod: { multi: 3 } }, { n: '저격 완두', desc: '사거리와 한 발 위력 대폭 증가 · 갑옷 관통', mod: { dmgK: 2.6, rate: 0.6, rangeK: 1.6, pierce: true } }] },
+  { id: 'sun', n: '해바라기', e: '🌻', c: 0xffc800, cost: 70, dmg: 0, rate: 0.12, range: 0, air: false, crop: 'sunflow', star: 0, desc: '햇살을 모아 줘요 (공격 없음)', make: 14,
+    br: [{ n: '쌍둥이 해바라기', desc: '햇살 생산 2배', mod: { makeK: 2 } }, { n: '응원 해바라기', desc: '주변 포탑 공격 속도 +30%', mod: { aura: 0.3, range: 1.6 } }] },
+  { id: 'lettuce', n: '얼음 상추', e: '🥬', c: 0x9fe8ff, cost: 80, dmg: 7, rate: 1, range: 2.2, air: true, crop: 'lettuce', star: 0, desc: '맞은 해충이 느려져요', slow: 0.4,
+    br: [{ n: '꽁꽁 상추', desc: '가끔 완전히 얼려요', mod: { freeze: 0.18 } }, { n: '서리 안개', desc: '범위 안의 모두를 한꺼번에 느리게', mod: { nova: true, rate: 0.7 } }] },
+  { id: 'pepper', n: '불고추', e: '🌶️', c: 0xff3a1a, cost: 110, dmg: 16, rate: 0.9, range: 2, air: false, crop: 'pepper', star: 0, desc: '작은 폭발과 화상 (땅 위만)', splash: 0.9, burn: 8,
+    br: [{ n: '지옥 고추', desc: '화상 피해 3배', mod: { burnK: 3 } }, { n: '폭죽 고추', desc: '폭발 범위가 커져요', mod: { splashK: 1.8, dmgK: 1.3 } }] },
+  { id: 'cactus', n: '가시 선인장', e: '🌵', c: 0x2a9a5a, cost: 130, dmg: 30, rate: 0.8, range: 3, air: true, crop: 'cactus', star: 3, desc: '갑옷을 뚫는 가시', pierce: true,
+    br: [{ n: '가시 폭풍', desc: '공격 속도가 크게 올라요', mod: { rateK: 2.1, dmgK: 0.85 } }, { n: '대왕 가시', desc: '체력이 많은 적에게 큰 추가 피해', mod: { giant: 0.025, dmgK: 1.4 } }] },
+  { id: 'mush', n: '독버섯', e: '🍄', c: 0xb45aff, cost: 140, dmg: 11, rate: 0.7, range: 1.9, air: false, crop: 'mush', star: 6, desc: '범위 안의 땅벌레에게 독 포자', nova: true, poison: 9,
+    br: [{ n: '맹독 균사', desc: '독이 두 배로 강해져요', mod: { poisonK: 2 } }, { n: '끈끈 균사', desc: '독과 함께 이동도 느려져요', mod: { slow: 0.35, rangeK: 1.2 } }] },
+  { id: 'corn', n: '번개 옥수수', e: '🌽', c: 0xffe14a, cost: 170, dmg: 26, rate: 0.85, range: 2.6, air: true, crop: 'corn', star: 10, desc: '번개가 가까운 적에게 튀어요', chain: 3,
+    br: [{ n: '폭풍 옥수수', desc: '번개가 6번까지 튀어요', mod: { chain: 6 } }, { n: '감전 옥수수', desc: '가끔 적을 기절시켜요', mod: { freeze: 0.22, dmgK: 1.25 } }] },
+  { id: 'pump', n: '호박 박격포', e: '🎃', c: 0xff7a1a, cost: 200, dmg: 80, rate: 0.35, range: 4.2, air: false, crop: 'pump', star: 14, desc: '멀리까지 큰 폭발 (가까운 곳은 못 쏴요)', splash: 1.5, minR: 1.2,
+    br: [{ n: '거대 호박', desc: '위력과 폭발 범위 증가', mod: { dmgK: 1.8, splashK: 1.25 } }, { n: '연발 호박', desc: '훨씬 자주 쏴요', mod: { rateK: 1.9, minR: 0 } }] }
+];
+const TDT = {}; TD_TOWERS.forEach(t => { TDT[t.id] = t; });
+// spd: 칸/초. armor: 한 발마다 줄어드는 피해
+const TD_BUGS = {
+  aphid: { n: '진딧물', e: '🐜', hp: 38, spd: 1.05, armor: 0, bounty: 7, size: 0.34, c: 0x8acf3a, desc: '약하지만 항상 떼로 와요' },
+  cater: { n: '애벌레', e: '🐛', hp: 80, spd: 0.8, armor: 0, bounty: 10, size: 0.46, c: 0x3aa84a, desc: '통통해서 오래 버텨요' },
+  hopper: { n: '메뚜기', e: '🦗', hp: 56, spd: 1.8, armor: 0, bounty: 10, size: 0.4, c: 0xb8d84a, desc: '아주 빨라요. 느리게 만들면 쉬워져요' },
+  snail: { n: '달팽이', e: '🐌', hp: 150, spd: 0.52, armor: 6, bounty: 16, size: 0.52, c: 0xc89a6a, desc: '껍데기가 단단해요. 관통이나 독이 좋아요' },
+  beetle: { n: '풍뎅이', e: '🪲', hp: 240, spd: 0.7, armor: 11, bounty: 22, size: 0.54, c: 0x2a5a8a, desc: '갑옷이 두꺼워요' },
+  moth: { n: '나방', e: '🦋', hp: 70, spd: 1.1, armor: 0, bounty: 13, size: 0.4, c: 0xe8c8ff, fly: true, desc: '날아서 곧장 와요. 대공 포탑만 맞혀요' },
+  crow: { n: '까마귀', e: '🐦‍⬛', hp: 160, spd: 1.2, armor: 3, bounty: 24, size: 0.5, c: 0x22222a, fly: true, leak: 2, desc: '튼튼하고 빠른 하늘의 도둑' },
+  toad: { n: '두꺼비', e: '🐸', hp: 300, spd: 0.6, armor: 2, bounty: 28, size: 0.62, c: 0x5a7a3a, regen: 0.03, desc: '상처가 아물어요. 화력을 모아요' },
+  worm: { n: '땅지렁이', e: '🪱', hp: 160, spd: 0.85, armor: 0, bounty: 19, size: 0.42, c: 0xe88a8a, burrow: true, desc: '가끔 땅속으로 숨어 공격을 피해요' },
+  queen: { n: '여왕벌', e: '🐝', hp: 1500, spd: 0.55, armor: 4, bounty: 150, size: 0.9, c: 0xffc82a, fly: true, boss: true, leak: 8, spawn: 'moth', every: 5, desc: '[대장] 날면서 나방을 불러요' },
+  slug: { n: '거대 민달팽이', e: '🐌', hp: 2800, spd: 0.38, armor: 9, bounty: 170, size: 1.05, c: 0x9a6aaa, boss: true, leak: 10, regen: 0.006, desc: '[대장] 느리지만 엄청나게 단단해요' },
+  mole: { n: '두더지 대왕', e: '🐹', hp: 2300, spd: 0.6, armor: 5, bounty: 180, size: 1, c: 0x7a5a3a, boss: true, leak: 12, burrow: true, spawn: 'worm', every: 7, desc: '[대장] 땅속을 드나들며 부하를 불러요' }
+};
+const TD_BOSSES = ['queen', 'slug', 'mole'];
+// 웨이브 구성표: from 웨이브부터 등장, n: 기본 마릿수, gap: 간격(초)
+const TD_PACKS = [
+  { id: 'aphid', from: 1, n: 8, gap: 0.55 }, { id: 'cater', from: 2, n: 6, gap: 0.9 }, { id: 'hopper', from: 3, n: 6, gap: 0.6 },
+  { id: 'snail', from: 4, n: 4, gap: 1.3 }, { id: 'moth', from: 5, n: 6, gap: 0.8 }, { id: 'worm', from: 7, n: 4, gap: 1.1 },
+  { id: 'beetle', from: 8, n: 4, gap: 1.2 }, { id: 'toad', from: 10, n: 3, gap: 1.6 }, { id: 'crow', from: 11, n: 4, gap: 0.9 }
+];
+const TD_DIFF = [
+  { n: '보통', hp: 1, rew: 1, c: '#16a34a' }, { n: '어려움', hp: 1.6, rew: 1.8, c: '#ea580c' }, { n: '악몽', hp: 2.5, rew: 3, c: '#dc2626' }
+];
+const TD_BOONS = [
+  { id: 'dmg', e: '💪', n: '기름진 흙', desc: '모든 포탑 피해 +15%', max: 5 },
+  { id: 'rate', e: '⚡', n: '아침 이슬', desc: '공격 속도 +12%', max: 4 },
+  { id: 'range', e: '🔭', n: '높은 화분', desc: '사거리 +10%', max: 3 },
+  { id: 'bounty', e: '💰', n: '알뜰 농부', desc: '처치 햇살 +20%', max: 4 },
+  { id: 'life', e: '❤️', n: '울타리 보수', desc: '창고 체력 +5 (즉시)', max: 9 },
+  { id: 'sun', e: '☀️', n: '쨍한 햇볕', desc: '햇살 +150 (즉시)', max: 9 },
+  { id: 'cheap', e: '🏷️', n: '모종 할인', desc: '심기·강화 비용 -8%', max: 3 },
+  { id: 'cool', e: '⏱️', n: '부지런한 손', desc: '농부 기술 대기시간 -18%', max: 3 },
+  { id: 'dot', e: '☠️', n: '매운 거름', desc: '화상·독 피해 +35%', max: 3 },
+  { id: 'slow', e: '🕸️', n: '거미 친구', desc: '모든 해충 이동 속도 -6%', max: 3 },
+  { id: 'crit', e: '🎯', n: '매의 눈', desc: '12% 확률로 두 배 피해', max: 3 },
+  { id: 'boss', e: '🗡️', n: '대장 사냥꾼', desc: '대장에게 주는 피해 +25%', max: 3 }
+];
+const TD_SKILLS = [
+  { id: 'rain', e: '🌧️', n: '소나기', cd: 38, desc: '6초 동안 모든 해충이 절반 속도' },
+  { id: 'bomb', e: '💥', n: '퇴비 폭탄', cd: 30, desc: '해충이 가장 몰린 곳에 큰 폭발' },
+  { id: 'fence', e: '🪵', n: '응급 울타리', cd: 70, desc: '창고 체력 +4 · 맨 앞 해충을 뒤로 밀어요' }
+];
+const TD_RESEARCH = [
+  { id: 'seed', e: '🌰', n: '튼실한 모종', desc: '포탑 피해 +5%', max: 8, cost: 4 },
+  { id: 'start', e: '☀️', n: '모아 둔 햇살', desc: '시작 햇살 +30', max: 6, cost: 3 },
+  { id: 'wall', e: '🧱', n: '돌담 창고', desc: '창고 체력 +3', max: 5, cost: 4 },
+  { id: 'eye', e: '👀', n: '밝은 눈', desc: '사거리 +4%', max: 4, cost: 6 },
+  { id: 'recycle', e: '♻️', n: '뿌리 재활용', desc: '뽑을 때 돌려받는 햇살 +6%', max: 4, cost: 3 },
+  { id: 'hand', e: '🧑‍🌾', n: '농부의 솜씨', desc: '농부 기술 위력 +20%', max: 5, cost: 5 },
+  { id: 'loot', e: '🎒', n: '전리품 자루', desc: '전투 보상금 +12%', max: 5, cost: 5 },
+  { id: 'master', e: '📗', n: '재배 비법', desc: '작물 숙련도 효과 +25%', max: 4, cost: 7 }
+];
+const TD_MODS = [
+  { id: 'swift', e: '💨', n: '바람 부는 날', desc: '해충 속도 +25%', spd: 1.25 },
+  { id: 'tough', e: '🛡️', n: '두꺼운 껍질', desc: '해충 갑옷 +4', armor: 4 },
+  { id: 'poor', e: '🌥️', n: '흐린 하늘', desc: '처치 햇살 -25% · 시작 햇살 +80', bounty: 0.75, sun: 80 },
+  { id: 'horde', e: '🐜', n: '대이동', desc: '마릿수 +40% · 체력 -15%', count: 1.4, hp: 0.85 },
+  { id: 'frail', e: '🕯️', n: '낡은 창고', desc: '창고 체력 절반 · 피해 +25%', life: 0.5, dmg: 1.25 }
+];
+/* ============================================================
+   🛡️ 정원 수호전 (2) 저장 · 능력치 계산
+   ============================================================ */
+const TD_BLANK = () => ({ badge: 0, stars: {}, res: {}, seen: {}, kills: 0, runs: 0, wins: 0, endless: {}, daily: '', dailyN: 0, built: {}, boss: 0, auto: true });
+extendDefault({ td: TD_BLANK() });
+SAVE_FIX.push(s => {
+  s.td = Object.assign(TD_BLANK(), xpObj(s.td));
+  const d = s.td;
+  ['stars', 'res', 'seen', 'endless', 'built'].forEach(k => { d[k] = xpObj(d[k]); });
+  ['badge', 'kills', 'runs', 'wins', 'dailyN', 'boss'].forEach(k => { d[k] = xpInt(d[k]); });
+  Object.keys(d.stars).forEach(k => {
+    const a = Array.isArray(d.stars[k]) ? d.stars[k] : [];
+    d.stars[k] = TD_DIFF.map((x, i) => Math.min(3, xpInt(a[i])));
+  });
+  TD_RESEARCH.forEach(r => { d.res[r.id] = Math.min(r.max, xpInt(d.res[r.id])); });
+  if (typeof d.daily !== 'string') d.daily = '';
+  d.auto = d.auto !== false;
+});
+const tdRes = id => S.td.res[id] | 0;
+const tdStarsOf = (map, diff) => (S.td.stars[map] ? S.td.stars[map][diff] | 0 : 0);
+const tdTotalStars = () => Object.keys(S.td.stars).reduce((a, k) => a + S.td.stars[k].reduce((x, y) => x + y, 0), 0);
+function tdMapOpen(mi, diff) {
+  if (mi < 0 || mi >= TD_MAPS.length) return false;
+  if (diff > 0 && !tdStarsOf(TD_MAPS[mi].id, diff - 1)) return false;
+  return mi === 0 || tdStarsOf(TD_MAPS[mi - 1].id, 0) > 0;
+}
+const tdTowerOpen = t => tdTotalStars() >= t.star;
+const tdMastery = t => (CMAP[t.crop] ? masteryLv(t.crop) : 0) * 0.02 * (1 + 0.25 * tdRes('master'));
+const tdResCost = r => r.cost * (tdRes(r.id) + 1);
+function tdResearch(id) {
+  const r = TD_RESEARCH.find(x => x.id === id);
+  if (!r || tdRes(id) >= r.max) return false;
+  const c = tdResCost(r);
+  if (S.td.badge < c) { SBX.toast('방어 휘장이 부족해요'); Snd.no(); return false; }
+  S.td.badge -= c; S.td.res[id] = tdRes(id) + 1;
+  Snd.hatch(); persist(); checkAch();
+  return true;
+}
+function tdDaily() {
+  const day = today();
+  const open = TD_MAPS.map((m, i) => i).filter(i => tdMapOpen(i, 0));
+  const mi = open[Math.floor(hash32('tdmap:' + day) * open.length)];
+  const mod = TD_MODS[Math.floor(hash32('tdmod:' + day) * TD_MODS.length)];
+  return { mi, mod, done: S.td.daily === day };
+}
+/* ============================================================
+   🛡️ 정원 수호전 (3) 3D 전장: 정원과 따로 그리는 장면 · 포탑/해충 모형 · 효과
+   - 모형의 모양(geometry)과 재질(material)은 한 번 만들어 계속 돌려 써요
+   ============================================================ */
+const tdScene = new T.Scene();
+const tdCam = new T.PerspectiveCamera(45, 1, 0.5, 300);
+tdScene.background = new T.Color(0x9fdcff);
+tdScene.add(new T.HemisphereLight(0xffffff, 0x556655, 0.9));
+const tdLight = new T.DirectionalLight(0xfff4d6, 0.7);
+tdLight.position.set(8, 20, 12); tdScene.add(tdLight);
+const TDG = {
+  tile: new T.BoxGeometry(1.92, 0.3, 1.92), ball: new T.SphereGeometry(1, 12, 9), cyl: new T.CylinderGeometry(1, 1, 1, 10),
+  cone: new T.ConeGeometry(1, 1, 8), box: new T.BoxGeometry(1, 1, 1), ring: new T.RingGeometry(0.93, 1, 48), plane: new T.PlaneGeometry(1, 1)
+};
+const tdMats = {};
+function tdMat(color) {
+  return tdMats[color] || (tdMats[color] = new T.MeshLambertMaterial({ color }));
+}
+const tdFlatMats = {};
+function tdFlat(color, opacity) {
+  const k = color + ':' + opacity;
+  return tdFlatMats[k] || (tdFlatMats[k] = new T.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, side: T.DoubleSide, depthWrite: opacity >= 1 }));
+}
+function tdPart(parent, geo, color, sx, sy, sz, x, y, z) {
+  const m = new T.Mesh(TDG[geo], tdMat(color));
+  m.scale.set(sx, sy, sz); m.position.set(x, y, z); parent.add(m);
+  return m;
+}
+const tdX = c => (c - (TD_COLS - 1) / 2) * TD_CELL;
+const tdZ = r => (r - (TD_ROWS - 1) / 2) * TD_CELL;
+const tdField = new T.Group(); tdScene.add(tdField);
+const tdUnits = new T.Group(); tdScene.add(tdUnits);
+const tdRange = new T.Mesh(TDG.ring, tdFlat(0xfde047, 1));
+tdRange.rotation.x = -Math.PI / 2; tdRange.visible = false; tdScene.add(tdRange);
+const tdCursor = new T.Mesh(TDG.plane, tdFlat(0xfde047, 0.45));
+tdCursor.rotation.x = -Math.PI / 2; tdCursor.scale.set(1.9, 1.9, 1); tdCursor.visible = false; tdScene.add(tdCursor);
+const tdTileMeshes = [];
+function tdPathCells(map) {
+  const set = new Set();
+  for (let i = 1; i < map.way.length; i++) {
+    const [c0, r0] = map.way[i - 1], [c1, r1] = map.way[i];
+    const n = Math.abs(c1 - c0) + Math.abs(r1 - r0);
+    for (let k = 0; k <= n; k++) set.add((c0 + Math.sign(c1 - c0) * k) + ',' + (r0 + Math.sign(r1 - r0) * k));
+  }
+  return set;
+}
+function tdBuildField(map) {
+  while (tdField.children.length) tdField.remove(tdField.children[0]);
+  tdTileMeshes.length = 0;
+  const path = tdPathCells(map), key = a => a[0] + ',' + a[1];
+  const rocks = new Set(map.rocks.map(key)), rich = new Set(map.rich.map(key));
+  tdScene.background.setHex(map.sky);
+  tdPart(tdField, 'box', 0x3a2a1a, TD_COLS * TD_CELL + 1.2, 0.6, TD_ROWS * TD_CELL + 1.2, 0, -0.45, 0);
+  for (let r = 0; r < TD_ROWS; r++) {
+    for (let c = 0; c < TD_COLS; c++) {
+      const k = c + ',' + r, kind = path.has(k) ? 'path' : rocks.has(k) ? 'rock' : rich.has(k) ? 'rich' : 'grass';
+      const color = kind === 'path' ? map.path : kind === 'rich' ? 0x6a4424 : map.ground;
+      const m = new T.Mesh(TDG.tile, tdMat(color));
+      m.position.set(tdX(c), kind === 'path' ? -0.22 : -0.15, tdZ(r));
+      m.userData = { c, r, kind };
+      tdField.add(m); tdTileMeshes.push(m);
+      if (kind === 'rock') {
+        tdPart(tdField, 'ball', 0x8a8a92, 0.7, 0.55, 0.65, tdX(c), 0.25, tdZ(r));
+        tdPart(tdField, 'ball', 0x6a6a74, 0.35, 0.3, 0.35, tdX(c) + 0.5, 0.15, tdZ(r) + 0.4);
+      }
+      if (kind === 'rich') for (let n = 0; n < 4; n++) tdPart(tdField, 'ball', 0xffe14a, 0.07, 0.07, 0.07, tdX(c) + (n % 2 ? 0.65 : -0.65), 0.05, tdZ(r) + (n < 2 ? 0.65 : -0.65));
+    }
+  }
+  const end = map.way[map.way.length - 1], start = map.way[0];
+  const barn = new T.Group(); barn.position.set(tdX(end[0]), 0, tdZ(end[1]));
+  tdPart(barn, 'box', 0xc0453a, 1.4, 1.1, 1.3, 0, 0.55, 0);
+  tdPart(barn, 'cone', 0x6a2a22, 1.25, 0.8, 1.25, 0, 1.5, 0).rotation.y = Math.PI / 4;
+  tdPart(barn, 'box', 0xf4e0b0, 0.45, 0.6, 0.1, 0, 0.3, 0.68);
+  const gate = new T.Group(); gate.position.set(tdX(start[0]), 0, tdZ(start[1]));
+  tdPart(gate, 'ball', 0x3a2412, 0.85, 0.25, 0.85, 0, 0, 0);
+  tdPart(gate, 'ball', 0x1a1008, 0.5, 0.2, 0.5, 0, 0.12, 0);
+  tdField.add(barn, gate);
+}
+function tdTowerModel(def) {
+  const g = new T.Group(), head = new T.Group();
+  tdPart(g, 'cyl', 0x8a5a2a, 0.62, 0.3, 0.62, 0, 0.15, 0);
+  tdPart(g, 'cyl', 0x2faa3a, 0.1, 0.6, 0.1, 0, 0.55, 0);
+  head.position.y = 1.0; g.add(head);
+  if (def.id === 'sun') {
+    tdPart(head, 'ball', 0x6a4424, 0.28, 0.28, 0.14, 0, 0, 0);
+    for (let k = 0; k < 8; k++) tdPart(head, 'ball', def.c, 0.17, 0.17, 0.07, Math.cos(k * 0.785) * 0.4, Math.sin(k * 0.785) * 0.4, 0);
+    head.rotation.x = -0.7;
+  } else if (def.id === 'cactus') {
+    tdPart(head, 'cyl', def.c, 0.26, 0.85, 0.26, 0, 0, 0);
+    tdPart(head, 'ball', def.c, 0.16, 0.3, 0.16, 0.38, 0.1, 0);
+    tdPart(head, 'ball', def.c, 0.16, 0.26, 0.16, -0.38, -0.05, 0);
+    tdPart(head, 'ball', 0xff6a9a, 0.12, 0.12, 0.12, 0, 0.48, 0);
+  } else if (def.id === 'mush') {
+    tdPart(head, 'cyl', 0xf4eedd, 0.2, 0.4, 0.2, 0, -0.15, 0);
+    tdPart(head, 'ball', def.c, 0.55, 0.32, 0.55, 0, 0.15, 0);
+    for (let k = 0; k < 4; k++) tdPart(head, 'ball', 0xffffff, 0.09, 0.05, 0.09, Math.cos(k * 1.57) * 0.3, 0.4, Math.sin(k * 1.57) * 0.3);
+  } else if (def.id === 'corn') {
+    tdPart(head, 'ball', def.c, 0.27, 0.55, 0.27, 0, 0.05, 0);
+    tdPart(head, 'cone', 0x3fc04a, 0.2, 0.7, 0.1, 0.27, -0.1, 0).rotation.z = -0.35;
+    tdPart(head, 'cone', 0x3fc04a, 0.2, 0.7, 0.1, -0.27, -0.1, 0).rotation.z = 0.35;
+  } else if (def.id === 'pepper') {
+    tdPart(head, 'cone', def.c, 0.3, 0.9, 0.3, 0, 0, 0).rotation.x = Math.PI / 2;
+    tdPart(head, 'cyl', 0x2faa3a, 0.09, 0.25, 0.09, 0, 0.12, -0.45).rotation.x = Math.PI / 2;
+  } else {
+    const s = def.id === 'pump' ? 0.55 : 0.38;
+    tdPart(head, 'ball', def.c, s, s * 0.85, s, 0, 0, 0);
+    tdPart(head, 'cyl', def.id === 'pump' ? 0x3a2412 : 0x2a8a3a, 0.16, 0.45, 0.16, 0, def.id === 'pump' ? 0.3 : 0, s * 0.9).rotation.x = def.id === 'pump' ? 0.6 : Math.PI / 2;
+    tdPart(head, 'cone', 0x3fc04a, 0.22, 0.4, 0.08, -s, 0.1, -0.1).rotation.z = 1.1;
+  }
+  const pips = new T.Group(); g.add(pips);
+  g.userData = { head, pips };
+  return g;
+}
+function tdPips(tw) {
+  const p = tw.mesh.userData.pips;
+  while (p.children.length) p.remove(p.children[0]);
+  for (let k = 0; k < tw.lv; k++) tdPart(p, 'box', tw.br >= 0 ? (tw.br ? 0xff5ac8 : 0x5ad8ff) : 0xfde047, 0.16, 0.12, 0.16, (k - (tw.lv - 1) / 2) * 0.24, 0.34, 0.66);
+}
+function tdBugModel(def) {
+  const g = new T.Group(), body = new T.Group(), s = def.size;
+  g.add(body);
+  tdPart(body, 'ball', def.c, s, s * 0.75, s * 1.15, 0, 0, 0);
+  tdPart(body, 'ball', def.c, s * 0.65, s * 0.6, s * 0.6, 0, s * 0.25, s * 1.1);
+  [-1, 1].forEach(k => tdPart(body, 'ball', 0x111111, s * 0.14, s * 0.14, s * 0.14, k * s * 0.28, s * 0.45, s * 1.6));
+  const wings = [];
+  if (def.fly) [-1, 1].forEach(k => wings.push(tdPart(body, 'ball', 0xffffff, s * 1.1, s * 0.08, s * 0.65, k * s * 1.2, s * 0.35, 0)));
+  if (def.e === '🐌') tdPart(body, 'ball', 0x7a4a2a, s * 0.85, s * 0.85, s * 0.85, 0, s * 0.65, -s * 0.3);
+  if (def.boss) for (let k = -1; k <= 1; k++) tdPart(body, 'cone', 0xffd84a, s * 0.16, s * 0.45, s * 0.16, k * s * 0.3, s * 1.05, s * 1.05);
+  const bar = new T.Group(); bar.position.y = (def.fly ? 0.2 : 0) + s * 1.7 + 0.25; g.add(bar);
+  const back = new T.Mesh(TDG.plane, tdFlat(0x111111, 1)); back.scale.set(s * 2.2, 0.16, 1);
+  const fill = new T.Mesh(TDG.plane, tdFlat(def.boss ? 0xff4a4a : 0x4ade80, 1)); fill.position.z = 0.01;
+  bar.add(back, fill);
+  g.userData = { body, wings, bar, fill, w: s * 2.1 };
+  return g;
+}
+// 효과: 번쩍이는 선 / 퍼지는 원을 풀에서 꺼내 써요
+const tdFx = [];
+function tdFxGet(geo) {
+  let f = tdFx.find(x => x.t <= 0 && x.geo === geo);
+  if (!f) {
+    if (tdFx.length > 90) return null;
+    const m = new T.Mesh(TDG[geo], tdFlat(0xffffff, 0.7)); tdScene.add(m);
+    f = { m, geo, t: 0, max: 1, grow: 0 }; tdFx.push(f);
+  }
+  f.m.visible = true; f.grow = 0;
+  return f;
+}
+function tdBeam(x0, y0, z0, x1, y1, z1, color, wide) {
+  const f = tdFxGet('box'); if (!f) return;
+  const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+  f.m.material = tdFlat(color, 0.9);
+  f.m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  f.m.scale.set(wide, wide, Math.max(0.05, Math.hypot(dx, dy, dz)));
+  f.m.rotation.set(0, 0, 0); f.m.lookAt(x1, y1, z1);
+  f.t = f.max = 0.1;
+}
+function tdBurst(x, z, radius, color, dur) {
+  const f = tdFxGet('ball'); if (!f) return;
+  f.m.material = tdFlat(color, 0.35);
+  f.m.position.set(x, 0.3, z); f.grow = radius;
+  f.m.scale.set(0.1, 0.1, 0.1);
+  f.t = f.max = dur || 0.3;
+}
+function tdFxStep(dt) {
+  tdFx.forEach(f => {
+    if (f.t <= 0) return;
+    f.t -= dt;
+    if (f.grow) { const k = f.grow * (1 - Math.max(0, f.t) / f.max * 0.8); f.m.scale.set(k, k * 0.45, k); }
+    if (f.t <= 0) f.m.visible = false;
+  });
+}
+// 화면 비율에 맞춰 전장 전체가 위아래 버튼 사이에 들어오게 카메라를 잡아요
+const tdV = new T.Vector3();
+function tdFitCamera() {
+  const w = innerWidth, h = innerHeight, tall = h > w;
+  const a = tall ? Math.PI / 2 : 0, hw = TD_COLS * TD_CELL / 2 + 0.4, hh = TD_ROWS * TD_CELL / 2 + 0.4;
+  const top = 1 - 2 * (tall ? 118 : 58) / h, bottom = -1 + 2 * 104 / h;
+  tdCam.aspect = w / h; tdCam.updateProjectionMatrix();
+  for (let d = 16; d < 140; d += 1) {
+    tdCam.position.set(Math.sin(a) * d * 0.5, d * 0.87, Math.cos(a) * d * 0.5);
+    tdCam.lookAt(0, 0, 0); tdCam.updateMatrixWorld();
+    // 위아래 여백이 다르므로 화면 중심을 그만큼 옮겨요
+    tdCam.setViewOffset(w, h, 0, (top + bottom) / 2 * h / 2, w, h);
+    let fit = true;
+    [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]].forEach(p => {
+      tdV.set(p[0], 0.5, p[1]).project(tdCam);
+      if (Math.abs(tdV.x) > 0.97 || tdV.y > top || tdV.y < bottom) fit = false;
+    });
+    if (fit) break;
+  }
+}
+addEventListener('resize', () => { if (TD.on) tdFitCamera(); });
+/* ============================================================
+   🛡️ 정원 수호전 (4) 전투: 웨이브 · 해충 · 포탑 · 축복 · 농부 기술
+   ============================================================ */
+const TD = {
+  on: false, map: null, mi: 0, diff: 0, endless: false, daily: false, mod: null, towers: [], bugs: [], queue: [], segs: [], len: 0,
+  wave: 0, running: false, sun: 0, life: 0, maxLife: 0, boons: {}, cd: {}, rainT: 0, speed: 1, paused: false, auto: 0,
+  sel: null, pick: null, choosing: null, result: null, kills: 0, time: 0, view: [0, 0]
+};
+const tdBoon = id => TD.boons[id] | 0;
+const tdModV = (k, base) => (TD.mod && TD.mod[k] !== undefined ? TD.mod[k] : base);
+function tdSetPath(map) {
+  TD.segs = []; TD.len = 0;
+  for (let i = 1; i < map.way.length; i++) {
+    const x0 = tdX(map.way[i - 1][0]), z0 = tdZ(map.way[i - 1][1]), x1 = tdX(map.way[i][0]), z1 = tdZ(map.way[i][1]);
+    const l = Math.hypot(x1 - x0, z1 - z0) / TD_CELL;
+    TD.segs.push({ x0, z0, x1, z1, from: TD.len, l });
+    TD.len += l;
+  }
+}
+// 길 위의 거리 d(칸)에 해당하는 위치를 b 에 써요. 날벌레는 입구에서 창고까지 직선으로 와요
+function tdPlace(b) {
+  if (b.def.fly) {
+    const a = TD.segs[0], z = TD.segs[TD.segs.length - 1], k = Math.min(1, b.d / b.len);
+    b.x = a.x0 + (z.x1 - a.x0) * k; b.z = a.z0 + (z.z1 - a.z0) * k + Math.sin(k * Math.PI * 3 + b.wob) * 1.2 * Math.sin(k * Math.PI);
+    b.face = Math.atan2(z.x1 - a.x0, z.z1 - a.z0);
+    return;
+  }
+  let s = TD.segs[TD.segs.length - 1];
+  for (let i = 0; i < TD.segs.length; i++) if (b.d < TD.segs[i].from + TD.segs[i].l) { s = TD.segs[i]; break; }
+  const k = Math.max(0, Math.min(1, (b.d - s.from) / s.l));
+  b.x = s.x0 + (s.x1 - s.x0) * k; b.z = s.z0 + (s.z1 - s.z0) * k;
+  b.face = Math.atan2(s.x1 - s.x0, s.z1 - s.z0);
+}
+function tdFlyLen() {
+  const a = TD.segs[0], z = TD.segs[TD.segs.length - 1];
+  // 입구와 창고가 가까운 전장에서도 대공 포탑이 때릴 시간이 있도록 길 길이에 비례한 하한을 둬요
+  return Math.max(TD.len * 0.6, Math.hypot(z.x1 - a.x0, z.z1 - a.z0) / TD_CELL);
+}
+const tdBossWave = w => w % 5 === 0 || (!TD.endless && w === TD.map.waves);
+// 웨이브 w 의 해충 목록. 같은 전장·웨이브는 늘 같은 구성이라 미리 보고 대비할 수 있어요
+function tdWavePlan(w) {
+  const list = [], avail = TD_PACKS.filter(p => w + TD.mi >= p.from);
+  const groups = Math.min(4, 1 + Math.floor(w / 3));
+  for (let g = 0; g < groups; g++) {
+    const roll = hash32('w:' + TD.map.id + ':' + w + ':' + g);
+    const p = g === 0 && w >= 2 ? avail[avail.length - 1 - Math.floor(roll * Math.min(3, avail.length))] : avail[Math.floor(roll * avail.length)];
+    const n = Math.round(p.n * (0.75 + Math.min(1.4, w * 0.06)) * tdModV('count', 1));
+    list.push({ id: p.id, n, gap: p.gap });
+  }
+  if (tdBossWave(w)) list.push({ id: TD_BOSSES[(Math.floor((w - 1) / 5) + TD.mi) % TD_BOSSES.length], n: 1 + Math.floor(w / 18), gap: 4 });
+  return list;
+}
+function tdHpScale(w) {
+  const late = TD.endless && w > 15 ? Math.pow(1.12, w - 15) : 1;
+  return (1 + 0.17 * (w - 1) + 0.011 * (w - 1) * (w - 1)) * TD.map.k * TD_DIFF[TD.diff].hp * tdModV('hp', 1) * late;
+}
+function tdSpawn(id, d) {
+  const def = TD_BUGS[id], hp = def.hp * tdHpScale(Math.max(1, TD.wave)) * (def.boss ? 0.4 + Math.min(0.8, TD.wave * 0.035) : 1);
+  const b = {
+    id, def, hp, max: hp, d: d || 0, len: 0, x: 0, z: 0, face: 0, wob: Math.random() * 6, slow: 0, slowT: 0, stun: 0, stunCd: 0,
+    burn: 0, burnT: 0, poison: 0, poisonT: 0, hide: false, hideT: 3 + Math.random() * 2, spawnT: def.every || 0, dead: false, mesh: tdBugModel(def)
+  };
+  b.len = def.fly ? tdFlyLen() : TD.len;
+  S.td.seen[id] = S.td.seen[id] || 0;
+  tdPlace(b); tdUnits.add(b.mesh); TD.bugs.push(b);
+  return b;
+}
+function tdStartWave() {
+  if (!TD.on || TD.running || TD.result || TD.choosing) return false;
+  if (!TD.endless && TD.wave >= TD.map.waves) return false;
+  const early = TD.auto > 0 ? Math.floor(TD.auto) * 2 : 0;
+  TD.sun += early; TD.auto = 0;
+  TD.wave++; TD.running = true; TD.queue = [];
+  let at = 0;
+  tdWavePlan(TD.wave).forEach(g => {
+    for (let i = 0; i < g.n; i++) { TD.queue.push({ id: g.id, at }); at += g.gap; }
+    at += 1.2;
+  });
+  TD.time = 0;
+  if (tdBossWave(TD.wave)) { SBX.banner('👑 대장 해충 등장!', 1600); Snd.tone(110, 0.5, 'sawtooth', 0.08, 60); }
+  else Snd.tone(440, 0.15, 'triangle', 0.06, 220);
+  tdHudDirty();
+  return true;
+}
+function tdHurt(b, dmg, pierce) {
+  if (b.dead || b.hide) return 0;
+  const armor = pierce ? 0 : b.def.armor + tdModV('armor', 0);
+  let v = Math.max(dmg * 0.15, dmg - armor);
+  if (b.def.boss) v *= 1 + 0.25 * tdBoon('boss');
+  b.hp -= v;
+  if (b.hp <= 0) tdKill(b);
+  return v;
+}
+function tdKill(b) {
+  if (b.dead) return;
+  b.dead = true;
+  const gain = Math.round(b.def.bounty * (1 + 0.2 * tdBoon('bounty')) * tdModV('bounty', 1) * (TD.endless ? 0.9 : 1));
+  TD.sun += gain; TD.kills++;
+  S.td.kills++; S.td.seen[b.id] = (S.td.seen[b.id] | 0) + 1;
+  if (b.def.boss) { S.td.boss++; tdBurst(b.x, b.z, 3, 0xfde047, 0.7); Snd.hatch(); }
+  else tdBurst(b.x, b.z, b.def.size * 1.6, b.def.c, 0.22);
+  tdUnits.remove(b.mesh); tdHudDirty();
+}
+function tdLeak(b) {
+  b.dead = true; tdUnits.remove(b.mesh);
+  TD.life -= b.def.leak || 1;
+  Snd.tone(160, 0.2, 'sawtooth', 0.07, -70);
+  tdHudDirty();
+}
+function tdBugStep(b, dt) {
+  const def = b.def;
+  if (b.burnT > 0) { b.burnT -= dt; b.hp -= b.burn * dt; }
+  if (b.poisonT > 0) { b.poisonT -= dt; b.hp -= b.poison * dt; }
+  if (b.hp <= 0) { tdKill(b); return; }
+  if (def.regen && b.poisonT <= 0) b.hp = Math.min(b.max, b.hp + b.max * def.regen * dt);
+  if (def.burrow) {
+    b.hideT -= dt;
+    if (b.hideT <= 0) { b.hide = !b.hide; b.hideT = b.hide ? 1.4 : 3.5 + Math.random() * 1.5; }
+  }
+  if (def.spawn) {
+    b.spawnT -= dt;
+    if (b.spawnT <= 0) {
+      b.spawnT = def.every;
+      const kid = tdSpawn(def.spawn, 0);
+      kid.d = def.fly === kid.def.fly ? Math.max(0, b.d - 0.3) : 0;
+      tdPlace(kid);
+    }
+  }
+  if (b.slowT > 0) b.slowT -= dt; else b.slow = 0;
+  if (b.stunCd > 0) b.stunCd -= dt;
+  if (b.stun > 0) b.stun -= dt;
+  else {
+    let spd = def.spd * tdModV('spd', 1) * (1 - b.slow) * (1 - 0.06 * tdBoon('slow'));
+    if (TD.rainT > 0) spd *= def.boss ? 0.7 : 0.5;
+    b.d += spd * dt;
+  }
+  if (b.d >= b.len) { tdLeak(b); return; }
+  tdPlace(b);
+}
+function tdBugView(b) {
+  const u = b.mesh.userData, t = performance.now() / 1000;
+  b.mesh.position.set(b.x, b.def.fly ? 1.5 + Math.sin(t * 5 + b.wob) * 0.15 : b.def.size * 0.7, b.z);
+  u.body.rotation.y = b.face;
+  u.body.position.y = b.hide ? -b.def.size * 1.3 : 0;
+  u.body.scale.y = b.def.fly ? 1 : 1 + Math.sin(t * 10 + b.wob) * 0.1;
+  u.wings.forEach((w, k) => { w.rotation.z = Math.sin(t * 28) * (k ? -0.6 : 0.6); });
+  const r = Math.max(0.001, b.hp / b.max);
+  u.fill.scale.set(u.w * r, 0.1, 1); u.fill.position.x = -u.w * (1 - r) / 2;
+  u.bar.quaternion.copy(tdCam.quaternion);
+  u.bar.visible = !b.hide && b.hp < b.max;
+}
+// ---------- 포탑 ----------
+function tdStats(tw) {
+  const d = tw.def, lv = tw.lv, br = tw.br >= 0 ? d.br[tw.br].mod : {};
+  const rich = tw.rich ? 1.25 : 1;
+  const st = {
+    dmg: d.dmg * (1 + 0.65 * (Math.min(lv, 3) - 1)) * (br.dmgK || 1) * rich * (1 + 0.15 * tdBoon('dmg')) * (1 + 0.05 * tdRes('seed')) * (1 + tdMastery(d)) * tdModV('dmg', 1),
+    rate: (br.rate || d.rate) * (br.rateK || 1) * (1 + 0.08 * (Math.min(lv, 3) - 1)) * (1 + 0.12 * tdBoon('rate')),
+    range: (br.range || d.range) * (br.rangeK || 1) * (1 + 0.07 * (Math.min(lv, 3) - 1)) * (1 + 0.1 * tdBoon('range')) * (1 + 0.04 * tdRes('eye')),
+    splash: (d.splash || 0) * (br.splashK || 1),
+    burn: (d.burn || 0) * lv * (br.burnK || 1), poison: (d.poison || 0) * lv * (br.poisonK || 1),
+    slow: br.slow || (d.slow ? d.slow + 0.05 * (lv - 1) : 0), freeze: br.freeze || 0, chain: br.chain || d.chain || 0, multi: br.multi || 1,
+    pierce: !!(br.pierce || d.pierce), nova: !!(br.nova || d.nova), giant: br.giant || 0, minR: br.minR !== undefined ? br.minR : d.minR || 0,
+    make: d.make ? Math.round(d.make * (1 + 0.5 * (Math.min(lv, 3) - 1)) * (br.makeK || 1) * rich * (1 + tdMastery(d))) : 0, aura: br.aura || 0
+  };
+  const dot = (1 + 0.35 * tdBoon('dot')) * (1 + tdMastery(d)) * (1 + 0.05 * tdRes('seed')) * Math.sqrt(TD.map ? TD.map.k : 1);
+  st.burn *= dot; st.poison *= dot;
+  return st;
+}
+// 응원 해바라기의 효과까지 반영해 모든 포탑의 능력치를 다시 계산해요
+function tdRefreshStats() {
+  TD.towers.forEach(t => { t.st = tdStats(t); });
+  TD.towers.filter(t => t.st.aura).forEach(s => {
+    TD.towers.forEach(t => {
+      if (t !== s && !t.def.make && Math.hypot(t.c - s.c, t.r - s.r) <= s.st.range) t.boost = Math.max(t.boost, s.st.aura);
+    });
+  });
+  TD.towers.forEach(t => { t.st.rate *= 1 + t.boost; t.boost = 0; });
+}
+const tdPrice = base => Math.round(base * (1 - 0.08 * tdBoon('cheap')));
+const tdUpCost = tw => tdPrice(tw.def.cost * (tw.lv === 1 ? 1.1 : tw.lv === 2 ? 1.7 : 3));
+const tdSellValue = tw => Math.floor(tw.spent * (0.6 + 0.06 * tdRes('recycle')));
+const tdTowerAt = (c, r) => TD.towers.find(t => t.c === c && t.r === r);
+const tdTileAt = (c, r) => tdTileMeshes.find(m => m.userData.c === c && m.userData.r === r);
+function tdBuild(id, c, r) {
+  const def = TDT[id], tile = tdTileAt(c, r);
+  if (!TD.on || TD.result || !def || !tile || !tdTowerOpen(def)) return null;
+  if (tile.userData.kind === 'path' || tile.userData.kind === 'rock' || tdTowerAt(c, r)) return null;
+  const cost = tdPrice(def.cost);
+  if (TD.sun < cost) { SBX.toast('☀️ 햇살이 부족해요'); Snd.no(); return null; }
+  TD.sun -= cost;
+  const tw = { def, c, r, x: tdX(c), z: tdZ(r), lv: 1, br: -1, cd: 0.3, spent: cost, mode: 'first', rich: tile.userData.kind === 'rich', boost: 0, st: null, mesh: tdTowerModel(def), kick: 0 };
+  tw.mesh.position.set(tw.x, 0, tw.z); tdUnits.add(tw.mesh);
+  TD.towers.push(tw); S.td.built[id] = (S.td.built[id] | 0) + 1;
+  tdRefreshStats(); tdPips(tw); Snd.plant(); tdHudDirty();
+  return tw;
+}
+// 3단계까지 올린 뒤에는 두 갈래 중 하나로 진화해요
+function tdUpgrade(tw, branch) {
+  if (!tw || TD.result || tw.lv >= 4) return false;
+  if (tw.lv === 3 && branch !== 0 && branch !== 1) return false;
+  const cost = tdUpCost(tw);
+  if (TD.sun < cost) { SBX.toast('☀️ 햇살이 부족해요'); Snd.no(); return false; }
+  TD.sun -= cost; tw.spent += cost;
+  if (tw.lv === 3) tw.br = branch;
+  tw.lv++;
+  tw.mesh.scale.setScalar(1 + 0.07 * (tw.lv - 1));
+  tdRefreshStats(); tdPips(tw); Snd.hatch(); tdHudDirty();
+  return true;
+}
+function tdRemove(tw) {
+  const i = TD.towers.indexOf(tw);
+  if (i < 0 || TD.result) return false;
+  TD.sun += tdSellValue(tw); TD.towers.splice(i, 1); tdUnits.remove(tw.mesh);
+  if (TD.sel === tw) TD.sel = null;
+  tdRefreshStats(); tdHudDirty();
+  return true;
+}
+const TD_MODES = { first: '맨 앞', strong: '튼튼한 적', near: '가까운 적' };
+function tdCanHit(tw, b) {
+  if (b.dead || b.hide || (b.def.fly && !tw.def.air)) return false;
+  const d = Math.hypot(b.x - tw.x, b.z - tw.z) / TD_CELL;
+  return d <= tw.st.range && d >= tw.st.minR;
+}
+function tdScore(tw, b) {
+  if (tw.mode === 'strong') return b.hp;
+  if (tw.mode === 'near') return -Math.hypot(b.x - tw.x, b.z - tw.z);
+  return b.d / b.len;
+}
+function tdTargets(tw, n) {
+  const list = TD.bugs.filter(b => tdCanHit(tw, b));
+  list.sort((a, b) => tdScore(tw, b) - tdScore(tw, a));
+  return list.slice(0, n);
+}
+function tdHit(tw, b, dmg) {
+  const st = tw.st;
+  if (b.dead) return;
+  if (st.giant) dmg += Math.min(b.hp * st.giant, st.dmg * 2);
+  if (tdBoon('crit') && Math.random() < 0.12 * tdBoon('crit')) dmg *= 2;
+  if (st.slow) { b.slow = Math.max(b.slow, st.slow * (b.def.boss ? 0.5 : 1)); b.slowT = 1.6; }
+  if (st.burn) { b.burn = Math.max(b.burnT > 0 ? b.burn : 0, st.burn); b.burnT = 3; }
+  if (st.poison) { b.poison = Math.max(b.poisonT > 0 ? b.poison : 0, st.poison); b.poisonT = 3; }
+  if (st.freeze && b.stunCd <= 0 && Math.random() < st.freeze) { b.stun = b.def.boss ? 0.35 : 1; b.stunCd = 3; }
+  tdHurt(b, dmg, st.pierce);
+}
+function tdFire(tw) {
+  const st = tw.st, y = 1.1, color = tw.def.c;
+  const first = tdTargets(tw, st.nova ? 99 : st.multi);
+  if (!first.length) return false;
+  if (st.nova) {
+    first.forEach(b => tdHit(tw, b, st.dmg));
+    tdBurst(tw.x, tw.z, st.range * TD_CELL, color, 0.35);
+    return true;
+  }
+  const b0 = first[0];
+  tw.mesh.userData.head.rotation.y = Math.atan2(b0.x - tw.x, b0.z - tw.z);
+  first.forEach(b => {
+    const by = b.def.fly ? 1.5 : 0.4;
+    tdBeam(tw.x, y, tw.z, b.x, by, b.z, color, st.pierce ? 0.14 : 0.09);
+    if (st.splash) {
+      const x = b.x, z = b.z;
+      TD.bugs.forEach(o => { if (!o.def.fly && Math.hypot(o.x - x, o.z - z) / TD_CELL <= st.splash) tdHit(tw, o, o === b ? st.dmg : st.dmg * 0.7); });
+      tdBurst(x, z, st.splash * TD_CELL, color, 0.28);
+    } else tdHit(tw, b, st.dmg);
+  });
+  if (st.chain) {
+    const done = new Set(first);
+    let from = b0, dmg = st.dmg;
+    for (let k = 0; k < st.chain; k++) {
+      const next = TD.bugs.find(o => !o.dead && !o.hide && !done.has(o) && Math.hypot(o.x - from.x, o.z - from.z) / TD_CELL <= 1.4);
+      if (!next) break;
+      dmg *= 0.75; done.add(next);
+      tdBeam(from.x, 0.8, from.z, next.x, 0.8, next.z, 0xbfeaff, 0.07);
+      tdHit(tw, next, dmg); from = next;
+    }
+  }
+  return true;
+}
+function tdTowerStep(tw, dt) {
+  tw.cd -= dt; tw.kick = Math.max(0, tw.kick - dt * 4);
+  if (tw.cd > 0) return;
+  if (tw.def.make) {
+    if (!TD.running) { tw.cd = 0.5; return; }
+    TD.sun += tw.st.make; tw.cd = 1 / tw.st.rate; tw.kick = 1;
+    tdBurst(tw.x, tw.z, 0.9, 0xffe14a, 0.4); tdHudDirty();
+    return;
+  }
+  if (tdFire(tw)) { tw.cd = 1 / tw.st.rate; tw.kick = 1; }
+  else tw.cd = 0.12;
+}
+// ---------- 농부 기술 ----------
+function tdSkill(id) {
+  const s = TD_SKILLS.find(x => x.id === id);
+  if (!s || !TD.on || TD.result || TD.choosing || (TD.cd[id] || 0) > 0) return false;
+  const power = 1 + 0.2 * tdRes('hand'), alive = TD.bugs.filter(b => !b.dead);
+  if (id === 'rain') {
+    if (!alive.length) return false;
+    TD.rainT = 6 * power;
+    SBX.toast('🌧️ 소나기! 해충이 느려져요', '#7dd3fc');
+  } else if (id === 'bomb') {
+    const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) <= 4;
+    let best = null, n = 0;
+    alive.filter(b => !b.hide).forEach(a => { const c = alive.filter(b => near(a, b)).length + (a.def.boss ? 4 : 0); if (c > n) { n = c; best = a; } });
+    if (!best) return false;
+    const x = best.x, z = best.z, dmg = 90 * tdHpScale(Math.max(1, TD.wave)) * power * 0.7;
+    alive.forEach(b => { if (Math.hypot(b.x - x, b.z - z) <= 4) tdHurt(b, dmg, true); });
+    tdBurst(x, z, 4, 0x8a5a2a, 0.6);
+  } else {
+    TD.life = Math.min(TD.maxLife + 8, TD.life + Math.round(4 * power));
+    const front = alive.filter(b => !b.def.boss).sort((a, b) => b.d / b.len - a.d / a.len).slice(0, 6);
+    front.forEach(b => { b.d = Math.max(0, b.d - 2.5 * power); tdPlace(b); });
+    SBX.toast('🪵 응급 울타리를 세웠어요', '#fde68a');
+  }
+  TD.cd[id] = s.cd * (1 - 0.18 * tdBoon('cool'));
+  Snd.tone(320, 0.2, 'triangle', 0.08, 380); tdHudDirty();
+  return true;
+}
+// ---------- 축복 ----------
+function tdOfferBoons() {
+  const pool = TD_BOONS.filter(b => tdBoon(b.id) < b.max);
+  const out = [];
+  while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  TD.choosing = out;
+  tdShowBoons();
+}
+function tdTakeBoon(id) {
+  if (!TD.choosing || !TD.choosing.some(b => b.id === id)) return false;
+  TD.boons[id] = tdBoon(id) + 1;
+  if (id === 'life') { TD.life += 5; TD.maxLife += 5; }
+  if (id === 'sun') TD.sun += 150;
+  TD.choosing = null;
+  tdRefreshStats(); tdOverlay(null); tdHudDirty(); Snd.hatch();
+  return true;
+}
+function tdWaveClear() {
+  TD.running = false;
+  const bonus = 22 + TD.wave * 4;
+  TD.sun += bonus;
+  if (!TD.endless && TD.wave >= TD.map.waves) { tdFinish(true); return; }
+  SBX.toast('✅ ' + TD.wave + '웨이브 방어! ☀️ +' + bonus, '#86efac');
+  TD.auto = S.td.auto ? 12 : 0;
+  if (TD.wave % 3 === 0) tdOfferBoons();
+  tdHudDirty();
+}
+function tdStep(dt) {
+  if (!TD.on || TD.paused || TD.result || TD.choosing) return;
+  TD_SKILLS.forEach(s => { if (TD.cd[s.id] > 0) TD.cd[s.id] -= dt; });
+  if (TD.rainT > 0) TD.rainT -= dt;
+  if (TD.running) {
+    TD.time += dt;
+    while (TD.queue.length && TD.queue[0].at <= TD.time) tdSpawn(TD.queue.shift().id, 0);
+  } else if (TD.auto > 0) {
+    TD.auto -= dt;
+    if (TD.auto <= 0) { TD.auto = 0; tdStartWave(); }
+  }
+  for (let i = 0; i < TD.bugs.length; i++) if (!TD.bugs[i].dead) tdBugStep(TD.bugs[i], dt);
+  TD.towers.forEach(t => tdTowerStep(t, dt));
+  for (let i = TD.bugs.length - 1; i >= 0; i--) if (TD.bugs[i].dead) TD.bugs.splice(i, 1);
+  if (TD.life <= 0) { TD.life = 0; tdFinish(false); return; }
+  if (TD.running && !TD.queue.length && !TD.bugs.length) tdWaveClear();
+}
+// ---------- 시작 / 끝 ----------
+function tdBegin(mi, diff, kind) {
+  if (TD.on || MG.on || CH.on) { SBX.toast('지금 하던 놀이를 먼저 끝내요'); return false; }
+  const daily = kind === 'daily', endless = kind === 'endless';
+  let mod = null;
+  if (daily) { const d = tdDaily(); mi = d.mi; diff = 0; mod = d.mod; }
+  if (!TD_DIFF[diff] || !tdMapOpen(mi, diff)) return false;
+  if (endless && !tdStarsOf(TD_MAPS[mi].id, 0)) return false;
+  TD.view = [SBX.yaw, SBX.pitch];
+  Object.assign(TD, { on: true, map: TD_MAPS[mi], mi, diff, endless, daily, mod, wave: 0, running: false, boons: {}, cd: {}, rainT: 0, speed: 1, paused: false, auto: 0, sel: null, pick: 'pea', choosing: null, result: null, kills: 0, time: 0, queue: [] });
+  TD.sun = 170 + 30 * tdRes('start') + tdModV('sun', 0);
+  TD.life = TD.maxLife = Math.max(1, Math.round((20 + 3 * tdRes('wall')) * tdModV('life', 1)));
+  tdClearUnits(); tdBuildField(TD.map); tdSetPath(TD.map);
+  S.td.runs++;
+  closePanel(); tdShowHud(true); tdFitCamera(); tdHudDirty();
+  SBX.banner(TD.map.e + ' ' + TD.map.n + '<br><small style="font-size:14px">빈 칸을 눌러 식물 포탑을 심고 ▶ 시작!</small>', 2600);
+  return true;
+}
+function tdClearUnits() {
+  while (tdUnits.children.length) tdUnits.remove(tdUnits.children[0]);
+  TD.towers = []; TD.bugs = [];
+  tdFx.forEach(f => { f.t = 0; f.m.visible = false; });
+  tdRange.visible = false; tdCursor.visible = false;
+}
+// 이긴 별: 남은 창고 체력 비율로 1~3개
+function tdStarCount() {
+  const r = TD.life / TD.maxLife;
+  return r >= 0.9 ? 3 : r >= 0.5 ? 2 : 1;
+}
+function tdRewards(win) {
+  const cleared = win ? TD.wave : Math.max(0, TD.wave - 1), m = TD.map, id = m.id;
+  const frac = TD.endless ? cleared / 15 : cleared / m.waves;
+  let money = dayMoney(4000 * (TD.mi + 1) * (TD.mi + 1) * frac * TD_DIFF[TD.diff].rew * (1 + 0.12 * tdRes('loot')));
+  let badge = Math.floor(cleared / 4);
+  const loot = {}, notes = [];
+  let stars = 0;
+  if (TD.endless) {
+    if (cleared > (S.td.endless[id] | 0)) { S.td.endless[id] = cleared; badge += 2; notes.push('♾️ 무한 방어 신기록 ' + cleared + '웨이브'); }
+  } else if (win) {
+    stars = tdStarCount();
+    if (!TD.daily) {
+      if (!S.td.stars[id]) S.td.stars[id] = TD_DIFF.map(() => 0);
+      const old = S.td.stars[id][TD.diff];
+      if (stars > old) {
+        badge += (stars - old) * (3 + TD.diff * 2);
+        S.td.stars[id][TD.diff] = stars;
+        const opened = TD_TOWERS.filter(t => t.star > tdTotalStars() - (stars - old) && tdTowerOpen(t));
+        opened.forEach(t => notes.push('🔓 새 포탑: ' + t.e + ' ' + t.n));
+      }
+      if (!old) { money *= 3; loot.gem = 1 + TD.diff; notes.push('🎉 첫 승리 보너스'); }
+    }
+    loot.wood = 3 + TD.mi * 2; loot.stone = 2 + TD.mi;
+    badge += 2;
+  }
+  if (TD.daily && win && S.td.daily !== today()) {
+    S.td.daily = today(); S.td.dailyN++;
+    badge += 10; loot.pollen = 8; money += dayMoney(30000); notes.push('📅 오늘의 방어전 완료!');
+  }
+  return { money: Math.floor(money), badge, loot, notes, stars, cleared };
+}
+function tdFinish(win) {
+  if (!TD.on || TD.result) return null;
+  const r = tdRewards(win);
+  r.win = win;
+  S.money += r.money; S.earned += r.money; questAdd('earn', r.money);
+  S.td.badge += r.badge; matGain(r.loot);
+  if (win) S.td.wins++;
+  TD.result = r; TD.running = false; TD.choosing = null;
+  Snd[win ? 'hatch' : 'no']();
+  persist(); checkAch(); tdShowResult(); tdHudDirty();
+  return r;
+}
+function tdExit() {
+  if (!TD.on) return false;
+  TD.on = false; TD.result = null; TD.choosing = null; TD.sel = null;
+  [SBX.yaw, SBX.pitch] = TD.view;
+  tdClearUnits(); tdShowHud(false); persist(); refreshBar();
+  return true;
+}
+function tdQuit() {
+  if (!TD.on) return;
+  if (TD.result || !TD.wave) { tdExit(); return; }
+  tdFinish(false);
+}
+/* ============================================================
+   🛡️ 정원 수호전 (5) 전투 화면: 상태 줄 · 포탑 고르기 · 포탑 카드 · 기술 · 결과
+   ============================================================ */
+const TDUI = { root: null, dirty: true, t: 0, cardKey: '' };
+function tdHudDirty() { TDUI.dirty = true; }
+function tdBtn(label, cls, style, fn) {
+  const b = el('button', { className: 'btn ' + cls, style: 'padding:8px 10px;font-size:13px;pointer-events:auto;' + style }, label);
+  b.onclick = fn;
+  return b;
+}
+function tdMakeHud() {
+  const root = el('div', { style: 'position:fixed;inset:0;z-index:12;display:none;pointer-events:none' });
+  const top = el('div', { style: 'position:absolute;left:6px;right:6px;top:6px;display:flex;gap:5px;flex-wrap:wrap;align-items:center' });
+  TDUI.info = el('div', { style: 'background:#0f172ae6;border-radius:12px;padding:8px 10px;font-weight:900;font-size:14px;white-space:nowrap' }, '');
+  TDUI.go = tdBtn('▶ 시작', 'g', '', () => tdStartWave());
+  TDUI.speed = tdBtn('×1', '', '', () => { TD.speed = TD.speed % 3 + 1; tdHudDirty(); });
+  TDUI.pause = tdBtn('⏸', '', 'background:#475569', () => { TD.paused = !TD.paused; tdHudDirty(); });
+  TDUI.auto = tdBtn('', '', 'background:#334155', () => { S.td.auto = !S.td.auto; if (!S.td.auto) TD.auto = 0; else if (!TD.running && TD.wave) TD.auto = 12; tdHudDirty(); });
+  TDUI.quit = tdBtn('나가기', 'r', 'margin-left:auto', () => {
+    if (TD.result || !TD.wave || confirm('전투를 그만둘까요? 막아 낸 웨이브만큼 보상을 받아요.')) tdQuit();
+  });
+  top.append(TDUI.info, TDUI.go, TDUI.speed, TDUI.pause, TDUI.auto, TDUI.quit);
+  TDUI.next = el('div', { style: 'position:absolute;left:6px;top:100%;margin-top:4px;background:#0f172ab8;border-radius:9px;padding:3px 8px;font-size:12px;white-space:nowrap' }, '');
+  top.appendChild(TDUI.next);
+  TDUI.bar = el('div', { style: 'position:absolute;left:0;right:0;bottom:calc(6px + env(safe-area-inset-bottom));display:flex;gap:5px;overflow-x:auto;padding:0 6px;pointer-events:auto;touch-action:pan-x' });
+  TDUI.skills = el('div', { style: 'position:absolute;right:6px;bottom:calc(82px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:5px' });
+  TD_SKILLS.forEach(s => { const b = tdBtn('', 'o', 'min-width:62px', () => { if (!tdSkill(s.id)) SBX.toast(s.n + ': ' + s.desc); }); b.dataset.sk = s.id; TDUI.skills.appendChild(b); });
+  TDUI.card = el('div', { style: 'position:absolute;left:6px;bottom:calc(82px + env(safe-area-inset-bottom));width:min(300px,72vw);max-height:46vh;overflow:auto;background:#111a33f2;border:2px solid #ffffff33;border-radius:14px;padding:9px;font-size:12px;display:none;pointer-events:auto;touch-action:pan-y' });
+  TDUI.over = el('div', { style: 'position:absolute;inset:0;background:#000b;display:none;align-items:center;justify-content:center;pointer-events:auto' });
+  root.append(top, TDUI.bar, TDUI.skills, TDUI.card, TDUI.over);
+  document.body.appendChild(root);
+  TDUI.root = root;
+  TD_TOWERS.forEach(t => {
+    const b = tdBtn('', '', 'min-width:66px;flex:0 0 auto;line-height:1.25', () => {
+      if (!tdTowerOpen(t)) return SBX.toast('⭐ 별 ' + t.star + '개를 모으면 열려요');
+      TD.pick = t.id; TD.sel = null;
+      SBX.toast(t.e + ' ' + t.n + ' — ' + t.desc);
+      tdHudDirty();
+    });
+    b.dataset.tw = t.id; TDUI.bar.appendChild(b);
+  });
+}
+function tdShowHud(on) {
+  if (!TDUI.root) tdMakeHud();
+  TDUI.root.style.display = on ? 'block' : 'none';
+  TDUI.over.style.display = 'none'; TDUI.card.style.display = 'none'; TDUI.cardKey = '';
+  ['hud', 'joy'].forEach(id => { const n = document.getElementById(id); if (n) n.style.visibility = on ? 'hidden' : ''; });
+  if (MG.hud && on) MG.hud.style.display = 'none';
+}
+function tdOverlay(html) {
+  if (!TDUI.root) return null;
+  TDUI.over.style.display = html ? 'flex' : 'none';
+  TDUI.over.innerHTML = html ? '<div style="background:#111a33;border:3px solid #ffffff33;border-radius:18px;padding:16px;width:min(94vw,460px);max-height:86vh;overflow:auto;text-align:center;touch-action:pan-y">' + html + '</div>' : '';
+  return TDUI.over;
+}
+function tdShowBoons() {
+  const o = tdOverlay('<h3 style="margin:0 0 8px">✨ 축복을 하나 골라요</h3>' + TD.choosing.map(b =>
+    '<button class="btn" data-bo="' + b.id + '" style="display:block;width:100%;margin:7px 0;text-align:left">' + b.e + ' ' + b.n + ' <small>(' + (tdBoon(b.id) + 1) + '단계)</small><br><small style="opacity:.85">' + b.desc + '</small></button>').join(''));
+  if (o) o.querySelectorAll('[data-bo]').forEach(n => { n.onclick = () => tdTakeBoon(n.dataset.bo); });
+}
+function tdShowResult() {
+  const r = TD.result;
+  const title = r.win ? '🏆 방어 성공! ' + '⭐'.repeat(r.stars) : TD.endless ? '♾️ 무한 방어 종료' : '🐛 창고가 털렸어요…';
+  let h = '<h3 style="margin:0 0 8px">' + title + '</h3><div style="font-size:14px;line-height:1.8">막아 낸 웨이브 ' + r.cleared + ' · 잡은 해충 ' + TD.kills + '<br>💰 ' + SBX.fmt(r.money) + ' · 🎖️ 방어 휘장 ' + r.badge;
+  if (Object.keys(r.loot).length) h += '<br>' + matText(r.loot);
+  h += r.notes.map(n => '<br>' + n).join('') + '</div>';
+  if (!r.win && !TD.endless) h += '<div style="font-size:12px;opacity:.75;margin-top:6px">💡 날벌레에는 대공 포탑, 갑옷에는 선인장·독버섯, 긴 싸움에는 해바라기가 좋아요.</div>';
+  h += '<div style="display:flex;gap:8px;justify-content:center;margin-top:12px"><button class="btn g" data-tr="again">다시 도전</button><button class="btn" data-tr="menu">작전 지도</button><button class="btn r" data-tr="out">정원으로</button></div>';
+  const o = tdOverlay(h);
+  if (!o) return;
+  const mi = TD.mi, diff = TD.diff, kind = TD.daily ? 'daily' : TD.endless ? 'endless' : '';
+  o.querySelectorAll('[data-tr]').forEach(n => {
+    n.onclick = () => { const a = n.dataset.tr; tdExit(); if (a === 'again') tdBegin(mi, diff, kind); else if (a === 'menu') openPanel('defense'); };
+  });
+}
+function tdCardHtml() {
+  const tw = TD.sel, st = tw.st, d = tw.def;
+  const name = tw.br >= 0 ? d.br[tw.br].n : d.n;
+  let h = '<div style="display:flex;justify-content:space-between"><b>' + d.e + ' ' + name + ' Lv.' + tw.lv + '</b><button class="btn r" data-tc="close" style="padding:1px 8px;font-size:12px">✕</button></div>';
+  if (d.make) h += '<div>☀️ ' + st.make + ' / ' + (1 / st.rate).toFixed(1) + '초' + (st.aura ? ' · 응원 +' + Math.round(st.aura * 100) + '%' : '') + '</div>';
+  else h += '<div>⚔️ ' + Math.round(st.dmg) + ' · 초당 ' + st.rate.toFixed(2) + '발 · 사거리 ' + st.range.toFixed(1) + (d.air ? ' · 대공' : ' · 땅만') + (st.burn ? ' · 화상 ' + Math.round(st.burn) : '') + (st.poison ? ' · 독 ' + Math.round(st.poison) : '') + '</div>';
+  if (tw.rich) h += '<div style="color:#fde047">🟫 비옥토 +25%</div>';
+  const m = tdMastery(d);
+  if (m) h += '<div style="color:#86efac">📗 ' + (CMAP[d.crop] ? CMAP[d.crop].n : '') + ' 숙련 +' + Math.round(m * 100) + '%</div>';
+  if (tw.lv < 3) h += '<button class="btn g" data-tc="up" style="width:100%;margin-top:6px;font-size:13px">⬆️ 강화 ☀️' + tdUpCost(tw) + '</button>';
+  else if (tw.lv === 3) h += d.br.map((b, i) => '<button class="btn o" data-tc="b' + i + '" style="width:100%;margin-top:5px;font-size:12px;text-align:left">' + b.n + ' ☀️' + tdUpCost(tw) + '<br><small>' + b.desc + '</small></button>').join('');
+  else h += '<div style="margin-top:4px">✅ 최종 진화</div>';
+  h += '<div style="display:flex;gap:5px;margin-top:6px">' + (d.make ? '' : '<button class="btn" data-tc="mode" style="flex:1;padding:6px;font-size:12px">🎯 ' + TD_MODES[tw.mode] + '</button>') + '<button class="btn r" data-tc="sell" style="flex:1;padding:6px;font-size:12px">뽑기 +☀️' + tdSellValue(tw) + '</button></div>';
+  return h;
+}
+function tdCardAction(a) {
+  const tw = TD.sel;
+  if (!tw) return;
+  if (a === 'close') TD.sel = null;
+  else if (a === 'up') tdUpgrade(tw);
+  else if (a === 'b0' || a === 'b1') tdUpgrade(tw, a === 'b0' ? 0 : 1);
+  else if (a === 'sell') tdRemove(tw);
+  else if (a === 'mode') { const k = Object.keys(TD_MODES); tw.mode = k[(k.indexOf(tw.mode) + 1) % k.length]; }
+  tdHudDirty();
+}
+function tdNextText() {
+  if (!TD.endless && TD.wave >= TD.map.waves) return '마지막 웨이브!';
+  const w = TD.running ? TD.wave : TD.wave + 1;
+  return (TD.running ? '지금: ' : '다음: ') + tdWavePlan(w).map(g => TD_BUGS[g.id].e + (TD_BUGS[g.id].fly ? '✈' : '') + '×' + g.n).join(' ') + (TD.mod ? ' · ' + TD.mod.e + TD.mod.n : '');
+}
+// 카드가 고른 포탑을 가리지 않도록 화면 반대쪽에 붙여요
+function tdCardSide(tw) {
+  tdV.set(tw.x, 0.5, tw.z).project(tdCam);
+  const st = TDUI.card.style, right = tdV.x < 0, high = innerHeight > innerWidth && tdV.y < 0;
+  st.left = right ? 'auto' : '6px'; st.right = right ? '82px' : 'auto';
+  st.top = high ? '112px' : 'auto'; st.bottom = high ? 'auto' : 'calc(82px + env(safe-area-inset-bottom))';
+}
+// 값이 바뀌었을 때만 글자를 다시 써요 (버튼 자체는 다시 만들지 않아요)
+function tdHudRefresh() {
+  if (!TDUI.root || !TD.on) return;
+  TDUI.dirty = false;
+  TDUI.info.textContent = '❤️' + TD.life + '  ☀️' + Math.floor(TD.sun) + '  🌊' + TD.wave + (TD.endless ? '' : '/' + TD.map.waves);
+  TDUI.go.disabled = TD.running || !!TD.result;
+  TDUI.go.textContent = TD.running ? '전투 중' : TD.auto > 0 ? '▶ 바로 (' + Math.ceil(TD.auto) + ')' : '▶ 시작';
+  TDUI.speed.textContent = '×' + TD.speed;
+  TDUI.pause.textContent = TD.paused ? '▶️' : '⏸';
+  TDUI.auto.textContent = S.td.auto ? '자동 켬' : '자동 끔';
+  TDUI.next.textContent = tdNextText();
+  Array.from(TDUI.bar.children).forEach(b => {
+    const t = TDT[b.dataset.tw], open = tdTowerOpen(t), cost = tdPrice(t.cost);
+    b.innerHTML = '<span style="font-size:20px">' + (open ? t.e : '🔒') + '</span><br><small>' + (open ? '☀️' + cost : '⭐' + t.star) + '</small>';
+    b.style.background = TD.pick === t.id ? '#16a34a' : '#334155';
+    b.style.opacity = open && TD.sun >= cost ? 1 : 0.55;
+  });
+  Array.from(TDUI.skills.children).forEach(b => {
+    const s = TD_SKILLS.find(x => x.id === b.dataset.sk), cd = TD.cd[s.id] || 0;
+    b.textContent = s.e + ' ' + (cd > 0 ? Math.ceil(cd) + 's' : s.n);
+    b.style.opacity = cd > 0 ? 0.45 : 1;
+  });
+  const tw = TD.sel;
+  TDUI.card.style.display = tw ? 'block' : 'none';
+  const key = tw ? [tw.c, tw.r, tw.lv, tw.mode, tdUpCost(tw), tdSellValue(tw), Math.round(tw.st.dmg), tw.st.rate.toFixed(2)].join() : '';
+  if (tw && key !== TDUI.cardKey) {
+    TDUI.card.innerHTML = tdCardHtml();
+    TDUI.card.querySelectorAll('[data-tc]').forEach(n => { n.onclick = () => tdCardAction(n.dataset.tc); });
+  }
+  TDUI.cardKey = key;
+  tdRange.visible = !!(tw && tw.st.range);
+  tdCursor.visible = !!tw;
+  if (tw) {
+    tdCardSide(tw);
+    tdCursor.position.set(tw.x, 0.04, tw.z);
+    if (tw.st.range) { tdRange.position.set(tw.x, 0.08, tw.z); tdRange.scale.setScalar(tw.st.range * TD_CELL); }
+  }
+}
+// 전장 탭: 포탑이 있으면 카드를 열고, 빈 칸이면 고른 포탑을 심어요
+function tdTapCell(c, r) {
+  if (!TD.on || TD.result || TD.choosing) return;
+  const tw = tdTowerAt(c, r);
+  if (tw) TD.sel = tw;
+  else if (TD.sel) TD.sel = null;
+  else {
+    const tile = tdTileAt(c, r);
+    if (!tile) return;
+    if (tile.userData.kind === 'path') SBX.toast('길 위에는 심을 수 없어요');
+    else if (tile.userData.kind === 'rock') SBX.toast('바위가 있어요');
+    else if (TD.pick) tdBuild(TD.pick, c, r);
+  }
+  tdHudDirty();
+}
+const tdRay = new T.Raycaster(), tdPt = new T.Vector2();
+let tdDown = null;
+$('cv').addEventListener('pointerdown', e => { tdDown = TD.on ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+$('cv').addEventListener('pointerup', e => {
+  const d = tdDown; tdDown = null;
+  if (!d || !TD.on || UI.cur) return;
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14 || performance.now() - d.t > 600) return;
+  tdPt.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  tdCam.updateMatrixWorld();
+  tdRay.setFromCamera(tdPt, tdCam);
+  const hit = tdRay.intersectObjects(tdTileMeshes, false)[0];
+  if (hit) tdTapCell(hit.object.userData.c, hit.object.userData.r);
+});
+// 전투 중에는 정원 쪽 탭 동작(밭 · 줍기 · 두더지)을 모두 막아요
+TAP_HOOKS.unshift(() => TD.on);
+function tdFrame(dt) {
+  for (let k = 0; k < TD.speed; k++) tdStep(dt);
+  if (!TD.on) return;
+  if (!TD.paused) tdFxStep(dt * TD.speed);
+  TD.bugs.forEach(tdBugView);
+  TD.towers.forEach(t => { t.mesh.userData.head.scale.setScalar(1 + t.kick * 0.18); });
+  TDUI.t -= dt;
+  if (TDUI.dirty || TDUI.t <= 0) { TDUI.t = 0.25; tdHudRefresh(); }
+  renderer.render(tdScene, tdCam);
+}
+// 전투 중에는 정원은 계속 자라지만 화면과 조작은 전장이 맡아요
+const _gardenStep = gameStep;
+gameStep = function (dt) {
+  if (!TD.on) return _gardenStep(dt);
+  updateGrowth(dt);
+  saveT += dt;
+  if (saveT > 30) { saveT = 0; ensureStock(); persist(); }
+  tdFrame(dt);
+};
+/* ============================================================
+   🛡️ 정원 수호전 (6) 작전 지도 · 오늘의 방어전 · 연구 · 해충 도감 · 업적
+   ============================================================ */
+let tdTab = 'map', tdDiffSel = 0;
+const TD_TABS = [['map', '🗺️ 전장'], ['res', '🔬 연구'], ['tower', '🌱 포탑'], ['dex', '🐛 해충 도감']];
+function tdMapHtml() {
+  const day = tdDaily();
+  let h = xpRow('📅 <b>오늘의 방어전</b> · ' + TD_MAPS[day.mi].e + ' ' + TD_MAPS[day.mi].n + '<br><small>' + day.mod.e + ' ' + day.mod.n + ': ' + day.mod.desc + '<br>첫 승리 보상 🎖️10 · 🌼8 · 💰 ' + SBX.fmt(dayMoney(30000)) + '</small>',
+    day.done ? '✅ 완료<br>' + xpBtn('tdd', 1, '다시', false) : xpBtn('tdd', 1, '▶ 도전', false, 'o'));
+  h += '<div style="display:flex;gap:5px;margin:8px 0">' + TD_DIFF.map((d, i) => '<button class="btn" data-tdf="' + i + '" style="flex:1;padding:7px;font-size:13px;background:' + (tdDiffSel === i ? d.c : '#334155') + '">' + d.n + '</button>').join('') + '</div>';
+  h += TD_MAPS.map((m, i) => {
+    const open = tdMapOpen(i, tdDiffSel), got = tdStarsOf(m.id, tdDiffSel), best = S.td.endless[m.id] | 0;
+    const lock = tdMapOpen(i, 0) ? TD_DIFF[Math.max(0, tdDiffSel - 1)].n + ' 난이도를 먼저 이겨요' : '앞 전장을 이기면 열려요';
+    const left = m.e + ' <b>' + m.n + '</b> ' + '★'.repeat(got) + '☆'.repeat(3 - got) + '<br><small>' + m.waves + '웨이브 · ' + (open ? m.tip : lock) + (best ? '<br>♾️ 무한 최고 ' + best + '웨이브' : '') + '</small>';
+    const right = open ? xpBtn('tdgo', i, '▶ 출전', false, 'g') + (tdStarsOf(m.id, 0) ? ' ' + xpBtn('tde', i, '♾️', false) : '') : '🔒';
+    return xpRow(left, right);
+  }).join('');
+  return h;
+}
+function tdResHtml() {
+  return xpNote('방어 휘장 🎖️ <b>' + S.td.badge + '</b> · 휘장은 새 별, 막아 낸 웨이브, 오늘의 방어전으로 얻어요') + TD_RESEARCH.map(r => {
+    const lv = tdRes(r.id);
+    return xpRow(r.e + ' <b>' + r.n + '</b> ' + lv + '/' + r.max + '<br><small>' + r.desc + ' (단계마다)</small>', lv < r.max ? xpBtn('tdr', r.id, '🎖️ ' + tdResCost(r), S.td.badge < tdResCost(r), 'o') : '완료');
+  }).join('');
+}
+function tdTowerHtml() {
+  return xpNote('모은 별 ⭐ ' + tdTotalStars() + ' · 짝 작물을 많이 수확해 숙련도를 올리면 포탑이 강해져요') + TD_TOWERS.map(t => {
+    const open = tdTowerOpen(t), m = tdMastery(t), c = CMAP[t.crop];
+    return xpRow((open ? t.e : '🔒') + ' <b>' + t.n + '</b><br><small>' + t.desc + (t.make ? '' : t.air ? ' · 대공 가능' : ' · 땅만') + '<br>진화: ' + t.br.map(b => b.n).join(' / ') + '<br>📗 ' + (c ? c.e + ' ' + c.n : '') + ' 숙련 +' + Math.round(m * 100) + '%</small>',
+      open ? '☀️' + t.cost + '<br><small>' + (S.td.built[t.id] | 0) + '번 심음</small>' : '⭐' + t.star + ' 필요');
+  }).join('');
+}
+function tdDexHtml() {
+  const ids = Object.keys(TD_BUGS), known = ids.filter(id => S.td.seen[id] !== undefined).length;
+  return xpNote('발견 ' + known + ' / ' + ids.length + ' · 잡은 해충 ' + S.td.kills + ' · 대장 ' + S.td.boss) + ids.map(id => {
+    const d = TD_BUGS[id], n = S.td.seen[id];
+    if (n === undefined) return xpRow('❔ <b>???</b><br><small>전장에서 만나면 기록돼요</small>', '');
+    return xpRow(d.e + ' <b>' + d.n + '</b>' + (d.fly ? ' ✈' : '') + '<br><small>' + d.desc + '<br>기본 체력 ' + d.hp + ' · 속도 ' + d.spd + ' · 갑옷 ' + d.armor + '</small>', '처치 ' + (n | 0));
+  }).join('');
+}
+PANEL_EXT.defense = function () {
+  if (TD.on) return;
+  let h = xpNote('⭐ ' + tdTotalStars() + ' / ' + TD_MAPS.length * TD_DIFF.length * 3 + ' · 🎖️ ' + S.td.badge + ' · 승리 ' + S.td.wins + ' / 출전 ' + S.td.runs);
+  h += '<div style="display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap">' + TD_TABS.map(t => '<button class="btn ' + (tdTab === t[0] ? 'g' : '') + '" data-tdt="' + t[0] + '" style="padding:6px 9px;font-size:12px">' + t[1] + '</button>').join('') + '</div>';
+  h += tdTab === 'res' ? tdResHtml() : tdTab === 'tower' ? tdTowerHtml() : tdTab === 'dex' ? tdDexHtml() : tdMapHtml();
+  xpPanel('defense', '🛡️ 정원 수호전', h);
+  xpOn('tdt', 'defense', v => { tdTab = v; UI.box.scrollTop = 0; });
+  xpOn('tdf', 'defense', v => { tdDiffSel = +v; });
+  xpOn('tdgo', 'defense', i => tdBegin(+i, tdDiffSel));
+  xpOn('tde', 'defense', i => tdBegin(+i, tdDiffSel && tdMapOpen(+i, tdDiffSel) ? tdDiffSel : 0, 'endless'));
+  xpOn('tdd', 'defense', () => tdBegin(0, 0, 'daily'));
+  xpOn('tdr', 'defense', tdResearch);
+};
+HUB.unshift(['defense', '🛡️', '정원 수호전', '해충 방어전']);
+HUB_DOTS.defense = () => !tdDaily().done || TD_RESEARCH.some(r => tdRes(r.id) < r.max && S.td.badge >= tdResCost(r));
+ACHS.push(
+  { id: 'td1', t: '정원 수호전 첫 승리', test: s => !!(s.td && s.td.wins >= 1), r: 50000 },
+  { id: 'tdk', t: '수호전에서 해충 1,000마리 잡기', test: s => !!(s.td && s.td.kills >= 1000), r: 3000000 },
+  { id: 'tdb', t: '대장 해충 25마리 잡기', test: s => !!(s.td && s.td.boss >= 25), r: 20000000 },
+  { id: 'tdm', t: '모든 전장에서 보통 승리', test: s => !!(s.td && TD_MAPS.every(m => s.td.stars[m.id] && s.td.stars[m.id][0] > 0)), r: 8e7 },
+  { id: 'tdd7', t: '오늘의 방어전 7번 완료', test: s => !!(s.td && s.td.dailyN >= 7), r: 1e7 }
+);
+HELP2.push(['🛡️ 정원 수호전', '메뉴 → 정원 수호전. 빈 칸에 식물 포탑을 심고 해충이 창고에 닿기 전에 막아요. 해바라기로 햇살을 늘리고, 3웨이브마다 축복을 골라요. 별을 모으면 새 포탑이 열려요.']);
+// 테스트 창구에 수호전 함수를 더해요
+Object.assign(window.__gardenTest, {
+  TD, TD_MAPS, TD_TOWERS, TD_BUGS, TD_BOONS, TDUI, tdBegin, tdBuild, tdUpgrade, tdRemove, tdStartWave, tdStep, tdSkill, tdTakeBoon, tdOfferBoons,
+  tdFinish, tdExit, tdSpawn, tdResearch, tdDaily, tdMapOpen, tdTapCell, tdPathCells, tdWavePlan, tdHudRefresh, tdCam, tdX, tdZ, openPanel
+});
+/* ============================================================
+   🛡️ 정원 수호전 (7) 출전 도시락 · 전장 임무
+   - 도시락: 가방의 가장 비싼 작물 하나를 먹고 나가면 그 전투에서 힘이 나요
+   - 임무: 전장마다 특별한 조건으로 이기면 휘장을 한 번 더 받아요
+   ============================================================ */
+const TD_LUNCH = [
+  { id: 'none', e: '🚫', n: '도시락 없음', desc: '가방을 그대로 둬요' },
+  { id: 'sun', e: '🥪', n: '든든한 샌드위치', desc: '시작 햇살 +120', run: () => { TD.sun += 120; } },
+  { id: 'life', e: '🍲', n: '따끈한 수프', desc: '창고 체력 +6', run: () => { TD.life += 6; TD.maxLife += 6; } },
+  { id: 'power', e: '🍱', n: '힘나는 도시락', desc: '시작부터 기름진 흙 1단계', run: () => { TD.boons.dmg = 1; } }
+];
+const TD_MISSIONS = [
+  { id: 'calm', e: '🧘', t: '농부 기술을 한 번도 쓰지 않고 승리', ok: u => !u.skills },
+  { id: 'few', e: '✌️', t: '포탑 종류를 3가지 이하로 승리', ok: u => Object.keys(u.types).length <= 3 },
+  { id: 'keep', e: '🌳', t: '포탑을 하나도 뽑지 않고 승리', ok: u => !u.sold },
+  { id: 'nosun', e: '🌑', t: '해바라기 없이 승리', ok: u => !u.types.sun },
+  { id: 'evo', e: '🦚', t: '최종 진화 포탑 3개를 세우고 승리', ok: () => TD.towers.filter(t => t.lv === 4).length >= 3 },
+  { id: 'full', e: '❤️', t: '창고 체력을 하나도 잃지 않고 승리', ok: () => TD.life >= TD.maxLife }
+];
+const tdMissionOf = mi => TD_MISSIONS[mi % TD_MISSIONS.length];
+let tdLunchSel = 'none';
+let tdUse = { skills: 0, sold: 0, types: {} };
+extendDefault({ tdm: {} });
+SAVE_FIX.push(s => { s.tdm = xpObj(s.tdm); });
+// 도시락은 작물(요리·물고기 제외) 하나가 필요해요. 없으면 그냥 출전해요
+function tdEatLunch() {
+  const l = TD_LUNCH.find(x => x.id === tdLunchSel);
+  if (!l || !l.run) return null;
+  const i = bagFind(isCropItem, true);
+  if (i < 0) { SBX.toast('🧺 가방에 작물이 없어 도시락 없이 나가요'); return null; }
+  const f = bagTake(i);
+  l.run();
+  SBX.toast(l.e + ' ' + f.n + '(으)로 ' + l.n + '!', '#fde047');
+  return l.id;
+}
+const _tdBegin = tdBegin;
+tdBegin = function (mi, diff, kind) {
+  if (!_tdBegin(mi, diff, kind)) return false;
+  tdUse = { skills: 0, sold: 0, types: {} };
+  tdEatLunch(); persist(); tdHudDirty();
+  return true;
+};
+const _tdBuild = tdBuild;
+tdBuild = function (id, c, r) {
+  const tw = _tdBuild(id, c, r);
+  if (tw) tdUse.types[id] = 1;
+  return tw;
+};
+const _tdSkill = tdSkill;
+tdSkill = function (id) {
+  const ok = _tdSkill(id);
+  if (ok) tdUse.skills++;
+  return ok;
+};
+const _tdRemove = tdRemove;
+tdRemove = function (tw) {
+  const ok = _tdRemove(tw);
+  if (ok) tdUse.sold++;
+  return ok;
+};
+const _tdRewards = tdRewards;
+tdRewards = function (win) {
+  const r = _tdRewards(win);
+  if (!win || TD.endless || TD.daily) return r;
+  const ms = tdMissionOf(TD.mi), key = TD.map.id + ':' + TD.diff;
+  if (!S.tdm[key] && ms.ok(tdUse)) {
+    S.tdm[key] = 1;
+    r.badge += 5 + TD.diff * 4;
+    r.loot.pollen = (r.loot.pollen || 0) + 4 + TD.diff * 3;
+    r.notes.push(ms.e + ' 전장 임무 달성: ' + ms.t);
+  }
+  return r;
+};
+const _tdMapHtml = tdMapHtml;
+tdMapHtml = function () {
+  let h = '<b>🍱 출전 도시락</b> <small style="opacity:.75">가장 비싼 작물 1개를 써요</small><div style="display:flex;gap:4px;flex-wrap:wrap;margin:5px 0 8px">' + TD_LUNCH.map(l => '<button class="btn ' + (tdLunchSel === l.id ? 'g' : '') + '" data-tdl="' + l.id + '" style="padding:6px 8px;font-size:12px">' + l.e + ' ' + l.n + '</button>').join('') + '</div>';
+  h += xpNote(TD_LUNCH.find(l => l.id === tdLunchSel).desc);
+  h += _tdMapHtml();
+  h += '<b>📋 전장 임무</b> <small>(' + TD_DIFF[tdDiffSel].n + ')</small>' + TD_MAPS.map((m, i) => {
+    const ms = tdMissionOf(i), done = S.tdm[m.id + ':' + tdDiffSel];
+    return xpRow(m.e + ' ' + ms.e + ' <small>' + ms.t + '</small>', done ? '✅' : '🎖️ ' + (5 + tdDiffSel * 4));
+  }).join('');
+  return h;
+};
+const _tdPanel = PANEL_EXT.defense;
+PANEL_EXT.defense = function () {
+  _tdPanel();
+  if (!TD.on) xpOn('tdl', 'defense', v => { tdLunchSel = v; });
+};
+ACHS.push({ id: 'tdms', t: '전장 임무 6개 달성', test: s => Object.keys(s.tdm || {}).length >= 6, r: 4e7 });
+Object.assign(window.__gardenTest, { TD_LUNCH, TD_MISSIONS, tdLunch: v => { tdLunchSel = v; }, tdUse: () => tdUse, tdBegin, tdBuild, tdSkill, tdRemove });
