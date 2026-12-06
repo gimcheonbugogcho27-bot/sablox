@@ -3,6 +3,7 @@
    - 파워 게이지로 먹이를 멀리 던지면, 떨어진 지역의 동물이 먹으러 와요
    - 잡은 동물을 기지에 두면 1초마다 돈을 벌어요 (꺼져 있어도!)
    - 철봉 운동으로 레벨을 올리면 더 멀리 던질 수 있어요 (레벨당 5스터드)
+   - 모험 수첩: 하늘 비행 조종 · 동물 배틀 · 기지 습격 방어 · 원정 길드
    - 지역 17곳 · 동물 136종 · 먹이 51종 · 철봉 46종 · 크기/변이 · 알 · 환생
    ===================================================================== */
 (() => {
@@ -167,6 +168,7 @@ function defSave() {
     chal: {},
     lab: { lv: {}, cur: null, done: 0 }, vis: { n: 0, streak: 0, best: 0, tips: 0 },
     adv: defAdv(),
+    wild: defWild(),
     set: { sound: 1, quality: 1, music: 1 }
   };
 }
@@ -179,6 +181,7 @@ function merge(d) {
     for (const k of ['foods', 'dex', 'dexMut', 'dexClaim', 'perk', 'ach', 'eggs', 'set', 'hown', 'trOwn', 'codes', 'pot', 'passGot', 'mail', 'chal']) s[k] = Object.assign(defSave()[k], d[k] || {});
     if (!Array.isArray(s.helpers)) s.helpers = [];
     s.adv = mergeAdv(d.adv);
+    s.wild = mergeWild(d.wild);
     s.lab = Object.assign({ lv: {}, cur: null, done: 0 }, d.lab || {});
     s.lab.lv = Object.assign({}, (d.lab && d.lab.lv) || {});
     s.vis = Object.assign({ n: 0, streak: 0, best: 0, tips: 0 }, d.vis || {});
@@ -1587,6 +1590,7 @@ function releaseThrow(forced) {
   $('flight').style.display = 'block';
   if (TH.perfect) { banner('🎯 완벽한 던지기!', '#fde047', 1400); bigJingle(); }
   slide(300, 900, .5, 'triangle', .07);
+  skyStart();
 }
 function updateThrow(dt) {
   if (TH.st === 'meter') {
@@ -1610,8 +1614,10 @@ function updateThrow(dt) {
   const sdt = dt * TH.fast;
   if (TH.st === 'flight') {
     const p = TH.proj;
+    const prevK = p.t / p.dur;
     p.t += sdt;
     const k = clamp(p.t / p.dur, 0, 1);
+    skyFlight(sdt, p, k, prevK);
     const d = TH.dist * easeInOut(k * .85 + k * k * .15);
     p.z = STAGE.z - 1 - d;
     p.y = 3.5 + 4 * p.h * k * (1 - k) * (1 - k * .15) + (k > .97 ? 0 : 0);
@@ -1691,6 +1697,7 @@ function land() {
   TH.st = 'lure';
   TH.t = 0;
   TH.fast = 1;
+  skyLand(p);
   const d = TH.dist;
   lastLand = d;
   TH.land = { x: p.x, z: p.z, d };
@@ -4317,6 +4324,8 @@ function updateCtx() {
     if (near('egg')) L.push(['egg', '🥚 알 상점 열기', () => openPanel('Egg')]);
     if (near('dex')) L.push(['dex', '📖 도감 보기', () => openPanel('Dex')]);
     if (near('reb')) L.push(['reb', '🌀 환생 제단', () => openPanel('Menu')]);
+    const thief = RAID.on && raidNear();
+    if (thief) L.push(['raid' + thief.id, '👊 ' + thief.def.n + ' 쫓아내기', () => raidStrike(thief)]);
     if (dist2(P.x, P.z, FARM.x, FARM.z) < 8) L.push(['farm', '🌱 텃밭 돌보기', () => advOpen('farm')]);
     if (near('carn')) L.push(['carn', '🎯 과녁 맞히기 시작', startCarnival]);
     if (near('base') && S.animals.length) L.push(['feed', '😋 모두 먹이 주기 (' + money(feedAllPrice()) + ')', feedAll]);
@@ -4413,7 +4422,7 @@ function endPtr(e) {
   if (e.pointerId === look.id) {
     look.id = -1;
     const tap = Math.hypot(e.clientX - look.x0, e.clientY - look.y0) < 10 && performance.now() - look.t0 < 300;
-    if (tap && e.type === 'pointerup') {
+    if (tap && e.type === 'pointerup' && !raidTap(e.clientX, e.clientY)) {
       if (TH.st === 'flight' || TH.st === 'lure' || TH.st === 'eat') TH.fast = 3;
       else tryPetAt(e.clientX, e.clientY);
     }
@@ -4875,6 +4884,7 @@ function advBonus(k) {
   for (const d of DECOS) if (d.buff[k]) v += d.buff[k] * decoLv(d.id);
   for (let i = 0; i < RELICSETS.length; i++) if (RELICSETS[i].buff[k] && relicSetDone(i)) v += RELICSETS[i].buff[k];
   v += REPS[repTier()].buff[k] || 0;
+  v += wildBonus(k);
   if (k === 'cash') v += mastTotal() * .005;
   if (k === 'pow') v += Math.min(5, A2.topLeague) * .006;
   return v;
@@ -4899,7 +4909,7 @@ function disposeSprite(s) {
   if (s.material.map) s.material.map.dispose();
   s.material.dispose();
 }
-const ADV_TABS = [['farm', '🌱 텃밭'], ['cook', '🍳 부엌'], ['order', '📦 주문'], ['race', '🏁 경주'], ['hunt', '🗺️ 사냥'], ['deco', '⛲ 꾸미기'], ['mast', '🎖️ 숙련'], ['log', '📔 기록']];
+const ADV_TABS = [['farm', '🌱 텃밭'], ['cook', '🍳 부엌'], ['order', '📦 주문'], ['race', '🏁 경주'], ['hunt', '🗺️ 사냥'], ['deco', '⛲ 꾸미기'], ['mast', '🎖️ 숙련'], ['sky', '🪽 하늘'], ['battle', '🥊 배틀'], ['raid', '🦝 방어'], ['guild', '🏵️ 길드'], ['log', '📔 기록']];
 let advTab = 'farm';
 function advOpen(tab) {
   if (tab) advTab = tab;
@@ -4915,7 +4925,7 @@ function renderAdv() {
   if (advTab !== 'race' && RACE.on) raceAbort();
   let h = `<div class="tabs" style="flex-wrap:wrap;justify-content:center">${ADV_TABS.map(([k, n]) => `<button data-at="${k}" class="${advTab === k ? 'on' : ''}">${n}${advDot(k) ? ' 🔴' : ''}</button>`).join('')}</div>`;
   h += `<div class="stats"><span>💵 ${money(S.money)}</span><span>⭐ ${fmtInt(S.star || 0)}</span></div>`;
-  const draw = { farm: farmHtml, cook: cookHtml, order: orderHtml, race: raceHtml, hunt: huntHtml, deco: decoHtml, mast: mastHtml, log: logHtml };
+  const draw = { farm: farmHtml, cook: cookHtml, order: orderHtml, race: raceHtml, hunt: huntHtml, deco: decoHtml, mast: mastHtml, log: logHtml, sky: skyHtml, battle: battleHtml, raid: raidHtml, guild: guildHtml };
   h += draw[advTab]();
   const body = $('advBody');
   body.innerHTML = h;
@@ -4931,12 +4941,14 @@ function advAct(act, arg) {
     chest: refreshChests, trial: startTrial, quit: () => endTrial(true), deco: () => buyDeco(arg), mast: () => claimMastery(+arg),
     forge: forgeRelic, goto: () => { advTab = arg; }
   }[act];
-  if (!fn) return;
-  fn();
+  if (fn) fn();
+  else if (WILD_ACTS[act]) WILD_ACTS[act](arg);
+  else return;
   if ($('ovAdv').classList.contains('on')) renderAdv();
 }
 function advDot(k) {
   const A2 = S.adv;
+  if (wildDot(k)) return true;
   if (k === 'farm') return A2.plots.some(p => p && cropLeft(p) <= 0);
   if (k === 'order') return A2.orders.some(o => o.got >= o.need);
   if (k === 'hunt') return !A2.giant && Date.now() >= A2.giantNext && S.caught >= 10;
@@ -5958,6 +5970,1020 @@ function advBoot() {
 }
 
 /* =====================================================================
+   67. 야생 원정 — 공통 (저장 · 보너스 · 계산)
+   - 하늘 비행, 동물 배틀, 기지 습격, 원정 길드가 모험 수첩에 함께 들어가요
+   ===================================================================== */
+const { SKYOBJ, WINGS, BODIES, BASIC_MOVE, MOVES, CHAMPS, TRAINS, SNACKS, RAIDERS, DEFENSES, CONTRACTS, GUILDRANK, MEDALSHOP, WILDACH } = D.WILD;
+function defWild() {
+  return {
+    feather: 0, feathers: 0, wing: {}, combo: 0, flights: 0, steerOn: 1,
+    badges: 0, bp: 0, train: {}, snack: {}, team: [], arena: 0, arenaBest: 0, duels: 0,
+    def: {}, bonks: 0, bosses: 0, raids: 0, perfect: 0, lost: 0, raidOn: 1,
+    medal: 0, merit: 0, jobs: 0, day: '', job: [], ach: {}
+  };
+}
+function mergeWild(d) {
+  const s = defWild();
+  if (!d || typeof d !== 'object') return s;
+  for (const k in s) if (typeof d[k] === typeof s[k] && d[k] !== null) s[k] = d[k];
+  for (const k of ['wing', 'train', 'snack', 'def', 'ach']) s[k] = Object.assign({}, d[k] || {});
+  s.team = Array.isArray(d.team) ? d.team.filter(x => typeof x === 'string').slice(0, 3) : [];
+  s.job = Array.isArray(d.job) ? d.job.filter(j => j && CONTRACTS[j.i]).slice(0, 3) : [];
+  s.badges = clamp(s.badges | 0, 0, CHAMPS.length);
+  for (const k of ['feather', 'bp', 'medal', 'merit']) if (!isFinite(s[k]) || s[k] < 0) s[k] = 0;
+  return s;
+}
+const wingLv = id => (S.wild.wing[id] | 0);
+const trainLv = id => (S.wild.train[id] | 0);
+const defLv = id => (S.wild.def[id] | 0);
+const guildTier = () => GUILDRANK.reduce((t, r, i) => (S.wild.merit >= r.v ? i : t), 0);
+// 배지와 길드 계급이 주는 영구 보너스
+function wildBonus(k) {
+  const W = S.wild;
+  let v = GUILDRANK[guildTier()].buff[k] || 0;
+  if (k === 'cash') v += W.badges * .012;
+  if (k === 'pow') v += W.badges * .004;
+  return v;
+}
+function wildSpend(key, cost) {
+  if (S.wild[key] < cost) { toast('재화가 부족해요 (' + cost + ' 필요)'); sfx(160, .15, 'square'); return false; }
+  S.wild[key] -= cost;
+  coinSfx();
+  return true;
+}
+const upCost = (u, lv) => Math.round(u.base * Math.pow(1.7, lv));
+function buyLevel(list, store, key, id) {
+  const u = list.find(x => x.id === id);
+  if (!u) return false;
+  const lv = S.wild[store][id] | 0;
+  if (lv >= u.max || !wildSpend(key, upCost(u, lv))) return false;
+  S.wild[store][id] = lv + 1;
+  toast(u.em + ' ' + u.n + ' ' + (lv + 1) + '단계! ' + u.d(lv + 1));
+  saveNow();
+  return true;
+}
+function upgradeRows(list, store, key, act, unit) {
+  return list.map(u => {
+    const lv = S.wild[store][u.id] | 0, max = lv >= u.max, cost = upCost(u, lv);
+    return advRow(u.em, u.n + ' ' + lv + '/' + u.max, max ? u.d(lv) + ' · 최고 단계' : (lv ? '지금: ' + u.d(lv) + '<br>' : '') + '다음: ' + u.d(lv + 1), max ? advBtn('', '', '최고', false) : advBtn(act, u.id, unit + ' ' + cost, S.wild[key] >= cost));
+  }).join('');
+}
+
+/* =====================================================================
+   68. 🪽 하늘 비행 (날아가는 먹이를 좌우로 조종해 하늘의 물건을 모아요)
+   - 거리를 바꾸는 물건은 가운데 직선 밖에만 있어서, 가만히 두면 원래 거리 그대로예요
+   - 던지기 시험 중과 자동 던지기에서는 쉬어요
+   ===================================================================== */
+const SKY = { on: false, items: [], base: 0, target: 0, dir: 0, vx: 0, combo: 0, got: {}, hits: 0, dash: 0, shield: 0, dashT: 0, mats: {}, btn: {}, lastDir: 0 };
+const SKY_MAP = {};
+SKYOBJ.forEach(o => { SKY_MAP[o.id] = o; });
+const SKY_SIDE = 14;
+function skyMat(kind) {
+  if (SKY.mats[kind]) return SKY.mats[kind];
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = SKY_MAP[kind].bad ? 'rgba(127,29,29,.55)' : 'rgba(255,255,255,.4)';
+  x.beginPath();
+  x.arc(64, 64, 60, 0, Math.PI * 2);
+  x.fill();
+  x.font = '76px sans-serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText(SKY_MAP[kind].em, 64, 70);
+  SKY.mats[kind] = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false });
+  return SKY.mats[kind];
+}
+function skyKind() {
+  const tot = SKYOBJ.reduce((s, o) => s + o.w, 0);
+  let x = Math.random() * tot;
+  for (const o of SKYOBJ) { x -= o.w; if (x <= 0) return o.id; }
+  return 'feather';
+}
+function skyPlace(kind, k, x) {
+  const o = SKY_MAP[kind];
+  if (o.push && Math.abs(x) < o.r + 3.5) x = (x < 0 ? -1 : 1) * (o.r + rnd(3.6, 7));
+  const sp = new THREE.Sprite(skyMat(kind));
+  sp.scale.setScalar(o.r * 1.35);
+  sp.visible = false;
+  scene.add(sp);
+  const it = { kind, k, x, sp, done: false };
+  SKY.items.push(it);
+  return it;
+}
+function skyClear() {
+  for (const it of SKY.items) scene.remove(it.sp);
+  SKY.items.length = 0;
+  SKY.on = false;
+  SKY.dir = 0;
+  skyPad.style.display = 'none';
+  sideBox.style.visibility = '';
+}
+function skyStart() {
+  skyClear();
+  if (!S.wild.steerOn || TH.auto || TRIAL.on || !TH.proj || TH.dist < 30) return false;
+  Object.assign(SKY, { on: true, base: TH.dist, target: TH.dist, vx: 0, combo: 0, got: {}, hits: 0, dashT: 0, dash: wingLv('dash'), shield: wingLv('shield') });
+  const count = clamp(Math.round(5 + Math.log10(TH.dist) * 2.2), 6, 14) + wingLv('lucky') * 2;
+  let trail = rnd(-6, 6);
+  for (let i = 0; i < count; i++) {
+    const k = .14 + (i + rnd(.15, .85)) / count * .76;
+    const kind = skyKind();
+    // 좋은 물건은 구불구불한 길을 따라, 방해물은 아무 데나 놓여요
+    trail = clamp(trail + rnd(-5.5, 5.5), -11, 11);
+    skyPlace(kind, k, SKY_MAP[kind].bad ? rnd(-12, 12) : trail);
+  }
+  SKY.items.sort((a, b) => a.k - b.k);
+  skyPad.style.display = 'flex';
+  // 낮은 화면에서는 빠른 버튼 줄과 겹치지 않게 비행 동안 숨겨요
+  sideBox.style.visibility = 'hidden';
+  skyPadText();
+  S.wild.flights++;
+  if (S.wild.flights <= 3) toast('🪽 ◀ ▶ (또는 A·D)로 날아가는 먹이를 조종해요!', 2600);
+  return true;
+}
+function skyPush(rate) {
+  SKY.target = clamp(SKY.target + SKY.base * rate, 6, LANE_END - 15);
+}
+function skyDash() {
+  if (!SKY.on || SKY.dash <= 0 || TH.st !== 'flight') return false;
+  SKY.dash--;
+  SKY.dashT = .6;
+  skyPush(.03);
+  slide(500, 1400, .35, 'sawtooth', .05);
+  skyPadText();
+  return true;
+}
+function skyTouch(it, p) {
+  const o = SKY_MAP[it.kind];
+  if (o.bad) {
+    if (SKY.shield > 0) {
+      SKY.shield--;
+      floatAt('🫧 막았다!', p.x, p.y + 2, p.z, '#bae6fd', 22);
+      sfx(620, .12, 'triangle');
+      skyPadText();
+      return 'blocked';
+    }
+    SKY.hits++;
+    SKY.combo = 0;
+    if (it.kind === 'crow') S.wild.feather = Math.max(0, S.wild.feather - 3);
+    skyPush(o.push);
+    cam.shake = .25;
+    sfx(140, .25, 'sawtooth', .06);
+    floatAt(o.em + ' ' + o.n + '!', p.x, p.y + 2, p.z, '#fca5a5', 22);
+    return 'hit';
+  }
+  SKY.got[it.kind] = (SKY.got[it.kind] | 0) + 1;
+  let text = o.n;
+  if (it.kind === 'feather') {
+    const n = 1 + (TH.perfect ? 1 : 0);
+    S.wild.feather += n;
+    S.wild.feathers += n;
+    wildCount('feather', n);
+    text = '🪶 +' + n;
+  } else if (it.kind === 'coin') text = '🪙 ' + money(advPay(advCash(8, 20 * (1 + areaAt(SKY.base)))));
+  else if (it.kind === 'ring') {
+    SKY.combo++;
+    S.wild.combo = Math.max(S.wild.combo, SKY.combo);
+    wildCount('ring', 1);
+    const n = Math.min(6, SKY.combo);
+    S.wild.feather += n;
+    S.wild.feathers += n;
+    text = '⭕ ' + SKY.combo + '연속 · 🪶 +' + n;
+  } else if (it.kind === 'star') { starAdd(6); text = '🌟 별!'; }
+  else if (it.kind === 'parcel') {
+    const w = pick(WILDING);
+    bagAdd(w.id, 2);
+    text = w.em + ' +2';
+  }
+  if (o.push) { skyPush(o.push); text = o.em + ' 거리 +' + +(o.push * 100).toFixed(1) + '%'; }
+  floatAt(text, p.x, p.y + 2, p.z, '#fef08a', 20);
+  sfx(880 + SKY.combo * 70, .09, 'triangle', .06);
+  return 'got';
+}
+// 비행 중 매 프레임: 조종 · 부딪힘 · 거리 변화
+function skyFlight(dt, p, k, prevK) {
+  if (!SKY.on) return;
+  const key = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const dir = clamp(SKY.dir + key, -1, 1);
+  const speed = 12 + wingLv('steer') * 2.5;
+  SKY.vx = lerp(SKY.vx, dir * speed, Math.min(1, dt * 9));
+  p.x = clamp(p.x + SKY.vx * dt + (dir ? WX.wind * .04 * dt : 0), -SKY_SIDE, SKY_SIDE);
+  SKY.dashT = Math.max(0, SKY.dashT - dt);
+  TH.dist += (SKY.target - TH.dist) * Math.min(1, dt * 3);
+  const mag = wingLv('magnet') * .6;
+  for (const it of SKY.items) {
+    if (it.done) continue;
+    const bad = SKY_MAP[it.kind].bad, reach = SKY_MAP[it.kind].r + (bad ? -.4 : SKY_MAP[it.kind].push ? 0 : mag);
+    // 먹이 바로 앞에서 다가오도록 보여 줘요 (높은 포물선에서도 미리 보고 피할 수 있게)
+    const gap = Math.max(0, it.k - k);
+    it.sp.visible = gap < .42;
+    it.sp.position.set(it.x, p.y + gap * 26 + Math.sin(gt * 4 + it.k * 30) * .3, p.z - gap * 105);
+    if (k < it.k || prevK >= it.k) continue;
+    it.done = true;
+    if (Math.abs(p.x - it.x) <= reach) {
+      skyTouch(it, p);
+      it.sp.visible = false;
+    }
+  }
+}
+function skyLand(p) {
+  if (!SKY.on) return;
+  TH.dist = SKY.target;
+  p.z = STAGE.z - 1 - TH.dist;
+  const feathers = SKY.got.feather | 0, rings = SKY.got.ring | 0;
+  const goods = Object.values(SKY.got).reduce((s, n) => s + n, 0);
+  if (!SKY.hits && goods >= 3) {
+    wildCount('clean', 1);
+    S.wild.feather += 3;
+    S.wild.feathers += 3;
+    feed('✨ 무사고 비행! 🪶 +3', '#bae6fd');
+  }
+  if (goods) feed('🪽 하늘에서 ' + goods + '개 · 깃털 ' + feathers + ' · 고리 ' + rings, '#fef9c3');
+  skyClear();
+  wildAchCheck();
+}
+const skyPad = (() => {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:absolute;left:10px;right:140px;bottom:calc(48px + env(safe-area-inset-bottom));z-index:11;display:none;gap:10px;align-items:flex-end;justify-content:center;touch-action:none';
+  const make = (key, text, bg) => {
+    const b = document.createElement('button');
+    b.style.cssText = 'width:min(84px,22vw);height:74px;border-radius:20px;border:3px solid #fff;font-size:26px;font-weight:900;color:#fff;touch-action:none;cursor:pointer;background:' + bg;
+    b.textContent = text;
+    d.appendChild(b);
+    SKY.btn[key] = b;
+    return b;
+  };
+  const hold = (b, dir) => {
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      SKY.dir = dir;
+      SKY.lastDir = e.pointerId;
+      try { b.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ }
+    });
+    const up = e => { if (e.pointerId === SKY.lastDir) SKY.dir = 0; };
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+  };
+  hold(make('l', '◀', '#2563ebcc'), -1);
+  make('dash', '🚀', '#ea580ccc').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); skyDash(); });
+  hold(make('r', '▶', '#2563ebcc'), 1);
+  document.body.appendChild(d);
+  return d;
+})();
+function skyPadText() {
+  const b = SKY.btn.dash;
+  b.style.display = wingLv('dash') ? 'block' : 'none';
+  b.textContent = '🚀' + SKY.dash + (SKY.shield ? ' 🫧' + SKY.shield : '');
+  b.style.fontSize = '16px';
+  b.style.whiteSpace = 'nowrap';
+  b.style.opacity = SKY.dash ? 1 : .5;
+}
+addEventListener('keydown', e => {
+  if (!e.repeat && (e.code === 'KeyW' || e.code === 'ArrowUp') && SKY.on) skyDash();
+});
+function skyHtml() {
+  const W = S.wild;
+  let h = `<div class="stats"><span>🪶 깃털 ${fmtInt(W.feather)}</span><span>⭕ 최고 ${W.combo}연속</span><span>🪽 비행 ${fmtInt(W.flights)}번</span></div>`;
+  h += advRow('🕹️', '하늘 조종 ' + (W.steerOn ? '켜짐' : '꺼짐'), '던진 뒤 ◀ ▶ / A·D 로 조종, 🚀 / W 로 부스트<br>정확한 거리만 노리고 싶으면 꺼도 돼요', advBtn('steerToggle', '', W.steerOn ? '끄기' : '켜기', true, 'eq'));
+  h += '<h3>🛠️ 날개 강화</h3>' + upgradeRows(WINGS, 'wing', 'feather', 'wing', '🪶');
+  h += '<h3>☁️ 하늘에서 만나는 것</h3>' + SKYOBJ.map(o => advRow(o.em, o.n, o.d, '', o.bad ? 'border:1px solid #f87171' : '')).join('');
+  return h;
+}
+
+/* =====================================================================
+   69. 🥊 동물 배틀 (동물 3마리로 겨루는 차례제 대결 · 지역 챔피언과 투기장)
+   ===================================================================== */
+const BT = { on: false, mine: [], foe: [], me: 0, op: 0, log: [], turn: 0, mode: '', stage: 0, over: null, bag: false };
+const EN_MAX = 8;
+const bodyOf = def => (BODIES[def.t] ? def.t : 'quad');
+function fighter(an, ally) {
+  const def = animalDef(an), t = bodyOf(def), b = BODIES[t];
+  const lv = Math.min(30, an.lv || 1), tier = 1 + an.a * .035;
+  const hp = Math.round((70 + an.r * 20 + an.sz * 14 + lv * 3 + an.mu * 9) * b.hp * tier * (ally ? 1 + trainLv('hp') * .05 : 1));
+  const atk = (11 + an.r * 3 + an.sz * 2 + lv * .55 + an.mu * 1.8) * b.atk * tier * (ally ? 1 + trainLv('atk') * .04 : 1);
+  return {
+    id: an.id, em: def.em, n: (an.name || def.n), t, ally, hp, max: hp, atk, spd: b.spd + lv * .1 + an.r * .2,
+    en: 2 + (ally ? trainLv('spark') : 0), mod: 0, poison: 0, stun: false, guard: 0, dodge: false
+  };
+}
+const battlePool = () => S.animals.concat(S.store);
+const battlePower = an => { const f = fighter(an, true); return f.max / 5 + f.atk; };
+function battleTeam() {
+  const pool = battlePool();
+  const team = S.wild.team.map(id => pool.find(a => a.id === id)).filter(Boolean);
+  const rest = pool.filter(a => !team.includes(a)).sort((a, b) => battlePower(b) - battlePower(a));
+  while (team.length < 3 && rest.length) team.push(rest.shift());
+  return team;
+}
+function teamPick(id) {
+  const cur = battleTeam().map(a => a.id);
+  if (cur.includes(id)) S.wild.team = cur.filter(x => x !== id).concat(id);
+  else S.wild.team = [id].concat(cur).slice(0, 3);
+  saveNow();
+}
+function foeTeam(a, c, extra) {
+  const out = [];
+  const used = new Set();
+  for (let i = 0; i < 3; i++) {
+    const area = clamp(a - (i === 0 && a > 0 ? 1 : 0), 0, NA - 1);
+    const r = clamp(c.rank - (i === 2 ? 0 : 1) + (i === 1 && extra > 4 ? 1 : 0), 1, 8);
+    let ar = area;
+    if (used.has(ar + '_' + r)) ar = clamp(ar - 1, 0, NA - 1);
+    used.add(ar + '_' + r);
+    out.push(fighter({ id: 'foe' + i, a: ar, r, sz: i === 2 ? c.size : Math.max(1, c.size - 1), mu: 0, lv: c.lv + extra }, false));
+  }
+  return out;
+}
+function arenaChamp(wave) {
+  const a = Math.min(NA - 1, Math.max(0, S.wild.badges - 2) + Math.floor(wave / 3));
+  const base = CHAMPS[a];
+  return { a, c: { n: '투기장 ' + (wave + 1) + '번 도전자', em: '🥷', rank: base.rank, size: base.size, lv: Math.max(1, base.lv - 3), ai: Math.min(.95, base.ai + wave * .02) }, extra: Math.floor(wave * 1.3) };
+}
+function battleStart(mode, stage) {
+  if (BT.on) return false;
+  const team = battleTeam();
+  if (team.length < 3) { toast('🥊 동물이 3마리 있어야 배틀할 수 있어요'); return false; }
+  let foe, who;
+  if (mode === 'champ') {
+    if (stage > S.wild.badges || stage > S.bestArea || !CHAMPS[stage]) return false;
+    who = CHAMPS[stage];
+    foe = foeTeam(stage, who, 0);
+  } else {
+    const ar = arenaChamp(S.wild.arena);
+    who = ar.c;
+    foe = foeTeam(ar.a, who, ar.extra);
+  }
+  Object.assign(BT, { on: true, mine: team.map(a => fighter(a, true)), foe, me: 0, op: 0, turn: 1, mode, stage, who, over: null, bag: false, log: [who.em + ' ' + who.n + '이(가) 승부를 걸어왔어요!'] });
+  sfx(330, .15, 'square', .05);
+  return true;
+}
+function btLog(t) {
+  BT.log.push(t);
+  if (BT.log.length > 7) BT.log.shift();
+}
+const typeMul = (a, d) => (BODIES[a.t].strong.includes(d.t) ? 1.5 : BODIES[d.t].strong.includes(a.t) ? .7 : 1);
+const movesOf = f => [BASIC_MOVE].concat(MOVES[f.t]);
+function hurt(f, n) {
+  f.hp = Math.max(0, Math.round(f.hp - n));
+  if (!f.hp) btLog('💀 ' + f.n + ' 기절!');
+}
+function useMove(att, def, mv) {
+  if (att.hp <= 0 || def.hp <= 0) return;
+  if (att.stun) { att.stun = false; btLog('💫 ' + att.n + '은(는) 어질어질해서 쉬어요'); return; }
+  att.en = clamp(att.en - mv.cost, 0, EN_MAX);
+  btLog(mv.em + ' ' + (att.ally ? '' : '상대 ') + att.n + ': ' + mv.n);
+  if (mv.heal) att.hp = Math.min(att.max, Math.round(att.hp + att.max * mv.heal));
+  if (mv.guard) att.guard = mv.guard;
+  if (mv.dodge) att.dodge = true;
+  if (mv.atkUp) att.mod = Math.min(.9, att.mod + mv.atkUp);
+  if (!mv.pow) return;
+  if (def.dodge) { def.dodge = false; btLog('💨 ' + def.n + ' 회피!'); return; }
+  const tm = typeMul(att, def);
+  const crit = Math.random() < .05 + (att.ally ? trainLv('crit') * .04 : 0);
+  let total = 0;
+  for (let i = 0; i < (mv.hits || 1); i++) {
+    let dmg = att.atk * mv.pow * (1 + att.mod) * tm * rnd(.88, 1.12) * (crit ? 1.6 : 1);
+    if (def.guard && !mv.pierce) dmg *= 1 - def.guard;
+    total += Math.max(1, dmg);
+  }
+  hurt(def, total);
+  btLog(`→ ${Math.round(total)} 피해${tm > 1 ? ' · 효과 굉장!' : tm < 1 ? ' · 효과 별로' : ''}${crit ? ' · 급소!' : ''}`);
+  if (att.ally && tm > 1) wildCount('super', 1);
+  if (mv.drain) att.hp = Math.min(att.max, Math.round(att.hp + total * mv.drain));
+  if (def.hp <= 0) return;
+  if (mv.poison) def.poison = mv.poison;
+  if (mv.atkDown) def.mod = Math.max(-.6, def.mod - mv.atkDown);
+  if (mv.stun && Math.random() < mv.stun) { def.stun = true; btLog('💫 ' + def.n + ' 기절 직전! 다음 차례를 쉬어요'); }
+}
+// 상대의 선택: 똑똑할수록 가장 좋은 기술을 골라요
+function aiMove(f, target) {
+  const list = movesOf(f).filter(m => m.cost <= f.en);
+  if (Math.random() > BT.who.ai) return pick(list);
+  let best = list[0], score = -1;
+  for (const m of list) {
+    let s = m.pow * (m.hits || 1) * typeMul(f, target);
+    if (m.heal) s += f.hp < f.max * .45 ? 3 : 0;
+    if (m.guard) s += target.en >= 3 && !f.guard ? 1.4 : .3;
+    if (m.atkUp) s += f.mod < .3 && f.hp > f.max * .6 ? 1.8 : 0;
+    if (m.poison) s += target.poison ? 0 : 1.2;
+    if (m.stun) s += target.stun ? 0 : m.stun;
+    s += rnd(0, .25);
+    if (s > score) { score = s; best = m; }
+  }
+  return best;
+}
+function nextAlive(list, from) {
+  for (let k = 0; k < list.length; k++) {
+    const i = (from + k) % list.length;
+    if (list[i].hp > 0) return i;
+  }
+  return -1;
+}
+function endRound() {
+  for (const f of [BT.mine[BT.me], BT.foe[BT.op]]) {
+    if (f.hp <= 0) continue;
+    if (f.poison > 0) { f.poison--; btLog('☠️ ' + f.n + ' 독 피해'); hurt(f, f.max * .07); }
+    f.en = Math.min(EN_MAX, f.en + 1);
+  }
+  BT.turn++;
+  const a = nextAlive(BT.mine, BT.me), b = nextAlive(BT.foe, BT.op);
+  if (b < 0) return battleEnd(true);
+  if (a < 0) return battleEnd(false);
+  if (b !== BT.op) btLog('🔁 상대는 ' + BT.foe[b].n + '을(를) 내보냈어요');
+  BT.me = a;
+  BT.op = b;
+  if (BT.turn > 60) battleEnd(false);
+}
+// action: 기술 번호, 교체(swap) 또는 간식(snack)
+function battleAct(action, arg) {
+  if (!BT.on || BT.over) return false;
+  const me = BT.mine[BT.me], op = BT.foe[BT.op];
+  const opMove = aiMove(op, me);
+  me.guard = 0;
+  op.guard = 0;
+  if (action === 'move') {
+    const mv = movesOf(me)[arg];
+    if (!mv || mv.cost > me.en) return false;
+    const meFirst = mv.first && !opMove.first ? true : opMove.first && !mv.first ? false : me.spd >= op.spd;
+    // 방어 기술은 늦게 움직여도 먼저 자세를 잡아요
+    if (!meFirst && mv.guard) me.guard = mv.guard;
+    if (meFirst && opMove.guard) op.guard = opMove.guard;
+    if (meFirst) { useMove(me, op, mv); useMove(op, me, opMove); }
+    else { useMove(op, me, opMove); useMove(me, op, mv); }
+  } else if (action === 'swap') {
+    if (!BT.mine[arg] || arg === BT.me || BT.mine[arg].hp <= 0) return false;
+    me.mod = 0;
+    BT.me = arg;
+    btLog('🔁 ' + BT.mine[arg].n + ', 나가!');
+    useMove(op, BT.mine[arg], opMove);
+  } else if (action === 'snack') {
+    if (!useSnack(arg)) return false;
+    useMove(op, me, opMove);
+  } else return false;
+  BT.bag = false;
+  sfx(260 + Math.random() * 120, .08, 'square', .04);
+  endRound();
+  return true;
+}
+function useSnack(id) {
+  if ((S.wild.snack[id] | 0) <= 0) return false;
+  const me = BT.mine[BT.me], op = BT.foe[BT.op];
+  if (id === 'bandage') {
+    if (me.hp >= me.max) return false;
+    me.hp = Math.min(me.max, Math.round(me.hp + me.max * .45));
+    me.poison = 0;
+  } else if (id === 'drink') me.en = Math.min(EN_MAX, me.en + 4);
+  else if (id === 'bomb') hurt(op, op.max * .25);
+  else if (id === 'revive') {
+    const down = BT.mine.find(f => f.hp <= 0);
+    if (!down) return false;
+    Object.assign(down, { hp: Math.round(down.max / 2), poison: 0, stun: false, mod: 0 });
+  } else return false;
+  S.wild.snack[id]--;
+  const s = SNACKS.find(x => x.id === id);
+  btLog(s.em + ' ' + s.n + ' 사용!');
+  return true;
+}
+function battleEnd(win) {
+  if (BT.over) return;
+  const W = S.wild;
+  const out = [];
+  if (win) {
+    W.duels++;
+    wildCount('duel', 1);
+    if (BT.mode === 'champ') {
+      const first = BT.stage === W.badges;
+      const bp = first ? 6 + BT.stage * 2 : 2 + Math.floor(BT.stage / 3);
+      const cash = advPay(advCash(first ? 240 : 40, (first ? 400 : 80) * (1 + BT.stage * BT.stage)));
+      W.bp += bp;
+      out.push('💵 ' + money(cash), '🎗️ ' + bp);
+      if (first) {
+        W.badges++;
+        starAdd(15 + BT.stage * 3);
+        out.push('🏅 ' + AREAS[BT.stage].n + ' 배지! 수입 +1.2% · 던지기 +0.4%');
+        advLog('🥊 ' + BT.who.n + '에게 승리');
+        award(3);
+      }
+    } else {
+      W.arena++;
+      W.arenaBest = Math.max(W.arenaBest, W.arena);
+      const bp = 2 + Math.floor(W.arena / 2);
+      W.bp += bp;
+      out.push('🔥 ' + W.arena + '연승', '🎗️ ' + bp, '💵 ' + money(advPay(advCash(30 + W.arena * 8, 100 * W.arena))));
+      if (W.arena % 5 === 0) out.push(grantRelic());
+    }
+    bigJingle();
+  } else {
+    if (BT.mode === 'arena') { out.push('연승 ' + W.arena + '에서 멈췄어요'); W.arena = 0; }
+    else out.push('상성을 보고 팀을 바꿔 보세요');
+    W.bp += 1;
+    out.push('🎗️ 1 (참가상)');
+    slide(400, 150, .5, 'sawtooth', .05);
+  }
+  BT.over = { win, text: out.join(' · ') };
+  wildAchCheck();
+  saveNow();
+}
+function battleClose(forfeit) {
+  if (forfeit && !BT.over) battleEnd(false);
+  BT.on = false;
+  BT.over = null;
+}
+const snackPrice = s => Math.round(advCash(s.cost, s.min));
+function buySnack(id) {
+  const s = SNACKS.find(x => x.id === id);
+  if (!s || (S.wild.snack[id] | 0) >= 9 || !spend(snackPrice(s))) return false;
+  S.wild.snack[id] = (S.wild.snack[id] | 0) + 1;
+  saveNow();
+  return true;
+}
+function fighterCard(f, label2) {
+  const state = (f.poison ? '☠️' : '') + (f.stun ? '💫' : '') + (f.guard ? '🛡️' : '') + (f.mod > 0 ? '⬆️' : f.mod < 0 ? '⬇️' : '');
+  const pct = f.hp / f.max * 100;
+  return `<div class="row"><div class="em">${f.em}</div><div class="tx"><b>${label2} ${esc(f.n)} ${state}</b><small>${BODIES[f.t].em} ${BODIES[f.t].n} · ❤️ ${f.hp}/${f.max} · ⚡ ${f.en}/${EN_MAX}</small>
+    <div class="xp"><i style="width:${pct}%;background:${pct > 50 ? '#22c55e' : pct > 20 ? '#facc15' : '#ef4444'}"></i></div></div></div>`;
+}
+function fightHtml() {
+  const me = BT.mine[BT.me], op = BT.foe[BT.op];
+  const dots = list => list.map(f => (f.hp > 0 ? '🟢' : '⚫')).join('');
+  let h = `<h3>${BT.who.em} ${BT.who.n} ${dots(BT.foe)}</h3>` + fighterCard(op, '상대');
+  h += `<div style="background:#0006;border-radius:10px;padding:7px 10px;font-size:12px;line-height:1.55;min-height:96px">${BT.log.slice(-5).map(esc).join('<br>')}</div>`;
+  h += fighterCard(me, '나의') + `<div class="stats"><span>${BT.turn}번째 차례</span><span>우리 팀 ${dots(BT.mine)}</span></div>`;
+  if (BT.over) return h + advRow(BT.over.win ? '🏆' : '😵', BT.over.win ? '승리!' : '패배…', BT.over.text, '', 'border:2px solid #facc15') + '<button class="btn g" data-act="btClose" data-arg="">돌아가기</button>';
+  h += '<div style="display:flex;gap:5px">' + movesOf(me).map((m, i) => `<button class="btn ${m.cost <= me.en ? 'y' : ''}" data-act="btMove" data-arg="${i}" style="flex:1;padding:12px 4px;font-size:13px">${m.em} ${m.n}<br><small>${m.cost < 0 ? '⚡+1' : '⚡' + m.cost}${m.pow ? typeMul(me, op) > 1 ? ' · ▲' : typeMul(me, op) < 1 ? ' · ▼' : '' : ' · 보조'}</small></button>`).join('') + '</div>';
+  BT.mine.forEach((f, i) => {
+    if (i !== BT.me) h += advRow(f.em, esc(f.n), '❤️ ' + f.hp + '/' + f.max + (f.hp > 0 && typeMul(f, op) > 1 ? ' · ▲ 상성 유리' : ''), advBtn('btSwap', i, '교체', f.hp > 0, 'eq'));
+  });
+  if (BT.bag) h += SNACKS.map(s => advRow(s.em, s.n + ' ×' + (S.wild.snack[s.id] | 0), s.d, advBtn('btSnack', s.id, '쓰기', (S.wild.snack[s.id] | 0) > 0))).join('');
+  return h + `<div style="display:flex;gap:6px"><button class="btn p" data-act="btBag" data-arg="">🎒 간식 ${BT.bag ? '닫기' : '쓰기'}</button><button class="btn r" data-act="btQuit" data-arg="">🏳️ 항복</button></div>`;
+}
+function battleHtml() {
+  if (BT.on) return fightHtml();
+  const W = S.wild;
+  let h = `<div class="stats"><span>🎗️ 배틀 점수 ${fmtInt(W.bp)}</span><span>🏅 배지 ${W.badges}/${CHAMPS.length}</span><span>🔥 투기장 최고 ${W.arenaBest}</span></div>`;
+  const team = battleTeam(), ids = team.map(a => a.id);
+  const pool = battlePool().slice().sort((a, b) => battlePower(b) - battlePower(a)).slice(0, 12);
+  if (team.length < 3) return h + '<p style="text-align:center">동물을 3마리 이상 잡으면 배틀할 수 있어요</p>';
+  h += '<h3>👥 출전 팀 (눌러서 넣기 · 첫 번째가 선봉)</h3><div class="agrid">';
+  team.concat(pool.filter(a => !ids.includes(a.id))).forEach(a => {
+    const f = fighter(a, true), n = ids.indexOf(a.id);
+    h += `<div class="ac" data-act="btTeam" data-arg="${a.id}" style="${n >= 0 ? 'border-color:#facc15' : ''}">${n >= 0 ? `<span class="tag">${n + 1}</span>` : ''}<div class="e">${f.em}</div><b>${esc(f.n)}</b>${BODIES[f.t].em} ❤️${f.max} ⚔️${Math.round(f.atk)}</div>`;
+  });
+  h += '</div><h3>🔥 끝없는 투기장</h3>' + advRow('🥷', (W.arena + 1) + '번째 도전', '이길수록 강해지고, 지면 처음부터 · 5연승마다 유물', advBtn('btArena', '', '도전', true, 'red'));
+  h += '<h3>🏟️ 지역 챔피언</h3>';
+  const last2 = Math.min(CHAMPS.length - 1, W.badges);
+  for (let i = last2; i >= 0; i--) {
+    const c = CHAMPS[i], open = i <= S.bestArea;
+    const bodies = [...new Set(foeTeam(i, c, 0).map(f => BODIES[f.t].em))].join('');
+    h += advRow(open ? c.em : '🔒', AREAS[i].em + ' ' + c.n + (i < W.badges ? ' 🏅' : ''), open ? '상대 ' + bodies + ' · ' + c.rank + '순위급' : AREAS[i].n + '까지 던지면 열려요', open ? advBtn('btChamp', i, i < W.badges ? '다시' : '도전!', true) : '');
+  }
+  h += '<h3>🏋️ 팀 훈련</h3>' + upgradeRows(TRAINS, 'train', 'bp', 'btTrain', '🎗️');
+  h += '<h3>🧃 배틀 간식 (최대 9개)</h3>' + SNACKS.map(s => advRow(s.em, s.n + ' ×' + (W.snack[s.id] | 0), s.d, advBtn('btBuy', s.id, money(snackPrice(s)), S.money >= snackPrice(s) && (W.snack[s.id] | 0) < 9))).join('');
+  h += '<h3>🔺 상성표 (1.5배)</h3>' + Object.values(BODIES).map(b => `<div class="row"><div class="tx"><small>${b.em} ${b.n} → ${b.strong.map(t => BODIES[t].em + ' ' + BODIES[t].n).join(', ')}</small></div></div>`).join('');
+  return h;
+}
+
+/* =====================================================================
+   70. 🦝 기지 습격 (가끔 도둑이 울타리를 넘어와요 · 탭하거나 다가가서 쫓아내요)
+   - 동물은 절대 잃지 않고, 놓치면 돈만 조금 가져가요
+   - 창을 열었거나 던지는 중에는 도둑도 기다려 줘요
+   ===================================================================== */
+const RAID = { on: false, list: [], t: rnd(200, 320), warn: 0, wave: 0, escaped: 0, caught: 0, stolen: 0, boss: false, drill: false, dog: null, dogCd: 0, hitCd: 0 };
+const RAID_REACH = 5.5;
+const raiderDef = r => RAIDERS.find(x => x.id === r);
+function raidPlan() {
+  const pool = RAIDERS.filter(r => !r.boss && r.from <= S.bestArea);
+  const n = clamp(2 + Math.floor(S.bestArea / 3), 2, 6);
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(pick(pool).id);
+  const boss = S.bestArea >= 2 && (S.wild.raids + 1) % 4 === 0;
+  if (boss) out.push('bandit');
+  return { ids: out, boss };
+}
+function spawnRaider(id, delay) {
+  const d = raiderDef(id);
+  const side = Math.random() < .5;
+  const x = side ? 56 : rnd(10, 52), z = side ? rnd(8, 84) : 90;
+  const open = S.animals.length ? Math.min(S.animals.length, 50) : 6;
+  const pad = padPos(ri(0, open - 1));
+  const m = buildAnimal(d, { size: 1, mu: 0, scale: d.s * .8 });
+  m.position.set(x, 0, z);
+  m.visible = false;
+  scene.add(m);
+  const tag = label(d.em + ' ' + '❤️'.repeat(Math.min(5, d.hp)), '#fecaca', 3.4, 'rgba(127,29,29,.85)');
+  tag.position.set(x, 4.2 * Math.max(1, d.s * .8), z);
+  tag.visible = false;
+  scene.add(tag);
+  const r = { id: uid(), kind: id, def: d, m, tag, x, z, ex: x, ez: z, tx: pad.x, tz: pad.z, hp: d.hp, st: 'wait', wait: delay, stun: 0, ph: rnd(0, 6), loot: 0, shown: Math.min(5, d.hp), trapped: false, face: 0 };
+  RAID.list.push(r);
+  return r;
+}
+function raiderTag(r) {
+  const hearts = Math.ceil(r.hp / r.def.hp * Math.min(5, r.def.hp));
+  if (hearts === r.shown) return;
+  r.shown = hearts;
+  const pos = r.tag.position.clone();
+  disposeSprite(r.tag);
+  r.tag = label((r.loot ? '💰' : r.def.em) + ' ' + '❤️'.repeat(Math.max(1, hearts)), '#fecaca', 3.4, 'rgba(127,29,29,.85)');
+  r.tag.position.copy(pos);
+  scene.add(r.tag);
+}
+function removeRaider(r) {
+  scene.remove(r.m);
+  disposeSprite(r.tag);
+  const i = RAID.list.indexOf(r);
+  if (i >= 0) RAID.list.splice(i, 1);
+}
+function raidStart(drill) {
+  if (RAID.on) return false;
+  const plan = raidPlan();
+  Object.assign(RAID, { on: true, escaped: 0, caught: 0, stolen: 0, boss: plan.boss, drill: !!drill, warn: 4 });
+  plan.ids.forEach((id, i) => spawnRaider(id, 4 + i * 2.2));
+  banner(plan.boss ? '🐻 대장곰이 쳐들어와요!' : '🚨 기지에 도둑이 와요!', '#fca5a5', 2600);
+  feed('👊 도둑을 탭해서 쫓아내세요', '#fecaca');
+  [660, 440, 660, 440].forEach((f, i) => setTimeout(() => sfx(f, .14, 'square', .05), i * 160));
+  return true;
+}
+const raidLoss = r => Math.min(S.money * .08, incomePerSec() * r.def.steal * (1 - defLv('safe') * .15));
+function raiderHit(r, dmg, by) {
+  if (!RAID.list.includes(r) || r.st === 'wait') return false;
+  if (by === 'player' && r.def.dodge && r.stun <= 0 && Math.random() < r.def.dodge) {
+    r.x += rnd(-3, 3);
+    r.z += rnd(-3, 3);
+    floatAt('💨 휙!', r.x, 4, r.z, '#e2e8f0', 20);
+    return false;
+  }
+  r.hp -= dmg;
+  r.stun = Math.max(r.stun, r.def.boss ? .25 : .6);
+  burst(r.x, 1.8, r.z, 0xfde047, 5, 3);
+  floatAt(by === 'dog' ? '🐕 왕!' : '👊 -' + dmg, r.x, 4, r.z, '#fde047', 20);
+  sfx(by === 'dog' ? 520 : 200, .08, 'square', .06);
+  if (r.hp > 0) { raiderTag(r); return true; }
+  raiderCaught(r);
+  return true;
+}
+function raiderCaught(r) {
+  const W = S.wild;
+  const cash = advPay(r.loot + advCash(r.def.steal * .35, r.def.hp * 40));
+  RAID.stolen -= r.loot;
+  RAID.caught++;
+  W.bonks++;
+  wildCount('bonk', 1);
+  if (r.def.boss) {
+    W.bosses++;
+    starAdd(25);
+    banner('🏆 대장곰을 쫓아냈어요!', '#fde047', 2400);
+    toast(grantRelic(), 2600);
+    bigJingle();
+  } else starAdd(1);
+  floatAt((r.loot ? '💰 되찾음! ' : '💵 ') + money(cash), r.x, 5, r.z, '#bbf7d0', 22);
+  burst(r.x, 1.5, r.z, 0xfca5a5, 14, 5);
+  removeRaider(r);
+}
+function raidFinish() {
+  RAID.on = false;
+  RAID.t = rnd(220, 380);
+  S.wild.raids++;
+  const perfect = !RAID.escaped;
+  if (perfect) {
+    S.wild.perfect++;
+    wildCount('defend', 1);
+    const med = RAID.boss ? 3 : 1;
+    S.wild.medal += med;
+    const cash = advPay(advCash(RAID.drill ? 30 : 90, 300));
+    banner('🛡️ 완벽 방어!', '#86efac', 2200);
+    toast('쫓아낸 도둑 ' + RAID.caught + ' · 💵 ' + money(cash) + ' · 🎖️ 메달 ' + med, 3200);
+    jingle();
+  } else toast('도둑 ' + RAID.escaped + '마리가 ' + money(Math.max(0, RAID.stolen)) + '을 가져갔어요. 방어 시설을 지어 보세요', 3600);
+  wildAchCheck();
+  saveNow();
+}
+function raidAbort() {
+  RAID.list.slice().forEach(removeRaider);
+  RAID.on = false;
+}
+function raiderWalk(r, tx, tz, sp, dt) {
+  const dx = tx - r.x, dz = tz - r.z, d = Math.hypot(dx, dz);
+  if (d < .5) return true;
+  r.face = Math.atan2(dx, dz);
+  const step = Math.min(d, sp * dt);
+  r.x += dx / d * step;
+  r.z += dz / d * step;
+  r.ph += dt * 11;
+  animWalk(r.m.userData, r.ph, 1);
+  return false;
+}
+function raidStep(dt) {
+  RAID.warn = Math.max(0, RAID.warn - dt);
+  RAID.hitCd = Math.max(0, RAID.hitCd - dt);
+  const slow = 1 - defLv('scare') * .07;
+  for (let i = RAID.list.length - 1; i >= 0; i--) {
+    const r = RAID.list[i];
+    if (r.st === 'wait') {
+      r.wait -= dt;
+      if (r.wait <= 0) { r.st = 'in'; r.m.visible = r.tag.visible = true; burst(r.x, 1, r.z, 0x9ca3af, 8, 3); }
+      continue;
+    }
+    if (r.stun > 0) r.stun -= dt;
+    else if (r.st === 'in') {
+      if (!r.trapped && Math.hypot(r.x - r.ex, r.z - r.ez) > 6) {
+        r.trapped = true;
+        if (!r.def.fly && Math.random() < defLv('trap') * .14) { r.stun = 3; floatAt('🍌 미끌!', r.x, 4, r.z, '#fde047', 22); }
+      }
+      if (raiderWalk(r, r.tx, r.tz, r.def.sp * slow, dt)) { r.st = 'grab'; r.wait = 3.5; }
+    } else if (r.st === 'grab') {
+      r.wait -= dt;
+      animEat(r.m.userData, r.wait);
+      if (r.wait <= 0) {
+        r.loot = Math.floor(raidLoss(r));
+        S.money -= r.loot;
+        RAID.stolen += r.loot;
+        r.st = 'out';
+        r.shown = -1;
+        raiderTag(r);
+        floatAt('💰 -' + money(r.loot), r.x, 5, r.z, '#fca5a5', 22);
+        sfx(180, .2, 'sawtooth', .05);
+      }
+    } else if (raiderWalk(r, r.ex, r.ez, r.def.sp * slow * .8, dt)) {
+      RAID.escaped++;
+      S.wild.lost++;
+      removeRaider(r);
+      continue;
+    }
+    const y = r.def.fly ? r.def.fly + Math.sin(r.ph) * .3 : 0;
+    r.m.position.set(r.x, r.st === 'grab' && r.def.fly ? .4 : y, r.z);
+    r.m.rotation.y = r.face + Math.PI;
+    r.tag.position.set(r.x, y + 3.4 + r.def.s, r.z);
+  }
+  dogStep(dt);
+  if (!RAID.list.length) raidFinish();
+}
+function dogStep(dt) {
+  const lv = defLv('dog');
+  if (!lv) return;
+  if (!RAID.dog) {
+    const m = buildAnimal({ n: '콩이', em: '🐕', t: 'quad', c: '#d97706', c2: '#fef3c7', s: .9 }, { size: 1, mu: 0, scale: .75 });
+    scene.add(m);
+    RAID.dog = { m, x: 12, z: 20, ph: 0, face: 0 };
+  }
+  const g = RAID.dog;
+  RAID.dogCd -= dt;
+  let best = null, bd = 1e9;
+  for (const r of RAID.list) {
+    if (r.st === 'wait') continue;
+    const d = dist2(g.x, g.z, r.x, r.z) - (r.st === 'out' ? 8 : 0);
+    if (d < bd) { bd = d; best = r; }
+  }
+  if (best) {
+    const near = dist2(g.x, g.z, best.x, best.z) < 2.5;
+    if (!near) raiderWalk(g, best.x, best.z, 6 + lv * 1.1, dt);
+    else if (RAID.dogCd <= 0) { RAID.dogCd = 3.2 - lv * .4; raiderHit(best, 1, 'dog'); }
+  }
+  g.m.position.set(g.x, 0, g.z);
+  g.m.rotation.y = g.face + Math.PI;
+}
+const gloveDmg = () => 1 + defLv('glove');
+function raidStrike(r) {
+  if (RAID.hitCd > 0) return false;
+  RAID.hitCd = .28;
+  return raiderHit(r, gloveDmg(), 'player');
+}
+const raidNear = () => RAID.list.find(r => r.st !== 'wait' && dist2(P.x, P.z, r.x, r.z) < RAID_REACH);
+const rayHit = new THREE.Vector3();
+// 화면에서 도둑 근처를 누르면 한 대 때려요
+function raidTap(cx, cy) {
+  if (!RAID.on || cam.mode !== 'hub' || anyPanel()) return false;
+  let best = null, bd = 56;
+  for (const r of RAID.list) {
+    if (r.st === 'wait') continue;
+    rayHit.set(r.x, r.m.position.y + 1.4, r.z).project(camera);
+    if (rayHit.z > 1) continue;
+    const d = Math.hypot((rayHit.x + 1) / 2 * innerWidth - cx, (1 - rayHit.y) / 2 * innerHeight - cy);
+    if (d < bd) { bd = d; best = r; }
+  }
+  if (!best) return false;
+  raidStrike(best);
+  return true;
+}
+function raidGo() {
+  const r = RAID.list.find(x => x.st === 'out') || RAID.list.find(x => x.st !== 'wait');
+  if (!r || TH.st !== 'idle') return;
+  if (P.onBar !== null) stopTrain();
+  closeAll();
+  P.x = clamp(r.x - 2.5, -54, 54);
+  P.z = clamp(r.z + 2.5, -3, 88);
+  burst(P.x, 1, P.z, 0xffffff, 10, 3);
+}
+function updateRaid(dt) {
+  const free = TH.st === 'idle' && !anyPanel() && !CARN.on && P.onBar === null && cam.mode === 'hub';
+  if (RAID.dog && !RAID.on) { scene.remove(RAID.dog.m); RAID.dog = null; }
+  if (RAID.on) {
+    const show = cam.mode === 'hub';
+    for (const r of RAID.list) r.m.visible = r.tag.visible = show && r.st !== 'wait';
+    if (TH.st === 'idle' && !anyPanel() && !CARN.on) raidStep(dt);
+    return;
+  }
+  if (!S.wild.raidOn || S.animals.length < 3 || S.caught < 15 || !free || incomePerSec() <= 0) return;
+  RAID.t -= dt;
+  if (RAID.t <= 0) raidStart(false);
+}
+const defPrice = u => Math.round(Math.max(u.min * Math.pow(4, defLv(u.id)), incomePerSec() * u.cost * (1 + defLv(u.id))));
+function buyDefense(id) {
+  const u = DEFENSES.find(x => x.id === id);
+  if (!u || defLv(id) >= u.max || !spend(defPrice(u))) return false;
+  S.wild.def[id] = defLv(id) + 1;
+  toast(u.em + ' ' + u.n + ' ' + defLv(id) + '단계! ' + u.d(defLv(id)), 2600);
+  saveNow();
+  return true;
+}
+function raidHtml() {
+  const W = S.wild;
+  let h = `<div class="stats"><span>👊 쫓아낸 도둑 ${fmtInt(W.bonks)}</span><span>🛡️ 완벽 방어 ${W.perfect}/${W.raids}</span><span>🐻 대장곰 ${W.bosses}</span></div>`;
+  if (RAID.on) h += advRow('🚨', '습격 중! 남은 도둑 ' + RAID.list.length, '창을 닫고 동물 우리로 가세요', advBtn('raidGo', '', '달려가기', true, 'red'), 'border:2px solid #ef4444');
+  else {
+    h += advRow('📣', '방어 연습', S.animals.length ? '도둑을 지금 불러요 (진짜처럼 돈을 가져가요)' : '기지에 동물이 있어야 해요', advBtn('raidDrill', '', '시작', S.animals.length > 0));
+    h += advRow('🔔', '습격 ' + (W.raidOn ? '켜짐' : '꺼짐'), '동물 3마리 이상 · 15번 잡은 뒤부터 몇 분마다 찾아와요', advBtn('raidToggle', '', W.raidOn ? '끄기' : '켜기', true, 'eq'));
+  }
+  h += '<h3>🏗️ 방어 시설</h3>';
+  DEFENSES.forEach(u => {
+    const lv = defLv(u.id), max = lv >= u.max;
+    h += advRow(u.em, u.n + ' ' + lv + '/' + u.max, max ? u.d(lv) : '다음: ' + u.d(lv + 1), max ? advBtn('', '', '최고', false) : advBtn('defBuy', u.id, money(defPrice(u)), S.money >= defPrice(u)));
+  });
+  h += '<h3>🕵️ 도둑 수배서</h3>';
+  RAIDERS.forEach(r => {
+    const open = r.from <= S.bestArea;
+    h += advRow(open ? r.em : '❓', open ? r.n : '아직 만나지 못함', open ? '체력 ' + r.hp + ' · 속도 ' + r.sp + (r.fly ? ' · 날아서 덫을 피해요' : '') + (r.dodge ? ' · 가끔 피해요' : '') + (r.boss ? ' · 네 번째 습격마다 등장, 유물 보유' : '') : AREAS[r.from].n + ' 이후 등장');
+  });
+  return h;
+}
+
+/* =====================================================================
+   71. 🏵️ 원정 길드 (매일 의뢰 3건 · 메달 상점 · 계급 · 원정 업적)
+   ===================================================================== */
+// 날짜로 정해지는 의뢰: 같은 날에는 언제 열어도 같아요
+function dailyJobs(day) {
+  let seed = 0;
+  for (const ch of day) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const pool = CONTRACTS.map((c, i) => i);
+  const out = [];
+  for (let n = 0; n < 3; n++) {
+    seed = (seed * 1103515245 + 12345) >>> 0;
+    out.push({ i: pool.splice((seed >>> 16) % pool.length, 1)[0], got: 0, done: 0 });
+  }
+  return out;
+}
+function ensureJobs() {
+  if (S.wild.day === today() && S.wild.job.length === 3) return;
+  S.wild.day = today();
+  S.wild.job = dailyJobs(S.wild.day);
+}
+function wildCount(k, n) {
+  ensureJobs();
+  for (const j of S.wild.job) {
+    const c = CONTRACTS[j.i];
+    if (c.k !== k || j.got >= c.need) continue;
+    j.got = Math.min(c.need, j.got + n);
+    if (j.got >= c.need) {
+      feed('🏵️ 길드 의뢰 완료: ' + c.n + ' · 모험 › 길드에서 보고해요', '#fde68a');
+      sfx(1180, .14);
+    }
+  }
+}
+function claimJob(i) {
+  const j = S.wild.job[i];
+  if (!j || j.done) return false;
+  const c = CONTRACTS[j.i];
+  if (j.got < c.need) return false;
+  j.done = 1;
+  const before = guildTier();
+  S.wild.jobs++;
+  S.wild.medal += c.med;
+  S.wild.merit += c.med;
+  const cash = advPay(advCash(c.med * 45, c.med * 200));
+  starAdd(c.med * 4);
+  const bonus = S.wild.job.every(x => x.done);
+  if (bonus) { S.wild.medal += 5; S.wild.merit += 5; }
+  toast('🏵️ 🎖️ ' + c.med + ' · 💵 ' + money(cash) + (bonus ? '<br>🎉 오늘 의뢰 모두 완료! 메달 +5' : ''), 3000);
+  coinSfx();
+  if (guildTier() > before) {
+    const r = GUILDRANK[guildTier()];
+    banner(r.em + ' ' + r.n + ' 승급!', '#fde047', 2800);
+    advLog(r.em + ' 길드 승급: ' + r.n);
+  }
+  wildAchCheck();
+  saveNow();
+  return true;
+}
+function medalBuy(id) {
+  const it = MEDALSHOP.find(x => x.id === id);
+  if (!it || !wildSpend('medal', it.price)) return false;
+  let got = it.d;
+  if (id === 'pantry') {
+    const picks = WILDING.slice().sort(() => Math.random() - .5).slice(0, 3);
+    picks.forEach(w => bagAdd(w.id, 3));
+    got = picks.map(w => w.em + '×3').join(' ');
+  } else if (id === 'stars') starAdd(40);
+  else if (id === 'down') S.wild.feather += 20;
+  else if (id === 'snacks') SNACKS.forEach(s => { S.wild.snack[s.id] = Math.min(9, (S.wild.snack[s.id] | 0) + 1); });
+  else if (id === 'relic') got = grantRelic();
+  else if (id === 'egg') S.eggs.lucky = (S.eggs.lucky | 0) + 1;
+  toast(it.em + ' ' + it.n + ' · ' + got, 2600);
+  saveNow();
+  return true;
+}
+function wildVal(k) {
+  const W = S.wild;
+  return k === 'arena' ? W.arenaBest : W[k] | 0;
+}
+function wildAchCheck() {
+  for (const a of WILDACH) {
+    if (S.wild.ach[a.id] || wildVal(a.k) < a.v) continue;
+    S.wild.ach[a.id] = 1;
+    starAdd(a.stars);
+    S.wild.medal += 2;
+    advLog('🎗️ ' + a.n);
+    feed('🎗️ 원정 업적: ' + a.n + ' (⭐' + a.stars + ' · 🎖️2)', '#fde047');
+  }
+}
+function guildHtml() {
+  ensureJobs();
+  const W = S.wild, t = guildTier(), r = GUILDRANK[t], next = GUILDRANK[t + 1];
+  let h = `<div class="stats"><span>🎖️ 메달 ${fmtInt(W.medal)}</span><span>📜 의뢰 ${fmtInt(W.jobs)}건</span></div>`;
+  h += advRow(r.em, r.n + ' (공적 ' + W.merit + ')', (buffText(r.buff) || '아직 보너스가 없어요') + (next ? `<br>다음: ${next.n} (공적 ${next.v}) ${buffText(next.buff)}<div class="xp"><i style="width:${clamp((W.merit - r.v) / (next.v - r.v) * 100, 0, 100)}%"></i></div>` : ''));
+  h += '<h3>📜 오늘의 의뢰 (모두 끝내면 메달 +5)</h3>';
+  const where = { feather: 'sky', ring: 'sky', clean: 'sky', duel: 'battle', super: 'battle', bonk: 'raid', defend: 'raid' };
+  W.job.forEach((j, i) => {
+    const c = CONTRACTS[j.i];
+    const btn = j.done ? advBtn('', '', '완료', false) : j.got >= c.need ? advBtn('job', i, '보고!', true) : advBtn('goto', where[c.k], '가기', true, 'eq');
+    h += advRow(j.done ? '✅' : '📌', c.n + ' ' + j.got + '/' + c.need, '🎖️ ' + c.med, btn);
+  });
+  h += '<h3>🛍️ 메달 상점</h3>' + MEDALSHOP.map(m => advRow(m.em, m.n, m.d, advBtn('medal', m.id, '🎖️ ' + m.price, W.medal >= m.price))).join('');
+  h += `<h3>🎗️ 원정 업적 (${WILDACH.filter(a => W.ach[a.id]).length}/${WILDACH.length})</h3>`;
+  WILDACH.forEach(a => {
+    const ok = !!W.ach[a.id];
+    h += advRow(ok ? '✅' : '⬜', a.n, a.d + ' · ' + Math.min(a.v, wildVal(a.k)) + '/' + a.v + ' · ⭐' + a.stars, '', ok ? '' : 'opacity:.7');
+  });
+  return h;
+}
+
+/* =====================================================================
+   72. 야생 원정 연결 (창 버튼 · HUD · 매 프레임)
+   ===================================================================== */
+const WILD_ACTS = {
+  wing: id => buyLevel(WINGS, 'wing', 'feather', id),
+  steerToggle: () => { S.wild.steerOn = S.wild.steerOn ? 0 : 1; saveNow(); },
+  btTeam: teamPick,
+  btChamp: i => battleStart('champ', +i),
+  btArena: () => battleStart('arena', 0),
+  btMove: i => battleAct('move', +i),
+  btSwap: i => battleAct('swap', +i),
+  btSnack: id => battleAct('snack', id),
+  btBag: () => { BT.bag = !BT.bag; },
+  btQuit: () => battleEnd(false),
+  btClose: () => battleClose(false),
+  btTrain: id => buyLevel(TRAINS, 'train', 'bp', id),
+  btBuy: buySnack,
+  raidDrill: () => { closeAll(); P.x = 12; P.z = 40; raidStart(true); },
+  raidGo,
+  raidToggle: () => { S.wild.raidOn = S.wild.raidOn ? 0 : 1; saveNow(); },
+  defBuy: buyDefense,
+  job: i => claimJob(+i),
+  medal: medalBuy
+};
+function wildDot(k) {
+  if (k === 'raid') return RAID.on;
+  if (k === 'guild') return S.wild.job.some(j => !j.done && j.got >= CONTRACTS[j.i].need);
+  if (k === 'battle') return BT.on && !BT.over;
+  return false;
+}
+const raidHud = (() => {
+  const d = document.createElement('div');
+  d.className = 'chip';
+  d.style.cssText = 'display:none;background:#991b1bd9;border-color:#fecaca;font-size:12px;cursor:pointer;pointer-events:auto';
+  d.onclick = raidGo;
+  $('hud').appendChild(d);
+  return d;
+})();
+let wildT = 0;
+function updateWildlife(dt) {
+  updateRaid(dt);
+  // 비행이 다른 이유로 끝나면 하늘 물건을 치워요
+  if (SKY.on && TH.st !== 'flight') skyClear();
+  wildT -= dt;
+  if (wildT > 0) return;
+  wildT = .4;
+  ensureJobs();
+  let text = '';
+  if (RAID.on) {
+    const out = RAID.list.filter(r => r.st === 'out').length;
+    text = `🚨 도둑 ${RAID.list.length}${out ? ' · 💰도주 ' + out : ''} · 눌러서 달려가기`;
+  }
+  if (raidHud.textContent !== text) raidHud.textContent = text;
+  raidHud.style.display = text ? 'block' : 'none';
+}
+
+/* =====================================================================
    31. 메인 루프
    ===================================================================== */
 let last = performance.now(), gt = 0, showT = 0;
@@ -5991,6 +7017,7 @@ function update(dt) {
   updateTips(dt);
   updateVisitor(dt);
   updateAdv(dt, gt);
+  updateWildlife(dt);
   animShowcase(gt);
   showT -= dt;
   if (showT <= 0) { showT = 3; updateShowcase(); }
@@ -6030,6 +7057,10 @@ function boot() {
   buildBars();
   rebuildPlot();
   advBoot();
+  raidAbort();
+  skyClear();
+  ensureJobs();
+  wildAchCheck();
   setHandFood();
   spawnBots();
   spawnHelpers();
@@ -6067,5 +7098,5 @@ if (inFrame) {
   boot();
 }
 requestAnimationFrame(loop);
-window.__ft = { adv: { mergeAdv, defSave, merge, advBonus, advOpen, advAct, renderAdv, plantCrop, plantAll, waterPlot, harvestPlot, harvestAll, cookRecipe, mealTick, makeOrder, orderProgress, claimOrder, skipOrder, RACE, raceStart, raceStep, raceJump, raceCheer, raceTeam, summonGiant, giantLand, endGiant, updateGiant3d, fillChests, chestLand, chestObjs, updateChest3d, grantRelic, forgeRelic, refreshChests, TRIAL, startTrial, trialLand, endTrial, buyDeco, buildDecos, decoGroup, masteryGain, claimMastery, mastLv, advAchCheck, advOnLand, advOnCatch, rollCatch, registerCatch, saveNow, throwPower, globalMul, luck, sellValue, rebuildPlot, labFinish, slotCap, PADS, updateAdv, CROPS, RECIPES, DECOS }, chalCheck, chalOpen, CHAL, labStart, labFinish, labCost, labLv, labTotal, LAB, resBonus, VIS, visPick, visOwned, visShow, visOpen, statsOpen, labOpen, offerTrade, openWheel, doFuse, fuseGroups, levelUpAnimal, drinkPotion, startTour, claimPass, starAdd, S: () => S, P, cam, TH, step: update, throwPress, releaseThrow, startMeter, startTrain, stopTrain, rep, hitBonus, rollCatch, openPanel, rbApply, RBSHOP, startLegend, LEG, startCarnival, CARN, feedAll, redeem, claimGifts, GIFT, setMoney: v => { S.money = v; }, setLvl: v => { S.lvl = v; }, incomePerSec, renderShop: () => renderShop(), WX, endThrow };
+window.__ft = { wild: { mergeWild, SKY, skyStart, skyPlace, skyDash, skyClear, skyTouch, wingLv, BT, battleStart, battleAct, battleEnd, battleClose, battleTeam, fighter, buySnack, RAID, raidStart, raidStep, raidTap, raidStrike, raiderHit, raidAbort, raidGo, buyDefense, dailyJobs, ensureJobs, wildCount, claimJob, medalBuy, wildAchCheck, wildBonus, advAct, advOpen, WILD_ACTS, CHAMPS }, adv: { mergeAdv, defSave, merge, advBonus, advOpen, advAct, renderAdv, plantCrop, plantAll, waterPlot, harvestPlot, harvestAll, cookRecipe, mealTick, makeOrder, orderProgress, claimOrder, skipOrder, RACE, raceStart, raceStep, raceJump, raceCheer, raceTeam, summonGiant, giantLand, endGiant, updateGiant3d, fillChests, chestLand, chestObjs, updateChest3d, grantRelic, forgeRelic, refreshChests, TRIAL, startTrial, trialLand, endTrial, buyDeco, buildDecos, decoGroup, masteryGain, claimMastery, mastLv, advAchCheck, advOnLand, advOnCatch, rollCatch, registerCatch, saveNow, throwPower, globalMul, luck, sellValue, rebuildPlot, labFinish, slotCap, PADS, updateAdv, CROPS, RECIPES, DECOS }, chalCheck, chalOpen, CHAL, labStart, labFinish, labCost, labLv, labTotal, LAB, resBonus, VIS, visPick, visOwned, visShow, visOpen, statsOpen, labOpen, offerTrade, openWheel, doFuse, fuseGroups, levelUpAnimal, drinkPotion, startTour, claimPass, starAdd, S: () => S, P, cam, TH, step: update, throwPress, releaseThrow, startMeter, startTrain, stopTrain, rep, hitBonus, rollCatch, openPanel, rbApply, RBSHOP, startLegend, LEG, startCarnival, CARN, feedAll, redeem, claimGifts, GIFT, setMoney: v => { S.money = v; }, setLvl: v => { S.lvl = v; }, incomePerSec, renderShop: () => renderShop(), WX, endThrow };
 })();

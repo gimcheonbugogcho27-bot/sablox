@@ -464,5 +464,146 @@
   ];
   const ADV = { CROPS, WILDING, RECIPES, BUFFN, CLIENTS, REPS, TRACKS, LEAGUES, GIANTS, RELICSETS, DECOS, MASTERY, ADVACH };
 
-  window.FTD = { ADV, RANKS, FRAR, SIZES, MUTS, AREAS, LANE_END, ANIMALS, FOODS, BARS, BARCOL, EGGS, RBEGGS, RBSHOP, QUESTS, ACHS };
+  /* ---------- 야생 원정: 하늘 비행 · 배틀 · 습격 · 길드 ---------- */
+  // push: 닿으면 비거리가 바뀌는 비율 (가운데 직선에는 놓이지 않아요)
+  const SKYOBJ = [
+    { id: 'feather', em: '🪶', n: '황금 깃털',   w: 34, r: 2.2, push: 0,     d: '날개를 강화하는 재료' },
+    { id: 'coin',    em: '🪙', n: '하늘 동전',   w: 24, r: 2.2, push: 0,     d: '수입에 비례하는 돈' },
+    { id: 'ring',    em: '⭕', n: '무지개 고리', w: 20, r: 2.8, push: 0,     d: '연속으로 지나면 콤보 보상' },
+    { id: 'star',    em: '🌟', n: '별똥별',      w: 6,  r: 2,   push: 0,     d: '별 패스 별을 줘요' },
+    { id: 'balloon', em: '🎈', n: '풍선',        w: 8,  r: 2.4, push: .035,  d: '비거리 +3.5%' },
+    { id: 'jet',     em: '🌀', n: '상승 기류',   w: 5,  r: 2.6, push: .06,   d: '비거리 +6%' },
+    { id: 'cloud',   em: '⛈️', n: '먹구름',      w: 8,  r: 3,   push: -.045, d: '비거리 -4.5% · 콤보 끊김', bad: 1 },
+    { id: 'crow',    em: '🐦‍⬛', n: '심술 까마귀', w: 6,  r: 2.4, push: -.03,  d: '비거리 -3% · 깃털을 뺏겨요', bad: 1 },
+    { id: 'parcel',  em: '🎁', n: '배달 꾸러미', w: 4,  r: 2.2, push: 0,     d: '요리 재료가 들어 있어요' }
+  ];
+  const WINGS = [
+    { id: 'steer',  em: '🪽', n: '조종 날개', max: 6, base: 8,  d: l => '좌우 속도 ' + (12 + l * 2.5) },
+    { id: 'magnet', em: '🧲', n: '먹이 자석', max: 5, base: 10, d: l => '줍는 범위 +' + (l * .6).toFixed(1) },
+    { id: 'dash',   em: '🚀', n: '꼬마 로켓', max: 4, base: 15, d: l => '던질 때마다 부스트 ' + l + '번' },
+    { id: 'shield', em: '🫧', n: '비눗방울',  max: 3, base: 20, d: l => '방해물 ' + l + '번 막기' },
+    { id: 'lucky',  em: '🍀', n: '행운 바람', max: 5, base: 12, d: l => '하늘 물건 +' + l * 2 + '개' }
+  ];
+
+  // strong: 이 몸 모양에게 1.5배 피해를 줘요
+  const BODIES = {
+    quad:    { n: '네 발',  em: '🐾', spd: 12, hp: 1,    atk: 1,    strong: ['biped', 'hop'] },
+    bird:    { n: '새',     em: '🪶', spd: 16, hp: .85,  atk: 1.05, strong: ['insect', 'serpent'] },
+    fish:    { n: '물고기', em: '🐟', spd: 13, hp: .95,  atk: 1,    strong: ['dino', 'crab'] },
+    octo:    { n: '문어',   em: '🐙', spd: 9,  hp: 1.1,  atk: .95,  strong: ['fish', 'quad'] },
+    serpent: { n: '뱀',     em: '🐍', spd: 11, hp: .95,  atk: 1.1,  strong: ['hop', 'quad'] },
+    biped:   { n: '두 발',  em: '🦶', spd: 11, hp: 1,    atk: 1.05, strong: ['serpent', 'octo'] },
+    insect:  { n: '곤충',   em: '🐞', spd: 15, hp: .8,   atk: 1.1,  strong: ['blob', 'biped'] },
+    blob:    { n: '말랑이', em: '🫠', spd: 7,  hp: 1.35, atk: .85,  strong: ['crab', 'bird'] },
+    crab:    { n: '게',     em: '🦀', spd: 8,  hp: 1.2,  atk: .95,  strong: ['octo', 'insect'] },
+    hop:     { n: '깡충이', em: '🐇', spd: 17, hp: .85,  atk: 1,    strong: ['bird', 'fish'] },
+    dino:    { n: '공룡',   em: '🦖', spd: 10, hp: 1.15, atk: 1.15, strong: ['quad', 'blob'] }
+  };
+  // 모든 동물: 기본 공격(기운 회복) + 몸 모양마다 다른 기술 2개
+  const BASIC_MOVE = { n: '몸통 박치기', em: '💥', cost: -1, pow: 1 };
+  const MOVES = {
+    quad:    [{ n: '물어뜯기',    em: '🦷', cost: 2, pow: 1.7 },                 { n: '울부짖기',   em: '📢', cost: 2, pow: 0, atkUp: .3 }],
+    bird:    [{ n: '급강하',      em: '☄️', cost: 3, pow: 2.1, first: 1 },       { n: '깃털 바람',  em: '🌬️', cost: 2, pow: .9, atkDown: .2 }],
+    fish:    [{ n: '물대포',      em: '💦', cost: 2, pow: 1.6, pierce: 1 },      { n: '거품 방패',  em: '🫧', cost: 2, pow: 0, guard: .55 }],
+    octo:    [{ n: '먹물 뿌리기', em: '🌑', cost: 2, pow: .8, atkDown: .3 },     { n: '여덟 번 치기', em: '🐙', cost: 4, pow: .55, hits: 5 }],
+    serpent: [{ n: '독니',        em: '☠️', cost: 2, pow: .9, poison: 3 },       { n: '휘감기',     em: '➰', cost: 3, pow: 1.2, stun: .6 }],
+    biped:   [{ n: '연속 주먹',   em: '👊', cost: 2, pow: .65, hits: 3 },        { n: '심호흡',     em: '🧘', cost: 1, pow: 0, heal: .22 }],
+    insect:  [{ n: '독침',        em: '📌', cost: 2, pow: 1.1, poison: 2 },      { n: '잽싼 습격',  em: '⚡', cost: 2, pow: 1.4, first: 1 }],
+    blob:    [{ n: '꿀꺽 흡수',   em: '🍮', cost: 3, pow: 1.2, drain: .6 },      { n: '탱탱 방어',  em: '🛡️', cost: 1, pow: 0, guard: .5 }],
+    crab:    [{ n: '집게 찝기',   em: '✂️', cost: 3, pow: 2, pierce: 1 },        { n: '껍데기 숨기', em: '🐚', cost: 2, pow: 0, guard: .65, heal: .1 }],
+    hop:     [{ n: '뒷발 차기',   em: '🦵', cost: 3, pow: 1.8, stun: .35 },      { n: '깡충 회피',  em: '💨', cost: 1, pow: .5, dodge: 1, first: 1 }],
+    dino:    [{ n: '꼬리 휘두르기', em: '🌪️', cost: 3, pow: 2.2 },               { n: '대지 포효',  em: '🌋', cost: 4, pow: 1.1, stun: .5, atkDown: .2 }]
+  };
+  // rank: 상대 동물 순위, size: 크기, lv: 간식 레벨, ai: 똑똑한 정도
+  const CHAMPS = [
+    { n: '새싹 사육사 두리', em: '🧒', rank: 2, size: 1, lv: 1,  ai: .2 },
+    { n: '사바나 길잡이',    em: '🧭', rank: 2, size: 1, lv: 3,  ai: .3 },
+    { n: '모래바람 상인',    em: '🐪', rank: 3, size: 1, lv: 3,  ai: .35 },
+    { n: '정글 탐험가',      em: '🤠', rank: 3, size: 1, lv: 5,  ai: .4 },
+    { n: '파도 선장',        em: '⚓', rank: 4, size: 1, lv: 5,  ai: .45 },
+    { n: '산악 구조대',      em: '🧗', rank: 4, size: 2, lv: 6,  ai: .5 },
+    { n: '타이가 사냥지기',  em: '🪓', rank: 4, size: 2, lv: 8,  ai: .55 },
+    { n: '얼음 여왕',        em: '👸', rank: 5, size: 2, lv: 8,  ai: .6 },
+    { n: '아홉째 관문지기',  em: '💂', rank: 5, size: 2, lv: 10, ai: .65 },
+    { n: '열째 관문 박사',   em: '🧑‍🔬', rank: 5, size: 2, lv: 12, ai: .7 },
+    { n: '깊은 곳의 현자',   em: '🧙', rank: 6, size: 2, lv: 12, ai: .72 },
+    { n: '그림자 조련사',    em: '🥷', rank: 6, size: 2, lv: 14, ai: .75 },
+    { n: '불꽃 대장',        em: '🧑‍🚒', rank: 6, size: 3, lv: 14, ai: .8 },
+    { n: '별 관측자',        em: '🔭', rank: 7, size: 2, lv: 16, ai: .83 },
+    { n: '시간 여행자',      em: '⌛', rank: 7, size: 3, lv: 17, ai: .86 },
+    { n: '로봇 감독관',      em: '🤖', rank: 7, size: 3, lv: 19, ai: .9 },
+    { n: '전설의 대조련사',  em: '👑', rank: 8, size: 3, lv: 20, ai: .95 }
+  ];
+  const TRAINS = [
+    { id: 'hp',    em: '❤️', n: '체력 단련', max: 10, base: 4,  d: l => '아군 체력 +' + l * 5 + '%' },
+    { id: 'atk',   em: '⚔️', n: '공격 연습', max: 10, base: 5,  d: l => '아군 공격 +' + l * 4 + '%' },
+    { id: 'spark', em: '🔋', n: '기운 주머니', max: 3, base: 12, d: l => '시작 기운 +' + l },
+    { id: 'crit',  em: '🎯', n: '급소 공부', max: 5,  base: 8,  d: l => '치명타 확률 ' + (5 + l * 4) + '%' }
+  ];
+  const SNACKS = [
+    { id: 'bandage', em: '🩹', n: '반창고',      cost: 25, min: 80,  d: '나선 동물 체력 45% 회복' },
+    { id: 'drink',   em: '🧃', n: '기운 주스',   cost: 20, min: 60,  d: '나선 동물 기운 +4' },
+    { id: 'bomb',    em: '🧨', n: '고추 폭죽',   cost: 45, min: 150, d: '상대 체력 25% 피해' },
+    { id: 'revive',  em: '💫', n: '부활 사탕',   cost: 90, min: 400, d: '쓰러진 동물 하나를 절반 체력으로' }
+  ];
+
+  // hp: 때려야 하는 횟수, steal: 훔치는 돈(초당 수입의 몇 초치)
+  const RAIDERS = [
+    { id: 'raccoon', n: '너구리 도둑', em: '🦝', t: 'quad',  c: '#6b7280', c2: '#1f2937', s: .9,  hp: 2,  sp: 4.2, steal: 40,  from: 0 },
+    { id: 'rat',     n: '쥐 떼 두목',  em: '🐀', t: 'quad',  c: '#a8a29e', c2: '#f9a8d4', s: .6,  hp: 1,  sp: 6,   steal: 20,  from: 0 },
+    { id: 'crow',    n: '까마귀 소매치기', em: '🐦', t: 'bird', c: '#1f2937', c2: '#facc15', s: .8, hp: 2, sp: 6.5, steal: 30, from: 1, fly: 2.4 },
+    { id: 'fox',     n: '꾀돌이 여우', em: '🦊', t: 'quad',  c: '#ea580c', c2: '#fff7ed', s: 1,   hp: 3,  sp: 5.6, steal: 60,  from: 2, dodge: .25 },
+    { id: 'monkey',  n: '장난 원숭이', em: '🐒', t: 'biped', c: '#92400e', c2: '#fde68a', s: 1,   hp: 3,  sp: 5,   steal: 70,  from: 3, dodge: .2 },
+    { id: 'wolf',    n: '외눈 늑대',   em: '🐺', t: 'quad',  c: '#475569', c2: '#e2e8f0', s: 1.3, hp: 5,  sp: 4.6, steal: 100, from: 5 },
+    { id: 'bandit',  n: '복면 대장곰', em: '🐻', t: 'biped', c: '#451a03', c2: '#ef4444', s: 2.1, hp: 14, sp: 2.6, steal: 240, from: 2, boss: 1 }
+  ];
+  const DEFENSES = [
+    { id: 'scare', em: '🧑‍🌾', n: '허수아비',   max: 5, cost: 60,  min: 500,   d: l => '도둑 속도 -' + l * 7 + '%' },
+    { id: 'trap',  em: '🪤', n: '바나나 덫',   max: 5, cost: 120, min: 1500,  d: l => '울타리를 넘을 때 ' + l * 14 + '% 확률로 미끄러짐' },
+    { id: 'dog',   em: '🐕', n: '경비견 콩이', max: 5, cost: 200, min: 4000,  d: l => l ? '스스로 쫓아가 ' + (3.2 - l * .4).toFixed(1) + '초마다 물어요' : '도둑을 대신 쫓아요' },
+    { id: 'glove', em: '🥊', n: '왕 장갑',     max: 3, cost: 350, min: 9000,  d: l => '한 번에 ' + (1 + l) + ' 피해' },
+    { id: 'safe',  em: '🔐', n: '튼튼 금고',   max: 5, cost: 150, min: 2500,  d: l => '도둑맞는 돈 -' + l * 15 + '%' }
+  ];
+
+  const CONTRACTS = [
+    { k: 'feather', n: '깃털 모으기',      need: 15, med: 3 },
+    { k: 'ring',    n: '고리 통과',        need: 10, med: 3 },
+    { k: 'clean',   n: '무사고 비행',      need: 3,  med: 4 },
+    { k: 'duel',    n: '배틀 승리',        need: 3,  med: 4 },
+    { k: 'super',   n: '상성 공격 적중',   need: 8,  med: 3 },
+    { k: 'bonk',    n: '도둑 쫓아내기',    need: 6,  med: 4 },
+    { k: 'defend',  n: '습격 완벽 방어',   need: 1,  med: 5 }
+  ];
+  const GUILDRANK = [
+    { v: 0,    n: '견습 대원',   em: '🔰', buff: {} },
+    { v: 20,   n: '정찰 대원',   em: '🥉', buff: { luck: .05 } },
+    { v: 60,   n: '숙련 대원',   em: '🥈', buff: { luck: .1, cash: .05 } },
+    { v: 140,  n: '정예 대원',   em: '🥇', buff: { luck: .15, cash: .1, pow: .02 } },
+    { v: 300,  n: '원정 대장',   em: '🏵️', buff: { luck: .2, cash: .18, pow: .04, size: .1 } },
+    { v: 600,  n: '야생의 전설', em: '👑', buff: { luck: .3, cash: .3, pow: .06, size: .2, mut: .15 } }
+  ];
+  const MEDALSHOP = [
+    { id: 'pantry', em: '🧺', n: '재료 바구니',   price: 4,  d: '야생 재료 3종 ×3' },
+    { id: 'stars',  em: '⭐', n: '별 주머니',     price: 5,  d: '별 40개' },
+    { id: 'down',   em: '🪶', n: '깃털 묶음',     price: 5,  d: '황금 깃털 20개' },
+    { id: 'snacks', em: '🩹', n: '배틀 도시락',   price: 6,  d: '배틀 간식 4종 하나씩' },
+    { id: 'relic',  em: '🏺', n: '낡은 유물 상자', price: 14, d: '유물 하나' },
+    { id: 'egg',    em: '🥚', n: '행운의 알',     price: 25, d: '알 창에서 열 수 있어요' }
+  ];
+  const WILDACH = [
+    { id: 'fly100',  n: '첫 활공',       d: '깃털 100개 모으기',   k: 'feathers', v: 100,  stars: 20 },
+    { id: 'fly1500', n: '하늘의 주인',   d: '깃털 1500개 모으기',  k: 'feathers', v: 1500, stars: 90 },
+    { id: 'combo8',  n: '고리의 달인',   d: '고리 8연속 통과',     k: 'combo',    v: 8,    stars: 40 },
+    { id: 'badge1',  n: '첫 배지',       d: '챔피언 1명 이기기',   k: 'badges',   v: 1,    stars: 15 },
+    { id: 'badge9',  n: '배지 수집가',   d: '챔피언 9명 이기기',   k: 'badges',   v: 9,    stars: 80 },
+    { id: 'badge17', n: '배틀 마스터',   d: '모든 챔피언 이기기',  k: 'badges',   v: 17,   stars: 250 },
+    { id: 'arena10', n: '투기장의 별',   d: '투기장 10연승',       k: 'arena',    v: 10,   stars: 70 },
+    { id: 'bonk30',  n: '동네 파수꾼',   d: '도둑 30마리 쫓기',    k: 'bonks',    v: 30,   stars: 30 },
+    { id: 'boss5',   n: '곰 잡는 사람',  d: '대장곰 5번 쫓기',     k: 'bosses',   v: 5,    stars: 80 },
+    { id: 'wall10',  n: '철벽 기지',     d: '완벽 방어 10번',      k: 'perfect',  v: 10,   stars: 60 },
+    { id: 'job30',   n: '성실한 대원',   d: '길드 의뢰 30건',      k: 'jobs',     v: 30,   stars: 80 }
+  ];
+  const WILD = { SKYOBJ, WINGS, BODIES, BASIC_MOVE, MOVES, CHAMPS, TRAINS, SNACKS, RAIDERS, DEFENSES, CONTRACTS, GUILDRANK, MEDALSHOP, WILDACH };
+
+  window.FTD = { WILD, ADV, RANKS, FRAR, SIZES, MUTS, AREAS, LANE_END, ANIMALS, FOODS, BARS, BARCOL, EGGS, RBEGGS, RBSHOP, QUESTS, ACHS };
 })();
