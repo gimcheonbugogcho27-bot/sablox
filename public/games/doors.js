@@ -6936,6 +6936,1564 @@ renderStats = function () {
 };
 
 /* ============================================================
+   ⛏️ 지하 갱도 원정: 데이터
+   호텔 아래의 미로 갱도. 퓨즈를 찾아 승강기를 살리고,
+   전리품을 챙겨 올라갈지 더 깊이 내려갈지 고르는 별도 모드예요.
+   ============================================================ */
+const MN_CELL = 4;          // 칸 크기
+const MN_H = 3.6;           // 갱도 높이
+
+const MN_ORES = {
+  copper:  { e: '🟤', n: '구리',   c: 0xc8743a, gold: 8,   from: 1,  hard: 1.4 },
+  silver:  { e: '⚪', n: '은',     c: 0xd8e0ea, gold: 18,  from: 2,  hard: 1.8 },
+  amber:   { e: '🟠', n: '호박석', c: 0xffa820, gold: 30,  from: 4,  hard: 2.0 },
+  crystal: { e: '🔷', n: '수정',   c: 0x50d8ff, gold: 48,  from: 6,  hard: 2.5 },
+  ruby:    { e: '🔴', n: '홍옥',   c: 0xff3860, gold: 80,  from: 9,  hard: 3.0 },
+  star:    { e: '🌟', n: '별조각', c: 0xfff070, gold: 180, from: 13, hard: 3.8 }
+};
+const MN_ORE_IDS = Object.keys(MN_ORES);
+
+const MN_BIOMES = [
+  { id: 'shaft',   n: '버려진 갱도', floor: 0x3a2e22, wall: 0x5c4630, weak: 0x8a7050, fog: 0x0a0704, lamp: 0xffb868, from: 1 },
+  { id: 'fungus',  n: '균류 굴',     floor: 0x243428, wall: 0x35584a, weak: 0x6a8a60, fog: 0x040c08, lamp: 0x90ffb0, from: 4 },
+  { id: 'crystal', n: '수정 동굴',   floor: 0x2a2c48, wall: 0x484c80, weak: 0x7a80b8, fog: 0x06061a, lamp: 0xa0c0ff, from: 8 },
+  { id: 'magma',   n: '용암 심층',   floor: 0x2c1814, wall: 0x50261c, weak: 0x8a4430, fog: 0x140402, lamp: 0xff8050, from: 12 }
+];
+
+const MN_FOES = {
+  crawler: { e: '🦎', n: '기어다니는 것', c: 0x6a2020, speed: 3.4, dmg: 22, from: 1, sight: 16, hear: 5,
+    tip: '눈으로 보고 쫓아와요. 모퉁이를 돌아 시야를 끊거나 사물함에 숨으세요.' },
+  listener: { e: '👂', n: '귀 큰 그림자', c: 0x303050, speed: 4.1, dmg: 30, from: 3, sight: 0, hear: 17,
+    tip: '앞을 못 봐요. 웅크려 걸으면 바로 옆을 지나가도 몰라요. 돌멩이로 따돌릴 수 있어요.' },
+  statue:  { e: '🗿', n: '우는 석상', c: 0x8a8a90, speed: 5.0, dmg: 35, from: 5, sight: 20, hear: 0,
+    tip: '쳐다보는 동안에는 꼼짝 못 해요. 시선을 떼지 말고 뒤로 물러나세요.' },
+  spore:   { e: '🍄', n: '포자 버섯', c: 0x80c040, speed: 0, dmg: 9, from: 4, sight: 0, hear: 0,
+    tip: '가까이 가면 독 포자를 뿜어요. 돌아가거나 폭약으로 없애세요.' },
+  ghost:   { e: '👻', n: '옛 광부의 혼', c: 0x90d0ff, speed: 1.7, dmg: 18, from: 7, sight: 99, hear: 99,
+    tip: '벽을 통과해요. 느리지만 끈질겨요. 조명탄 불빛을 아주 싫어해요.' },
+  worm:    { e: '🪱', n: '심층 지렁이', c: 0xa05060, speed: 2.6, dmg: 40, from: 5, sight: 99, hear: 99,
+    tip: '5층마다 깨어나요. 화로 세 곳에 불을 붙이면 달아나고 승강기가 열려요.' }
+};
+
+const MN_TOOLS = {
+  dynamite: { e: '🧨', n: '폭약',     price: 90,  max: 5, desc: '2초 뒤 폭발. 금 간 벽을 부수고 괴물을 기절시켜요' },
+  flare:    { e: '🎇', n: '조명탄',   price: 70,  max: 5, desc: '12초 동안 환해지고 혼과 지렁이가 물러나요' },
+  stone:    { e: '🪨', n: '돌멩이',   price: 20,  max: 9, desc: '앞쪽에 던져 소리를 듣는 괴물을 유인해요' },
+  medkit:   { e: '🩹', n: '구급상자', price: 110, max: 4, desc: '체력 +45' },
+  oil:      { e: '🛢️', n: '등유',     price: 50,  max: 5, desc: '등불 연료 +50' }
+};
+const MN_TOOL_IDS = Object.keys(MN_TOOLS);
+
+const MN_FORGE = {
+  pick:  { e: '⛏️', n: '곡괭이',   max: 5, desc: l => '채굴 속도 +' + l * 18 + '%', cost: { copper: 4 }, gold: 120 },
+  lamp:  { e: '🏮', n: '등불 통',  max: 5, desc: l => '연료 최대치 +' + l * 20, cost: { copper: 3, silver: 2 }, gold: 140 },
+  vest:  { e: '🦺', n: '광부 조끼', max: 5, desc: l => '원정 체력 +' + l * 12, cost: { silver: 3 }, gold: 180 },
+  boots: { e: '🥾', n: '징 박은 장화', max: 4, desc: l => '이동 속도 +' + l * 5 + '% · 발소리 -' + l * 10 + '%', cost: { amber: 2, copper: 4 }, gold: 220 },
+  bag:   { e: '🎒', n: '광석 자루', max: 5, desc: l => '광석 보관 +' + l * 8 + '개', cost: { copper: 5, amber: 1 }, gold: 150 },
+  safe:  { e: '📜', n: '조난 보험', max: 4, desc: l => '쓰러져도 전리품 ' + (30 + l * 12) + '% 회수', cost: { silver: 4, crystal: 1 }, gold: 300 },
+  sense: { e: '🧭', n: '광맥 감각', max: 3, desc: l => ['지도에 광맥 표시', '퓨즈까지 표시', '괴물까지 표시'].slice(0, l).join(' · ') || '지도 강화', cost: { crystal: 2, amber: 3 }, gold: 400 },
+  start: { e: '🛗', n: '승강기 연장', max: 3, desc: l => '원정 시작 층 선택: ' + (1 + l * 4) + '층까지', cost: { crystal: 3, ruby: 1 }, gold: 600 }
+};
+const MN_FORGE_IDS = Object.keys(MN_FORGE);
+
+const MN_BOONS = [
+  { id: 'swift',  e: '💨', n: '가벼운 발',     desc: '이동 +12%' },
+  { id: 'tough',  e: '🪨', n: '돌 같은 몸',    desc: '받는 피해 -20%' },
+  { id: 'miner',  e: '⛏️', n: '타고난 광부',   desc: '채굴 속도 +40%' },
+  { id: 'lucky',  e: '🍀', n: '두 배 광맥',    desc: '35% 확률로 광석 하나 더' },
+  { id: 'ember',  e: '🔥', n: '꺼지지 않는 불씨', desc: '연료 소모 -35%' },
+  { id: 'hush',   e: '🤫', n: '숨죽인 걸음',   desc: '발소리 -50%' },
+  { id: 'leech',  e: '❤️', n: '광맥의 온기',   desc: '광맥을 캘 때마다 체력 +4' },
+  { id: 'greed',  e: '💰', n: '탐욕',          desc: '원정 골드 +30%, 괴물 속도 +8%' },
+  { id: 'boom',   e: '💥', n: '큰 폭발',       desc: '폭약 범위 +60%, 폭약 2개 지급' },
+  { id: 'eye',    e: '👁️', n: '어둠 눈',       desc: '빛이 닿는 거리 +35%' },
+  { id: 'second', e: '🕊️', n: '마지막 숨',     desc: '한 번 쓰러지면 체력 40으로 일어나요' },
+  { id: 'map',    e: '🗺️', n: '낡은 측량도',   desc: '이후 모든 층의 지형을 처음부터 보여줘요' }
+];
+
+const MN_MODS = [
+  { id: 'none',   n: '',            desc: '' },
+  { id: 'rich',   n: '✨ 풍부한 광맥', desc: '광맥이 훨씬 많아요' },
+  { id: 'dark',   n: '🌑 짙은 어둠',   desc: '빛이 멀리 가지 못해요' },
+  { id: 'quake',  n: '🌋 불안한 지반', desc: '가끔 돌이 떨어져요. 노란 원을 피하세요' },
+  { id: 'crowd',  n: '🕷️ 우글우글',   desc: '괴물이 더 많지만 층 보상이 커요' },
+  { id: 'supply', n: '📦 잊힌 보급고', desc: '상자와 등유가 많아요' }
+];
+
+const MN_GOALS = [
+  { id: 'ore',    t: n => '광석 ' + n + '개 가지고 귀환', base: 12, key: 'ore' },
+  { id: 'depth',  t: n => n + '층까지 내려가 귀환',       base: 4,  key: 'depth' },
+  { id: 'chest',  t: n => '보급 상자 ' + n + '개 열기',   base: 3,  key: 'chest' },
+  { id: 'rescue', t: n => '갇힌 광부 ' + n + '명 구출',   base: 1,  key: 'rescue' },
+  { id: 'blast',  t: n => '폭약으로 벽 ' + n + '칸 부수기', base: 3, key: 'blast' },
+  { id: 'fuse',   t: n => '퓨즈 ' + n + '개 끼우기',      base: 7,  key: 'fuse' }
+];
+/* ============================================================
+   ⛏️ 갱도: 저장 / 도우미
+   ============================================================ */
+function mnDefault() {
+  return {
+    ores: {}, tools: { dynamite: 1, stone: 3 }, forge: {}, best: 0, runs: 0, ext: 0, deaths: 0, mined: 0, chests: 0, rescued: 0,
+    blasted: 0, fused: 0, worms: 0, seen: {}, claim: {}, goals: null, goalDay: '', goalsDone: 0, bestHaul: 0, startAt: 1, hint: 0, log: []
+  };
+}
+function mnFill(v) {
+  const out = Object.assign(mnDefault(), v && typeof v === 'object' ? v : {});
+  ['ores', 'tools', 'forge', 'seen', 'claim'].forEach(k => { if (!out[k] || typeof out[k] !== 'object') out[k] = {}; });
+  if (!Array.isArray(out.log)) out.log = [];
+  if (out.goals && !Array.isArray(out.goals)) out.goals = null;
+  return out;
+}
+S.mine = mnDefault();
+const _mergeSaveMine = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveMine(save);
+  S.mine = mnFill(save && save.mine);
+};
+
+const mnLv = id => Math.min(MN_FORGE[id].max, S.mine.forge[id] | 0);
+const mnOre = id => S.mine.ores[id] | 0;
+const mnTool = id => S.mine.tools[id] | 0;
+const mnBoon = id => !!(MN && MN.boons[id]);
+const mnBiome = depth => MN_BIOMES.reduce((a, b) => (depth >= b.from ? b : a), MN_BIOMES[0]);
+const mnBagCap = () => 24 + 8 * mnLv('bag');
+const mnMaxFuel = () => 100 + 20 * mnLv('lamp');
+const mnMaxStart = () => Math.max(1, Math.min(1 + 4 * mnLv('start'), S.mine.best));
+
+function mnForgeCost(id) {
+  const f = MN_FORGE[id], lv = mnLv(id);
+  const ores = {};
+  Object.keys(f.cost).forEach(o => { ores[o] = Math.ceil(f.cost[o] * (1 + lv * 0.9)); });
+  return { ores, gold: Math.round(f.gold * Math.pow(1.7, lv)) };
+}
+function mnCanForge(id) {
+  if (mnLv(id) >= MN_FORGE[id].max) return false;
+  const c = mnForgeCost(id);
+  return S.gold >= c.gold && Object.keys(c.ores).every(o => mnOre(o) >= c.ores[o]);
+}
+function mnDoForge(id) {
+  if (!mnCanForge(id)) return false;
+  const c = mnForgeCost(id);
+  S.gold -= c.gold;
+  Object.keys(c.ores).forEach(o => { S.mine.ores[o] = mnOre(o) - c.ores[o]; });
+  S.mine.forge[id] = mnLv(id) + 1;
+  Snd.win(); checkAch(); persist();
+  return true;
+}
+function mnBuyTool(id) {
+  const t = MN_TOOLS[id];
+  if (!t || mnTool(id) >= t.max || S.gold < t.price) return false;
+  S.gold -= t.price;
+  S.mine.tools[id] = mnTool(id) + 1;
+  Snd.gold(); persist();
+  return true;
+}
+function mnSellOre(id, n) {
+  n = Math.min(n, mnOre(id));
+  if (n <= 0) return 0;
+  const g = n * MN_ORES[id].gold;
+  S.mine.ores[id] = mnOre(id) - n;
+  S.gold += g; S.totalGold += g;
+  Snd.gold(); checkAch(); persist();
+  return g;
+}
+// 광석 → 호텔 공방 재료 교환
+const MN_TRADES = [
+  { ore: 'copper', n: 3, mat: 'iron' }, { ore: 'silver', n: 2, mat: 'gear' }, { ore: 'amber', n: 1, mat: 'wax' }, { ore: 'crystal', n: 1, mat: 'glass' }
+];
+function mnTrade(k) {
+  const t = MN_TRADES[k];
+  if (!t || mnOre(t.ore) < t.n || matCount(t.mat) >= MAT_CAP) return false;
+  S.mine.ores[t.ore] = mnOre(t.ore) - t.n;
+  S.wsh.mats[t.mat] = matCount(t.mat) + 1;
+  Snd.tone(700, 0.1, 'triangle', 0.05, 200); persist();
+  return true;
+}
+
+// ---------- 오늘의 광산 의뢰 (3개) ----------
+function mnDayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function mnGoals() {
+  const key = mnDayKey();
+  if (S.mine.goalDay === key && S.mine.goals) return S.mine.goals;
+  let h = 0;
+  for (const ch of key) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
+  const pool = MN_GOALS.slice(), out = [];
+  while (out.length < 3) {
+    h = (h * 48271 + 11) >>> 0;
+    const g = pool.splice(h % pool.length, 1)[0];
+    const tier = out.length + 1;
+    const need = g.key === 'depth' ? g.base + (tier - 1) * 2 : g.base * tier;
+    out.push({ id: g.id, need, have: 0, done: false, r: 120 * tier });
+  }
+  S.mine.goalDay = key; S.mine.goals = out;
+  return out;
+}
+function mnGoalAdd(key, n, absolute) {
+  mnGoals().forEach(g => {
+    if (g.id !== key || g.done) return;
+    g.have = absolute ? Math.max(g.have, n) : g.have + n;
+    if (g.have >= g.need) {
+      g.have = g.need; g.done = true;
+      S.gold += g.r; S.totalGold += g.r; S.mine.goalsDone++;
+      const def = MN_GOALS.find(x => x.id === g.id);
+      SBX.toast('📋 의뢰 완료: ' + def.t(g.need) + ' (+' + g.r + ')', '#86efac');
+    }
+  });
+}
+/* ============================================================
+   ⛏️ 갱도: 층 생성 (미로 + 빈터 + 물건 배치)
+   ============================================================ */
+let MN = null;              // 진행 중인 원정 (null 이면 호텔)
+const MN_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+function mnRng(seed) {
+  let s = (seed % 2147483646) + 1;
+  return () => (s = (s * 48271) % 2147483647) / 2147483647;
+}
+const mnIdx = (L, cx, cz) => cz * L.n + cx;
+const mnInside = (L, cx, cz) => cx >= 0 && cz >= 0 && cx < L.n && cz < L.n;
+const mnSolid = (L, cx, cz) => !mnInside(L, cx, cz) || L.grid[mnIdx(L, cx, cz)] > 0;
+const mnCellOf = v => Math.floor(v / MN_CELL);
+const mnCenter = c => c * MN_CELL + MN_CELL / 2;
+
+function mnCarve(L, r) {
+  const n = L.n;
+  L.grid.fill(1);
+  const stack = [[1, 1]];
+  L.grid[mnIdx(L, 1, 1)] = 0;
+  while (stack.length) {
+    const [x, z] = stack[stack.length - 1];
+    const open = MN_DIRS.filter(([dx, dz]) => {
+      const nx = x + dx * 2, nz = z + dz * 2;
+      return nx > 0 && nz > 0 && nx < n - 1 && nz < n - 1 && L.grid[mnIdx(L, nx, nz)] === 1;
+    });
+    if (!open.length) { stack.pop(); continue; }
+    const [dx, dz] = open[Math.floor(r() * open.length)];
+    L.grid[mnIdx(L, x + dx, z + dz)] = 0;
+    L.grid[mnIdx(L, x + dx * 2, z + dz * 2)] = 0;
+    stack.push([x + dx * 2, z + dz * 2]);
+  }
+  // 고리 만들기: 막다른 길만 있으면 도망칠 곳이 없다
+  for (let z = 1; z < n - 1; z++) for (let x = 1; x < n - 1; x++) {
+    const k = mnIdx(L, x, z);
+    if (L.grid[k] !== 1 || (x + z) % 2 === 0) continue;
+    const roll = r();
+    if (roll < 0.14) L.grid[k] = 0;
+    else if (roll < 0.24) L.grid[k] = 2;       // 금 간 벽 (폭약)
+  }
+  // 빈터
+  const halls = 2 + Math.floor(r() * 2);
+  for (let h = 0; h < halls; h++) {
+    const x = 1 + Math.floor(r() * (n - 4)), z = 1 + Math.floor(r() * (n - 4));
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) L.grid[mnIdx(L, x + a, z + b)] = 0;
+  }
+  // 폭약 지름길이 층마다 몇 군데는 있도록 모자라면 채운다
+  const thin = [];
+  for (let z = 1; z < n - 1; z++) for (let x = 1; x < n - 1; x++) if (L.grid[mnIdx(L, x, z)] === 1 && (x + z) % 2) thin.push(mnIdx(L, x, z));
+  let weak = L.grid.filter(v => v === 2).length;
+  while (weak < 3 && thin.length) { L.grid[thin.splice(Math.floor(r() * thin.length), 1)[0]] = 2; weak++; }
+}
+// 시작 칸으로부터의 거리장. 같은 버퍼를 재사용한다.
+function mnFlood(L, cx, cz, out) {
+  out.fill(-1);
+  if (mnSolid(L, cx, cz)) return out;
+  const q = L.queue;
+  let head_ = 0, tail = 0;
+  q[tail++] = mnIdx(L, cx, cz);
+  out[q[0]] = 0;
+  while (head_ < tail) {
+    const k = q[head_++], x = k % L.n, z = (k - x) / L.n;
+    for (let d = 0; d < 4; d++) {
+      const nx = x + MN_DIRS[d][0], nz = z + MN_DIRS[d][1];
+      if (mnSolid(L, nx, nz)) continue;
+      const j = mnIdx(L, nx, nz);
+      if (out[j] >= 0) continue;
+      out[j] = out[k] + 1;
+      q[tail++] = j;
+    }
+  }
+  return out;
+}
+function mnFreeCells(L) {
+  const list = [];
+  for (let k = 0; k < L.grid.length; k++) if (L.grid[k] === 0 && L.from[k] >= 0) list.push({ cx: k % L.n, cz: Math.floor(k / L.n), d: L.from[k] });
+  return list;
+}
+function mnTake(L, r, minD, maxD) {
+  const free = L.free;
+  const ok = [];
+  for (let k = 0; k < free.length; k++) if (free[k].d >= minD && free[k].d <= (maxD || 1e9)) ok.push(k);
+  if (!free.length) return null;
+  const k = ok.length ? ok[Math.floor(r() * ok.length)] : Math.floor(r() * free.length);
+  return free.splice(k, 1)[0];
+}
+function mnObj(L, type, cell, extra) {
+  if (!cell) return null;
+  const o = Object.assign({ type, cx: cell.cx, cz: cell.cz, x: mnCenter(cell.cx), z: mnCenter(cell.cz), used: false, mesh: null }, extra || {});
+  // 벽에 붙는 물건은 가까운 벽 쪽으로 밀어 둔다
+  if (type === 'ore' || type === 'locker' || type === 'fuse') {
+    const w = MN_DIRS.find(([dx, dz]) => mnSolid(L, cell.cx + dx, cell.cz + dz));
+    if (w) { o.x += w[0] * 1.35; o.z += w[1] * 1.35; }
+  }
+  L.objs.push(o);
+  return o;
+}
+function mnOrePick(depth, r) {
+  const pool = MN_ORE_IDS.filter(id => MN_ORES[id].from <= depth);
+  // 새로 열린 광석일수록 드물게
+  let total = 0;
+  const w = pool.map((id, k) => { const v = 1 / (1 + k * 0.55) + (depth - MN_ORES[id].from) * 0.02; total += v; return v; });
+  let roll = r() * total;
+  for (let k = 0; k < pool.length; k++) { roll -= w[k]; if (roll <= 0) return pool[k]; }
+  return pool[0];
+}
+function mnMakeLevel(depth, seed) {
+  const r = mnRng(seed);
+  const boss = depth % 5 === 0;
+  const n = boss ? 13 : Math.min(21, 11 + 2 * Math.floor(depth / 3));
+  const L = {
+    depth, n, boss, objs: [], foes: [], grid: new Uint8Array(n * n), seen: new Uint8Array(n * n),
+    from: new Int16Array(n * n), toP: new Int16Array(n * n), queue: new Int16Array(n * n),
+    mod: 'none', need: 0, have: 0, power: false
+  };
+  mnCarve(L, r);
+  mnFlood(L, 1, 1, L.from);
+  L.free = mnFreeCells(L).filter(c => c.d > 1);
+  const far = L.free.reduce((a, c) => (c.d > a.d ? c : a), L.free[0]);
+  L.free.splice(L.free.indexOf(far), 1);
+  L.exit = mnObj(L, 'lift', far);
+  if (depth > 1 && !boss && r() < 0.6) L.mod = MN_MODS[1 + Math.floor(r() * (MN_MODS.length - 1))].id;
+  const maxD = far.d;
+  L.need = boss ? 3 : Math.min(4, 2 + Math.floor(depth / 6));
+  for (let k = 0; k < L.need; k++) mnObj(L, boss ? 'brazier' : 'fuse', mnTake(L, r, Math.floor(maxD * 0.35)));
+  const many = (type, count, minD, extra) => { for (let k = 0; k < count; k++) mnObj(L, type, mnTake(L, r, minD || 2), extra && extra()); };
+  many('ore', 6 + Math.floor(n / 3) + (L.mod === 'rich' ? 8 : 0), 2, () => ({ ore: mnOrePick(depth, r), left: 2 + Math.floor(r() * 3) }));
+  many('locker', 3 + Math.floor(n / 5), 3);
+  many('oil', 2 + (L.mod === 'supply' ? 3 : 0), 3);
+  many('chest', 1 + (L.mod === 'supply' ? 2 : 0) + (r() < 0.35 ? 1 : 0), 6);
+  if (depth >= 2) many('trap', Math.min(7, 1 + Math.floor(depth / 2)), 4);
+  if (r() < 0.55 || depth % 5 === 1) many('shrine', 1, Math.floor(maxD * 0.4));
+  if (!boss && r() < 0.28) many('miner', 1, Math.floor(maxD * 0.5));
+  if (!boss && depth >= 3 && r() < 0.3) many('cart', 1, 3);
+  // 괴물
+  const kinds = Object.keys(MN_FOES).filter(k => k !== 'worm' && k !== 'spore' && MN_FOES[k].from <= depth);
+  let count = boss ? 1 : Math.min(7, 1 + Math.floor(depth / 2.5)) + (L.mod === 'crowd' ? 2 : 0);
+  for (let k = 0; k < count; k++) {
+    const kind = k === 0 && kinds.length > 1 ? kinds[kinds.length - 1] : kinds[Math.floor(r() * kinds.length)];
+    const c = mnTake(L, r, Math.max(6, Math.floor(maxD * 0.45)));
+    if (c) L.foes.push(mnFoe(kind, c));
+  }
+  if (depth >= MN_FOES.spore.from) {
+    const s = 1 + Math.floor(r() * 3) + (mnBiome(depth).id === 'fungus' ? 3 : 0);
+    for (let k = 0; k < s; k++) { const c = mnTake(L, r, 5); if (c) L.foes.push(mnFoe('spore', c)); }
+  }
+  if (boss) { const c = mnTake(L, r, Math.floor(maxD * 0.6)); if (c) L.foes.push(mnFoe('worm', c)); }
+  return L;
+}
+function mnFoe(kind, c) {
+  return { kind, x: mnCenter(c.cx), z: mnCenter(c.cz), tx: mnCenter(c.cx), tz: mnCenter(c.cz), alert: 0, stun: 0, cd: 0, heard: null, mesh: null, prev: -1, trail: null };
+}
+/* ============================================================
+   ⛏️ 갱도: 화면 (지형 / 물건 / 괴물 모형)
+   ============================================================ */
+const MN_GEO = {
+  ball: new T.SphereGeometry(1, 12, 9),
+  cone: new T.ConeGeometry(1, 1, 8),
+  gem:  new T.OctahedronGeometry(1),
+  ring: new T.RingGeometry(0.75, 1, 20)
+};
+const mnGlowMat = c => mat(c, { emissive: new T.Color(c).multiplyScalar(0.55).getHex() });
+const MN_EYE = new T.MeshBasicMaterial({ color: 0xffffff });
+const MN_WARN = new T.MeshBasicMaterial({ color: 0xffd000, side: T.DoubleSide, transparent: true, opacity: 0.85 });
+
+function mnPart(g, geo, m, x, y, z, sx, sy, sz) {
+  const o = new T.Mesh(geo, m);
+  o.position.set(x, y, z);
+  o.scale.set(sx, sy === undefined ? sx : sy, sz === undefined ? sx : sz);
+  g.add(o);
+  return o;
+}
+function mnWallMesh(L, type, material) {
+  const cells = [];
+  for (let k = 0; k < L.grid.length; k++) if (L.grid[k] === type) cells.push(k);
+  const mesh = new T.InstancedMesh(BOX, material, Math.max(1, cells.length));
+  const m4 = new T.Matrix4(), pos = new T.Vector3(), q = new T.Quaternion(), sc = new T.Vector3();
+  cells.forEach((k, i) => {
+    const x = k % L.n, z = Math.floor(k / L.n);
+    const jitter = ((k * 7) % 5) * 0.05;
+    pos.set(mnCenter(x), MN_H / 2 + jitter / 2, mnCenter(z));
+    sc.set(MN_CELL, MN_H + jitter, MN_CELL);
+    mesh.setMatrixAt(i, m4.compose(pos, q, sc));
+  });
+  mesh.count = cells.length;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+function mnBuildTerrain(L) {
+  const biome = mnBiome(L.depth), size = L.n * MN_CELL;
+  const g = new T.Group();
+  bx(g, mat(biome.floor), size / 2, -0.1, size / 2, size, 0.2, size);
+  bx(g, mat(0x0c0a08), size / 2, MN_H + 0.3, size / 2, size, 0.2, size);
+  L.wallMesh = mnWallMesh(L, 1, mat(biome.wall));
+  L.weakMesh = mnWallMesh(L, 2, mat(biome.weak, { emissive: 0x1a1208 }));
+  g.add(L.wallMesh, L.weakMesh);
+  // 장식: 빈 칸 바닥의 자갈·버섯·수정·용암 틈
+  const r = mnRng(L.depth * 977 + 5);
+  for (let k = 0; k < L.grid.length; k++) {
+    if (L.grid[k] !== 0 || r() > 0.22) continue;
+    const x = mnCenter(k % L.n) + (r() - 0.5) * 3, z = mnCenter(Math.floor(k / L.n)) + (r() - 0.5) * 3;
+    if (biome.id === 'shaft') {
+      bx(g, mat(0x4a341c), x, 0.06, z, 2.2, 0.1, 0.3);
+    } else if (biome.id === 'fungus') {
+      mnPart(g, MN_GEO.cone, mnGlowMat(0x40c070), x, 0.22, z, 0.16, 0.45);
+    } else if (biome.id === 'crystal') {
+      mnPart(g, MN_GEO.gem, mnGlowMat(0x6070e0), x, 0.25, z, 0.18, 0.5, 0.18);
+    } else {
+      bx(g, mnGlowMat(0xe05010), x, 0.02, z, 0.3 + r(), 0.03, 0.18).rotation.y = r() * 3;
+    }
+  }
+  return g;
+}
+const MN_BUILD = {
+  lift(g) {
+    bx(g, mat(0x606878), 0, 0.12, 0, 2.8, 0.24, 2.8);
+    [-1.3, 1.3].forEach(a => [-1.3, 1.3].forEach(b => bx(g, mat(0x404652), a, 1.7, b, 0.16, 3.4, 0.16)));
+    return bx(g, mnGlowMat(0x902020), 0, 3.2, 0, 1.2, 0.2, 1.2);
+  },
+  fuse(g) {
+    bx(g, mat(0x39424e), 0, 1.1, 0, 0.7, 1, 0.5);
+    return bx(g, mnGlowMat(0xffd030), 0, 1.25, 0, 0.22, 0.45, 0.62);
+  },
+  brazier(g) {
+    mnPart(g, MN_GEO.cone, mat(0x555058), 0, 0.5, 0, 0.55, 1).rotation.x = Math.PI;
+    const fire = mnPart(g, MN_GEO.cone, mnGlowMat(0xff7010), 0, 1.45, 0, 0.45, 0.9);
+    fire.visible = false;
+    return fire;
+  },
+  ore(g, o) {
+    const m = mnGlowMat(MN_ORES[o.ore].c);
+    mnPart(g, MN_GEO.gem, mat(0x4a4440), 0, 0.35, 0, 0.75, 0.5, 0.75);
+    const core = new T.Group();
+    [[0, 0.8, 0, 0.3], [0.35, 0.55, 0.2, 0.2], [-0.3, 0.6, -0.15, 0.22]].forEach(p => mnPart(core, MN_GEO.gem, m, p[0], p[1], p[2], p[3], p[3] * 1.5, p[3]));
+    g.add(core);
+    return core;
+  },
+  locker(g) {
+    bx(g, mat(0x4a6a5a), 0, 1.2, 0, 1.1, 2.4, 0.9);
+    [1.7, 1.9, 2.1].forEach(y => bx(g, DARK, 0, y, 0, 1.14, 0.06, 0.94));
+    return null;
+  },
+  oil(g) {
+    mnPart(g, MN_GEO.ball, mat(0xb04028), 0, 0.35, 0, 0.32, 0.38, 0.32);
+    bx(g, GOLD, 0, 0.8, 0, 0.14, 0.14, 0.14);
+    return null;
+  },
+  chest(g) {
+    bx(g, mat(0x75501e), 0, 0.4, 0, 1.4, 0.8, 0.95);
+    return bx(g, GOLD, 0, 0.84, 0, 1.44, 0.14, 0.99);
+  },
+  trap(g) {
+    bx(g, mat(0x701818, { emissive: 0x300505 }), 0, 0.04, 0, 1.5, 0.06, 1.5);
+    [-0.4, 0.4].forEach(a => [-0.4, 0.4].forEach(b => mnPart(g, MN_GEO.cone, mat(0x909090), a, 0.2, b, 0.12, 0.3)));
+    return null;
+  },
+  shrine(g) {
+    bx(g, mat(0x6a6470), 0, 0.5, 0, 1, 1, 1);
+    return mnPart(g, MN_GEO.gem, mnGlowMat(0xc060ff), 0, 1.65, 0, 0.35, 0.55, 0.35);
+  },
+  miner(g) {
+    bx(g, mat(0x35507a), 0, 0.65, 0, 0.7, 0.9, 0.45);
+    mnPart(g, MN_GEO.ball, mat(0xe8bc90), 0, 1.4, 0, 0.3);
+    mnPart(g, MN_GEO.ball, mnGlowMat(0xf0c020), 0, 1.65, 0, 0.32, 0.18, 0.32);
+    return null;
+  },
+  cart(g) {
+    bx(g, mat(0x6a5040), 0, 0.65, 0, 1.4, 0.7, 2);
+    [-0.7, 0.7].forEach(a => [-0.65, 0.65].forEach(b => mnPart(g, MN_GEO.ball, mat(0x222222), a, 0.28, b, 0.12, 0.28, 0.28)));
+    return null;
+  }
+};
+function mnObjMesh(o) {
+  const g = new T.Group();
+  o.core = MN_BUILD[o.type](g, o);
+  g.position.set(o.x, 0, o.z);
+  o.mesh = g;
+  return g;
+}
+function mnFoeMesh(f) {
+  const d = MN_FOES[f.kind], g = new T.Group();
+  const body = f.kind === 'ghost' ? new T.MeshBasicMaterial({ color: d.c, transparent: true, opacity: 0.5 }) : mnGlowMat(d.c);
+  const eyes = (y, z, s) => [-1, 1].forEach(k => mnPart(g, MN_GEO.ball, MN_EYE, k * s * 2.2, y, z, s));
+  if (f.kind === 'crawler') {
+    mnPart(g, MN_GEO.ball, body, 0, 0.55, 0, 0.7, 0.4, 1);
+    [-1, 1].forEach(k => [-0.5, 0.1, 0.6].forEach(z => bx(g, body, k * 0.75, 0.3, z, 0.6, 0.1, 0.1)));
+    eyes(0.7, 0.92, 0.09);
+  } else if (f.kind === 'listener') {
+    mnPart(g, MN_GEO.ball, body, 0, 1.2, 0, 0.5, 1.2, 0.5);
+    [-1, 1].forEach(k => mnPart(g, MN_GEO.cone, body, k * 0.65, 2.35, 0, 0.3, 1).rotation.z = -k * 0.8);
+  } else if (f.kind === 'statue') {
+    bx(g, body, 0, 1, 0, 0.8, 2, 0.5);
+    mnPart(g, MN_GEO.ball, body, 0, 2.35, 0, 0.38);
+    [-1, 1].forEach(k => bx(g, body, k * 0.25, 2.1, 0.38, 0.2, 0.5, 0.2));
+  } else if (f.kind === 'spore') {
+    mnPart(g, MN_GEO.cone, mat(0xd8d0b0), 0, 0.5, 0, 0.22, 1);
+    mnPart(g, MN_GEO.ball, body, 0, 1.1, 0, 0.7, 0.35, 0.7);
+  } else if (f.kind === 'ghost') {
+    mnPart(g, MN_GEO.cone, body, 0, 1.1, 0, 0.7, 1.9);
+    mnPart(g, MN_GEO.ball, body, 0, 2.15, 0, 0.45);
+    eyes(2.2, 0.4, 0.08);
+  } else {
+    mnPart(g, MN_GEO.ball, body, 0, 1.2, 0, 1.05);
+    eyes(1.6, 0.92, 0.14);
+    f.trail = [];
+    for (let k = 1; k <= 6; k++) f.trail.push({ m: mnPart(new T.Group(), MN_GEO.ball, body, f.x, 1.1, f.z, 1 - k * 0.1), x: f.x, z: f.z });
+  }
+  g.position.set(f.x, 0, f.z);
+  f.mesh = g;
+  return g;
+}
+function mnShowLevel(L) {
+  mnClearLevel();
+  const g = mnBuildTerrain(L);
+  L.objs.forEach(o => g.add(mnObjMesh(o)));
+  L.foes.forEach(f => { g.add(mnFoeMesh(f)); if (f.trail) f.trail.forEach(s => g.add(s.m)); });
+  scene.add(g);
+  MN.group = g;
+  const biome = mnBiome(L.depth);
+  scene.background.setHex(biome.fog);
+  scene.fog.color.setHex(biome.fog);
+}
+function mnClearLevel() {
+  if (!MN || !MN.group) return;
+  const L = MN.L;
+  MN.group.traverse(o => {
+    if (o.isInstancedMesh) o.dispose();
+    if (o.isMesh && o.material.transparent && o.material !== MN_WARN) o.material.dispose();
+  });
+  scene.remove(MN.group);
+  MN.group = null;
+  MN.rocks.length = 0; MN.bombs.length = 0;
+  if (L) { L.wallMesh = null; L.weakMesh = null; }
+}
+/* ============================================================
+   ⛏️ 갱도: 원정 시작/층 이동/귀환/조난
+   ============================================================ */
+function mnStart(depth) {
+  if (!S.mine) S.mine = mnDefault();
+  depth = Math.max(1, Math.min(depth || 1, mnMaxStart()));
+  if (!MN && !P.dead && P.run) SBX.award(P.run);
+  clearEntities();
+  Object.keys(rooms).forEach(k => dropRoom(+k));
+  closePanel();
+  SBX.in.a1 = SBX.in.a2 = false;
+  P.mods = {}; P.dead = false; P.hide = null; P.crouch = false; P.run = 0; P.runT = 0;
+  P.maxHp = P.hp = diff().hp + 12 * mnLv('vest');
+  MN = {
+    depth, start: depth, L: null, group: null, bag: {}, gold: 0, fuel: mnMaxFuel(), boons: {}, bombs: [], rocks: [],
+    flareT: 0, noise: 0, work: null, follow: null, cart: 0, t: 0, floorT: 0, hurtFloor: 0, pathT: 0, hudT: 0, mapT: 0,
+    quakeT: 6, stepT: 0, over: false, chests: 0, rescued: 0, usedSecond: false, boxes: [], inv: 0
+  };
+  S.mine.runs++;
+  mnHudShow(true);
+  UI.hide.style.display = 'none';
+  mnEnterFloor(depth);
+  persist();
+  if (!S.mine.hint) { S.mine.hint = 1; persist(); openPanel('mnHelp'); }
+}
+function mnEnterFloor(depth) {
+  const L = mnMakeLevel(depth, Math.floor(Math.random() * 1e8) + depth);
+  mnShowLevel(L);
+  MN.L = L; MN.depth = depth; MN.floorT = 0; MN.hurtFloor = 0; MN.work = null; MN.follow = null; MN.cart = 0; MN.pathT = 0; MN.mapT = 0;
+  P.x = P.z = mnCenter(1); P.hide = null;
+  MN.hide.style.display = 'none';
+  SBX.yaw = L.grid[mnIdx(L, 1, 2)] === 0 ? Math.PI : -Math.PI / 2;
+  MN.inv = 2.5;
+  if (mnBoon('map')) L.seen.fill(1);
+  S.mine.seen[mnBiome(depth).id] = 1;
+  S.mine.best = Math.max(S.mine.best, depth);
+  L.foes.forEach(f => { S.mine.seen[f.kind] = 1; });
+  const mod = MN_MODS.find(m => m.id === L.mod);
+  const sub = L.boss ? '🪱 지렁이가 깨어났어요! 화로 ' + L.need + '곳에 불을 붙이세요' : mod.n ? mod.n + ' — ' + mod.desc : '퓨즈 ' + L.need + '개를 찾아 승강기를 살리세요';
+  SBX.banner('⛏️ 지하 ' + depth + '층 · ' + mnBiome(depth).n + '<br><small style="font-size:15px">' + sub + '</small>', 3200);
+  mnDrawTools(); mnDrawHud();
+}
+const mnBagCount = () => Object.values(MN.bag).reduce((a, b) => a + b, 0);
+const mnBagValue = () => Object.keys(MN.bag).reduce((a, id) => a + MN.bag[id] * MN_ORES[id].gold, 0);
+function mnAddOre(id, n) {
+  const room = mnBagCap() - mnBagCount();
+  const got = Math.min(n, room);
+  if (got <= 0) { SBX.toast('🎒 자루가 가득 찼어요! 승강기로 귀환하세요', '#fca5a5'); return 0; }
+  MN.bag[id] = (MN.bag[id] | 0) + got;
+  S.mine.seen[id] = 1; S.mine.mined += got;
+  return got;
+}
+function mnGold(n) {
+  const g = Math.max(1, Math.round(n * diff().gold * (mnBoon('greed') ? 1.3 : 1)));
+  MN.gold += g;
+  Snd.gold();
+  return g;
+}
+// 원정을 끝내며 전리품 정산. rate: 회수 비율
+function mnSettle(rate) {
+  const ores = {};
+  Object.keys(MN.bag).forEach(id => {
+    const n = Math.floor(MN.bag[id] * rate);
+    if (n > 0) { ores[id] = n; S.mine.ores[id] = Math.min(999, mnOre(id) + n); }
+  });
+  const gold = Math.floor(MN.gold * rate);
+  S.gold += gold; S.totalGold += gold;
+  SBX.award(gold);
+  const total = Object.values(ores).reduce((a, b) => a + b, 0);
+  const value = gold + Object.keys(ores).reduce((a, id) => a + ores[id] * MN_ORES[id].gold, 0);
+  S.mine.log.unshift({ d: MN.depth, ok: rate >= 1 ? 1 : 0, v: value, t: Math.floor(MN.t) });
+  if (S.mine.log.length > 8) S.mine.log.length = 8;
+  return { ores, gold, total, value };
+}
+function mnExtract() {
+  if (!MN || MN.over) return;
+  MN.over = true;
+  const depthBonus = Math.round(MN.depth * MN.depth * 6 * (MN.depth - MN.start > 0 ? 1.25 : 1));
+  MN.gold += Math.round(depthBonus * diff().gold);
+  const res = mnSettle(1);
+  S.mine.ext++;
+  S.mine.bestHaul = Math.max(S.mine.bestHaul, res.value);
+  mnGoalAdd('ore', res.total);
+  mnGoalAdd('depth', MN.depth, true);
+  P.dead = true;
+  Snd.win(); checkAch(); persist();
+  mnShowResult(true, '🛗 지상으로 무사히 올라왔어요!', res);
+}
+function mnDie(msg) {
+  if (!MN || MN.over) return;
+  if (mnBoon('second') && !MN.usedSecond) {
+    MN.usedSecond = true; P.hp = Math.min(P.maxHp, 40); MN.inv = 3;
+    mnFlash('#fde68a');
+    SBX.banner('🕊️ 마지막 숨으로 일어났어요!', 2200);
+    return;
+  }
+  MN.over = true; P.dead = true; P.hide = null;
+  MN.hide.style.display = 'none';
+  S.mine.deaths++;
+  const res = mnSettle((30 + 12 * mnLv('safe')) / 100);
+  checkAch(); persist();
+  mnShowResult(false, msg, res);
+}
+function mnHurt(n, msg) {
+  if (!MN || MN.over || P.dead || MN.inv > 0) return;
+  n = Math.max(1, Math.ceil(n * diff().dmg * (mnBoon('tough') ? 0.8 : 1)));
+  P.hp = Math.max(0, P.hp - n);
+  MN.hurtFloor++; MN.inv = 1.3; MN.work = null;
+  Snd.hurt(); mnFlash('#ff0000'); mnDrawHud();
+  if (P.hp <= 0) mnDie(msg);
+}
+function mnLeave() {
+  if (!MN) return;
+  mnClearLevel();
+  mnHudShow(false);
+  MN = null;
+  scene.background.setHex(0x050308);
+  scene.fog.color.setHex(0x050308);
+  scene.fog.near = 6;
+  P.cur = 0; P.max = 0; P.x = 0; P.z = 3; P.hide = null; P.crouch = false; P.dead = true; P.runT = 0;
+  P.hp = P.maxHp = diff().hp;
+  SBX.yaw = Math.PI; SBX.in.a1 = SBX.in.a2 = false;
+  ensureRooms(); refreshInv(); refreshHud();
+}
+// 층을 내려갈 때: 보상 + 약간의 회복
+function mnDescend() {
+  if (!MN || MN.over) return;
+  if (!MN.hurtFloor) { mnGold(30 + MN.depth * 5); SBX.toast('🌟 다치지 않고 돌파! 보너스', '#fde047'); }
+  P.hp = Math.min(P.maxHp, P.hp + Math.round(P.maxHp * 0.15));
+  closePanel();
+  mnEnterFloor(MN.depth + 1);
+  checkAch(); persist();
+}
+/* ============================================================
+   ⛏️ 갱도: 상호작용 / 채굴 / 도구
+   ============================================================ */
+const MN_PROMPT = {
+  lift: () => MN.L.power ? '🛗 E: 승강기 타기' : '🛗 전원이 없어요 (' + MN.L.have + '/' + MN.L.need + ')',
+  fuse: () => '🔌 E: 퓨즈 끼우기',
+  brazier: () => '🔥 E: 화로에 불붙이기',
+  ore: o => '⛏️ E: ' + MN_ORES[o.ore].n + ' 캐기 (' + o.left + ')',
+  locker: () => '🚪 E: 사물함에 숨기',
+  oil: () => '🛢️ E: 등유 챙기기',
+  chest: () => '🧰 E: 보급 상자 열기',
+  shrine: () => '🔮 E: 제단에서 축복 받기',
+  miner: () => '👷 E: 갇힌 광부 돕기',
+  cart: () => '🛒 E: 광차 타고 질주'
+};
+function mnNearest() {
+  let best = null, bd = 2.5;
+  const objs = MN.L.objs;
+  for (let k = 0; k < objs.length; k++) {
+    const o = objs[k];
+    if (o.used || o.type === 'trap') continue;
+    const d = Math.hypot(o.x - P.x, o.z - P.z);
+    if (d < bd && mnSight(P.x, P.z, o.x, o.z)) { bd = d; best = o; }
+  }
+  return best;
+}
+function mnUseUp(o) { o.used = true; if (o.mesh) o.mesh.visible = false; MN.mapT = 0; }
+function mnPowerStep(o) {
+  o.used = true; MN.L.have++; MN.mapT = 0;
+  if (MN.L.have < MN.L.need) return false;
+  MN.L.power = true;
+  MN.L.exit.core.material = mnGlowMat(0x20e060);
+  return true;
+}
+const MN_ACT = {
+  lift() {
+    if (!MN.L.power) return SBX.toast(MN.L.boss ? '🔥 화로를 모두 밝혀야 해요' : '🔌 퓨즈를 더 찾아야 해요', '#fca5a5');
+    openPanel('mnLift');
+  },
+  fuse(o) {
+    o.core.material = mnGlowMat(0x30e070);
+    S.mine.fused++; mnGoalAdd('fuse', 1);
+    Snd.tone(220, 0.3, 'square', 0.07, 400);
+    mnNoise(P.x, P.z, 14);
+    if (mnPowerStep(o)) { SBX.banner('⚡ 전원 복구! 승강기가 움직여요', 2400); Snd.win(); }
+    else SBX.toast('🔌 퓨즈 ' + MN.L.have + ' / ' + MN.L.need, '#fde047');
+  },
+  brazier(o) {
+    o.core.visible = true;
+    Snd.tone(120, 0.6, 'sawtooth', 0.08, 300);
+    mnFlash('#fb923c');
+    const done = mnPowerStep(o);
+    MN.L.foes.forEach(f => { if (f.kind === 'worm') f.stun = done ? 1e9 : 5; });
+    if (done) {
+      S.mine.worms++;
+      MN.L.foes.filter(f => f.kind === 'worm').forEach(mnRemoveFoe);
+      mnAddOre(mnOrePick(MN.depth + 3, Math.random), 4);
+      mnGold(120 + MN.depth * 20);
+      SBX.banner('🪱 지렁이가 땅속으로 달아났어요!<br><small style="font-size:15px">승강기 가동 · 특별 보상</small>', 3000);
+      Snd.win(); checkAch(); persist();
+    } else SBX.toast('🔥 화로 ' + MN.L.have + ' / ' + MN.L.need + ' — 지렁이가 움찔했어요', '#fdba74');
+  },
+  ore(o) {
+    if (mnBagCount() >= mnBagCap()) return SBX.toast('🎒 자루가 가득 찼어요', '#fca5a5');
+    const speed = 1 + 0.18 * mnLv('pick') + (mnBoon('miner') ? 0.4 : 0);
+    MN.work = { o, t: 0, need: MN_ORES[o.ore].hard / speed, tick: 0, x: P.x, z: P.z };
+  },
+  locker(o) {
+    P.hide = { o, x: P.x, z: P.z };
+    P.x = o.x; P.z = o.z; MN.work = null;
+    MN.hide.style.display = 'flex';
+    Snd.door();
+  },
+  oil(o) {
+    mnUseUp(o);
+    MN.fuel = Math.min(mnMaxFuel(), MN.fuel + 35);
+    Snd.tone(400, 0.15, 'triangle', 0.05, 200);
+    SBX.toast('🏮 연료 +35', '#fdba74');
+  },
+  chest(o) {
+    mnUseUp(o);
+    MN.chests++; S.mine.chests++; mnGoalAdd('chest', 1);
+    const id = pick(MN_TOOL_IDS);
+    const full = mnTool(id) >= MN_TOOLS[id].max;
+    if (!full) S.mine.tools[id] = mnTool(id) + 1;
+    const g = mnGold(20 + MN.depth * 8 + Math.floor(Math.random() * 30));
+    SBX.toast('🧰 💰' + g + (full ? '' : ' · ' + MN_TOOLS[id].e + ' ' + MN_TOOLS[id].n), '#fde047');
+    mnNoise(P.x, P.z, 8);
+    mnDrawTools(); checkAch(); persist();
+  },
+  shrine(o) { openPanel('mnShrine'); MN.shrine = o; },
+  miner(o) {
+    o.used = true; MN.follow = o;
+    SBX.banner('👷 “고마워요! 승강기까지 같이 가 줘요.”<br><small style="font-size:14px">광부를 데리고 승강기에 타면 보상</small>', 2800);
+  },
+  cart(o) {
+    mnUseUp(o);
+    MN.cart = 9; MN.work = null;
+    Snd.tone(100, 0.8, 'sawtooth', 0.1, 120);
+    SBX.banner('🛒 덜컹! 9초 동안 빠르게 달리며 괴물을 들이받아요', 1800);
+    mnNoise(P.x, P.z, 20);
+  }
+};
+function mnInteract(o) {
+  if (!o || o.used || !MN_ACT[o.type]) return;
+  MN_ACT[o.type](o);
+  mnDrawHud();
+}
+function mnUpdateWork(dt) {
+  const w = MN.work;
+  if (!w) return;
+  if (Math.hypot(P.x - w.x, P.z - w.z) > 0.5 || P.hide) { MN.work = null; return; }
+  w.t += dt; w.tick -= dt;
+  if (w.tick <= 0) {
+    w.tick = 0.45;
+    Snd.tone(1300 + Math.random() * 300, 0.07, 'square', 0.05, -600);
+    mnNoise(P.x, P.z, 11);
+    w.o.core.rotation.y += 0.5;
+  }
+  if (w.t < w.need) return;
+  const o = w.o;
+  const n = 1 + (mnBoon('lucky') && Math.random() < 0.35 ? 1 : 0);
+  const got = mnAddOre(o.ore, n);
+  if (!got) { MN.work = null; return; }
+  SBX.toast(MN_ORES[o.ore].e + ' ' + MN_ORES[o.ore].n + ' +' + got + '  (🎒 ' + mnBagCount() + '/' + mnBagCap() + ')', '#fcd34d');
+  if (mnBoon('leech')) P.hp = Math.min(P.maxHp, P.hp + 4);
+  o.left--;
+  o.core.scale.setScalar(Math.max(0.35, o.core.scale.x - 0.18));
+  if (o.left <= 0) { mnUseUp(o); MN.work = null; }
+  else w.t = 0;
+  checkAch(); mnDrawHud();
+}
+// ---------- 도구 ----------
+const MN_USE = {
+  dynamite() {
+    const g = new T.Group();
+    bx(g, mnGlowMat(0xd02020), 0, 0.25, 0, 0.24, 0.5, 0.24);
+    g.position.set(P.x, 0, P.z);
+    MN.group.add(g);
+    MN.bombs.push({ g, x: P.x, z: P.z, t: 2 });
+    SBX.toast('🧨 2초 뒤 폭발! 물러나세요', '#fca5a5');
+    return true;
+  },
+  flare() { MN.flareT = 12; mnFlash('#fef3c7'); return true; },
+  stone() {
+    let x = P.x, z = P.z;
+    const fx = -Math.sin(SBX.yaw), fz = -Math.cos(SBX.yaw);
+    for (let s = 0; s < 24; s++) {
+      if (mnSolid(MN.L, mnCellOf(x + fx * 0.8), mnCellOf(z + fz * 0.8))) break;
+      x += fx * 0.8; z += fz * 0.8;
+    }
+    Snd.tone(220, 0.15, 'triangle', 0.08, -120);
+    mnNoise(x, z, 26, true);
+    return true;
+  },
+  medkit() {
+    if (P.hp >= P.maxHp) { SBX.toast('체력이 가득 찼어요'); return false; }
+    P.hp = Math.min(P.maxHp, P.hp + 45);
+    return true;
+  },
+  oil() {
+    if (MN.fuel >= mnMaxFuel() - 1) { SBX.toast('연료가 가득해요'); return false; }
+    MN.fuel = Math.min(mnMaxFuel(), MN.fuel + 50);
+    return true;
+  }
+};
+function mnUseTool(id) {
+  if (!MN || MN.over || P.dead || UI.cur || P.hide || !mnTool(id)) return false;
+  if (!MN_USE[id]()) return false;
+  S.mine.tools[id] = mnTool(id) - 1;
+  mnDrawTools(); mnDrawHud(); persist();
+  return true;
+}
+function mnExplode(b) {
+  const L = MN.L, R = mnBoon('boom') ? 8 : 5;
+  let broke = 0;
+  for (let z = 1; z < L.n - 1; z++) for (let x = 1; x < L.n - 1; x++) {
+    if (L.grid[mnIdx(L, x, z)] !== 2 || Math.hypot(mnCenter(x) - b.x, mnCenter(z) - b.z) > R) continue;
+    L.grid[mnIdx(L, x, z)] = 0; broke++;
+    if (Math.random() < 0.35) {
+      const o = mnObj(L, 'ore', { cx: x, cz: z }, { ore: mnOrePick(MN.depth + 2, Math.random), left: 2 });
+      MN.group.add(mnObjMesh(o));
+    }
+  }
+  if (broke) {
+    MN.group.remove(L.weakMesh); L.weakMesh.dispose();
+    L.weakMesh = mnWallMesh(L, 2, L.weakMesh.material);
+    MN.group.add(L.weakMesh);
+    S.mine.blasted += broke; mnGoalAdd('blast', broke);
+    MN.pathT = 0; MN.mapT = 0;
+  }
+  for (let k = L.foes.length - 1; k >= 0; k--) {
+    const f = L.foes[k];
+    if (Math.hypot(f.x - b.x, f.z - b.z) > R) continue;
+    if (f.kind === 'spore') mnRemoveFoe(f);
+    else f.stun = Math.max(f.stun, f.kind === 'worm' ? 3 : 7);
+  }
+  if (!P.hide && Math.hypot(P.x - b.x, P.z - b.z) < R * 0.65) mnHurt(25, '💥 자기 폭약에 휘말렸어요');
+  mnFlash('#fb923c');
+  Snd.tone(55, 0.7, 'sawtooth', 0.2, -20);
+  mnNoise(b.x, b.z, 24);
+  checkAch();
+}
+function mnUpdateHazards(dt) {
+  const L = MN.L;
+  for (let k = MN.bombs.length - 1; k >= 0; k--) {
+    const b = MN.bombs[k];
+    b.t -= dt;
+    b.g.scale.setScalar(1 + Math.abs(Math.sin(b.t * 14)) * 0.35);
+    if (b.t > 0) continue;
+    MN.group.remove(b.g); MN.bombs.splice(k, 1);
+    mnExplode(b);
+    if (!MN || MN.over) return;
+  }
+  if (L.mod === 'quake') {
+    MN.quakeT -= dt;
+    if (MN.quakeT <= 0) {
+      MN.quakeT = 3 + Math.random() * 3;
+      const warn = new T.Mesh(MN_GEO.ring, MN_WARN);
+      const x = P.x + rand(-2, 2), z = P.z + rand(-2, 2);
+      warn.rotation.x = -Math.PI / 2; warn.scale.setScalar(1.8); warn.position.set(x, 0.08, z);
+      MN.group.add(warn);
+      MN.rocks.push({ warn, rock: null, x, z, t: 1.6 });
+      Snd.tone(60, 0.5, 'triangle', 0.09, -20);
+    }
+  }
+  for (let k = MN.rocks.length - 1; k >= 0; k--) {
+    const q = MN.rocks[k];
+    q.t -= dt;
+    if (q.t < 0.45 && !q.rock) q.rock = mnPart(MN.group, MN_GEO.gem, mat(0x6a5a4a), q.x, MN_H, q.z, 1.2);
+    if (q.rock) q.rock.position.y = Math.max(0.5, MN_H * q.t / 0.45);
+    if (q.t > 0) continue;
+    MN.group.remove(q.warn); if (q.rock) MN.group.remove(q.rock);
+    MN.rocks.splice(k, 1);
+    if (!P.hide && Math.hypot(P.x - q.x, P.z - q.z) < 1.8) mnHurt(20, '🪨 떨어진 돌에 맞았어요');
+    if (!MN || MN.over) return;
+  }
+  for (let k = 0; k < L.objs.length; k++) {
+    const o = L.objs[k];
+    if (o.type !== 'trap' || o.used || Math.hypot(o.x - P.x, o.z - P.z) > 1) continue;
+    // 웅크리면 가시 틈을 조심히 지나간다
+    if (P.crouch) continue;
+    o.used = true; o.mesh.scale.y = 0.2;
+    mnNoise(P.x, P.z, 12);
+    mnHurt(18, '🪤 가시 함정을 밟았어요');
+    if (!MN || MN.over) return;
+  }
+}
+/* ============================================================
+   ⛏️ 갱도: 괴물 AI (시야 / 청각 / 길찾기)
+   ============================================================ */
+function mnSight(ax, az, bx_, bz) {
+  const dx = bx_ - ax, dz = bz - az, d = Math.hypot(dx, dz);
+  const steps = Math.ceil(d / 0.9);
+  for (let s = 1; s < steps; s++) if (mnSolid(MN.L, mnCellOf(ax + dx * s / steps), mnCellOf(az + dz * s / steps))) return false;
+  return true;
+}
+function mnNoise(x, z, radius, lure) {
+  const L = MN.L;
+  const mul = lure ? 1 : (1 - 0.1 * mnLv('boots')) * (mnBoon('hush') ? 0.5 : 1);
+  let heard = null;           // 거리장은 소리 하나당 한 번만 계산한다
+  for (let k = 0; k < L.foes.length; k++) {
+    const f = L.foes[k], d = MN_FOES[f.kind];
+    if (!d.hear || f.stun > 0 || f.kind === 'ghost' || f.kind === 'worm') continue;
+    const reach = radius * mul * (d.hear / 17 + 0.35);
+    if (Math.hypot(f.x - x, f.z - z) > reach) continue;
+    heard = heard || { field: mnFlood(L, mnCellOf(x), mnCellOf(z), new Int16Array(L.n * L.n)) };
+    f.heard = heard;
+    f.alert = Math.max(f.alert, lure ? 7 : 4);
+  }
+}
+function mnLooking(f) {
+  const fx = -Math.sin(SBX.yaw), fz = -Math.cos(SBX.yaw);
+  const dx = f.x - P.x, dz = f.z - P.z, d = Math.hypot(dx, dz) || 1;
+  return (fx * dx + fz * dz) / d > 0.62 && d < 26 && mnSight(P.x, P.z, f.x, f.z);
+}
+// 거리장을 따라 다음 칸을 고른다. field 가 없으면 배회.
+function mnNextCell(f, field) {
+  const L = MN.L, cx = mnCellOf(f.x), cz = mnCellOf(f.z);
+  const here = field ? field[mnIdx(L, cx, cz)] : -1;
+  if (field && here === 0) return null;
+  const open = [];
+  for (let d = 0; d < 4; d++) {
+    const nx = cx + MN_DIRS[d][0], nz = cz + MN_DIRS[d][1];
+    if (mnSolid(L, nx, nz)) continue;
+    if (field && here > 0 && field[mnIdx(L, nx, nz)] >= 0 && field[mnIdx(L, nx, nz)] < here) return { cx: nx, cz: nz };
+    open.push({ cx: nx, cz: nz });
+  }
+  if (!open.length) return null;
+  const fresh = open.filter(c => mnIdx(L, c.cx, c.cz) !== f.prev);
+  f.prev = mnIdx(L, cx, cz);
+  return pick(fresh.length ? fresh : open);
+}
+function mnStepTo(f, tx, tz, speed, dt) {
+  const dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz);
+  if (d < 0.001) return true;
+  const s = Math.min(d, speed * dt);
+  f.x += dx / d * s; f.z += dz / d * s;
+  f.mesh.rotation.y = Math.atan2(dx, dz);
+  return d - s < 0.05;
+}
+function mnWalk(f, field, speed, dt) {
+  if (!mnStepTo(f, f.tx, f.tz, speed, dt)) return;
+  const c = mnNextCell(f, field);
+  if (!c) { if (field && field !== MN.L.toP) { f.heard = null; f.alert = 0; } return; }
+  f.tx = mnCenter(c.cx); f.tz = mnCenter(c.cz);
+}
+const MN_AI = {
+  crawler(f, dt, d, dist) {
+    const sees = !P.hide && dist < d.sight * (MN.fuel > 0 ? 1 : 0.55) && mnSight(f.x, f.z, P.x, P.z);
+    if (sees) { if (f.alert <= 0) Snd.tone(180, 0.35, 'sawtooth', 0.08, 220); f.alert = 3.5; f.heard = null; }
+    const chasing = f.alert > 0 && !P.hide;
+    if (sees && dist < MN_CELL) return mnStepTo(f, P.x, P.z, d.speed, dt);
+    mnWalk(f, chasing ? (f.heard ? f.heard.field : MN.L.toP) : null, chasing ? d.speed : d.speed * 0.45, dt);
+  },
+  listener(f, dt, d, dist) {
+    const field = f.alert > 0 && f.heard ? f.heard.field : null;
+    if (field && !P.hide && dist < 3.2 && !P.crouch) return mnStepTo(f, P.x, P.z, d.speed, dt);
+    mnWalk(f, field, field ? d.speed : 1.3, dt);
+  },
+  statue(f, dt, d, dist) {
+    if (mnLooking(f) && (MN.fuel > 0 || MN.flareT > 0)) return;
+    if (P.hide || dist > d.sight * 1.4) return mnWalk(f, null, 1, dt);
+    if (dist < MN_CELL && mnSight(f.x, f.z, P.x, P.z)) return mnStepTo(f, P.x, P.z, d.speed, dt);
+    mnWalk(f, MN.L.toP, d.speed, dt);
+  },
+  spore(f, dt, d, dist) {
+    const puff = Math.max(0, f.alert);
+    f.mesh.scale.setScalar(1 + puff * 0.18);
+    if (dist < 2.8 && f.cd <= 0 && !P.hide) {
+      f.cd = 3.5; f.alert = 1;
+      Snd.tone(240, 0.4, 'triangle', 0.07, -140);
+      mnFlash('#65a30d');
+      mnHurt(d.dmg, '🍄 포자를 너무 많이 마셨어요');
+    }
+  },
+  ghost(f, dt, d, dist) {
+    const repel = MN.flareT > 0;
+    if (P.hide) return mnStepTo(f, f.x + Math.sin(MN.t) * 3, f.z + Math.cos(MN.t) * 3, 1, dt);
+    const dir = repel && dist < 14 ? -2.2 : 1;
+    const size = MN.L.n * MN_CELL;
+    mnStepTo(f, Math.max(2, Math.min(size - 2, f.x + (P.x - f.x) * dir)), Math.max(2, Math.min(size - 2, f.z + (P.z - f.z) * dir)), d.speed * (dist > 20 ? 1.8 : 1), dt);
+    f.mesh.position.y = Math.sin(MN.t * 2) * 0.2;
+  },
+  worm(f, dt, d, dist) {
+    const flee = MN.flareT > 0 && dist < 16;
+    const rage = 1 + MN.L.have * 0.12;
+    if (flee) mnStepTo(f, f.x * 2 - P.x, f.z * 2 - P.z, 2, dt);
+    else mnStepTo(f, P.x, P.z, d.speed * rage * (P.hide ? 0.35 : 1), dt);
+    const size = MN.L.n * MN_CELL;
+    f.x = Math.max(2, Math.min(size - 2, f.x)); f.z = Math.max(2, Math.min(size - 2, f.z));
+    let px = f.x, pz = f.z;
+    for (let k = 0; k < f.trail.length; k++) {
+      const s = f.trail[k], dx = s.x - px, dz = s.z - pz, gap = Math.hypot(dx, dz);
+      if (gap > 1.1) { s.x = px + dx / gap * 1.1; s.z = pz + dz / gap * 1.1; }
+      s.m.position.set(s.x, 1 + Math.sin(MN.t * 5 + k) * 0.2, s.z);
+      px = s.x; pz = s.z;
+    }
+    if (Math.random() < dt * 0.5) Snd.tone(48, 0.6, 'sawtooth', Math.max(0.02, 0.14 - dist * 0.005), 10);
+  }
+};
+function mnRemoveFoe(f) {
+  const k = MN.L.foes.indexOf(f);
+  if (k >= 0) MN.L.foes.splice(k, 1);
+  MN.group.remove(f.mesh);
+  if (f.trail) f.trail.forEach(s => MN.group.remove(s.m));
+}
+function mnUpdateFoes(dt) {
+  const L = MN.L;
+  MN.pathT -= dt;
+  if (MN.pathT <= 0) { MN.pathT = 0.35; mnFlood(L, mnCellOf(P.x), mnCellOf(P.z), L.toP); }
+  const haste = (diff().spd) * (mnBoon('greed') ? 1.08 : 1) * Math.min(1.25, 1 + MN.depth * 0.012) * (MN.floorT > 150 ? 1.15 : 1);
+  let danger = 99;
+  for (let k = L.foes.length - 1; k >= 0; k--) {
+    const f = L.foes[k], d = MN_FOES[f.kind];
+    const dist = Math.hypot(f.x - P.x, f.z - P.z);
+    if (f.alert > 0) f.alert -= dt;
+    if (f.cd > 0) f.cd -= dt;
+    if (f.stun > 0) {
+      f.stun -= dt;
+      f.mesh.rotation.z = Math.sin(MN.t * 20) * 0.06;
+      continue;
+    }
+    f.mesh.rotation.z = 0;
+    // 층에 막 도착한 직후에는 괴물이 움직이지 않는다
+    if (MN.floorT > 2.5) MN_AI[f.kind](f, dt * haste, d, dist);
+    if (!MN || MN.over) return 99;
+    f.mesh.position.x = f.x; f.mesh.position.z = f.z;
+    if (f.kind === 'spore') continue;
+    if (dist < danger) danger = dist;
+    const reach = f.kind === 'worm' ? 2 : 1.25;
+    if (dist > reach || P.hide || f.cd > 0 || MN.floorT <= 2.5) continue;
+    if (MN.cart > 0 && f.kind !== 'worm') { f.stun = 6; SBX.toast('🛒 쾅! ' + d.n + ' 기절', '#86efac'); continue; }
+    if (f.kind === 'statue' && mnLooking(f)) continue;
+    f.cd = 3;
+    mnHurt(d.dmg + Math.floor(MN.depth / 3), d.e + ' ' + d.n + '에게 당했어요');
+    if (!MN || MN.over) return 99;
+    // 때린 괴물은 잠깐 물러나 도망칠 틈을 준다
+    f.stun = f.kind === 'worm' ? 2.5 : 1.8;
+  }
+  return danger;
+}
+/* ============================================================
+   ⛏️ 갱도: HUD / 미니맵
+   ============================================================ */
+let MNH = null;
+function mnBuildHud() {
+  const css = el('style');
+  css.textContent = '#mnHud{position:absolute;inset:0;pointer-events:none;display:none}#mnHud button{pointer-events:auto}' +
+    '#mnTools{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:7;display:flex;gap:5px}' +
+    '#mnMap{position:absolute;right:8px;top:54px;width:132px;height:132px;border-radius:10px;border:2px solid #ffffff33;background:#000a;z-index:6}' +
+    '@media(max-width:720px){#mnTools{left:8px;transform:none;flex-direction:column;bottom:auto;top:262px}#mnPrompt{bottom:calc(215px + env(safe-area-inset-bottom))!important}#mnMap{width:104px;height:104px}}' +
+    '@media(max-height:520px){#mnMap{width:96px;height:96px}#mnTools button{height:44px!important}}';
+  document.head.appendChild(css);
+  const root = el('div', { id: 'mnHud' });
+  const vig = el('div', { style: 'position:absolute;inset:0;z-index:4' });
+  const flash = el('div', { style: 'position:absolute;inset:0;z-index:12;opacity:0;transition:opacity .2s' });
+  const info = el('div', { className: 'chip', style: 'left:10px;top:10px;font-size:15px' });
+  const goal = el('div', { className: 'chip', style: 'left:10px;top:46px' });
+  const bars = el('div', { className: 'chip', style: 'left:10px;top:82px;width:168px;font-size:11px' });
+  const mkBar = color => {
+    const wrap = el('div', { style: 'height:9px;background:#0006;border-radius:6px;margin-top:2px' });
+    const fill = el('div', { style: 'height:9px;width:100%;border-radius:6px;background:' + color });
+    wrap.appendChild(fill);
+    const txt = el('div', {});
+    bars.append(txt, wrap);
+    return { txt, fill };
+  };
+  const hp = mkBar('#ef4444'), fuel = mkBar('#f59e0b');
+  const bag = el('div', { className: 'chip', style: 'left:10px;top:156px;font-size:12px;max-width:200px' });
+  const prompt = el('div', { className: 'chip', id: 'mnPrompt', style: 'left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;font-size:15px;white-space:nowrap' });
+  const work = el('div', { style: 'position:absolute;left:50%;top:60%;width:180px;margin-left:-90px;height:12px;background:#000a;border:2px solid #fff5;border-radius:8px;z-index:7;display:none;overflow:hidden' });
+  const workFill = el('div', { style: 'height:100%;width:0;background:#facc15' });
+  work.appendChild(workFill);
+  const map = el('canvas', { id: 'mnMap', width: 132, height: 132 });
+  const pause = el('button', { className: 'btn', style: 'position:absolute;right:8px;top:8px;z-index:7;padding:7px 14px' }, '⏸️');
+  pause.onclick = () => openPanel('pause');
+  const tools = el('div', { id: 'mnTools' });
+  const toolBtns = MN_TOOL_IDS.map((id, k) => {
+    const b = el('button', { className: 'btn', style: 'width:52px;height:52px;padding:0;font-size:21px;line-height:1.05;position:relative', title: MN_TOOLS[id].n + ' (' + (k + 1) + ')' });
+    b.onclick = () => mnUseTool(id);
+    tools.appendChild(b);
+    return b;
+  });
+  const hide = el('div', { style: 'position:absolute;inset:0;background:#000d;z-index:5;display:none;align-items:center;justify-content:center;font-weight:900;text-align:center' }, '🚪 사물함 안…<br><small>E(조작)로 나가기</small>');
+  root.append(vig, hide, flash, info, goal, bars, bag, prompt, work, map, pause, tools);
+  document.body.appendChild(root);
+  MNH = { root, vig, flash, info, goal, hp, fuel, bag, prompt, work, workFill, map, ctx: map.getContext('2d'), tools: toolBtns, hide, dark: -1 };
+}
+function mnHudShow(on) {
+  if (!MNH) mnBuildHud();
+  MNH.root.style.display = on ? 'block' : 'none';
+  document.getElementById('hud').style.display = on ? 'none' : '';
+  if (on) { MN.hide = MNH.hide; MNH.hide.style.display = 'none'; MNH.dark = -1; MNH.prompt.style.display = 'none'; MNH.work.style.display = 'none'; }
+}
+function mnFlash(color) {
+  if (!MNH) return;
+  const f = MNH.flash;
+  f.style.background = color; f.style.opacity = 0.5;
+  setTimeout(() => { f.style.opacity = 0; }, 170);
+}
+function mnDrawTools() {
+  if (!MN || !MNH) return;
+  MN_TOOL_IDS.forEach((id, k) => {
+    const n = mnTool(id), b = MNH.tools[k];
+    b.innerHTML = MN_TOOLS[id].e + '<br><small style="font-size:11px">×' + n + '</small>';
+    b.disabled = !n;
+  });
+}
+function mnDrawHud() {
+  if (!MN || !MNH) return;
+  const L = MN.L;
+  MNH.info.textContent = '⛏️ 지하 ' + MN.depth + '층 · ' + mnBiome(MN.depth).n;
+  MNH.goal.textContent = L.power ? '🛗 승강기 가동! 찾아가세요' : (L.boss ? '🔥 화로 ' : '🔌 퓨즈 ') + L.have + ' / ' + L.need + (MN.follow ? ' · 👷 동행' : '');
+  MNH.hp.txt.textContent = '❤️ ' + Math.ceil(P.hp) + ' / ' + P.maxHp;
+  MNH.hp.fill.style.width = (P.hp / P.maxHp * 100) + '%';
+  MNH.fuel.txt.textContent = '🏮 연료 ' + Math.ceil(MN.fuel) + (MN.fuel <= 0 ? ' — 어둠이 파고들어요!' : '');
+  MNH.fuel.fill.style.width = Math.min(100, MN.fuel / mnMaxFuel() * 100) + '%';
+  const ores = Object.keys(MN.bag).map(id => MN_ORES[id].e + MN.bag[id]).join(' ');
+  const boons = Object.keys(MN.boons).map(id => MN_BOONS.find(b => b.id === id).e).join('');
+  MNH.bag.innerHTML = '🎒 ' + mnBagCount() + '/' + mnBagCap() + ' · 💰 ' + MN.gold + (ores ? '<br>' + ores : '') + (boons ? '<br>' + boons : '') +
+    (MN.flareT > 0 ? '<br>🎇 ' + Math.ceil(MN.flareT) : '') + (MN.cart > 0 ? ' 🛒 ' + Math.ceil(MN.cart) : '') + (P.crouch ? '<br>🧎 웅크림' : '');
+}
+function mnReveal() {
+  const L = MN.L, cx = mnCellOf(P.x), cz = mnCellOf(P.z);
+  const R = MN.flareT > 0 ? 5 : MN.fuel > 0 ? 3 : 1;
+  for (let z = cz - R; z <= cz + R; z++) for (let x = cx - R; x <= cx + R; x++) {
+    if (mnInside(L, x, z) && Math.hypot(x - cx, z - cz) <= R + 0.4) L.seen[mnIdx(L, x, z)] = 1;
+  }
+}
+const MN_MAPCOL = { lift: '#22c55e', fuse: '#facc15', brazier: '#fb923c', ore: '#67e8f9', locker: '#94a3b8', oil: '#f87171', chest: '#d97706', shrine: '#c084fc', miner: '#60a5fa', cart: '#a8a29e', trap: '#991b1b' };
+function mnDrawMap() {
+  const L = MN.L, c = MNH.ctx, W = MNH.map.width, s = W / L.n, sense = mnLv('sense');
+  c.clearRect(0, 0, W, W);
+  for (let k = 0; k < L.grid.length; k++) {
+    if (!L.seen[k]) continue;
+    const v = L.grid[k];
+    c.fillStyle = v === 0 ? '#6b5f52' : v === 2 ? '#b08850' : '#241e1a';
+    c.fillRect((k % L.n) * s, Math.floor(k / L.n) * s, s + 0.5, s + 0.5);
+  }
+  const dot = (x, z, color, r) => { c.fillStyle = color; c.beginPath(); c.arc(x / MN_CELL * s, z / MN_CELL * s, r, 0, 7); c.fill(); };
+  L.objs.forEach(o => {
+    if (o.used) return;
+    const known = L.seen[mnIdx(L, o.cx, o.cz)] || (sense >= 1 && o.type === 'ore') || (sense >= 2 && (o.type === 'fuse' || o.type === 'brazier')) || (o.type === 'lift' && L.power);
+    if (known) dot(o.x, o.z, MN_MAPCOL[o.type], o.type === 'lift' ? 4 : 2.4);
+  });
+  L.foes.forEach(f => {
+    if (f.kind === 'worm' || (sense >= 3 && L.seen[mnIdx(L, mnCellOf(f.x), mnCellOf(f.z))])) dot(f.x, f.z, '#ef4444', f.kind === 'worm' ? 4.5 : 2.6);
+  });
+  dot(P.x, P.z, '#ffffff', 3);
+  c.strokeStyle = '#ffffff'; c.beginPath();
+  c.moveTo(P.x / MN_CELL * s, P.z / MN_CELL * s);
+  c.lineTo(P.x / MN_CELL * s - Math.sin(SBX.yaw) * 8, P.z / MN_CELL * s - Math.cos(SBX.yaw) * 8);
+  c.stroke();
+}
+/* ============================================================
+   ⛏️ 갱도: 매 프레임 갱신 + 호텔 루프에 연결
+   ============================================================ */
+function mnCollide(p) {
+  const L = MN.L, cx = mnCellOf(p.x), cz = mnCellOf(p.z), list = MN.boxes;
+  let n = 0;
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    if (!mnSolid(L, cx + dx, cz + dz)) continue;
+    const b = MN.pool[n] || (MN.pool[n] = { x0: 0, x1: 0, z0: 0, z1: 0 });
+    b.x0 = (cx + dx) * MN_CELL; b.x1 = b.x0 + MN_CELL; b.z0 = (cz + dz) * MN_CELL; b.z1 = b.z0 + MN_CELL;
+    list[n++] = b;
+  }
+  list.length = n;
+  SBX.collide(p, list, 0.55);
+}
+function mnUpdatePlayer(dt) {
+  if (P.hide) {
+    MNH.prompt.style.display = 'none';
+    if (SBX.eat('a1')) {
+      P.x = P.hide.x; P.z = P.hide.z; P.hide = null;
+      MN.hide.style.display = 'none';
+      MN.inv = Math.max(MN.inv, 0.5);
+    }
+    SBX.in.a2 = false;
+    return;
+  }
+  if (SBX.eat('a2')) { P.crouch = !P.crouch; mnDrawHud(); }
+  const mv = SBX.move();
+  const sp = 5.4 * (1 + 0.05 * mnLv('boots') + (mnBoon('swift') ? 0.12 : 0)) * (P.crouch ? 0.5 : 1) * (MN.cart > 0 ? 1.8 : 1);
+  if (!MN.pool) MN.pool = [];
+  // 한 프레임 이동을 둘로 나눠 벽 모서리를 뚫지 않게 한다
+  for (let k = 0; k < 2; k++) {
+    const p = MN.p || (MN.p = { x: 0, z: 0 });
+    p.x = P.x + mv.x * sp * dt / 2; p.z = P.z + mv.z * sp * dt / 2;
+    mnCollide(p);
+    P.x = p.x; P.z = p.z;
+  }
+  if (mv.mag > 0.15 && !P.crouch) {
+    MN.stepT -= dt;
+    if (MN.stepT <= 0) { MN.stepT = 0.45; Snd.step(); mnNoise(P.x, P.z, MN.cart > 0 ? 16 : 8.5 * mv.mag); }
+  }
+  const o = mnNearest();
+  const txt = MN.work ? '⛏️ 캐는 중… (움직이면 멈춰요)' : o ? MN_PROMPT[o.type](o) : '';
+  if (MNH.prompt.textContent !== txt) MNH.prompt.textContent = txt;
+  MNH.prompt.style.display = txt ? 'block' : 'none';
+  if (SBX.eat('a1') && o && !MN.work) mnInteract(o);
+}
+function mnUpdateMiner() {
+  const o = MN.follow;
+  if (!o) return;
+  const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz);
+  if (d > 18) { o.x = P.x; o.z = P.z; }
+  else if (d > 1.8) {
+    const p = { x: o.x + dx / d * (d - 1.8), z: o.z + dz / d * (d - 1.8) };
+    mnCollide(p);
+    o.x = p.x; o.z = p.z;
+  }
+  o.mesh.position.set(o.x, 0, o.z);
+}
+function mnRescueCheck() {
+  if (!MN.follow) return;
+  MN.follow.mesh.visible = false; MN.follow = null;
+  MN.rescued++; S.mine.rescued++; mnGoalAdd('rescue', 1);
+  const g = mnGold(90 + MN.depth * 25);
+  const id = mnOrePick(MN.depth + 2, Math.random);
+  mnAddOre(id, 3);
+  SBX.toast('👷 광부 구출! 💰' + g + ' · ' + MN_ORES[id].e + ' 선물', '#93c5fd');
+  checkAch();
+}
+function mnTick(dt) {
+  if (!MN || MN.over || P.dead) return;
+  MN.t += dt; MN.floorT += dt; P.runT += dt;
+  if (MN.inv > 0) MN.inv -= dt;
+  if (MN.flareT > 0) MN.flareT -= dt;
+  if (MN.cart > 0) MN.cart -= dt;
+  if (MN.fuel > 0) MN.fuel = Math.max(0, MN.fuel - dt * 0.62 * (mnBoon('ember') ? 0.65 : 1) * (P.hide ? 0.3 : 1));
+  else if (MN.flareT <= 0) {
+    P.hp = Math.max(0, P.hp - 1.3 * dt * diff().dmg);
+    if (P.hp <= 0) return mnDie('🌑 등불이 꺼진 갱도에서 길을 잃었어요');
+  }
+  mnUpdatePlayer(dt);
+  if (!MN || MN.over || UI.cur) return;
+  mnUpdateWork(dt);
+  mnUpdateMiner();
+  mnUpdateHazards(dt);
+  if (!MN || MN.over) return;
+  const danger = mnUpdateFoes(dt);
+  if (!MN || MN.over) return;
+  MN.mapT -= dt;
+  if (MN.mapT <= 0) { MN.mapT = 0.2; mnReveal(); mnDrawMap(); }
+  MN.hudT -= dt;
+  if (MN.hudT <= 0) {
+    MN.hudT = 0.3; mnDrawHud();
+    const level = P.hp < P.maxHp * 0.3 ? 2 : danger < 9 ? 1 : 0;
+    if (level !== MNH.dark) {
+      MNH.dark = level;
+      MNH.vig.style.background = 'radial-gradient(ellipse at center,transparent ' + [45, 35, 25][level] + '%,' + ['#000d', '#2a0000dd', '#7f0000cc'][level] + ' 100%)';
+    }
+    if (danger < 9) Snd.tone(55, 0.12, 'sine', 0.12 - danger * 0.01, -10);
+  }
+}
+function mnLights() {
+  const biome = mnBiome(MN.depth);
+  const dim = (MN.L.mod === 'dark' ? 0.65 : 1) * (mnBoon('eye') ? 1.35 : 1);
+  const fuel = MN.fuel > 0 ? 0.55 + 0.45 * Math.min(1, MN.fuel / 40) : 0.2;
+  const flare = MN.flareT > 0;
+  scene.fog.near = 4;
+  scene.fog.far = (flare ? 52 : 9 + 22 * fuel) * dim;
+  torch.color.setHex(flare ? 0xffe8c0 : biome.lamp);
+  torch.distance = (flare ? 40 : 8 + 14 * fuel) * dim;
+  torch.intensity = flare ? 1.7 : 1.15 * fuel;
+  lamps.forEach((l, k) => {
+    const o = k === 0 ? MN.L.exit : null;
+    l.color.setHex(o ? (MN.L.power ? 0x40ff80 : 0xff4040) : biome.lamp);
+    if (o) { l.position.set(o.x, 2.6, o.z); l.intensity = 0.9; }
+    else { l.position.set(P.x + (k === 1 ? 7 : -7), 2.8, P.z + (k === 1 ? -7 : 7)); l.intensity = 0.18 * fuel; }
+  });
+}
+// 호텔 루프의 각 단계를 갱도 원정 중에는 바꿔 끼운다
+const _updatePlayerMine = updatePlayer;
+updatePlayer = function (dt) { if (MN) mnTick(dt); else _updatePlayerMine(dt); };
+const _updateEventsMine = updateEvents;
+updateEvents = function (dt) { if (!MN) _updateEventsMine(dt); };
+const _updateExtMine = updateExt;
+updateExt = function (dt) { if (!MN) _updateExtMine(dt); };
+const _updateLightsMine = updateLights;
+updateLights = function (dt) { if (MN) mnLights(); else _updateLightsMine(dt); };
+const _updateCameraMine = updateCamera;
+updateCamera = function () {
+  if (!MN) return _updateCameraMine();
+  const shake = MN.rocks.length || MN.cart > 0 ? 0.03 : 0;
+  cam.position.set(P.x + rand(-shake, shake), (P.hide || P.crouch ? 1.15 : 1.75) + rand(-shake, shake), P.z);
+  cam.rotation.order = 'YXZ';
+  cam.rotation.set(Math.max(-1, Math.min(1, 0.35 - SBX.pitch)), SBX.yaw, 0);
+};
+const _refreshHudMine = refreshHud;
+refreshHud = function () { if (!MN) _refreshHudMine(); };
+const _useQuickMine = useQuick;
+useQuick = function () { if (!MN) _useQuickMine(); };
+const _reviveMine = revive;
+revive = function () {
+  if (!MN) return _reviveMine();
+  P.x = P.z = mnCenter(1); P.hide = null; MN.hide.style.display = 'none'; MN.inv = 3;
+};
+addEventListener('keydown', e => {
+  if (!MN || e.repeat) return;
+  const k = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
+  if (k >= 0) mnUseTool(MN_TOOL_IDS[k]);
+});
+/* ============================================================
+   ⛏️ 갱도: 창 (거점 / 대장간 / 보급 / 도감 / 승강기 / 결과)
+   ============================================================ */
+const MN_TABS = [['mnHub', '🛗 원정'], ['mnForge', '⚒️ 대장간'], ['mnShop', '🧨 보급'], ['mnBook', '📖 도감'], ['mnHelp', '❓ 안내']];
+function mnShell(key, title) {
+  let h = head(title + ' <small style="opacity:.7">💰 ' + SBX.fmt(S.gold) + '</small>');
+  if (!MN) h += '<div style="display:flex;gap:4px;margin-bottom:8px">' + MN_TABS.map(t => '<button class="btn ' + (t[0] === key ? 'g' : '') + '" data-mt="' + t[0] + '" style="flex:1;font-size:11px;padding:9px 2px">' + t[1] + '</button>').join('') + '</div>';
+  h += '<div style="font-size:13px;margin-bottom:8px;padding:6px 8px;background:#ffffff10;border-radius:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px">' +
+    MN_ORE_IDS.map(id => '<span title="' + MN_ORES[id].n + '">' + MN_ORES[id].e + ' ' + mnOre(id) + '</span>').join('') + '</div>';
+  return h;
+}
+function mnPanel(key, html) {
+  const same = UI.cur === key, top = same ? UI.box.scrollTop : 0;
+  UI.cur = key; UI.panel.style.display = 'flex';
+  UI.box.innerHTML = html;
+  UI.box.scrollTop = top;
+  const x = document.getElementById('pX');
+  if (x) x.onclick = MN || !P.dead ? closePanel : showLobby;
+  wshClick('data-mt', k => openPanel(k));
+}
+function mnOreText(ores) {
+  const s = Object.keys(ores).map(id => MN_ORES[id].e + ' ' + MN_ORES[id].n + ' ×' + ores[id]).join(', ');
+  return s || '없음';
+}
+PANEL_EXT.mnHub = function () {
+  let h = mnShell('mnHub', '⛏️ 지하 갱도');
+  const max = mnMaxStart();
+  S.mine.startAt = Math.max(1, Math.min(max, S.mine.startAt | 0));
+  const starts = [1];
+  for (let k = 1; k <= mnLv('start'); k++) if (1 + k * 4 <= max) starts.push(1 + k * 4);
+  h += '<div style="font-size:13px;line-height:1.6">퓨즈를 찾아 승강기를 살리고, 전리품을 챙겨 <b>귀환</b>하거나 <b>더 깊이</b> 내려가세요.<br>최고 ' + (S.mine.best || 0) + '층 · 귀환 ' + S.mine.ext + '번 · 최고 수확 💰' + SBX.fmt(S.mine.bestHaul) + ' · 난이도 ' + diff().n + '</div>';
+  if (starts.length > 1) h += '<div style="display:flex;gap:6px;margin-top:8px">' + starts.map(d => '<button class="btn ' + (S.mine.startAt === d ? 'o' : '') + '" data-st="' + d + '" style="flex:1">' + d + '층부터</button>').join('') + '</div>';
+  const busy = !P.dead;       // 호텔 도전 중에는 둘러보기만 할 수 있다
+  h += btn(busy ? '호텔 도전을 마친 뒤 로비에서 출발하세요' : '▶ 갱도로 내려가기', 'g', 'mnGo', 'style="width:100%;padding:13px;font-size:17px;margin:8px 0" ' + (busy ? 'disabled' : ''));
+  h += '<b>📋 오늘의 광산 의뢰</b>' + mnGoals().map(g => {
+    const def = MN_GOALS.find(x => x.id === g.id);
+    return wshRow(def.t(g.need) + '<br><small style="opacity:.75">' + g.have + ' / ' + g.need + '</small>', g.done ? '✅' : '💰 ' + g.r, g.done);
+  }).join('');
+  if (S.mine.log.length) h += '<b>최근 원정</b>' + S.mine.log.slice(0, 4).map(l => '<div style="font-size:12px;opacity:.8">' + (l.ok ? '🛗 귀환' : '💀 조난') + ' · ' + l.d + '층 · 💰' + SBX.fmt(l.v) + ' · ' + fmtTime(l.t) + '</div>').join('');
+  mnPanel('mnHub', h);
+  wshClick('data-st', d => { S.mine.startAt = +d; persist(); PANEL_EXT.mnHub(); });
+  document.getElementById('mnGo').onclick = () => mnStart(S.mine.startAt);
+};
+PANEL_EXT.mnForge = function () {
+  let h = mnShell('mnForge', '⚒️ 광부의 대장간');
+  h += MN_FORGE_IDS.map(id => {
+    const f = MN_FORGE[id], lv = mnLv(id), maxed = lv >= f.max;
+    let info = lv ? '현재: ' + f.desc(lv) : '아직 없음';
+    if (!maxed) {
+      const c = mnForgeCost(id);
+      info += '<br>다음: ' + f.desc(lv + 1) + '<br>💰' + c.gold + ' ' + Object.keys(c.ores).map(o => '<span style="color:' + (mnOre(o) >= c.ores[o] ? '#86efac' : '#fca5a5') + '">' + MN_ORES[o].e + c.ores[o] + '</span>').join(' ');
+    }
+    const right = maxed ? '<small>최대 ✅</small>' : '<button class="btn o" data-fg="' + id + '" style="padding:11px" ' + (mnCanForge(id) ? '' : 'disabled') + '>제작</button>';
+    return wshRow(f.e + ' <b>' + f.n + '</b> <small style="color:#fde047">' + lv + '/' + f.max + '</small><br><small style="opacity:.8">' + info + '</small>', right, maxed);
+  }).join('');
+  mnPanel('mnForge', h);
+  wshClick('data-fg', id => { mnDoForge(id); PANEL_EXT.mnForge(); });
+};
+PANEL_EXT.mnShop = function () {
+  let h = mnShell('mnShop', '🧨 갱도 보급소');
+  h += MN_TOOL_IDS.map(id => {
+    const t = MN_TOOLS[id], n = mnTool(id);
+    return wshRow(t.e + ' <b>' + t.n + '</b> <small>' + n + '/' + t.max + '</small><br><small style="opacity:.75">' + t.desc + '</small>',
+      '<button class="btn g" data-bt="' + id + '" style="padding:11px" ' + (n < t.max && S.gold >= t.price ? '' : 'disabled') + '>💰' + t.price + '</button>');
+  }).join('');
+  h += '<b>광석 팔기</b>' + MN_ORE_IDS.filter(id => mnOre(id)).map(id => wshRow(MN_ORES[id].e + ' ' + MN_ORES[id].n + ' <small>×' + mnOre(id) + ' · 개당 ' + MN_ORES[id].gold + '</small>',
+    '<button class="btn o" data-s1="' + id + '" style="padding:10px">1개</button> <button class="btn r" data-sa="' + id + '" style="padding:10px">전부</button>')).join('');
+  h += '<b>호텔 공방 재료로 교환</b>' + MN_TRADES.map((t, k) => wshRow(MN_ORES[t.ore].e + ' ×' + t.n + ' → ' + MATS[t.mat].e + ' ' + MATS[t.mat].n + ' <small>(보유 ' + matCount(t.mat) + ')</small>',
+    '<button class="btn" data-tr="' + k + '" style="padding:10px" ' + (mnOre(t.ore) >= t.n && matCount(t.mat) < MAT_CAP ? '' : 'disabled') + '>교환</button>')).join('');
+  mnPanel('mnShop', h);
+  wshClick('data-bt', id => { mnBuyTool(id); PANEL_EXT.mnShop(); });
+  wshClick('data-s1', id => { mnSellOre(id, 1); PANEL_EXT.mnShop(); });
+  wshClick('data-sa', id => { mnSellOre(id, 999); PANEL_EXT.mnShop(); });
+  wshClick('data-tr', k => { mnTrade(+k); PANEL_EXT.mnShop(); });
+};
+const MN_BOOK_REWARD = [{ n: 4, r: 150 }, { n: 8, r: 350 }, { n: 12, r: 700 }, { n: 16, r: 1500 }];
+function mnBookEntries() {
+  return MN_ORE_IDS.map(id => ({ id, e: MN_ORES[id].e, n: MN_ORES[id].n, d: MN_ORES[id].from + '층부터 · 개당 💰' + MN_ORES[id].gold }))
+    .concat(Object.keys(MN_FOES).map(id => ({ id, e: MN_FOES[id].e, n: MN_FOES[id].n, d: MN_FOES[id].tip })))
+    .concat(MN_BIOMES.map(b => ({ id: b.id, e: '🪨', n: b.n, d: b.from + '층부터 펼쳐져요' })));
+}
+const mnSeenCount = () => mnBookEntries().filter(x => S.mine.seen[x.id]).length;
+function mnClaimBook(k) {
+  const r = MN_BOOK_REWARD[k];
+  if (!r || S.mine.claim[r.n] || mnSeenCount() < r.n) return false;
+  S.mine.claim[r.n] = 1; S.gold += r.r; S.totalGold += r.r;
+  Snd.win(); checkAch(); persist();
+  return true;
+}
+PANEL_EXT.mnBook = function () {
+  const all = mnBookEntries(), n = mnSeenCount();
+  let h = mnShell('mnBook', '📖 갱도 도감 <small>' + n + '/' + all.length + '</small>');
+  h += '<div style="display:flex;gap:5px;flex-wrap:wrap">' + MN_BOOK_REWARD.map((r, k) =>
+    '<button class="btn ' + (S.mine.claim[r.n] ? '' : 'o') + '" data-bk="' + k + '" style="flex:1;font-size:12px" ' + (!S.mine.claim[r.n] && n >= r.n ? '' : 'disabled') + '>' + r.n + '종<br>' + (S.mine.claim[r.n] ? '✅' : '💰' + r.r) + '</button>').join('') + '</div>';
+  h += all.map(x => {
+    const seen = S.mine.seen[x.id];
+    return wshRow((seen ? x.e : '❔') + ' <b>' + (seen ? x.n : '???') + '</b><br><small style="opacity:.75">' + (seen ? x.d : '아직 만나지 못했어요') + '</small>', '');
+  }).join('');
+  mnPanel('mnBook', h);
+  wshClick('data-bk', k => { mnClaimBook(+k); PANEL_EXT.mnBook(); });
+};
+PANEL_EXT.mnHelp = function () {
+  let h = mnShell('mnHelp', '❓ 갱도 안내');
+  const rows = [
+    '🔌 <b>퓨즈</b>를 모두 끼우면 승강기가 켜져요. 5층마다는 <b>화로 3개</b>에 불을 붙여 지렁이를 쫓아요.',
+    '⛏️ 광맥은 조작(E)으로 캐요. 캐는 동안 움직이면 멈추고, 소리가 커요.',
+    '🙈 <b>웅크리기(F)</b>: 발소리가 사라지고 가시 함정을 피해요.',
+    '🏮 등불 연료가 0이 되면 체력이 줄어요. 등유를 챙기세요.',
+    '🧨 도구는 화면의 버튼(숫자키 1~5). 갈색 <b>금 간 벽</b>은 폭약으로 부숴요.',
+    '🛗 귀환하면 전리품 100%, 쓰러지면 일부만 가져와요. 욕심은 적당히!',
+    '🗺️ 지도: 흰 점 = 나, 초록 = 승강기, 노랑 = 퓨즈, 하늘색 = 광맥, 보라 = 제단.'
+  ];
+  h += rows.map(t => '<div style="font-size:13px;line-height:1.6;margin:6px 0">' + t + '</div>').join('');
+  if (MN) h += btn('알겠어요', 'g', 'mnOk', 'style="width:100%;padding:12px"');
+  mnPanel('mnHelp', h);
+  const ok = document.getElementById('mnOk');
+  if (ok) ok.onclick = closePanel;
+};
+PANEL_EXT.mnLift = function () {
+  if (!MN) return;
+  mnRescueCheck();
+  let h = head('🛗 승강기');
+  h += '<div style="font-size:14px;line-height:1.7">지금 자루: ' + mnOreText(MN.bag) + '<br>골드 💰 ' + MN.gold + ' · 광석 가치 💰 ' + mnBagValue() + '<br>❤️ ' + Math.ceil(P.hp) + ' / ' + P.maxHp + ' · 🏮 ' + Math.ceil(MN.fuel) + '</div>';
+  h += '<div style="display:flex;gap:8px;margin-top:12px">' + btn('⬆️ 귀환하기<br><small>전리품 확정 + 층 보너스</small>', 'o', 'mnUp', 'style="flex:1;padding:13px"') +
+    btn('⬇️ ' + (MN.depth + 1) + '층으로<br><small>' + ((MN.depth + 1) % 5 === 0 ? '🪱 지렁이 층!' : mnBiome(MN.depth + 1).n) + '</small>', 'g', 'mnDown', 'style="flex:1;padding:13px"') + '</div>';
+  mnPanel('mnLift', h);
+  document.getElementById('mnUp').onclick = mnExtract;
+  document.getElementById('mnDown').onclick = mnDescend;
+  mnDrawHud();
+};
+function mnBoonChoices() {
+  const pool = MN_BOONS.filter(b => !MN.boons[b.id]), out = [];
+  while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return out;
+}
+function mnTakeBoon(id) {
+  MN.boons[id] = 1;
+  if (id === 'boom') S.mine.tools.dynamite = Math.min(MN_TOOLS.dynamite.max, mnTool('dynamite') + 2);
+  if (id === 'map') MN.L.seen.fill(1);
+  MN.mapT = 0;
+  mnDrawTools(); mnDrawHud(); persist();
+}
+PANEL_EXT.mnShrine = function () {
+  if (!MN) return;
+  // 창을 닫았다 다시 열어도 선택지가 바뀌지 않게 층에 저장한다
+  const list = MN.L.offer || (MN.L.offer = mnBoonChoices());
+  let h = head('🔮 갱도 제단 <small>하나를 고르세요</small>');
+  h += list.map(b => '<button class="btn" data-bn="' + b.id + '" style="display:block;width:100%;margin:7px 0;padding:12px;text-align:left">' + b.e + ' <b>' + b.n + '</b><br><small>' + b.desc + '</small></button>').join('');
+  mnPanel('mnShrine', h);
+  wshClick('data-bn', id => {
+    if (MN.shrine) mnUseUp(MN.shrine);
+    MN.shrine = null; MN.L.offer = null;
+    closePanel(); mnTakeBoon(id);
+    Snd.win();
+  });
+};
+function mnPause() {
+  let h = head('⏸️ 갱도 일시정지');
+  h += '<div style="font-size:13px;line-height:1.7">지하 ' + MN.depth + '층 · ' + fmtTime(MN.t) + '<br>자루: ' + mnOreText(MN.bag) + ' · 💰 ' + MN.gold + '</div>';
+  h += '<div style="display:grid;gap:7px;margin-top:10px">' + btn('▶ 이어하기', 'g', 'mnRes', 'style="padding:12px"') + btn('❓ 안내', '', 'mnHow') + btn('🏳️ 포기 (조난 처리)', 'r', 'mnQuit') + '</div>';
+  mnPanel('pause', h);
+  document.getElementById('mnRes').onclick = closePanel;
+  document.getElementById('mnHow').onclick = () => openPanel('mnHelp');
+  let armed = false;
+  const q = document.getElementById('mnQuit');
+  q.onclick = () => {
+    if (!armed) { armed = true; q.textContent = '정말 포기할까요? 한 번 더 누르기'; return; }
+    closePanel(); MN.usedSecond = true; P.hp = 0;
+    mnDie('🏳️ 원정을 포기했어요');
+  };
+}
+function mnShowResult(ok, msg, res) {
+  UI.cur = 'dead'; UI.panel.style.display = 'flex';
+  const depth = MN.depth;
+  let h = '<div style="text-align:center"><h2 style="margin:0 0 6px">' + (ok ? '🛗 귀환 성공' : '💀 조난') + '</h2><p style="margin:6px 0">' + msg + '</p>';
+  h += '<table style="width:100%;font-size:14px;line-height:1.7"><tr><td>⛏️ 도달 층</td><td>' + depth + '</td></tr><tr><td>⏱️ 시간</td><td>' + fmtTime(MN.t) + '</td></tr><tr><td>💰 골드</td><td>+' + res.gold + '</td></tr><tr><td>🪨 광석</td><td>' + mnOreText(res.ores) + '</td></tr><tr><td>👷 구출 · 🧰 상자</td><td>' + MN.rescued + ' · ' + MN.chests + '</td></tr></table>';
+  if (!ok) h += '<div style="font-size:12px;opacity:.75;margin:6px 0">📜 보험 덕분에 ' + (30 + 12 * mnLv('safe')) + '%를 건졌어요. 대장간에서 올릴 수 있어요.</div>';
+  h += '<div style="display:flex;gap:6px;margin-top:8px">' + btn('⚒️ 갱도 거점', 'g', 'mnBack', 'style="flex:1;padding:12px"') + btn('🏠 로비', '', 'mnLob', 'style="flex:1"') + '</div></div>';
+  UI.box.innerHTML = h;
+  document.getElementById('mnBack').onclick = () => { mnLeave(); PANEL_EXT.mnHub(); };
+  document.getElementById('mnLob').onclick = () => { mnLeave(); showLobby(); };
+}
+const _openPanelMine = openPanel;
+openPanel = function (key) {
+  if (MN && key === 'pause') { if (!MN.over) mnPause(); return; }
+  _openPanelMine(key);
+};
+const _showLobbyMine = showLobby;
+showLobby = function () {
+  if (MN) mnLeave();
+  _showLobbyMine();
+  if (UI.cur !== 'lobby') return;
+  const b = el('button', { className: 'btn g', id: 'bMine', style: 'width:100%;margin-top:8px;padding:12px;font-size:15px' }, '⛏️ 지하 갱도 원정 <small>' + (S.mine.best ? '(최고 ' + S.mine.best + '층)' : '(새로운 모드)') + '</small>');
+  const go = document.getElementById('bGo');
+  if (go) go.insertAdjacentElement('afterend', b); else UI.box.appendChild(b);
+  b.onclick = () => { P.dead = true; openPanel('mnHub'); };
+};
+// ---------- 업적 · 칭호 · 소식 ----------
+const mnStat = (s, k) => (s.mine && s.mine[k]) | 0;
+ACH.push(
+  { id: 'mn_d3', t: '갱도 3층 도달', test: s => mnStat(s, 'best') >= 3, r: 150 },
+  { id: 'mn_d10', t: '갱도 10층 도달', test: s => mnStat(s, 'best') >= 10, r: 600 },
+  { id: 'mn_d20', t: '갱도 20층 도달', test: s => mnStat(s, 'best') >= 20, r: 2000 },
+  { id: 'mn_ore', t: '광석 100개 캐기', test: s => mnStat(s, 'mined') >= 100, r: 300 },
+  { id: 'mn_ore2', t: '광석 600개 캐기', test: s => mnStat(s, 'mined') >= 600, r: 1200 },
+  { id: 'mn_ext', t: '갱도에서 10번 귀환', test: s => mnStat(s, 'ext') >= 10, r: 500 },
+  { id: 'mn_res', t: '갇힌 광부 5명 구출', test: s => mnStat(s, 'rescued') >= 5, r: 400 },
+  { id: 'mn_bl', t: '폭약으로 벽 25칸 부수기', test: s => mnStat(s, 'blasted') >= 25, r: 300 },
+  { id: 'mn_worm', t: '심층 지렁이 쫓아내기', test: s => mnStat(s, 'worms') >= 1, r: 500 },
+  { id: 'mn_goal', t: '광산 의뢰 15개 완료', test: s => mnStat(s, 'goalsDone') >= 15, r: 600 }
+);
+D_TITLES.push(
+  { n: '광부', cond: '갱도에서 10번 귀환', test: s => mnStat(s, 'ext') >= 10 },
+  { n: '지렁이 사냥꾼', cond: '심층 지렁이 3번 쫓아내기', test: s => mnStat(s, 'worms') >= 3 }
+);
+DOOR_NEWS.push(
+  { t: '⛏️ 지하 갱도 원정', b: '로비의 새 버튼! 미로 갱도에서 광석을 캐고, 귀환할지 더 내려갈지 선택하세요.' },
+  { t: '⚒️ 광부의 대장간', b: '광석으로 장비 8종을 키우고, 호텔 공방 재료로도 바꿀 수 있어요.' }
+);
+HUB_ITEMS.push(['mnForge', '⛏️', '갱도 대장간', () => MN_FORGE_IDS.some(mnCanForge)]);
+window.__doorsMine = { get MN() { return MN; }, get S() { return S; }, P, UI, mnStart, mnTick, mnInteract, mnUseTool, mnExtract, mnDie, mnDescend, mnEnterFloor, mnMakeLevel, mnFlood, mnLeave, mnDoForge, mnBuyTool, mnSellOre, mnTrade, mnGoals, mnClaimBook, mnTakeBoon, mnExplode, mnNoise, openPanel: k => openPanel(k), showLobby: () => showLobby(), startRun: () => startRun(), closePanel, mergeSave: s => mergeSave(s), MN_FORGE_IDS, MN_BOONS, MN_ORE_IDS };
+/* ============================================================
    메인: 런 시작/부활/사망 · 조작 · 루프
    ============================================================ */
 SBX.controls([
