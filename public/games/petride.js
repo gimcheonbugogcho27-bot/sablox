@@ -3,6 +3,7 @@
    - 알을 부화시켜 펫을 키우고, 탈것·날기 포션으로 함께 달리고 날아요
    - 펫 할 일 · 나이 · 네온/메가 네온 · 레이스 · 하늘 고리 · 액세서리
    - 날씨 · 낚시 · 텃밭 · 요리 · 어질리티 · 깜짝 이벤트
+   - 펫 배틀: 속성 · 리그 · 친선 매치 · 배틀 탑 · 야생 펫
    ===================================================================== */
 (() => {
 'use strict';
@@ -1442,7 +1443,7 @@ function renderMap() {
   let h = '<p style="text-align:center;font-size:13px">어디로 갈까요? (공짜예요)</p>';
   Object.keys(PLACES).forEach(k => {
     const p = PLACES[k];
-    const hint = { fountain: '💧 목마를 때', nursery: '알 사기', shop: '먹이·포션·장난감', home: '😴 잠 · 🛁 목욕', school: '🏫 학교 할 일', park: '🎾 놀기', camp: '🏕️ 캠핑 · 😴 쉬기', neon: '✨ 네온 펫 만들기', race: '🏁 펫 레이스', sky: '☁️ 하늘 고리 · 성', beach: '🏖️ 바다 · 🛁 씻기 · 🎣 낚시', pond: '🎣 연못 낚시', farm: '🥕 씨앗 심고 수확', agility: '🐕 펫 장애물 달리기' }[k];
+    const hint = { fountain: '💧 목마를 때', nursery: '알 사기', shop: '먹이·포션·장난감', home: '😴 잠 · 🛁 목욕', school: '🏫 학교 할 일', park: '🎾 놀기', camp: '🏕️ 캠핑 · 😴 쉬기', neon: '✨ 네온 펫 만들기', race: '🏁 펫 레이스', sky: '☁️ 하늘 고리 · 성', beach: '🏖️ 바다 · 🛁 씻기 · 🎣 낚시', pond: '🎣 연못 낚시', farm: '🥕 씨앗 심고 수확', agility: '🐕 펫 장애물 달리기', arena: '⚔️ 펫 배틀 · 리그 · 탑' }[k];
     h += `<div class="row"><div class="em">${p.em}</div><div class="tx"><b>${p.n}</b><small>${hint}</small></div><button data-go="${k}">이동</button></div>`;
   });
   $('mapBody').innerHTML = h;
@@ -6164,6 +6165,1170 @@ update = function (dt) {
 wxChip();
 buffChip();
 farmSync();
+
+/* =====================================================================
+   ⚔️ 펫 배틀 (1) 저장 · 능력치 · 팀
+   - S.x.bt 아래에만 저장해요. 싸워 본 펫만 기록이 남아요
+   ===================================================================== */
+const BT = D.BT;
+const BT_MAX_LV = 30, BT_TEAM = 3, BT_SLOTS = 4, BT_ENERGY = 10;
+const BT_SK = {};
+BT.SKILLS.forEach(s => { BT_SK[s.id] = s; });
+const BT_EL_OF = {};
+Object.keys(BT.KIND).forEach(el => BT.KIND[el].split(' ').forEach(k => { BT_EL_OF[k] = el; }));
+function btData() {
+  return xs('bt', {
+    coin: 60, pet: {}, team: [], it: { potion: 3, juice: 1, treat: 2 }, charm: {}, league: {}, tower: { best: 0, runs: 0 },
+    rate: 1000, topRate: 1000, tierGot: {}, wins: 0, losses: 0, wild: 0, friends: 0, seen: {}, super: 0, streak: 0, bestStreak: 0,
+    day: '', ms: [], msBonus: 0, auto: 0, fast: 0, intro: 0
+  });
+}
+const btElem = k => BT_EL_OF[k] || 'rock';
+const btNeed = lv => 30 + lv * 18;
+function btPetRec(pid, make) {
+  const d = btData();
+  let r = d.pet[pid];
+  if (!r && make) r = d.pet[pid] = { lv: 1, x: 0, s: null, c: '' };
+  return r || { lv: 1, x: 0, s: null, c: '' };
+}
+function btGainXp(pid, v) {
+  const r = btPetRec(pid, true);
+  const l0 = r.lv;
+  r.x += Math.round(v);
+  while (r.lv < BT_MAX_LV && r.x >= btNeed(r.lv)) { r.x -= btNeed(r.lv); r.lv++; }
+  if (r.lv >= BT_MAX_LV) r.x = 0;
+  const learned = BT.SKILLS.filter(s => s.lv > l0 && s.lv <= r.lv && (!s.el || s.el === btElem((petById(pid) || {}).k)));
+  return { up: r.lv - l0, lv: r.lv, learned };
+}
+// 이 펫이 지금 레벨에서 배운 기술
+function btKnown(kind, lv) {
+  const el = btElem(kind);
+  return BT.SKILLS.filter(s => (!s.el || s.el === el) && s.lv <= lv);
+}
+// 고른 기술이 없으면 센 속성 기술부터 채워요. 기본 공격은 늘 포함
+function btAutoSkills(kind, lv) {
+  const known = btKnown(kind, lv).filter(s => s.id !== 'tackle');
+  known.sort((a, b) => (b.el ? 1 : 0) - (a.el ? 1 : 0) || b.lv - a.lv);
+  return ['tackle'].concat(known.slice(0, BT_SLOTS - 1).map(s => s.id));
+}
+function btLoadout(pid) {
+  const p = petById(pid);
+  if (!p) return ['tackle'];
+  const r = btPetRec(pid);
+  const known = btKnown(p.k, r.lv).map(s => s.id);
+  if (!Array.isArray(r.s)) return btAutoSkills(p.k, r.lv);
+  const list = r.s.filter(id => known.includes(id) && id !== 'tackle').slice(0, BT_SLOTS - 1);
+  return ['tackle'].concat(list);
+}
+function btToggleSkill(pid, sid) {
+  const p = petById(pid);
+  if (!p || sid === 'tackle' || !BT_SK[sid]) return false;
+  const r = btPetRec(pid, true);
+  if (!btKnown(p.k, r.lv).some(s => s.id === sid)) return false;
+  const list = btLoadout(pid).slice(1);
+  const i = list.indexOf(sid);
+  if (i >= 0) list.splice(i, 1);
+  else {
+    if (list.length >= BT_SLOTS - 1) list.shift();
+    list.push(sid);
+  }
+  r.s = list;
+  saveNow();
+  return true;
+}
+const btCharmDef = id => BT.CHARMS.find(c => c.id === id);
+function btEquipCharm(pid, cid) {
+  const d = btData(), r = btPetRec(pid, true);
+  if (cid && !d.charm[cid]) return false;
+  if (cid) for (const k in d.pet) if (d.pet[k].c === cid) d.pet[k].c = '';   // 부적은 한 번에 한 마리
+  r.c = cid || '';
+  saveNow();
+  return true;
+}
+// 펫 종류 · 레벨 · 나이 · 네온으로 능력치를 정해요
+function btStats(kind, lv, age, neon, charm, train) {
+  const d = PET[kind];
+  let hp = 70 + d.r * 14 + age * 7 + neon * 18 + lv * 7;
+  let atk = 13 + d.r * 2.6 + age * 1.2 + neon * 3.5 + lv * 1.35;
+  let def = 9 + d.r * 1.8 + age + neon * 2.5 + lv * 1.05;
+  let spd = 10 + d.r * 1.4 + age * .4 + lv * .5;
+  let crit = .07;
+  if (d.t === 'bird') { spd *= 1.25; hp *= .92; }
+  if (d.t === 'dragon') { atk *= 1.1; }
+  if (d.legs === 'long') spd *= 1.12;
+  if (d.legs === 'short') def *= 1.12;
+  const size = d.size || 1;
+  hp *= 1 + (size - 1) * .45;
+  spd *= 1 - (size - 1) * .25;
+  if (train) { spd *= 1 + train.spd; hp *= 1 + train.sta; crit += train.chm; }
+  const m = (btCharmDef(charm) || {}).m || {};
+  return {
+    hp: Math.round(hp * (1 + (m.hp || 0))), atk: atk * (1 + (m.atk || 0)), def: def * (1 + (m.def || 0)),
+    spd: spd * (1 + (m.spd || 0)), crit: crit + (m.crit || 0), regen: m.regen || 0, drain: m.drain || 0, will: m.will || 0
+  };
+}
+function btUnit(kind, lv, age, neon, o) {
+  o = o || {};
+  const st = btStats(kind, lv, age, neon, o.charm, o.train);
+  return {
+    pid: o.pid || '', k: kind, el: btElem(kind), lv, name: o.name || (neon ? '네온 ' : '') + PET[kind].n, em: PET[kind].em,
+    st, max: st.hp, hp: st.hp, nrg: 4, shield: 0, fx: {}, skills: o.skills || btAutoSkills(kind, lv), willLeft: st.will, fought: false
+  };
+}
+function btMyUnit(pid) {
+  const p = petById(pid);
+  if (!p) return null;
+  const r = btPetRec(pid);
+  const train = { spd: trMul(pid, 'spd'), sta: trMul(pid, 'sta'), chm: trMul(pid, 'chm') };
+  return btUnit(p.k, r.lv, p.age, p.neon || 0, { pid, name: petName(p), charm: r.c, train, skills: btLoadout(pid) });
+}
+// 사라진 펫을 지우고, 팀이 비었으면 가장 센 펫으로 채워요
+function btTeam() {
+  const d = btData();
+  d.team = d.team.filter((id, i) => petById(id) && d.team.indexOf(id) === i).slice(0, BT_TEAM);
+  if (!d.team.length) d.team = S.pets.slice().sort((a, b) => btPower(b) - btPower(a)).slice(0, BT_TEAM).map(p => p.id);
+  return d.team;
+}
+function btPower(p) {
+  const r = btPetRec(p.id);
+  const s = btStats(p.k, r.lv, p.age, p.neon || 0, r.c);
+  return Math.round(s.hp * .5 + s.atk * 4 + s.def * 3 + s.spd * 2);
+}
+function btTeamLv() {
+  const t = btTeam();
+  return t.length ? Math.round(t.reduce((a, id) => a + btPetRec(id).lv, 0) / t.length) : 1;
+}
+function btTeamToggle(pid) {
+  const t = btTeam(), i = t.indexOf(pid);
+  if (i >= 0) { if (t.length <= 1) { toast('팀에는 적어도 한 마리가 필요해요'); return false; } t.splice(i, 1); }
+  else if (t.length >= BT_TEAM) { toast('팀은 ' + BT_TEAM + '마리까지예요. 먼저 한 마리를 빼요'); return false; }
+  else if (petById(pid)) t.push(pid);
+  saveNow();
+  return true;
+}
+function btLead(pid) {
+  const t = btTeam(), i = t.indexOf(pid);
+  if (i <= 0) return false;
+  t.splice(i, 1);
+  t.unshift(pid);
+  saveNow();
+  return true;
+}
+function btClean() {
+  const d = btData();
+  for (const id in d.pet) if (!petById(id)) delete d.pet[id];
+}
+XH.sell.push(btClean);
+XH.neon.push(btClean);
+
+/* =====================================================================
+   ⚔️ 펫 배틀 (2) 턴 계산 — 화면과 상관없이 결과를 '장면 목록'으로 만들어요
+   ===================================================================== */
+let bt = null;     // 진행 중인 배틀 (저장하지 않아요)
+const btCur = side => bt.side[side].list[bt.side[side].i];
+const btAlive = side => bt.side[side].list.filter(u => u.hp > 0).length;
+function btSay(t, o) { bt.queue.push(Object.assign({ t, snap: btSnap() }, o || {})); }
+function btSnap() {
+  return [0, 1].map(s => {
+    const u = btCur(s);
+    return { i: bt.side[s].i, hp: Math.max(0, u.hp), nrg: u.nrg, shield: u.shield, fx: Object.keys(u.fx) };
+  });
+}
+function btEff(atkEl, defEl) {
+  if (!atkEl) return 1;
+  if (BT.ELEM[atkEl].beats.includes(defEl)) return 1.5;
+  if (BT.ELEM[defEl].beats.includes(atkEl)) return .7;
+  return 1;
+}
+const btAtk = u => u.st.atk * (u.fx.atkUp ? 1.35 : 1) * (u.fx.atkDown ? .72 : 1);
+const btDef = u => u.st.def * (u.fx.defUp ? 1.4 : 1) * (u.fx.defDown ? .68 : 1);
+const btSpd = u => u.st.spd * (u.fx.slow ? .6 : 1);
+// 한 번 때릴 때의 기본 피해 (난수 · 급소 제외)
+function btBase(a, b, sk) {
+  let v = btAtk(a) * 1.65 * (sk.per || sk.pow) * (60 / (60 + btDef(b) * 1.6));
+  v *= btEff(sk.el, b.el);
+  if (sk.el && sk.el === a.el) v *= 1.1;
+  if (sk.combo && b.fx[sk.combo]) v *= 1.4;
+  if (sk.desperate) v *= 1 + (1 - a.hp / a.max) * .8;
+  return v;
+}
+function btHurt(u, dmg, pierce) {
+  let left = Math.max(1, Math.round(dmg)), blocked = 0;
+  if (u.shield > 0) {
+    if (pierce) u.shield = 0;
+    else { blocked = Math.min(u.shield, left); u.shield -= blocked; left -= blocked; }
+  }
+  if (left >= u.hp && u.hp > 1 && u.willLeft) { u.willLeft = 0; left = u.hp - 1; btSay('📿 ' + u.name + '이(가) 꿋꿋이 버텼어요!'); }
+  u.hp = Math.max(0, u.hp - left);
+  return { dealt: left, blocked };
+}
+function btHeal(u, v) {
+  const before = u.hp;
+  u.hp = Math.min(u.max, u.hp + Math.round(v));
+  return u.hp - before;
+}
+function btApplyFx(side, fx) {
+  const [kind, chance, who, val] = fx;
+  const ts = who === 'me' ? side : 1 - side;
+  const u = btCur(ts);
+  if (u.hp <= 0 || Math.random() > chance) return;
+  if (kind === 'heal') { const v = btHeal(u, u.max * val); btSay('💚 ' + u.name + ' 체력 +' + v, { hit: ts, heal: 1 }); }
+  else if (kind === 'shield') { u.shield = Math.min(u.max, u.shield + Math.round(u.max * val)); btSay('🛡️ ' + u.name + '에게 방어막!'); }
+  else if (kind === 'energy') { u.nrg = Math.min(BT_ENERGY, u.nrg + val); btSay('🔋 ' + u.name + ' 기력 +' + val); }
+  else if (kind === 'cleanse') { Object.keys(u.fx).forEach(k => { if (BT.STATUS[k].bad) delete u.fx[k]; }); btSay('🫧 ' + u.name + '의 나쁜 상태가 씻겼어요'); }
+  else if (kind === 'stun') {
+    if (u.stunGuard > 0) return;           // 연속 기절 방지
+    u.fx.stun = 1;
+    btSay('💫 ' + u.name + '이(가) 기절했어요!');
+  } else {
+    u.fx[kind] = Math.max(u.fx[kind] || 0, val);
+    btSay(BT.STATUS[kind].em + ' ' + u.name + ' · ' + BT.STATUS[kind].n);
+  }
+}
+function btUseSkill(side, sid) {
+  const a = btCur(side), b = btCur(1 - side), sk = BT_SK[sid] || BT_SK.tackle;
+  a.nrg = Math.max(0, a.nrg - sk.cost);
+  btSay(sk.em + ' ' + a.name + '의 ' + sk.n + '!', { act: side });
+  if (side === 0 && sk.el) btMission('skill', 1);
+  let total = 0;
+  if (sk.pow > 0) {
+    const eff = btEff(sk.el, b.el);
+    const hits = sk.hits ? ri(sk.hits[0], sk.hits[1]) : 1;
+    let crits = 0, blocked = 0;
+    for (let i = 0; i < hits && b.hp > 0; i++) {
+      const crit = Math.random() < a.st.crit + (sk.crit || 0);
+      if (crit) crits++;
+      const r = btHurt(b, btBase(a, b, sk) * rnd(.9, 1.1) * (crit ? 1.6 : 1), sk.pierce);
+      total += r.dealt; blocked += r.blocked;
+    }
+    const tags = (hits > 1 ? ' ' + hits + '연타' : '') + (crits ? ' 💢급소' : '') + (eff > 1 ? ' · 효과가 굉장해!' : eff < 1 ? ' · 효과가 별로…' : '') + (blocked ? ' (방어막 ' + blocked + ')' : '');
+    btSay('💥 ' + b.name + '에게 ' + total + ' 피해' + tags, { hit: 1 - side, dmg: total, crit: crits });
+    if (side === 0 && eff > 1) { btData().super++; btMission('super', 1); }
+    const drain = (sk.drain || 0) + a.st.drain;
+    if (drain && total) { const v = btHeal(a, total * drain); if (v) btSay('🩸 ' + a.name + ' 체력 +' + v, { hit: side, heal: 1 }); }
+    if (sk.recoil && total) { const v = Math.max(1, Math.round(total * sk.recoil)); a.hp = Math.max(1, a.hp - v); btSay('💢 반동으로 ' + a.name + ' -' + v); }
+  }
+  if (sk.fx) sk.fx.forEach(f => btApplyFx(side, f));
+}
+function btItemUsable(id) {
+  const u = btCur(0);
+  if (!(btData().it[id] > 0)) return false;
+  if (id === 'potion' || id === 'bigpot') return u.hp < u.max;
+  if (id === 'juice') return u.nrg < BT_ENERGY;
+  if (id === 'powder') return Object.keys(u.fx).some(k => BT.STATUS[k].bad);
+  if (id === 'feather') return bt.side[0].list.some(x => x.hp <= 0);
+  if (id === 'treat') return bt.mode === 'wild' && btCur(1).hp < btCur(1).max * .5;
+  return false;
+}
+function btUseItem(id) {
+  const d = btData(), u = btCur(0);
+  d.it[id]--;
+  btMission('item', 1);
+  const def = BT.ITEMS.find(x => x.id === id);
+  btSay(def.em + ' ' + def.n + '을(를) 썼어요', { act: 0 });
+  if (id === 'potion' || id === 'bigpot') btSay('💚 ' + u.name + ' 체력 +' + btHeal(u, u.max * (id === 'potion' ? .4 : .8)), { hit: 0, heal: 1 });
+  else if (id === 'juice') { u.nrg = Math.min(BT_ENERGY, u.nrg + 6); btSay('🔋 기력이 차올랐어요'); }
+  else if (id === 'powder') btApplyFx(0, ['cleanse', 1, 'me', 0]);
+  else if (id === 'feather') {
+    const x = bt.side[0].list.find(m => m.hp <= 0);
+    x.hp = Math.round(x.max * .5); x.fx = {};
+    btSay('🪶 ' + x.name + '이(가) 다시 일어났어요!');
+  } else if (id === 'treat') btTame();
+}
+function btTameChance() {
+  const e = btCur(1);
+  return clamp((.72 - PET[e.k].r * .14) * (1.25 - e.hp / e.max), .04, .9);
+}
+function btTame() {
+  const e = btCur(1);
+  if (Math.random() >= btTameChance()) return btSay('🍪 ' + e.name + '이(가) 간식만 먹고 모른 척해요…');
+  bt.tamed = true;
+  btSay('💞 ' + e.name + '이(가) 친구가 되었어요!');
+  btFinish(true);
+}
+// 상대의 선택: 끝낼 수 있으면 끝내고, 위험하면 회복 · 방어, 아니면 점수가 높은 기술
+function btChoose(side) {
+  const a = btCur(side), b = btCur(1 - side);
+  const usable = a.skills.map(id => BT_SK[id]).filter(s => s && s.cost <= a.nrg);
+  let best = BT_SK.tackle, bs = -1;
+  usable.forEach(s => {
+    let v = 0;
+    if (s.pow > 0) {
+      v = btBase(a, b, s) * (s.hits ? (s.hits[0] + s.hits[1]) / 2 : 1);
+      if (v >= b.hp + b.shield) v += 500 - s.cost * 5;
+      v -= s.cost * 1.2;
+    }
+    (s.fx || []).forEach(([kind, ch, who, val]) => {
+      const t = who === 'me' ? a : b;
+      if (kind === 'heal') v += t.hp < t.max * .5 ? t.max * val * 1.3 : 0;
+      else if (kind === 'shield') v += t.shield ? 0 : t.max * val * (t.hp < t.max * .6 ? .8 : .3);
+      else if (kind === 'energy') v += a.nrg < 4 ? 12 : 2;
+      else if (kind === 'cleanse') v += Object.keys(a.fx).some(k => BT.STATUS[k].bad) ? 18 : 0;
+      else if (!t.fx[kind]) v += ch * (kind === 'stun' ? 26 : 16);
+    });
+    v *= rnd(.8, 1.2);
+    if (v > bs) { bs = v; best = s; }
+  });
+  return best.id;
+}
+function btBestSwitch(side) {
+  const sd = bt.side[side], foe = btCur(1 - side);
+  let best = -1, bs = -1e9;
+  sd.list.forEach((u, i) => {
+    if (u.hp <= 0) return;
+    const v = btEff(u.el, foe.el) * 100 - btEff(foe.el, u.el) * 60 + u.hp / u.max * 40;
+    if (v > bs) { bs = v; best = i; }
+  });
+  return best;
+}
+function btSendOut(side, i) {
+  const sd = bt.side[side];
+  sd.i = i;
+  const u = btCur(side);
+  u.fought = true;
+  if (side === 1) btData().seen[u.k] = 1;
+  btSay((side ? '⬅️ 상대는 ' : '➡️ 가라, ') + u.name + (side ? '을(를) 내보냈어요' : '!'), { swap: side });
+}
+function btAct(side, act) {
+  const u = btCur(side);
+  if (u.hp <= 0 || bt.over) return;
+  if (u.fx.stun) { delete u.fx.stun; u.stunGuard = 2; return btSay('💫 ' + u.name + '은(는) 어질어질해서 움직이지 못했어요'); }
+  if (act.type === 'item') btUseItem(act.id);
+  else btUseSkill(side, act.id);
+}
+// 턴 끝: 지속 피해 · 재생 · 남은 턴 · 기력
+function btEndTurn() {
+  [0, 1].forEach(s => {
+    const u = btCur(s);
+    if (u.hp <= 0) return;
+    if (u.fx.burn) { const v = Math.max(1, Math.round(u.max * .065)); u.hp = Math.max(0, u.hp - v); btSay('🥵 ' + u.name + ' 화상 -' + v, { hit: s }); }
+    if (u.fx.poison) { u.venom = Math.min(4, (u.venom || 0) + 1); const v = Math.max(1, Math.round(u.max * (.03 + u.venom * .015))); u.hp = Math.max(0, u.hp - v); btSay('🤢 ' + u.name + ' 중독 -' + v, { hit: s }); }
+    else u.venom = 0;
+    if (u.hp > 0 && u.fx.regen) { const v = btHeal(u, u.max * .08); if (v) btSay('💚 ' + u.name + ' 재생 +' + v, { hit: s, heal: 1 }); }
+    Object.keys(u.fx).forEach(k => { if (k !== 'stun' && --u.fx[k] <= 0) delete u.fx[k]; });
+    if (u.stunGuard > 0) u.stunGuard--;
+    if (u.hp > 0) u.nrg = Math.min(BT_ENERGY, u.nrg + 2 + u.st.regen);
+  });
+}
+function btCheckDown() {
+  for (const s of [1, 0]) {
+    if (bt.over) return;
+    const u = btCur(s);
+    if (u.hp > 0) continue;
+    if (!u.downSaid) { u.downSaid = true; btSay('😵 ' + u.name + '이(가) 쓰러졌어요', { down: s }); }
+    if (!btAlive(s)) return btFinish(s === 1);
+    if (s === 1) { btSendOut(1, btBestSwitch(1)); btCur(1).downSaid = false; }
+    else bt.needSwitch = true;
+  }
+}
+// 플레이어의 한 턴. act = {type:'skill'|'item'|'switch', id}
+function btTurn(act) {
+  if (!bt || bt.over) return false;
+  if (bt.needSwitch) {
+    if (act.type !== 'switch' || !bt.side[0].list[act.id] || bt.side[0].list[act.id].hp <= 0) return false;
+    bt.needSwitch = false;
+    btSendOut(0, act.id);
+    btCur(0).downSaid = false;
+    return true;
+  }
+  const me = btCur(0);
+  if (act.type === 'skill' && (!me.skills.includes(act.id) || BT_SK[act.id].cost > me.nrg)) return false;
+  if (act.type === 'item' && !btItemUsable(act.id)) return false;
+  if (act.type === 'switch' && (act.id === bt.side[0].i || !bt.side[0].list[act.id] || bt.side[0].list[act.id].hp <= 0)) return false;
+  bt.turn++;
+  const foeAct = { type: 'skill', id: btChoose(1) };
+  const pri = a => a.type !== 'skill' ? 2 : (BT_SK[a.id].prio || 0);
+  let order = [0, 1];
+  const dp = pri(foeAct) - pri(act);
+  if (dp > 0 || (dp === 0 && btSpd(btCur(1)) * rnd(.92, 1.08) > btSpd(me))) order = [1, 0];
+  if (act.type === 'switch') { btSendOut(0, act.id); order = [1]; }
+  for (const s of order) {
+    if (bt.over) break;
+    btAct(s, s ? foeAct : act);
+    if (btCur(0).hp <= 0 || btCur(1).hp <= 0) break;   // 쓰러지면 남은 행동은 없어요
+  }
+  if (!bt.over) btEndTurn();
+  if (!bt.over) btCheckDown();
+  if (!bt.over && bt.turn >= 60) { btSay('⌛ 너무 오래 걸려서 판정을 해요'); btFinish(btRatio(0) >= btRatio(1)); }
+  return true;
+}
+const btRatio = s => bt.side[s].list.reduce((a, u) => a + Math.max(0, u.hp) / u.max, 0) / bt.side[s].list.length;
+function btBegin(mode, foes, info) {
+  if (bt && !bt.over) { btShow(); toast('진행 중인 배틀이 있어요'); return false; }
+  // 배틀 탑은 처음 데려간 팀으로 끝까지 올라가요
+  const mine = (mode === 'tower' ? tower.team : btTeam()).map(btMyUnit).filter(Boolean);
+  if (mode === 'tower' && !mine.some(u => tower.hp[u.pid] !== 0)) { toast(btTowerCash(true) || '🗼 함께 오를 펫이 없어요'); return false; }
+  if (!mine.length) { toast('🐾 펫이 있어야 배틀할 수 있어요'); return false; }
+  if (race.on || agi) { toast('지금은 배틀할 수 없어요 (레이스 · 어질리티 중)'); return false; }
+  bt = { mode, info: info || {}, side: [{ list: mine, i: 0 }, { list: foes, i: 0 }], queue: [], turn: 0, over: false, win: false, needSwitch: false, result: '', wait: 0 };
+  if (mode === 'tower') btTowerPrep(mine);
+  mine[bt.side[0].i].fought = true;
+  btData().seen[foes[0].k] = 1;
+  btSay((info && info.say) || '⚔️ 배틀 시작!');
+  btShow();
+  sfx(330, .12, 'square', .04);
+  setTimeout(() => sfx(660, .18, 'square', .04), 130);
+  return true;
+}
+
+/* =====================================================================
+   ⚔️ 펫 배틀 (3) 리그 · 친선 매치 · 배틀 탑 · 야생 배틀과 결과 보상
+   ===================================================================== */
+function btFoes(team) { return team.map(([k, lv, age, neon]) => btUnit(k, lv, age, neon)); }
+const btLeagueOpen = i => i === 0 || !!btData().league[BT.LEAGUE[i - 1].id];
+function btLeagueStart(i) {
+  const t = BT.LEAGUE[i];
+  if (!t) return false;
+  if (!btLeagueOpen(i)) { toast('앞의 상대를 먼저 이겨야 해요'); return false; }
+  return btBegin('league', btFoes(t.team), { i, name: t.n, say: t.em + ' ' + t.n + ': "' + t.say + '"' });
+}
+function btTier(rate) {
+  let i = 0;
+  BT.TIERS.forEach((t, n) => { if (rate >= t.at) i = n; });
+  return i;
+}
+// 내 팀 레벨과 점수에 맞춰 상대 팀을 만들어요
+function btLadderFoes() {
+  const d = btData(), lv = btTeamLv(), size = Math.max(1, btTeam().length), ti = btTier(d.rate);
+  const pool = PETS.filter(p => p.egg !== 'rb' && p.r <= Math.min(4, 1 + ti));
+  const out = [];
+  for (let i = 0; i < size; i++) {
+    const p = pick(pool);
+    const l = clamp(lv + ri(-2, 1) + Math.floor(ti / 2), 1, BT_MAX_LV);
+    out.push(btUnit(p.k, l, clamp(Math.round(l / 5) + ri(0, 1), 0, 5), ti >= 4 && Math.random() < .5 ? 1 : 0));
+  }
+  return out;
+}
+const BT_NAMES = ['콩이네', '보리네', '초코네', '하늘이', '다온이', '솔이네', '루비네', '단풍이', '마루네', '별찌'];
+function btLadderStart() {
+  const name = pick(BT_NAMES);
+  return btBegin('ladder', btLadderFoes(), { name, say: '🏅 친선 매치 · 상대: ' + name });
+}
+function btTierClaim(i) {
+  const d = btData(), t = BT.TIERS[i];
+  if (!t || d.tierGot[i] || d.topRate < t.at) return false;
+  d.tierGot[i] = 1;
+  d.coin += t.coin;
+  toast(t.em + ' ' + t.n + ' 등급 보상! 🪙 +' + t.coin + ' · ' + xGive({ b: 500 + i * 1500, x: 20 + i * 15 }), 3200);
+  return true;
+}
+const btTierReady = () => BT.TIERS.some((t, i) => !btData().tierGot[i] && btData().topRate >= t.at);
+
+// ----- 배틀 탑: 체력이 이어지고, 층마다 축복을 골라요 -----
+let tower = null;
+function btTowerStart() {
+  if (bt && !bt.over) { btShow(); return false; }
+  if (race.on || agi) { toast('지금은 도전할 수 없어요'); return false; }
+  if (!btTeam().length) { toast('🐾 펫이 있어야 해요'); return false; }
+  tower = { floor: 1, team: btTeam().slice(), coin: 0, hp: {}, mod: { atk: 0, def: 0, hp: 0, nrg: 0, crit: 0 }, choice: null };
+  btData().tower.runs++;
+  return btTowerFight();
+}
+function btTowerFoes(floor) {
+  const boss = floor % 5 === 0;
+  const lv = clamp(Math.round(btTeamLv() * .45 + floor) - 1, 1, 45);
+  const maxR = Math.min(4, 1 + Math.floor(floor / 4));
+  const pool = PETS.filter(p => p.r <= maxR && (floor > 12 || p.egg !== 'rb'));
+  const n = boss ? 1 : floor < 3 ? 1 : floor < 8 ? 2 : 3;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const p = boss ? pick(pool.filter(x => x.r === maxR)) : pick(pool);
+    const u = btUnit(p.k, lv, clamp(Math.floor(floor / 2), 0, 5), floor >= 15 ? 1 : 0);
+    if (boss) {
+      u.name = '👑 대왕 ' + PET[p.k].n;
+      u.max = u.hp = Math.round(u.max * 2.1);
+      u.st.atk *= 1.12;
+    }
+    out.push(u);
+  }
+  return out;
+}
+function btTowerFight() {
+  if (!tower || tower.choice) return false;
+  return btBegin('tower', btTowerFoes(tower.floor), { say: '🗼 배틀 탑 ' + tower.floor + '층' + (tower.floor % 5 === 0 ? ' · 대왕이 기다려요!' : '') });
+}
+function btTowerPrep(mine) {
+  const m = tower.mod;
+  mine.forEach(u => {
+    u.st.atk *= 1 + m.atk;
+    u.st.def *= 1 + m.def;
+    u.st.crit += m.crit;
+    u.max = Math.round(u.max * (1 + m.hp));
+    const keep = tower.hp[u.pid];
+    u.hp = keep === undefined ? u.max : Math.round(u.max * keep);
+    u.nrg = Math.min(BT_ENERGY, u.nrg + m.nrg);
+  });
+  const first = mine.findIndex(u => u.hp > 0);
+  bt.side[0].i = Math.max(0, first);
+}
+function btTowerOffer() {
+  const down = Object.values(tower.hp).some(v => v <= 0);
+  const pool = BT.BLESS.filter(b => b.id !== 'revive' || down);
+  const out = [];
+  while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id);
+  if (down && !out.includes('revive') && Math.random() < .6) out[0] = 'revive';
+  return out;
+}
+function btBless(id) {
+  if (!tower || !tower.choice || !tower.choice.includes(id)) return false;
+  const m = tower.mod;
+  if (id === 'rest') for (const k in tower.hp) { if (tower.hp[k] > 0) tower.hp[k] = Math.min(1, tower.hp[k] + .35); }
+  else if (id === 'revive') for (const k in tower.hp) { if (tower.hp[k] <= 0) tower.hp[k] = .3; }
+  else if (id === 'atk') m.atk += .1;
+  else if (id === 'def') m.def += .12;
+  else if (id === 'hp') m.hp += .1;
+  else if (id === 'nrg') m.nrg += 2;
+  else if (id === 'crit') m.crit += .08;
+  else if (id === 'coin') tower.coin = Math.round(tower.coin * 1.25) + 5;
+  tower.choice = null;
+  tower.floor++;
+  sfx(880, .1);
+  return true;
+}
+// 탑에서 나가며 모은 보상을 받아요 (지면 코인 절반)
+function btTowerCash(lost) {
+  if (!tower) return '';
+  const cleared = lost || !tower.choice ? tower.floor - 1 : tower.floor;
+  const coin = Math.round(tower.coin * (lost ? .5 : 1));
+  tower = null;
+  if (!cleared) return '';
+  btData().coin += coin;
+  return '🗼 ' + cleared + '층 돌파 · 🪙 +' + coin + ' · ' + xGive({ b: cleared * cleared * 40 + cleared * 120, x: cleared * 8 });
+}
+
+// ----- 배틀이 끝났을 때 -----
+function btReward(win) {
+  const d = btData(), foes = bt.side[1].list, mode = bt.mode;
+  const avg = foes.reduce((a, u) => a + u.lv, 0) / foes.length;
+  const lines = [];
+  const xpAll = (12 + avg * 5) * foes.length * (win ? 1 : .3) * (mode === 'league' ? 1.6 : 1);
+  const team = bt.side[0].list;
+  team.forEach(u => {
+    const r = btGainXp(u.pid, xpAll * (u.fought ? 1 : .45));
+    if (r.up) lines.push('⬆️ ' + u.name + ' 배틀 Lv.' + r.lv + (r.learned.length ? ' · 새 기술 ' + r.learned.map(s => s.n).join(', ') : ''));
+    const p = petById(u.pid);
+    if (p && win && u.fought) petXp(p, Math.round(8 + avg));
+  });
+  if (win) {
+    d.wins++;
+    d.streak++;
+    d.bestStreak = Math.max(d.bestStreak, d.streak);
+    btMission('win', 1);
+  } else { d.losses++; d.streak = 0; }
+  if (mode === 'league') {
+    const t = BT.LEAGUE[bt.info.i];
+    if (win) {
+      const first = !d.league[t.id];
+      d.league[t.id] = (d.league[t.id] || 0) + 1;
+      const coin = first ? t.coin : Math.round(t.coin * .2);
+      d.coin += coin;
+      lines.unshift((first ? '🎖️ 첫 승리! ' : '') + '🪙 +' + coin + ' · ' + xGive({ b: first ? t.bucks : Math.round(t.bucks * .1), x: first ? 60 : 12 }));
+      if (first) award(bt.info.i === BT.LEAGUE.length - 1 ? 20 : 3);
+    }
+  } else if (mode === 'ladder') {
+    const gap = 1000 + (avg - btTeamLv()) * 20;
+    const delta = win ? Math.round(clamp(28 + (gap - 1000) / 8 + Math.min(10, d.streak * 2), 15, 48)) : -18;
+    d.rate = Math.max(800, d.rate + delta);
+    d.topRate = Math.max(d.topRate, d.rate);
+    lines.unshift('🏅 점수 ' + (delta > 0 ? '+' : '') + delta + ' → ' + d.rate);
+    if (win) {
+      const coin = 14 + btTier(d.rate) * 6;
+      d.coin += coin;
+      btMission('ladder', 1);
+      lines.unshift('🪙 +' + coin + ' · ' + xGive({ b: 180 + btTier(d.rate) * 110, x: 14 }));
+    }
+  } else if (mode === 'tower') {
+    // 층을 넘으면 버틴 펫은 잠깐 숨을 골라요
+    team.forEach(u => { tower.hp[u.pid] = u.hp > 0 ? Math.min(1, u.hp / u.max + (win ? .12 : 0)) : 0; });
+    if (win && !btAlive(0)) tower.hp[btCur(0).pid] = .1;    // 함께 쓰러지면 선봉은 겨우 버텨요
+    if (win) {
+      const gain = 8 + tower.floor * 3 + (tower.floor % 5 === 0 ? 30 : 0);
+      tower.coin += gain;
+      d.tower.best = Math.max(d.tower.best, tower.floor);
+      btMission('floor', 1);
+      tower.choice = btTowerOffer();
+      lines.unshift('🗼 ' + tower.floor + '층 돌파! 탑 코인 ' + tower.coin + ' (나갈 때 받아요)');
+    } else lines.unshift(btTowerCash(true) || '🗼 1층에서 물러났어요');
+  } else if (mode === 'wild') {
+    if (win) {
+      const e = foes[0];
+      d.wild++;
+      btMission('wild', 1);
+      const coin = 6 + Math.round(e.lv * 1.4) + PET[e.k].r * 6;
+      d.coin += coin;
+      lines.unshift('🪙 +' + coin + ' · ' + xGive({ b: 60 + e.lv * 22, x: 8 + e.lv }));
+      if (bt.tamed) {
+        const { p } = givePet(e.k, {});
+        d.friends++;
+        btPetRec(p.id, true).lv = Math.max(1, e.lv - 2);
+        lines.unshift('💞 새 친구 ' + PET[e.k].n + ' 합류!');
+        submitRank();
+      } else if (Math.random() < .12) { d.it.treat = (d.it.treat || 0) + 1; lines.push('🍪 우정 간식을 주웠어요'); }
+      btWildRemove(bt.info.w);
+    }
+  }
+  return lines;
+}
+function btFinish(win) {
+  if (!bt || bt.over) return;
+  bt.over = true;
+  bt.win = win;
+  bt.needSwitch = false;
+  bt.result = btReward(win);
+  btSay(win ? '🎉 이겼어요!' : '😢 졌어요… 다음엔 이길 수 있어요', { end: 1 });
+  if (win) jingle(); else sfx(200, .4, 'sawtooth', .04);
+  saveNow();
+}
+function btForfeit() {
+  if (!bt || bt.over) return false;
+  if (bt.mode === 'wild') {      // 야생에서는 그냥 달아나면 돼요
+    bt = null;
+    closeAll();
+    toast('💨 무사히 도망쳤어요');
+    return true;
+  }
+  btSay('🏳️ 배틀을 포기했어요');
+  btFinish(false);
+  return true;
+}
+
+// ----- 오늘의 배틀 임무 -----
+function btMissions() {
+  const d = btData(), day = xDay();
+  if (d.day !== day || d.ms.length !== 3) {
+    const r = xRand(xHash('bt' + day)), pool = BT.MISSIONS.slice();
+    d.day = day; d.msBonus = 0; d.ms = [];
+    for (let i = 0; i < 3; i++) d.ms.push({ k: pool.splice(Math.floor(r() * pool.length), 1)[0].k, got: 0, paid: 0 });
+  }
+  return d.ms;
+}
+const btMsDef = k => BT.MISSIONS.find(m => m.k === k);
+function btMission(k, v) {
+  btMissions().forEach(m => {
+    const def = btMsDef(m.k);
+    if (m.k !== k || !def || m.got >= def.need) return;
+    m.got = Math.min(def.need, m.got + v);
+    if (m.got >= def.need) toast('⚔️ 배틀 임무 달성: ' + def.n, 2400);
+  });
+}
+const btMsReady = m => !!btMsDef(m.k) && !m.paid && m.got >= btMsDef(m.k).need;
+function btMsClaim(i) {
+  const d = btData(), m = btMissions()[i];
+  if (!m || !btMsReady(m)) return false;
+  const def = btMsDef(m.k);
+  m.paid = 1;
+  d.coin += def.coin;
+  toast('⚔️ 임무 보상 🪙 +' + def.coin + ' · ' + xGive({ b: 400, x: 20 }), 2800);
+  return true;
+}
+const btMsBonusReady = () => !btData().msBonus && btMissions().every(m => m.paid);
+function btMsBonus() {
+  if (!btMsBonusReady()) return false;
+  btData().msBonus = 1;
+  btData().coin += 120;
+  toast('🌟 오늘의 배틀 완료! 🪙 +120 · ' + xGive({ b: 1200, inv: { grow: 1 } }), 3200);
+  return true;
+}
+function btBuy(id) {
+  const d = btData(), def = BT.ITEMS.find(x => x.id === id);
+  if (!def) return false;
+  if (d.coin < def.coin) { toast('🪙 배틀 코인이 부족해요'); return false; }
+  if ((d.it[id] || 0) >= 99) { toast('더 가질 수 없어요'); return false; }
+  d.coin -= def.coin;
+  d.it[id] = (d.it[id] || 0) + 1;
+  sfx(900, .08);
+  saveNow();
+  return true;
+}
+function btBuyCharm(id) {
+  const d = btData(), def = btCharmDef(id);
+  if (!def || d.charm[id]) return false;
+  if (d.coin < def.coin) { toast('🪙 배틀 코인이 부족해요'); return false; }
+  d.coin -= def.coin;
+  d.charm[id] = 1;
+  jingle();
+  toast(def.em + ' ' + def.n + ' 획득! 팀 화면에서 달아 줘요', 2800);
+  saveNow();
+  return true;
+}
+// 벅스를 배틀 코인으로
+function btExchange() {
+  if (S.bucks < 1000) { toast('💰 1,000벅스가 필요해요'); return false; }
+  S.bucks -= 1000;
+  btData().coin += 25;
+  sfx(1100, .08);
+  saveNow();
+  return true;
+}
+
+/* =====================================================================
+   ⚔️ 펫 배틀 (4) 배틀 화면 — 뼈대는 한 번만 만들고 글자와 막대만 바꿔요
+   ===================================================================== */
+const btUi = (() => {
+  const css = document.createElement('style');
+  css.textContent = `
+#ovBattle .card{max-width:620px;padding:12px}
+.btside{display:flex;gap:10px;align-items:center;background:#15123a;border-radius:16px;padding:8px 10px;margin-bottom:6px;border:2px solid #ffffff14}
+.btside.foe{flex-direction:row-reverse;text-align:right}
+.btface{font-size:52px;line-height:1.1;flex:0 0 64px;text-align:center;transition:transform .18s,opacity .3s}
+.btside.act .btface{transform:scale(1.25)}
+.btside.hurt{animation:btshake .35s}
+.btside.heal{border-color:#4ade80}
+.btside.down .btface{opacity:.25;transform:rotate(90deg)}
+@keyframes btshake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.btinfo{flex:1;min-width:0;font-size:12px}
+.btinfo b{font-size:14px}
+.btbar{height:10px;background:#ffffff22;border-radius:6px;overflow:hidden;margin:3px 0}
+.btbar i{display:block;height:100%;width:100%;transition:width .35s,background .35s}
+.btbar.n{height:6px}
+.btbar.n i{background:#38bdf8}
+.btsub{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.btside.foe .btsub{flex-direction:row-reverse}
+#btLog{background:#0006;border-radius:12px;padding:7px 10px;height:62px;overflow:hidden;font-size:13px;line-height:1.45;display:flex;flex-direction:column;justify-content:flex-end}
+#btLog div{opacity:.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#btLog div:last-child{opacity:1;font-weight:900}
+#btActs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:7px}
+#btActs button,.btmini button{border:0;border-radius:12px;padding:9px 6px;font-weight:900;font-size:13px;color:#fff;background:#4338ca;cursor:pointer;touch-action:manipulation;min-height:46px}
+#btActs button small{display:block;font-weight:700;font-size:10px;opacity:.85}
+#btActs button:disabled,.btmini button:disabled{opacity:.4;cursor:default}
+.btmini{display:flex;gap:6px;margin-top:6px}
+.btmini button{flex:1;background:#334155;min-height:40px;font-size:12px;white-space:nowrap;padding:8px 3px}
+.btmini button.on{background:#db2777}
+#btRes{font-size:13px;text-align:center;line-height:1.7}
+@media (max-height:520px){.btface{font-size:36px;flex-basis:46px}.btside{padding:4px 8px;margin-bottom:4px}#btLog{height:40px}#btActs{grid-template-columns:repeat(4,1fr);margin-top:4px}#btActs button{min-height:40px;padding:5px}.btmini{margin-top:4px}.btmini button{min-height:34px;padding:5px}#ovBattle{padding:4px}#ovBattle .card{max-height:98vh;padding:8px}#ovBattle h2{display:none}}`;
+  document.head.appendChild(css);
+  const ov = document.createElement('div');
+  ov.className = 'ov'; ov.id = 'ovBattle';
+  const side = (id, cls) => `<div class="btside ${cls}" id="${id}"><div class="btface"></div><div class="btinfo"><b></b><div class="btbar"><i></i></div><div class="btsub"><span class="hp"></span><span class="fx"></span></div><div class="btbar n"><i></i></div><div class="team"></div></div></div>`;
+  ov.innerHTML = `<div class="card"><h2 id="btTitle">⚔️ 펫 배틀</h2>${side('btFoe', 'foe')}${side('btMe', '')}<div id="btLog"></div><div id="btRes"></div><div id="btActs"></div><div class="btmini" id="btMini"></div></div>`;
+  document.body.appendChild(ov);
+  const parts = id => {
+    const el = ov.querySelector('#' + id);
+    const q = s => el.querySelector(s);
+    return { el, face: q('.btface'), name: q('.btinfo b'), hp: q('.btbar i'), hpt: q('.hp'), fx: q('.fx'), nrg: q('.btbar.n i'), team: q('.team') };
+  };
+  return { ov, side: [parts('btMe'), parts('btFoe')], log: ov.querySelector('#btLog'), acts: ov.querySelector('#btActs'), mini: ov.querySelector('#btMini'), res: ov.querySelector('#btRes'), title: ov.querySelector('#btTitle'), menu: '', flash: 0 };
+})();
+const BT_TITLE = { league: '🎖️ 배틀 리그', ladder: '🏅 친선 매치', tower: '🗼 배틀 탑', wild: '🌾 야생 배틀' };
+function btShow() {
+  if (!bt) return;
+  closeAll();
+  btUi.ov.classList.add('on');
+  btUi.title.textContent = BT_TITLE[bt.mode] || '⚔️ 펫 배틀';
+  btUi.log.innerHTML = '';
+  btUi.menu = '';
+  btPaint(bt.queue.length ? bt.queue[0].snap : btSnap());
+  btMenu();
+}
+function btPaint(snap) {
+  snap.forEach((v, s) => {
+    const u = bt.side[s].list[v.i], p = btUi.side[s], ratio = v.hp / u.max;
+    p.face.textContent = u.em;
+    p.name.textContent = u.name + ' Lv.' + u.lv + ' ' + BT.ELEM[u.el].em;
+    p.hp.style.width = Math.round(ratio * 100) + '%';
+    p.hp.style.background = ratio > .5 ? '#22c55e' : ratio > .2 ? '#facc15' : '#ef4444';
+    p.hpt.textContent = '❤️ ' + v.hp + '/' + u.max + (v.shield ? ' 🛡️' + v.shield : '') + ' · 🔋' + v.nrg;
+    p.fx.textContent = v.fx.map(k => BT.STATUS[k].em + BT.STATUS[k].n).join(' ');
+    p.nrg.style.width = v.nrg / BT_ENERGY * 100 + '%';
+    p.team.textContent = bt.side[s].list.map((x, i) => i === v.i ? '🔵' : x.hp > 0 ? '⚪' : '✖️').join('');
+    p.el.classList.toggle('down', v.hp <= 0);
+  });
+}
+function btFlash(ev) {
+  btUi.side.forEach((p, s) => {
+    p.el.classList.remove('act', 'hurt', 'heal');
+    if (ev.act === s) p.el.classList.add('act');
+    if (ev.hit === s) { void p.el.offsetWidth; p.el.classList.add(ev.heal ? 'heal' : 'hurt'); }
+  });
+  if (ev.dmg) sfx(ev.crit ? 130 : 190, .09, 'square', .05);
+  else if (ev.heal) sfx(990, .08);
+}
+function btLogLine(t) {
+  const line = document.createElement('div');
+  line.textContent = t;
+  btUi.log.appendChild(line);
+  while (btUi.log.children.length > 3) btUi.log.removeChild(btUi.log.firstChild);
+}
+// 장면을 하나씩 보여 줘요
+function btStep(dt) {
+  if (!bt || !btUi.ov.classList.contains('on')) return;
+  bt.wait -= dt;
+  if (bt.wait > 0) return;
+  const ev = bt.queue.shift();
+  if (ev) {
+    btLogLine(ev.t);
+    btPaint(ev.snap);
+    btFlash(ev);
+    bt.wait = btData().fast ? .18 : .55;
+    if (!bt.queue.length) { btPaint(btSnap()); btMenu(); }
+    return;
+  }
+  if (btData().auto && !bt.over) {
+    bt.wait = .2;
+    btAutoTurn();
+  }
+}
+function btAutoTurn() {
+  if (!bt || bt.over) return false;
+  if (bt.needSwitch) return btDo({ type: 'switch', id: btBestSwitch(0) });
+  const u = btCur(0);
+  if (u.hp < u.max * .3 && btItemUsable('potion')) return btDo({ type: 'item', id: 'potion' });
+  return btDo({ type: 'skill', id: btChoose(0) });
+}
+function btDo(act) {
+  if (!bt || !btTurn(act)) return false;
+  btUi.menu = '';
+  if (bt) { bt.wait = 0; btMenu(); }
+  return true;
+}
+function btSkillBtn(sid) {
+  const u = btCur(0), s = BT_SK[sid], eff = s.pow ? btEff(s.el, btCur(1).el) : 1;
+  const mark = eff > 1 ? ' ▲유리' : eff < 1 ? ' ▼불리' : '';
+  return `<button data-bs="${sid}" ${s.cost > u.nrg ? 'disabled' : ''}>${s.em} ${s.n}${mark}<small>🔋${s.cost} · ${s.d}</small></button>`;
+}
+function btMenuHtml() {
+  const d = btData();
+  if (btUi.menu === 'item') return BT.ITEMS.map(it => `<button data-bi="${it.id}" ${btItemUsable(it.id) ? '' : 'disabled'}>${it.em} ${it.n} ×${d.it[it.id] || 0}<small>${it.id === 'treat' && bt.mode === 'wild' ? '지금 성공률 ' + Math.round(btTameChance() * 100) + '% (체력 50% 아래)' : it.d}</small></button>`).join('');
+  if (btUi.menu === 'swap' || bt.needSwitch) return bt.side[0].list.map((u, i) => `<button data-bw="${i}" ${u.hp <= 0 || i === bt.side[0].i ? 'disabled' : ''}>${u.em} ${esc(u.name)}<small>${BT.ELEM[u.el].em} 체력 ${Math.max(0, u.hp)}/${u.max} · ${btEff(u.el, btCur(1).el) > 1 ? '공격 유리' : btEff(btCur(1).el, u.el) > 1 ? '받는 피해 큼' : '보통'}</small></button>`).join('');
+  return btCur(0).skills.map(btSkillBtn).join('');
+}
+function btMenu() {
+  if (!bt) return;
+  const busy = bt.queue.length > 0, d = btData();
+  const q = s => btUi.ov.querySelectorAll(s);
+  btUi.res.innerHTML = '';
+  if (bt.over && !busy) return btResultMenu();
+  btUi.acts.innerHTML = btMenuHtml();
+  if (busy) btUi.acts.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  btUi.mini.innerHTML = `<button data-bm="swap" class="${btUi.menu === 'swap' ? 'on' : ''}">🔁 교체</button><button data-bm="item" class="${btUi.menu === 'item' ? 'on' : ''}">🎒 도구</button><button data-bm="auto" class="${d.auto ? 'on' : ''}">🤖 자동</button><button data-bm="fast" class="${d.fast ? 'on' : ''}">⏩ 빠르게</button><button data-bm="run">${bt.mode === 'wild' ? '💨 도망' : '🏳️ 포기'}</button>`;
+  q('[data-bs]').forEach(b => { b.onclick = () => btDo({ type: 'skill', id: b.dataset.bs }); });
+  q('[data-bi]').forEach(b => { b.onclick = () => btDo({ type: 'item', id: b.dataset.bi }); });
+  q('[data-bw]').forEach(b => { b.onclick = () => btDo({ type: 'switch', id: +b.dataset.bw }); });
+  q('[data-bm]').forEach(b => { b.onclick = () => {
+    const k = b.dataset.bm;
+    if (k === 'auto' || k === 'fast') { d[k] = d[k] ? 0 : 1; saveNow(); }
+    else if (k === 'run') { btForfeit(); if (!bt) return; }
+    else btUi.menu = btUi.menu === k ? '' : k;
+    btMenu();
+  }; });
+}
+function btResultMenu() {
+  btUi.res.innerHTML = (bt.result || []).map(esc).join('<br>');
+  let h = '';
+  if (bt.mode === 'tower' && tower && tower.choice) {
+    h = tower.choice.map(id => { const b = BT.BLESS.find(x => x.id === id); return `<button data-bb="${id}">${b.em} ${b.n}<small>${b.d} → ${tower.floor + 1}층</small></button>`; }).join('');
+    h += `<button data-be="cash" style="background:#15803d">💰 여기서 나가기<small>탑 코인 ${tower.coin} 받기</small></button>`;
+  } else {
+    if (bt.mode === 'ladder') h += '<button data-be="again">🏅 다음 상대<small>친선 매치 한 판 더</small></button>';
+    if (bt.mode === 'league' && bt.win && BT.LEAGUE[bt.info.i + 1]) h += `<button data-be="next">🎖️ 다음 상대<small>${BT.LEAGUE[bt.info.i + 1].n}</small></button>`;
+    if (bt.mode === 'league' && !bt.win) h += '<button data-be="retry">🔁 다시 도전<small>팀과 기술을 바꿔 볼 수도 있어요</small></button>';
+    h += '<button data-be="team" style="background:#0369a1">🐾 팀 · 기술<small>배틀 광장 열기</small></button><button data-be="close" style="background:#334155">닫기<small>섬으로 돌아가기</small></button>';
+  }
+  btUi.acts.innerHTML = h;
+  btUi.mini.innerHTML = '';
+  btUi.acts.querySelectorAll('[data-bb]').forEach(b => { b.onclick = () => { if (btBless(b.dataset.bb)) { bt = null; btTowerFight(); } }; });
+  btUi.acts.querySelectorAll('[data-be]').forEach(b => { b.onclick = () => btLeave(b.dataset.be); });
+}
+function btLeave(how) {
+  if (!bt || !bt.over) return;
+  const i = bt.info.i;
+  if (how === 'cash') { const msg = btTowerCash(false); if (msg) toast(msg, 3600); saveNow(); }
+  bt = null;
+  closeAll();
+  if (how === 'again') btLadderStart();
+  else if (how === 'next') btLeagueStart(i + 1);
+  else if (how === 'retry') btLeagueStart(i);
+  else if (how === 'team') btOpen('team');
+}
+// 탑의 축복을 고르는 중에 창을 닫아도 이어서 할 수 있어요
+function btResume() {
+  if (bt) { btShow(); return true; }
+  if (tower) { if (tower.choice) return false; return btTowerFight(); }
+  return false;
+}
+
+/* =====================================================================
+   ⚔️ 펫 배틀 (5) 경기장과 야생 펫
+   ===================================================================== */
+{
+  const p = PLACES.arena;
+  const floor = mesh(new THREE.CircleGeometry(15, 40), mat('#d6b98c'), 1, 1, 1, p.x, .12, p.z);
+  floor.rotation.x = -Math.PI / 2;
+  const line = mesh(new THREE.TorusGeometry(9, .22, 6, 40), mat('#f8fafc'), 1, 1, 1, p.x, .16, p.z);
+  line.rotation.x = -Math.PI / 2;
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2;
+    if (Math.cos(a) < -.85 || Math.sin(a) > .85) continue;      // 광장 쪽과 남쪽은 입구
+    const x = p.x + Math.cos(a) * 16, z = p.z + Math.sin(a) * 16;
+    mesh(CYL, mat('#e5e7eb'), 1, 5, 1, x, 2.5, z);
+    mesh(CON, mat(i % 2 ? '#ef4444' : '#3b82f6'), 1.6, 1.4, 1.6, x, 5.7, z);
+    SOLIDS.push({ x, z, r: .6 });
+  }
+  const sign = label('⚔️ 배틀 경기장', '#fca5a5', 9);
+  sign.position.set(p.x, 10, p.z);
+  scene.add(sign);
+}
+const wilds = [];
+const BT_WILD_BACK = 45;     // 다시 나타나기까지(초)
+function btWildSpot(zone) {
+  for (let i = 0; i < 25; i++) {
+    const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * zone.r;
+    const x = zone.x + Math.cos(a) * r, z = zone.z + Math.sin(a) * r;
+    if (Math.hypot(x, z) < ISLAND_R - 6 && !SOLIDS.some(s => dist2(s.x, s.z, x, z) < s.r + 2)) return { x, z };
+  }
+  return { x: zone.x, z: zone.z };
+}
+function btWildSpawn(zi, slot) {
+  const zone = BT.WILD[zi];
+  const kind = pick(zone.pool), lv = ri(zone.lv[0], zone.lv[1]);
+  const at = btWildSpot(zone);
+  const g = buildPet(PET[kind], { scale: .78 });
+  const tag = label('⚔️ 야생 ' + PET[kind].n + ' Lv.' + lv, '#fecaca', 4);
+  tag.position.y = (g.userData.seat + 1.3) / g.userData.baseScale;
+  tag.scale.multiplyScalar(.7 / g.userData.baseScale);
+  g.add(tag);
+  g.position.set(at.x, 0, at.z);
+  scene.add(g);
+  const w = { zi, kind, lv, g, tag, x: at.x, z: at.z, tx: at.x, tz: at.z, wait: rnd(0, 3), face: rnd(0, 6), back: 0, k: rnd(0, 6) };
+  if (slot === undefined) wilds.push(w);
+  else wilds[slot] = w;
+  return w;
+}
+function btWildFree(w) {
+  scene.remove(w.g);
+  w.g.userData.mats.forEach(m => m.dispose());
+  w.tag.material.map.dispose();
+  w.tag.material.dispose();
+}
+function btWildRemove(w) {
+  if (!w || !w.g || !wilds.includes(w) || w.back > 0) return;
+  btWildFree(w);
+  w.back = BT_WILD_BACK;
+}
+function btWildNear() {
+  if (P.y > 4) return null;
+  return wilds.find(w => !w.back && dist2(w.x, w.z, P.x, P.z) < 5) || null;
+}
+function btWildStart(w) {
+  if (!w || w.back > 0) return false;
+  const age = clamp(Math.round(w.lv / 6) + 1, 0, 5);
+  return btBegin('wild', [btUnit(w.kind, w.lv, age, 0)], { w, say: '🌾 야생 ' + PET[w.kind].n + '이(가) 겨루고 싶어 해요!' });
+}
+function btWildStep(dt) {
+  wilds.forEach((w, i) => {
+    if (w.back > 0) {
+      w.back -= dt;
+      if (w.back <= 0) btWildSpawn(w.zi, i);
+      return;
+    }
+    const far = Math.abs(w.x - P.x) > 110 || Math.abs(w.z - P.z) > 110;
+    w.g.visible = !far;
+    if (far) return;
+    w.k += dt;
+    let moving = false;
+    if (dist2(w.x, w.z, P.x, P.z) < 8) w.face += angDiff(w.face, Math.atan2(P.x - w.x, P.z - w.z)) * Math.min(1, dt * 5);
+    else if (w.wait > 0) {
+      w.wait -= dt;
+      if (w.wait <= 0) { const at = btWildSpot(BT.WILD[w.zi]); w.tx = at.x; w.tz = at.z; }
+    } else {
+      const d = dist2(w.x, w.z, w.tx, w.tz);
+      if (d < .6) w.wait = rnd(1.5, 5);
+      else {
+        const a = Math.atan2(w.tx - w.x, w.tz - w.z);
+        w.x += Math.sin(a) * 2.6 * dt; w.z += Math.cos(a) * 2.6 * dt;
+        w.face += angDiff(w.face, a) * Math.min(1, dt * 6);
+        collideSolids(w, .6);
+        moving = true;
+        if (w.k > 9) { w.k = 0; w.wait = 1; }    // 막히면 잠깐 쉬고 다른 곳으로
+      }
+    }
+    const sw = moving ? Math.sin(w.k * 10) * .6 : 0;
+    w.g.userData.legs.forEach((l, j) => { l.rotation.x = (j % 2 ? sw : -sw) * (j < 2 ? 1 : -1); });
+    w.g.position.set(w.x, 0, w.z);
+    w.g.rotation.y = w.face + Math.PI;
+  });
+}
+BT.WILD.forEach((z, i) => { btWildSpawn(i); btWildSpawn(i); });
+CTX_EXTRA.push((L, at) => {
+  if (bt || tower) L.push(['btres', '⚔️ 진행 중인 배틀 이어하기', () => { if (!btResume()) btOpen('tower'); }, 'b3']);
+  if (at('arena')) L.push(['arena', '⚔️ 배틀 광장 열기', () => btOpen('league'), 'b2']);
+  const w = btWildNear();
+  if (w && !bt && !race.on && !agi && !fun) L.push(['wild' + wilds.indexOf(w) + w.kind, '⚔️ 야생 ' + PET[w.kind].n + ' Lv.' + w.lv + '와(과) 겨루기', () => btWildStart(w), 'b3']);
+});
+const _btMini = drawMini;
+drawMini = function () {
+  _btMini();
+  const s = 60 / 260;
+  mx.fillStyle = '#dc2626';
+  wilds.forEach(w => { if (!w.back) mx.fillRect(60 + w.x * s - 1.5, 60 + w.z * s - 1.5, 3, 3); });
+};
+
+/* =====================================================================
+   ⚔️ 펫 배틀 (6) '배틀 광장' 메뉴 · 업적 · 연결
+   ===================================================================== */
+let btTab = 'league', btSel = '';
+function btOpen(tab) { if (tab) btTab = tab; openSub('battle'); }
+function btTeamHtml() {
+  const team = btTeam(), d = btData();
+  let h = `<p style="text-align:center;font-size:12px;opacity:.85">배틀 팀 ${team.length}/${BT_TEAM} · 첫 번째 펫이 먼저 나가요</p><div class="pgrid">`;
+  const list = S.pets.slice().sort((a, b) => (team.indexOf(a.id) + 1 || 99) - (team.indexOf(b.id) + 1 || 99) || btPower(b) - btPower(a));
+  h += list.slice(0, 30).map(p => {
+    const i = team.indexOf(p.id), r = btPetRec(p.id);
+    return `<div class="pc ${i >= 0 ? 'on' : ''} ${btSel === p.id ? 'sel' : ''}" data-btp="${p.id}"><span class="tag">${i >= 0 ? ['①', '②', '③'][i] : ''}</span><div class="e">${PET[p.k].em}</div><b>${esc(petName(p))}</b>${BT.ELEM[btElem(p.k)].em} Lv.${r.lv} · 💪${btPower(p)}</div>`;
+  }).join('') + '</div>';
+  const p = petById(btSel);
+  if (!p) return h + '<p style="text-align:center;font-size:12px">펫을 눌러 팀 · 기술 · 부적을 정해요</p>';
+  const r = btPetRec(p.id), el = BT.ELEM[btElem(p.k)], u = btMyUnit(p.id), load = btLoadout(p.id);
+  h += `<h3>${PET[p.k].em} ${esc(petName(p))} · ${el.em} ${el.n} 속성</h3>`;
+  h += `<div class="stats"><span>❤️ ${u.max}</span><span>⚔️ ${Math.round(u.st.atk)}</span><span>🛡️ ${Math.round(u.st.def)}</span><span>💨 ${Math.round(u.st.spd)}</span><span>🎯 ${Math.round(u.st.crit * 100)}%</span></div>`;
+  h += `<p style="font-size:12px;text-align:center">배틀 Lv.${r.lv}${r.lv < BT_MAX_LV ? ' (' + r.x + '/' + btNeed(r.lv) + ')' : ' 최고'} · 강한 상대 ${el.beats.map(k => BT.ELEM[k].em + BT.ELEM[k].n).join(' ')}</p>`;
+  h += `<div style="display:flex;gap:6px"><button class="btn ${team.includes(p.id) ? '' : 'g'}" style="margin:0" data-btm="${p.id}">${team.includes(p.id) ? '팀에서 빼기' : '팀에 넣기'}</button>${team.indexOf(p.id) > 0 ? `<button class="btn p" style="margin:0" data-btl="${p.id}">선봉으로</button>` : ''}</div>`;
+  h += '<h3>기술 (기본 공격 + 3개)</h3>';
+  BT.SKILLS.filter(s => !s.el || s.el === btElem(p.k)).forEach(s => {
+    const known = s.lv <= r.lv, on = load.includes(s.id);
+    h += `<div class="row" style="padding:6px 9px${known ? '' : ';opacity:.5'}"><div class="em">${s.em}</div><div class="tx"><b>${s.n} <small>🔋${s.cost}${s.pow ? ' · 위력 ' + Math.round(s.pow * 100) : ''}</small></b><small>${s.d}</small></div>${s.id === 'tackle' ? '<button class="dis">기본</button>' : known ? `<button data-bts="${s.id}" class="${on ? 'eq' : ''}">${on ? '사용 중' : '장착'}</button>` : `<button class="dis">Lv.${s.lv}</button>`}</div>`;
+  });
+  h += '<h3>부적</h3><div style="display:flex;gap:6px;flex-wrap:wrap">';
+  h += `<button class="btn" style="width:auto;margin:0;padding:8px 10px;font-size:12px" data-btc="">없음</button>`;
+  BT.CHARMS.filter(c => d.charm[c.id]).forEach(c => { h += `<button class="btn" style="width:auto;margin:0;padding:8px 10px;font-size:12px;${r.c === c.id ? 'background:#db2777' : ''}" data-btc="${c.id}">${c.em} ${c.n}</button>`; });
+  h += '</div>';
+  if (!Object.keys(d.charm).length) h += '<p style="font-size:12px;opacity:.8">부적은 상점에서 배틀 코인으로 살 수 있어요</p>';
+  return h;
+}
+function btLeagueHtml() {
+  const d = btData();
+  let h = '';
+  BT.LEAGUE.forEach((t, i) => {
+    const open = btLeagueOpen(i), won = d.league[t.id];
+    const foes = open ? t.team.map(([k, lv]) => PET[k].em + BT.ELEM[btElem(k)].em + lv).join(' ') : '앞의 상대를 이기면 열려요';
+    h += `<div class="row" style="${open ? '' : 'opacity:.5'}"><div class="em">${open ? t.em : '🔒'}</div><div class="tx"><b>${i + 1}. ${t.n} ${won ? '🎖️' : ''}</b><small>${foes}<br>${won ? '재대결 보상 🪙' + Math.round(t.coin * .2) : '첫 승리 🪙' + t.coin + ' · 💰' + fmt(xScale(t.bucks))}</small></div><button data-btg="${i}" class="${open ? '' : 'dis'}">도전</button></div>`;
+  });
+  return h;
+}
+function btArenaHtml() {
+  const d = btData(), ti = btTier(d.rate), cur = BT.TIERS[ti], nx = BT.TIERS[ti + 1];
+  let h = `<h3>🏅 친선 매치</h3><div class="row"><div class="em">${cur.em}</div><div class="tx"><b>${cur.n} · ${d.rate}점</b><small>${nx ? '다음 등급 ' + nx.n + ' 까지 ' + (nx.at - d.rate) + '점' : '최고 등급!'} · 연승 ${d.streak} (최고 ${d.bestStreak})</small></div><button data-bta="ladder">대결</button></div>`;
+  h += '<div style="display:flex;gap:5px;flex-wrap:wrap">' + BT.TIERS.map((t, i) => `<button class="btn ${!d.tierGot[i] && d.topRate >= t.at ? 'p' : ''}" style="width:auto;margin:0;padding:7px 9px;font-size:12px;${d.topRate >= t.at ? '' : 'opacity:.45'}" data-btr="${i}">${t.em} ${d.tierGot[i] ? '✅' : '🪙' + t.coin}</button>`).join('') + '</div>';
+  h += `<h3>🗼 배틀 탑</h3><p style="font-size:12px;opacity:.85">체력이 다음 층으로 이어져요. 층을 넘을 때마다 축복을 하나 골라요. 5층마다 👑 대왕! 지면 탑 코인은 절반만 받아요.</p><div class="row"><div class="em">🗼</div><div class="tx"><b>최고 ${d.tower.best}층</b><small>${tower ? '도전 중 · ' + tower.floor + '층 · 탑 코인 ' + tower.coin : '도전 ' + d.tower.runs + '번'}</small></div><button data-bta="tower">${tower ? '이어하기' : '도전'}</button></div>`;
+  if (tower && tower.choice) {
+    h += '<h3>축복 고르기</h3>' + tower.choice.map(id => { const b = BT.BLESS.find(x => x.id === id); return `<div class="row"><div class="em">${b.em}</div><div class="tx"><b>${b.n}</b><small>${b.d}</small></div><button data-btb="${id}">선택</button></div>`; }).join('');
+    h += '<button class="btn g" data-bta="cash">💰 탑에서 나가고 보상 받기</button>';
+  }
+  h += '<h3>🌾 야생 펫</h3>';
+  BT.WILD.forEach((z, i) => {
+    const alive = wilds.filter(w => w.zi === i && !w.back);
+    h += `<div class="row" style="padding:6px 9px"><div class="tx"><b>${z.n} <small>Lv.${z.lv[0]}~${z.lv[1]}</small></b><small>${alive.map(w => PET[w.kind].em + w.lv).join(' ') || '잠시 후 다시 나타나요'}</small></div><button data-btz="${i}">찾아가기</button></div>`;
+  });
+  return h + '<p style="font-size:12px;opacity:.8">야생 펫의 체력을 절반 아래로 낮추고 🍪 우정 간식을 주면 친구가 될 수 있어요.</p>';
+}
+function btShopHtml() {
+  const d = btData();
+  let h = '<button class="btn" data-bta="exch" style="margin:0 0 8px">💰 1,000벅스 → 🪙 25</button><h3>배틀 도구</h3>';
+  BT.ITEMS.forEach(it => { h += `<div class="row"><div class="em">${it.em}</div><div class="tx"><b>${it.n} <small>보유 ${d.it[it.id] || 0}</small></b><small>${it.d}</small></div><button data-bti="${it.id}" class="${d.coin >= it.coin ? '' : 'dis'}">🪙 ${it.coin}</button></div>`; });
+  h += '<h3>부적</h3>';
+  BT.CHARMS.forEach(c => { h += `<div class="row"><div class="em">${c.em}</div><div class="tx"><b>${c.n}</b><small>${c.d}</small></div>${d.charm[c.id] ? '<button class="dis">보유</button>' : `<button data-btq="${c.id}" class="${d.coin >= c.coin ? '' : 'dis'}">🪙 ${c.coin}</button>`}</div>`; });
+  return h;
+}
+function btNotesHtml() {
+  const d = btData();
+  let h = `<div class="stats"><span>승 ${d.wins}</span><span>패 ${d.losses}</span><span>🌾 ${d.wild}</span><span>💞 ${d.friends}</span><span>🎯 ${d.super}</span></div><h3>📋 오늘의 배틀 임무</h3>`;
+  btMissions().forEach((m, i) => {
+    const def = btMsDef(m.k);
+    if (!def) return;
+    h += `<div class="row"><div class="em">${def.em}</div><div class="tx"><b>${def.n} ${m.got}/${def.need}</b><small>🪙 ${def.coin} · ${xRw({ b: 400, x: 20 })}</small></div><button data-btn="${i}" class="${btMsReady(m) ? '' : 'dis'}">${m.paid ? '받음' : '받기'}</button></div>`;
+  });
+  h += `<button class="btn ${btMsBonusReady() ? 'p' : ''}" data-bta="bonus">${d.msBonus ? '✅ 오늘 보너스 받음' : '🌟 세 임무를 모두 받으면 보너스'}</button><h3>속성 상성</h3>`;
+  Object.values(BT.ELEM).forEach(e => { h += `<div class="row" style="padding:5px 10px"><div class="tx"><b style="color:${e.c}">${e.em} ${e.n}</b></div><small>→ ${e.beats.map(k => BT.ELEM[k].em + BT.ELEM[k].n).join(' ')}에게 강해요</small></div>`; });
+  const seen = PETS.filter(p => d.seen[p.k]);
+  h += `<h3>겨뤄 본 펫 ${seen.length}/${PETS.length}</h3><div class="pgrid">` + seen.map(p => `<div class="pc"><div class="e">${p.em}</div><b>${p.n}</b>${BT.ELEM[btElem(p.k)].em} ${BT.ELEM[btElem(p.k)].n}</div>`).join('') + '</div>';
+  return h;
+}
+const BT_TABS = [['league', '🎖️ 리그', btLeagueHtml], ['tower', '🏟️ 대결 · 탑', btArenaHtml], ['team', '🐾 팀', btTeamHtml], ['shop', '🪙 상점', btShopHtml], ['note', '📋 임무', btNotesHtml]];
+const btAnyReady = () => btMissions().some(btMsReady) || btMsBonusReady() || btTierReady();
+MORE.push({
+  id: 'battle', em: '⚔️', n: '배틀 광장', d: '리그 · 탑 · 야생',
+  badge: btAnyReady,
+  html() {
+    const d = btData(), tab = BT_TABS.find(t => t[0] === btTab) || BT_TABS[0];
+    let h = `<div class="stats"><span>🪙 ${fmt(d.coin)}</span><span>팀 ${btTeam().map(id => PET[petById(id).k].em).join('')}</span><span>🎖️ ${Object.keys(d.league).length}/${BT.LEAGUE.length}</span></div>`;
+    if (bt && !bt.over) h += '<button class="btn p" data-bta="resume" style="margin:0 0 8px">⚔️ 진행 중인 배틀로 돌아가기</button>';
+    h += `<div class="tabs">${BT_TABS.map(([k, n]) => `<button data-btt="${k}" class="${tab[0] === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    if (!d.intro) h += '<div class="row"><div class="tx"><small>턴마다 기술을 골라 싸워요. 기력(🔋)은 매 턴 차오르고, 상성이 유리하면 피해가 1.5배! 배틀은 언제나 체력이 가득한 상태로 시작해요.</small></div><button data-bta="intro">알겠어요</button></div>';
+    return h + tab[2]();
+  },
+  bind(q) {
+    const on = (sel, fn) => q(sel).forEach(b => { b.onclick = () => { fn(b); if ($('ovMore').classList.contains('on')) moreRender(); }; });
+    on('[data-btt]', b => { btTab = b.dataset.btt; });
+    on('[data-btp]', b => { btSel = btSel === b.dataset.btp ? '' : b.dataset.btp; });
+    on('[data-btm]', b => btTeamToggle(b.dataset.btm));
+    on('[data-btl]', b => btLead(b.dataset.btl));
+    on('[data-bts]', b => btToggleSkill(btSel, b.dataset.bts));
+    on('[data-btc]', b => btEquipCharm(btSel, b.dataset.btc));
+    on('[data-btg]', b => btLeagueStart(+b.dataset.btg));
+    on('[data-btr]', b => btTierClaim(+b.dataset.btr));
+    on('[data-btb]', b => { if (btBless(b.dataset.btb)) { if (bt && bt.over) bt = null; btTowerFight(); } });
+    on('[data-btz]', b => btGoWild(+b.dataset.btz));
+    on('[data-bti]', b => btBuy(b.dataset.bti));
+    on('[data-btq]', b => btBuyCharm(b.dataset.btq));
+    on('[data-btn]', b => btMsClaim(+b.dataset.btn));
+    on('[data-bta]', b => {
+      const k = b.dataset.bta;
+      if (k === 'intro') { btData().intro = 1; saveNow(); }
+      else if (k === 'resume') btShow();
+      else if (k === 'exch') btExchange();
+      else if (k === 'bonus') btMsBonus();
+      else if (k === 'ladder') btLadderStart();
+      else if (k === 'tower') { if (!tower) btTowerStart(); else if (!tower.choice) btResume(); }
+      else if (k === 'cash') { const msg = btTowerCash(false); if (bt && bt.over) bt = null; if (msg) toast(msg, 3600); saveNow(); }
+    });
+  }
+});
+function btGoWild(zi) {
+  const z = BT.WILD[zi];
+  if (!z) return false;
+  if (race.on || agi) { toast('지금은 이동할 수 없어요'); return false; }
+  const w = wilds.find(x => x.zi === zi && !x.back);
+  teleport('fountain');
+  P.x = w ? w.x : z.x; P.z = w ? w.z + 4 : z.z;
+  [mainPet, sidePet].forEach((o, i) => { if (o) { o.x = P.x - 2 + i * 4; o.z = P.z + 2; } });
+  cam.yaw = .75;     // 비스듬히 보면 눈앞의 펫이 가려지지 않아요
+  P.face = Math.PI;
+  return true;
+}
+const btLeagueCount = () => Object.keys(btData().league).length;
+const btTopLv = () => Object.values(btData().pet).reduce((a, r) => Math.max(a, r.lv), 0);
+[
+  { id: 'bt1', em: '⚔️', n: '첫 승리', d: '배틀에서 처음 이기기', v: () => btData().wins, g: 1, r: { b: 1000 } },
+  { id: 'bt50', em: '⚔️', n: '배틀 베테랑', d: '배틀 50번 이기기', v: () => btData().wins, g: 50, r: { b: 18000, inv: { grow: 2 } } },
+  { id: 'btl4', em: '🎖️', n: '리그 절반', d: '리그 상대 4명 이기기', v: btLeagueCount, g: 4, r: { b: 6000 } },
+  { id: 'btch', em: '👑', n: '배틀 챔피언', d: '리그의 모든 상대 이기기', v: btLeagueCount, g: BT.LEAGUE.length, r: { b: 80000, inv: { neonp: 1 } } },
+  { id: 'btf10', em: '🗼', n: '탑 오르기', d: '배틀 탑 10층 돌파', v: () => btData().tower.best, g: 10, r: { b: 15000 } },
+  { id: 'btf20', em: '🗼', n: '구름 위의 탑', d: '배틀 탑 20층 돌파', v: () => btData().tower.best, g: 20, r: { b: 70000, inv: { age: 1 } } },
+  { id: 'btw30', em: '🌾', n: '들판의 도전자', d: '야생 배틀 30번 이기기', v: () => btData().wild, g: 30, r: { b: 12000 } },
+  { id: 'btfr', em: '💞', n: '마음을 얻는 법', d: '야생 펫 5마리와 친구 되기', v: () => btData().friends, g: 5, r: { b: 14000, inv: { grow: 2 } } },
+  { id: 'btlv', em: '💪', n: '역전의 용사', d: '배틀 Lv.20 펫 키우기', v: btTopLv, g: 20, r: { b: 25000 } },
+  { id: 'btgd', em: '🥇', n: '금빛 승부사', d: '친선 매치 금 등급', v: () => btData().topRate, g: 1450, r: { b: 20000 } },
+  { id: 'btsk', em: '🎯', n: '상성 박사', d: '유리한 속성 공격 100번', v: () => btData().super, g: 100, r: { b: 16000 } }
+].forEach(x => { PR_ACH.push(x); });
+const _btToday = todayItems;
+todayItems = function () {
+  const items = _btToday(), ms = btMissions();
+  const n = ms.filter(m => btMsDef(m.k) && m.got >= btMsDef(m.k).need).length;
+  items.push({ em: '⚔️', n: '배틀 임무', done: n >= 3, info: n + '/3', to: 'battle' });
+  return items;
+};
+const _btUpdate = update;
+update = function (dt) {
+  _btUpdate(dt);
+  if (!ready) return;
+  if (!anyPanel()) btWildStep(dt);
+  btStep(dt);
+};
+window.__prb = {
+  data: btData, state: () => bt, tower: () => tower, wilds, btElem, btEff, btStats, btMyUnit, btTeam, btTeamToggle, btLead, btLoadout, btToggleSkill, btEquipCharm, btGainXp,
+  btLeagueStart, btLadderStart, btTowerStart, btTowerFight, btBless, btTowerCash, btWildStart, btWildRemove, btWildStep, btGoWild, btDo, btTurn, btAutoTurn, btItemUsable, btForfeit, btLeave, btResume,
+  btMissions, btMsClaim, btMsBonus, btMission, btBuy, btBuyCharm, btExchange, btTierClaim, btOpen, btStep, btShow, BT
+};
 
 window.__prl = {
   S: () => S, wx, wxSet, wxRoll, fishOpen, fishPress, fishStep, fishState: () => fg, fishRoll, fishPool, fishCatch, fishSell, fishFeed, rodBuy, fishData, fishDef,

@@ -1,4 +1,4 @@
-/* 펫 타기 월드 — 게임 데이터 (펫 · 알 · 할 일 · 상점 · 장소 · 낚시 · 텃밭 · 요리 · 날씨 · 어질리티) */
+/* 펫 타기 월드 — 게임 데이터 (펫 · 알 · 할 일 · 상점 · 장소 · 낚시 · 텃밭 · 요리 · 날씨 · 어질리티 · 배틀) */
 (function () {
   'use strict';
 
@@ -111,7 +111,8 @@
     beach:    { n: '해변',         em: '🏖️', x: 0,    z: -205, r: 30 },
     pond:     { n: '낚시 연못',     em: '🎣', x: 55,   z: -128, r: 14 },
     farm:     { n: '텃밭',         em: '🥕', x: -52,  z: 128,  r: 16 },
-    agility:  { n: '어질리티 장',   em: '🐕', x: -165, z: 0,    r: 30 }
+    agility:  { n: '어질리티 장',   em: '🐕', x: -165, z: 0,    r: 30 },
+    arena:    { n: '배틀 경기장',   em: '⚔️', x: 170,  z: 14,   r: 17 }
   };
 
   // 펫 상점 (벅스)
@@ -240,5 +241,150 @@
       pts: [['h', -18, 18], ['r', 0, 21], ['h', 18, 18], ['p', 8, 4], ['p', 20, -4], ['h', 18, -19], ['r', 0, -22], ['h', -18, -18], ['p', -7, -5], ['h', 5, 2], ['p', -10, 8], ['r', -22, 1]] }
   ];
 
-  window.PRD = { RAR, AGES, NEON_AGES, AGE_XP, PETS, EGGS, NEEDS, PLACES, SHOP, ACC, RBSHOP, TITLES, FISH, FISH_WEIGHT, RODS, CROPS, PLOT_PRICES, RECIPES, BUFFS, WEATHER, COURSES };
+  // ---------------- 펫 배틀: 속성 · 기술 · 도구 · 상대 ----------------
+  // beats = 이 속성이 강한 상대
+  const BT_ELEM = {
+    fire:  { n: '불',   em: '🔥', c: '#ef4444', beats: ['leaf'] },
+    leaf:  { n: '풀',   em: '🌿', c: '#22c55e', beats: ['rock', 'water'] },
+    rock:  { n: '바위', em: '🪨', c: '#a8a29e', beats: ['bolt', 'fire'] },
+    bolt:  { n: '번개', em: '⚡', c: '#facc15', beats: ['water'] },
+    water: { n: '물',   em: '💧', c: '#38bdf8', beats: ['fire'] },
+    light: { n: '빛',   em: '🌟', c: '#fde68a', beats: ['dark'] },
+    dark:  { n: '어둠', em: '🌑', c: '#a78bfa', beats: ['light'] }
+  };
+  const BT_KIND = {
+    fire:  'fox lion dragon glion tiger cheetah phoenix turkey',
+    leaf:  'bunny deer meerkat monkey sloth sheep llama kingmonkey',
+    rock:  'pig hippo elephant rhino goat cow hyena horse',
+    bolt:  'mouse parrot zebra giraffe chick dog',
+    water: 'frog croc duck toucan frostdragon',
+    light: 'unicorn griffin goose pegasus gunicorn',
+    dark:  'cat owl panther evilunicorn shadowdragon batdragon'
+  };
+  // cost = 기력, pow = 공격력 배수, fx = [효과, 확률, 대상(me|foe), 값]
+  const SK = (id, n, em, el, lv, cost, pow, d, o) => Object.assign({ id, n, em, el, lv, cost, pow, d }, o || {});
+  const BT_SKILLS = [
+    SK('tackle', '몸통 박치기', '💥', '', 1, 0, 1, '기력 없이 쓰는 기본 공격'),
+    SK('guard', '웅크리기', '🛡️', '', 1, 1, 0, '방어막(최대 체력 22%)을 두르고 기력을 모아요', { fx: [['shield', 1, 'me', .22], ['energy', 1, 'me', 2]], prio: 1 }),
+    SK('cheer', '기합 넣기', '📣', '', 6, 3, 0, '3턴 동안 공격력이 크게 올라요', { fx: [['atkUp', 1, 'me', 3]] }),
+    SK('quick', '재빠른 일격', '💨', '', 12, 2, .8, '항상 먼저 때려요', { prio: 1 }),
+
+    SK('ember', '불꽃 튀기기', '🔥', 'fire', 1, 3, 1.25, '40% 확률로 화상', { fx: [['burn', .4, 'foe', 3]] }),
+    SK('flare', '화염 돌진', '☄️', 'fire', 5, 5, 2, '강하지만 반동으로 체력을 조금 잃어요', { recoil: .12 }),
+    SK('heat', '열기 폭발', '🌋', 'fire', 10, 6, 1.7, '반드시 화상을 입혀요', { fx: [['burn', 1, 'foe', 3]] }),
+    SK('sunrage', '태양의 분노', '🌞', 'fire', 18, 9, 3, '화상 중인 상대에게는 1.4배', { combo: 'burn' }),
+
+    SK('splash', '물대포', '💦', 'water', 1, 3, 1.3, '30% 확률로 느려지게 해요', { fx: [['slow', .3, 'foe', 3]] }),
+    SK('mist', '치유의 안개', '🌫️', 'water', 5, 4, 0, '체력 30% 회복, 나쁜 상태 제거', { fx: [['heal', 1, 'me', .3], ['cleanse', 1, 'me', 0]] }),
+    SK('wave', '파도 타기', '🌊', 'water', 10, 5, 1.9, '상대 방어를 낮춰요', { fx: [['defDown', .7, 'foe', 3]] }),
+    SK('abyss', '심해의 소용돌이', '🌀', 'water', 18, 9, 2.8, '느려진 상대에게는 1.4배', { combo: 'slow', fx: [['slow', 1, 'foe', 3]] }),
+
+    SK('vine', '덩굴 채찍', '🌱', 'leaf', 1, 3, 1.2, '피해의 35%를 흡수해요', { drain: .35 }),
+    SK('spore', '독 포자', '🍄', 'leaf', 5, 4, .6, '강한 중독을 걸어요', { fx: [['poison', 1, 'foe', 4]] }),
+    SK('bloom', '꽃 피우기', '🌸', 'leaf', 10, 5, 0, '3턴 재생과 방어 상승', { fx: [['regen', 1, 'me', 3], ['defUp', 1, 'me', 3]] }),
+    SK('forest', '숲의 심판', '🌳', 'leaf', 18, 9, 2.7, '중독된 상대에게는 1.4배', { combo: 'poison', drain: .25 }),
+
+    SK('pebble', '돌팔매', '🪨', 'rock', 1, 3, 1.1, '2~3번 연달아 맞혀요', { hits: [2, 3], per: .55 }),
+    SK('fort', '바위 요새', '🏰', 'rock', 5, 4, 0, '큰 방어막(35%)과 방어 상승', { fx: [['shield', 1, 'me', .35], ['defUp', 1, 'me', 3]] }),
+    SK('quake', '땅 울림', '🌍', 'rock', 10, 6, 1.8, '35% 확률로 기절', { fx: [['stun', .35, 'foe', 1]] }),
+    SK('meteor', '운석 낙하', '🌠', 'rock', 18, 9, 3.1, '방어막을 부수고 때려요', { pierce: 1 }),
+
+    SK('spark', '찌릿찌릿', '⚡', 'bolt', 1, 3, 1.2, '20% 확률로 기절', { fx: [['stun', .2, 'foe', 1]] }),
+    SK('overload', '과충전', '🔋', 'bolt', 5, 2, 0, '기력 +5 와 공격 상승', { fx: [['energy', 1, 'me', 5], ['atkUp', 1, 'me', 2]] }),
+    SK('chain', '연쇄 번개', '🌩️', 'bolt', 10, 6, 1.1, '3~4번 연달아 맞혀요', { hits: [3, 4], per: .6 }),
+    SK('thunder', '천둥 낙뢰', '⛈️', 'bolt', 18, 9, 2.9, '50% 확률로 기절', { fx: [['stun', .5, 'foe', 1]] }),
+
+    SK('ray', '빛줄기', '✨', 'light', 1, 3, 1.3, '상대 공격력을 낮추기도 해요', { fx: [['atkDown', .35, 'foe', 3]] }),
+    SK('bless', '축복', '🙏', 'light', 5, 5, 0, '체력 25% 회복, 방어막 15%', { fx: [['heal', 1, 'me', .25], ['shield', 1, 'me', .15]] }),
+    SK('prism', '무지개 광선', '🌈', 'light', 10, 6, 2.1, '명중하면 내 기력을 조금 돌려받아요', { fx: [['energy', 1, 'me', 2]] }),
+    SK('dawn', '새벽의 심판', '🌅', 'light', 18, 9, 2.9, '체력이 낮을수록 더 강해요', { desperate: 1 }),
+
+    SK('shade', '그림자 할퀴기', '🐾', 'dark', 1, 3, 1.3, '급소를 노려요', { crit: .25 }),
+    SK('curse', '저주', '🕸️', 'dark', 5, 4, .5, '상대의 공격과 방어를 낮춰요', { fx: [['atkDown', 1, 'foe', 3], ['defDown', 1, 'foe', 3]] }),
+    SK('devour', '어둠 삼키기', '🦷', 'dark', 10, 6, 1.7, '피해의 60%를 흡수해요', { drain: .6 }),
+    SK('eclipse', '개기일식', '🌘', 'dark', 18, 9, 2.8, '약해진(방어↓) 상대에게는 1.4배', { combo: 'defDown', crit: .15 })
+  ];
+  // 상태: bad = 나쁜 효과 (치유의 안개 · 정화 가루로 사라져요)
+  const BT_STATUS = {
+    burn:    { n: '화상',   em: '🥵', bad: 1 },
+    poison:  { n: '중독',   em: '🤢', bad: 1 },
+    stun:    { n: '기절',   em: '💫', bad: 1 },
+    slow:    { n: '느려짐', em: '🐌', bad: 1 },
+    atkDown: { n: '공격↓',  em: '🔻', bad: 1 },
+    defDown: { n: '방어↓',  em: '💔', bad: 1 },
+    atkUp:   { n: '공격↑',  em: '💪' },
+    defUp:   { n: '방어↑',  em: '🧱' },
+    regen:   { n: '재생',   em: '💚' }
+  };
+  // 배틀 도구 (배틀 중 한 턴을 써요) · coin = 배틀 코인 값
+  const BT_ITEMS = [
+    { id: 'potion',  n: '회복 물약',   em: '🧃', coin: 20, d: '꺼낸 펫의 체력 40% 회복' },
+    { id: 'bigpot',  n: '큰 회복 물약', em: '🍼', coin: 55, d: '꺼낸 펫의 체력 80% 회복' },
+    { id: 'juice',   n: '기력 주스',   em: '🥤', coin: 30, d: '기력 +6' },
+    { id: 'powder',  n: '정화 가루',   em: '🧂', coin: 18, d: '나쁜 상태를 모두 없애요' },
+    { id: 'feather', n: '부활 깃털',   em: '🪶', coin: 90, d: '쓰러진 펫 하나를 체력 50%로 일으켜요' },
+    { id: 'treat',   n: '우정 간식',   em: '🍪', coin: 45, d: '야생 펫이 지쳤을 때 주면 친구가 될 수 있어요' }
+  ];
+  // 부적: 펫마다 하나씩 달 수 있고, 한 번 사면 계속 써요
+  const BT_CHARMS = [
+    { id: 'claw',   n: '날카로운 발톱', em: '🗡️', coin: 120, d: '공격력 +12%',            m: { atk: .12 } },
+    { id: 'shell',  n: '단단한 등딱지', em: '🐚', coin: 120, d: '방어력 +18%',            m: { def: .18 } },
+    { id: 'wind',   n: '바람 방울',     em: '🎐', coin: 140, d: '빠르기 +25%',            m: { spd: .25 } },
+    { id: 'heart',  n: '튼튼 하트',     em: '❤️', coin: 150, d: '체력 +15%',              m: { hp: .15 } },
+    { id: 'clover', n: '네잎 클로버',   em: '🍀', coin: 180, d: '급소 확률 +12%',          m: { crit: .12 } },
+    { id: 'spring', n: '기력의 샘',     em: '⛲', coin: 260, d: '매 턴 기력 +1',           m: { regen: 1 } },
+    { id: 'fang',   n: '흡혈 송곳니',   em: '🧛', coin: 300, d: '준 피해의 12% 회복',      m: { drain: .12 } },
+    { id: 'will',   n: '불굴의 목걸이', em: '📿', coin: 420, d: '배틀마다 한 번 체력 1로 버텨요', m: { will: 1 } }
+  ];
+  // 리그: team = [펫, 레벨, 별(0=아기 … 5=다 자람), 네온]
+  const BT_LEAGUE = [
+    { id: 't1', n: '새싹 소녀 나리',   em: '👧', say: '내 병아리는 아주 씩씩해!', coin: 40,  bucks: 600,   team: [['chick', 2, 1, 0]] },
+    { id: 't2', n: '낚시꾼 덕배',     em: '🎣', say: '물에서는 내가 최고지.',     coin: 60,  bucks: 1100,  team: [['duck', 4, 2, 0], ['frog', 5, 2, 0]] },
+    { id: 't3', n: '목장 아저씨',     em: '👨‍🌾', say: '우리 애들은 튼튼해!',      coin: 80,  bucks: 1800,  team: [['goat', 7, 3, 0], ['cow', 8, 3, 0]] },
+    { id: 't4', n: '번개 소년 지오',   em: '🧢', say: '눈 깜빡하면 끝이야!',       coin: 100, bucks: 2800,  team: [['mouse', 9, 3, 0], ['zebra', 10, 3, 0], ['parrot', 11, 3, 0]] },
+    { id: 't5', n: '정글 탐험가 보라', em: '🧗', say: '정글의 법칙을 보여 주지.',   coin: 130, bucks: 4200,  team: [['monkey', 13, 4, 0], ['croc', 14, 4, 0], ['tiger', 15, 4, 0]] },
+    { id: 't6', n: '달밤의 마법사',   em: '🧙', say: '어둠 속에서 길을 잃을걸.',   coin: 160, bucks: 6500,  team: [['owl', 16, 4, 0], ['panther', 18, 5, 0], ['evilunicorn', 19, 4, 0]] },
+    { id: 't7', n: '빛의 기사 하늘',   em: '🤺', say: '정정당당하게 겨루자!',       coin: 200, bucks: 10000, team: [['goose', 21, 5, 0], ['unicorn', 22, 5, 1], ['pegasus', 23, 5, 0]] },
+    { id: 't8', n: '챔피언 별이',     em: '👑', say: '여기까지 온 걸 환영해.',     coin: 400, bucks: 30000, team: [['frostdragon', 26, 5, 1], ['glion', 27, 5, 1], ['dragon', 29, 5, 1]] }
+  ];
+  // 야생 펫이 나오는 곳 (중심 x, z, 반지름) · lv 범위
+  const BT_WILD = [
+    { n: '들판',     x: 40,   z: 28,   r: 16, lv: [1, 4],   pool: ['chick', 'mouse', 'bunny', 'dog', 'cat'] },
+    { n: '농장 언덕', x: -90,  z: 100,  r: 18, lv: [4, 9],   pool: ['sheep', 'goat', 'duck', 'cow', 'pig'] },
+    { n: '정글 숲',   x: -90,  z: -120, r: 20, lv: [8, 14],  pool: ['frog', 'monkey', 'sloth', 'croc', 'toucan'] },
+    { n: '사바나',   x: 60,   z: -70,  r: 18, lv: [12, 20], pool: ['meerkat', 'hyena', 'zebra', 'rhino', 'cheetah'] },
+    { n: '수정 벌판', x: 170,  z: -50,  r: 18, lv: [18, 28], pool: ['unicorn', 'panther', 'elephant', 'tiger', 'owl'] }
+  ];
+  // 친선 매치 등급
+  const BT_TIERS = [
+    { at: 0,    n: '나무',     em: '🪵', coin: 20 },
+    { at: 1100, n: '청동',     em: '🥉', coin: 60 },
+    { at: 1250, n: '은',       em: '🥈', coin: 110 },
+    { at: 1450, n: '금',       em: '🥇', coin: 180 },
+    { at: 1700, n: '다이아',   em: '💎', coin: 300 },
+    { at: 2000, n: '전설',     em: '🌠', coin: 500 }
+  ];
+  // 탑 축복: 층을 넘을 때 3개 중 하나
+  const BT_BLESS = [
+    { id: 'rest',  n: '달콤한 휴식',   em: '🛌', d: '모든 펫 체력 35% 회복' },
+    { id: 'revive', n: '다시 일어나',  em: '🕯️', d: '쓰러진 펫을 모두 체력 30%로 일으켜요' },
+    { id: 'atk',   n: '용기의 불씨',   em: '⚔️', d: '이번 도전 동안 공격력 +10%' },
+    { id: 'def',   n: '든든한 방패',   em: '🛡️', d: '이번 도전 동안 방어력 +12%' },
+    { id: 'hp',    n: '생명의 열매',   em: '🍎', d: '이번 도전 동안 최대 체력 +10%' },
+    { id: 'nrg',   n: '넘치는 기력',   em: '🔋', d: '배틀 시작 기력 +2' },
+    { id: 'crit',  n: '매의 눈',       em: '🦅', d: '급소 확률 +8%' },
+    { id: 'coin',  n: '반짝 주머니',   em: '👛', d: '지금까지 모은 탑 코인 +25%' }
+  ];
+  const BT_MISSIONS = [
+    { k: 'win',    em: '⚔️', n: '배틀에서 이기기',        need: 4,  coin: 60 },
+    { k: 'wild',   em: '🌾', n: '야생 펫과 겨뤄 이기기',    need: 3,  coin: 55 },
+    { k: 'skill',  em: '✨', n: '속성 기술 쓰기',          need: 15, coin: 45 },
+    { k: 'super',  em: '🎯', n: '상성 유리한 공격 맞히기',   need: 8,  coin: 60 },
+    { k: 'floor',  em: '🗼', n: '배틀 탑 층 넘기',         need: 4,  coin: 70 },
+    { k: 'ladder', em: '🏅', n: '친선 매치 이기기',        need: 2,  coin: 70 },
+    { k: 'item',   em: '🧃', n: '배틀 도구 쓰기',          need: 3,  coin: 40 }
+  ];
+  const BT = { ELEM: BT_ELEM, KIND: BT_KIND, SKILLS: BT_SKILLS, STATUS: BT_STATUS, ITEMS: BT_ITEMS, CHARMS: BT_CHARMS, LEAGUE: BT_LEAGUE, WILD: BT_WILD, TIERS: BT_TIERS, BLESS: BT_BLESS, MISSIONS: BT_MISSIONS };
+
+  window.PRD = { RAR, AGES, NEON_AGES, AGE_XP, PETS, EGGS, NEEDS, PLACES, SHOP, ACC, RBSHOP, TITLES, FISH, FISH_WEIGHT, RODS, CROPS, PLOT_PRICES, RECIPES, BUFFS, WEATHER, COURSES, BT };
 })();
