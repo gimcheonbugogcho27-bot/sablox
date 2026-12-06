@@ -269,6 +269,7 @@
       if (error) e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: false, error: /not enough/.test(error.message) ? 'not enough' : error.message }, '*');
       else { if (!isAdmin()) { profile.robux = data; setRobux(); } e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: true, balance: data, admin: isAdmin() }, '*'); }
     }
+    else if (d.type === 'sablox-ad-request' && d.game === curGame) { playAd(e.source, d.reqId, d.game); }
     else if (d.type === 'sablox-award' && user && d.game === curGame) {
       const amt = Math.max(1, Math.min(50, Math.floor(Number(d.amount) || 0)));
       const { data, error } = await sb.rpc('award_robux', { p_game: curGame, p_amount: amt });
@@ -302,6 +303,43 @@
       } catch (err) { /* 다음 저장 때 다시 시도 */ }
     }
   });
+  // ---------- 광고 보상: 소개 영상을 끝까지 보면 게임에 ok 를 돌려줘요 ----------
+  const adLast = {};
+  let adBusy = false;
+  function playAd(src, reqId, game) {
+    const reply = (ok, error) => { try { src.postMessage({ type: 'sablox-ad-result', reqId, ok, error }, '*'); } catch (err) { /* 무시 */ } };
+    if (adBusy) return reply(false, 'busy');
+    if (Date.now() - (adLast[game] || 0) < 150000) return reply(false, 'cooldown');
+    adBusy = true;
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:system-ui,sans-serif';
+    ov.innerHTML = '<video id="adVid" playsinline muted preload="auto" style="max-width:100%;max-height:78vh;background:#000"></video><div id="adInfo" style="margin-top:12px;font-weight:900;font-size:15px">광고 불러오는 중…</div><button id="adSnd" style="margin-top:8px;border:0;border-radius:10px;padding:8px 14px;font-weight:900;background:#334155;color:#fff">🔇 소리 켜기</button><button id="adClose" style="display:none;margin-top:10px;border:0;border-radius:12px;padding:12px 22px;font-weight:900;font-size:16px;background:#22c55e;color:#052e16">🎁 보상 받기</button>';
+    document.body.appendChild(ov);
+    const v = ov.querySelector('#adVid'), info = ov.querySelector('#adInfo');
+    let watched = 0, last = 0, done = false;
+    const finish = ok => { if (done) return; done = true; ov.remove(); adBusy = false; if (ok) adLast[game] = Date.now(); reply(ok, ok ? '' : 'fail'); };
+    v.src = '/ads/sablox_ad_30s.mp4';
+    v.addEventListener('timeupdate', () => {
+      const t = v.currentTime;
+      if (t > last && t - last < 1.2) watched += t - last;     // 건너뛰기(되감기·점프)는 시청 시간으로 안 쳐요
+      last = t;
+      const left = Math.max(0, Math.ceil((v.duration || 30) - watched));
+      info.textContent = left > 0 ? '보상까지 ' + left + '초' : '시청 완료!';
+    });
+    v.addEventListener('ended', () => {
+      if (watched >= (v.duration || 30) - 3) { info.textContent = '시청 완료!'; ov.querySelector('#adClose').style.display = 'block'; }
+      else finish(false);
+    });
+    v.addEventListener('error', () => finish(false));
+    ov.querySelector('#adClose').onclick = () => finish(true);
+    ov.querySelector('#adSnd').onclick = () => { v.muted = !v.muted; ov.querySelector('#adSnd').textContent = v.muted ? '🔇 소리 켜기' : '🔊 소리 끄기'; };
+    const x = document.createElement('button');
+    x.textContent = '✕ 그만 보기';
+    x.style.cssText = 'position:absolute;right:10px;top:10px;border:0;border-radius:10px;padding:7px 11px;font-weight:900;background:#ffffff33;color:#fff';
+    x.onclick = () => finish(false);
+    ov.appendChild(x);
+    v.play().catch(() => { info.textContent = '화면을 눌러 재생해 주세요'; ov.onclick = () => { v.play(); ov.onclick = null; }; });
+  }
   function leaveGame() {
     const fr = $('game-frame');
     try { fr.contentWindow.postMessage({ type: 'sablox-flush' }, '*'); } catch (e) { /* ignore */ }

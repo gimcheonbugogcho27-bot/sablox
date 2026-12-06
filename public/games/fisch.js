@@ -7250,4 +7250,6 @@ window.__fisch2 = {
 
 requestAnimationFrame(loop);
 window.__fisch={rbBuyKey,rbHtml,step:dt=>update(dt),S:()=>S,F,P,B,DV,GL,SP,W,POT,FISH,pickFish,hook,doCast,catchFish,stats,rollCatch,renderShop,setTab:t=>{shopTab=t},openPanel,toggleBoat,toggleDive,toggleSpear,launchGlide,placeCage,collectCage,useTotem,BOSS,startEvent,npcClaim,S2:()=>S,cam,setClock:c=>{clock=c},shoot,endDive,diveChest,openItem,checkTitles,sSet:o=>{S=Object.assign(S,o)}};
+/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+if (window.SBXAD) { const adR = () => Math.max(1500, S.lv * 600); SBXAD.mount({ game: 'fisch', text: () => '🪙 ' + fmt(adR()) + ' 코인', give: () => { const r = adR(); S.coins += r; S.st.earned += r; saveNow(); toast('🪙 +' + fmt(r)); return '🪙 ' + fmt(r) + ' 코인!'; } }); }
 })();

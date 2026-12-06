@@ -8689,3 +8689,7 @@ SBX.start('doors', save => {
     renderer.render(scene, cam);
   });
 });
+
+/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+if (window.SBXAD) { const adR = () => 120 + Math.floor((S.best || 0) * 4); SBXAD.mount({ game: 'doors', text: () => '🪙 골드 ' + adR(), give: () => { const r = adR(); S.gold += r; S.totalGold = (S.totalGold || 0) + r; persist(); return '🪙 골드 ' + r + '!'; } }); }
+

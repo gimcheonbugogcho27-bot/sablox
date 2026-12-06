@@ -3308,4 +3308,8 @@ if (!inFrame) {
   setTimeout(() => { if (!booted) { try { const raw = localStorage.getItem('toh_save'); if (raw) S = merge(JSON.parse(raw)); } catch (e) { /* 무시 */ } } }, 4000);
 }
 requestAnimationFrame(frame);
+
+/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+if (window.SBXAD) { const adR = () => 250 + S.lvl * 40; SBXAD.mount({ game: 'toh', text: () => '🪙 ' + adR() + ' + 🔁 토큰 1개', give: () => { const r = adR(); S.coins += r; S.tokens = (S.tokens | 0) + 1; saveNow(); toast('🪙 +' + r + ' · 🔁 +1'); return '🪙 ' + r + ' + 🔁 토큰 1개!'; } }); }
+
 })();

@@ -979,3 +979,7 @@ SBX.start('poop', save => {
   if (!S.story) setTimeout(() => showStory(STORY_START, null), 800);
   SBX.loop(gameStep);
 });
+
+/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+if (window.SBXAD) { const adR = () => Math.max(500, Math.round((S.earned || 0) * 0.02)); SBXAD.mount({ game: 'poop', text: () => '💰 ' + money(adR()), give: () => { const r = adR(); S.money += r; persist(); return '💰 ' + money(r) + '!'; } }); }
+

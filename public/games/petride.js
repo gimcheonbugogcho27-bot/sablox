@@ -7351,4 +7351,8 @@ window.__prx = {
 
 requestAnimationFrame(loop);
 window.__pr = { S: () => S, P, cam, step: update, mount, dismount, buyEgg, hatch, givePet, refreshPets, teleport, startRace, race, fuseNeon, neonSel: () => neonSel, setNeonSel: a => { neonSel = a; }, usePotion, openPanel, needObj: () => need, newNeed, completeNeed, RINGS, mainPet: () => mainPet, jumpPress, rbApply, RBSHOP };
+
+/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+if (window.SBXAD) { const adR = () => Math.max(500, S.lv * 300); SBXAD.mount({ game: 'petride', text: () => '💵 ' + adR() + ' 벅스', give: () => { const r = adR(); S.bucks += r; saveNow(); toast('💵 +' + r); return '💵 ' + r + ' 벅스!'; } }); }
+
 })();

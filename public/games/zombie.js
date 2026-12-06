@@ -7229,4 +7229,8 @@ if (inFrame) {
   boot();
 }
 requestAnimationFrame(loop);
+
+/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+if (window.SBXAD) { const adR = () => 30 + S.lvl * 3; SBXAD.mount({ game: 'zombie', text: () => '💎 보석 ' + adR() + '개', give: () => { const r = adR(); S.gems += r; saveNow(); toast('💎 +' + r); return '💎 보석 ' + r + '개!'; } }); }
+
 })();
