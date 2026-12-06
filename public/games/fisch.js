@@ -6044,6 +6044,1210 @@ MORE.push({
 Object.assign(window.__fxp, { rcStart, rcStep, rcAbort, rcData, rcPoints, rcTargets, race: () => race, COURSES, ISL, B, P, DV, W, cam, toggleDive, endDive, nearLand, xpDist });
 window.__fix = { MORE, XH, openMore, moreRender, setSub: id => { moreSub = id; }, xs, xGive, xRw, dxCount, achClaimAll, achCount };
 
+/* =====================================================================
+   ⚓ 해전: 배를 몰고 대포로 해적 · 괴물과 싸워요
+   - 적을 옆구리에 두고 쏘면 일제사격, 정면 · 뒤는 한 발
+   - 파도 사이에 전리품 카드를 고르고, 해적 금화로 배를 개조해요
+   ===================================================================== */
+const NVD = window.FD.NV;
+const NV_SEA = { x: 25, z: -118, r: 46 };
+const NV_BASE = { dmg: 14, load: 1.5, range: 27 };
+let nvb = null, nvTab = 'voy';
+function nvData() {
+  return xs('nv', { gold: 0, mod: {}, crew: {}, eq: [], ammo: {}, clear: {}, best: 0, sunk: {}, wins: 0, losses: 0, total: 0, day: '', dayN: 0, dayDone: 0 });
+}
+function nvFoe(id) { return NVD.FOES.find(f => f.id === id); }
+function nvModLv(id) { return nvData().mod[id] || 0; }
+function nvModCost(m) { return Math.round(m.cost * Math.pow(1.6, nvModLv(m.id))); }
+// 개조 · 선원 · 카드 효과를 모두 합친 값
+function nvSum(key) {
+  const d = nvData();
+  let v = d.eq.reduce((a, id) => {
+    const c = NVD.CREW.find(x => x.id === id);
+    return a + (c && c.fx[key] ? c.fx[key] : 0);
+  }, 0);
+  if (nvb) v += nvb.cards.reduce((a, c) => a + (c.fx[key] || 0), 0);
+  return v;
+}
+function nvStats() {
+  return {
+    hp: 100 + nvModLv('hull') * 18 + nvSum('hp'),
+    dmg: NV_BASE.dmg * (1 + nvModLv('gun') * .12 + nvSum('dmg')) * (1 + Math.min(60, S.lv) * .008),
+    load: NV_BASE.load * Math.max(.35, 1 - nvModLv('load') * .07 - nvSum('load')),
+    range: NV_BASE.range * (1 + nvModLv('scope') * .08 + nvSum('range')),
+    plate: Math.min(.7, nvModLv('plate') * .06 + nvSum('plate')),
+    side: 3 + nvModLv('side') + nvSum('balls'),
+    front: 1 + nvSum('balls'),
+    crit: .05 + nvSum('crit'),
+    regen: nvSum('regen'),
+    leech: nvSum('leech'),
+    gold: 1 + nvSum('gold'),
+    ram: nvSum('ram')
+  };
+}
+function nvBuyMod(id) {
+  const m = NVD.MODS.find(x => x.id === id), d = nvData();
+  if (!m || nvb || nvModLv(id) >= m.max) return false;
+  const c = nvModCost(m);
+  if (d.gold < c) { toast('🪙 해적 금화가 모자라요'); return false; }
+  d.gold -= c;
+  d.mod[id] = nvModLv(id) + 1;
+  sfx(880, .12);
+  saveNow();
+  return true;
+}
+function nvCrew(id) {
+  const c = NVD.CREW.find(x => x.id === id), d = nvData();
+  if (!c || nvb) return false;
+  if (!d.crew[id]) {
+    if (d.gold < c.price) { toast('🪙 해적 금화가 모자라요'); return false; }
+    d.gold -= c.price;
+    d.crew[id] = 1;
+  }
+  const i = d.eq.indexOf(id);
+  if (i >= 0) d.eq.splice(i, 1);
+  else {
+    if (d.eq.length >= 3) d.eq.shift();
+    d.eq.push(id);
+  }
+  saveNow();
+  return true;
+}
+function nvBuyAmmo(id) {
+  const a = NVD.AMMO.find(x => x.id === id), d = nvData();
+  if (!a || !a.cost) return false;
+  const price = a.cost * 3;
+  if (d.gold < price) { toast('🪙 해적 금화가 모자라요'); return false; }
+  if ((d.ammo[id] || 0) >= 99) { toast('더 실을 수 없어요'); return false; }
+  d.gold -= price;
+  d.ammo[id] = Math.min(99, (d.ammo[id] || 0) + a.pack);
+  saveNow();
+  return true;
+}
+function nvUnlocked(v) { return S.lv >= v.lv && (v.id === 1 || !!nvData().clear[v.id - 1]); }
+// 오늘의 현상 수배: 날짜로 정해지는 적을 가라앉혀요
+function nvWanted() {
+  const list = NVD.FOES.filter(f => !f.boss && f.id !== 'mine'), day = xDay();
+  const reach = clamp(2 + Object.keys(nvData().clear).length, 2, list.length);
+  const f = list[xHash('nvw' + day) % reach];
+  const d = nvData();
+  if (d.day !== day) { d.day = day; d.dayN = 0; d.dayDone = 0; }
+  return { f, need: 5, got: d.dayN, done: !!d.dayDone };
+}
+function nvWantedClaim() {
+  const w = nvWanted(), d = nvData();
+  if (w.done || w.got < w.need) return false;
+  d.dayDone = 1;
+  const gold = 40 + w.f.loot * 6;
+  d.gold += gold;
+  toast('📜 현상금 수령! 해적 금화 +' + gold + ' · ' + xGive({ c: 2000, x: 150 }), 3000);
+  return true;
+}
+
+// ----- 전투 화면 -----
+const nvHud = document.createElement('div');
+nvHud.id = 'nvHud';
+nvHud.innerHTML = '<b class="nvt"></b><div class="nvbar hp"><i></i></div><div class="nvbar boss"><i></i></div><div class="nvbar load"><i></i></div><small class="nvs"></small>';
+document.body.appendChild(nvHud);
+{
+  const st = document.createElement('style');
+  st.textContent = '#nvHud{position:absolute;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(280px,58vw);display:none;z-index:6;pointer-events:none;background:#000a;border:1px solid #ffffff33;border-radius:12px;padding:6px 9px;font-size:12px;text-align:center}' +
+    '.nvbar{height:9px;background:#ffffff26;border-radius:5px;overflow:hidden;margin-top:4px}.nvbar i{display:block;height:100%;width:100%;background:#22c55e}' +
+    '.nvbar.boss i{background:#c026d3}.nvbar.load{height:5px}.nvbar.load i{background:#facc15}#nvHud small{display:block;margin-top:3px;font-weight:800}';
+  document.head.appendChild(st);
+}
+const nvEl = {
+  t: nvHud.querySelector('.nvt'), hp: nvHud.querySelector('.hp i'), boss: nvHud.querySelector('.boss'), bossI: nvHud.querySelector('.boss i'),
+  load: nvHud.querySelector('.load i'), s: nvHud.querySelector('.nvs')
+};
+const nvOv = document.createElement('div');
+nvOv.className = 'ov';
+nvOv.id = 'ovNv';
+nvOv.innerHTML = '<div class="card" id="nvCard"></div>';
+document.body.appendChild(nvOv);
+const NV_RING = new THREE.RingGeometry(.82, 1, 32);
+const NV_WARN = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: .75, side: THREE.DoubleSide, depthWrite: false });
+const NV_RANGE = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false });
+function nvDisc(r, m) {
+  const o = new THREE.Mesh(NV_RING, m);
+  o.rotation.x = -Math.PI / 2;
+  o.scale.set(r, r, 1);
+  scene.add(o);
+  return o;
+}
+function nvFoeModel(f) {
+  const g = new THREE.Group(), r = f.r;
+  const own = f.ai === 'blink' ? { transparent: true, opacity: .8, emissive: '#0f766e', emissiveIntensity: .4 } : undefined;
+  if (f.id === 'mine') {
+    xpMesh(g, SPH, f.col, r * .8, r * .8, r * .8, 0, .5, 0);
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * 6.28;
+      xpMesh(g, CON, '#ef4444', .18, .5, .18, Math.cos(a) * r * .8, .6, Math.sin(a) * r * .8);
+    }
+  } else if (f.id === 'shark') {
+    xpMesh(g, SPH, f.col, .6, .55, r * 1.3, 0, .1, 0);
+    xpMesh(g, CON, f.col, .15, 1.1, .5, 0, .85, -.2);
+    xpMesh(g, CON, f.col, .6, .9, .15, 0, .2, -r * 1.4).rotation.x = -1.2;
+  } else if (f.id === 'squid' || f.id === 'kraken') {
+    xpMesh(g, SPH, f.col, r * .75, r * .9, r * .75, 0, r * .5, 0);
+    for (let i = -1; i <= 1; i += 2) xpMesh(g, SPH, '#fef08a', r * .16, r * .16, r * .12, i * r * .32, r * .75, r * .66);
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * 6.28, t = xpMesh(g, CON, f.col, r * .2, r * 1.5, r * .2, Math.cos(a) * r * 1.05, r * .45, Math.sin(a) * r * 1.05);
+      t.rotation.z = Math.cos(a) * -.45;
+      t.rotation.x = Math.sin(a) * .45;
+    }
+  } else {
+    xpMesh(g, BOX, f.col, r * .9, r * .35, r * 2, 0, .35, 0, own);
+    xpMesh(g, BOX, f.col, r * .62, r * .35, r * .62, 0, .35, r, own).rotation.y = Math.PI / 4;
+    if (f.id === 'iron') {
+      xpMesh(g, CYL, '#64748b', r * .34, r * .35, r * .34, 0, r * .65, 0);
+      xpMesh(g, CYL, '#111827', .2, r * .9, .2, 0, r * .75, r * .55).rotation.x = Math.PI / 2;
+    } else {
+      const masts = f.boss ? [-.55, .35] : [0];
+      masts.forEach(z => {
+        xpMesh(g, CYL, '#3b2a1a', .12, r * 1.5, .12, 0, r * 1.1, z * r);
+        xpMesh(g, BOX, f.ai === 'blink' ? '#99f6e4' : (f.boss ? '#450a0a' : '#e7e5e4'), r * 1.1, r * .75, .08, 0, r * 1.3, z * r + .15, own);
+      });
+    }
+  }
+  scene.add(g);
+  return g;
+}
+function nvSpawn(id, near) {
+  if (!nvb) return null;
+  const f = nvFoe(id);
+  const a = rnd(0, 6.28), d = near ? rnd(6, 11) : rnd(25, 37);
+  const base = near || NV_SEA;
+  const scale = 1 + nvb.power;
+  const e = {
+    f, x: base.x + Math.sin(a) * d, z: base.z + Math.cos(a) * d, hp: Math.round(f.hp * scale), max: Math.round(f.hp * scale),
+    cd: rnd(1.5, 3.5), h: a + Math.PI, slow: 0, burn: 0, burnDps: 0, skill: 6, skillN: 0, under: f.ai === 'lurk' ? 2 : 0, warn: null, dir: Math.random() < .5 ? 1 : -1, g: nvFoeModel(f)
+  };
+  e.g.position.set(e.x, 0, e.z);
+  nvb.foes.push(e);
+  return e;
+}
+function nvDropFoe(e) {
+  if (e.warn) { scene.remove(e.warn); e.warn = null; }
+  scene.remove(e.g);
+}
+function nvWaveList() {
+  if (nvb.voy) return nvb.voy.waves[nvb.wave];
+  // 끝없는 바다: 파도가 올라갈수록 강한 적이 섞여요
+  const n = nvb.wave + 1, pool = ['raft', 'shark', 'mine', 'sloop', 'squid', 'ghost', 'iron'].slice(0, clamp(2 + Math.floor(n / 2), 2, 7));
+  if (n % 5 === 0) {
+    const boss = ['blackbeard', 'kraken', 'dutchman'][(n / 5 - 1) % 3];
+    return [[boss, 1], [pick(pool), 2]];
+  }
+  const out = [];
+  let budget = 2 + Math.min(10, n);
+  while (budget > 0) {
+    const k = Math.min(budget, ri(1, 3));
+    out.push([pick(pool), k]);
+    budget -= k;
+  }
+  return out;
+}
+function nvWaveStart() {
+  nvb.power = nvb.voy ? 0 : nvb.wave * .09;
+  nvWaveList().forEach(([id, n]) => { for (let i = 0; i < n; i++) nvSpawn(id); });
+  nvb.phase = 'fight';
+  const boss = nvb.foes.find(e => e.f.boss);
+  toast(boss ? boss.f.em + ' ' + boss.f.n + ' 출현!' : '🌊 ' + (nvb.wave + 1) + '번째 파도!', 2200);
+  sfx(boss ? 110 : 330, .35, 'square');
+}
+function nvStart(id) {
+  const voy = id ? NVD.VOY.find(v => v.id === id) : null;
+  if (id && (!voy || !nvUnlocked(voy))) { toast('아직 열리지 않은 항해예요'); return false; }
+  if (nvb || race || DV.on || GL.on || SP.on || !ready || (F.st !== 'idle' && F.st !== 'charge')) { toast('지금은 출항할 수 없어요'); return false; }
+  F.st = 'idle';
+  closeAll();
+  const back = { on: B.on, x: B.x, z: B.z, h: B.h, id: B.id, px: P.x, pz: P.z, face: P.face, yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist };
+  const boat = B.on ? B.id : (S.boat >= 0 && S.lv >= BOATS[S.boat].lv ? S.boat : 0);
+  if (!B.on || !B.mesh) buildBoat(boat);
+  B.on = true;
+  B.id = boat;
+  B.mesh.visible = true;
+  B.x = NV_SEA.x;
+  B.z = NV_SEA.z + 20;
+  B.h = Math.PI;
+  B.v = 0;
+  P.x = B.x;
+  P.z = B.z;
+  cam.yaw = 0;
+  cam.pitch = .62;
+  cam.dist = 15;
+  nvb = { voy, wave: 0, foes: [], shots: [], cards: [], back, reload: 0, gold: 0, sunk: 0, ammo: 0, power: 0, phase: 'fight', wait: 0, hurt: 0, ramCd: 0, boost: 0, boostCd: 0, edge: null, ring: null, hp: 0, kits: 0 };
+  nvb.hp = nvStats().hp;
+  nvb.kits = 2 + nvModLv('kit');
+  nvb.edge = nvDisc(NV_SEA.r + 1, NV_RANGE);
+  nvb.edge.position.set(NV_SEA.x, .5, NV_SEA.z);
+  nvb.ring = nvDisc(nvStats().range, NV_RANGE);
+  $('bar').style.display = 'none';
+  nvHud.style.display = 'block';
+  nvWaveStart();
+  ctxKey = '';
+  setUi();
+  setCtx();
+  return true;
+}
+function nvLeave() {
+  if (!nvb) return;
+  const b = nvb.back;
+  nvb.foes.forEach(nvDropFoe);
+  nvb.shots.forEach(nvDropShot);
+  scene.remove(nvb.edge);
+  scene.remove(nvb.ring);
+  nvb = null;
+  B.on = b.on;
+  B.x = b.x;
+  B.z = b.z;
+  B.h = b.h;
+  B.v = 0;
+  if (b.on) { B.id = b.id; buildBoat(b.id).visible = true; }
+  else if (B.mesh) B.mesh.visible = false;
+  P.x = b.px;
+  P.z = b.pz;
+  P.face = b.face;
+  cam.yaw = b.yaw;
+  cam.pitch = b.pitch;
+  cam.dist = b.dist;
+  nvOv.classList.remove('on');
+  $('bar').style.display = '';
+  nvHud.style.display = 'none';
+  ctxKey = '';
+  setUi();
+  setCtx();
+}
+function nvShot(x, z, tx, tz, opt) {
+  const dist = Math.hypot(tx - x, tz - z), spd = opt.mine ? 34 : 19;
+  const m = mesh(SPH, mat(opt.col), opt.size || .3, opt.size || .3, opt.size || .3, x, 1.2, z, scene, false);
+  const s = { m, x, z, sx: x, sz: z, tx, tz, t: 0, dur: Math.max(.25, dist / spd), arc: 1 + dist * .08, mine: !!opt.mine, dmg: opt.dmg, ammo: opt.ammo || null, crit: !!opt.crit, warn: null };
+  if (!s.mine) {
+    s.warn = nvDisc(2.2, NV_WARN);
+    s.warn.position.set(tx, .45, tz);
+  }
+  nvb.shots.push(s);
+  return s;
+}
+function nvDropShot(s) {
+  scene.remove(s.m);
+  if (s.warn) scene.remove(s.warn);
+}
+function nvAmmoNow() { return NVD.AMMO[nvb ? nvb.ammo : 0]; }
+function nvCycleAmmo() {
+  if (!nvb) return;
+  const d = nvData();
+  for (let k = 1; k <= NVD.AMMO.length; k++) {
+    const i = (nvb.ammo + k) % NVD.AMMO.length, a = NVD.AMMO[i];
+    if (!a.cost || d.ammo[a.id] > 0) { nvb.ammo = i; break; }
+  }
+  const a = nvAmmoNow();
+  toast(a.em + ' ' + a.n + ' · ' + a.t, 1500);
+}
+function nvTarget(range) {
+  let best = null, bd = range;
+  nvb.foes.forEach(e => {
+    if (e.under > 0) return;
+    const d = Math.hypot(e.x - B.x, e.z - B.z);
+    if (d - e.f.r < bd) { bd = d - e.f.r; best = e; }
+  });
+  return best;
+}
+function nvIsSide(e) {
+  const rel = Math.atan2(e.x - B.x, e.z - B.z) - B.h;
+  return Math.abs(Math.sin(rel)) > .76;
+}
+function nvFire() {
+  if (!nvb || nvb.phase !== 'fight' || nvb.reload > 0 || anyPanel()) return false;
+  const st = nvStats(), e = nvTarget(st.range);
+  if (!e) { toast('🔭 사거리 안에 적이 없어요', 900); return false; }
+  const d = nvData();
+  let a = nvAmmoNow();
+  if (a.cost) {
+    if (!(d.ammo[a.id] > 0)) { nvb.ammo = 0; a = NVD.AMMO[0]; }
+    else d.ammo[a.id]--;
+  }
+  const side = nvIsSide(e), n = side ? st.side : st.front;
+  for (let i = 0; i < n; i++) {
+    const spread = (i - (n - 1) / 2) * 1.1, crit = Math.random() < st.crit;
+    nvShot(B.x + Math.sin(B.h) * spread, B.z + Math.cos(B.h) * spread, e.x + rnd(-.8, .8) * (side ? 1 : .4), e.z + rnd(-.8, .8) * (side ? 1 : .4),
+      { mine: true, col: a.col, size: crit ? .42 : .3, dmg: st.dmg * a.dmg * (crit ? 2 : 1), ammo: a, crit });
+  }
+  nvb.reload = st.load * (side ? 1 : .6);
+  sfx(side ? 90 : 140, .22, 'sawtooth');
+  return true;
+}
+function nvDamageFoe(e, dmg, pierce) {
+  if (e.hp <= 0) return;
+  e.hp -= dmg * (pierce ? 1 : 1 - (e.f.armor || 0));
+  if (e.hp <= 0) nvSink(e);
+}
+function nvSink(e) {
+  const i = nvb.foes.indexOf(e);
+  if (i < 0) return;
+  nvb.foes.splice(i, 1);
+  nvDropFoe(e);
+  ring(e.x, e.z, 0xff9a2e);
+  ring(e.x + 1, e.z - 1, 0xffffff);
+  sfx(e.f.boss ? 70 : 180, .3, 'square');
+  const st = nvStats(), d = nvData();
+  const gold = Math.round(e.f.loot * st.gold);
+  nvb.gold += gold;
+  nvb.sunk++;
+  d.total++;
+  d.sunk[e.f.id] = (d.sunk[e.f.id] || 0) + 1;
+  const w = nvWanted();
+  if (w.f.id === e.f.id) d.dayN++;
+  if (st.leech) nvb.hp = Math.min(st.hp, nvb.hp + st.leech);
+  if (e.f.boss) toast('👑 ' + e.f.n + ' 격침! 금화 +' + gold, 2600);
+}
+function nvImpact(s) {
+  if (!s.mine) {
+    if (Math.hypot(B.x - s.tx, B.z - s.tz) < 2.7) nvHurt(s.dmg);
+    ring(s.tx, s.tz, 0xff6b4a);
+    return;
+  }
+  const a = s.ammo;
+  const hit = nvb.foes.find(e => e.under <= 0 && Math.hypot(e.x - s.tx, e.z - s.tz) < e.f.r + .9);
+  ring(s.tx, s.tz, hit ? 0xffd24a : 0xffffff);
+  if (!hit) return;
+  if (a.slow) hit.slow = a.slow;
+  if (a.burn) { hit.burn = a.burn; hit.burnDps = s.dmg * .3; }
+  if (a.splash) nvb.foes.filter(e => e !== hit && Math.hypot(e.x - s.tx, e.z - s.tz) < a.splash).forEach(e => nvDamageFoe(e, s.dmg * .6));
+  nvDamageFoe(hit, s.dmg, a.pierce);
+  if (s.crit) sfx(1200, .08);
+}
+function nvHurt(dmg) {
+  if (!nvb || nvb.phase !== 'fight') return;
+  const st = nvStats();
+  nvb.hp -= dmg * (1 - st.plate);
+  nvb.hurt = .35;
+  sfx(100, .18, 'square');
+  if (nvb.hp <= 0) nvEnd(false);
+}
+function nvRepair() {
+  if (!nvb || nvb.phase !== 'fight') return false;
+  if (nvb.kits <= 0) { toast('🧰 수리 도구가 없어요'); return false; }
+  const max = nvStats().hp;
+  if (nvb.hp >= max) { toast('배가 멀쩡해요'); return false; }
+  nvb.kits--;
+  nvb.hp = Math.min(max, nvb.hp + max * .4);
+  toast('🧰 뚝딱뚝딱! 체력을 고쳤어요');
+  sfx(700, .15);
+  return true;
+}
+function nvBoost() {
+  if (!nvb || nvb.boostCd > 0) return false;
+  nvb.boost = 1.4;
+  nvb.boostCd = 9;
+  sfx(520, .2, 'triangle');
+  return true;
+}
+function nvBossSkill(e) {
+  const sk = e.f.skill[e.skillN++ % e.f.skill.length];
+  if (sk === 'volley') {
+    const a = Math.atan2(B.x - e.x, B.z - e.z), dist = Math.hypot(B.x - e.x, B.z - e.z);
+    for (let i = -2; i <= 2; i++) nvShot(e.x, e.z, e.x + Math.sin(a + i * .22) * dist, e.z + Math.cos(a + i * .22) * dist, { col: '#7f1d1d', size: .45, dmg: e.f.dmg });
+    toast(e.f.em + ' 부채꼴 일제사격!', 1200);
+  } else if (sk === 'rain') {
+    for (let i = 0; i < 7; i++) {
+      const s = nvShot(e.x, e.z, B.x + rnd(-9, 9) * (i ? 1 : 0), B.z + rnd(-9, 9) * (i ? 1 : 0), { col: '#4c1d95', size: .5, dmg: e.f.dmg * .9 });
+      s.dur += .5 + i * .22;
+      s.arc = 12;
+    }
+    toast(e.f.em + ' 하늘에서 쏟아져요! 계속 움직여요', 1400);
+  } else if (nvb.foes.length < 6) {
+    nvSpawn(e.f.add, e);
+    nvSpawn(e.f.add, e);
+    toast(e.f.em + ' 부하를 불렀어요', 1200);
+  }
+}
+function nvMoveFoe(e, ang, sp, dt) {
+  e.h = ang;
+  const nx = e.x + Math.sin(ang) * sp * dt, nz = e.z + Math.cos(ang) * sp * dt;
+  if (Math.hypot(nx - NV_SEA.x, nz - NV_SEA.z) > NV_SEA.r + 4) { e.dir *= -1; return; }
+  e.x = nx;
+  e.z = nz;
+}
+function nvFoeStep(e, dt) {
+  const f = e.f, dx = B.x - e.x, dz = B.z - e.z, dist = Math.hypot(dx, dz), to = Math.atan2(dx, dz);
+  const slow = e.slow > 0 ? .4 : 1, sp = f.sp * slow;
+  e.slow -= dt;
+  e.cd -= dt * slow;
+  if (e.burn > 0) {
+    e.burn -= dt;
+    nvDamageFoe(e, e.burnDps * dt, true);
+    if (e.hp <= 0) return;
+  }
+  if (f.ai === 'ram') {
+    // 들이받은 뒤에는 잠깐 물러났다가 다시 달려와요
+    if (e.cd > 1.2) nvMoveFoe(e, to + Math.PI + e.dir * .5, sp * .7, dt);
+    else nvMoveFoe(e, to, sp, dt);
+    if (dist < f.r + 1.8 && e.cd <= 0) { nvHurt(f.dmg); e.cd = f.cd; ring(B.x, B.z, 0xff6b4a); }
+  } else if (f.ai === 'drift') {
+    nvMoveFoe(e, to, sp, dt);
+    if (dist < f.r + 1.7) {
+      nvHurt(f.dmg);
+      if (nvb && nvb.phase === 'fight') { nvb.foes.splice(nvb.foes.indexOf(e), 1); nvDropFoe(e); ring(e.x, e.z, 0xff3b30); }
+      return;
+    }
+  } else if (f.ai === 'lurk') {
+    if (e.under > 0) {
+      e.under -= dt;
+      if (!e.warn) {
+        e.x = clamp(B.x + Math.sin(B.h) * B.v * .5, NV_SEA.x - 36, NV_SEA.x + 36);
+        e.z = clamp(B.z + Math.cos(B.h) * B.v * .5, NV_SEA.z - 36, NV_SEA.z + 36);
+        e.warn = nvDisc(f.r + 1.8, NV_WARN);
+        e.warn.position.set(e.x, .45, e.z);
+      }
+      if (e.under <= 0) {
+        scene.remove(e.warn);
+        e.warn = null;
+        ring(e.x, e.z, 0xf472b6);
+        if (Math.hypot(B.x - e.x, B.z - e.z) < f.r + 2) nvHurt(f.dmg);
+        e.cd = f.cd;
+      }
+    } else {
+      nvMoveFoe(e, to, sp * (dist > 9 ? 1 : 0), dt);
+      if (e.cd <= 0) { e.under = 1.5; }
+    }
+  } else {
+    const want = 14 + f.r;
+    const ang = dist > want + 4 ? to : (dist < want - 4 ? to + Math.PI : to + e.dir * Math.PI / 2);
+    nvMoveFoe(e, ang, sp, dt);
+    if (e.cd <= 0 && dist < 30) {
+      if (f.ai === 'blink') {
+        const a = rnd(0, 6.28);
+        ring(e.x, e.z, 0x5eead4);
+        e.x = clamp(B.x + Math.sin(a) * want, NV_SEA.x - 38, NV_SEA.x + 38);
+        e.z = clamp(B.z + Math.cos(a) * want, NV_SEA.z - 38, NV_SEA.z + 38);
+      }
+      const lead = Math.min(1.2, dist / 19) * B.v * .6;
+      nvShot(e.x, e.z, B.x + Math.sin(B.h) * lead, B.z + Math.cos(B.h) * lead, { col: f.ai === 'blink' ? '#0d9488' : '#451a03', size: .35, dmg: f.dmg });
+      e.cd = f.cd;
+    }
+  }
+  if (f.boss) {
+    e.skill -= dt * slow;
+    if (e.skill <= 0) { e.skill = e.hp < e.max * .5 ? 5 : 8; nvBossSkill(e); }
+  }
+  // 충각: 빠른 속도로 부딪치면 서로 밀려나요
+  if (e.under <= 0 && dist < f.r + 1.6 && Math.abs(B.v) > 4 && nvb && nvb.ramCd <= 0) {
+    const ram = nvStats().ram;
+    nvb.ramCd = 1.2;
+    if (!ram) nvHurt(4);
+    if (nvb && nvb.phase === 'fight') nvDamageFoe(e, Math.abs(B.v) * (ram ? 5 : 1), ram > 0);
+  }
+}
+function nvStep(dt) {
+  const n = nvb;
+  if (!n) return;
+  if (n.phase !== 'fight') {
+    B.v = 0;
+    // 선택 창이 닫혀 버리면 다시 띄워요
+    if (!nvOv.classList.contains('on')) nvOv.classList.add('on');
+    return;
+  }
+  const st = nvStats();
+  n.reload = Math.max(0, n.reload - dt);
+  n.ramCd -= dt;
+  n.hurt -= dt;
+  n.boost -= dt;
+  n.boostCd = Math.max(0, n.boostCd - dt);
+  if (st.regen) n.hp = Math.min(st.hp, n.hp + st.regen * dt);
+  B.v = clamp(B.v, -8, 20);
+  if (n.boost > 0) B.v = 22;
+  const ox = B.x - NV_SEA.x, oz = B.z - NV_SEA.z, od = Math.hypot(ox, oz);
+  if (od > NV_SEA.r) {
+    B.x = P.x = NV_SEA.x + ox / od * NV_SEA.r;
+    B.z = P.z = NV_SEA.z + oz / od * NV_SEA.r;
+    B.v *= .6;
+  }
+  // 카메라는 배 뒤를 천천히 따라가요 (손으로 돌리는 중에는 그대로)
+  if (look.id < 0) {
+    let dy = B.h + Math.PI - cam.yaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    cam.yaw += dy * Math.min(1, dt * 1.6);
+  }
+  for (const e of n.foes.slice()) {
+    if (nvb !== n || n.phase !== 'fight') return;
+    if (n.foes.indexOf(e) < 0) continue;
+    nvFoeStep(e, dt);
+    e.g.visible = e.under <= 0;
+    e.g.position.set(e.x, waterY(e.x, e.z, clock) * .6, e.z);
+    e.g.rotation.y = e.h;
+    e.g.rotation.z = Math.sin(P.t * 2 + e.x) * .06;
+  }
+  for (let i = n.shots.length - 1; i >= 0; i--) {
+    if (nvb !== n || n.phase !== 'fight') return;
+    const s = n.shots[i];
+    s.t += dt;
+    const k = Math.min(1, s.t / s.dur);
+    s.m.position.set(s.sx + (s.tx - s.sx) * k, 1.2 * (1 - k) + .3 + Math.sin(k * Math.PI) * s.arc, s.sz + (s.tz - s.sz) * k);
+    if (k >= 1) {
+      n.shots.splice(i, 1);
+      nvDropShot(s);
+      nvImpact(s);
+    }
+  }
+  if (nvb !== n || n.phase !== 'fight') return;
+  const target = nvTarget(st.range);
+  n.ring.position.set(B.x, .4, B.z);
+  n.ring.scale.set(st.range, st.range, 1);
+  const boss = n.foes.find(e => e.f.boss);
+  nvEl.t.textContent = (n.voy ? '⚓ ' + n.voy.n + ' ' + (n.wave + 1) + '/' + n.voy.waves.length : '♾️ 끝없는 바다 ' + (n.wave + 1) + '파도') + ' · 적 ' + n.foes.length;
+  nvEl.hp.style.width = clamp(n.hp / st.hp * 100, 0, 100) + '%';
+  nvEl.hp.style.background = n.hurt > 0 ? '#fff' : (n.hp > st.hp * .35 ? '#22c55e' : '#ef4444');
+  nvEl.boss.style.display = boss ? 'block' : 'none';
+  if (boss) nvEl.bossI.style.width = clamp(boss.hp / boss.max * 100, 0, 100) + '%';
+  nvEl.load.style.width = (100 - clamp(n.reload / st.load, 0, 1) * 100) + '%';
+  const am = nvAmmoNow();
+  let guide = '적에게 다가가요';
+  if (target) guide = nvIsSide(target) ? '💥 일제사격 각도!' : '옆구리를 돌려 보세요';
+  else if (n.foes.length) {
+    const e = n.foes[0];
+    let rel = Math.atan2(e.x - B.x, e.z - B.z) - (cam.yaw + Math.PI);
+    rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+    guide = '적 방향 ' + ARR[((Math.round(-rel / (Math.PI / 4)) % 8) + 8) % 8];
+  }
+  nvEl.s.textContent = `❤️ ${Math.ceil(n.hp)} · ${am.em}${am.cost ? nvData().ammo[am.id] || 0 : '∞'} · 🪙${n.gold} · ${guide}`;
+  if (!n.foes.length) nvWaveClear();
+}
+function nvWaveClear() {
+  const n = nvb;
+  n.shots.forEach(nvDropShot);
+  n.shots.length = 0;
+  n.wave++;
+  const d = nvData();
+  if (!n.voy && n.wave > d.best) d.best = n.wave;
+  if (n.voy && n.wave >= n.voy.waves.length) { nvEnd(true); return; }
+  n.phase = 'card';
+  const pool = NVD.CARDS.slice(), offer = [];
+  while (offer.length < 3) offer.push(pool.splice(ri(0, pool.length - 1), 1)[0]);
+  $('nvCard').innerHTML = `<h2>🎁 전리품 선택</h2><p style="text-align:center;font-size:13px;margin:0 0 6px">${n.wave}번째 파도 격퇴! 하나를 고르면 다음 파도가 와요</p>` +
+    offer.map(c => `<div class="row"><div class="em">${c.em}</div><div class="tx"><b>${c.n}</b><small>${c.t}</small></div><button data-nc="${c.id}">선택</button></div>`).join('') +
+    '<button class="btn" data-nq="1">⚓ 여기서 귀항하기</button>';
+  nvOv.querySelectorAll('[data-nc]').forEach(b => { b.onclick = () => nvPick(b.dataset.nc); });
+  nvOv.querySelector('[data-nq]').onclick = () => nvEnd(false, true);
+  nvOv.classList.add('on');
+}
+function nvPick(id) {
+  const c = NVD.CARDS.find(x => x.id === id);
+  if (!nvb || nvb.phase !== 'card' || !c) return false;
+  nvb.cards.push(c);
+  const d = nvData();
+  if (c.fx.hp) nvb.hp += c.fx.hp;
+  if (c.fx.kit) nvb.kits += c.fx.kit;
+  if (c.fx.ammo) NVD.AMMO.filter(a => a.cost).forEach(a => { d.ammo[a.id] = Math.min(99, (d.ammo[a.id] || 0) + c.fx.ammo); });
+  // 파도 사이에는 조금씩 수리돼요
+  const max = nvStats().hp;
+  nvb.hp = Math.min(max, nvb.hp + max * .15);
+  nvOv.classList.remove('on');
+  nvWaveStart();
+  return true;
+}
+function nvEnd(win, retreat) {
+  const n = nvb;
+  if (!n || n.phase === 'over') return;
+  n.phase = 'over';
+  const d = nvData();
+  let gold = win || retreat ? n.gold : Math.floor(n.gold / 2), extra = '';
+  if (win) {
+    const first = !d.clear[n.voy.id];
+    d.clear[n.voy.id] = (d.clear[n.voy.id] || 0) + 1;
+    d.wins++;
+    gold += first ? n.voy.gold : Math.round(n.voy.gold * .35);
+    const r = first ? n.voy.r : { c: Math.round(n.voy.r.c * .3), x: Math.round(n.voy.r.x * .4) };
+    extra = (first ? '🎉 첫 완수 보상 ' : '보상 ') + xGive(r);
+    if (first && n.voy.waves.some(w => w.some(g => nvFoe(g[0]).boss))) award(20);
+  } else if (!n.voy && n.wave > 0) {
+    extra = '보상 ' + xGive({ c: n.wave * n.wave * 120, x: n.wave * 60, it: n.wave >= 8 ? { chest: 1 } : undefined });
+  }
+  if (!win && !retreat) d.losses++;
+  d.gold += gold;
+  saveNow();
+  const title = win ? '🏆 항해 성공!' : (retreat ? '⚓ 무사 귀항' : '🌊 배가 가라앉았어요');
+  $('nvCard').innerHTML = `<h2>${title}</h2><p style="text-align:center;font-size:14px;line-height:1.8">격침 ${n.sunk}척(마리) · 해적 금화 +${gold}${!win && !retreat ? ' (절반만 건졌어요)' : ''}<br>${extra}</p>` +
+    '<button class="btn g" data-nb="1">항구로 돌아가기</button><button class="btn" data-nm="1">⚓ 항구에서 개조하기</button>';
+  nvOv.querySelector('[data-nb]').onclick = nvLeave;
+  nvOv.querySelector('[data-nm]').onclick = () => { nvLeave(); nvTab = 'mod'; moreSub = 'nv'; openMore(); };
+  nvOv.classList.add('on');
+}
+
+// ----- 전투 중에는 낚시 버튼이 대포가 돼요 -----
+const _nvActDown = actDown;
+actDown = function () {
+  if (!nvb) { _nvActDown(); return; }
+  $('act').classList.add('down');
+  nvFire();
+};
+const _nvActUp = actUp;
+actUp = function () {
+  if (!nvb) { _nvActUp(); return; }
+  $('act').classList.remove('down');
+};
+const _nvSetUi = setUi;
+setUi = function () {
+  _nvSetUi();
+  if (nvb) $('act').textContent = '💣 발사!';
+};
+const _nvToggleBoat = toggleBoat;
+toggleBoat = function () { if (!nvb) _nvToggleBoat(); };
+const _nvToggleDive = toggleDive;
+toggleDive = function () { if (!nvb) _nvToggleDive(); };
+const _nvToggleSpear = toggleSpear;
+toggleSpear = function () { if (!nvb) _nvToggleSpear(); };
+const _nvPlaceCage = placeCage;
+placeCage = function () { if (!nvb) _nvPlaceCage(); };
+const _nvOpenPanel = openPanel;
+openPanel = function (name) { if (!nvb) _nvOpenPanel(name); };
+const _nvCloseAll = closeAll;
+closeAll = function () {
+  _nvCloseAll();
+  if (nvb && nvb.phase !== 'fight') nvOv.classList.add('on');
+};
+addEventListener('keydown', e => {
+  if (!nvb || e.repeat) return;
+  if (e.code === 'KeyF') nvCycleAmmo();
+  if (e.code === 'KeyG') nvRepair();
+  if (e.code === 'ShiftLeft') nvBoost();
+});
+XH.frame.push(dt => {
+  if (!nvb) return;
+  // 전투 중에는 명당 · 표류물이 새로 생겨 알림이 끼어들지 않게 미뤄요
+  spotT = Math.max(spotT, 20);
+  flotT = Math.max(flotT, 20);
+  if (!anyPanel() || nvb.phase !== 'fight') nvStep(dt);
+});
+
+// ----- 해전 항구 창 -----
+function nvHtmlVoy() {
+  const d = nvData(), w = nvWanted();
+  let h = `<div class="row"><div class="em">📜</div><div class="tx"><b>오늘의 현상 수배: ${w.f.em} ${w.f.n}</b><small>${Math.min(w.got, w.need)}/${w.need} 격침 · 금화 ${40 + w.f.loot * 6}</small></div><button data-nw="1" class="${!w.done && w.got >= w.need ? '' : 'dis'}">${w.done ? '✅' : '받기'}</button></div>`;
+  h += `<div class="row"><div class="em">♾️</div><div class="tx"><b>끝없는 바다</b><small>5파도마다 두목 · 최고 ${d.best}파도 돌파</small></div><button data-nv="0" class="${d.clear[2] ? '' : 'dis'}">${d.clear[2] ? '출항' : '2장 이후'}</button></div>`;
+  NVD.VOY.forEach(v => {
+    const open = nvUnlocked(v);
+    const foes = [...new Set(v.waves.reduce((a, g) => a.concat(g.map(x => nvFoe(x[0]).em)), []))].join('');
+    h += `<div class="row" style="opacity:${open ? 1 : .55}"><div class="em">${d.clear[v.id] ? '✅' : (open ? '⚓' : '🔒')}</div><div class="tx"><b>${v.id}. ${v.n}</b><small>Lv.${v.lv} · ${v.waves.length}파도 ${foes}<br>첫 보상 🪙${v.gold} · ${xRw(v.r)}</small></div><button data-nv="${v.id}" class="${open ? '' : 'dis'}">출항</button></div>`;
+  });
+  return h;
+}
+function nvHtmlShop() {
+  const d = nvData();
+  let h = '<h3>🔧 선박 개조</h3>';
+  NVD.MODS.forEach(m => {
+    const lv = nvModLv(m.id), max = lv >= m.max;
+    h += `<div class="row"><div class="em">${m.em}</div><div class="tx"><b>${m.n} ${lv}/${m.max}</b><small>${m.t}</small></div><button data-nu="${m.id}" class="${!max && d.gold >= nvModCost(m) ? '' : 'dis'}">${max ? '최대' : '🪙' + nvModCost(m)}</button></div>`;
+  });
+  h += '<h3>💣 특수 포탄</h3>';
+  NVD.AMMO.filter(a => a.cost).forEach(a => {
+    h += `<div class="row"><div class="em">${a.em}</div><div class="tx"><b>${a.n} · ${d.ammo[a.id] || 0}발</b><small>${a.t}</small></div><button data-na="${a.id}" class="${d.gold >= a.cost * 3 ? '' : 'dis'}">${a.pack}발 🪙${a.cost * 3}</button></div>`;
+  });
+  return h;
+}
+function nvHtmlCrew() {
+  const d = nvData();
+  let h = '<p style="font-size:12px;text-align:center;opacity:.8">선원은 3명까지 태울 수 있어요</p>';
+  NVD.CREW.forEach(c => {
+    const own = !!d.crew[c.id], on = d.eq.includes(c.id);
+    h += `<div class="row"><div class="em">${c.em}</div><div class="tx"><b>${c.n}</b><small>${c.t}</small></div><button data-nr="${c.id}" class="${on ? 'eq' : (own || d.gold >= c.price ? '' : 'dis')}">${on ? '승선 중' : (own ? '태우기' : '🪙' + c.price)}</button></div>`;
+  });
+  return h;
+}
+function nvHtmlLog() {
+  const d = nvData(), st = nvStats();
+  let h = `<p style="font-size:12px;text-align:center">성공 ${d.wins} · 침몰 ${d.losses} · 총 격침 ${d.total}<br>❤️${Math.round(st.hp)} · 💥${Math.round(st.dmg)} · ⏱️${st.load.toFixed(2)}초 · 🔭${Math.round(st.range)}m · 🛡️${Math.round(st.plate * 100)}%</p>`;
+  NVD.FOES.forEach(f => {
+    const n = d.sunk[f.id] || 0;
+    h += `<div class="row" style="padding:6px 10px;opacity:${n ? 1 : .5}"><div class="em">${n ? f.em : '❔'}</div><div class="tx"><b>${n ? f.n : '미확인'} ${f.boss ? '👑' : ''}</b><small>${n ? '격침 ' + n + ' · 체력 ' + f.hp + ' · 금화 ' + f.loot : '아직 가라앉힌 적이 없어요'}</small></div></div>`;
+  });
+  h += '<p style="font-size:12px;line-height:1.6;opacity:.85">조종: 왼쪽 화면(또는 WASD) · 아래 버튼(스페이스)으로 발사 · 적을 배 옆에 두면 일제사격<br>오른쪽 버튼: 포탄 바꾸기(F) · 수리(G) · 돌진(Shift) · 붉은 원은 피해요</p>';
+  return h;
+}
+MORE.push({
+  id: 'nv', em: '⚓', n: '해전 항구', d: '대포를 쏘는 바다 전투',
+  badge: () => { const w = nvWanted(); return !w.done && w.got >= w.need; },
+  html() {
+    const tabs = [['voy', '🗺️ 항해'], ['mod', '🔧 개조'], ['crew', '👥 선원'], ['log', '📔 일지']];
+    const body = { voy: nvHtmlVoy, mod: nvHtmlShop, crew: nvHtmlCrew, log: nvHtmlLog }[nvTab];
+    return `<p style="text-align:center;font-weight:900;margin:2px 0 8px">해적 금화 🪙 ${fmt(nvData().gold)}</p><div class="tabs">${tabs.map(t => `<button data-nt="${t[0]}" class="${nvTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>` + body();
+  },
+  bind(q) {
+    q('[data-nt]').forEach(b => { b.onclick = () => { nvTab = b.dataset.nt; moreRender(); }; });
+    q('[data-nv]').forEach(b => {
+      b.onclick = () => {
+        const id = +b.dataset.nv;
+        if (!id && !nvData().clear[2]) { toast('2장 항해를 먼저 마쳐요'); return; }
+        nvStart(id);
+      };
+    });
+    q('[data-nw]').forEach(b => { b.onclick = () => { nvWantedClaim(); moreRender(); }; });
+    q('[data-nu]').forEach(b => { b.onclick = () => { nvBuyMod(b.dataset.nu); moreRender(); }; });
+    q('[data-na]').forEach(b => { b.onclick = () => { nvBuyAmmo(b.dataset.na); moreRender(); }; });
+    q('[data-nr]').forEach(b => { b.onclick = () => { nvCrew(b.dataset.nr); moreRender(); }; });
+  }
+});
+[
+  { id: 'nv_first', em: '⚓', n: '첫 승전보', d: '항해 1번 성공', v: () => nvData().wins, g: 1, r: { c: 3000 } },
+  { id: 'nv_100', em: '💣', n: '바다의 포병', d: '적 100척 격침', v: () => nvData().total, g: 100, r: { c: 30000, it: { chest: 1 } } },
+  { id: 'nv_boss', em: '👑', n: '두목 사냥꾼', d: '두목 3종 모두 격침', v: () => NVD.FOES.filter(f => f.boss && nvData().sunk[f.id]).length, g: 3, r: { c: 120000, it: { chest: 3 }, rel: 2 } },
+  { id: 'nv_end', em: '♾️', n: '끝없는 용기', d: '끝없는 바다 10파도', v: () => nvData().best, g: 10, r: { c: 80000, rel: 1 } }
+].forEach(a => { if (!FI_ACH.some(x => x.id === a.id)) FI_ACH.push(a); });
+
+/* =====================================================================
+   🐉 전설의 대어: 섬에서 낚으며 흔적 3개 → 음파 탐지 → 힘겨루기
+   - 대어의 행동을 보고 감기 · 풀기 · 좌우 버티기로 대응해요
+   - 낚으면 박제가 되어 능력이 올라가고, 비늘로 전용 장비를 강화해요
+   ===================================================================== */
+const LGD = window.FD.LG;
+const LG_GRID = 6, LG_MAXRANK = 5;
+let lgHunt = null, lgFight = null, lgTab = 'list';
+function lgData() { return xs('lg', { clue: {}, star: {}, rank: {}, got: {}, best: {}, scale: 0, gear: {}, lost: 0, found: 0, perfect: 0 }); }
+function lgBeast(id) { return LGD.BEASTS.find(b => b.id === id); }
+function lgGearLv(id) { return lgData().gear[id] || 0; }
+function lgGearCost(g) { return g.cost * (lgGearLv(g.id) + 1); }
+function lgRank(id) { return clamp(lgData().rank[id] || 0, 0, LG_MAXRANK); }
+function lgClues(id) { return lgData().clue[id] || 0; }
+function lgRumor() { return LGD.BEASTS[xHash('rumor' + xDay()) % LGD.BEASTS.length]; }
+function lgFx(key) {
+  const d = lgData();
+  return LGD.BEASTS.reduce((a, b) => a + (b.fx[key] || 0) * (d.star[b.id] || 0), 0);
+}
+const _lgStats = stats;
+stats = function () {
+  const s = _lgStats();
+  s.L += lgFx('L');
+  s.xp *= 1 + lgFx('xp');
+  s.wt *= 1 + lgFx('wt');
+  s.val *= 1 + lgFx('val');
+  s.mut *= 1 + lgFx('mut');
+  s.lure *= Math.max(.6, 1 - lgFx('lure'));
+  s.ctl = Math.min(.72, s.ctl + lgFx('ctl'));
+  return s;
+};
+function lgAddClue(b) {
+  const d = lgData(), n = lgClues(b.id);
+  if (n >= 3) return false;
+  d.clue[b.id] = n + 1;
+  toast('🔎 전설의 흔적 (' + (n + 1) + '/3): ' + b.clue[n] + (n === 2 ? ' · 더보기 › 전설의 대어에서 추적해요!' : ''), 3600);
+  return true;
+}
+XH.catch.push((it, f) => {
+  if (!f || f.crate) return;
+  const b = LGD.BEASTS.find(x => x.isl === curIsl);
+  if (!b || S.lv < b.lv) return;
+  const chance = (.07 + f.rar * .025) * (lgRumor().id === b.id ? 2 : 1);
+  if (Math.random() < chance) setTimeout(() => lgAddClue(b), 1900);
+});
+const lgOv = document.createElement('div');
+lgOv.className = 'ov';
+lgOv.id = 'ovLg';
+lgOv.innerHTML = '<div class="card" id="lgCard"></div>';
+document.body.appendChild(lgOv);
+{
+  const st = document.createElement('style');
+  st.textContent = '.lgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-width:330px;margin:8px auto}' +
+    '.lgrid button{aspect-ratio:1;border:0;border-radius:9px;background:#0e3a5f;color:#fff;font-weight:900;font-size:15px;cursor:pointer;touch-action:manipulation}' +
+    '.lgbar{height:14px;background:#ffffff22;border-radius:8px;overflow:hidden;margin:3px 0 7px}.lgbar i{display:block;height:100%;width:0}' +
+    '.lgsea{position:relative;height:84px;border-radius:14px;background:linear-gradient(#0ea5e9,#082f49);overflow:hidden;margin:6px 0}.lgsea b{position:absolute;font-size:38px;transform:translate(-50%,-50%)}' +
+    '.lgmove{border-radius:12px;padding:7px;text-align:center;font-weight:900;margin-bottom:6px;color:#111;min-height:50px}' +
+    '.lgpad{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}.lgpad button{padding:15px 4px;border:0;border-radius:14px;background:#1e3a5f;color:#fff;font-weight:900;font-size:14px;cursor:pointer;touch-action:none;user-select:none}' +
+    '.lgpad button.down{background:#0ea5e9;transform:translateY(2px)}';
+  document.head.appendChild(st);
+}
+
+// ----- 1단계: 음파 탐지 -----
+function lgPings(b) { return 6 + lgGearLv('sonar') - (lgRank(b.id) >= 3 ? 1 : 0); }
+function lgStartHunt(id) {
+  const b = lgBeast(id);
+  if (!b || lgHunt || lgFight || nvb || !ready || DV.on || GL.on || F.st !== 'idle') { toast('지금은 추적할 수 없어요'); return false; }
+  if (S.lv < b.lv) { toast('레벨 ' + b.lv + ' 부터 추적할 수 있어요'); return false; }
+  if (lgClues(id) < 3) { toast('🔎 흔적 3개가 필요해요. ' + ISLN[b.isl] + '에서 낚시해요'); return false; }
+  lgData().clue[id] = 0;
+  lgHunt = { b, tx: ri(0, LG_GRID - 1), tz: ri(0, LG_GRID - 1), left: lgPings(b), used: 0, marks: {}, msg: '바다 칸을 눌러 음파를 보내요' };
+  closeAll();
+  lgOv.classList.add('on');
+  lgHuntRender();
+  saveNow();
+  return true;
+}
+function lgHuntRender() {
+  const h = lgHunt;
+  if (!h) return;
+  let cells = '';
+  for (let z = 0; z < LG_GRID; z++) {
+    for (let x = 0; x < LG_GRID; x++) {
+      const m = h.marks[x + ',' + z];
+      const col = m === undefined ? '' : (m <= 1 ? '#dc2626' : (m <= 3 ? '#d97706' : '#334155'));
+      cells += `<button data-lp="${x},${z}" ${col ? 'style="background:' + col + '"' : ''}>${m === undefined ? '〰️' : m}</button>`;
+    }
+  }
+  const moves = lgRank(h.b.id) > 0;
+  $('lgCard').innerHTML = `<h2>📡 ${h.b.n} 추적</h2><p style="font-size:12px;text-align:center;margin:0">숫자 = 대어까지의 칸 수 (가로+세로) · 남은 탐지 <b>${h.left}</b>${moves ? '<br>⚠️ 등급이 오른 대어는 탐지 3번마다 한 칸 움직여요' : ''}</p>` +
+    `<div class="lgrid">${cells}</div><p style="text-align:center;font-size:13px;min-height:18px;margin:4px 0">${h.msg}</p><button class="btn" data-lq="1">포기하기 (흔적 1개는 남아요)</button>`;
+  lgOv.querySelectorAll('[data-lp]').forEach(btn => {
+    btn.onclick = () => { const p = btn.dataset.lp.split(','); lgPing(+p[0], +p[1]); };
+  });
+  lgOv.querySelector('[data-lq]').onclick = () => lgHuntFail('추적을 멈췄어요');
+}
+function lgPing(x, z) {
+  const h = lgHunt;
+  if (!h || h.marks[x + ',' + z] !== undefined) return false;
+  const dist = Math.abs(x - h.tx) + Math.abs(z - h.tz);
+  h.left--;
+  h.used++;
+  h.marks[x + ',' + z] = dist;
+  sfx(1200 - dist * 90, .12);
+  if (!dist) {
+    lgData().found++;
+    const b = h.b, spare = h.left;
+    lgHunt = null;
+    lgStartFight(b, spare);
+    return true;
+  }
+  if (h.left <= 0) { lgHuntFail('📡 탐지 횟수를 다 썼어요… 대어가 사라졌어요'); return true; }
+  h.msg = dist <= 1 ? '🔴 바로 옆이에요!' : (dist <= 3 ? '🟠 가까워지고 있어요' : '⚫ 아직 멀어요');
+  if (lgRank(h.b.id) > 0 && h.used % 3 === 0) {
+    const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(o => h.tx + o[0] >= 0 && h.tx + o[0] < LG_GRID && h.tz + o[1] >= 0 && h.tz + o[1] < LG_GRID);
+    const o = pick(opts);
+    h.tx += o[0];
+    h.tz += o[1];
+    h.marks = {};
+    h.msg = '💨 대어가 움직였어요! 이전 기록이 지워졌어요';
+  }
+  lgHuntRender();
+  return true;
+}
+function lgHuntFail(msg) {
+  if (!lgHunt) return;
+  const id = lgHunt.b.id;
+  lgData().clue[id] = Math.max(lgClues(id), 1);
+  lgHunt = null;
+  lgOv.classList.remove('on');
+  toast(msg, 2600);
+  saveNow();
+}
+
+// ----- 2단계: 힘겨루기 -----
+const lgIn = { reel: false, give: false, left: false, right: false };
+let lgNodes = null;
+function lgStartFight(b, spare) {
+  const rank = lgRank(b.id), sta = Math.round(b.sta * (1 + rank * .18));
+  lgFight = {
+    b, rank, sta, max: sta, dist: 30, ten: 40, slack: 0, move: null, mt: 0, tele: 0, next: 'rest', swap: false,
+    pow: b.pow * (1 + rank * .08), t: 0, limit: 100, err: 0, shock: 0, tap: 0, last: '', over: false, rage: false
+  };
+  // 남은 탐지 횟수만큼 대어가 지친 상태로 시작해요
+  lgFight.sta = Math.round(sta * (1 - Math.min(.2, (spare || 0) * .04)));
+  for (const k in lgIn) lgIn[k] = false;
+  lgOv.classList.add('on');
+  $('lgCard').innerHTML = `<h2>${b.em} ${b.n}${rank ? ' +' + rank : ''}</h2><div class="lgmove"></div><div class="lgsea"><b>${b.em}</b></div>` +
+    '<small>줄 장력 (가운데를 유지해요)</small><div class="lgbar lgten"><i></i></div><small class="lgsl">대어 체력</small><div class="lgbar lgsta"><i></i></div><small class="lgdl"></small><div class="lgbar lgdist"><i style="background:#38bdf8"></i></div>' +
+    '<div class="lgpad"><button data-lk="left">⬅️ 버티기</button><button data-lk="reel">🎣 감기</button><button data-lk="right">버티기 ➡️</button>' +
+    '<button data-lk="give">🪢 풀기</button><button data-ls="1">⚡ 챔질</button><button data-lx="1">✂️ 줄 끊기</button></div>';
+  const q = s => lgOv.querySelector(s);
+  lgNodes = { move: q('.lgmove'), fish: q('.lgsea b'), ten: q('.lgten i'), sta: q('.lgsta i'), dist: q('.lgdist i'), dl: q('.lgdl'), sl: q('.lgsl'), shock: q('[data-ls]'), moveKey: '' };
+  lgOv.querySelectorAll('[data-lk]').forEach(btn => {
+    const k = btn.dataset.lk;
+    const up = () => { lgIn[k] = false; btn.classList.remove('down'); };
+    btn.onpointerdown = e => {
+      e.preventDefault();
+      lgPress(k);
+      btn.classList.add('down');
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+    };
+    btn.onpointerup = up;
+    btn.onpointercancel = up;
+  });
+  lgNodes.shock.onclick = lgShock;
+  q('[data-lx]').onclick = () => lgFinish(false, '✂️ 줄을 끊었어요');
+  lgPlanMove();
+  sfx(220, .4, 'sawtooth');
+}
+function lgPress(k) {
+  lgIn[k] = true;
+  const f = lgFight;
+  if (!f || f.over || f.move !== 'thrash' || f.tele > 0) return;
+  if (k !== 'left' && k !== 'right') return;
+  if (f.last !== k) {
+    f.last = k;
+    f.tap++;
+    f.sta -= 2.4 * (1 + lgGearLv('grip') * .12);
+    f.ten = Math.max(15, f.ten - 3);
+    sfx(500 + f.tap * 30, .05);
+  }
+}
+function lgPickMove() {
+  const f = lgFight, list = Object.keys(f.b.moves).map(k => ({ k, w: f.b.moves[k] * (k === 'rest' ? (f.rage ? .5 : 1) : 1) * (k === f.move ? .35 : 1) }));
+  return xpPick(list).k;
+}
+function lgPlanMove() {
+  const f = lgFight;
+  f.next = lgPickMove();
+  f.move = f.next;
+  // 예고 시간: 이 동안에는 벌점 없이 준비할 수 있어요
+  f.tele = Math.max(.45, 1 - f.rank * .08 - (f.rage ? .15 : 0));
+  f.mt = LGD.MOVES[f.move].dur * rnd(.85, 1.2);
+  f.swap = f.move === 'fake';
+  if (f.swap) f.fakeDir = Math.random() < .5 ? 'runL' : 'runR';
+  f.tap = 0;
+  f.last = '';
+}
+function lgShock() {
+  const f = lgFight;
+  if (!f || f.over || f.shock > 0) return false;
+  const lv = lgGearLv('shock');
+  if (f.ten > 70) { toast('⚠️ 장력이 높을 때 챔질하면 위험해요', 1200); f.ten += 18; }
+  else {
+    f.sta -= (14 + f.max * .03) * (1 + lv * .25);
+    f.ten += 14;
+    sfx(950, .15, 'square');
+  }
+  f.shock = 12 - lv * 2;
+  return true;
+}
+// 지금 행동에 맞게 대처했는지 판단해서 장력 · 거리 · 체력 변화를 돌려줘요
+function lgReact(f, move) {
+  const reel = lgIn.reel && !lgIn.give, give = lgIn.give && !lgIn.reel;
+  const grip = 1 + lgGearLv('grip') * .12;
+  if (move === 'rest') {
+    if (reel) return { ten: 11, dist: -3.8, sta: -3, ok: true };
+    return { ten: give ? -22 : -9, dist: give ? 1.2 : .3, sta: 1.2, ok: false };
+  }
+  if (move === 'runL' || move === 'runR') {
+    const need = move === 'runL' ? 'right' : 'left', wrong = move === 'runL' ? 'left' : 'right';
+    if (lgIn[need] && !lgIn[wrong]) return { ten: reel ? 17 : (give ? -12 : 2), dist: reel ? -1.6 : (give ? 1.6 : .2), sta: -8.5 * grip, ok: true };
+    return { ten: give ? 4 : 24, dist: give ? 4 : 2.4, sta: -.5, ok: false };
+  }
+  if (move === 'dive') {
+    if (give) return { ten: -3, dist: 1.1, sta: -7, ok: true };
+    return { ten: reel ? 36 : 19, dist: reel ? -.4 : 1.8, sta: -1.5, ok: false };
+  }
+  if (move === 'leap') {
+    const free = !lgIn.reel && !lgIn.give && !lgIn.left && !lgIn.right;
+    if (free) return { ten: -7, dist: .2, sta: -10, ok: true };
+    return { ten: 42, dist: 1, sta: -1, ok: false };
+  }
+  // 몸부림: 번갈아 두드린 횟수가 많을수록 안정돼요
+  const good = f.tap >= 3;
+  return { ten: reel ? 30 : (good ? -5 : 15), dist: good ? 0 : 1.5, sta: good ? -3 : 0, ok: good };
+}
+function lgStep(dt) {
+  const f = lgFight;
+  if (!f || f.over) return;
+  if (!lgOv.classList.contains('on')) { lgFinish(false, '🎣 낚싯대를 놓쳤어요'); return; }
+  f.t += dt;
+  f.shock = Math.max(0, f.shock - dt);
+  f.mt -= dt;
+  let move = f.move;
+  if (f.swap) {
+    // 속임 동작: 한쪽으로 가는 척하다가 중간에 방향을 바꿔요
+    const half = f.mt < LGD.MOVES.fake.dur * .5;
+    move = half ? (f.fakeDir === 'runL' ? 'runR' : 'runL') : f.fakeDir;
+  }
+  const r = lgReact(f, move);
+  const tele = f.tele > 0;
+  if (tele) f.tele -= dt;
+  const lineK = 1 - lgGearLv('line') * .08;
+  let dTen = r.ten * (r.ten > 0 ? f.pow * lineK : 1), dDist = r.dist * (r.dist > 0 ? f.pow : 1 + lgGearLv('reel') * .1);
+  if (tele) { dTen *= .25; dDist *= .25; }
+  f.ten = clamp(f.ten + dTen * dt, 0, 110);
+  f.dist = Math.max(0, f.dist + dDist * dt);
+  f.sta = clamp(f.sta + r.sta * dt, 0, f.max);
+  if (!tele && !r.ok) f.err += dt;
+  // 지친 대어는 가까이 끌려와요
+  if (f.sta <= 0) f.dist = Math.max(0, f.dist - 4 * dt);
+  const minDist = f.sta > f.max * .35 ? 7 : 0;
+  if (f.dist < minDist) f.dist = minDist;
+  if (!f.rage && f.sta < f.max * .4) {
+    f.rage = true;
+    f.pow *= 1.12;
+    toast('💢 ' + f.b.n + '이(가) 마지막 힘을 쥐어짜요!', 1800);
+  }
+  f.slack = f.ten <= 4 ? f.slack + dt : Math.max(0, f.slack - dt * 2);
+  if (f.ten >= 100) { lgFinish(false, '💥 줄이 끊어졌어요!'); return; }
+  if (f.slack > 2.5 + lgGearLv('hook') * .5) { lgFinish(false, '🪝 줄이 느슨해져 바늘이 빠졌어요'); return; }
+  if (f.dist >= 60) { lgFinish(false, '🌊 대어가 너무 멀리 달아났어요'); return; }
+  if (f.t >= f.limit + f.rank * 10) { lgFinish(false, '⌛ 날이 저물어 놓아주었어요'); return; }
+  if (f.dist <= 0) { lgFinish(true); return; }
+  if (f.mt <= 0) lgPlanMove();
+  lgDraw(f, move, r.ok);
+}
+function lgDraw(f, move, ok) {
+  const n = lgNodes, m = LGD.MOVES[f.swap && f.mt >= LGD.MOVES.fake.dur * .5 ? f.fakeDir : move];
+  const key = f.move + move + (f.tele > 0) + ok + f.tap;
+  if (n.moveKey !== key) {
+    n.moveKey = key;
+    n.move.style.background = m.col;
+    n.move.innerHTML = `${m.em} ${f.swap ? '❓ ' : ''}${m.n}${f.tele > 0 ? ' (준비!)' : ''}<br><small>${m.t}${move === 'thrash' ? ' · ' + f.tap + '번' : ''} ${f.tele > 0 ? '' : (ok ? '✅' : '❌')}</small>`;
+  }
+  const swing = move === 'runL' ? -28 : (move === 'runR' ? 28 : (move === 'thrash' ? Math.sin(f.t * 18) * 16 : Math.sin(f.t * 1.7) * 7));
+  const depth = move === 'dive' ? 74 : (move === 'leap' ? 18 - Math.abs(Math.sin(f.t * 6)) * 8 : 48 + Math.sin(f.t * 3) * 5);
+  n.fish.style.left = (50 + swing) + '%';
+  n.fish.style.top = depth + '%';
+  n.ten.style.width = Math.min(100, f.ten) + '%';
+  n.ten.style.background = f.ten > 75 ? '#ef4444' : (f.ten < 18 ? '#f59e0b' : '#22c55e');
+  n.sta.style.width = (f.sta / f.max * 100) + '%';
+  n.sta.style.background = f.rage ? '#f43f5e' : '#a78bfa';
+  n.sl.textContent = '대어 체력 ' + Math.ceil(f.sta) + (f.sta > f.max * .35 ? ' · 지치게 해야 가까이 와요' : ' · 지금 끌어와요!');
+  n.dist.style.width = clamp(100 - f.dist / 60 * 100, 0, 100) + '%';
+  n.dl.textContent = '남은 거리 ' + f.dist.toFixed(1) + 'm · 남은 시간 ' + Math.ceil(f.limit + f.rank * 10 - f.t) + '초';
+  const label = f.shock > 0 ? '⚡ ' + Math.ceil(f.shock) + '초' : '⚡ 챔질';
+  if (n.shock.textContent !== label) n.shock.textContent = label;
+}
+function lgStars(f) {
+  const ratio = f.err / Math.max(1, f.t);
+  return ratio < .12 ? 3 : (ratio < .28 ? 2 : 1);
+}
+function lgFinish(win, why) {
+  const f = lgFight;
+  if (!f || f.over) return;
+  f.over = true;
+  lgFight = null;
+  for (const k in lgIn) lgIn[k] = false;
+  const d = lgData(), b = f.b;
+  lgOv.classList.add('on');
+  let h;
+  if (!win) {
+    d.lost++;
+    d.clue[b.id] = Math.max(lgClues(b.id), 2);
+    const part = f.sta < f.max * .5 ? Math.ceil(b.scale * .25) : 0;
+    d.scale += part;
+    h = `<h2>${why}</h2><p style="text-align:center;font-size:13px">흔적 2개가 남았어요. 하나만 더 찾으면 다시 도전!${part ? '<br>떨어진 비늘 🐚 +' + part : ''}</p>`;
+    sfx(150, .4, 'sawtooth');
+  } else {
+    const stars = lgStars(f), first = !d.got[b.id];
+    d.got[b.id] = (d.got[b.id] || 0) + 1;
+    d.star[b.id] = Math.max(d.star[b.id] || 0, stars);
+    if (stars === 3) d.perfect++;
+    const time = Math.round(f.t * 10) / 10;
+    if (!d.best[b.id] || time < d.best[b.id]) d.best[b.id] = time;
+    const scale = Math.round(b.scale * (1 + f.rank * .35) * (1 + (stars - 1) * .25));
+    d.scale += scale;
+    d.rank[b.id] = Math.min(LG_MAXRANK, f.rank + 1);
+    const mul = (first ? 1 : .4) * (1 + f.rank * .3);
+    const rw = xGive({ c: Math.round(b.r.c * mul), x: Math.round(b.r.x * mul), it: first ? b.r.it : undefined, rel: first ? b.r.rel : 0 });
+    if (first) award(30);
+    h = `<div style="font-size:70px;text-align:center">${b.em}</div><h2>${b.n} 낚기 성공!</h2><p style="text-align:center;font-size:14px;line-height:1.8">${'⭐'.repeat(stars)} · ${time}초<br>🐚 전설의 비늘 +${scale}<br>${rw}<br>🖼️ 박제 효과: ${b.ft} × ${d.star[b.id]}</p>`;
+    sfx(880, .15);
+    setTimeout(() => sfx(1320, .25), 140);
+  }
+  $('lgCard').innerHTML = h + '<button class="btn g" data-lc="1">확인</button>';
+  lgOv.querySelector('[data-lc]').onclick = () => { lgOv.classList.remove('on'); setUi(); };
+  saveNow();
+}
+const LG_KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'reel', ArrowDown: 'give', KeyA: 'left', KeyD: 'right', KeyW: 'reel', KeyS: 'give' };
+addEventListener('keydown', e => {
+  if (!lgFight) return;
+  if (e.code === 'KeyF') lgShock();
+  if (LG_KEYS[e.code] && !e.repeat) lgPress(LG_KEYS[e.code]);
+});
+addEventListener('keyup', e => { if (lgFight && LG_KEYS[e.code]) lgIn[LG_KEYS[e.code]] = false; });
+XH.frame.push(dt => {
+  if (lgHunt && !lgOv.classList.contains('on')) lgHuntFail('추적을 멈췄어요');
+  if (lgFight) lgStep(dt);
+});
+
+// ----- 전설 기록실 -----
+function lgBuyGear(id) {
+  const g = LGD.GEAR.find(x => x.id === id), d = lgData();
+  if (!g || lgGearLv(id) >= g.max) return false;
+  const c = lgGearCost(g);
+  if (d.scale < c) { toast('🐚 전설의 비늘이 모자라요'); return false; }
+  d.scale -= c;
+  d.gear[id] = lgGearLv(id) + 1;
+  sfx(990, .12);
+  saveNow();
+  return true;
+}
+// 비늘이 아닌 코인으로 흔적 정보를 살 수도 있어요 (하루에 한 번 소문의 대어만)
+function lgTipPrice(b) { return Math.round(b.r.c * .2); }
+function lgBuyTip(id) {
+  const b = lgBeast(id), d = lgData(), s = xs('lgtip', { day: '' });
+  if (!b || lgRumor().id !== id || S.lv < b.lv || s.day === xDay() || lgClues(id) >= 3) return false;
+  if (S.coins < lgTipPrice(b)) { toast('🪙 코인이 모자라요'); return false; }
+  S.coins -= lgTipPrice(b);
+  s.day = xDay();
+  d.clue[id] = lgClues(id);
+  lgAddClue(b);
+  saveNow();
+  setUi();
+  return true;
+}
+function lgHtmlList() {
+  const d = lgData(), rumor = lgRumor(), tip = xs('lgtip', { day: '' });
+  let h = `<div class="row"><div class="em">🗣️</div><div class="tx"><b>오늘의 소문: ${rumor.n}</b><small>${ISLN[rumor.isl]}에서 흔적이 2배로 보여요</small></div><button data-lt="${rumor.id}" class="${S.lv >= rumor.lv && tip.day !== xDay() && lgClues(rumor.id) < 3 ? '' : 'dis'}">정보 🪙${fmt(lgTipPrice(rumor))}</button></div>`;
+  LGD.BEASTS.forEach(b => {
+    const open = S.lv >= b.lv, c = lgClues(b.id), star = d.star[b.id] || 0;
+    const notes = b.clue.slice(0, c).map(t => '· ' + t).join('<br>');
+    h += `<div class="row" style="opacity:${open ? 1 : .55}"><div class="em">${d.got[b.id] ? b.em : (open ? '❔' : '🔒')}</div><div class="tx"><b>${d.got[b.id] ? b.n : ISLN[b.isl] + '의 전설'} ${'⭐'.repeat(star)}${lgRank(b.id) ? ' +' + lgRank(b.id) : ''}</b>` +
+      `<small>Lv.${b.lv} · ${ISLE[b.isl]} ${ISLN[b.isl]} · 흔적 ${'🔎'.repeat(c)}${'▫️'.repeat(3 - c)}${notes ? '<br>' + notes : ''}${d.got[b.id] ? '<br>' + d.got[b.id] + '번 낚음 · 최단 ' + d.best[b.id] + '초' : ''}</small></div><button data-lh="${b.id}" class="${open && c >= 3 ? '' : 'dis'}">추적</button></div>`;
+  });
+  return h;
+}
+function lgHtmlGear() {
+  let h = '';
+  LGD.GEAR.forEach(g => {
+    const lv = lgGearLv(g.id), max = lv >= g.max;
+    h += `<div class="row"><div class="em">${g.em}</div><div class="tx"><b>${g.n} ${lv}/${g.max}</b><small>${g.t}</small></div><button data-lg="${g.id}" class="${!max && lgData().scale >= lgGearCost(g) ? '' : 'dis'}">${max ? '최대' : '🐚' + lgGearCost(g)}</button></div>`;
+  });
+  return h;
+}
+function lgHtmlWall() {
+  const d = lgData();
+  let h = `<p style="text-align:center;font-size:12px">탐지 성공 ${d.found} · 놓침 ${d.lost} · 별 3개 ${d.perfect}번</p><div class="pgrid">`;
+  LGD.BEASTS.forEach(b => {
+    const s = d.star[b.id] || 0;
+    h += `<div class="pc ${s ? 'on' : ''}"><div class="e">${s ? b.em : '🖼️'}</div><b>${s ? '⭐'.repeat(s) : '빈 액자'}</b>${s ? b.ft + ' ×' + s : ISLN[b.isl]}</div>`;
+  });
+  h += '</div><h3>🥊 힘겨루기 방법</h3>';
+  Object.values(LGD.MOVES).forEach(m => { h += `<div class="row" style="padding:5px 10px"><div class="em">${m.em}</div><div class="tx"><b>${m.n}</b><small>${m.t}</small></div></div>`; });
+  return h + '<p style="font-size:12px;opacity:.8">키보드: 방향키(WASD)로 감기 · 풀기 · 버티기, F 챔질</p>';
+}
+MORE.push({
+  id: 'lg', em: '🐉', n: '전설의 대어', d: '흔적 추적 · 힘겨루기',
+  badge: () => LGD.BEASTS.some(b => S.lv >= b.lv && lgClues(b.id) >= 3),
+  html() {
+    const tabs = [['list', '🔎 추적'], ['gear', '🛠️ 장비'], ['wall', '🖼️ 박제']];
+    const body = { list: lgHtmlList, gear: lgHtmlGear, wall: lgHtmlWall }[lgTab];
+    return `<p style="text-align:center;font-weight:900;margin:2px 0 8px">전설의 비늘 🐚 ${fmt(lgData().scale)}</p><div class="tabs">${tabs.map(t => `<button data-lv="${t[0]}" class="${lgTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>` + body();
+  },
+  bind(q) {
+    q('[data-lv]').forEach(b => { b.onclick = () => { lgTab = b.dataset.lv; moreRender(); }; });
+    q('[data-lh]').forEach(b => { b.onclick = () => { lgStartHunt(b.dataset.lh); }; });
+    q('[data-lg]').forEach(b => { b.onclick = () => { lgBuyGear(b.dataset.lg); moreRender(); }; });
+    q('[data-lt]').forEach(b => { b.onclick = () => { lgBuyTip(b.dataset.lt); moreRender(); }; });
+  }
+});
+[
+  { id: 'lg_one', em: '🐉', n: '전설과의 만남', d: '전설의 대어 1종', v: () => Object.keys(lgData().got).length, g: 1, r: { c: 5000 } },
+  { id: 'lg_all', em: '🏛️', n: '전설의 박물관', d: '전설의 대어 8종', v: () => Object.keys(lgData().got).length, g: 8, r: { c: 300000, it: { chest: 5 }, rel: 3 } },
+  { id: 'lg_perfect', em: '🥊', n: '완벽한 힘겨루기', d: '별 3개로 10번', v: () => lgData().perfect, g: 10, r: { c: 60000, it: { chest: 2 } } }
+].forEach(a => { if (!FI_ACH.some(x => x.id === a.id)) FI_ACH.push(a); });
+
+// ----- 상황 버튼: 전투 중에는 전투 버튼만, 평소에는 바로 가기 -----
+XCTX.push(items => {
+  if (nvb) {
+    items.length = 0;
+    const a = nvAmmoNow();
+    items.push([a.em + ' 포탄 바꾸기', nvCycleAmmo]);
+    items.push(['🧰 수리 ×' + nvb.kits, nvRepair]);
+    items.push([nvb.boostCd > 0 ? '💨 돌진 ' + Math.ceil(nvb.boostCd) + 's' : '💨 돌진', nvBoost]);
+    items.push(['🏳️ 후퇴', () => nvEnd(false, true)]);
+    return;
+  }
+  if (!xpCan() || race) return;
+  if (B.on) items.push(['⚓ 해전', () => { moreSub = 'nv'; openMore(); }]);
+  const b = LGD.BEASTS.find(x => x.isl === curIsl && S.lv >= x.lv && lgClues(x.id) >= 3);
+  if (b) items.push(['🐉 전설 추적', () => lgStartHunt(b.id)]);
+});
+window.__fisch2 = {
+  nvStart, nvStep, nvFire, nvEnd, nvLeave, nvPick, nvSpawn, nvHurt, nvRepair, nvBoost, nvCycleAmmo, nvBuyMod, nvCrew, nvBuyAmmo, nvData, nvStats, nvWanted, nvWantedClaim, nvSink, nvBossSkill, NVD,
+  nv: () => nvb, lgData, lgStartHunt, lgPing, lgAddClue, lgStep, lgShock, lgPress, lgFinish, lgBuyGear, lgBuyTip, lgRumor, lgIn, lgFx, LGD, hunt: () => lgHunt, fight: () => lgFight,
+  S: () => S, B, P, F, cam, stats, mergeSave, load: sv => { S = mergeSave(sv); setUi(); }
+};
+
 requestAnimationFrame(loop);
 window.__fisch={rbBuyKey,rbHtml,step:dt=>update(dt),S:()=>S,F,P,B,DV,GL,SP,W,POT,FISH,pickFish,hook,doCast,catchFish,stats,rollCatch,renderShop,setTab:t=>{shopTab=t},openPanel,toggleBoat,toggleDive,toggleSpear,launchGlide,placeCage,collectCage,useTotem,BOSS,startEvent,npcClaim,S2:()=>S,cam,setClock:c=>{clock=c},shoot,endDive,diveChest,openItem,checkTitles,sSet:o=>{S=Object.assign(S,o)}};
 })();

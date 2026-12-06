@@ -370,5 +370,100 @@ const COURSES=[
 {id:'open',n:'먼바다 왕복',em:'🌊',t:'넓은 바다로 나갔다가 전속력으로 돌아와요',pts:[[.25,55],[-.12,78],[.1,98],[-.25,75],[.05,40]],r:{c:2000,x:130}}
 ];
 const XD={MATS,CHARMS,SPOTS,FLOTS,LETTERS,CREATURES,SURGES,COURSES};
-return {RAR,ZONES,ISLN,ISLE,BAITS,REGBAIT,FISH,RODS,ENCH,EXA,MUT,TOT,BOATS,GEAR,POTS,ITEMS,SPEARS,BOBS,TITLES,XD};
+/* ---------- 해전: 적 · 포탄 · 선박 개조 · 선원 · 항해 · 전리품 카드 ----------
+   적 ai: ram 들이받기 / orbit 선회 포격 / drift 떠다니는 기뢰 / lurk 발밑 습격 / blink 순간이동 */
+const NV_FOES=[
+{id:'raft',n:'해적 뗏목',em:'🛶',ai:'orbit',hp:38,sp:5,dmg:7,cd:3.4,r:1.6,col:'#8a5a2b',loot:3},
+{id:'shark',n:'광폭 상어',em:'🦈',ai:'ram',hp:28,sp:9,dmg:9,cd:3,r:1.4,col:'#64748b',loot:3},
+{id:'mine',n:'떠다니는 기뢰',em:'💣',ai:'drift',hp:14,sp:2.6,dmg:26,cd:0,r:1.1,col:'#1f2937',loot:1},
+{id:'sloop',n:'해적 범선',em:'⛵',ai:'orbit',hp:85,sp:6,dmg:11,cd:3,r:2.4,col:'#7f1d1d',loot:7},
+{id:'squid',n:'심해 촉수',em:'🦑',ai:'lurk',hp:70,sp:4,dmg:20,cd:5,r:1.8,col:'#be185d',loot:6},
+{id:'ghost',n:'유령선',em:'👻',ai:'blink',hp:95,sp:4,dmg:13,cd:3.2,r:2.4,col:'#5eead4',loot:9},
+{id:'iron',n:'철갑 포함',em:'🚢',ai:'orbit',hp:190,sp:4,dmg:17,cd:3.8,r:2.8,col:'#334155',armor:.35,loot:14},
+{id:'blackbeard',n:'검은수염의 기함',em:'🏴‍☠️',ai:'orbit',hp:520,sp:5,dmg:14,cd:3,r:3.8,col:'#111827',boss:1,skill:['volley','summon'],add:'raft',loot:60},
+{id:'kraken',n:'크라켄',em:'🐙',ai:'lurk',hp:760,sp:3.5,dmg:24,cd:3.6,r:3.6,col:'#7e22ce',boss:1,skill:['rain','summon'],add:'squid',loot:90},
+{id:'dutchman',n:'방황하는 네덜란드인',em:'☠️',ai:'blink',hp:980,sp:5,dmg:18,cd:2.8,r:3.8,col:'#0f766e',boss:1,skill:['volley','rain','summon'],add:'ghost',loot:140}
+];
+const NV_AMMO=[
+{id:'iron',n:'쇠 포탄',em:'⚫',dmg:1,col:'#111827',cost:0,t:'무한으로 쓸 수 있는 기본 포탄'},
+{id:'chain',n:'사슬탄',em:'⛓️',dmg:.7,col:'#94a3b8',cost:2,pack:15,slow:3.5,t:'맞은 적이 잠시 느려져요'},
+{id:'fire',n:'화염탄',em:'🔥',dmg:.8,col:'#f97316',cost:4,pack:12,burn:4,t:'4초 동안 계속 불타요'},
+{id:'boom',n:'폭발탄',em:'💥',dmg:1.3,col:'#dc2626',cost:7,pack:8,splash:6,t:'주변 적까지 함께 피해'},
+{id:'pierce',n:'작살 포탄',em:'🔱',dmg:1.8,col:'#38bdf8',cost:9,pack:8,pierce:1,t:'장갑을 무시하고 큰 피해'}
+];
+const NV_MODS=[
+{id:'hull',n:'선체 보강',em:'🪵',max:8,cost:25,t:'체력 +18'},
+{id:'gun',n:'대포 개량',em:'💣',max:8,cost:35,t:'포탄 피해 +12%'},
+{id:'load',n:'장전 장치',em:'⚙️',max:6,cost:40,t:'장전 시간 -7%'},
+{id:'plate',n:'철판 장갑',em:'🛡️',max:6,cost:45,t:'받는 피해 -6%'},
+{id:'scope',n:'망원 조준경',em:'🔭',max:5,cost:30,t:'사거리 +8%'},
+{id:'kit',n:'수리 창고',em:'🧰',max:4,cost:80,t:'수리 도구 +1개'},
+{id:'side',n:'측면 포문',em:'🎯',max:3,cost:150,t:'옆구리 일제사격 포탄 +1'}
+];
+const NV_CREW=[
+{id:'gunner',n:'포술장 마루',em:'👨‍✈️',price:90,t:'피해 +18%',fx:{dmg:.18}},
+{id:'carp',n:'목수 보리',em:'👷',price:120,t:'초당 체력 1 회복',fx:{regen:1}},
+{id:'look',n:'망꾼 새별',em:'🧒',price:140,t:'치명타 확률 +15%',fx:{crit:.15}},
+{id:'cook',n:'요리사 두부',em:'👨‍🍳',price:180,t:'최대 체력 +40',fx:{hp:40}},
+{id:'quick',n:'장전수 번개',em:'🏃',price:260,t:'장전 시간 -15%',fx:{load:.15}},
+{id:'purser',n:'회계사 은지',em:'👩‍💼',price:320,t:'해적 금화 +25%',fx:{gold:.25}},
+{id:'helm',n:'조타수 파랑',em:'🧭',price:400,t:'받는 피해 -12%',fx:{plate:.12}}
+];
+const NV_VOY=[
+{id:1,n:'첫 포성',lv:1,waves:[[['raft',2]],[['raft',3]]],r:{c:1200,x:90},gold:25},
+{id:2,n:'상어 떼 소탕',lv:4,waves:[[['shark',3]],[['shark',3],['raft',1]],[['shark',5]]],r:{c:2500,x:160},gold:40},
+{id:3,n:'기뢰 해협',lv:8,waves:[[['mine',5],['raft',2]],[['mine',6],['sloop',1]],[['sloop',2],['mine',3]]],r:{c:4500,x:260},gold:60},
+{id:4,n:'검은수염의 도전',lv:12,waves:[[['sloop',2]],[['sloop',2],['shark',3]],[['blackbeard',1]]],r:{c:12000,x:600,it:{chest:1}},gold:130},
+{id:5,n:'촉수의 바다',lv:18,waves:[[['squid',2]],[['squid',2],['shark',4]],[['squid',3],['mine',4]]],r:{c:14000,x:700},gold:150},
+{id:6,n:'안개 속 유령선',lv:24,waves:[[['ghost',1],['raft',3]],[['ghost',2]],[['ghost',2],['squid',2]]],r:{c:20000,x:900,it:{crate2:2}},gold:180},
+{id:7,n:'크라켄의 둥지',lv:30,waves:[[['squid',3],['shark',3]],[['ghost',2],['squid',2]],[['kraken',1]]],r:{c:40000,x:1600,it:{chest:2},rel:1},gold:280},
+{id:8,n:'철갑 함대',lv:38,waves:[[['iron',1],['sloop',2]],[['iron',2],['mine',5]],[['iron',3]]],r:{c:55000,x:2000,it:{chest:2}},gold:320},
+{id:9,n:'저주받은 선단',lv:46,waves:[[['ghost',3],['iron',1]],[['blackbeard',1],['ghost',1]],[['iron',2],['squid',3]]],r:{c:80000,x:2600,rel:1},gold:420},
+{id:10,n:'영원한 항해자',lv:55,waves:[[['ghost',4]],[['iron',3],['squid',2]],[['kraken',1]],[['dutchman',1]]],r:{c:200000,x:6000,it:{chest:5},rel:3},gold:800}
+];
+const NV_CARDS=[
+{id:'dmg',n:'강화 화약',em:'🧨',t:'포탄 피해 +25%',fx:{dmg:.25}},
+{id:'load',n:'숙련된 손놀림',em:'🤲',t:'장전 시간 -15%',fx:{load:.15}},
+{id:'hp',n:'덧댄 갑판',em:'🪵',t:'최대 체력 +35 · 즉시 회복',fx:{hp:35}},
+{id:'range',n:'긴 포신',em:'📏',t:'사거리 +20%',fx:{range:.2}},
+{id:'ball',n:'추가 포문',em:'➕',t:'한 번에 포탄 +1',fx:{balls:1}},
+{id:'leech',n:'약탈 본능',em:'🩸',t:'적을 가라앉히면 체력 +9',fx:{leech:9}},
+{id:'plate',n:'젖은 돛천',em:'🛡️',t:'받는 피해 -15%',fx:{plate:.15}},
+{id:'crit',n:'급소 조준',em:'🎯',t:'치명타 확률 +18%',fx:{crit:.18}},
+{id:'regen',n:'비상 수리반',em:'🔧',t:'초당 체력 +1.5',fx:{regen:1.5}},
+{id:'gold',n:'보물 냄새',em:'🪙',t:'해적 금화 +40%',fx:{gold:.4}},
+{id:'kit',n:'보급 상자',em:'📦',t:'수리 도구 +1 · 특수 포탄 +4',fx:{kit:1,ammo:4}},
+{id:'ram',n:'강철 충각',em:'🐂',t:'빠르게 들이받으면 큰 피해',fx:{ram:1}}
+];
+const NV={FOES:NV_FOES,AMMO:NV_AMMO,MODS:NV_MODS,CREW:NV_CREW,VOY:NV_VOY,CARDS:NV_CARDS};
+/* ---------- 전설의 대어: 섬마다 하나씩. moves 는 행동 비중, fx 는 박제 효과(별 1개당) ---------- */
+const LG_BEASTS=[
+{id:'moss',n:'무스우드의 백년 잉어',em:'🐠',isl:0,lv:3,sta:100,pow:1,moves:{rest:4,runL:3,runR:3},fx:{xp:.03},ft:'경험치 +3%',scale:6,clue:['부두 말뚝에 손바닥만 한 비늘이 붙어 있다','새벽마다 물결이 둥글게 퍼진다','할아버지가 말한 황금빛 등지느러미를 보았다'],r:{c:3000,x:200}},
+{id:'frost',n:'빙하의 흰 수염',em:'🐋',isl:1,lv:10,sta:140,pow:1.15,moves:{rest:3,runL:2,runR:2,dive:4},fx:{wt:.025},ft:'물고기 무게 +2.5%',scale:9,clue:['얼음판 아래에서 긴 그림자가 지나갔다','깨진 빙산에 수염 자국이 남았다','낮게 우는 소리가 발밑에서 울린다'],r:{c:9000,x:500}},
+{id:'bog',n:'늪의 왕 메기',em:'🐊',isl:2,lv:16,sta:170,pow:1.25,moves:{rest:3,thrash:4,dive:2,runL:2,runR:2},fx:{lure:.025},ft:'입질 속도 +2.5%',scale:11,clue:['늪물이 갑자기 소용돌이쳤다','버섯 뿌리가 통째로 뽑혀 있다','진흙 위에 커다란 수염 두 줄'],r:{c:16000,x:800,it:{crate2:1}}},
+{id:'dune',n:'사막 바다의 황새치',em:'🗡️',isl:3,lv:22,sta:190,pow:1.4,moves:{rest:2,runL:4,runR:4,leap:4},fx:{val:.025},ft:'판매 가격 +2.5%',scale:14,clue:['모래톱에 칼로 그은 듯한 자국','수평선에서 은빛 창이 튀어 올랐다','찢어진 그물에 날카로운 부리 조각'],r:{c:28000,x:1200,it:{chest:1}}},
+{id:'ember',n:'화산의 불꽃 가오리',em:'🔥',isl:4,lv:30,sta:230,pow:1.55,moves:{rest:2,dive:3,leap:3,thrash:3,fake:2},fx:{mut:.04},ft:'변이 확률 +4%',scale:17,clue:['바닷물이 김을 내며 끓었다','검게 그을린 날개 모양 바위','밤바다 밑이 붉게 빛났다'],r:{c:50000,x:2000,it:{chest:1},rel:1}},
+{id:'relic',n:'유적의 수호어',em:'🗿',isl:5,lv:38,sta:270,pow:1.7,moves:{rest:2,fake:4,runL:2,runR:2,dive:2,thrash:2},fx:{ctl:.006},ft:'초록 칸 +0.6',scale:20,clue:['룬 문자가 새겨진 비늘을 주웠다','석상의 눈이 바다 쪽으로 돌아가 있다','파도 소리에 맞춰 돌이 울린다'],r:{c:80000,x:3000,it:{chest:2},rel:1}},
+{id:'wreck',n:'해적선을 삼킨 곰치',em:'🐍',isl:6,lv:46,sta:310,pow:1.85,moves:{rest:2,thrash:4,fake:3,runL:3,runR:3,dive:3},fx:{L:.04},ft:'행운 +4%',scale:24,clue:['난파선 옆구리에 둥근 구멍이 났다','녹슨 닻줄이 매듭처럼 꼬여 있다','선원 모자만 둥둥 떠 있다'],r:{c:130000,x:4500,it:{chest:2},rel:2}},
+{id:'coral',n:'산호 여왕 만타',em:'🪸',isl:7,lv:55,sta:360,pow:2,moves:{rest:2,leap:4,fake:3,dive:3,thrash:3,runL:3,runR:3},fx:{L:.03,val:.02},ft:'행운 +3% · 판매 +2%',scale:30,clue:['산호가 하룻밤 새 분홍빛으로 물들었다','거대한 날개 그림자가 해를 가렸다','작은 물고기들이 줄지어 어딘가로 향한다'],r:{c:220000,x:7000,it:{chest:4},rel:3}}
+];
+const LG_MOVES={
+rest:{n:'숨 고르기',em:'😮‍💨',t:'지금이에요! 감아요',col:'#22c55e',dur:2.4},
+runL:{n:'왼쪽으로 질주',em:'⬅️',t:'오른쪽으로 버텨요 ➡️',col:'#f59e0b',dur:2.6},
+runR:{n:'오른쪽으로 질주',em:'➡️',t:'왼쪽으로 버텨요 ⬅️',col:'#f59e0b',dur:2.6},
+dive:{n:'깊이 잠수',em:'⬇️',t:'줄을 풀어 줘요',col:'#38bdf8',dur:2.4},
+leap:{n:'수면 도약',em:'🤸',t:'손을 완전히 떼요',col:'#c084fc',dur:1.8},
+thrash:{n:'몸부림',em:'🌀',t:'좌우를 번갈아 두드려요',col:'#fb7185',dur:2.8},
+fake:{n:'속임 동작',em:'❓',t:'방향이 바뀔 수 있어요!',col:'#e879f9',dur:3}
+};
+const LG_GEAR=[
+{id:'line',n:'질긴 낚싯줄',em:'🧵',max:5,cost:6,t:'장력이 차는 속도 -8%'},
+{id:'reel',n:'강철 릴',em:'⚙️',max:5,cost:7,t:'감는 속도 +10%'},
+{id:'hook',n:'미늘 바늘',em:'🪝',max:4,cost:5,t:'느슨해져도 버티는 시간 +0.5초'},
+{id:'grip',n:'가죽 손잡이',em:'🧤',max:4,cost:8,t:'방향 대처 때 체력 피해 +12%'},
+{id:'sonar',n:'정밀 음파 탐지기',em:'📡',max:4,cost:9,t:'탐지 횟수 +1'},
+{id:'shock',n:'충격 챔질 장치',em:'⚡',max:3,cost:12,t:'챔질 위력 +25% · 재사용 -2초'}
+];
+const LG={BEASTS:LG_BEASTS,MOVES:LG_MOVES,GEAR:LG_GEAR};
+return {RAR,ZONES,ISLN,ISLE,BAITS,REGBAIT,FISH,RODS,ENCH,EXA,MUT,TOT,BOATS,GEAR,POTS,ITEMS,SPEARS,BOBS,TITLES,XD,NV,LG};
 })();
