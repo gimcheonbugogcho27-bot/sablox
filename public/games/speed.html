@@ -3057,5 +3057,10 @@ setTimeout(()=>banner('← 드래그로 달려서 스피드를 모으세요!'),2
 })();
 </script>
 <script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{respawn();}catch(_){}});</script>
+<script src="/games/adlib.js?v=3"></script>
+<script>
+/* 📺 광고 보상 */
+if(window.SBXAD){const adR=()=>Math.max(500,Math.floor(S.coins*0.03));SBXAD.mount({game:'speed',text:()=>'🪙 '+fmt(adR())+' + 🧪 포션 1개',give:()=>{const r=adR();S.coins+=r;S.potions=(S.potions|0)+1;save();try{updateHud()}catch(e){}return '🪙 '+fmt(r)+' + 🧪 포션 1개!'}})}
+</script>
 </body>
 </html>
