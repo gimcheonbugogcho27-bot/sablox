@@ -123,6 +123,28 @@
     </main>
   </section>
 
+  <!-- 게임 상세 (초록 버튼을 눌러야 입장) -->
+  <section id="gdetail" class="screen hidden">
+    <header class="topbar">
+      <div class="brand"><img class="logo-sm" src="/img/logo.svg" alt="">SABLOX</div>
+      <div class="top-right"><button id="gd-back" class="ghost">← 로비로</button></div>
+    </header>
+    <main class="gd-wrap">
+      <div class="gd-top">
+        <div id="gd-thumb" class="gd-thumb"><img id="gd-img" alt=""></div>
+        <div class="gd-info">
+          <h1 id="gd-title"></h1>
+          <p id="gd-sub" class="gd-sub"></p>
+          <p id="gd-friends" class="gd-sub"></p>
+          <button id="gd-play" class="gd-play">▶ 플레이</button>
+          <div class="gd-ico"><span>📺<small>광고 보상</small></span></div>
+        </div>
+      </div>
+      <div class="gd-tabs"><button data-t="about" class="on">소개</button><button data-t="shop">상점</button><button data-t="server">서버</button></div>
+      <div id="gd-body" class="gd-body"></div>
+    </main>
+  </section>
+
   <!-- 게임 화면 -->
   <section id="game" class="screen hidden">
     <iframe id="game-frame" title="game" allow="fullscreen; autoplay"></iframe>
@@ -136,6 +158,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/config.js"></script>
   <script src="/js/avatar-items.js?v=5"></script>
-  <script src="/js/app.js?v=40"></script>
+  <script src="/js/app.js?v=41"></script>
 </body>
 </html>

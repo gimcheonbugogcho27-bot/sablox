@@ -73,7 +73,7 @@
       img.onerror = () => { img.parentElement.classList.add('empty'); img.remove(); };
       card.querySelector('b').textContent = g.title;
       card.querySelector('small').textContent = g.desc;
-      card.onclick = () => launch(g);
+      card.onclick = () => openDetail(g);
       list.appendChild(card);
     });
   }
@@ -169,6 +169,42 @@
   function mpSend(d) {
     if (!mpCh || !user || !Array.isArray(d.p)) return;
     try { mpCh.send({ type: 'broadcast', event: 's', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', p: d.p.slice(0, 4).map(v => Math.round(Number(v) * 20) / 20) } }); } catch (e) { /* 무시 */ }
+  }
+  /* ---------- 게임 상세 화면: 초록 '플레이' 버튼을 눌러야 입장해요 ---------- */
+  let friendsCache = [], detailGame = null, detailTab = 'about';
+  function openDetail(g) {
+    detailGame = g; detailTab = 'about';
+    $('gd-title').textContent = g.title;
+    $('gd-sub').textContent = g.desc;
+    const img = $('gd-img');
+    img.style.display = ''; img.src = `/img/${g.key}.jpg?v=3`;
+    img.onerror = () => { img.style.display = 'none'; };
+    $('gd-play').onclick = () => launch(g);
+    document.querySelectorAll('.gd-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === 'about'); });
+    renderDetailBody();
+    show('gdetail');
+    window.scrollTo(0, 0);
+  }
+  function renderDetailBody() {
+    const g = detailGame, box = $('gd-body');
+    if (!g) return;
+    const online = friendsCache.filter(u => u.online && u.game === g.key);
+    $('gd-friends').textContent = online.length ? '🟢 친구 ' + online.length + '명이 지금 이 게임을 하고 있어요' : '';
+    if (detailTab === 'about') {
+      box.innerHTML = '<h3>게임 소개</h3><div></div><h3 style="margin-top:12px">알아두기</h3><div>• 진행 상황은 자동으로 저장돼요.<br>• 게임 화면의 <b>📺 광고 보상</b> 버튼으로 광고를 보면 게임 재화를 받을 수 있어요.<br>• 왼쪽 위 로고 버튼으로 로비에 돌아올 수 있어요.</div>';
+      box.firstElementChild.nextElementSibling.textContent = g.desc;
+    } else if (detailTab === 'shop') {
+      box.innerHTML = '<h3>상점</h3><div>이 게임의 상점은 게임에 들어가면 열 수 있어요. 게임에서 번 재화로 아이템을 사고, <b>로벅스(R$)</b>로는 아바타 아이템을 살 수 있어요.</div>';
+    } else {
+      box.innerHTML = '<h3>서버</h3>';
+      if (!online.length) { const d = document.createElement('div'); d.textContent = '지금 이 게임을 하는 친구가 없어요. 플레이를 눌러 직접 시작해 보세요!'; box.appendChild(d); }
+      online.forEach(u => {
+        const r = document.createElement('div'); r.className = 'gd-row';
+        const t = document.createElement('span'); t.textContent = '🟢 ' + (u.display_name || u.username) + (u.room ? ' · ' + u.room : '');
+        const b = document.createElement('button'); b.textContent = '함께하기'; b.onclick = () => joinFriend(u);
+        r.appendChild(t); r.appendChild(b); box.appendChild(r);
+      });
+    }
   }
   function launch(g, room) {
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
@@ -639,6 +675,8 @@
     $('av-rand').onclick = randomAvatar;
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
     $('btn-back').onclick = leaveGame;
+    $('gd-back').onclick = () => { detailGame = null; enterLobby(); };
+    document.querySelectorAll('.gd-tabs button').forEach(b => { b.onclick = () => { detailTab = b.dataset.t; document.querySelectorAll('.gd-tabs button').forEach(x => x.classList.toggle('on', x === b)); renderDetailBody(); }; });
     $('btn-respawn').onclick = respawn;
   }
 
@@ -688,7 +726,7 @@
     if (error) return;
     const list = data || [], inc = list.filter(x => x.rel === 'received'), fr = list.filter(x => x.rel === 'friend'), out = list.filter(x => x.rel === 'sent');
     const bd = $('fr-badge'); bd.textContent = inc.length; bd.classList.toggle('hidden', !inc.length);
-    renderStrip(fr);
+    friendsCache = fr; renderStrip(fr);
     const ci = $('fr-in'), cl = $('fr-list'); ci.innerHTML = ''; cl.innerHTML = '';
     if (!inc.length) ci.innerHTML = '<small style="opacity:.6">없음</small>';
     inc.forEach(u => {
