@@ -3841,7 +3841,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
 }
 </script>
 <script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{var P=window.G&&G.P;if(P){P.x=0;P.z=-40;P.yaw=0;P.vy=0}}catch(_){}});</script>
-<script src="/games/adlib.js?v=3"></script>
+<script src="/games/adlib.js?v=4"></script>
 <script>
 /* 📺 광고 보상 */
 if(window.SBXAD){const adR=()=>{const s=G.S();return Math.max(2000,Math.floor((s?s.money:0)*0.03))};SBXAD.mount({game:'egg',text:()=>'💰 $'+G.fmt(adR()),give:()=>{const s=G.S(),r=adR();s.money+=r;try{G.saveNow()}catch(e){}return '💰 $'+G.fmt(r)+'!'}})}
