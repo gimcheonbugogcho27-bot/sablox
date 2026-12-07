@@ -350,7 +350,8 @@
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:system-ui,sans-serif';
     ov.innerHTML = '<video id="adVid" playsinline muted preload="auto" style="max-width:100%;max-height:78vh;background:#000"></video><div id="adInfo" style="margin-top:12px;font-weight:900;font-size:15px">광고 불러오는 중…</div><button id="adSnd" style="margin-top:8px;border:0;border-radius:10px;padding:8px 14px;font-weight:900;background:#334155;color:#fff">🔇 소리 켜기</button><button id="adClose" style="display:none;margin-top:10px;border:0;border-radius:12px;padding:12px 22px;font-weight:900;font-size:16px;background:#22c55e;color:#052e16">🎁 보상 받기</button>';
-    document.body.appendChild(ov);
+    // 전체화면일 땐 전체화면 요소 안에 넣어야 화면에 보여요
+    (document.fullscreenElement || document.webkitFullscreenElement || document.body).appendChild(ov);
     const v = ov.querySelector('#adVid'), info = ov.querySelector('#adInfo');
     let watched = 0, last = 0, done = false;
     const finish = ok => { if (done) return; done = true; ov.remove(); adBusy = false; if (ok) adLast[game] = Date.now(); reply(ok, ok ? '' : 'fail'); };
