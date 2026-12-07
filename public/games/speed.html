@@ -2700,7 +2700,7 @@ function rbShopHtml(){
 function rbBuy(k){
  const it=rbItems().find(x=>x.k===k);if(!it||it.own)return;
  if(parent===window){toast('로벅스 상품은 사블록스에서 접속해야 살 수 있어요');return}
- if(!RBADMIN&&RB<it.pr){toast('로벅스가 부족해요 (R$ '+fmt(it.pr)+')');return}
+ if(!RBADMIN&&!window.__sbxGrant&&RB<it.pr){toast('로벅스가 부족해요 (R$ '+fmt(it.pr)+')');return}
  const id=++rbSeq;rbPend[id]={it,t:setTimeout(()=>{if(rbPend[id]){delete rbPend[id];toast('응답이 없어요. 다시 시도해 주세요')}},8000)};
  try{parent.postMessage({type:'sablox-spend',game:'speed',item:k,amount:it.pr,reqId:id},'*')}catch(e){toast('결제 실패')}
 }
@@ -2714,7 +2714,8 @@ addEventListener('message',e=>{
  if(parent===window||e.source!==parent)return;const d=e.data||{};
  if(d.type==='sablox-init'){RB=d.robux|0;RBADMIN=!!(d.user&&d.user.isAdmin);if(d.save&&d.save.rb){rbMerge(d.save.rb);save();updateHud()}rbCloudSave()}
  else if(d.type==='sablox-robux'){RB=d.balance|0;if(d.admin)RBADMIN=true}
- else if(d.type==='sablox-spend-result'){
+ else if(d.type==='sablox-grant'){const m=/^(step|coin|win)(\d+)$/.exec(d.item);if(m&&!rbItems().find(x=>x.k===d.item)){const rb=S.rb||(S.rb={own:{}});rb[m[1]]=Math.max(+rb[m[1]]||1,+m[2]);save();rbCloudSave();try{updateHud()}catch(e){}try{parent.postMessage({type:'sablox-grant-done',game:'speed',item:d.item},'*')}catch(e){}toast('🎁 구매한 아이템이 지급됐어요!')}else{window.__sbxGrant=true;try{rbBuy(d.item)}finally{window.__sbxGrant=false}}}
+  else if(d.type==='sablox-spend-result'){
   const p=rbPend[d.reqId];if(!p)return;clearTimeout(p.t);delete rbPend[d.reqId];
   if(!d.ok){toast(d.error==='not enough'?'로벅스가 부족해요':'결제 실패: '+d.error);return}
   RB=d.balance|0;if(d.admin)RBADMIN=true;ACH.grace(1.5);p.it.ap();sfx('buy');save();rbCloudSave();updateHud();toast('💎 구매 완료! '+p.it.n);if($('modal').style.display==='flex')showShop();

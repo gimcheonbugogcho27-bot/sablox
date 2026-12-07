@@ -899,7 +899,7 @@ function dailyClaim(idx){
 const rbPend={};let rbSeq=0;
 function rbSpend(item,price,ok){
   if(!inFrame)return toast('💎 로벅스 상품은 사블록스에서 접속해야 살 수 있어요');
-  if(!RBADMIN&&RB<price)return toast('로벅스가 부족해요 (R$ '+fmt(price)+' 필요)');
+  if(!RBADMIN&&!window.__sbxGrant&&RB<price)return toast('로벅스가 부족해요 (R$ '+fmt(price)+' 필요)');
   const id=++rbSeq;rbPend[id]={ok,t:setTimeout(()=>{if(rbPend[id]){delete rbPend[id];toast('응답이 없어요. 다시 시도해 주세요')}},8000)};
   try{parent.postMessage({type:'sablox-spend',game:'fisch',item,amount:price,reqId:id},'*')}catch(e){toast('결제 실패')}
 }
@@ -1154,6 +1154,7 @@ window.addEventListener('message',e=>{
     const rows=d.rows||[];
     $('rankBody').innerHTML=rows.length?rows.map((r,i)=>`<div class="row"><div class="em">${['🥇','🥈','🥉'][i]||(i+1)}</div><div class="tx"><b>${esc(r.name)}</b><small>잡은 수 ${fmt(r.caught)} · 최대 ${r.big}kg</small></div><div style="font-weight:900">🪙 ${fmt(r.earned)}</div></div>`).join(''):'<p style="text-align:center;opacity:.8">아직 기록이 없어요</p>';
   }
+  else if(d.type==='sablox-grant'){window.__sbxGrant=true;try{rbBuyKey(d.item)}finally{window.__sbxGrant=false}}
   else if(d.type==='sablox-spend-result'){rbDone(d)}
   else if(d.type==='sablox-robux'){RB=d.balance|0;RBADMIN=!!d.admin||RBADMIN;setUi();if($('ovShop').classList.contains('on')&&shopTab==='rb')renderShop()}
   else if(d.type==='sablox-init'){user=d.user||null;RB=d.robux|0;RBADMIN=!!(user&&user.isAdmin);S=mergeSave(d.save);if(d.avatar)applyAvatar(d.avatar);begin()}
@@ -7249,7 +7250,7 @@ window.__fisch2 = {
 };
 
 requestAnimationFrame(loop);
-window.__fisch={rbBuyKey,rbHtml,step:dt=>update(dt),S:()=>S,F,P,B,DV,GL,SP,W,POT,FISH,pickFish,hook,doCast,catchFish,stats,rollCatch,renderShop,setTab:t=>{shopTab=t},openPanel,toggleBoat,toggleDive,toggleSpear,launchGlide,placeCage,collectCage,useTotem,BOSS,startEvent,npcClaim,S2:()=>S,cam,setClock:c=>{clock=c},shoot,endDive,diveChest,openItem,checkTitles,sSet:o=>{S=Object.assign(S,o)}};
+window.__fisch={RB_ITEMS,rbBuyKey,rbHtml,step:dt=>update(dt),S:()=>S,F,P,B,DV,GL,SP,W,POT,FISH,pickFish,hook,doCast,catchFish,stats,rollCatch,renderShop,setTab:t=>{shopTab=t},openPanel,toggleBoat,toggleDive,toggleSpear,launchGlide,placeCage,collectCage,useTotem,BOSS,startEvent,npcClaim,S2:()=>S,cam,setClock:c=>{clock=c},shoot,endDive,diveChest,openItem,checkTitles,sSet:o=>{S=Object.assign(S,o)}};
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
 if (window.SBXAD) { const adR = () => Math.max(1500, S.lv * 600); SBXAD.mount({ game: 'fisch', text: () => '🪙 ' + fmt(adR()) + ' 코인', give: () => { const r = adR(); S.coins += r; S.st.earned += r; saveNow(); toast('🪙 +' + fmt(r)); return '🪙 ' + fmt(r) + ' 코인!'; } }); }
 })();

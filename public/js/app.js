@@ -194,7 +194,7 @@
       box.innerHTML = '<h3>게임 소개</h3><div></div><h3 style="margin-top:12px">알아두기</h3><div>• 진행 상황은 자동으로 저장돼요.<br>• 게임 화면의 <b>📺 광고 보상</b> 버튼으로 광고를 보면 게임 재화를 받을 수 있어요.<br>• 왼쪽 위 로고 버튼으로 로비에 돌아올 수 있어요.</div>';
       box.firstElementChild.nextElementSibling.textContent = g.desc;
     } else if (detailTab === 'shop') {
-      box.innerHTML = '<h3>상점</h3><div>이 게임의 상점은 게임에 들어가면 열 수 있어요. 게임에서 번 재화로 아이템을 사고, <b>로벅스(R$)</b>로는 아바타 아이템을 살 수 있어요.</div>';
+      renderShopTab(g, box);
     } else {
       box.innerHTML = '<h3>서버</h3>';
       if (!online.length) { const d = document.createElement('div'); d.textContent = '지금 이 게임을 하는 친구가 없어요. 플레이를 눌러 직접 시작해 보세요!'; box.appendChild(d); }
@@ -205,6 +205,74 @@
         r.appendChild(t); r.appendChild(b); box.appendChild(r);
       });
     }
+  }
+  /* ---------- 플랫폼 상점에서 산 아이템을 게임이 시작되면 지급 ---------- */
+  const grantPend = {};
+  async function claimGrant(game, item) {
+    try { await sb.rpc('shop_claim', { p_game: game, p_item: item }); } catch (err) { /* 다음에 다시 */ }
+  }
+  async function deliverGrants(win, game) {
+    if (!sb || !user || !game) return;
+    let rows = [];
+    try {
+      const { data } = await sb.from('shop_queue').select('item_id').eq('game_key', game).is('claimed_at', null).order('id');
+      rows = (data || []).map(r => r.item_id);
+    } catch (err) { return; }
+    if (!rows.length) return;
+    const send = (list, wait) => list.forEach((item, i) => setTimeout(() => {
+      if (curGame !== game) return;
+      grantPend[game + ':' + item] = (grantPend[game + ':' + item] || 0) + 1;
+      try { win.postMessage({ type: 'sablox-grant', item }, '*'); } catch (err) { /* 무시 */ }
+    }, wait + i * 1200));
+    send(rows, 4500);
+  }
+  /* ---------- 게임 상세 > 상점 탭: 로벅스로 살 수 있는 아이템 ---------- */
+  async function renderShopTab(g, box) {
+    box.innerHTML = '<h3>상점</h3><div>불러오는 중…</div>';
+    let items = [], mine = [];
+    try {
+      const r1 = await sb.from('game_shop_items').select('*').eq('game_key', g.key).order('sort');
+      const r2 = await sb.from('shop_queue').select('item_id,claimed_at').eq('game_key', g.key);
+      items = r1.data || []; mine = r2.data || [];
+    } catch (err) { /* 아래에서 처리 */ }
+    if (detailGame !== g || detailTab !== 'shop') return;
+    box.innerHTML = '';
+    const h = document.createElement('h3'); h.textContent = '로벅스 상점'; box.appendChild(h);
+    const info = document.createElement('div');
+    info.innerHTML = '내 로벅스 <b>R$ ' + (isAdmin() ? '∞' : ((profile && profile.robux) || 0).toLocaleString('ko-KR')) + '</b><br><small style="color:var(--muted)">여기서 산 아이템은 이 게임에 들어가면 자동으로 지급돼요.</small>';
+    box.appendChild(info);
+    if (!items.length) { const d = document.createElement('div'); d.style.marginTop = '10px'; d.textContent = '이 게임에는 로벅스 전용 상품이 없어요.'; box.appendChild(d); return; }
+    const bought = {}, waiting = {};
+    mine.forEach(r => { bought[r.item_id] = true; if (!r.claimed_at) waiting[r.item_id] = (waiting[r.item_id] || 0) + 1; });
+    const nWait = Object.values(waiting).reduce((a, b) => a + b, 0);
+    if (nWait) { const w = document.createElement('div'); w.style.cssText = 'margin-top:8px;color:#86efac'; w.textContent = '🎁 지급 대기 중인 아이템 ' + nWait + '개 — 게임에 들어가면 받아요!'; box.appendChild(w); }
+    let grp = null;
+    items.forEach(it => {
+      if (it.grp !== grp) { grp = it.grp; const t = document.createElement('div'); t.style.cssText = 'margin:14px 0 2px;font-weight:900;color:#c4b5fd'; t.textContent = grp; box.appendChild(t); }
+      const row = document.createElement('div'); row.className = 'gd-row';
+      const tx = document.createElement('div');
+      const nm = document.createElement('b'); nm.textContent = it.name; tx.appendChild(nm);
+      if (it.descr) { const sm = document.createElement('small'); sm.style.cssText = 'display:block;color:var(--muted)'; sm.textContent = it.descr; tx.appendChild(sm); }
+      const btn = document.createElement('button');
+      if (it.once && bought[it.item_id]) { btn.textContent = waiting[it.item_id] ? '지급 대기' : '구매함'; btn.disabled = true; btn.style.background = '#475569'; }
+      else {
+        btn.textContent = 'R$ ' + it.price.toLocaleString('ko-KR'); btn.style.background = '#8b5cf6';
+        btn.onclick = async () => {
+          if (!confirm(it.name + '을(를) R$ ' + it.price.toLocaleString('ko-KR') + '에 살까요?')) return;
+          btn.disabled = true;
+          const { data, error } = await sb.rpc('shop_buy', { p_game: g.key, p_item: it.item_id });
+          if (error) {
+            btn.disabled = false;
+            alert(/not enough/.test(error.message) ? '로벅스가 부족해요.' : /already/.test(error.message) ? '이미 산 아이템이에요.' : '구매에 실패했어요: ' + error.message);
+            return;
+          }
+          if (!isAdmin()) { profile.robux = data; setRobux(); }
+          alert('🎁 구매 완료! 이 게임에 들어가면 자동으로 지급돼요.');
+          renderShopTab(g, box);
+        };
+      }
+      row.appendChild(tx); row.appendChild(btn); box.appendChild(row);
+    });
   }
   function launch(g, room) {
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
@@ -271,6 +339,7 @@
     win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username, isAdmin: isAdmin() }, avatar, save, robux: (profile && profile.robux) || 0 }, '*');
     win.postMessage({ type: 'bw2:account', isAdmin: isAdmin(), towerAdmin: isAdmin(), players: [] }, '*');
     win.postMessage({ type: 'sablox-avatar', avatar, name }, '*');
+    deliverGrants(win, curGame);
   }
   window.addEventListener('message', async e => {
     const fr = $('game-frame');
@@ -301,11 +370,19 @@
       e.source.postMessage({ type: 'sablox-rank', game: 'egg', rows }, '*');
     }
     else if (d.type === 'sablox-spend' && user && d.game === curGame) {
+      const gk = d.game + ':' + d.item;
+      if (grantPend[gk] > 0) {           // 플랫폼 상점에서 이미 결제한 아이템 → 추가 결제 없이 지급 승인
+        grantPend[gk]--;
+        claimGrant(d.game, d.item);
+        e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: true, balance: (profile && profile.robux) || 0, admin: isAdmin() }, '*');
+        return;
+      }
       const amt = Math.max(1, Math.min(5000, Math.floor(Number(d.amount) || 0)));
       const { data, error } = await sb.rpc('spend_robux', { p_item: String(d.item || '').slice(0, 40), p_amount: amt });
       if (error) e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: false, error: /not enough/.test(error.message) ? 'not enough' : error.message }, '*');
       else { if (!isAdmin()) { profile.robux = data; setRobux(); } e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: true, balance: data, admin: isAdmin() }, '*'); }
     }
+    else if (d.type === 'sablox-grant-done' && user && d.game === curGame) { claimGrant(d.game, d.item); }
     else if (d.type === 'sablox-ad-ready' && d.game === curGame) { $('btn-ad').classList.remove('hidden'); }
     else if (d.type === 'sablox-ad-request' && d.game === curGame) { playAd(e.source, d.reqId, d.game); }
     else if (d.type === 'sablox-award' && user && d.game === curGame) {

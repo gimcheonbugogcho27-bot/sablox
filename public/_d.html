@@ -1,0 +1,7 @@
+<!doctype html><body><iframe id=f style="width:700px;height:400px"></iframe><script>
+const g=location.search.slice(1),f=document.getElementById('f');
+addEventListener('message',e=>{const d=e.data||{};if(d.type==='sablox-ready')e.source.postMessage({type:'sablox-init',game:g,user:{id:'u',name:'t'},avatar:{},save:null,robux:0},'*');});
+f.onload=()=>setTimeout(()=>{try{const w=f.contentWindow;let L=g==='fisch'?w.__fisch.RB_ITEMS():g==='speed'?w.rbItems():w.G.rbItems();
+ console.log('T: '+JSON.stringify(L.map(i=>({id:i.k,g:i.g||'',n:i.n,t:i.t||'',pr:i.pr,own:i.own,hasown:('own' in i)}))))}catch(x){console.log('T: X '+x.message)}},5000);
+f.src='/games/'+g+'.html?v='+Date.now();
+</script>

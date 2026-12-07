@@ -2422,7 +2422,7 @@ function rbBuy(id) {
     if (it.k === 'perk' && S.perk[it.id]) return;
   } else return;
   if (!inFrame) return toast('로벅스 상품은 사블록스에서 접속해야 살 수 있어요');
-  if (!RBADMIN && RB < price) return toast('로벅스가 부족해요 (R$ ' + price + ' 필요)');
+  if (!RBADMIN && !window.__sbxGrant && RB < price) return toast('로벅스가 부족해요 (R$ ' + price + ' 필요)');
   const rq = ++rbSeq;
   rbPend[rq] = { apply, t: setTimeout(() => { if (rbPend[rq]) { delete rbPend[rq]; toast('응답이 없어요. 다시 시도해 주세요'); } }, 8000) };
   try { parent.postMessage({ type: 'sablox-spend', game: 'forest99', item: id, amount: price, reqId: rq }, '*'); } catch (e) { toast('결제 실패'); }
@@ -2625,6 +2625,7 @@ window.addEventListener('message', e => {
   else if (d.type === 'sablox-robux') { RB = d.balance | 0; if (d.admin) RBADMIN = true; if ($('lobby').classList.contains('on')) renderLobby(); }
   else if (d.type === 'sablox-flush') saveNow();
   else if (d.type === 'sablox-respawn') { if (R && R.alive) { P.x = 0; P.z = 6; toast('캠프로 돌아왔어요'); } }
+  else if (d.type === 'sablox-grant') { window.__sbxGrant = true; try { rbBuy(d.item); } finally { window.__sbxGrant = false; } }
   else if (d.type === 'sablox-spend-result') {
     const p = rbPend[d.reqId];
     if (!p) return;

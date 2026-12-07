@@ -3732,7 +3732,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   G.rbBuy = (k, cb) => {
     const it = G.rbItems().find(x => x.k === k); if (!it || it.own) return;
     if (window.parent === window) return G.ui.toast('로벅스 상품은 사블록스에서 접속해야 살 수 있어요', '#ff5a6a');
-    if (!G.RBADMIN && G.RB < it.pr) { G.sfx('no'); return G.ui.toast('로벅스가 부족해요 (R$ ' + G.fmt(it.pr) + ')', '#ff5a6a'); }
+    if (!G.RBADMIN && !window.__sbxGrant && G.RB < it.pr) { G.sfx('no'); return G.ui.toast('로벅스가 부족해요 (R$ ' + G.fmt(it.pr) + ')', '#ff5a6a'); }
     const id = ++rbSeq; rbPend[id] = { it, cb, t: setTimeout(() => { if (rbPend[id]) { delete rbPend[id]; G.ui.toast('응답이 없어요. 다시 시도해 주세요', '#ff5a6a'); } }, 8000) };
     try { window.parent.postMessage({ type: 'sablox-spend', game: 'egg', item: k, amount: it.pr, reqId: id }, '*'); } catch (e) { G.ui.toast('결제 실패', '#ff5a6a'); }
   };
@@ -3740,6 +3740,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     const d = e.data || {};
     if (d.type === 'sablox-init') { G.RB = d.robux | 0; G.RBADMIN = !!(d.user && d.user.isAdmin); }
     else if (d.type === 'sablox-robux') { G.RB = d.balance | 0; if (d.admin) G.RBADMIN = true; if (G.ui && G.ui.rbRefresh) G.ui.rbRefresh(); }
+    else if (d.type === 'sablox-grant') { window.__sbxGrant = true; try { G.rbBuy(d.item); } finally { window.__sbxGrant = false; } }
     else if (d.type === 'sablox-spend-result') {
       const p = rbPend[d.reqId]; if (!p) return; clearTimeout(p.t); delete rbPend[d.reqId];
       if (!d.ok) { G.ui.toast(d.error === 'not enough' ? '로벅스가 부족해요' : '결제 실패: ' + d.error, '#ff5a6a'); return; }

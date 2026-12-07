@@ -3630,7 +3630,7 @@ function rbBuy(id) {
   const it = RBSHOP.find(x => x.id === id);
   if (!it) return;
   if (!inFrame) { toast('사블록스에서만 살 수 있어요'); return; }
-  if (!RBADMIN && RB < it.rb) { errSfx(); toast('로벅스가 부족해요'); return; }
+  if (!RBADMIN && !window.__sbxGrant && RB < it.rb) { errSfx(); toast('로벅스가 부족해요'); return; }
   const rq = 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   rbPend[rq] = { it, t: setTimeout(() => { delete rbPend[rq]; toast('응답이 없어요. 다시 해 봐요'); }, 12000) };
   try { parent.postMessage({ type: 'sablox-spend', game: 'zombie', item: id, amount: it.rb, reqId: rq }, '*'); } catch (e) { toast('결제 실패'); }
@@ -4595,6 +4595,7 @@ window.addEventListener('message', e => {
     if ($('lobby').style.display !== 'none' && lobbyTab === 'rb') renderLobby();
   } else if (d.type === 'sablox-flush') saveNow();
   else if (d.type === 'sablox-respawn') { if (MT.on && !P.down) { P.x = 0; P.z = 0; } }
+  else if (d.type === 'sablox-grant') { window.__sbxGrant = true; try { rbBuy(d.item); } finally { window.__sbxGrant = false; } }
   else if (d.type === 'sablox-spend-result') {
     const p = rbPend[d.reqId];
     if (!p) return;
