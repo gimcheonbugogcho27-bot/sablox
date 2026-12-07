@@ -6512,7 +6512,7 @@ SBX.start('garden', save => {
   rollQuests();
   buildHud();
   SBX.sens = S.set.sens;
-  me.userData.body.material.color.setHSL(SBX.hueOf((SBX.user && SBX.user.name) || 'x'), 0.6, 0.5);
+  { const bm = me.userData.body.material; if (bm && !Array.isArray(bm) && bm.color && !bm.map) bm.color.setHSL(SBX.hueOf((SBX.user && SBX.user.name) || 'x'), 0.6, 0.5); }
   window.SBX_POS = () => [P.x, 0, P.z, P.face];
   SBX.onFlush = persist;
 

@@ -969,7 +969,7 @@ SBX.start('poop', save => {
   S = mergeSave(save);
   rollQuests();
   SBX.sens = S.sens;
-  me.userData.body.material.color.setHSL(SBX.hueOf((SBX.user && SBX.user.name) || 'x'), 0.6, 0.5);
+  { const bm = me.userData.body.material; if (bm && !Array.isArray(bm) && bm.color && !bm.map) bm.color.setHSL(SBX.hueOf((SBX.user && SBX.user.name) || 'x'), 0.6, 0.5); }
   S.friends.forEach(f => { f.nf = rnd(40, 90); });
   S.dealers.forEach(d => { d.t = rnd(0, 3); });
   offlineGain();
