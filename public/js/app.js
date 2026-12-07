@@ -233,8 +233,12 @@
     try {
       const r1 = await sb.from('game_shop_items').select('*').eq('game_key', g.key).order('sort');
       const r2 = await sb.from('shop_queue').select('item_id,claimed_at').eq('game_key', g.key);
+      if (r1.error) throw r1.error;
       items = r1.data || []; mine = r2.data || [];
-    } catch (err) { /* 아래에서 처리 */ }
+    } catch (err) {
+      if (detailGame === g && detailTab === 'shop') box.innerHTML = '<h3>로벅스 상점</h3><div>상점을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</div>';
+      return;
+    }
     if (detailGame !== g || detailTab !== 'shop') return;
     box.innerHTML = '';
     const h = document.createElement('h3'); h.textContent = '로벅스 상점'; box.appendChild(h);
