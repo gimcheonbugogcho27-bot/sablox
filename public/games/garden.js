@@ -451,6 +451,7 @@ function rebuildPets() {
 
 // ---------- 플레이어 ----------
 const me = SBX.mkChar(SBX.hueOf('x'), T);
+SBX.dress(T, me);
 scene.add(me);
 const P = { x: 0, z: 8, face: 0 };
 

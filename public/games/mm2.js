@@ -898,6 +898,7 @@ const players = [];
 let me = null;
 function mkPlayer(name, isMe) {
   const mesh = SBX.mkChar(SBX.hueOf(name), T);
+  if (isMe) SBX.dress(T, mesh);
   scene.add(mesh);
   const lb = makeLabel(name);
   mesh.add(lb);

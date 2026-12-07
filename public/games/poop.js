@@ -256,6 +256,7 @@ cloth.material = new T.MeshLambertMaterial({ color: 0x777777, transparent: true,
 
 // ---------- 플레이어 ----------
 const me = SBX.mkChar(SBX.hueOf('x'), T);
+SBX.dress(T, me);
 scene.add(me);
 const P = { x: 0, z: 6, face: 0 };
 const carryBag = emojiSprite('💩', 1.0);

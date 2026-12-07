@@ -7,7 +7,8 @@
     const go = (save, user) => { if (started) return; started = true; SBX.user = user || null; cb(save, user); };
     addEventListener('message', e => {
       const d = e.data || {}; if (SBX.inFrame && e.source !== parent) return;
-      if (d.type === 'sablox-init') go(d.save, d.user);
+      if (d.type === 'sablox-init') { if (d.avatar) SBX.setAvatar(d.avatar); go(d.save, d.user); }
+      else if (d.type === 'sablox-avatar') SBX.setAvatar(d.avatar);
       else if (d.type === 'sablox-flush' && SBX.onFlush) SBX.onFlush();
       else if (d.type === 'sablox-respawn' && SBX.onRespawn) SBX.onRespawn();
     });
@@ -95,6 +96,30 @@ body.touch #joy{display:block}body.touch .ab{display:flex}
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     return g;
   };
+  // ---------- 아바타 커스텀 (플랫폼 SABLOX_AV 모듈로 mkChar 캐릭터에 옷·모자 등을 입혀요) ----------
+  SBX.avatar = null;
+  const dressed = [];
+  function rigOfChar(ch) {
+    const u = ch.userData;
+    return {
+      front: 1, pants: '#334155',
+      head: { parent: ch, pos: [0, 1.9, 0], size: 0.6 },
+      body: { parent: ch, pos: [0, 1.15, 0], u: 0.8, hh: 0.45 / 0.8, dd: 0.2 / 0.8 },
+      hand: { parent: ch, pos: [0.58, 0.85, 0.1], u: 0.8 },
+      meshes: { skin: [u.head], torso: [u.body], frontIdx: 4, armsFull: u.arms, legs: u.legs }
+    };
+  }
+  SBX.dress = function (T, ch) {
+    if (!ch || !ch.userData || !ch.userData.arms) return;
+    const rec = { T, ch, rig: null };
+    dressed.push(rec);
+    if (SBX.avatar) applyOne(rec);
+  };
+  function applyOne(rec) {
+    if (!window.SABLOX_AV || !SBX.avatar) return;
+    try { rec.rig = rec.rig || rigOfChar(rec.ch); SABLOX_AV.apply(rec.T, rec.rig, SBX.avatar); } catch (e) { /* 기본 모습 */ }
+  }
+  SBX.setAvatar = function (a) { SBX.avatar = a || null; dressed.forEach(applyOne); };
   SBX.hueOf = n => { let h = 0; for (const c of String(n || 'x')) h = (h * 31 + c.charCodeAt(0)) % 360; return h / 360; };
   // 원형 플레이어 vs AABB 충돌 (boxes: {x0,x1,z0,z1})
   SBX.collide = function (p, boxes, r) {
