@@ -209,6 +209,7 @@
   function launch(g, room) {
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
+    $('btn-ad').classList.add('hidden');
     startPresence();
     mpStart();
     $('game-frame').src = `/games/${g.key}.html?v=${Date.now()}`;
@@ -305,6 +306,7 @@
       if (error) e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: false, error: /not enough/.test(error.message) ? 'not enough' : error.message }, '*');
       else { if (!isAdmin()) { profile.robux = data; setRobux(); } e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: true, balance: data, admin: isAdmin() }, '*'); }
     }
+    else if (d.type === 'sablox-ad-ready' && d.game === curGame) { $('btn-ad').classList.remove('hidden'); }
     else if (d.type === 'sablox-ad-request' && d.game === curGame) { playAd(e.source, d.reqId, d.game); }
     else if (d.type === 'sablox-award' && user && d.game === curGame) {
       const amt = Math.max(1, Math.min(50, Math.floor(Number(d.amount) || 0)));
@@ -676,6 +678,7 @@
     $('av-rand').onclick = randomAvatar;
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
     $('btn-back').onclick = leaveGame;
+    $('btn-ad').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ad-open' }, '*'); } catch (e) { /* 무시 */ } };
     $('gd-back').onclick = () => { detailGame = null; enterLobby(); };
     document.querySelectorAll('.gd-tabs button').forEach(b => { b.onclick = () => { detailTab = b.dataset.t; document.querySelectorAll('.gd-tabs button').forEach(x => x.classList.toggle('on', x === b)); renderDetailBody(); }; });
     $('btn-respawn').onclick = respawn;

@@ -64,6 +64,8 @@
     };
     paint();
     setInterval(paint, 1000);
+    addEventListener('message', e => { if (e.data && e.data.type === 'sablox-ad-open') btn.onclick(); });
+    post({ type: 'sablox-ad-ready', game: opt.game });
   }
   window.SBXAD = { mount, request };
 })();
