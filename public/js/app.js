@@ -760,7 +760,10 @@
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
     $('btn-back').onclick = leaveGame;
     $('btn-ad').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ad-open' }, '*'); } catch (e) { /* 무시 */ } };
-    $('gd-back').onclick = () => { detailGame = null; enterLobby(); };
+    const backToLobby = () => { detailGame = null; show('lobby'); try { renderLobby(); ensureAdminChannel(); } catch (err) { console.error(err); } };
+    $('gd-back').onclick = backToLobby;
+    $('gd-back2').onclick = backToLobby;
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('gdetail').classList.contains('hidden')) backToLobby(); });
     document.querySelectorAll('.gd-tabs button').forEach(b => { b.onclick = () => { detailTab = b.dataset.t; document.querySelectorAll('.gd-tabs button').forEach(x => x.classList.toggle('on', x === b)); renderDetailBody(); }; });
     $('btn-respawn').onclick = respawn;
   }
