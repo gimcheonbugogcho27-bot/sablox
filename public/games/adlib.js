@@ -26,7 +26,7 @@
     const key = 'sbxad_' + opt.game;
     const left = () => { let t = 0; try { t = +localStorage.getItem(key) || 0; } catch (e) { /* 무시 */ } return Math.max(0, Math.ceil((t - Date.now()) / 1000)); };
     const css = document.createElement('style');
-    css.textContent = '#adBtn{position:fixed;left:8px;top:36%;z-index:35;width:48px;height:48px;border-radius:50%;border:3px solid #fff;background:#7c3aed;color:#fff;font-size:22px;box-shadow:0 3px 10px #0008;cursor:pointer;opacity:.92}#adBtn.cd{background:#475569;opacity:.7;font-size:11px;font-weight:900}#adBtn i{position:absolute;right:-4px;top:-4px;width:14px;height:14px;border-radius:50%;background:#ef4444;border:2px solid #fff}#adBox{position:fixed;inset:0;z-index:80;background:#000b;display:none;align-items:center;justify-content:center}#adBox>div{background:#111a33;border:3px solid #a78bfa;border-radius:18px;padding:18px;width:min(90vw,380px);text-align:center;color:#fff;font-family:system-ui,sans-serif}#adBox h3{margin:0 0 8px}#adBox p{margin:0 0 12px;line-height:1.5}#adBox button{border:0;border-radius:12px;padding:11px 16px;font-weight:900;font-size:15px;margin:4px;cursor:pointer}';
+    css.textContent = '#adBtn{position:fixed;right:8px;top:52%;z-index:35;height:42px;padding:0 14px 0 12px;border-radius:21px;border:3px solid #fff;background:#7c3aed;color:#fff;font:900 14px system-ui,sans-serif;box-shadow:0 3px 12px #000a;cursor:pointer;animation:adPulse 1.6s infinite}@keyframes adPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}#adBtn.cd{background:#475569;opacity:.75;animation:none;font-size:12px}#adBox{position:fixed;inset:0;z-index:80;background:#000b;display:none;align-items:center;justify-content:center}#adBox>div{background:#111a33;border:3px solid #a78bfa;border-radius:18px;padding:18px;width:min(90vw,380px);text-align:center;color:#fff;font-family:system-ui,sans-serif}#adBox h3{margin:0 0 8px}#adBox p{margin:0 0 12px;line-height:1.5}#adBox button{border:0;border-radius:12px;padding:11px 16px;font-weight:900;font-size:15px;margin:4px;cursor:pointer}';
     document.head.appendChild(css);
     const btn = document.createElement('button');
     btn.id = 'adBtn'; btn.title = '광고 보고 보상 받기';
@@ -42,8 +42,8 @@
     };
     function paint() {
       const l = left();
-      if (l > 0) { btn.className = 'cd'; btn.innerHTML = Math.floor(l / 60) + ':' + String(l % 60).padStart(2, '0'); }
-      else { btn.className = ''; btn.innerHTML = '📺<i></i>'; }
+      if (l > 0) { btn.className = 'cd'; btn.innerHTML = '📺 ' + Math.floor(l / 60) + ':' + String(l % 60).padStart(2, '0'); }
+      else { btn.className = ''; btn.innerHTML = '📺 광고 보상'; }
     }
     btn.onclick = () => {
       const l = left();
