@@ -769,8 +769,15 @@ function addPillar(x, z, r, h, color) {
   walls.push({ x0: x - r, x1: x + r, z0: z - r, z1: z + r });
 }
 
+// 이전 맵의 GPU 자원을 돌려줘요. 공유 자원은 다음에 쓸 때 three 가 다시 올려요
+function disposeMapGroup(group) {
+  group.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    [].concat(o.material || []).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+  });
+}
 function buildMap(map) {
-  if (mapGroup) scene.remove(mapGroup);
+  if (mapGroup) { scene.remove(mapGroup); disposeMapGroup(mapGroup); }
   mapLights.forEach(l => scene.remove(l));
   mapLights = [];
   walls = [];
@@ -8209,6 +8216,1274 @@ TIPS.gen.push(
 );
 NEWS.unshift({ v: '3.2', d: '야간 경비', t: '🏮 혼자 하는 생존 방어전, 야간 경비',
   body: '밤마다 몰려오는 그림자에게서 마을 등불을 지켜요. 초소 6곳, 그림자 8종과 보스 3종, 무기 6종, 설치물 5종, 강화 카드 18장, 월석으로 배우는 특기가 있어요.' });
+
+/* ============================================================
+   🕶️ 잠입 수사 — 혼자 하는 숨바꼭질 잠입 모드 (저장 · 지도 · 길찾기)
+   경비의 시선을 피해 괴도가 숨긴 마을 물건을 되찾아 탈출해요. 데이터는 mm2-data.js
+   ============================================================ */
+function ssDefaults() {
+  return {
+    stars: {}, fast: {}, best: {}, tal: {}, spent: 0, bag: ['coin'], sets: {}, seen: {}, last: 'bakery',
+    day: { done: '', streak: 0 }, log: [], zoom: 1,
+    stat: { runs: 0, clears: 0, caught: 0, ghost: 0, gems: 0, gadgets: 0, daily: 0, hides: 0 }
+  };
+}
+function ssNormalize(raw) {
+  const d = ssDefaults();
+  if (!raw || typeof raw !== 'object') return d;
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? Object.assign({}, v) : {};
+  const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(+v) ? Math.floor(+v) : lo));
+  ['stars', 'fast', 'best', 'tal', 'sets', 'seen'].forEach(k => { d[k] = obj(raw[k]); });
+  SS_MISSIONS.forEach(m => {
+    if (m.id in d.stars) d.stars[m.id] = num(d.stars[m.id], 0, 7);
+    if (m.id in d.best && !(+d.best[m.id] > 0)) delete d.best[m.id];
+  });
+  SS_SKILLS.forEach(s => { if (s.id in d.tal) d.tal[s.id] = num(d.tal[s.id], 0, s.max); });
+  d.spent = num(raw.spent, 0, 999);
+  if (Array.isArray(raw.bag)) {
+    const bag = raw.bag.filter((id, i) => SS_GADGETS.some(g => g.id === id) && raw.bag.indexOf(id) === i);
+    if (bag.length) d.bag = bag.slice(0, 2);
+  }
+  if (SS_MISSIONS.some(m => m.id === raw.last)) d.last = raw.last;
+  const day = obj(raw.day);
+  d.day = { done: typeof day.done === 'string' ? day.done : '', streak: num(day.streak, 0, 9999) };
+  if (Array.isArray(raw.log)) d.log = raw.log.filter(l => l && typeof l === 'object').slice(0, 10);
+  d.zoom = [0.8, 1, 1.3].includes(raw.zoom) ? raw.zoom : 1;
+  Object.keys(d.stat).forEach(k => { d.stat[k] = num(obj(raw.stat)[k], 0, 1e9); });
+  return d;
+}
+Object.assign(S, { ss: ssDefaults() });
+const _mergeSaveBase6 = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveBase6(save);
+  S.ss = ssNormalize(save && save.ss);
+};
+
+function ssBitCount(n) { return (n & 1) + ((n >> 1) & 1) + ((n >> 2) & 1); }
+function ssStarTotal(save) {
+  const s = (save || S).ss;
+  return SS_MISSIONS.reduce((a, m) => a + ssBitCount(s.stars[m.id] | 0), 0);
+}
+function ssBadges() { return Math.max(0, ssStarTotal() - S.ss.spent); }
+function ssTal(id) {
+  const t = SS_SKILLS.find(x => x.id === id);
+  return t ? Math.min(t.max, S.ss.tal[id] | 0) : 0;
+}
+function ssTalCost(t) { return t.cost + ssTal(t.id); }
+function ssLearn(id) {
+  const t = SS_SKILLS.find(x => x.id === id);
+  if (!t || ssTal(id) >= t.max || ssBadges() < ssTalCost(t)) { Snd.deny(); return false; }
+  S.ss.spent += ssTalCost(t);
+  S.ss.tal[id] = ssTal(id) + 1;
+  Snd.level();
+  checkAchievements();
+  persist();
+  return true;
+}
+function ssGadget(id) { return SS_GADGETS.find(g => g.id === id); }
+function ssGadgetOpen(g) { return ssStarTotal() >= g.need; }
+function ssBagToggle(id) {
+  const g = ssGadget(id);
+  if (!g || !ssGadgetOpen(g)) { Snd.deny(); return false; }
+  const bag = S.ss.bag;
+  const i = bag.indexOf(id);
+  if (i >= 0) { if (bag.length > 1) bag.splice(i, 1); }
+  else { bag.push(id); if (bag.length > 2) bag.shift(); }
+  Snd.click();
+  persist();
+  return true;
+}
+function ssMissionOpen(i) { return i === 0 || (S.ss.stars[SS_MISSIONS[i - 1].id] & 1) === 1; }
+
+// ---------- 지도 ----------
+function ssWorld(cx, cy) { return { x: (cx - (SS_COLS - 1) / 2) * SS_CELL, z: (cy - (SS_ROWS - 1) / 2) * SS_CELL }; }
+function ssCell(x, z) {
+  return {
+    x: Math.max(0, Math.min(SS_COLS - 1, Math.round(x / SS_CELL + (SS_COLS - 1) / 2))),
+    y: Math.max(0, Math.min(SS_ROWS - 1, Math.round(z / SS_CELL + (SS_ROWS - 1) / 2)))
+  };
+}
+function ssTile(grid, cx, cy) { return (grid[cy] && grid[cy][cx]) || '#'; }
+function ssSolid(grid, doors, cx, cy) {
+  const t = ssTile(grid, cx, cy);
+  return t === '#' || (t === 'D' && !doors[cx + ',' + cy]);
+}
+// 너비 우선 탐색: 시작 칸에서 모든 칸까지의 거리와 직전 칸
+function ssFlood(grid, doors, sx, sy) {
+  const dist = new Int16Array(SS_COLS * SS_ROWS).fill(-1), from = new Int16Array(SS_COLS * SS_ROWS).fill(-1);
+  const queue = [sy * SS_COLS + sx];
+  dist[queue[0]] = 0;
+  for (let h = 0; h < queue.length; h++) {
+    const c = queue[h], cx = c % SS_COLS, cy = (c / SS_COLS) | 0;
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => {
+      const nx = cx + dx, ny = cy + dy, n = ny * SS_COLS + nx;
+      if (ssSolid(grid, doors, nx, ny) || dist[n] >= 0) return;
+      dist[n] = dist[c] + 1;
+      from[n] = c;
+      queue.push(n);
+    });
+  }
+  return { dist, from, order: queue };
+}
+function ssPath(grid, doors, a, b) {
+  const f = ssFlood(grid, doors, a.x, a.y);
+  let c = b.y * SS_COLS + b.x;
+  if (f.dist[c] < 0) return [];
+  const out = [];
+  while (c >= 0 && f.dist[c] > 0) { out.push(ssWorld(c % SS_COLS, (c / SS_COLS) | 0)); c = f.from[c]; }
+  return out.reverse();
+}
+// 지금 서 있는 곳에서 목표까지의 길. 첫 걸음이 벽 모서리를 스치면 칸 가운데를 먼저 들러요
+function ssRoute(g, x, z) {
+  const here = ssCell(g.x, g.z), path = ssPath(SS.grid, SS.doors, here, ssCell(x, z));
+  const next = path[0];
+  if (!next) return path;
+  for (let i = 1; i <= 6; i++) {
+    const px = g.x + (next.x - g.x) * i / 7, pz = g.z + (next.z - g.z) * i / 7;
+    const hit = [[-0.35, 0], [0.35, 0], [0, -0.35], [0, 0.35]].some(([ox, oz]) => {
+      const c = ssCell(px + ox, pz + oz);
+      return ssSolid(SS.grid, SS.doors, c.x, c.y);
+    });
+    if (hit) { path.unshift(ssWorld(here.x, here.y)); break; }
+  }
+  return path;
+}
+
+// ---------- 오늘의 임무: 날짜로 만드는 지도 (같은 날에는 누구나 같아요) ----------
+function ssHash(text) {
+  let h = 7;
+  for (const c of String(text)) h = (h * 131 + c.charCodeAt(0)) % 2147483647;
+  return h || 1;
+}
+function ssDailyMission(date) {
+  const rs = mapRand(ssHash('ss' + date));
+  for (let i = 0; i < 4; i++) rs();
+  const ri = n => Math.floor(rs() * n);
+  const rule = SS_DAILY_RULES[ri(SS_DAILY_RULES.length)];
+  const grid = [];
+  for (let y = 0; y < SS_ROWS; y++) grid.push(Array.from({ length: SS_COLS }, (_, x) => (x === 0 || y === 0 || x === SS_COLS - 1 || y === SS_ROWS - 1) ? '#' : '.'));
+  const rows = () => grid.map(r => r.join(''));
+  const connected = () => {
+    const f = ssFlood(rows(), {}, 1, 1);
+    return f.order.length === grid.reduce((a, r) => a + r.filter(t => t !== '#').length, 0);
+  };
+  for (let k = 0; k < 90; k++) {
+    const x = 2 + ri(SS_COLS - 4), y = 2 + ri(SS_ROWS - 4), flat = rs() < 0.5, len = 1 + ri(3);
+    const put = [];
+    for (let i = 0; i < len; i++) {
+      const cx = x + (flat ? i : 0), cy = y + (flat ? 0 : i);
+      if (cx < SS_COLS - 1 && cy < SS_ROWS - 1 && grid[cy][cx] === '.') { grid[cy][cx] = '#'; put.push([cx, cy]); }
+    }
+    if (!connected() || grid.reduce((a, r) => a + r.filter(t => t === '#').length, 0) > 96) put.forEach(([cx, cy]) => { grid[cy][cx] = '.'; });
+  }
+  grid[1][1] = 'S';
+  const far = ssFlood(rows(), {}, 1, 1);
+  const free = far.order.map(c => ({ x: c % SS_COLS, y: (c / SS_COLS) | 0, d: far.dist[c] })).filter(c => grid[c.y][c.x] === '.');
+  const loot = free[free.length - 1];
+  grid[loot.y][loot.x] = 'L';
+  const takeFree = minDist => {
+    const list = free.filter(c => grid[c.y][c.x] === '.' && c.d >= minDist);
+    return list.length ? list[ri(list.length)] : free[free.length - 2];
+  };
+  const exit = takeFree(3);
+  grid[exit.y][exit.x] = 'X';
+  ['g', 'g', 'g', 'h', 'h', 'h', 'c'].forEach(ch => { const c = takeFree(4); grid[c.y][c.x] = ch; });
+  const awayCell = () => {
+    const list = free.filter(c => c.x + c.y >= 11);
+    return list[ri(list.length)];
+  };
+  // 순찰 길의 두 끝은 충분히 떨어뜨려요 (제자리에 선 경비가 길을 영영 막지 않게)
+  const route = () => {
+    const a = awayCell();
+    let b = awayCell();
+    for (let k = 0; k < 30 && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 6; k++) b = awayCell();
+    return [[a.x, a.y], [b.x, b.y]];
+  };
+  const guards = [{ t: 'patrol', path: route() }, { t: 'patrol', path: route() }, { t: 'patrol', path: route() }, { t: 'chief', path: route() }];
+  for (let i = 0; i < (rule.dogs || 0); i++) guards.push({ t: 'dog', path: route() });
+  for (let i = 0; i < 1 + (rule.cams || 0); i++) {
+    const c = awayCell(), a = ri(8) * 45;
+    guards.push({ t: 'camera', x: c.x, y: c.y, a0: a, a1: (a + 100) % 360, speed: 24 });
+  }
+  return {
+    id: 'daily', e: rule.e, n: '오늘의 임무 · ' + rule.n, par: 100, coins: 90, rule, date, guards, map: rows(),
+    story: date + ' 의 특별 수사. ' + rule.d + '.', tip: '하루에 한 번만 보상을 받아요. 연속으로 성공하면 보너스가 커져요.',
+    relic: { e: '🧾', n: '오늘의 증거품', d: '' }
+  };
+}
+function ssYesterday(date) {
+  const d = new Date(date + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/* ============================================================
+   🕶️ 잠입 수사 — 한 판 상태 · 화면 속 물체
+   ============================================================ */
+const SS = {
+  on: false, mission: null, grid: [], doors: {}, guards: [], items: [], lasers: [], smokes: [], fx: [], bag: [], sel: 0,
+  sneak: false, t: 0, lives: 0, keys: 0, loot: 0, lootAll: 0, gems: 0, gemAll: 0, alerted: false, caught: 0,
+  grace: 0, jamT: 0, boxT: 0, freezeT: 0, stepT: 0, alarmCd: 0, hidden: false, start: null, exit: null,
+  group: null, own: [], result: null, coneAcc: 0, hudAcc: 0, boxMesh: null, lockMsg: 0
+};
+const SS_GEO = {
+  block: new T.BoxGeometry(SS_CELL, 2.4, SS_CELL), cap: new T.BoxGeometry(SS_CELL, 0.12, SS_CELL),
+  gem: new T.OctahedronGeometry(0.45), loot: new T.BoxGeometry(0.9, 0.7, 0.6), key: new T.TorusGeometry(0.32, 0.1, 6, 12),
+  pad: new T.CylinderGeometry(1.1, 1.1, 0.1, 18), closet: new T.BoxGeometry(2, 2.2, 0.35), beam: new T.BoxGeometry(SS_CELL, 0.1, 0.1),
+  plank: new T.BoxGeometry(SS_CELL * 0.9, 0.04, 0.45), smoke: new T.SphereGeometry(3.4, 14, 10), carton: new T.BoxGeometry(1.4, 1.7, 1.4),
+  lens: new T.BoxGeometry(0.5, 0.4, 0.8), pole: new T.CylinderGeometry(0.1, 0.1, 2.4, 6), bite: new T.SphereGeometry(0.35, 8, 6)
+};
+const SS_MATS = {};
+function ssMat(color, opacity) {
+  const key = color + ':' + (opacity || 1);
+  if (!SS_MATS[key]) SS_MATS[key] = new T.MeshLambertMaterial({ color, transparent: !!opacity, opacity: opacity || 1, emissive: color, emissiveIntensity: 0.18, depthWrite: !opacity });
+  return SS_MATS[key];
+}
+function ssMesh(geo, material, x, y, z, parent) {
+  const m = new T.Mesh(geo, material);
+  m.position.set(x, y, z);
+  (parent || SS.group).add(m);
+  return m;
+}
+function ssLabel(text, color, x, y, z, parent) {
+  const lb = makeLabel(text, color);
+  lb.position.set(x, y, z);
+  (parent || SS.group).add(lb);
+  SS.own.push(lb.material.map, lb.material);
+  return lb;
+}
+LAYOUTS.ssflat = function () {};
+function ssMapDef(mission) {
+  const tone = ssHash(mission.id) % 3;
+  return {
+    id: 'ss', n: mission.e + ' ' + mission.n, floor: [0x3b4252, 0x433b52, 0x374a46][tone], wall: 0x1f2430, fog: 0x0e1220,
+    fogNear: 70, fogFar: 150, accent: [0x475569], light: 0x9fb8ff, size: 23, boxes: 0, seed: 3, layout: 'ssflat', zones: [], decor: []
+  };
+}
+function ssBuildWorld(mission) {
+  SS.group = new T.Group();
+  scene.add(SS.group);
+  SS.items = [];
+  SS.lasers = [];
+  const wallColor = [0x475569, 0x564a6e, 0x3f5c55][ssHash(mission.id) % 3];
+  SS.grid.forEach((row, cy) => {
+    for (let cx = 0; cx < SS_COLS; cx++) {
+      const t = ssTile(SS.grid, cx, cy), p = ssWorld(cx, cy), key = cx + ',' + cy;
+      const box = { x0: p.x - SS_CELL / 2, x1: p.x + SS_CELL / 2, z0: p.z - SS_CELL / 2, z1: p.z + SS_CELL / 2 };
+      const item = (type, mesh) => { SS.items.push({ type, x: p.x, z: p.z, mesh, key, box, taken: false }); return mesh; };
+      if (t === '#') {
+        ssMesh(SS_GEO.block, ssMat(wallColor), p.x, 1.2, p.z);
+        ssMesh(SS_GEO.cap, ssMat(0x334155), p.x, 2.46, p.z);
+        walls.push(box);
+      } else if (t === 'D') {
+        const door = ssMesh(SS_GEO.block, ssMat(0xa16207), p.x, 1.2, p.z);
+        walls.push(box);
+        ssLabel('🔒', '#fde047', 0, 2.2, 0, door);
+        item('door', door);
+      } else if (t === 'S') SS.start = p;
+      else if (t === 'X') {
+        SS.exit = ssMesh(SS_GEO.pad, ssMat(0x64748b), p.x, 0.06, p.z);
+        ssLabel('🚪 탈출구', '#86efac', p.x, 2.8, p.z);
+        item('exit', SS.exit);
+      } else if (t === 'L') {
+        const m = item('loot', ssMesh(SS_GEO.loot, ssMat(0xf59e0b), p.x, 1, p.z));
+        ssLabel(mission.relic.e, '#ffffff', 0, 1.2, 0, m);
+        SS.lootAll++;
+      } else if (t === 'g') { item('gem', ssMesh(SS_GEO.gem, ssMat(0x38bdf8), p.x, 1, p.z)); SS.gemAll++; }
+      else if (t === 'K') { item('key', ssMesh(SS_GEO.key, ssMat(0xfacc15), p.x, 1, p.z)); ssLabel('🔑', '#fde047', p.x, 2.4, p.z); }
+      else if (t === 'c') item('crate', ssMesh(SS_GEO.loot, ssMat(0x22c55e), p.x, 0.4, p.z));
+      else if (t === 'W') { item('switch', ssMesh(SS_GEO.pad, ssMat(0x06b6d4), p.x, 0.06, p.z)); ssLabel('🔘 스위치', '#67e8f9', p.x, 2.2, p.z); }
+      else if (t === 'h') {
+        ssMesh(SS_GEO.pad, ssMat(0x7c3aed, 0.45), p.x, 0.07, p.z);
+        ssMesh(SS_GEO.closet, ssMat(0x78350f), p.x, 1.1, p.z - 1.25);
+      } else if (t === 'n') for (let i = -1; i <= 1; i++) ssMesh(SS_GEO.plank, ssMat(0xb45309), p.x, 0.04, p.z + i * 0.9);
+      else if (t === 'z') {
+        const g = new T.Group();
+        const side = ssTile(SS.grid, cx - 1, cy) === '#' && ssTile(SS.grid, cx + 1, cy) === '#';
+        [0.5, 1.1, 1.7].forEach(y => ssMesh(SS_GEO.beam, ssMat(0xef4444, 0.85), 0, y, 0, g));
+        g.position.set(p.x, 0, p.z);
+        g.rotation.y = side ? 0 : Math.PI / 2;
+        SS.group.add(g);
+        SS.lasers.push({ x: p.x, z: p.z, mesh: g, phase: (cx * 7 + cy * 3) % 5 * 0.4, on: true });
+      }
+    }
+  });
+}
+
+/* ---------- 경비: 모습 · 시야 부채꼴 ---------- */
+const SS_RAYS = 14;
+const SS_CONE_COLORS = [0xfde047, 0xfb923c, 0xef4444];
+const SS_CONE_MATS = SS_CONE_COLORS.map(c => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.24, side: T.DoubleSide, depthWrite: false }));
+function ssConeMake() {
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(new Float32Array((SS_RAYS + 2) * 3), 3));
+  const idx = [];
+  for (let i = 1; i <= SS_RAYS; i++) idx.push(0, i, i + 1);
+  geo.setIndex(idx);
+  const m = new T.Mesh(geo, SS_CONE_MATS[0]);
+  m.frustumCulled = false;
+  SS.group.add(m);
+  SS.own.push(geo);
+  return m;
+}
+function ssGuardMake(spec) {
+  const def = SS_GUARDS[spec.t], rule = SS.mission.rule || {};
+  const cell = spec.path ? spec.path[0] : [spec.x, spec.y];
+  const p = ssWorld(cell[0], cell[1]);
+  const face = spec.t === 'camera' ? spec.a0 : spec.dirs ? spec.dirs[0] : spec.dir || 0;
+  let mesh;
+  if (spec.t === 'camera') {
+    mesh = new T.Group();
+    ssMesh(SS_GEO.pole, ssMat(0x94a3b8), 0, 1.2, -0.2, mesh);
+    ssMesh(SS_GEO.lens, ssMat(0x1e293b), 0, 2.5, 0.2, mesh);
+  } else {
+    mesh = SBX.mkChar(def.hue, T);
+    mesh.scale.setScalar(def.scale);
+    mesh.traverse(o => { if (o.isMesh) SS.own.push(o.geometry, o.material); });
+  }
+  SS.group.add(mesh);
+  const g = {
+    kind: spec.t, def, spec, x: p.x, z: p.z, face: face * Math.PI / 180, home: p, mesh, cone: ssConeMake(),
+    range: def.range * (rule.range || 1), walk: def.walk * (rule.walk || 1), run: def.run,
+    state: spec.t === 'sleeper' ? 'sleep' : 'idle', meter: 0, wp: 1, hold: spec.hold || 0, turn: 0, sweep: 1,
+    path: [], goal: null, timer: 0, repath: 0, seen: false, spd: 0, mark: null, markKey: ''
+  };
+  mesh.position.set(g.x, 0, g.z);
+  SS.guards.push(g);
+  S.ss.seen[g.kind] = 1;
+  return g;
+}
+const SS_MARKS = { check: '❓', chase: '❗', sleep: '💤', eat: '🍖', search: '👀', freeze: '⏱️' };
+const SS_MARK_MATS = {};
+function ssMarkSet(g) {
+  const key = SS.freezeT > 0 && g.kind !== 'camera' ? 'freeze' : SS_MARKS[g.state] ? g.state : '';
+  if (g.markKey === key) return;
+  g.markKey = key;
+  if (!g.mark) {
+    g.mark = new T.Sprite();
+    g.mark.scale.set(3.2, 0.8, 1);
+    g.mark.renderOrder = 10;
+    SS.group.add(g.mark);
+  }
+  g.mark.visible = !!key;
+  if (!key) return;
+  if (!SS_MARK_MATS[key]) SS_MARK_MATS[key] = makeLabel(SS_MARKS[key], '#ffffff').material;
+  g.mark.material = SS_MARK_MATS[key];
+}
+
+/* ---------- 시야 · 소리 ---------- */
+function ssBlockedAt(x, z) {
+  const c = ssCell(x, z);
+  if (ssSolid(SS.grid, SS.doors, c.x, c.y)) return true;
+  return SS.smokes.some(s => Math.hypot(s.x - x, s.z - z) < 3.2);
+}
+function ssClear(x0, z0, x1, z1) {
+  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 0.5);
+  for (let i = 1; i < n; i++) if (ssBlockedAt(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false;
+  return true;
+}
+function ssAngleGap(a, b) { return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))); }
+function ssSees(g) {
+  if (SS.hidden || SS.grace > 0 || SS.freezeT > 0) return false;
+  if (g.state === 'sleep' || g.state === 'eat') return false;
+  if (g.kind === 'camera' && SS.jamT > 0) return false;
+  const dx = me.x - g.x, dz = me.z - g.z, d = Math.hypot(dx, dz);
+  if (d > g.range) return false;
+  const bumped = d < 1.5 && !SS.sneak && g.kind !== 'camera';
+  if (!bumped && ssAngleGap(Math.atan2(dx, dz), g.face) > g.def.half * Math.PI / 180) return false;
+  return ssClear(g.x, g.z, me.x, me.z);
+}
+function ssDetectRate(g, d) {
+  const near = Math.max(0, 1 - d / g.range);
+  return (0.5 + near * 2) * (SS.sneak ? 0.65 : 1) * (1 - 0.12 * ssTal('shadow'));
+}
+function ssNoise(x, z, radius) {
+  let heard = 0;
+  SS.guards.forEach(g => {
+    if (g.kind === 'camera' || g.state === 'chase' || g.state === 'eat') return;
+    const d = Math.hypot(g.x - x, g.z - z);
+    if (d > radius * g.def.hear * (ssClear(x, z, g.x, g.z) ? 1 : 0.7)) return;
+    ssSend(g, { x, z }, 'check');
+    heard++;
+  });
+  return heard;
+}
+function ssSend(g, pos, state) {
+  g.state = state;
+  g.goal = { x: pos.x, z: pos.z };
+  g.path = ssRoute(g, pos.x, pos.z);
+  g.timer = 0;
+}
+function ssAlarm(x, z, why) {
+  if (SS.alarmCd > 0) return false;
+  SS.alarmCd = 3;
+  SS.alerted = true;
+  SS.guards.forEach(g => {
+    if (g.kind !== 'camera' && g.state !== 'chase' && g.state !== 'eat' && Math.hypot(g.x - x, g.z - z) < 20) ssSend(g, { x, z }, 'check');
+  });
+  Snd.warn();
+  SBX.toast('🚨 ' + why + ' — 경비가 몰려와요!', '#fca5a5');
+  return true;
+}
+
+/* ---------- 경비 움직임 ---------- */
+function ssFaceTo(g, x, z, dt, rate) {
+  const want = Math.atan2(x - g.x, z - g.z);
+  const diff = Math.atan2(Math.sin(want - g.face), Math.cos(want - g.face));
+  g.face += Math.max(-rate * dt, Math.min(rate * dt, diff));
+}
+function ssStep(g, speed, dt) {
+  const next = g.path[0] || g.goal;
+  if (!next) return true;
+  const dx = next.x - g.x, dz = next.z - g.z, d = Math.hypot(dx, dz);
+  const move = speed * dt;
+  g.spd = speed;
+  ssFaceTo(g, next.x, next.z, dt, 9);
+  if (d <= move + 0.05) {
+    const c = ssCell(next.x, next.z);
+    if (!ssSolid(SS.grid, SS.doors, c.x, c.y)) { g.x = next.x; g.z = next.z; }
+    if (g.path.length) g.path.shift(); else g.goal = null;
+    return !g.path.length;
+  }
+  g.x += dx / d * move;
+  g.z += dz / d * move;
+  return false;
+}
+function ssRoutine(g, dt) {
+  const spec = g.spec;
+  if (spec.path) {
+    if (!g.path.length) {
+      const wp = spec.path[g.wp % spec.path.length];
+      const goal = ssWorld(wp[0], wp[1]);
+      g.path = ssRoute(g, goal.x, goal.z);
+      g.wp = (g.wp + 1) % spec.path.length;
+      g.goal = null;
+    }
+    ssStep(g, g.walk, dt);
+  } else if (spec.dirs) {
+    g.hold -= dt;
+    if (g.hold <= 0) { g.turn = (g.turn + 1) % spec.dirs.length; g.hold = spec.hold; }
+    const a = spec.dirs[g.turn] * Math.PI / 180;
+    ssFaceTo(g, g.x + Math.sin(a), g.z + Math.cos(a), dt, 4);
+  } else {
+    const a = (spec.dir || 0) * Math.PI / 180;
+    ssFaceTo(g, g.x + Math.sin(a), g.z + Math.cos(a), dt, 4);
+  }
+}
+function ssCameraUpdate(g, dt) {
+  if (SS.jamT > 0) { g.meter = 0; return; }
+  const a0 = g.spec.a0 * Math.PI / 180;
+  const span = ((g.spec.a1 - g.spec.a0 + 360) % 360) * Math.PI / 180;
+  g.seen = ssSees(g);
+  if (g.seen) {
+    g.meter += ssDetectRate(g, Math.hypot(me.x - g.x, me.z - g.z)) * dt;
+    if (g.meter >= 1) { g.meter = 0.5; ssAlarm(me.x, me.z, '카메라에 찍혔어요'); }
+    return;
+  }
+  g.meter = Math.max(0, g.meter - dt * 0.5);
+  g.timer += dt * g.sweep * g.spec.speed * Math.PI / 180;
+  if (g.timer >= span) { g.timer = span; g.sweep = -1; }
+  else if (g.timer <= 0) { g.timer = 0; g.sweep = 1; }
+  g.face = a0 + g.timer;
+}
+function ssGuardUpdate(g, dt) {
+  g.spd = 0;
+  if (g.kind === 'camera') { ssCameraUpdate(g, dt); return; }
+  if (SS.freezeT > 0) return;
+  g.seen = ssSees(g);
+  const dist = Math.hypot(me.x - g.x, me.z - g.z);
+  if (g.seen) {
+    g.meter = Math.min(1.2, g.meter + ssDetectRate(g, dist) * dt);
+    if (g.meter >= 1 && g.state !== 'chase') {
+      g.state = 'chase';
+      g.repath = 0;
+      SS.alerted = true;
+      Snd.warn();
+      SBX.toast(g.def.e + ' 들켰어요! 시야에서 벗어나세요', '#fca5a5');
+    }
+  } else g.meter = Math.max(0, g.meter - dt * 0.35);
+
+  if (g.state === 'chase') {
+    g.repath -= dt;
+    if (g.seen) g.goal = { x: me.x, z: me.z };
+    if (g.repath <= 0 && g.goal) {
+      g.repath = 0.4;
+      g.path = ssRoute(g, g.goal.x, g.goal.z);
+      if (g.seen && ssClear(g.x, g.z, me.x, me.z) && dist < SS_CELL * 1.6) g.path = [];
+    }
+    const arrived = ssStep(g, g.run, dt);
+    if (g.seen && dist < 1.2) ssCaught(g);
+    else if (arrived && !g.seen) { g.state = 'search'; g.timer = 4; g.meter = 0.5; }
+    return;
+  }
+  if (g.seen && g.meter > 0.3) {
+    // 무언가 본 것 같으면 그쪽을 살펴봐요
+    ssFaceTo(g, me.x, me.z, dt, 3);
+    if (g.state !== 'check' || !g.goal || Math.hypot(g.goal.x - me.x, g.goal.z - me.z) > 2) ssSend(g, me, 'check');
+    return;
+  }
+  if (g.state === 'sleep') return;
+  if (g.state === 'eat') {
+    g.timer -= dt;
+    if (g.timer <= 0) g.state = 'return';
+    return;
+  }
+  if (g.state === 'check') {
+    if (ssStep(g, g.walk * 1.15, dt)) { g.state = 'search'; g.timer = 2.8; }
+    return;
+  }
+  if (g.state === 'search') {
+    g.timer -= dt;
+    g.face += dt * 2.2;
+    if (g.timer <= 0) { g.state = 'return'; g.path = []; g.goal = null; }
+    return;
+  }
+  if (g.state === 'return') {
+    if (!g.goal && !g.path.length) {
+      g.goal = g.home;
+      g.path = ssRoute(g, g.home.x, g.home.z);
+    }
+    if (ssStep(g, g.walk, dt)) {
+      g.goal = null;
+      g.wp = 1;
+      g.state = g.kind === 'sleeper' ? 'sleep' : 'idle';
+    }
+    return;
+  }
+  ssRoutine(g, dt);
+}
+function ssGuardDraw(g, dt, cones) {
+  g.mesh.position.set(g.x, g.state === 'sleep' ? -0.35 : 0, g.z);
+  g.mesh.rotation.y = g.face;
+  if (g.mesh.userData.walk) g.mesh.userData.walk(dt, g.spd);
+  ssMarkSet(g);
+  if (g.mark && g.mark.visible) g.mark.position.set(g.x, 3.6, g.z);
+  const off = g.state === 'sleep' || g.state === 'eat' || (g.kind === 'camera' && SS.jamT > 0);
+  g.cone.visible = !off;
+  if (off || !cones) return;
+  g.cone.material = SS_CONE_MATS[g.state === 'chase' ? 2 : g.meter > 0.15 || g.state === 'check' ? 1 : 0];
+  const pos = g.cone.geometry.attributes.position, half = g.def.half * Math.PI / 180;
+  pos.setXYZ(0, g.x, 0.12, g.z);
+  for (let i = 0; i <= SS_RAYS; i++) {
+    const a = g.face - half + (half * 2 * i) / SS_RAYS, sx = Math.sin(a), sz = Math.cos(a);
+    let r = 0.5;
+    while (r < g.range && !ssBlockedAt(g.x + sx * r, g.z + sz * r)) r += 0.5;
+    r = Math.min(r, g.range);
+    pos.setXYZ(i + 1, g.x + sx * r, 0.12, g.z + sz * r);
+  }
+  pos.needsUpdate = true;
+}
+
+/* ============================================================
+   🕶️ 잠입 수사 — 시작 · 도구 · 줍기 · 붙잡힘 · 성공
+   ============================================================ */
+function ssBlockReason() {
+  if (state !== 'hub') return '마을(로비)에서 시작할 수 있어요';
+  if (typeof SBXNet !== 'undefined' && SBXNet.room) return '방에 있는 동안엔 잠입 수사를 할 수 없어요';
+  return '';
+}
+function ssMissionById(id) {
+  if (id === 'daily') return ssDailyMission(today());
+  return SS_MISSIONS.find(m => m.id === id) || null;
+}
+function ssStart(id) {
+  const mission = ssMissionById(id);
+  if (!mission) return false;
+  const i = SS_MISSIONS.findIndex(m => m.id === id);
+  if (i >= 0 && !ssMissionOpen(i)) { SBX.toast('🔒 앞 임무를 먼저 성공하세요'); return false; }
+  const why = ssBlockReason();
+  if (why) { SBX.toast(why); return false; }
+  closePanel();
+  if (TutState.on) tutStop();
+  clearRound();
+  buildMap(ssMapDef(mission));
+  curMode = MODES[0];
+  gravity = 20;
+  window.SBX_MP_HIDE = true;
+  if (typeof SBXNet !== 'undefined') SBXNet.setState('play');
+  players.length = 0;
+  pool.forEach(p => { if (!p.isMe) { p.alive = false; p.mesh.visible = false; p.lb.visible = false; } });
+  players.push(me);
+  const rule = mission.rule || {};
+  Object.assign(SS, {
+    on: true, mission, grid: mission.map, doors: {}, guards: [], smokes: [], fx: [], own: [], sel: 0, sneak: false,
+    t: 0, lives: 1 + ssTal('heart'), keys: 0, loot: 0, lootAll: 0, gems: 0, gemAll: 0, alerted: false, caught: 0,
+    grace: 1.5, jamT: 0, boxT: 0, freezeT: 0, stepT: 0, alarmCd: 0, hidden: false, result: null, coneAcc: 1, hudAcc: 1,
+    boxMesh: null, lockMsg: 0
+  });
+  SS.bag = S.ss.bag.filter(g => ssGadgetOpen(ssGadget(g))).map(g => ({ id: g, n: rule.gadget || 2 + ssTal('pocket') }));
+  if (!SS.bag.length) SS.bag = [{ id: 'coin', n: rule.gadget || 2 + ssTal('pocket') }];
+  ssBuildWorld(mission);
+  mission.guards.forEach(ssGuardMake);
+  SS.boxMesh = ssMesh(SS_GEO.carton, ssMat(0xc08a4a), 0, 0.85, 0);
+  SS.boxMesh.visible = false;
+  Object.assign(me, { alive: true, role: 'in', hero: false, speedT: 0, shieldT: 0, ghostT: 0, dashT: 0, ivx: 0, ivz: 0 });
+  ssPlaceMe();
+  me.mesh.visible = true;
+  me.mesh.rotation.set(0, 0, 0);
+  me.shieldMesh.visible = false;
+  applyLook(me);
+  state = 'sneak';
+  stTime = 0;
+  S.ss.stat.runs++;
+  if (id !== 'daily') S.ss.last = id;
+  ssHudShow(true);
+  SBX.banner(mission.e + ' ' + mission.n + '<br><small style="font-size:13px">' + mission.tip + '</small>', 3400);
+  persist();
+  return true;
+}
+function ssPlaceMe() {
+  me.x = SS.start.x;
+  me.z = SS.start.z;
+  me.y = 0;
+  me.vy = 0;
+  me.mface = 0;
+  me.spd = 0;
+  SBX.yaw = 0;
+}
+function ssCleanup() {
+  if (SS.group) scene.remove(SS.group);
+  SS.own.forEach(o => o.dispose());
+  SS.own = [];
+  SS.group = null;
+  SS.guards = [];
+  SS.items = [];
+  SS.lasers = [];
+  SS.smokes = [];
+  SS.fx = [];
+  SS.boxMesh = null;
+  SS.on = false;
+  SS.hidden = false;
+  me.ghostT = 0;
+  me.mesh.visible = true;
+  ssHudShow(false);
+}
+function ssSneakToggle() {
+  SS.sneak = !SS.sneak;
+  SBX.toast(SS.sneak ? '🤫 살금살금 (느리지만 조용해요)' : '🏃 빠르게 (발소리가 나요)');
+  SS.hudAcc = 1;
+}
+function ssCycleGadget() {
+  if (SS.bag.length < 2) return;
+  SS.sel = (SS.sel + 1) % SS.bag.length;
+  const g = ssGadget(SS.bag[SS.sel].id);
+  SBX.toast(g.e + ' ' + g.n + ' — ' + g.d);
+  SS.hudAcc = 1;
+  Snd.click();
+}
+const SS_USE = {
+  coin() {
+    const dx = Math.sin(me.mface), dz = Math.cos(me.mface);
+    let x = me.x, z = me.z;
+    for (let r = 0.5; r <= 9; r += 0.5) {
+      const c = ssCell(me.x + dx * r, me.z + dz * r);
+      if (ssSolid(SS.grid, SS.doors, c.x, c.y)) break;
+      x = me.x + dx * r;
+      z = me.z + dz * r;
+    }
+    ssFxAdd(ssMesh(SS_GEO.bite, ssMat(0xfacc15), x, 0.3, z), 1.5);
+    emit(x, 0.5, z, 0xfde047, 10, 4, 0.6);
+    Snd.coin();
+    ssNoise(x, z, 9);
+  },
+  smoke() {
+    const m = ssMesh(SS_GEO.smoke, ssMat(0xe2e8f0, 0.5), me.x, 1, me.z);
+    SS.smokes.push({ x: me.x, z: me.z, t: 6, mesh: m });
+    SS.guards.forEach(g => { if (g.state === 'chase') { g.state = 'search'; g.timer = 3.5; g.path = []; g.goal = null; g.meter = 0.4; } });
+    SS.coneAcc = 1;
+    Snd.burn();
+  },
+  box() {
+    SS.boxT = 9;
+    Snd.pad();
+  },
+  snack() {
+    const x = me.x, z = me.z;
+    ssFxAdd(ssMesh(SS_GEO.bite, ssMat(0x92400e), x, 0.3, z), 12);
+    SS.guards.forEach(g => {
+      if (g.kind !== 'dog' || Math.hypot(g.x - x, g.z - z) > 15) return;
+      ssSend(g, { x, z }, 'check');
+      g.bait = { x, z };
+      g.meter = 0;
+    });
+    Snd.emote();
+  },
+  jammer() {
+    SS.jamT = Math.max(SS.jamT, 10);
+    Snd.tele();
+  },
+  clock() {
+    SS.freezeT = 4;
+    SS.coneAcc = 1;
+    Snd.power();
+  }
+};
+function ssUseGadget() {
+  if (!SS.on) return false;
+  const slot = SS.bag[SS.sel];
+  if (!slot || slot.n <= 0) { Snd.deny(); SBX.toast('도구가 다 떨어졌어요 (초록 상자에서 보충)'); return false; }
+  slot.n--;
+  SS_USE[slot.id]();
+  S.ss.stat.gadgets++;
+  SS.hudAcc = 1;
+  return true;
+}
+function ssFxAdd(mesh, life) { SS.fx.push({ mesh, t: life }); }
+function ssExitReady() { return SS.loot >= SS.lootAll; }
+function ssTake(it) {
+  const gone = () => { it.taken = true; SS.group.remove(it.mesh); };
+  if (it.type === 'gem') {
+    gone();
+    SS.gems++;
+    Snd.coin();
+  } else if (it.type === 'loot') {
+    gone();
+    SS.loot++;
+    Snd.level();
+    SBX.toast(SS.mission.relic.e + ' ' + SS.mission.relic.n + ' 확보!' + (ssExitReady() ? ' 탈출구로!' : ' 하나 더 있어요'), '#fde047');
+    if (ssExitReady()) SS.exit.material = ssMat(0x22c55e);
+  } else if (it.type === 'key') {
+    gone();
+    SS.keys++;
+    Snd.buy();
+    SBX.toast('🔑 열쇠를 챙겼어요', '#fde047');
+  } else if (it.type === 'crate') {
+    gone();
+    SS.bag.forEach(s => s.n++);
+    Snd.buy();
+    SBX.toast('📦 도구를 하나씩 보충했어요', '#86efac');
+  } else if (it.type === 'switch') {
+    if (SS.jamT > 0) return;
+    SS.jamT = 12;
+    Snd.tele();
+    SBX.toast('🔘 카메라·레이저가 12초 동안 꺼졌어요', '#67e8f9');
+  } else if (it.type === 'exit' && ssExitReady()) ssWin();
+}
+function ssDoorCheck(it) {
+  if (Math.abs(me.x - it.x) > 2.5 || Math.abs(me.z - it.z) > 2.5) return;
+  if (SS.keys <= 0) {
+    if (SS.lockMsg <= 0) { SS.lockMsg = 3; SBX.toast('🔒 열쇠가 필요해요'); Snd.deny(); }
+    return;
+  }
+  SS.keys--;
+  it.taken = true;
+  SS.doors[it.key] = 1;
+  SS.group.remove(it.mesh);
+  const i = walls.findIndex(w => w.x0 === it.box.x0 && w.z0 === it.box.z0 && w.x1 === it.box.x1 && w.z1 === it.box.z1);
+  if (i >= 0) walls.splice(i, 1);
+  Snd.power();
+  SBX.toast('🔓 문을 열었어요', '#86efac');
+}
+function ssItemsUpdate(dt) {
+  if (SS.lockMsg > 0) SS.lockMsg -= dt;
+  for (let i = 0; i < SS.items.length && SS.on; i++) {
+    const it = SS.items[i];
+    if (it.taken) continue;
+    if (it.type === 'gem' || it.type === 'loot' || it.type === 'key') it.mesh.rotation.y += dt * 1.8;
+    if (it.type === 'door') ssDoorCheck(it);
+    else if (Math.hypot(me.x - it.x, me.z - it.z) < 1.3) ssTake(it);
+  }
+}
+function ssCaught(g) {
+  if (!SS.on || SS.grace > 0) return;
+  SS.lives--;
+  SS.caught++;
+  SS.alerted = true;
+  S.ss.stat.caught++;
+  camShake(0.6, 0.4);
+  Snd.lose();
+  if (SS.lives <= 0) { ssFinish(false, g.def.e + ' ' + g.def.n + '에게 붙잡혔어요'); return; }
+  SBX.banner('💗 간신히 빠져나왔어요!<br><small style="font-size:13px">남은 기회 ' + SS.lives + ' · 시작 지점에서 다시</small>', 2200);
+  ssPlaceMe();
+  SS.grace = 3;
+  SS.guards.forEach(o => {
+    o.meter = 0;
+    if (o.kind === 'camera') return;
+    o.x = o.home.x;
+    o.z = o.home.z;
+    o.path = [];
+    o.goal = null;
+    o.wp = 1;
+    o.state = o.kind === 'sleeper' ? 'sleep' : 'idle';
+  });
+}
+// 성공했을 때 이번 판에서 만족한 별 (1 성공 · 2 무발각 · 4 보석 전부)
+function ssBitsNow() { return 1 | (SS.alerted ? 0 : 2) | (SS.gems >= SS.gemAll ? 4 : 0); }
+function ssRewardFor(mission, bits, time) {
+  const old = S.ss.stars[mission.id] | 0, fresh = bits & ~old;
+  const half = Math.round(mission.coins * 0.4);
+  const fast = time <= mission.par && !S.ss.fast[mission.id];
+  const coins = ((fresh & 1) ? mission.coins : 0) + ((fresh & 2) ? half : 0) + ((fresh & 4) ? half : 0) + (fast ? 30 : 0);
+  return { fresh, fast, coins };
+}
+function ssClaimSets() {
+  let coins = 0;
+  SS_SETS.forEach(set => {
+    if (S.ss.sets[set.id] || !set.ids.every(id => S.ss.stars[id] & 1)) return;
+    S.ss.sets[set.id] = 1;
+    coins += set.coins;
+    SBX.toast('🏛️ 전시실 완성: ' + set.n + ' (+' + set.coins + ')', '#fde047');
+  });
+  return coins;
+}
+function ssWin() { ssFinish(true, ''); }
+function ssFinish(ok, why) {
+  if (!SS.on) return null;
+  const mission = SS.mission, time = Math.round(SS.t * 10) / 10;
+  const res = { ok, why, mission, time, bits: 0, fresh: 0, coins: 0, gems: SS.gems, gemAll: SS.gemAll, quit: why === 'quit', fast: false, note: '' };
+  if (ok) {
+    res.bits = ssBitsNow();
+    S.ss.stat.clears++;
+    S.ss.stat.gems += SS.gems;
+    if (res.bits & 2) S.ss.stat.ghost++;
+    if (mission.id === 'daily') {
+      if (S.ss.day.done !== mission.date) {
+        S.ss.day.streak = S.ss.day.done === ssYesterday(mission.date) ? S.ss.day.streak + 1 : 1;
+        S.ss.day.done = mission.date;
+        S.ss.stat.daily++;
+        const bonus = Math.min(7, S.ss.day.streak) * 10 + ((res.bits & 2) ? 40 : 0) + ((res.bits & 4) ? 30 : 0);
+        res.coins = mission.coins + bonus;
+        res.note = '🔥 ' + S.ss.day.streak + '일 연속 · 보너스 +' + bonus;
+        seasonAdd(20);
+      } else res.note = '오늘 보상은 이미 받았어요';
+    } else {
+      const r = ssRewardFor(mission, res.bits, time);
+      res.fresh = r.fresh;
+      res.fast = r.fast;
+      res.coins = r.coins;
+      S.ss.stars[mission.id] = (S.ss.stars[mission.id] | 0) | res.bits;
+      if (r.fast) S.ss.fast[mission.id] = 1;
+      if (!S.ss.best[mission.id] || time < S.ss.best[mission.id]) { S.ss.best[mission.id] = time; res.record = true; }
+      if (r.fresh) seasonAdd(10 * ssBitCount(r.fresh));
+      res.coins += ssClaimSets();
+      if (!res.coins) res.note = '새로 딴 별이 없어서 코인은 없어요';
+    }
+    if (res.coins) {
+      S.coins += res.coins;
+      S.xp += Math.round(res.coins / 4);
+      SBX.award(res.coins);
+    }
+  }
+  if (!res.quit) {
+    S.ss.log.unshift({ n: mission.e + ' ' + mission.n, ok, s: ssBitCount(res.bits), t: time, d: today() });
+    if (S.ss.log.length > 10) S.ss.log.length = 10;
+  }
+  ssCleanup();
+  SS.result = res;
+  checkAchievements();
+  refreshTitles();
+  persist();
+  enterHub();
+  refreshCoinUi();
+  openPanel('sneakend');
+  if (ok) Snd.win();
+  return res;
+}
+function ssUpdate(dt) {
+  if (!SS.on || state !== 'sneak') return;
+  SS.t += dt;
+  ['grace', 'jamT', 'boxT', 'freezeT', 'alarmCd'].forEach(k => { if (SS[k] > 0) SS[k] -= dt; });
+  const moving = me.spd > 0.5;
+  const c = ssCell(me.x, me.z), tile = ssTile(SS.grid, c.x, c.y);
+  const hiddenNow = !moving && (tile === 'h' || SS.boxT > 0) && !SS.guards.some(g => g.state === 'chase' && g.seen);
+  if (hiddenNow && !SS.hidden && tile === 'h') S.ss.stat.hides++;
+  SS.hidden = hiddenNow;
+  me.ghostT = hiddenNow && SS.boxT <= 0 ? 0.2 : 0;
+  SS.boxMesh.visible = SS.boxT > 0;
+  SS.boxMesh.position.set(me.x, 0.85, me.z);
+  me.mesh.visible = !(SS.boxT > 0);
+  // 발소리: 뛰거나, 삐걱 마루를 살금살금이 아니게 밟으면 소리가 나요
+  SS.stepT -= dt;
+  if (moving && !SS.sneak && SS.stepT <= 0) {
+    SS.stepT = 0.45;
+    const quiet = (1 - 0.2 * ssTal('shoes')) * ((SS.mission.rule && SS.mission.rule.noise) || 1);
+    const creak = tile === 'n';
+    ssNoise(me.x, me.z, (creak ? 9 : 4.2) * quiet);
+    if (creak) { Snd.tick(); emit(me.x, 0.2, me.z, 0xb45309, 4, 2, 0.4); }
+  }
+  SS.lasers.forEach(l => {
+    l.on = SS.jamT <= 0 && (SS.t + l.phase) % 3.6 < 2;
+    l.mesh.visible = l.on;
+    if (l.on && SS.grace <= 0 && Math.abs(me.x - l.x) < 0.9 && Math.abs(me.z - l.z) < 0.9) ssAlarm(l.x, l.z, '레이저에 닿았어요');
+  });
+  for (let i = SS.smokes.length - 1; i >= 0; i--) {
+    const s = SS.smokes[i];
+    s.t -= dt;
+    s.mesh.rotation.y += dt;
+    if (s.t <= 0) { SS.group.remove(s.mesh); SS.smokes.splice(i, 1); SS.coneAcc = 1; }
+  }
+  for (let i = SS.fx.length - 1; i >= 0; i--) {
+    SS.fx[i].t -= dt;
+    if (SS.fx[i].t <= 0) { SS.group.remove(SS.fx[i].mesh); SS.fx.splice(i, 1); }
+  }
+  SS.coneAcc += dt;
+  const redraw = SS.coneAcc >= 0.08;
+  if (redraw) SS.coneAcc = 0;
+  for (let i = 0; i < SS.guards.length && SS.on; i++) {
+    const g = SS.guards[i];
+    ssGuardUpdate(g, dt);
+    if (!SS.on) return;
+    if (g.bait && g.state !== 'chase' && Math.hypot(g.x - g.bait.x, g.z - g.bait.z) < 2.3) {
+      g.state = 'eat';
+      g.timer = 8;
+      g.bait = null;
+      g.path = [];
+      g.goal = null;
+    }
+    ssGuardDraw(g, dt, redraw);
+  }
+  if (SS.on) ssItemsUpdate(dt);
+}
+
+/* ============================================================
+   🕶️ 잠입 수사 — 화면 (HUD · 조작 · 카메라 · 미니맵)
+   ============================================================ */
+const SsUI = { box: null, info: null, meter: null, sneak: null, zoom: null, quit: null };
+function ssBuildHud() {
+  const hud = document.getElementById('hud');
+  if (!hud || SsUI.box) return;
+  SsUI.box = el('div', { id: 'ssHud', style: 'display:none' });
+  const left = el('div', { style: 'position:absolute;left:10px;top:82px;width:min(210px,44vw);display:flex;flex-direction:column;gap:4px;z-index:6;pointer-events:none' });
+  SsUI.meter = nwMeter('#f97316');
+  SsUI.info = el('div', { style: 'font-size:12px;font-weight:800;background:#0f172acc;border-radius:8px;padding:5px 8px;line-height:1.6' });
+  left.append(SsUI.meter.wrap, SsUI.info);
+  const side = el('div', { style: 'position:absolute;right:136px;top:8px;z-index:7;display:flex;flex-direction:column;gap:6px;align-items:flex-end' });
+  const button = (text, color) => el('button', { className: 'btn', style: 'min-height:44px;font-size:13px;white-space:nowrap;background:' + color }, text);
+  SsUI.sneak = button('', '#334155');
+  SsUI.swap = button('🔄 도구 바꾸기', '#334155');
+  SsUI.use = button('', '#7c3aed');
+  SsUI.zoom = button('🔍 시야', '#334155');
+  SsUI.quit = button('🚪 철수', '#dc2626');
+  side.append(SsUI.use, SsUI.sneak, SsUI.swap, SsUI.zoom, SsUI.quit);
+  SsUI.side = side;
+  SsUI.box.append(left, side);
+  hud.appendChild(SsUI.box);
+  const press = (b, fn) => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!UI.cur) fn(); });
+  press(SsUI.use, ssUseGadget);
+  press(SsUI.sneak, ssSneakToggle);
+  press(SsUI.swap, ssCycleGadget);
+  press(SsUI.zoom, ssZoom);
+  SsUI.quit.onclick = () => openPanel('sneakquit');
+}
+function ssZoom() {
+  S.ss.zoom = S.ss.zoom === 1 ? 1.3 : S.ss.zoom === 1.3 ? 0.8 : 1;
+  persist();
+}
+function ssHudShow(on) {
+  ssBuildHud();
+  if (!SsUI.box) return;
+  SsUI.box.style.display = on ? 'block' : 'none';
+  UI.status.style.visibility = UI.lvl.style.visibility = UI.emoteBtn.style.visibility = on ? 'hidden' : '';
+  const jump = document.querySelector('.ab');
+  if (jump) jump.style.display = on ? 'none' : '';
+  const touch = document.body.classList.contains('touch');
+  // 터치 기기는 둥근 버튼을 쓰고, 마우스만 있으면 오른쪽 줄 버튼을 써요
+  SsUI.use.style.display = SsUI.sneak.style.display = SsUI.swap.style.display = touch ? 'none' : '';
+  const narrow = innerWidth < 560;
+  SsUI.side.style.right = narrow ? '8px' : '136px';
+  SsUI.side.style.top = narrow ? (S.set.minimap ? '306px' : '120px') : '8px';
+  UI.role.style.maxWidth = on && narrow ? '36vw' : '58vw';
+  UI.role.style.overflow = 'hidden';
+  UI.role.style.whiteSpace = on && narrow ? 'nowrap' : '';
+  if (!on) return;
+  UI.role.textContent = '🕶️ 잠입 수사 · ' + SS.mission.n;
+  UI.role.style.background = '#1f2937e6';
+}
+function ssButtonLabels() {
+  const slot = SS.bag[SS.sel], g = ssGadget(slot.id);
+  const labels = [g.e + '<br>×' + slot.n, SS.sneak ? '🤫<br>살금' : '🏃<br>빠름', '🔄<br>도구'];
+  labels.forEach((t, i) => {
+    const b = document.getElementById('btnA' + (i + 1));
+    if (b && b.innerHTML !== t) b.innerHTML = t;
+  });
+  const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  set(SsUI.use, g.e + ' ' + g.n + ' ×' + slot.n);
+  set(SsUI.sneak, SS.sneak ? '🤫 살금살금' : '🏃 빠르게');
+}
+function ssHudRefresh() {
+  if (!SS.on || !SsUI.box) return;
+  const worst = SS.guards.reduce((a, g) => Math.max(a, g.state === 'chase' ? 1 : g.meter), 0);
+  nwMeterSet(SsUI.meter, worst, SS.hidden ? '🫥 숨었어요' : worst >= 1 ? '❗ 들켰어요!' : worst > 0.05 ? '👀 눈치채는 중' : '🌑 안전');
+  let html = '💼 ' + SS.loot + '/' + SS.lootAll + ' · 💎 ' + SS.gems + '/' + SS.gemAll + (SS.keys ? ' · 🔑 ' + SS.keys : '') + '<br>' + '💗'.repeat(Math.max(0, SS.lives)) + (SS.alerted ? ' · 무발각 실패' : ' · 👻 무발각');
+  if (SS.jamT > 0) html += '<br>📡 감시 장치 꺼짐 ' + Math.ceil(SS.jamT);
+  if (SS.boxT > 0) html += '<br>📦 상자 ' + Math.ceil(SS.boxT);
+  if (SS.freezeT > 0) html += '<br>⏱️ 멈춤 ' + Math.ceil(SS.freezeT);
+  if (SsUI.info.innerHTML !== html) SsUI.info.innerHTML = html;
+  ssButtonLabels();
+}
+function ssHeader() {
+  UI.time.textContent = '⏱️ ' + Math.floor(SS.t) + 's';
+  UI.alive.textContent = ssExitReady() ? '🚪 탈출구로 돌아가세요' : '💼 물건을 찾으세요 · 목표 ' + SS.mission.par + 's';
+}
+const _updateMeBase6 = updateMe;
+updateMe = function (dt) {
+  if (state !== 'sneak' || !SS.on) { _updateMeBase6(dt); return; }
+  const a1 = SBX.eat('a1'), a2 = SBX.eat('a2'), a3 = SBX.eat('a3');
+  SBX.yaw = 0;
+  ssHeader();
+  if (UI.cur) { me.spd = 0; return; }
+  const mv = SBX.move();
+  const speed = (SS.sneak ? 2.9 : 5.6) * (1 + 0.06 * ssTal('legs'));
+  const pos = { x: me.x + mv.x * speed * dt, z: me.z + mv.z * speed * dt };
+  SBX.collide(pos, walls, 0.6);
+  me.x = pos.x;
+  me.z = pos.z;
+  me.y = 0;
+  me.spd = mv.mag * speed;
+  if (mv.mag > 0.1) me.mface = Math.atan2(mv.x, mv.z);
+  me.face = me.mface;
+  if (a1) ssUseGadget();
+  if (a2) ssSneakToggle();
+  if (a3) ssCycleGadget();
+  ssUpdate(dt);
+  if (!SS.on) return;
+  SS.hudAcc += dt;
+  if (SS.hudAcc >= 0.12) { SS.hudAcc = 0; ssHudRefresh(); }
+};
+const _updateCameraBase6 = updateCamera;
+updateCamera = function () {
+  if (state !== 'sneak' || !SS.on) { _updateCameraBase6(); return; }
+  const k = S.ss.zoom || 1;
+  // 세로 화면에서는 좌우가 좁으니 조금 더 높이 올라가요
+  const tall = cam.aspect < 1 ? 1.3 : 1;
+  // 지도 가운데 쪽을 함께 비춰서 멀리 있는 경비도 보이게 해요 (확대할수록 나를 따라가요)
+  const follow = k < 1 ? 0.85 : k > 1 ? 0.25 : 0.5, tx = me.x * follow, tz = me.z * follow;
+  cam.position.set(tx, 29 * k * tall, tz + 14 * k * tall);
+  cam.lookAt(tx, 0, tz);
+  applyShake(cam, 0.016);
+};
+const _clearRoundBase6 = clearRound;
+clearRound = function () {
+  if (SS.on) ssCleanup();
+  _clearRoundBase6();
+};
+const _drawMinimapBase6 = drawMinimap;
+drawMinimap = function () {
+  _drawMinimapBase6();
+  if (!SS.on) return;
+  const g = UI.mini.getContext('2d'), k = UI.mini.width / (AR * 2);
+  const dot = (o, color, s) => { g.fillStyle = color; g.fillRect((o.x + AR) * k - s / 2, (o.z + AR) * k - s / 2, s, s); };
+  const colors = { loot: '#f59e0b', gem: '#38bdf8', key: '#fde047', exit: '#22c55e', crate: '#4ade80', switch: '#67e8f9', door: '#a16207' };
+  SS.items.forEach(it => { if (!it.taken) dot(it, colors[it.type], it.type === 'gem' ? 3 : 5); });
+  SS.guards.forEach(o => {
+    dot(o, o.kind === 'camera' ? '#c4b5fd' : '#ef4444', 4.5);
+    if (!ssTal('eyes') || !o.cone.visible) return;
+    g.strokeStyle = '#fde04799';
+    g.beginPath();
+    g.moveTo((o.x + AR) * k, (o.z + AR) * k);
+    g.lineTo((o.x + Math.sin(o.face) * o.range + AR) * k, (o.z + Math.cos(o.face) * o.range + AR) * k);
+    g.stroke();
+  });
+  dot(me, '#22d3ee', 5);
+};
+
+/* ============================================================
+   🕶️ 잠입 수사 — 패널 (임무 · 오늘 · 도구 · 특기 · 전시실 · 도감 · 기록)
+   ============================================================ */
+let ssTab = 'mission';
+let ssPick = 'bakery';
+const SS_TABS = [['mission', '🗺️ 임무'], ['daily', '📅 오늘'], ['bag', '🎒 도구'], ['skill', '🌑 특기'], ['hall', '🏛️ 전시실'], ['dex', '📖 도감'], ['rec', '📊 기록']];
+function ssStarText(bits) { return [1, 2, 4].map(b => (bits & b) ? '⭐' : '☆').join(''); }
+function ssMissionsHtml() {
+  return '<div style="font-size:12px;opacity:.8">⭐ 성공 · ⭐ 한 번도 안 들키기 · ⭐ 보석 전부</div>' + SS_MISSIONS.map((m, i) => {
+    const open = ssMissionOpen(i), best = S.ss.best[m.id];
+    const info = open
+      ? '<b>' + (i + 1) + '. ' + m.e + ' ' + m.n + '</b> ' + ssStarText(S.ss.stars[m.id] | 0) + (S.ss.fast[m.id] ? ' ⚡' : '') +
+        '<div style="font-size:12px;opacity:.75">목표 ' + m.par + '초' + (best ? ' · 최고 ' + best + '초' : '') + ' · 첫 성공 🪙 ' + m.coins + '</div>'
+      : '<b>' + (i + 1) + '. 🔒 잠긴 임무</b><div style="font-size:12px;opacity:.6">앞 임무를 성공하면 열려요</div>';
+    return nwBox(nwRow(info, nwBtn('g', 'data-ssm="' + m.id + '"', '살펴보기', !open)));
+  }).join('');
+}
+function ssDailyHtml() {
+  const m = ssDailyMission(today()), done = S.ss.day.done === m.date;
+  const alive = done || S.ss.day.done === ssYesterday(m.date);
+  return nwBox('<b>' + m.e + ' ' + m.n + '</b><div style="font-size:13px;margin:5px 0">' + m.story + '</div>' +
+    '<div style="font-size:12px;opacity:.8">기본 🪙 ' + m.coins + ' + 연속 보너스(최대 70) + 무발각 40 + 보석 30</div>' +
+    '<div style="font-size:13px;margin:6px 0">🔥 연속 ' + (alive ? S.ss.day.streak : 0) + '일 ' + (done ? '· ✅ 오늘 보상 받음' : '') + '</div>' +
+    nwBtn('g', 'data-ssm="daily"', done ? '연습으로 다시 하기' : '살펴보기'));
+}
+function ssBagHtml() {
+  return '<div style="font-size:12px;opacity:.8">임무에 가져갈 도구를 2개까지 골라요. 모은 별 ⭐ ' + ssStarTotal() + '</div>' + SS_GADGETS.map(g => {
+    const open = ssGadgetOpen(g), on = S.ss.bag.includes(g.id);
+    const info = '<b>' + g.e + ' ' + g.n + '</b><div style="font-size:12px;opacity:.8">' + g.d + '</div>';
+    return nwBox(nwRow(info, nwBtn(on ? 'g' : '', 'data-ssg="' + g.id + '"', !open ? '⭐ ' + g.need : on ? '✓ 챙김' : '챙기기', !open)));
+  }).join('');
+}
+function ssSkillHtml() {
+  return '<div style="font-size:13px">🎖️ 쓸 수 있는 잠입 배지 <b>' + ssBadges() + '</b> <small style="opacity:.7">(새 별 1개 = 배지 1개)</small></div>' + SS_SKILLS.map(t => {
+    const lv = ssTal(t.id), full = lv >= t.max;
+    const info = '<b>' + t.e + ' ' + t.n + '</b> <small>Lv.' + lv + '/' + t.max + '</small><div style="font-size:12px;opacity:.8">' + t.d(lv) + (full ? '' : ' → ' + t.d(lv + 1)) + '</div>' + bar(lv / t.max * 100, '#a78bfa');
+    return nwBox(nwRow(info, nwBtn('o', 'data-sst="' + t.id + '"', full ? '최대' : '🎖️ ' + ssTalCost(t), full || ssBadges() < ssTalCost(t))));
+  }).join('');
+}
+function ssHallHtml() {
+  return SS_SETS.map(set => {
+    const items = set.ids.map(id => {
+      const m = SS_MISSIONS.find(x => x.id === id), got = S.ss.stars[id] & 1;
+      return '<div style="font-size:12px;margin:4px 0;opacity:' + (got ? 1 : 0.5) + '">' + (got ? m.relic.e + ' <b>' + m.relic.n + '</b> · ' + m.relic.d : '❔ ??? · ' + m.n + ' 임무에서 되찾아요') + '</div>';
+    }).join('');
+    return nwBox('<b>' + set.n + '</b> <small>' + (S.ss.sets[set.id] ? '완성 ✓' : '완성 보상 🪙 ' + set.coins) + '</small>' + items);
+  }).join('');
+}
+function ssDexHtml() {
+  return Object.keys(SS_GUARDS).map(k => {
+    const d = SS_GUARDS[k];
+    if (!S.ss.seen[k]) return nwBox('<b>❔ ???</b><div style="font-size:12px;opacity:.6">아직 만난 적이 없어요</div>');
+    return nwBox('<b>' + d.e + ' ' + d.n + '</b><div style="font-size:12px;opacity:.85">' + d.d + '</div><div style="font-size:12px;color:#7dd3fc">시야 거리 ' + d.range + ' · 시야각 ' + d.half * 2 + '°' + (d.hear ? ' · 청각 ×' + d.hear : '') + '</div>');
+  }).join('');
+}
+function ssRecordHtml() {
+  const s = S.ss.stat;
+  const rows = [['출동', s.runs], ['성공', s.clears], ['무발각 성공', s.ghost], ['붙잡힘', s.caught], ['모은 보석', s.gems], ['쓴 도구', s.gadgets], ['옷장에 숨기', s.hides], ['오늘의 임무 성공', s.daily]];
+  let h = '<table style="width:100%;font-size:13px">' + rows.map(r => '<tr><td style="opacity:.75">' + r[0] + '</td><td style="text-align:right"><b>' + r[1] + '</b></td></tr>').join('') + '</table><hr style="opacity:.2">';
+  if (!S.ss.log.length) return h + '<p style="font-size:13px;opacity:.7">아직 수사 기록이 없어요.</p>';
+  return h + S.ss.log.map(l => '<div style="font-size:12px;margin:3px 0">' + (l.ok ? '🏆' : '🚨') + ' ' + escapeHtml(l.n) + ' · ⭐' + (l.s | 0) + ' · ' + (+l.t || 0) + '초 <small style="opacity:.6">' + escapeHtml(l.d) + '</small></div>').join('');
+}
+function ssQuery(sel, fn) { UI.panelBox.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b.dataset)); }
+function renderSneak() {
+  if (SS.on) { renderSneakQuit(); return; }
+  let h = panelHead('🕶️ 잠입 수사 <small style="opacity:.8">⭐ ' + ssStarTotal() + '/' + SS_MISSIONS.length * 3 + '</small>');
+  h += '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px">' + SS_TABS.map(t => nwBtn(ssTab === t[0] ? 'g' : '', 'data-sstab="' + t[0] + '"', t[1])).join('') + '</div>';
+  h += ({ mission: ssMissionsHtml, daily: ssDailyHtml, bag: ssBagHtml, skill: ssSkillHtml, hall: ssHallHtml, dex: ssDexHtml, rec: ssRecordHtml }[ssTab] || ssMissionsHtml)();
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  ssQuery('[data-sstab]', d => { ssTab = d.sstab; Snd.click(); renderSneak(); });
+  ssQuery('[data-ssm]', d => { ssPick = d.ssm; openPanel('sneakbrief'); });
+  ssQuery('[data-ssg]', d => { ssBagToggle(d.ssg); renderSneak(); });
+  ssQuery('[data-sst]', d => { ssLearn(d.sst); renderSneak(); });
+}
+// 작전 지도: 벽 · 목표 · 경비의 순찰 길을 미리 보여 줘요
+function ssDrawPlan(canvas, mission) {
+  const g = canvas.getContext('2d'), s = canvas.width / SS_COLS;
+  const paint = { '#': '#64748b', S: '#22d3ee', X: '#22c55e', L: '#f59e0b', g: '#38bdf8', K: '#fde047', D: '#a16207', h: '#7c3aed', z: '#ef4444', W: '#06b6d4', n: '#78350f', c: '#4ade80' };
+  const mid = (cx, cy) => [(cx + 0.5) * s, (cy + 0.5) * s];
+  g.fillStyle = '#0f172a';
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  mission.map.forEach((row, cy) => {
+    for (let cx = 0; cx < row.length; cx++) {
+      const color = paint[row[cx]];
+      if (!color) continue;
+      const pad = row[cx] === '#' ? 0.5 : s * 0.2;
+      g.fillStyle = color;
+      g.fillRect(cx * s + pad, cy * s + pad, s - pad * 2, s - pad * 2);
+    }
+  });
+  mission.guards.forEach(spec => {
+    const start = spec.path ? spec.path[0] : [spec.x, spec.y];
+    if (spec.path) {
+      g.strokeStyle = '#f8717188';
+      g.lineWidth = 2;
+      g.setLineDash([4, 3]);
+      g.beginPath();
+      g.moveTo(...mid(start[0], start[1]));
+      let prev = { x: start[0], y: start[1] };
+      spec.path.slice(1).concat([start]).forEach(wp => {
+        const next = { x: wp[0], y: wp[1] };
+        ssPath(mission.map, {}, prev, next).forEach(p => { const c = ssCell(p.x, p.z); g.lineTo(...mid(c.x, c.y)); });
+        prev = next;
+      });
+      g.stroke();
+      g.setLineDash([]);
+    }
+    g.font = Math.floor(s * 0.9) + 'px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(SS_GUARDS[spec.t].e, ...mid(start[0], start[1]));
+  });
+}
+function renderSneakBrief() {
+  const m = ssMissionById(ssPick);
+  if (!m) { renderSneak(); return; }
+  let h = panelHead(m.e + ' ' + m.n);
+  h += '<div style="font-size:13px;line-height:1.6">' + m.story + '<br><span style="color:#fde047">💡 ' + m.tip + '</span></div>';
+  h += '<canvas id="ssPlan" width="300" height="260" style="display:block;margin:8px auto;max-width:100%;border-radius:8px"></canvas>';
+  h += '<div style="font-size:11px;opacity:.8;text-align:center">🟦 시작/보석 · 🟩 탈출구 · 🟧 목표 · 🟪 옷장 · 🟨 열쇠 · 🟥 레이저 · 점선 = 순찰 길</div>';
+  h += '<div style="font-size:13px;margin:6px 0">가져갈 도구: ' + S.ss.bag.filter(id => ssGadgetOpen(ssGadget(id))).map(id => ssGadget(id).e + ' ' + ssGadget(id).n).join(' · ') + '</div>';
+  h += '<div style="display:flex;gap:6px;flex-wrap:wrap">' + nwBtn('g', 'id="ssGo"', '🕶️ 잠입 시작') + nwBtn('', 'id="ssBagGo"', '🎒 도구 바꾸기') + nwBtn('', 'id="ssBack"', '↩ 목록') + '</div>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  ssDrawPlan($('ssPlan'), m);
+  $('ssGo').onclick = () => ssStart(m.id);
+  $('ssBagGo').onclick = () => { ssTab = 'bag'; openPanel('sneak'); };
+  $('ssBack').onclick = () => openPanel('sneak');
+}
+function renderSneakQuit() {
+  if (!SS.on) { closePanel(); return; }
+  UI.panelBox.innerHTML = panelHead('⏸️ 잠시 멈춤') + '<p style="font-size:14px">창이 열려 있는 동안은 모두 멈춰 있어요. 철수하면 이번 판 보상은 없어요.</p><p style="font-size:13px;color:#fde047">💡 ' + SS.mission.tip + '</p>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap">' + nwBtn('g', 'id="ssResume"', '▶ 계속하기') + nwBtn('o', 'id="ssRetry"', '🔁 처음부터') + nwBtn('r', 'id="ssLeave"', '🚪 철수하기') + '</div>';
+  bindClose();
+  $('ssResume').onclick = closePanel;
+  $('ssRetry').onclick = () => { const id = SS.mission.id; ssCleanup(); enterHub(); ssStart(id); };
+  $('ssLeave').onclick = () => { closePanel(); ssFinish(false, 'quit'); };
+}
+function renderSneakEnd() {
+  const r = SS.result;
+  if (!r) { renderSneak(); return; }
+  let h = panelHead(r.ok ? '🏆 임무 성공!' : r.quit ? '🚪 철수' : '🚨 임무 실패');
+  h += '<div style="font-size:14px;line-height:1.8">' + r.mission.e + ' ' + r.mission.n;
+  if (r.ok) {
+    h += '<br><span style="font-size:22px">' + ssStarText(r.bits) + '</span><br>⏱️ ' + r.time + '초' + (r.record ? ' · 새 기록!' : '') + (r.fast ? ' · ⚡ 번개 메달' : '') + '<br>💎 보석 ' + r.gems + '/' + r.gemAll + ((r.bits & 2) ? ' · 👻 한 번도 안 들켰어요' : '') + '<br>🪙 <b>+' + r.coins + '</b>';
+    if (r.note) h += '<br><small style="opacity:.8">' + r.note + '</small>';
+    if (r.mission.id !== 'daily') h += '<br><small>' + r.mission.relic.e + ' ' + r.mission.relic.n + ' 을(를) 전시실에 돌려놓았어요</small>';
+  } else if (!r.quit) h += '<br>' + r.why + '<br><span style="color:#fde047;font-size:13px">💡 ' + r.mission.tip + '</span>';
+  h += '</div>';
+  const i = SS_MISSIONS.findIndex(m => m.id === r.mission.id);
+  const next = r.ok && i >= 0 ? SS_MISSIONS[i + 1] : null;
+  h += '<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">' + (next ? nwBtn('g', 'id="ssNext"', '▶ 다음 임무') : '') + nwBtn('o', 'id="ssAgain"', '🔁 다시 하기') + nwBtn('', 'id="ssDesk"', '🗺️ 임무 목록') + '</div>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  if (next) $('ssNext').onclick = () => { ssPick = next.id; openPanel('sneakbrief'); };
+  $('ssAgain').onclick = () => ssStart(r.mission.id);
+  $('ssDesk').onclick = () => { ssTab = 'mission'; openPanel('sneak'); };
+}
+MENU_ITEMS.push(['sneak', '🕶️', '잠입 수사']);
+PANEL_EXT.sneak = renderSneak;
+PANEL_EXT.sneakbrief = renderSneakBrief;
+PANEL_EXT.sneakquit = renderSneakQuit;
+PANEL_EXT.sneakend = renderSneakEnd;
+const _renderMenuBase6 = renderMenu;
+renderMenu = function () {
+  _renderMenuBase6();
+  const ready = S.ss.day.done !== today() || SS_SKILLS.some(t => ssTal(t.id) < t.max && ssBadges() >= ssTalCost(t));
+  const b = UI.panelBox.querySelector('[data-m="sneak"]');
+  if (ready && b) b.insertAdjacentHTML('beforeend', ' <span style="color:#a78bfa">●</span>');
+};
+
+// 접속 직후 잠입을 시작하면 마을 튜토리얼이 화면을 가리지 않게 해요
+const _tutStartBase = tutStart;
+tutStart = function (force) {
+  if (SS.on) return;
+  _tutStartBase(force);
+};
+
+// ---------- 로비 발판 · 업적 · 칭호 · 팁 · 소식 ----------
+HUB_PADS.push({ id: 'sneak', x: 0, z: -18, r: 2.6, color: 0x64748b, label: '🕶️ 잠입 수사' });
+const _onPadBase6 = onPad;
+onPad = function (id) {
+  if (id !== 'sneak') { _onPadBase6(id); return; }
+  Snd.click();
+  openPanel('sneak');
+};
+ACHIEVEMENTS.push(
+  { id: 'a_ss_first', t: '첫 잠입 성공', test: s => s.ss.stat.clears >= 1, r: 50 },
+  { id: 'a_ss_ghost', t: '무발각 성공 5번', test: s => s.ss.stat.ghost >= 5, r: 200 },
+  { id: 'a_ss_half', t: '잠입 임무 7곳 성공', test: s => SS_MISSIONS.filter(m => s.ss.stars[m.id] & 1).length >= 7, r: 300 },
+  { id: 'a_ss_all', t: '괴도의 은신처까지 모두 성공', test: s => SS_MISSIONS.every(m => s.ss.stars[m.id] & 1), r: 900 },
+  { id: 'a_ss_star', t: '잠입 별 전부 모으기', test: s => ssStarTotal(s) >= SS_MISSIONS.length * 3, r: 2000 },
+  { id: 'a_ss_gem', t: '잠입 보석 100개', test: s => s.ss.stat.gems >= 100, r: 250 },
+  { id: 'a_ss_day', t: '오늘의 임무 7번 성공', test: s => s.ss.stat.daily >= 7, r: 350 },
+  { id: 'a_ss_skill', t: '잠입 특기 하나 끝까지 배우기', test: s => SS_SKILLS.some(t => (s.ss.tal[t.id] | 0) >= t.max), r: 150 }
+);
+TITLES.push(
+  { n: '그림자 탐정', cond: '무발각 성공 10번', test: s => s.ss.stat.ghost >= 10 },
+  { n: '괴도 잡는 사람', cond: '괴도의 은신처 성공', test: s => (s.ss.stars.lair & 1) === 1 }
+);
+TIPS.gen.push(
+  '🕶️ 로비 북쪽 회색 발판에서 잠입 수사를 시작해요.',
+  '🤫 잠입 중 살금살금 걸으면 발소리가 나지 않고 덜 들켜요.'
+);
+NEWS.unshift({ v: '3.3', d: '잠입 수사', t: '🕶️ 숨바꼭질 잠입 모드가 생겼어요',
+  body: '경비의 시선을 피해 괴도가 숨긴 마을 물건을 되찾아요. 임무 14곳과 날마다 바뀌는 오늘의 임무, 경비 6종, 도구 6종, 특기 6종, 전시실이 있어요.' });
 
 {const _ib=endRound;endRound=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
