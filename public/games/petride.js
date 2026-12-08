@@ -4,6 +4,7 @@
    - 펫 할 일 · 나이 · 네온/메가 네온 · 레이스 · 하늘 고리 · 액세서리
    - 날씨 · 낚시 · 텃밭 · 요리 · 어질리티 · 깜짝 이벤트
    - 펫 배틀: 속성 · 리그 · 친선 매치 · 배틀 탑 · 야생 펫
+   - 마을 생활: 펫 택배 · 마당 꾸미기 · 펫 콘테스트
    ===================================================================== */
 (() => {
 'use strict';
@@ -660,9 +661,19 @@ function makePetObj(p) {
   g.add(tag);
   return o;
 }
+// 펫마다 새로 만든 재질 · 이름표 그림 · 전용 도형은 지울 때 함께 비워요 (공용 도형은 남겨요)
+function petDispose(g) {
+  if (!g) return;
+  scene.remove(g);
+  (g.userData.mats || []).forEach(m => m.dispose());
+  g.traverse(o => {
+    if (o.isSprite) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+    else if (o.isMesh && o.geometry !== BOX && o.geometry !== SPH && o.geometry !== CYL && o.geometry !== CON && o.geometry !== LIMB) { o.geometry.dispose(); o.material.dispose(); }
+  });
+}
 function refreshPets() {
-  if (mainPet) scene.remove(mainPet.g);
-  if (sidePet) scene.remove(sidePet.g);
+  if (mainPet) petDispose(mainPet.g);
+  if (sidePet) petDispose(sidePet.g);
   const mp = petById(S.eq), sp = petById(S.eq2);
   const ox = mainPet ? mainPet.x : P.x + 2, oz = mainPet ? mainPet.z : P.z + 2;
   mainPet = makePetObj(mp);
@@ -1020,7 +1031,7 @@ function startRace() {
   if (race.on) return;
   if (!P.ride) return toast('🏇 펫을 타야 레이스에 나갈 수 있어요');
   race.on = true; race.cd = 3.5; race.gate = 1; race.lap = 0; race.t = 0; race.place = 0;
-  race.npcs.forEach(n => scene.remove(n.g));
+  race.npcs.forEach(n => petDispose(n.g));
   const lvl = 1 + Math.min(1.5, S.st.wins * .05);
   race.npcs = [['horse', 14.5], ['unicorn', 15.5], ['cheetah', 16.8]].map(([k, v], i) => {
     const g = buildPet(PET[k], { scale: .95 });
@@ -1088,7 +1099,7 @@ function finishRace() {
 }
 function endRace() {
   race.on = false;
-  race.npcs.forEach(n => scene.remove(n.g));
+  race.npcs.forEach(n => petDispose(n.g));
   race.npcs = [];
   $('race').style.display = 'none';
   GATES.forEach((g, i) => g.g.children.forEach(c => { if (c.isMesh) c.material = mat(i === 0 ? '#ef4444' : '#3b82f6'); }));
@@ -1443,7 +1454,7 @@ function renderMap() {
   let h = '<p style="text-align:center;font-size:13px">어디로 갈까요? (공짜예요)</p>';
   Object.keys(PLACES).forEach(k => {
     const p = PLACES[k];
-    const hint = { fountain: '💧 목마를 때', nursery: '알 사기', shop: '먹이·포션·장난감', home: '😴 잠 · 🛁 목욕', school: '🏫 학교 할 일', park: '🎾 놀기', camp: '🏕️ 캠핑 · 😴 쉬기', neon: '✨ 네온 펫 만들기', race: '🏁 펫 레이스', sky: '☁️ 하늘 고리 · 성', beach: '🏖️ 바다 · 🛁 씻기 · 🎣 낚시', pond: '🎣 연못 낚시', farm: '🥕 씨앗 심고 수확', agility: '🐕 펫 장애물 달리기', arena: '⚔️ 펫 배틀 · 리그 · 탑' }[k];
+    const hint = { fountain: '💧 목마를 때', nursery: '알 사기', shop: '먹이·포션·장난감', home: '😴 잠 · 🛁 목욕', school: '🏫 학교 할 일', park: '🎾 놀기', camp: '🏕️ 캠핑 · 😴 쉬기', neon: '✨ 네온 펫 만들기', race: '🏁 펫 레이스', sky: '☁️ 하늘 고리 · 성', beach: '🏖️ 바다 · 🛁 씻기 · 🎣 낚시', pond: '🎣 연못 낚시', farm: '🥕 씨앗 심고 수확', agility: '🐕 펫 장애물 달리기', arena: '⚔️ 펫 배틀 · 리그 · 탑', post: '📦 택배 배달 일', stage: '🎀 펫 콘테스트' }[k];
     h += `<div class="row"><div class="em">${p.em}</div><div class="tx"><b>${p.n}</b><small>${hint}</small></div><button data-go="${k}">이동</button></div>`;
   });
   $('mapBody').innerHTML = h;
@@ -1668,7 +1679,7 @@ function talkNpc(n) {
     const b = addBucks(lost.reward, true);
     addXp(25);
     if (mainPet) petXp(mainPet.p, 50);
-    scene.remove(lost.g);
+    petDispose(lost.g);
     lost = null;
     quest('lost', 1);
     jingle();
@@ -7325,6 +7336,985 @@ update = function (dt) {
   if (!anyPanel()) btWildStep(dt);
   btStep(dt);
 };
+/* =====================================================================
+   📦 펫 택배 (1): 우체국 · 주문 게시판 · 배달 규칙
+   - 상자마다 조심할 점이 달라요 (점프 · 달리기 · 비 · 녹음 · 시간)
+   - 하루 12번까지는 배달비를 모두 받고, 그 뒤에는 연습 배달(25%)이에요
+   ===================================================================== */
+const { PARCELS, DLV_RANKS, DLV_UPG, CUSTOMERS, FURN, YARD_SETS, YARD_GUESTS, SHOW_THEMES, SHOW_RANKS, SHOW_RIVALS, SHOW_CALLS, SHOW_JUDGES } = D.TOWN;
+const DLV_FULL = 12, DLV_OFFERS = 4, DLV_STORY_AT = [2, 5, 9];
+let dlv = null, dlvTab = 'board';
+const townMap = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const townNum = v => (Number.isFinite(v) && v > 0 ? v : 0);
+function dlvData() {
+  const d = xs('dlv', { pts: 0, total: 0, fails: 0, day: '', today: 0, next: 0, taken: [], upg: {}, cust: {}, story: {}, stamp: {}, rank: {}, tips: 0, perfect: 0, streak: 0, bestStreak: 0, record: {} });
+  for (const k of ['pts', 'total', 'fails', 'today', 'next', 'tips', 'perfect', 'streak', 'bestStreak']) d[k] = Math.floor(townNum(d[k]));
+  for (const k of ['upg', 'cust', 'story', 'stamp', 'rank', 'record']) d[k] = townMap(d[k]);
+  const day = xDay();
+  if (d.day !== day) { d.day = day; d.today = 0; d.taken = []; d.next = 0; }
+  return d;
+}
+const dlvUpg = id => Math.min(DLV_UPG.find(u => u.id === id).max, Math.floor(townNum(dlvData().upg[id])));
+function dlvRank() {
+  const pts = dlvData().pts;
+  let r = 0;
+  DLV_RANKS.forEach((x, i) => { if (pts >= x.need) r = i; });
+  return r;
+}
+// 받는 곳까지의 거리 (우체국 또는 앞 정류장 기준)
+function dlvDist(path) {
+  let from = PLACES.post, sum = 0;
+  path.forEach(id => {
+    const to = PLACES[CUSTOMERS.find(c => c.id === id).at];
+    sum += dist2(from.x, from.z, to.x, to.z);
+    from = to;
+  });
+  return sum;
+}
+function dlvMake(n) {
+  const d = dlvData(), rank = dlvRank();
+  const rand = xRand(xHash(d.day + 'dlv' + n));
+  const pool = PARCELS.filter(p => p.rank <= rank);
+  const parcel = pool[Math.floor(rand() * pool.length)];
+  const people = CUSTOMERS.slice(), path = [];
+  for (let i = 0; i < (parcel.stops || 1); i++) path.push(people.splice(Math.floor(rand() * people.length), 1)[0].id);
+  const far = dlvDist(path);
+  // 걸어가도 닿을 수 있는 시간을 기준으로 상자마다 빡빡함이 달라요
+  const time = Math.round((far / 7.5 + 10) * parcel.time * (1 + dlvUpg('watch') * .08));
+  const pay = Math.round((parcel.base + far * 1.6) * (1 + dlvUpg('card') * .08));
+  return { n, parcel: parcel.id, path, time, pay, far: Math.round(far) };
+}
+function dlvBoard() {
+  const d = dlvData();
+  d.taken = (Array.isArray(d.taken) ? d.taken : []).filter(Number.isInteger);
+  const out = [];
+  for (let n = d.next; out.length < DLV_OFFERS && n < d.next + 200; n++) if (!d.taken.includes(n)) out.push(dlvMake(n));
+  return out;
+}
+const dlvParcel = id => PARCELS.find(p => p.id === id);
+const dlvCust = id => CUSTOMERS.find(c => c.id === id);
+function dlvNearPost() { return dist2(P.x, P.z, PLACES.post.x, PLACES.post.z) < PLACES.post.r + 4 && P.y < 4; }
+function dlvStart(n) {
+  if (dlv) { toast('📦 지금 배달부터 끝내요'); return false; }
+  if (race.on || agi) { toast('다른 경기를 끝내고 와요'); return false; }
+  if (!dlvNearPost()) { toast('📦 펫 우체국에 가야 상자를 받을 수 있어요'); return false; }
+  const offer = dlvBoard().find(o => o.n === n);
+  if (!offer) return false;
+  const d = dlvData();
+  d.taken.push(n);
+  while (d.taken.includes(d.next)) { d.taken.splice(d.taken.indexOf(d.next), 1); d.next++; }
+  dlv = { offer, leg: 0, left: offer.time, cond: 100, hit: 0, ground: P.ground, x: P.x, z: P.z, ui: 0 };
+  closeAll();
+  dlvShowHud();
+  const par = dlvParcel(offer.parcel);
+  banner(par.em + ' 배달 출발!', '#fde047', 1800);
+  toast(par.tip + ' → ' + dlvCust(offer.path[0]).n, 3600);
+  sfx(660, .12); setTimeout(() => sfx(880, .16), 110);
+  saveNow();
+  return true;
+}
+function dlvStop(why) {
+  if (!dlv) return;
+  dlv = null;
+  dlvData().fails++;
+  dlvData().streak = 0;
+  dlvHideHud();
+  if (why) { toast('📦 ' + why, 3000); sfx(200, .3, 'sawtooth', .04); }
+  saveNow();
+}
+function dlvHurt(v) {
+  if (!dlv || v <= 0) return;
+  dlv.cond = Math.max(0, dlv.cond - v);
+  dlv.hit += v;
+}
+// 이번 프레임에 상자가 받는 충격
+function dlvDamage(dt) {
+  const par = dlvParcel(dlv.offer.parcel);
+  const soft = 1 - dlvUpg('pad') * .22;
+  const jumped = dlv.ground && !P.ground && !P.flying && P.vy > 3;
+  dlv.ground = P.ground;
+  if (jumped && par.jump) { dlvHurt(par.jump * soft); sfx(260, .12, 'square', .04); }
+  if (par.run && P.moving && P.run) dlvHurt(par.run * 2 * soft * dt);
+  if (par.melt) dlvHurt(par.melt * (1 - dlvUpg('cold') * .22) * (wx.id === 'snow' ? .6 : 1) * dt);
+  if (par.wet && (wx.id === 'rain' || wx.id === 'snow')) dlvHurt(par.wet * (1 - dlvUpg('cover') * .45) * dt);
+}
+function dlvArrived() {
+  const at = dlvCust(dlv.offer.path[dlv.leg]).at;
+  if (at === 'beach') return inPlace('beach');
+  const p = PLACES[at];
+  return dist2(P.x, P.z, p.x, p.z) < p.r + 1.5 && P.y < 5;
+}
+function dlvStep(dt) {
+  if (!dlv) return;
+  // 순간 이동이나 다른 경기로 자리가 갑자기 바뀌면 배달은 취소돼요
+  const jumpDist = dist2(P.x, P.z, dlv.x, dlv.z);
+  dlv.x = P.x; dlv.z = P.z;
+  if (jumpDist > 9 || race.on || agi) return dlvStop('순간 이동을 해서 배달이 취소됐어요');
+  dlv.left -= dt;
+  dlvDamage(dt);
+  if (dlv.left <= 0) return dlvStop('시간이 다 됐어요. 다음엔 펫을 타고 가 봐요!');
+  if (dlv.cond <= 0) return dlvStop('상자가 망가졌어요… 조심조심 다시 해 봐요');
+  if (dlvArrived()) dlvReach();
+  if (!dlv) return;
+  dlv.ui -= dt;
+  if (dlv.ui <= 0) dlvDrawHud();
+}
+function dlvStars(cond, leftRate) {
+  if (cond >= 85 && leftRate >= .2) return 3;
+  return cond >= 55 ? 2 : 1;
+}
+function dlvReach() {
+  const cust = dlvCust(dlv.offer.path[dlv.leg]);
+  dlvVisit(cust.id);
+  if (dlv.leg < dlv.offer.path.length - 1) {
+    dlv.leg++;
+    dlv.ui = 0;
+    toast(cust.em + ' ' + cust.n + ' 전달 완료! 다음은 ' + dlvCust(dlv.offer.path[dlv.leg]).n, 3000);
+    sfx(990, .15);
+    return;
+  }
+  dlvFinish(cust);
+}
+// 손님을 만난 횟수가 쌓이면 이야기가 이어지고 선물은 한 번씩만 받아요
+function dlvVisit(id) {
+  const d = dlvData();
+  d.cust[id] = townNum(d.cust[id]) + 1;
+  const step = townNum(d.story[id]);
+  if (step < DLV_STORY_AT.length && d.cust[id] >= DLV_STORY_AT[step]) {
+    const c = dlvCust(id);
+    d.story[id] = step + 1;
+    const got = xGive(c.gift[step]);
+    jnAdd(c.em, c.n + '의 이야기 ' + (step + 1) + '장');
+    dlvLetter(c, step, got);
+  }
+}
+function dlvFinish(cust) {
+  const d = dlvData(), o = dlv.offer, par = dlvParcel(o.parcel);
+  const stars = dlvStars(dlv.cond, dlv.left / o.time);
+  const practice = d.today >= DLV_FULL;
+  let pay = Math.round(o.pay * [0, .6, .85, 1][stars]);
+  // 별 3개를 이어서 받으면 팁이 5%씩 늘어요 (최대 +25%)
+  const tip = stars === 3 ? Math.round(o.pay * (.25 + Math.min(5, d.streak) * .05)) : 0;
+  d.streak = stars === 3 ? d.streak + 1 : 0;
+  d.bestStreak = Math.max(d.bestStreak, d.streak);
+  const used = Math.max(1, Math.round(o.time - dlv.left));
+  // 상자와 받는 곳이 같은 길끼리 가장 빠른 시간을 겨뤄요
+  const road = o.parcel + ':' + o.path.join('>');
+  const newBest = townNum(d.record[road]) > 0 && used < d.record[road];
+  if (!townNum(d.record[road]) || used < d.record[road]) d.record[road] = used;
+  pay += tip;
+  if (practice) pay = Math.round(pay * .25);
+  d.today++;
+  d.total++;
+  if (!practice) { d.pts += stars; d.tips += tip; }
+  if (stars === 3) { d.perfect++; d.stamp[o.parcel] = 1; d.stamp['@' + cust.id] = 1; }
+  const before = dlvRank();
+  const got = xGive({ b: pay, x: practice ? 4 : 8 + stars * 6 });
+  if (mainPet) { petXp(mainPet.p, practice ? 5 : 15 + stars * 5); if (!practice) bondAdd(mainPet.p.id, stars); }
+  dlv = null;
+  dlvHideHud();
+  banner('★'.repeat(stars) + '☆'.repeat(3 - stars) + ' 배달 완료!', '#fde047', 2600);
+  toast(par.em + ' → ' + cust.n + ' · ' + got + (tip && !practice ? ' (팁 포함)' : '') + (practice ? ' · 연습 배달' : ''), 3800);
+  xfire('ev', 'delivery', 1);
+  if (newBest) toast('⏱️ 이 길의 새 기록! ' + used + '초', 2600);
+  if (dlvRank() > before) toast(DLV_RANKS[dlvRank()].em + ' 새 배달 등급! 우체국에서 보상을 받아요', 3600);
+  saveNow();
+  return stars;
+}
+function dlvRankClaim(i) {
+  const d = dlvData(), r = DLV_RANKS[i];
+  if (!r || !r.rw || d.rank[i] || d.pts < r.need) return false;
+  d.rank[i] = 1;
+  toast(r.em + ' ' + r.n + ' 보상! ' + xGive(r.rw), 3000);
+  return true;
+}
+const dlvRankReady = () => DLV_RANKS.some((r, i) => r.rw && !dlvData().rank[i] && dlvData().pts >= r.need);
+function dlvBuyUpg(id) {
+  const u = DLV_UPG.find(x => x.id === id);
+  if (!u) return false;
+  const lv = dlvUpg(id);
+  if (lv >= u.max) return false;
+  if (S.bucks < u.price[lv]) { toast('💰 벅스가 모자라요'); return false; }
+  S.bucks -= u.price[lv];
+  dlvData().upg[id] = lv + 1;
+  jingle();
+  toast(u.em + ' ' + u.n + ' ' + (lv + 1) + '단계!');
+  saveNow();
+  return true;
+}
+/* =====================================================================
+   📦 펫 택배 (2): 우체국 건물 · 도착 표시 · 배달 알림판 · 더보기 화면
+   ===================================================================== */
+placeBuilding('post', 11, 9, 6, '#fee2e2', '#b91c1c');
+{
+  const p = PLACES.post;
+  // 빨간 우체통
+  mesh(CYL, mat('#dc2626'), 1.1, 1.7, 1.1, p.x - 5, .85, p.z - 2);
+  mesh(SPH, mat('#dc2626'), 1.15, .7, 1.15, p.x - 5, 1.75, p.z - 2);
+  mesh(BOX, mat('#111111'), .7, .12, .1, p.x - 5, 1.35, p.z - 2.58);
+  [0, 1, 2].forEach(i => mesh(BOX, mat(['#d6a15c', '#c2894a', '#e0b070'][i]), 1.1, .9, 1.1, p.x + 5 + (i === 2 ? .6 : i * 1.2), i === 2 ? 1.35 : .45, p.z - 2));
+}
+const dlvBeacon = new THREE.Group();
+mesh(CYL, basic(0xfde047, { transparent: true, opacity: .28, depthWrite: false }), 5, 40, 5, 0, 20, 0, dlvBeacon);
+const dlvArrow = mesh(CON, basic(0xf59e0b), 2.2, 2.6, 2.2, 0, 8, 0, dlvBeacon);
+dlvArrow.rotation.x = Math.PI;
+dlvBeacon.visible = false;
+const dlvBox = new THREE.Group();
+mesh(BOX, mat('#d6a15c'), .75, .6, .55, 0, 0, 0, dlvBox);
+mesh(BOX, mat('#dc2626'), .77, .12, .57, 0, .05, 0, dlvBox);
+mesh(BOX, mat('#dc2626'), .12, .62, .57, 0, 0, 0, dlvBox);
+dlvBox.visible = false;
+scene.add(dlvBox);
+(function buildDlvUi() {
+  const st = document.createElement('style');
+  st.textContent = `#dlvHud{position:absolute;left:50%;top:25%;transform:translateX(-50%);z-index:8;display:none;width:min(300px,60vw);text-align:center;pointer-events:none}
+#dlvHud .xp{height:9px}#dlvHud button{pointer-events:auto;border:0;border-radius:8px;padding:5px 12px;margin-top:5px;font-weight:900;background:#ef4444;color:#fff}
+#dlvArw{display:inline-block;font-size:20px;line-height:1;transition:transform .12s}
+.townGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.townGrid button{min-height:58px;border:2px solid #ffffff33;border-radius:10px;background:#15123a;color:#fff;font-size:22px;padding:2px}
+.townGrid button small{display:block;font-size:10px}.townGrid button.on{border-color:#f472b6;background:#3b0764}
+#ovShow{background:transparent;align-items:flex-end}#ovShow .card{max-width:620px;background:#1e1b4bee}
+.calls{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.calls button{border:0;border-radius:14px;padding:12px 2px;font-size:22px;font-weight:900;color:#fff;background:#6d28d9;touch-action:manipulation}
+.calls button small{display:block;font-size:12px}
+@media (max-height:520px){#dlvHud{top:6px;font-size:11px}}`;
+  document.head.appendChild(st);
+  const hud = document.createElement('div');
+  hud.id = 'dlvHud'; hud.className = 'chip';
+  hud.innerHTML = '<div id="dlvTx"></div><div class="xp"><i id="dlvBar"></i></div><button id="dlvQuit">배달 그만두기</button>';
+  document.body.appendChild(hud);
+  $('dlvQuit').onclick = () => dlvStop('배달을 그만뒀어요');
+})();
+function dlvShowHud() {
+  scene.add(dlvBeacon);
+  dlvBeacon.visible = true;
+  dlvBox.visible = true;
+  $('dlvHud').style.display = 'block';
+  dlvDrawHud();
+}
+function dlvHideHud() {
+  dlvBeacon.visible = false;
+  dlvBox.visible = false;
+  $('dlvHud').style.display = 'none';
+}
+function dlvDrawHud() {
+  if (!dlv) return;
+  dlv.ui = .12;
+  const o = dlv.offer, cust = dlvCust(o.path[dlv.leg]), place = PLACES[cust.at];
+  const far = Math.round(dist2(P.x, P.z, place.x, place.z));
+  // 화살표는 지금 카메라가 보는 방향을 위쪽으로 해요
+  const turn = cam.yaw - Math.atan2(P.x - place.x, P.z - place.z);
+  $('dlvTx').innerHTML = `${dlvParcel(o.parcel).em} ${cust.em} ${esc(cust.n)} (${place.em} ${place.n})<br><span id="dlvArw" style="transform:rotate(${-turn}rad)">⬆️</span> ${far}m · ⏱️ ${Math.ceil(dlv.left)}초 · 상태 ${Math.ceil(dlv.cond)}%${o.path.length > 1 ? ' · ' + (dlv.leg + 1) + '/' + o.path.length : ''}`;
+  const bar = $('dlvBar');
+  bar.style.width = dlv.cond + '%';
+  bar.style.background = dlv.cond >= 85 ? '#22c55e' : dlv.cond >= 55 ? '#facc15' : '#ef4444';
+}
+// 도착 표시와 등에 멘 상자를 움직여요
+function dlvFrame() {
+  if (!dlv) return;
+  const place = PLACES[dlvCust(dlv.offer.path[dlv.leg]).at];
+  dlvBeacon.position.set(place.x, 0, place.z);
+  dlvArrow.position.y = 8 + Math.sin(P.t * 4) * .8;
+  dlvArrow.rotation.y = P.t * 2;
+  const back = .55;
+  dlvBox.position.set(avatar.position.x - Math.sin(P.face) * back, avatar.position.y + 1.25, avatar.position.z - Math.cos(P.face) * back);
+  dlvBox.rotation.y = P.face;
+}
+function dlvLetter(c, step, got) {
+  $('hatchCard').innerHTML = `<div class="big">${c.em}</div><h2>${esc(c.n)}의 이야기 ${step + 1}/${c.story.length}</h2><p style="font-size:14px;line-height:1.7">"${esc(c.story[step])}"</p><p style="font-weight:900;color:#fde047">🎁 ${got}</p><button class="btn g" id="dlvOk">고마워요!</button>`;
+  $('ovInfo').classList.add('on');
+  $('dlvOk').onclick = () => $('ovInfo').classList.remove('on');
+}
+function dlvBoardHtml() {
+  const d = dlvData();
+  let h = `<p style="text-align:center;font-size:12px">오늘 배달 ${d.today}번 · ${d.today < DLV_FULL ? '배달비를 모두 받는 횟수 ' + (DLV_FULL - d.today) + '번 남음' : '지금은 연습 배달(배달비 25%)'}</p>`;
+  if (dlv) return h + '<div class="row"><div class="em">🏃</div><div class="tx"><b>배달 중이에요</b><small>노란 빛기둥을 따라가요</small></div><button class="red" data-dq="1">그만두기</button></div>';
+  if (!dlvNearPost()) h += '<button class="btn p" data-dgo="1" style="margin:0 0 6px">📦 우체국으로 이동해서 상자 받기</button>';
+  dlvBoard().forEach(o => {
+    const par = dlvParcel(o.parcel);
+    const to = o.path.map(id => dlvCust(id).em + dlvCust(id).n).join(' → ');
+    h += `<div class="row"><div class="em">${par.em}</div><div class="tx"><b>${par.n} <small>💰 ${fmt(xScale(o.pay))}</small></b><small>${to}<br>⏱️ ${o.time}초 · ${o.far}m · ${par.tip}${d.record[o.parcel + ':' + o.path.join('>')] ? ' · 내 기록 ' + d.record[o.parcel + ':' + o.path.join('>')] + '초' : ''}</small></div><button data-do="${o.n}" class="${dlvNearPost() ? '' : 'dis'}">받기</button></div>`;
+  });
+  return h;
+}
+function dlvGearHtml() {
+  let h = '<h3>배달 장비</h3>';
+  DLV_UPG.forEach(u => {
+    const lv = dlvUpg(u.id);
+    h += `<div class="row"><div class="em">${u.em}</div><div class="tx"><b>${u.n} <small>${'●'.repeat(lv)}${'○'.repeat(u.max - lv)}</small></b><small>단계마다 ${u.d}</small></div>${lv >= u.max ? '<button class="dis">최고</button>' : `<button data-du="${u.id}" class="${S.bucks >= u.price[lv] ? '' : 'dis'}">💰 ${fmt(u.price[lv])}</button>`}</div>`;
+  });
+  h += '<h3>배달 등급</h3>';
+  const d = dlvData();
+  DLV_RANKS.forEach((r, i) => {
+    const open = d.pts >= r.need;
+    const btn = !r.rw ? '' : d.rank[i] ? '<button class="dis">받음</button>' : `<button data-dr="${i}" class="${open ? 'rb' : 'dis'}">받기</button>`;
+    h += `<div class="row" style="${open ? '' : 'opacity:.55'}"><div class="em">${r.em}</div><div class="tx"><b>${r.n}</b><small>별 ${Math.min(d.pts, r.need)}/${r.need}${r.rw ? ' · ' + xRw(r.rw) : ''}</small></div>${btn}</div>`;
+  });
+  return h;
+}
+function dlvBookHtml() {
+  const d = dlvData();
+  let h = `<div class="stats"><span>배달 ${d.total}</span><span>⭐3 ${d.perfect}</span><span>실패 ${d.fails}</span><span>팁 💰${fmt(d.tips)}</span><span>🔥 연속 ${d.streak} (최고 ${d.bestStreak})</span></div><h3>단골손님</h3>`;
+  CUSTOMERS.forEach(c => {
+    const step = townNum(d.story[c.id]), n = townNum(d.cust[c.id]);
+    const told = c.story.slice(0, step).map((s, i) => `${i + 1}. ${esc(s)}`).join('<br>');
+    h += `<div class="row"><div class="em">${c.em}</div><div class="tx"><b>${c.n} <small>${'❤️'.repeat(step)}${'🤍'.repeat(3 - step)}</small></b><small>${PLACES[c.at].n} · 방문 ${n}번${step < 3 ? ' (다음 이야기 ' + DLV_STORY_AT[step] + '번)' : ''}${told ? '<br>' + told : ''}</small></div></div>`;
+  });
+  h += `<h3>별 3개 도장 ${PARCELS.filter(p => d.stamp[p.id]).length}/${PARCELS.length}</h3><div class="pgrid">`;
+  h += PARCELS.map(p => `<div class="pc" style="${d.stamp[p.id] ? '' : 'opacity:.4'}"><div class="e">${p.em}</div><b>${p.n}</b>${d.stamp[p.id] ? '✅ 완벽 배달' : DLV_RANKS[p.rank].n + '부터'}</div>`).join('');
+  return h + '</div>';
+}
+MORE.push({
+  id: 'dlv', em: '📦', n: '펫 택배', d: '상자를 배달해요',
+  badge: dlvRankReady,
+  html() {
+    const d = dlvData(), r = DLV_RANKS[dlvRank()];
+    const tabs = [['board', '📋 주문', dlvBoardHtml], ['gear', '🧰 장비 · 등급', dlvGearHtml], ['book', '💌 손님 · 도장', dlvBookHtml]];
+    const cur = tabs.find(x => x[0] === dlvTab) || tabs[0];
+    return `<div class="stats"><span>${r.em} ${r.n}</span><span>⭐ ${d.pts}</span></div><div class="tabs">${tabs.map(([k, n]) => `<button data-dt="${k}" class="${cur[0] === k ? 'on' : ''}">${n}</button>`).join('')}</div>` + cur[2]();
+  },
+  bind(q) {
+    const on = (sel, fn) => q(sel).forEach(b => { b.onclick = () => { fn(b); if ($('ovMore').classList.contains('on')) moreRender(); }; });
+    on('[data-dt]', b => { dlvTab = b.dataset.dt; });
+    on('[data-do]', b => dlvStart(+b.dataset.do));
+    on('[data-du]', b => dlvBuyUpg(b.dataset.du));
+    on('[data-dr]', b => dlvRankClaim(+b.dataset.dr));
+    on('[data-dq]', () => dlvStop('배달을 그만뒀어요'));
+    on('[data-dgo]', () => { teleport('post'); openSub('dlv'); });
+  }
+});
+CTX_EXTRA.push((L, at) => {
+  if (!dlv && at('post') && P.y < 4) L.push(['post', '📦 택배 일 받기', () => { dlvTab = 'board'; openSub('dlv'); }, 'b2']);
+});
+/* =====================================================================
+   🛋️ 마당 꾸미기: 내 집 앞마당에 가구를 놓고, 놀고, 손님을 맞아요
+   - 가구는 한 번 사면 계속 내 것 · 아늑함이 오르면 자리가 늘어요
+   - 휴식 선물 · 손님 · 가구 놀이 보상은 하루에 한 번씩
+   ===================================================================== */
+// [옆, 앞] 위치. 앞 = 광장 쪽. need = 열리는 데 필요한 아늑함
+const YARD_SLOTS = [
+  [-6, 6, 0], [6, 6, 0], [-10, 2, 0], [10, 2, 0], [-6, 11, 0],
+  [6, 11, 15], [-11, 9, 40], [11, 9, 70], [-15, 4, 110], [15, 4, 160]
+];
+let yardSel = 0, yardTab = 'yard', yardKey = '', yardGuest = null, yardPlay = null;
+const yardGroup = new THREE.Group();
+scene.add(yardGroup);
+const furnDef = id => FURN.find(f => f.id === id);
+function yardData() {
+  const d = xs('yard', { own: {}, slot: {}, rot: {}, day: '', rest: 0, guest: 0, played: {}, met: {}, rests: 0, plays: 0, visits: 0, preset: {} });
+  for (const k of ['own', 'slot', 'rot', 'played', 'met', 'preset']) d[k] = townMap(d[k]);
+  for (const k of ['rest', 'guest', 'rests', 'plays', 'visits']) d[k] = Math.floor(townNum(d[k]));
+  const seen = {};
+  // 없는 가구 · 사지 않은 가구 · 두 곳에 놓인 가구는 치워요
+  for (const i in d.slot) {
+    const id = d.slot[i];
+    if (!furnDef(id) || !d.own[id] || !YARD_SLOTS[i] || seen[id]) delete d.slot[i];
+    else seen[id] = 1;
+  }
+  const day = xDay();
+  if (d.day !== day) { d.day = day; d.rest = 0; d.guest = 0; d.played = {}; }
+  return d;
+}
+function yardPos(i) {
+  const h = PLACES.home, len = Math.hypot(h.x, h.z), fx = -h.x / len, fz = -h.z / len;
+  const [u, v] = YARD_SLOTS[i];
+  return { x: h.x - fz * u + fx * v, z: h.z + fx * u + fz * v, face: Math.atan2(fx, fz) };
+}
+const yardPlaced = () => Object.keys(yardData().slot).map(i => ({ i: +i, f: furnDef(yardData().slot[i]) }));
+function yardTagCount(tag) { return yardPlaced().filter(x => x.f.tag === tag).length; }
+const yardSetOn = tag => { const s = YARD_SETS.find(x => x.tag === tag); return !!s && yardTagCount(tag) >= s.need; };
+function yardComfort() { return yardPlaced().reduce((a, x) => a + x.f.comfort, 0); }
+const yardSlotOpen = i => !!YARD_SLOTS[i] && yardComfort() >= YARD_SLOTS[i][2];
+const YARD_GEO = { b: BOX, s: SPH, c: CYL, k: CON };
+function furnBuild(f) {
+  const g = new THREE.Group();
+  g.userData.anim = [];
+  f.parts.forEach(([shape, col, sx, sy, sz, x, y, z, anim], n) => {
+    const o = mesh(YARD_GEO[shape], mat(col), sx, sy, sz, x, y, z, g);
+    if (anim) g.userData.anim.push({ o, anim, y, n });
+  });
+  return g;
+}
+// 저장된 배치가 바뀌었을 때만 다시 지어요 (도형과 색은 공용이라 새로 만들지 않아요)
+function yardSync() {
+  const d = yardData();
+  const key = YARD_SLOTS.map((s, i) => (d.slot[i] || '') + (d.rot[i] || 0)).join('|');
+  if (key === yardKey) return;
+  yardKey = key;
+  while (yardGroup.children.length) yardGroup.remove(yardGroup.children[0]);
+  yardPlaced().forEach(({ i, f }) => {
+    const g = furnBuild(f), at = yardPos(i);
+    g.position.set(at.x, 0, at.z);
+    g.rotation.y = at.face + (townNum(d.rot[i]) % 4) * Math.PI / 2;
+    yardGroup.add(g);
+  });
+}
+function yardAnimate(t) {
+  yardGroup.children.forEach(g => g.userData.anim.forEach(a => {
+    if (a.anim === 'spin') a.o.rotation.y = t * 1.6;
+    else if (a.anim === 'bob') a.o.position.y = a.y + Math.sin(t * 2 + a.n) * .15;
+    else a.o.rotation.z = Math.sin(t * 2.4) * .3;
+  }));
+}
+function furnBuy(id) {
+  const d = yardData(), f = furnDef(id);
+  if (!f || d.own[id]) return false;
+  if (S.bucks < f.price) { toast('💰 벅스가 모자라요'); return false; }
+  S.bucks -= f.price;
+  d.own[id] = 1;
+  jingle();
+  toast(f.em + ' ' + f.n + '을(를) 샀어요! 마당 자리를 골라 놓아 봐요');
+  jnAdd(f.em, f.n + ' 장만');
+  saveNow();
+  return true;
+}
+function yardPut(i, id) {
+  const d = yardData();
+  if (!d.own[id] || !yardSlotOpen(i)) return false;
+  for (const k in d.slot) if (d.slot[k] === id) delete d.slot[k];
+  d.slot[i] = id;
+  yardPlay = null;
+  yardSync();
+  sfx(700, .08);
+  saveNow();
+  return true;
+}
+function yardRemove(i) {
+  const d = yardData();
+  if (!d.slot[i]) return false;
+  delete d.slot[i];
+  yardPlay = null;
+  yardSync();
+  saveNow();
+  return true;
+}
+function yardTurn(i) {
+  const d = yardData();
+  if (!d.slot[i]) return false;
+  d.rot[i] = (townNum(d.rot[i]) + 1) % 4;
+  yardSync();
+  saveNow();
+  return true;
+}
+function yardRestReward() {
+  const c = yardComfort(), r = { b: 150 + c * 9, x: 10 + Math.floor(c / 4), inv: { food: 1, water: 1 } };
+  if (yardSetOn('cozy')) r.b += 500;
+  if (yardSetOn('nature')) { r.inv.food += 3; r.inv.water += 3; }
+  if (yardSetOn('space')) r.x += 60;
+  if (c >= 150) r.inv.grow = 1;
+  return r;
+}
+function yardRest() {
+  const d = yardData();
+  if (d.rest) { toast('오늘은 이미 푹 쉬었어요. 내일 또!'); return false; }
+  if (!yardPlaced().length) { toast('🛋️ 가구를 하나라도 놓아야 쉴 수 있어요'); return false; }
+  d.rest = 1;
+  d.rests++;
+  toast('😌 마당에서 푹 쉬었어요! ' + xGive(yardRestReward()), 3400);
+  xfire('ev', 'rest', 1);
+  return true;
+}
+// 가구 놀이: 펫이 가구로 가서 놀아요. 친밀도는 가구마다 하루 한 번
+function yardUse(i) {
+  const d = yardData(), f = furnDef(d.slot[i]);
+  if (!f) return false;
+  if (!mainPet) { toast('🐾 펫을 먼저 꺼내요'); return false; }
+  if (P.ride) { toast('펫에서 내려서 놀게 해 줘요'); return false; }
+  if (yardPlay) return false;
+  const fresh = !d.played[f.id];
+  d.played[f.id] = 1;
+  yardPlay = { i, t: 0, pet: mainPet.p.id };
+  closeAll();
+  if (fresh) {
+    d.plays++;
+    const bond = yardSetOn('party') ? 6 : 4;
+    const xp = Math.round((8 + f.comfort / 2) * (yardSetOn('play') ? 1.5 : 1));
+    bondAdd(mainPet.p.id, bond);
+    petXp(mainPet.p, xp);
+    toast(f.em + ' ' + f.act + '! 💞 +' + bond + ' · 펫 경험치 +' + xp, 3000);
+  } else toast(f.em + ' ' + f.act + '! 즐거워 보여요 (보상은 내일 또)', 2600);
+  sfx(880, .12);
+  saveNow();
+  return true;
+}
+function yardPlayStep(dt) {
+  if (!yardPlay) return;
+  yardPlay.t += dt;
+  if (!mainPet || mainPet.p.id !== yardPlay.pet || P.ride || yardPlay.t > 3.5) { yardPlay = null; return; }
+  const at = yardPos(yardPlay.i), k = yardPlay.t;
+  // 가구 둘레를 폴짝폴짝 돌아요
+  mainPet.x = at.x + Math.cos(k * 3) * 1.9;
+  mainPet.z = at.z + Math.sin(k * 3) * 1.9;
+  mainPet.g.position.set(mainPet.x, Math.abs(Math.sin(k * 7)) * .8, mainPet.z);
+  mainPet.g.rotation.y = -k * 3 + Math.PI;
+}
+// 마음에 드는 배치를 두 가지까지 저장해 두고 바꿔 가며 꾸며요
+const YARD_PRESETS = ['a', 'b'];
+function yardSavePreset(key) {
+  const d = yardData();
+  if (!YARD_PRESETS.includes(key) || !Object.keys(d.slot).length) { toast('저장할 가구가 없어요'); return false; }
+  d.preset[key] = { slot: Object.assign({}, d.slot), rot: Object.assign({}, d.rot) };
+  toast('💾 배치를 저장했어요');
+  saveNow();
+  return true;
+}
+function yardLoadPreset(key) {
+  const d = yardData(), pre = townMap(d.preset[key]);
+  if (!Object.keys(townMap(pre.slot)).length) return false;
+  d.slot = Object.assign({}, pre.slot);
+  d.rot = Object.assign({}, townMap(pre.rot));
+  yardData();          // 지금은 없는 가구를 걸러 내요
+  yardPlay = null;
+  yardSync();
+  toast('🏡 저장해 둔 배치로 바꿨어요');
+  saveNow();
+  return true;
+}
+function yardPresetHtml() {
+  const d = yardData();
+  return '<h3>배치 저장함</h3>' + YARD_PRESETS.map((key, n) => {
+    const slot = townMap(townMap(d.preset[key]).slot);
+    const icons = Object.values(slot).map(id => (furnDef(id) ? furnDef(id).em : '')).join('');
+    return `<div class="row" style="padding:6px 9px"><div class="tx"><b>배치 ${n + 1}</b><small>${icons || '비어 있어요'}</small></div><button class="eq" data-yk="${key}">저장</button><button data-yl="${key}" class="${icons ? '' : 'dis'}">불러오기</button></div>`;
+  }).join('');
+}
+const yardGuestToday = () => YARD_GUESTS[xHash(xDay() + 'guest') % YARD_GUESTS.length];
+const yardGuestHappy = g => yardTagCount(g.want) >= g.need;
+function yardGuestSync() {
+  const g = yardGuestToday(), d = yardData();
+  const want = !d.guest && ready;
+  if (yardGuest && (!want || yardGuest.id !== g.id)) { petDispose(yardGuest.g); yardGuest = null; }
+  if (!want || yardGuest) return;
+  const obj = buildPet(PET[g.pet], { scale: .9 });
+  const at = yardPos(0), h = PLACES.home;
+  obj.position.set((at.x + h.x) / 2, 0, (at.z + h.z) / 2);
+  obj.rotation.y = at.face + Math.PI;
+  const tag = label('👋 ' + g.n, '#fef08a', 4);
+  tag.position.y = 3 / obj.userData.baseScale;
+  tag.scale.multiplyScalar(1 / obj.userData.baseScale);
+  obj.add(tag);
+  yardGuest = { id: g.id, g: obj };
+}
+function yardWelcome() {
+  const d = yardData(), g = yardGuestToday();
+  if (d.guest) return false;
+  if (!yardGuestHappy(g)) { const s = YARD_SETS.find(x => x.tag === g.want); toast(g.n + ': "' + g.line + '" (' + s.em + ' ' + s.n + ' 가구 ' + g.need + '개)', 4000); return false; }
+  d.guest = 1;
+  d.visits++;
+  const first = !d.met[g.id];
+  d.met[g.id] = townNum(d.met[g.id]) + 1;
+  const got = xGive({ b: 500 + g.need * 350 + (first ? 1000 : 0), x: 15 + g.need * 10, inv: first && g.need >= 3 ? { grow: 1 } : { toy: 1 } });
+  banner(PET[g.pet].em + ' 손님이 좋아해요!', '#f9a8d4', 2400);
+  toast(g.n + (first ? ' (첫 만남!) ' : ' ') + got, 3400);
+  yardGuestSync();
+  saveNow();
+  return true;
+}
+function yardYardHtml() {
+  const d = yardData(), c = yardComfort(), g = yardGuestToday();
+  let h = `<div class="row"><div class="em">${PET[g.pet].em}</div><div class="tx"><b>오늘의 손님 · ${g.n}</b><small>"${g.line}" (${YARD_SETS.find(s => s.tag === g.want).n} 가구 ${yardTagCount(g.want)}/${g.need})</small></div><button data-yw="1" class="${!d.guest && yardGuestHappy(g) ? 'rb' : 'dis'}">${d.guest ? '다녀감' : '맞이하기'}</button></div>`;
+  h += `<div class="row"><div class="em">😌</div><div class="tx"><b>마당 휴식</b><small>${xRw(yardRestReward())}</small></div><button data-yr="1" class="${!d.rest && yardPlaced().length ? '' : 'dis'}">${d.rest ? '쉬었음' : '쉬기'}</button></div><h3>마당 자리 (광장 쪽이 아래)</h3><div class="townGrid">`;
+  h += YARD_SLOTS.map((s, i) => {
+    const f = furnDef(d.slot[i]);
+    return `<button data-ys="${i}" class="${yardSel === i ? 'on' : ''}">${yardSlotOpen(i) || f ? (f ? f.em : '➕') : '🔒'}<small>${f ? f.n : yardSlotOpen(i) ? i + 1 + '번' : '아늑함 ' + s[2]}</small></button>`;
+  }).join('') + '</div>';
+  const f = furnDef(d.slot[yardSel]);
+  if (f) h += `<div class="row"><div class="em">${f.em}</div><div class="tx"><b>${f.n}</b><small>아늑함 +${f.comfort} · ${d.played[f.id] ? '오늘 놀았어요' : '놀면 친밀도가 올라요'}</small></div><button data-yu="${yardSel}">${f.act}</button><button class="eq" data-yt="${yardSel}">돌리기</button><button class="red" data-yx="${yardSel}">치우기</button></div>`;
+  if (yardSlotOpen(yardSel)) {
+    const free = FURN.filter(x => d.own[x.id] && !Object.values(d.slot).includes(x.id));
+    h += `<h3>${yardSel + 1}번 자리에 놓기</h3>` + (free.length ? '<div class="pgrid">' + free.map(x => `<div class="pc" data-yp="${x.id}"><div class="e">${x.em}</div><b>${x.n}</b>+${x.comfort}</div>`).join('') + '</div>' : '<p style="font-size:12px;text-align:center">남은 가구가 없어요. 🛒 가구점에서 장만해요!</p>');
+  } else h += '<p style="font-size:12px;text-align:center">아늑함을 더 올리면 열리는 자리예요</p>';
+  return h + yardPresetHtml() + '<button class="btn" data-ygo="1">🏠 우리 집 마당 보러 가기</button>';
+}
+function yardShopHtml() {
+  const d = yardData();
+  let h = '';
+  YARD_SETS.forEach(s => {
+    h += `<h3>${s.em} ${s.n} <small>${yardTagCount(s.tag)}/${s.need} ${yardSetOn(s.tag) ? '✅' : ''} · ${s.d}</small></h3>`;
+    FURN.filter(f => f.tag === s.tag).forEach(f => {
+      h += `<div class="row" style="padding:6px 9px"><div class="em">${f.em}</div><div class="tx"><b>${f.n}</b><small>아늑함 +${f.comfort} · ${f.act}</small></div>${d.own[f.id] ? '<button class="dis">보유</button>' : `<button data-yb="${f.id}" class="${S.bucks >= f.price ? '' : 'dis'}">💰 ${fmt(f.price)}</button>`}</div>`;
+    });
+  });
+  return h;
+}
+function yardBookHtml() {
+  const d = yardData();
+  let h = `<div class="stats"><span>휴식 ${d.rests}</span><span>가구 놀이 ${d.plays}</span><span>손님 ${d.visits}</span></div><h3>손님 방명록 ${Object.keys(d.met).length}/${YARD_GUESTS.length}</h3><div class="pgrid">`;
+  h += YARD_GUESTS.map(g => `<div class="pc" style="${d.met[g.id] ? '' : 'opacity:.4'}"><div class="e">${d.met[g.id] ? PET[g.pet].em : '❔'}</div><b>${d.met[g.id] ? g.n : '???'}</b>${d.met[g.id] ? d.met[g.id] + '번 방문' : YARD_SETS.find(s => s.tag === g.want).n + ' ' + g.need + '개'}</div>`).join('');
+  return h + '</div>';
+}
+MORE.push({
+  id: 'yard', em: '🛋️', n: '마당 꾸미기', d: '가구 · 휴식 · 손님',
+  badge: () => yardPlaced().length > 0 && (!yardData().rest || (!yardData().guest && yardGuestHappy(yardGuestToday()))),
+  html() {
+    const tabs = [['yard', '🏡 마당', yardYardHtml], ['shop', '🛒 가구점', yardShopHtml], ['book', '📖 방명록', yardBookHtml]];
+    const cur = tabs.find(x => x[0] === yardTab) || tabs[0];
+    return `<div class="stats"><span>아늑함 ${yardComfort()}</span><span>가구 ${Object.keys(yardData().own).length}/${FURN.length}</span></div><div class="tabs">${tabs.map(([k, n]) => `<button data-yv="${k}" class="${cur[0] === k ? 'on' : ''}">${n}</button>`).join('')}</div>` + cur[2]();
+  },
+  bind(q) {
+    const on = (sel, fn) => q(sel).forEach(b => { b.onclick = () => { fn(b); if ($('ovMore').classList.contains('on')) moreRender(); }; });
+    on('[data-yv]', b => { yardTab = b.dataset.yv; });
+    on('[data-ys]', b => { yardSel = +b.dataset.ys; });
+    on('[data-yp]', b => yardPut(yardSel, b.dataset.yp));
+    on('[data-yx]', b => yardRemove(+b.dataset.yx));
+    on('[data-yt]', b => yardTurn(+b.dataset.yt));
+    on('[data-yu]', b => yardUse(+b.dataset.yu));
+    on('[data-yb]', b => furnBuy(b.dataset.yb));
+    on('[data-yr]', () => yardRest());
+    on('[data-yk]', b => yardSavePreset(b.dataset.yk));
+    on('[data-yl]', b => yardLoadPreset(b.dataset.yl));
+    on('[data-yw]', () => yardWelcome());
+    on('[data-ygo]', () => teleport('home'));
+  }
+});
+CTX_EXTRA.push((L, at) => {
+  if (!at('home') || P.y > 3) return;
+  L.push(['yard', '🛋️ 마당 꾸미기', () => openSub('yard'), 'b2']);
+  if (yardGuest && dist2(P.x, P.z, yardGuest.g.position.x, yardGuest.g.position.z) < 5) L.push(['guest', '👋 손님 맞이하기', yardWelcome, 'b3']);
+  const near = yardPlaced().find(x => { const q = yardPos(x.i); return dist2(P.x, P.z, q.x, q.z) < 3; });
+  if (near && !P.ride && !yardPlay) L.push(['furn' + near.i, near.f.em + ' ' + near.f.act, () => yardUse(near.i)]);
+});
+/* =====================================================================
+   🎀 펫 콘테스트: 날마다 바뀌는 주제 · 생김새 · 정성 · 신호 맞추기 묘기
+   - 보상은 하루 3번 (더 참가하면 리본 없는 연습 무대)
+   ===================================================================== */
+const SHOW_PAID = 3;
+let show = null, showSel = '', showTab = 'enter';
+function showData() {
+  const d = xs('show', { day: '', used: 0, rank: 0, ribbon: {}, wins: 0, joins: 0, best: 0, perfect: 0, got: {} });
+  for (const k of ['used', 'rank', 'wins', 'joins', 'best', 'perfect']) d[k] = Math.floor(townNum(d[k]));
+  d.rank = Math.min(d.rank, SHOW_RANKS.length - 1);
+  for (const k of ['ribbon', 'got']) d[k] = townMap(d[k]);
+  const day = xDay();
+  if (d.day !== day) { d.day = day; d.used = 0; }
+  return d;
+}
+const showTheme = () => SHOW_THEMES[xHash(xDay() + 'show') % SHOW_THEMES.length];
+// 펫 생김새에서 뽑은 특징
+const SHOW_TRAIT = {
+  small: d => (d.size || 1) < .9 || d.t === 'bird',
+  big: d => (d.size || 1) >= 1.15 || d.t === 'dragon',
+  softEar: d => d.t === 'quad' && (d.ears === 'round' || d.ears === 'long'),
+  shortLeg: d => d.legs === 'short',
+  longLeg: d => d.legs === 'long',
+  pattern: d => !!d.pat,
+  wings: d => !!d.wings || d.t === 'bird',
+  horn: d => !!d.horn,
+  rare: d => d.r >= 3,
+  fluffy: d => !!d.fluffy || d.tail === 'fluffy',
+  mane: d => !!d.mane,
+  bird: d => d.t === 'bird'
+};
+// 생김새 40점 + 정성 30점. 나머지 30점은 무대 묘기
+function showLook(p, theme) {
+  const def = PET[p.k], lines = [];
+  let look = 6;
+  theme.traits.forEach(([key, name, pts]) => { if (SHOW_TRAIT[key](def)) { look += pts; lines.push(name + ' +' + pts); } });
+  if (theme.acc.includes(S.acc[p.id])) { look += 12; lines.push('주제 액세서리 +12'); }
+  else if (S.acc[p.id]) { look += 4; lines.push('액세서리 +4'); }
+  look = Math.min(40, look);
+  const age = p.age * 2.4, neon = (p.neon || 0) * 4, bond = Math.min(10, bondLv(p.id) * 1.5);
+  const care = Math.min(30, Math.round(age + neon + bond));
+  return { look, care, lines };
+}
+function showOpenRank(i) { return i <= showData().rank; }
+const showStage = new THREE.Group();
+{
+  const p = PLACES.stage;
+  showStage.position.set(p.x, 0, p.z);
+  scene.add(showStage);
+  mesh(CYL, mat('#be185d'), 20, .5, 20, 0, .25, 0, showStage);
+  mesh(CYL, mat('#fbcfe8'), 17, .1, 17, 0, .55, 0, showStage);
+  mesh(BOX, mat('#7c3aed'), 18, 7, .6, 0, 3.5, -9.5, showStage);
+  for (const sx of [-1, 1]) {
+    mesh(CYL, mat('#facc15'), .6, 8, .6, sx * 9, 4, -9, showStage);
+    mesh(SPH, basic(0xfef08a), 1.4, 1.4, 1.4, sx * 9, 8.4, -9, showStage);
+    mesh(BOX, mat('#dc2626'), 2.4, 6, .5, sx * 7, 3.5, -9, showStage);
+  }
+  [-6, -2, 2, 6].forEach((x, i) => mesh(CYL, mat(i === 1 ? '#facc15' : '#e5e7eb'), 2.6, .5, 2.6, x, .8, -2, showStage));
+  const l = label('🎀 콘테스트 무대', '#fbcfe8', 9);
+  l.position.set(0, 9, -9);
+  showStage.add(l);
+}
+(function buildShowUi() {
+  const ov = document.createElement('div');
+  ov.className = 'ov'; ov.id = 'ovShow';
+  ov.innerHTML = '<div class="card"><div id="showBody"></div></div>';
+  document.body.appendChild(ov);
+})();
+function showRivals(rank, rand) {
+  const pool = SHOW_RIVALS.slice(), out = [];
+  for (let i = 0; i < 3; i++) {
+    const r = pool.splice(Math.floor(rand() * pool.length), 1)[0];
+    // 셋 가운데 하나는 우승 후보, 하나는 도전해 볼 만한 상대
+    out.push({ n: r.n, pet: r.pet, score: Math.round(SHOW_RANKS[rank].rival + [4, -3, -11][i] + (rand() * 6 - 3)) });
+  }
+  return out;
+}
+function showStart(pid, rank) {
+  if (show) return false;
+  const p = petById(pid), r = SHOW_RANKS[rank], d = showData();
+  if (!p || !r || !showOpenRank(rank)) return false;
+  if (race.on || agi) { toast('다른 경기를 끝내고 와요'); return false; }
+  if (bt && !bt.over) { toast('⚔️ 배틀부터 끝내요'); return false; }
+  const practice = d.used >= SHOW_PAID;
+  if (!practice && S.bucks < r.fee) { toast('참가비 💰 ' + fmt(r.fee) + '이 필요해요'); return false; }
+  if (dlv) dlvStop('콘테스트에 가느라 배달이 취소됐어요');
+  if (!practice) { S.bucks -= r.fee; d.used++; }
+  d.joins++;
+  const theme = showTheme(), look = showLook(p, theme);
+  const rand = xRand(xHash(uid() + pid));
+  const calls = [];
+  for (let i = 0; i < r.calls; i++) calls.push(SHOW_CALLS[Math.floor(rand() * SHOW_CALLS.length)]);
+  const rivals = showRivals(rank, rand);
+  teleport('stage');
+  const sp = PLACES.stage;
+  P.x = sp.x; P.z = sp.z + 8.5; P.face = Math.PI;
+  const actors = [{ k: p.k, opt: { neon: p.neon, scale: ageScale(p), acc: S.acc[p.id] } }, ...rivals.map(v => ({ k: v.pet, opt: { scale: .9 } }))].map((a, i) => {
+    const g = buildPet(PET[a.k], a.opt);
+    const x = sp.x + [-2, -6, 2, 6][i];
+    g.position.set(x, 1.05, sp.z - 2);
+    g.rotation.y = Math.PI;
+    return { g, x, trick: null, t: 0 };
+  });
+  show = { pid, rank, practice, theme, look, calls, rivals, actors, i: -1, wait: 1.6, left: 0, score: 0, hits: 0, msg: '곧 시작해요! 신호에 맞는 버튼을 눌러요', done: null };
+  $('ovShow').classList.add('on');
+  showRender();
+  jingle();
+  saveNow();
+  return true;
+}
+function showAct(actor, kind) { actor.trick = kind; actor.t = 0; }
+function showNext() {
+  show.i++;
+  if (show.i >= show.calls.length) return showFinish();
+  show.left = SHOW_RANKS[show.rank].window;
+  show.msg = show.calls[show.i].em + ' ' + show.calls[show.i].n;
+  sfx(740, .1);
+  showRender();
+}
+function showPress(k) {
+  if (!show || show.done || show.i < 0 || show.left <= 0) return false;
+  const call = show.calls[show.i], win = SHOW_RANKS[show.rank].window;
+  const ok = call.k === k;
+  if (ok) {
+    // 빨리 맞힐수록 점수가 높아요
+    const quick = clamp(show.left / (win * .65), 0, 1);
+    show.score += (30 / show.calls.length) * (.6 + .4 * quick);
+    show.hits++;
+    showAct(show.actors[0], k);
+    show.msg = quick > .75 ? '✨ 완벽해요!' : '👍 좋아요!';
+    sfx(988, .12);
+  } else {
+    show.msg = '😅 아차, 다른 신호였어요';
+    sfx(220, .2, 'square', .04);
+  }
+  show.left = 0;
+  show.wait = .9;
+  showRender();
+  return ok;
+}
+function showStep(dt) {
+  if (!show) return;
+  if (!$('ovShow').classList.contains('on')) return showClose('콘테스트 무대에서 내려왔어요');
+  show.actors.forEach((a, i) => {
+    a.t += dt;
+    const u = a.g.userData, k = clamp(a.t / .8, 0, 1), arc = Math.sin(k * Math.PI);
+    a.g.rotation.y = Math.PI + (a.trick === 'spin' ? k * Math.PI * 2 : 0);
+    a.g.position.y = 1.05 + (a.trick === 'jump' ? arc * 1.8 : 0);
+    u.body.rotation.x = a.trick === 'sit' ? -.5 * arc : 0;
+    u.body.rotation.z = a.trick === 'pose' ? .35 * arc : 0;
+    if (i && a.t > 2.4 + i * .4 && !show.done) showAct(a, SHOW_CALLS[(i + Math.floor(a.t * 10)) % SHOW_CALLS.length].k);
+  });
+  // 무대가 잘 보이게 카메라를 앞에 둬요 (카드가 아래를 가려서 살짝 낮게 바라봐요)
+  const sp = PLACES.stage;
+  camera.position.set(sp.x, 7.5, sp.z + 14);
+  camera.lookAt(sp.x, -1.2, sp.z - 2);
+  if (show.done) return;
+  if (show.left > 0) {
+    show.left -= dt;
+    const bar = $('showBar');
+    if (bar) bar.style.width = Math.max(0, show.left / SHOW_RANKS[show.rank].window * 100) + '%';
+    if (show.left <= 0) { show.left = 0; show.wait = .9; show.msg = '⌛ 놓쳤어요'; showRender(); }
+  } else {
+    show.wait -= dt;
+    if (show.wait <= 0) showNext();
+  }
+}
+function showFinish() {
+  const d = showData(), r = SHOW_RANKS[show.rank], p = petById(show.pid);
+  const act = Math.round(show.score), total = show.look.look + show.look.care + act;
+  const place = 1 + show.rivals.filter(v => v.score > total).length;
+  const lines = SHOW_JUDGES.map((j, i) => {
+    const v = [show.look.care / 30, show.look.look / 40, act / 30][i];
+    return j.em + ' ' + (v >= .75 ? j.hi : v >= .45 ? j.mid : j.lo);
+  });
+  let got = '', up = false;
+  d.best = Math.max(d.best, total);
+  if (show.hits === show.calls.length) d.perfect++;
+  if (!show.practice) {
+    if (place <= 3) got = xGive({ b: r.prize[place - 1], x: [40, 22, 12][place - 1] + show.rank * 10 });
+    if (place === 1) {
+      d.wins++;
+      const key = show.theme.id + show.rank;
+      if (!d.ribbon[key]) { d.ribbon[key] = 1; got += ' · 🎀 새 리본!'; }
+      if (show.rank === d.rank && d.rank < SHOW_RANKS.length - 1) { d.rank++; up = true; }
+    }
+    if (p) { petXp(p, 25 + show.rank * 10); bondAdd(p.id, 3); }
+    xfire('ev', 'contest', 1);
+  }
+  show.done = { total, act, place, lines, got, up };
+  show.msg = place === 1 ? '🏆 우승!' : place + '등!';
+  if (place === 1) { jingle(); banner('🏆 우승!', '#fde047', 2200); jnAdd('🎀', r.n + ' 우승 (' + total + '점)'); }
+  saveNow();
+  showRender();
+}
+function showClose(why) {
+  if (!show) return;
+  show.actors.forEach(a => petDispose(a.g));
+  show = null;
+  $('ovShow').classList.remove('on');
+  if (why) toast(why);
+}
+function showRender() {
+  if (!show) return;
+  const r = SHOW_RANKS[show.rank];
+  let h = `<h2>${r.em} ${r.n} · ${show.theme.em} ${show.theme.n}</h2>`;
+  if (!show.done) {
+    h += `<p style="text-align:center;font-size:30px;font-weight:900;margin:4px 0">${show.msg}</p><div class="xp" style="height:10px"><i id="showBar" style="width:${show.left > 0 ? 100 : 0}%"></i></div>`;
+    h += `<p style="text-align:center;font-size:12px">신호 ${Math.max(0, show.i + 1)}/${show.calls.length} · 성공 ${show.hits} · 묘기 ${Math.round(show.score)}/30</p><div class="calls">${SHOW_CALLS.map(c => `<button data-sc="${c.k}">${c.em}<small>${c.n}</small></button>`).join('')}</div><button class="btn" data-sx="1">그만두기</button>`;
+  } else {
+    const f = show.done;
+    const board = [{ n: '우리 팀', pet: petById(show.pid) ? petById(show.pid).k : 'dog', score: f.total, me: 1 }, ...show.rivals].sort((a, b) => b.score - a.score || (b.me || 0) - (a.me || 0));
+    h += `<p style="text-align:center;font-size:24px;font-weight:900;margin:2px 0">${show.msg} ${f.total}점</p><div class="stats"><span>생김새 ${show.look.look}/40</span><span>정성 ${show.look.care}/30</span><span>묘기 ${f.act}/30</span></div>`;
+    h += board.map((b, i) => `<div class="row" style="padding:4px 10px${b.me ? ';background:#3b0764' : ''}"><div class="em">${['🥇', '🥈', '🥉', '4'][i]}</div><div class="tx"><b>${PET[b.pet].em} ${b.n}</b></div><b>${b.score}</b></div>`).join('');
+    h += `<p style="font-size:12px;line-height:1.7">${f.lines.join('<br>')}</p><p style="text-align:center;font-weight:900;color:#fde047">${show.practice ? '연습 무대라 상은 없어요' : f.got || '다음엔 꼭!'}${f.up ? '<br>⬆️ ' + SHOW_RANKS[showData().rank].n + ' 참가 자격을 얻었어요!' : ''}</p><button class="btn g" data-sx="1">무대에서 내려가기</button>`;
+  }
+  const body = $('showBody');
+  body.innerHTML = h;
+  // 태블릿에서 늦지 않게 누르는 순간 바로 반응해요
+  body.querySelectorAll('[data-sc]').forEach(b => { b.onpointerdown = e => { e.preventDefault(); showPress(b.dataset.sc); }; b.onclick = e => { if (!e.detail) showPress(b.dataset.sc); }; });
+  body.querySelectorAll('[data-sx]').forEach(b => { b.onclick = () => showClose(''); });
+}
+function showEnterHtml() {
+  const d = showData(), theme = showTheme();
+  const accNames = theme.acc.map(id => ACC.find(a => a.id === id)).map(a => a.em + a.n).join(' · ');
+  let h = `<div class="row"><div class="em">${theme.em}</div><div class="tx"><b>오늘의 주제 · ${theme.n}</b><small>좋아하는 특징: ${theme.traits.map(x => x[1]).join(', ')}<br>어울리는 액세서리: ${accNames}</small></div></div>`;
+  const list = S.pets.map(p => ({ p, s: showLook(p, theme) })).sort((a, b) => b.s.look + b.s.care - a.s.look - a.s.care).slice(0, 12);
+  if (!list.length) return h + '<p style="text-align:center">참가할 펫이 없어요</p>';
+  if (!list.some(x => x.p.id === showSel)) showSel = list[0].p.id;
+  h += '<h3>참가할 펫 (점수 높은 순)</h3><div class="pgrid">' + list.map(({ p, s }) => `<div class="pc ${showSel === p.id ? 'on' : ''}" data-sp="${p.id}"><div class="e">${PET[p.k].em}</div><b>${esc(petName(p))}</b>${s.look + s.care}/70</div>`).join('') + '</div>';
+  const mine = list.find(x => x.p.id === showSel);
+  h += `<p style="font-size:12px;text-align:center">생김새 ${mine.s.look}/40 · 정성 ${mine.s.care}/30 (나이 · 네온 · 친밀도)<br>${mine.s.lines.join(' · ') || '주제와 맞는 특징이 아직 없어요'}</p>`;
+  h += `<h3>대회 (상 받는 참가 ${Math.max(0, SHOW_PAID - d.used)}번 남음)</h3>`;
+  SHOW_RANKS.forEach((r, i) => {
+    const open = showOpenRank(i);
+    h += `<div class="row" style="${open ? '' : 'opacity:.5'}"><div class="em">${open ? r.em : '🔒'}</div><div class="tx"><b>${r.n}</b><small>${open ? '신호 ' + r.calls + '번 · 우승 점수 약 ' + (r.rival + 5) + ' · 상금 ' + fmt(xScale(r.prize[0])) + ' · 참가비 ' + fmt(r.fee) : '아래 대회에서 우승하면 열려요'}</small></div><button data-sg="${i}" class="${open ? '' : 'dis'}">${d.used < SHOW_PAID ? '참가' : '연습'}</button></div>`;
+  });
+  return h;
+}
+function showRibbonHtml() {
+  const d = showData();
+  let h = `<div class="stats"><span>참가 ${d.joins}</span><span>우승 ${d.wins}</span><span>최고 ${d.best}점</span><span>무실수 ${d.perfect}</span></div><h3>리본 ${Object.keys(d.ribbon).length}/${SHOW_THEMES.length * SHOW_RANKS.length}</h3>`;
+  SHOW_THEMES.forEach(t => {
+    const n = SHOW_RANKS.filter((r, i) => d.ribbon[t.id + i]).length;
+    const full = n === SHOW_RANKS.length;
+    h += `<div class="row" style="padding:6px 9px"><div class="em">${t.em}</div><div class="tx"><b>${t.n}</b><small>${SHOW_RANKS.map((r, i) => (d.ribbon[t.id + i] ? r.em : '⚪')).join(' ')}</small></div><button data-sk="${t.id}" class="${full && !d.got[t.id] ? 'rb' : 'dis'}">${d.got[t.id] ? '받음' : '💰 ' + fmt(xScale(8000))}</button></div>`;
+  });
+  return h + '<p style="font-size:12px;text-align:center">한 주제의 리본 4개를 모두 모으면 주제 보상!</p>';
+}
+function showThemeClaim(id) {
+  const d = showData();
+  if (d.got[id] || !SHOW_RANKS.every((r, i) => d.ribbon[id + i])) return false;
+  d.got[id] = 1;
+  toast('🎀 리본 모음 보상! ' + xGive({ b: 8000, inv: { grow: 2 } }), 3200);
+  return true;
+}
+const showClaimReady = () => SHOW_THEMES.some(t => !showData().got[t.id] && SHOW_RANKS.every((r, i) => showData().ribbon[t.id + i]));
+MORE.push({
+  id: 'show', em: '🎀', n: '펫 콘테스트', d: '주제 · 묘기 · 리본',
+  badge: showClaimReady,
+  html() {
+    const tabs = [['enter', '🎤 참가', showEnterHtml], ['ribbon', '🎀 리본', showRibbonHtml]];
+    const cur = tabs.find(x => x[0] === showTab) || tabs[0];
+    return `<div class="tabs">${tabs.map(([k, n]) => `<button data-sv="${k}" class="${cur[0] === k ? 'on' : ''}">${n}</button>`).join('')}</div>` + cur[2]();
+  },
+  bind(q) {
+    const on = (sel, fn) => q(sel).forEach(b => { b.onclick = () => { fn(b); if ($('ovMore').classList.contains('on')) moreRender(); }; });
+    on('[data-sv]', b => { showTab = b.dataset.sv; });
+    on('[data-sp]', b => { showSel = b.dataset.sp; });
+    on('[data-sg]', b => showStart(showSel, +b.dataset.sg));
+    on('[data-sk]', b => showThemeClaim(b.dataset.sk));
+  }
+});
+CTX_EXTRA.push((L, at) => {
+  if (!show && at('stage') && P.y < 4) L.push(['stage', '🎀 콘테스트 참가하기', () => { showTab = 'enter'; openSub('show'); }, 'b3']);
+});
+/* =====================================================================
+   📦🛋️🎀 마을 생활 연결: 업적 · 오늘의 할 일 · 지도 · 화면 갱신
+   ===================================================================== */
+[
+  { id: 'dl1', em: '📦', n: '첫 배달', d: '택배 1번 배달', v: () => dlvData().total, g: 1, r: { b: 800 } },
+  { id: 'dl50', em: '🚚', n: '배달의 달인', d: '택배 50번 배달', v: () => dlvData().total, g: 50, r: { b: 15000, inv: { grow: 2 } } },
+  { id: 'dlp', em: '💯', n: '흠집 없는 상자', d: '별 3개 배달 20번', v: () => dlvData().perfect, g: 20, r: { b: 12000 } },
+  { id: 'dls', em: '💌', n: '마을의 친구', d: '단골손님 이야기 30장 모두 듣기', v: () => Object.values(dlvData().story).reduce((a, v) => a + townNum(v), 0), g: CUSTOMERS.length * 3, r: { b: 40000, inv: { age: 1 } } },
+  { id: 'yd5', em: '🛋️', n: '꾸미기 시작', d: '가구 5개 장만', v: () => Object.keys(yardData().own).length, g: 5, r: { b: 2500 } },
+  { id: 'ydall', em: '🏰', n: '가구 수집가', d: '모든 가구 장만', v: () => Object.keys(yardData().own).length, g: FURN.length, r: { b: 30000, inv: { neonp: 1 } } },
+  { id: 'yd150', em: '😌', n: '최고의 쉼터', d: '아늑함 150 만들기', v: yardComfort, g: 150, r: { b: 9000 } },
+  { id: 'ydg', em: '👋', n: '인기 만점 마당', d: '손님 10종류 모두 맞이하기', v: () => Object.keys(yardData().met).length, g: YARD_GUESTS.length, r: { b: 25000, inv: { grow: 3 } } },
+  { id: 'sw1', em: '🎀', n: '첫 리본', d: '콘테스트 우승', v: () => showData().wins, g: 1, r: { b: 2000 } },
+  { id: 'sw12', em: '🌟', n: '무대의 별', d: '서로 다른 리본 12개', v: () => Object.keys(showData().ribbon).length, g: 12, r: { b: 30000, inv: { age: 1 } } },
+  { id: 'swp', em: '🎯', n: '척척 호흡', d: '묘기 무실수 10번', v: () => showData().perfect, g: 10, r: { b: 10000 } }
+].forEach(x => { PR_ACH.push(x); });
+const _tnToday = todayItems;
+todayItems = function () {
+  const items = _tnToday(), dd = dlvData(), yd = yardData(), sd = showData();
+  items.push({ em: '📦', n: '택배 3번', done: dd.today >= 3, info: Math.min(3, dd.today) + '/3', to: 'dlv' });
+  items.push({ em: '🛋️', n: '마당 휴식', done: !!yd.rest, info: yd.rest ? '완료' : '대기', to: 'yard' });
+  items.push({ em: '🎀', n: '콘테스트 참가', done: sd.used >= 1, info: sd.used + '/' + SHOW_PAID, to: 'show' });
+  return items;
+};
+const _tnMini = drawMini;
+drawMini = function () {
+  _tnMini();
+  if (!dlv) return;
+  const s = 60 / 260, p = PLACES[dlvCust(dlv.offer.path[dlv.leg]).at];
+  mx.strokeStyle = '#f59e0b';
+  mx.lineWidth = 3;
+  mx.beginPath(); mx.arc(60 + p.x * s, 60 + p.z * s, 8, 0, 6.28); mx.stroke();
+  mx.beginPath(); mx.moveTo(60 + P.x * s, 60 + P.z * s); mx.lineTo(60 + p.x * s, 60 + p.z * s); mx.stroke();
+};
+// 배달 중에 지도를 열면 순간 이동하기 전에 알려 줘요
+const _tnMap = renderMap;
+renderMap = function () {
+  _tnMap();
+  if (!dlv) return;
+  const warn = document.createElement('p');
+  warn.style.cssText = 'text-align:center;font-weight:900;color:#fde047';
+  warn.textContent = '📦 배달 중이에요! 순간 이동하면 배달이 취소돼요';
+  $('mapBody').prepend(warn);
+};
+let townSyncT = 0, townClock = 0;
+function townStep(dt) {
+  townClock += dt;
+  townSyncT -= dt;
+  // 마당 · 손님은 저장 파일이 늦게 도착해도 맞춰지도록 가끔 다시 확인해요
+  if (townSyncT <= 0) { townSyncT = 1; yardSync(); yardGuestSync(); }
+  yardAnimate(townClock);
+  if (!anyPanel()) { dlvStep(dt); yardPlayStep(dt); }
+  dlvFrame();
+  showStep(dt);
+}
+const _tnUpdate = update;
+update = function (dt) {
+  _tnUpdate(dt);
+  if (ready) townStep(dt);
+};
+window.__prt = {
+  yardSavePreset, yardLoadPreset, dlvData, dlvBoard, dlvStart, dlvStop, dlvStep, dlvFinish, dlvBuyUpg, dlvRankClaim, dlvVisit, state: () => dlv,
+  yardData, furnBuy, yardPut, yardRemove, yardTurn, yardRest, yardUse, yardWelcome, yardComfort, yardSync,
+  showData, showStart, showPress, showStep, showClose, showLook, showThemeClaim, showState: () => show, townStep
+};
+
 window.__prb = {
   data: btData, state: () => bt, tower: () => tower, wilds, btElem, btEff, btStats, btMyUnit, btTeam, btTeamToggle, btLead, btLoadout, btToggleSkill, btEquipCharm, btGainXp,
   btLeagueStart, btLadderStart, btTowerStart, btTowerFight, btBless, btTowerCash, btWildStart, btWildRemove, btWildStep, btGoWild, btDo, btTurn, btAutoTurn, btItemUsable, btForfeit, btLeave, btResume,

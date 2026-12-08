@@ -1,4 +1,4 @@
-/* 펫 타기 월드 — 게임 데이터 (펫 · 알 · 할 일 · 상점 · 장소 · 낚시 · 텃밭 · 요리 · 날씨 · 어질리티 · 배틀) */
+/* 펫 타기 월드 — 게임 데이터 (펫 · 알 · 할 일 · 상점 · 장소 · 낚시 · 텃밭 · 요리 · 날씨 · 어질리티 · 배틀 · 택배 · 마당 · 콘테스트) */
 (function () {
   'use strict';
 
@@ -112,7 +112,9 @@
     pond:     { n: '낚시 연못',     em: '🎣', x: 55,   z: -128, r: 14 },
     farm:     { n: '텃밭',         em: '🥕', x: -52,  z: 128,  r: 16 },
     agility:  { n: '어질리티 장',   em: '🐕', x: -165, z: 0,    r: 30 },
-    arena:    { n: '배틀 경기장',   em: '⚔️', x: 170,  z: 14,   r: 17 }
+    arena:    { n: '배틀 경기장',   em: '⚔️', x: 170,  z: 14,   r: 17 },
+    post:     { n: '펫 우체국',     em: '📦', x: 62,   z: -72,  r: 8 },
+    stage:    { n: '콘테스트 무대', em: '🎀', x: -36,  z: -96,  r: 11 }
   };
 
   // 펫 상점 (벅스)
@@ -386,5 +388,123 @@
   ];
   const BT = { ELEM: BT_ELEM, KIND: BT_KIND, SKILLS: BT_SKILLS, STATUS: BT_STATUS, ITEMS: BT_ITEMS, CHARMS: BT_CHARMS, LEAGUE: BT_LEAGUE, WILD: BT_WILD, TIERS: BT_TIERS, BLESS: BT_BLESS, MISSIONS: BT_MISSIONS };
 
-  window.PRD = { RAR, AGES, NEON_AGES, AGE_XP, PETS, EGGS, NEEDS, PLACES, SHOP, ACC, RBSHOP, TITLES, FISH, FISH_WEIGHT, RODS, CROPS, PLOT_PRICES, RECIPES, BUFFS, WEATHER, COURSES, BT };
+  // ----- 📦 펫 택배: 상자마다 지켜야 할 것이 달라요 -----
+  // melt: 초당 상태 감소, jump: 점프할 때 감소, run: 달릴 때 초당 감소, wet: 비 · 눈을 맞을 때 초당 감소
+  const PARCELS = [
+    { id: 'letter',  n: '편지 꾸러미',   em: '✉️', rank: 0, base: 120, time: 1.5,  wet: .9, tip: '비를 맞으면 글씨가 번져요' },
+    { id: 'toybox',  n: '장난감 상자',   em: '🧸', rank: 0, base: 140, time: 1.45, jump: 4, tip: '점프하면 살짝 흔들려요' },
+    { id: 'bread',   n: '갓 구운 빵',    em: '🥖', rank: 0, base: 160, time: 1.2,  melt: .45, wet: .8, tip: '식기 전에 배달해요' },
+    { id: 'flower',  n: '꽃다발',       em: '💐', rank: 1, base: 200, time: 1.35, jump: 5, run: .7, tip: '꽃잎이 떨어지지 않게 살살' },
+    { id: 'ice',     n: '아이스크림',    em: '🍨', rank: 1, base: 240, time: 1.15, melt: 1.3, tip: '녹기 전에! 서둘러요' },
+    { id: 'cake',    n: '3단 케이크',    em: '🎂', rank: 2, base: 340, time: 1.5,  jump: 16, run: 1.1, tip: '점프 금지! 걸어갈수록 안전해요' },
+    { id: 'tour',    n: '돌림 우편',     em: '📬', rank: 2, base: 200, time: 1.4,  stops: 3, wet: .5, tip: '세 곳을 차례로 들러요' },
+    { id: 'crystal', n: '수정 구슬',     em: '🔮', rank: 3, base: 460, time: 1.6,  jump: 25, tip: '두 번 크게 흔들리면 금이 가요' },
+    { id: 'medicine', n: '급한 약',      em: '💊', rank: 3, base: 520, time: .9,   tip: '시간이 아주 빠듯해요. 펫을 타요!' },
+    { id: 'royalbox', n: '왕실 소포',    em: '👑', rank: 4, base: 700, time: 1.2,  jump: 12, run: .5, wet: .6, melt: .2, tip: '모든 것을 조심해야 하는 귀한 소포' }
+  ];
+  const DLV_RANKS = [
+    { n: '새내기 배달원', em: '🔰', need: 0,   rw: null },
+    { n: '동네 배달원',   em: '🚲', need: 8,   rw: { b: 1500, inv: { food: 5, water: 5 } } },
+    { n: '빠른 배달원',   em: '🛵', need: 24,  rw: { b: 4000, inv: { grow: 1 } } },
+    { n: '믿음직 배달원', em: '🚚', need: 55,  rw: { b: 9000, inv: { grow: 2 } } },
+    { n: '특급 배달원',   em: '✈️', need: 110, rw: { b: 20000, inv: { age: 1 } } },
+    { n: '전설의 우체부', em: '🏆', need: 220, rw: { b: 60000, inv: { neonp: 1 } } }
+  ];
+  const DLV_UPG = [
+    { id: 'cold',  n: '보온 · 보냉 가방', em: '🧊', max: 3, price: [1200, 4000, 11000], d: '녹거나 식는 속도 -22%' },
+    { id: 'pad',   n: '푹신한 상자',      em: '🧽', max: 3, price: [1500, 5000, 13000], d: '점프 · 달리기 흔들림 -22%' },
+    { id: 'cover', n: '방수 덮개',        em: '☂️', max: 2, price: [900, 3500],         d: '비 · 눈 피해 -45%' },
+    { id: 'watch', n: '배달 시계',        em: '⌚', max: 3, price: [2000, 6000, 15000], d: '제한 시간 +8%' },
+    { id: 'card',  n: '단골 명함',        em: '💌', max: 3, price: [2500, 8000, 20000], d: '배달비 +8%' }
+  ];
+  // 단골손님: 2 · 5 · 9번 배달하면 이야기가 이어지고 선물을 줘요
+  const CUSTOMERS = [
+    { id: 'baker',  n: '빵집 보리',    em: '🧑‍🍳', at: 'shop',    story: ['새벽마다 빵을 굽는데, 네 펫이 냄새를 맡고 따라와서 웃었단다.', '어릴 때 키운 강아지도 빵 가장자리를 좋아했어. 네 펫 덕에 생각났지.', '오늘부터 이 발바닥 모양 빵을 가게 대표로 정했어!'], gift: [{ inv: { food: 8 } }, { b: 2500 }, { b: 6000, inv: { grow: 2 } }] },
+    { id: 'teacher', n: '선생님 솔',   em: '🧑‍🏫', at: 'school',  story: ['아이들이 창밖의 배달 펫을 구경하느라 수업이 멈췄지 뭐야.', '발표가 무섭던 아이가 펫 이야기를 하며 처음 손을 들었단다.', '우리 반이 너를 명예 배달 선생님으로 뽑았어. 자, 상장이야!'], gift: [{ x: 60 }, { b: 2500, x: 80 }, { x: 250, inv: { grow: 2 } }] },
+    { id: 'camper', n: '캠퍼 노을',    em: '🏕️', at: 'camp',    story: ['모닥불 앞에서 편지를 읽는 게 내 하루의 끝이야.', '사실 멀리 사는 동생의 편지였어. 화해하자는 내용이더라.', '동생이 놀러 왔어! 둘이서 고마움의 선물을 준비했어.'], gift: [{ inv: { water: 8 } }, { b: 3000 }, { b: 7000, inv: { toy: 1 } }] },
+    { id: 'captain', n: '선장 파도',   em: '🧑‍✈️', at: 'beach',   story: ['바다 건너 소식은 늘 늦게 오는데, 너는 참 빠르구나.', '낡은 보물 지도를 찾았는데 글씨가 지워졌어. 허허.', '지도의 보물은 친구였더라. 이 금화는 네 몫이다!'], gift: [{ b: 1200 }, { b: 4000 }, { b: 12000 }] },
+    { id: 'wizard', n: '마법사 별님',  em: '🧙', at: 'neon',    story: ['수정은 흔들리면 예언이 뒤섞인단다. 조심조심.', '구슬에 네 모습이 보였어. 펫과 함께 아주 멀리 가더구나.', '반짝이는 물약을 완성했어. 첫 병은 너에게!'], gift: [{ inv: { grow: 1 } }, { inv: { grow: 2 } }, { inv: { age: 1 } }] },
+    { id: 'keeper', n: '농장지기 들꽃', em: '🧑‍🌾', at: 'farm',   story: ['비가 오는 날 배달은 힘들지? 우비 입고 다녀.', '올해 첫 수확이야. 펫이랑 나눠 먹으렴.', '마을 잔치를 열었어. 주인공은 매일 달려 준 너야!'], gift: [{ inv: { food: 10 } }, { inv: { food: 15, water: 15 } }, { b: 9000, inv: { grow: 2 } }] },
+    { id: 'angler', n: '낚시꾼 잔물결', em: '🎣', at: 'pond',    story: ['쉿, 물고기가 도망가. 상자는 거기 내려놔.', '삼십 년째 기다리는 커다란 녀석이 있지.', '드디어 만났어! 인사만 하고 놓아줬단다. 속이 시원해.'], gift: [{ b: 1000 }, { b: 3500 }, { b: 10000 }] },
+    { id: 'runner', n: '코치 번개',    em: '🏃', at: 'race',    story: ['그 속도라면 레이스에 나가도 되겠는데?', '넘어진 선수를 일으키고 온 꼴찌가 내게는 일등이었어.', '네 이름을 트랙 명예의 벽에 새겼다!'], gift: [{ x: 70 }, { b: 3000, x: 100 }, { b: 8000, x: 200 }] },
+    { id: 'kid',    n: '꼬마 단비',    em: '🧒', at: 'park',    story: ['나도 크면 펫이랑 배달할래!', '오늘 처음으로 혼자 그네를 탔어. 봤어?', '그림을 그렸어. 너랑 펫이랑 나야. 가져!'], gift: [{ x: 40 }, { x: 90 }, { b: 5000, x: 200 }] },
+    { id: 'granny', n: '할머니 온유',  em: '👵', at: 'home',    story: ['아이고, 먼 길 왔네. 물 한 잔 마시고 가.', '펫 등을 쓰다듬으니 옛날 생각이 나는구나.', '평생 모은 단추 상자란다. 안에 용돈도 넣었어.'], gift: [{ inv: { water: 10 } }, { b: 2000 }, { b: 11000 }] }
+  ];
+
+  // ----- 🛋️ 마당 꾸미기 -----
+  // parts: [모양(b 상자 · s 공 · c 원기둥 · k 뿔), 색, 너비, 높이, 깊이, x, y, z, 움직임(spin · bob · swing)]
+  const FURN = [
+    { id: 'bench',    n: '나무 벤치',     em: '🪑', price: 500,   comfort: 6,  tag: 'cozy',   act: '앉아서 쉬기', parts: [['b', '#a16207', 3, .25, 1, 0, .8, 0], ['b', '#a16207', 3, .9, .2, 0, 1.45, -.45], ['b', '#4b5563', .2, .8, .8, -1.3, .4, 0], ['b', '#4b5563', .2, .8, .8, 1.3, .4, 0]] },
+    { id: 'cushion',  n: '구름 방석',     em: '☁️', price: 700,   comfort: 8,  tag: 'cozy',   act: '낮잠 자기', parts: [['s', '#e0f2fe', 2.4, .7, 2, 0, .35, 0], ['s', '#ffffff', 1.1, .6, 1.1, -.7, .6, .2], ['s', '#ffffff', 1, .55, 1, .7, .6, -.2]] },
+    { id: 'lamp',     n: '따뜻한 등불',   em: '🏮', price: 600,   comfort: 5,  tag: 'cozy',   act: '불빛 구경', parts: [['c', '#374151', .2, 2.6, .2, 0, 1.3, 0], ['s', '#fde047', .8, .9, .8, 0, 2.9, 0, 'bob'], ['k', '#b91c1c', 1.1, .4, 1.1, 0, 3.55, 0]] },
+    { id: 'kotatsu',  n: '담요 난로상',   em: '🔥', price: 2600,  comfort: 16, tag: 'cozy',   act: '몸 녹이기', parts: [['b', '#dc2626', 2.8, .55, 2.8, 0, .3, 0], ['b', '#fbbf24', 2.1, .2, 2.1, 0, .72, 0], ['s', '#f97316', .5, .5, .5, 0, 1.05, 0, 'bob']] },
+    { id: 'tree',     n: '작은 사과나무', em: '🌳', price: 900,   comfort: 9,  tag: 'nature', act: '사과 줍기', parts: [['c', '#78350f', .5, 2, .5, 0, 1, 0], ['s', '#22c55e', 2.6, 2.2, 2.6, 0, 2.8, 0], ['s', '#ef4444', .35, .35, .35, .9, 2.4, .9], ['s', '#ef4444', .35, .35, .35, -1, 3, .6]] },
+    { id: 'flowerbed', n: '꽃밭',         em: '🌷', price: 450,   comfort: 6,  tag: 'nature', act: '꽃 냄새 맡기', parts: [['b', '#854d0e', 2.8, .3, 1.6, 0, .15, 0], ['s', '#f472b6', .5, .5, .5, -1, .65, .2], ['s', '#facc15', .5, .5, .5, -.2, .75, -.3], ['s', '#a78bfa', .5, .5, .5, .6, .65, .25], ['s', '#fb7185', .45, .45, .45, 1.1, .6, -.2]] },
+    { id: 'pondlet',  n: '미니 연못',     em: '🪷', price: 1800,  comfort: 13, tag: 'nature', act: '물장구치기', parts: [['c', '#9ca3af', 3.2, .3, 3.2, 0, .15, 0], ['c', '#38bdf8', 2.8, .1, 2.8, 0, .35, 0], ['c', '#16a34a', .7, .08, .7, -.6, .45, .3, 'bob'], ['s', '#f9a8d4', .35, .3, .35, -.6, .62, .3, 'bob']] },
+    { id: 'rocks',    n: '돌탑 정원',     em: '🪨', price: 800,   comfort: 7,  tag: 'nature', act: '돌 쌓기', parts: [['s', '#6b7280', 1.6, .7, 1.4, 0, .35, 0], ['s', '#9ca3af', 1.1, .55, 1, .05, .95, 0], ['s', '#d1d5db', .65, .45, .65, -.05, 1.42, 0], ['k', '#16a34a', .5, .9, .5, 1.2, .45, .5]] },
+    { id: 'balloons', n: '풍선 아치',     em: '🎈', price: 750,   comfort: 6,  tag: 'party',  act: '풍선 놀이', parts: [['s', '#ef4444', .9, 1.1, .9, -1.4, 2.2, 0, 'bob'], ['s', '#facc15', .9, 1.1, .9, -.7, 3.1, 0, 'bob'], ['s', '#22c55e', .9, 1.1, .9, .2, 3.4, 0, 'bob'], ['s', '#3b82f6', .9, 1.1, .9, 1.1, 2.9, 0, 'bob'], ['s', '#a855f7', .9, 1.1, .9, 1.6, 2, 0, 'bob']] },
+    { id: 'caketable', n: '케이크 탁자',  em: '🍰', price: 1300,  comfort: 10, tag: 'party',  act: '파티 열기', parts: [['c', '#f8fafc', 2.2, .15, 2.2, 0, 1.1, 0], ['c', '#9ca3af', .3, 1.1, .3, 0, .55, 0], ['c', '#fbcfe8', 1.2, .45, 1.2, 0, 1.4, 0], ['c', '#fef3c7', .7, .4, .7, 0, 1.82, 0], ['s', '#dc2626', .25, .25, .25, 0, 2.15, 0]] },
+    { id: 'drum',     n: '꼬마 드럼',     em: '🥁', price: 1100,  comfort: 8,  tag: 'party',  act: '둥둥 연주', parts: [['c', '#dc2626', 1.5, .9, 1.5, 0, .55, 0], ['c', '#f8fafc', 1.55, .1, 1.55, 0, 1.05, 0], ['c', '#2563eb', .9, .6, .9, 1.2, .4, .5], ['c', '#facc15', 1, .06, 1, -1.1, 1.5, 0, 'swing']] },
+    { id: 'carousel', n: '꼬마 회전목마', em: '🎠', price: 7000,  comfort: 28, tag: 'party',  act: '빙글빙글 타기', parts: [['c', '#f472b6', 3.2, .3, 3.2, 0, .15, 0], ['c', '#fde047', .3, 2.6, .3, 0, 1.6, 0], ['k', '#a855f7', 3.4, 1.1, 3.4, 0, 3.4, 0, 'spin'], ['b', '#f8fafc', .5, .6, .9, 1.1, 1.1, 0], ['b', '#bae6fd', .5, .6, .9, -1.1, 1.1, 0]] },
+    { id: 'rocket',   n: '장난감 로켓',   em: '🚀', price: 3200,  comfort: 17, tag: 'space',  act: '우주 여행 놀이', parts: [['c', '#f8fafc', 1.2, 2.6, 1.2, 0, 1.9, 0], ['k', '#ef4444', 1.2, 1.1, 1.2, 0, 3.75, 0], ['b', '#ef4444', .15, 1, .8, 0, .8, .8], ['b', '#ef4444', .8, 1, .15, .8, .8, 0], ['s', '#38bdf8', .6, .6, .3, 0, 2.4, .55]] },
+    { id: 'planet',   n: '고리 행성 조형', em: '🪐', price: 4200, comfort: 19, tag: 'space',  act: '행성 돌리기', parts: [['c', '#4b5563', .2, 1.6, .2, 0, .8, 0], ['s', '#fb923c', 1.6, 1.6, 1.6, 0, 2.4, 0, 'spin'], ['c', '#fde68a', 2.8, .08, 2.8, 0, 2.4, 0, 'swing'], ['s', '#e5e7eb', .4, .4, .4, 1.5, 3.2, 0, 'bob']] },
+    { id: 'ufo',      n: 'UFO 침대',      em: '🛸', price: 9000,  comfort: 32, tag: 'space',  act: '둥실 잠자기', parts: [['c', '#9ca3af', 3, .45, 3, 0, 1.1, 0, 'bob'], ['s', '#67e8f9', 1.6, 1.1, 1.6, 0, 1.4, 0, 'bob'], ['s', '#fde047', .3, .3, .3, 1.3, 1.1, 0, 'bob'], ['s', '#f472b6', .3, .3, .3, -1.3, 1.1, 0, 'bob'], ['k', '#a5f3fc', 1.4, .8, 1.4, 0, .4, 0]] },
+    { id: 'telescope', n: '별 망원경',    em: '🔭', price: 2400,  comfort: 12, tag: 'space',  act: '별 보기', parts: [['c', '#374151', .15, 1.5, .15, -.3, .75, 0], ['c', '#374151', .15, 1.5, .15, .3, .75, .3], ['b', '#1d4ed8', .45, .45, 1.8, 0, 1.65, 0, 'swing'], ['s', '#fde047', .4, .4, .4, 0, 3, -.8, 'bob']] },
+    { id: 'slide',    n: '미끄럼틀',      em: '🛝', price: 2100,  comfort: 12, tag: 'play',   act: '미끄럼 타기', parts: [['b', '#3b82f6', 1.2, 2, 1.2, -1.1, 1, 0], ['b', '#facc15', 2.4, .18, 1, .5, 1.25, 0], ['b', '#ef4444', 1.3, .2, 1.3, -1.1, 2.1, 0], ['b', '#f8fafc', .15, .7, 1.2, -1.7, 2.55, 0]] },
+    { id: 'ball',     n: '왕 공',         em: '⚽', price: 350,   comfort: 4,  tag: 'play',   act: '공 굴리기', parts: [['s', '#f8fafc', 1.4, 1.4, 1.4, 0, .7, 0, 'spin'], ['b', '#111827', .45, .45, .1, 0, .7, .68]] },
+    { id: 'swing',    n: '그네',          em: '🌲', price: 1600,  comfort: 11, tag: 'play',   act: '그네 타기', parts: [['b', '#92400e', .2, 3, .2, -1.3, 1.5, 0], ['b', '#92400e', .2, 3, .2, 1.3, 1.5, 0], ['b', '#92400e', 2.8, .2, .2, 0, 3.05, 0], ['b', '#ef4444', 1.1, .15, .6, 0, 1, 0, 'swing']] },
+    { id: 'house',    n: '펫 전용 집',    em: '🏡', price: 5200,  comfort: 24, tag: 'cozy',   act: '집에 들어가기', parts: [['b', '#fde68a', 2.4, 1.7, 2.2, 0, .85, 0], ['k', '#b91c1c', 3.3, 1.4, 3.3, 0, 2.4, 0], ['b', '#78350f', .9, 1.1, .1, 0, .55, 1.12], ['s', '#fef08a', .4, .4, .2, 0, 1.5, 1.12]] },
+    { id: 'statue',   n: '황금 발바닥상', em: '🐾', price: 15000, comfort: 40, tag: 'nature', act: '소원 빌기', parts: [['b', '#6b7280', 2, .8, 2, 0, .4, 0], ['s', '#facc15', 1.2, 1, .6, 0, 1.4, 0, 'spin'], ['s', '#facc15', .45, .5, .4, -.7, 2.1, 0], ['s', '#facc15', .45, .5, .4, 0, 2.35, 0], ['s', '#facc15', .45, .5, .4, .7, 2.1, 0]] }
+  ];
+  const YARD_SETS = [
+    { tag: 'cozy',   n: '포근한 쉼터', em: '🧸', need: 3, bonus: 500, d: '휴식 선물 벅스 +500' },
+    { tag: 'nature', n: '초록 정원',   em: '🌿', need: 3, bonus: 500, d: '휴식 선물에 먹이 · 물 +3' },
+    { tag: 'party',  n: '매일 파티',   em: '🎉', need: 3, bonus: 600, d: '가구 놀이 친밀도 +50%' },
+    { tag: 'space',  n: '우주 기지',   em: '🌌', need: 3, bonus: 800, d: '휴식 선물 경험치 +60' },
+    { tag: 'play',   n: '놀이 천국',   em: '🤸', need: 3, bonus: 500, d: '가구 놀이 펫 경험치 +50%' }
+  ];
+  const YARD_GUESTS = [
+    { id: 'g_cat',   pet: 'cat',      n: '길고양이 나비',   want: 'cozy',   need: 2, line: '따뜻한 자리가 있으면 한숨 자고 갈게.' },
+    { id: 'g_bunny', pet: 'bunny',    n: '토끼 콩이',       want: 'nature', need: 2, line: '풀 냄새 나는 곳을 찾고 있어!' },
+    { id: 'g_dog',   pet: 'dog',      n: '강아지 초코',     want: 'play',   need: 2, line: '같이 놀 거 있어? 있어? 있어?' },
+    { id: 'g_parrot', pet: 'parrot',  n: '앵무새 라라',     want: 'party',  need: 2, line: '파티! 파티! 음악은 어디 있지?' },
+    { id: 'g_owl',   pet: 'owl',      n: '부엉이 박사',     want: 'space',  need: 1, line: '밤하늘을 연구할 도구가 필요하네.' },
+    { id: 'g_sheep', pet: 'sheep',    n: '양 몽실',         want: 'cozy',   need: 3, line: '폭신폭신이 세 개는 있어야 잠이 와.' },
+    { id: 'g_frog',  pet: 'frog',     n: '개구리 퐁당',     want: 'nature', need: 3, line: '초록이 가득해야 노래가 나오지, 개굴.' },
+    { id: 'g_monkey', pet: 'monkey',  n: '원숭이 재롱',     want: 'play',   need: 3, line: '매달리고 구르고! 놀거리 세 개!' },
+    { id: 'g_lion',  pet: 'lion',     n: '사자 왕자',       want: 'party',  need: 3, line: '왕자의 생일 잔치를 열어 주겠나?' },
+    { id: 'g_dragon', pet: 'dragon',  n: '아기 용 불씨',    want: 'space',  need: 3, line: '별까지 날아가는 꿈을 꾸고 싶어.' }
+  ];
+
+  // ----- 🎀 펫 콘테스트 -----
+  // 심사 항목은 펫의 생김새(귀 · 꼬리 · 날개 · 몸집 · 등급)와 액세서리를 봐요
+  const SHOW_THEMES = [
+    { id: 'cute',   n: '귀염둥이',   em: '🥰', acc: ['bow', 'party'],      traits: [['small', '아담한 몸집', 10], ['softEar', '둥글거나 긴 귀', 9], ['shortLeg', '짧은 다리', 7]] },
+    { id: 'cool',   n: '멋쟁이',     em: '😎', acc: ['glasses', 'tophat'], traits: [['longLeg', '긴 다리', 9], ['pattern', '멋진 무늬', 10], ['big', '당당한 몸집', 7]] },
+    { id: 'magic',  n: '신비로움',   em: '🔮', acc: ['halo', 'crown'],     traits: [['wings', '날개', 11], ['horn', '뿔', 9], ['rare', '희귀한 혈통', 8]] },
+    { id: 'fluff',  n: '복슬복슬',   em: '🧶', acc: ['bow', 'halo'],       traits: [['fluffy', '풍성한 털', 12], ['mane', '갈기', 9], ['softEar', '둥글거나 긴 귀', 6]] },
+    { id: 'royal',  n: '왕실 품격',  em: '🏰', acc: ['crown', 'tophat'],   traits: [['rare', '희귀한 혈통', 12], ['mane', '갈기', 8], ['big', '당당한 몸집', 7]] },
+    { id: 'sky',    n: '하늘 친구',  em: '🪽', acc: ['halo', 'glasses'],   traits: [['bird', '새의 모습', 11], ['wings', '날개', 9], ['small', '가벼운 몸집', 6]] }
+  ];
+  const SHOW_RANKS = [
+    { n: '동네 대회', em: '🥉', calls: 4, window: 2.6, rival: 44, fee: 100,  prize: [900, 450, 200] },
+    { n: '마을 대회', em: '🥈', calls: 5, window: 2.2, rival: 58, fee: 300,  prize: [2200, 1000, 450] },
+    { n: '섬 대회',   em: '🥇', calls: 6, window: 1.8, rival: 71, fee: 800,  prize: [5200, 2400, 1000] },
+    { n: '별빛 대회', em: '🌟', calls: 8, window: 1.5, rival: 82, fee: 2000, prize: [12000, 5500, 2400] }
+  ];
+  const SHOW_RIVALS = [
+    { n: '보람이네', pet: 'fox' }, { n: '마루네', pet: 'deer' }, { n: '하늘이네', pet: 'parrot' }, { n: '다온이네', pet: 'unicorn' },
+    { n: '이든이네', pet: 'tiger' }, { n: '새봄이네', pet: 'bunny' }, { n: '나래네', pet: 'owl' }, { n: '바다네', pet: 'hippo' }
+  ];
+  const SHOW_CALLS = [
+    { k: 'sit', n: '앉아!', em: '🪑' }, { k: 'jump', n: '점프!', em: '⤴️' }, { k: 'spin', n: '돌아!', em: '🌀' }, { k: 'pose', n: '포즈!', em: '📸' }
+  ];
+  const SHOW_JUDGES = [
+    { n: '심사위원 곰 아저씨', em: '🐻', hi: '이렇게 사랑받는 펫은 오랜만이구나!', mid: '호흡이 점점 맞아 가는걸.', lo: '함께 연습하면 금방 늘 거야.' },
+    { n: '심사위원 여우 디자이너', em: '🦊', hi: '주제를 완벽하게 살렸어요!', mid: '장식을 하나 더 고민해 볼까요?', lo: '주제에 어울리는 모습을 찾아봐요.' },
+    { n: '심사위원 거북 선생', em: '🐢', hi: '정확하고 침착한 묘기였단다.', mid: '신호를 조금만 더 잘 보렴.', lo: '천천히, 하나씩 해 보자꾸나.' }
+  ];
+  const TOWN = { PARCELS, DLV_RANKS, DLV_UPG, CUSTOMERS, FURN, YARD_SETS, YARD_GUESTS, SHOW_THEMES, SHOW_RANKS, SHOW_RIVALS, SHOW_CALLS, SHOW_JUDGES };
+
+  window.PRD = { RAR, AGES, NEON_AGES, AGE_XP, PETS, EGGS, NEEDS, PLACES, SHOP, ACC, RBSHOP, TITLES, FISH, FISH_WEIGHT, RODS, CROPS, PLOT_PRICES, RECIPES, BUFFS, WEATHER, COURSES, BT, TOWN };
 })();
