@@ -7700,6 +7700,866 @@ PANEL_EXT.defense = function () {
 ACHS.push({ id: 'tdms', t: '전장 임무 6개 달성', test: s => Object.keys(s.tdm || {}).length >= 6, r: 4e7 });
 Object.assign(window.__gardenTest, { TD_LUNCH, TD_MISSIONS, tdLunch: v => { tdLunchSel = v; }, tdUse: () => tdUse, tdBegin, tdBuild, tdSkill, tdRemove });
 
+/* ============================================================
+   🕳️ 뿌리 동굴 (1) 저장 · 층 만들기 · 파기 규칙
+   - 도시락(작물 1개)과 등불 기름 1칸으로 들어가요. 기름은 8분마다 1칸 차요
+   - 밝힌 칸과 맞닿은 칸만 팔 수 있어요. 숫자는 둘레 8칸에 숨은 생물 수예요
+   - 스스로 올라오면 짐을 모두, 기력이 다하면 재료를 절반만 가져와요
+   ============================================================ */
+const GDATA = window.GARDEN_DATA;
+const RC_N = 6, RC_OIL_MAX = 5, RC_OIL_MS = 8 * 60 * 1000;
+const RC_KINDS = ['empty', 'find', 'foe', 'chest', 'spring', 'relic', 'event', 'stairs', 'guard'];
+const RC_FIND_ICON = { wood: '🪵', stone: '🪨', pollen: '🌼', gem: '🔮' };
+const RC_BLANK = () => ({
+  oil: RC_OIL_MAX, oilAt: 0, run: null, best: 0, glow: 0, gear: {}, items: { flare: 1, compass: 1, snack: 1 },
+  relics: {}, seen: {}, guards: {}, runs: 0, dug: 0, chests: 0, safe: 0
+});
+extendDefault({ cave: RC_BLANK() });
+// 저장된 탐험이 하나라도 어긋나 있으면 버려요 (잘못된 칸 때문에 화면이 멈추지 않게)
+function rcValidRun(r) {
+  if (!r || typeof r !== 'object' || !Array.isArray(r.cells) || r.cells.length !== RC_N * RC_N) return false;
+  if (!(r.floor >= 1) || !(r.st > 0) || !(r.max > 0) || !r.haul || typeof r.haul !== 'object') return false;
+  return r.cells.every(c => c && RC_KINDS.includes(c.k) && (c.k !== 'foe' || GDATA.FOES[c.v]) && (c.k !== 'find' || MAT_MAP[c.v]) &&
+    (c.k !== 'event' || GDATA.EVENTS.some(e => e.id === c.v)));
+}
+SAVE_FIX.push(s => {
+  const c = Object.assign(RC_BLANK(), xpObj(s.cave));
+  ['gear', 'items', 'relics', 'seen', 'guards'].forEach(k => { c[k] = xpObj(c[k]); });
+  ['best', 'glow', 'runs', 'dug', 'chests', 'safe', 'oilAt'].forEach(k => { c[k] = xpInt(c[k]); });
+  c.oil = c.oil === undefined ? RC_OIL_MAX : Math.min(RC_OIL_MAX, xpInt(c.oil));
+  GDATA.GEARS.forEach(g => { c.gear[g.id] = Math.min(g.max, xpInt(c.gear[g.id])); });
+  GDATA.ITEMS.forEach(i => { c.items[i.id] = Math.min(99, xpInt(c.items[i.id])); });
+  if (!rcValidRun(c.run)) c.run = null;
+  else {
+    c.run.web = xpInt(c.run.web);
+    if (!Array.isArray(c.run.log)) c.run.log = [];
+    ['wood', 'stone', 'pollen', 'gem', 'glow', 'money'].forEach(k => { c.run.haul[k] = xpInt(c.run.haul[k]); });
+  }
+  s.cave = c;
+});
+const rcZoneIndex = floor => Math.min(GDATA.ZONES.length - 1, Math.floor((floor - 1) / 4));
+const rcZone = floor => GDATA.ZONES[rcZoneIndex(floor)];
+const rcIsGuardFloor = floor => floor % 4 === 0;
+const rcGear = id => S.cave.gear[id] | 0;
+const rcZoneDone = z => z.relics.every(r => S.cave.relics[r[0]]);
+// 지층의 유물을 다 모으면 그 보너스가 계속 적용돼요
+function rcBuff(kind) { return GDATA.ZONES.reduce((a, z) => a + (z.buff === kind && rcZoneDone(z) ? 1 : 0), 0); }
+GROW_MULS.push(() => 1 + 0.03 * rcBuff('grow'));
+SELL_MULS.push(() => 1 + 0.03 * rcBuff('sell'));
+function rcOilSync(now) {
+  const c = S.cave;
+  now = now || Date.now();
+  if (c.oil >= RC_OIL_MAX) { c.oilAt = 0; return; }
+  if (!c.oilAt || c.oilAt > now) c.oilAt = now;
+  const gain = Math.floor((now - c.oilAt) / RC_OIL_MS);
+  if (gain <= 0) return;
+  c.oil = Math.min(RC_OIL_MAX, c.oil + gain);
+  c.oilAt = c.oil >= RC_OIL_MAX ? 0 : c.oilAt + gain * RC_OIL_MS;
+}
+const rcMaxStamina = hearty => Math.round((26 + rcGear('pack') * 4 + rcBuff('stamina') * 4) * (hearty ? 1.25 : 1));
+// 출발 가능한 층: 1층과, 지킴이를 물리친 지층의 다음 입구
+function rcStartFloors() {
+  const out = [1];
+  for (let z = 1; z < GDATA.ZONES.length; z++) if (S.cave.guards[GDATA.ZONES[z - 1].id]) out.push(GDATA.ZONES[z].from);
+  return out;
+}
+const rcSides = i => GDATA.sides(i, RC_N);
+const rcRing = i => rcSides(i).concat(GDATA.diags(i, RC_N));
+function rcWeighted(table) {
+  const list = Object.keys(table).filter(k => table[k] > 0).map(k => [k, table[k]]);
+  return wpick(list);
+}
+// 한 층을 새로 만들어요. 시작 칸 둘레에는 생물이 없고, 계단은 되도록 먼 곳에 둬요
+function rcMakeFloor(floor) {
+  const zone = rcZone(floor), total = RC_N * RC_N;
+  const start = Math.floor(Math.random() * total);
+  const dist = i => Math.abs(i % RC_N - start % RC_N) + Math.abs(Math.floor(i / RC_N) - Math.floor(start / RC_N));
+  const cells = [];
+  for (let i = 0; i < total; i++) cells.push({ k: 'empty', v: '', o: false, rock: Math.random() < zone.rock, done: false, peek: false });
+  const free = cells.map((c, i) => i).filter(i => i !== start);
+  const take = test => {
+    const pool = free.filter(test || (() => true));
+    if (!pool.length) return -1;
+    const i = pool[Math.floor(Math.random() * pool.length)];
+    free.splice(free.indexOf(i), 1);
+    return i;
+  };
+  const put = (i, k, v) => { if (i >= 0) { cells[i].k = k; cells[i].v = v || ''; } };
+  const farthest = Math.max(...free.map(dist));
+  const exit = take(i => dist(i) >= farthest - 2);
+  if (rcIsGuardFloor(floor)) {
+    put(exit, 'guard', zone.id);
+    cells[exit].hp = zone.guard.hp;
+  } else put(exit, 'stairs');
+  const foes = 4 + Math.min(4, Math.floor(floor / 4));
+  for (let k = 0; k < foes; k++) put(take(i => dist(i) > 1), 'foe', pick(zone.foes));
+  const finds = 8 + Math.floor(Math.random() * 3);
+  for (let k = 0; k < finds; k++) put(take(), 'find', rcWeighted(zone.loot));
+  if (Math.random() < 0.75) put(take(i => dist(i) > 1), 'chest');
+  if (Math.random() < 0.6) put(take(), 'spring');
+  if (Math.random() < 0.7) put(take(i => dist(i) > 1), 'event', pick(GDATA.EVENTS).id);
+  if (zone.relics.some(r => !S.cave.relics[r[0]]) && Math.random() < 0.45) put(take(i => dist(i) > 2), 'relic');
+  cells[start].o = true; cells[start].rock = false; cells[start].done = true;
+  if (rcGear('lamp') > 0) {
+    const near = rcGear('lamp') > 1 ? rcRing(start) : rcSides(start);
+    near.forEach(i => { cells[i].peek = true; });
+  }
+  return cells;
+}
+// 아직 쫓지 않은 생물·지킴이 칸은 길을 막아요
+const rcBlocks = c => (c.k === 'foe' || c.k === 'guard') && !c.done;
+function rcCanDig(i) {
+  const run = S.cave.run;
+  if (!run || run.cells[i].o) return false;
+  return rcSides(i).some(j => run.cells[j].o && !rcBlocks(run.cells[j]));
+}
+const rcHint = i => rcRing(i).filter(j => rcBlocks(S.cave.run.cells[j])).length;
+const rcDigCost = c => (c.rock ? (rcGear('pick') >= 3 ? 1 : rcGear('pick') >= 1 ? 2 : 3) : 1) + (S.cave.run.web > 0 ? 1 : 0);
+function rcStart(floor, hearty) {
+  rcOilSync();
+  const c = S.cave;
+  if (c.run) return false;
+  if (!rcStartFloors().includes(floor)) return false;
+  if (c.oil < 1) { SBX.toast('🪔 등불 기름이 없어요. 조금 기다려 주세요'); Snd.no(); return false; }
+  const at = bagFind(isCropItem, !!hearty);
+  if (at < 0) { SBX.toast('🍱 도시락으로 쓸 작물이 가방에 있어야 해요'); Snd.no(); return false; }
+  const food = bagTake(at);
+  if (c.oil >= RC_OIL_MAX) c.oilAt = Date.now();
+  c.oil--; c.runs++;
+  const max = rcMaxStamina(hearty);
+  c.run = { floor, st: max, max, web: 0, cells: rcMakeFloor(floor), haul: { wood: 0, stone: 0, pollen: 0, gem: 0, glow: 0, money: 0 }, log: [] };
+  c.best = Math.max(c.best, floor);
+  rcLog(food.e + ' ' + food.n + ' 도시락을 챙겨 ' + floor + '층으로 내려왔어요.');
+  Snd.plant(); persist(); refreshBar();
+  return true;
+}
+function rcLog(text) {
+  const run = S.cave.run;
+  if (!run) return;
+  if (!Array.isArray(run.log)) run.log = [];
+  run.log.unshift(text);
+  run.log.length = Math.min(3, run.log.length);
+}
+function rcGain(kind, n) {
+  const h = S.cave.run.haul;
+  if (kind === 'stamina') S.cave.run.st = Math.min(S.cave.run.max, S.cave.run.st + n);
+  else h[kind] += n;
+}
+// 재료를 캘 때의 양: 깊을수록, 단단한 칸일수록 많아요
+function rcAmount(cell) {
+  const deep = 1 + Math.floor((S.cave.run.floor - 1) / 6);
+  let n = (cell.v === 'gem' ? 1 : 1 + Math.floor(Math.random() * 2)) + (cell.rock ? 1 : 0) + (cell.v === 'gem' ? 0 : deep - 1);
+  if (rcBuff('haul') && Math.random() < 0.2 * Math.max(1, n)) n++;
+  return n;
+}
+function rcOpenRelic() {
+  const zone = rcZone(S.cave.run.floor);
+  const left = zone.relics.filter(r => !S.cave.relics[r[0]]);
+  if (!left.length) { rcGain('glow', 8); return '빈 유물함에서 빛돌 8개를 찾았어요.'; }
+  const r = pick(left);
+  S.cave.relics[r[0]] = 1;
+  SBX.award(5); Snd.hatch(); checkAch();
+  if (rcZoneDone(zone)) SBX.banner(zone.e + ' ' + zone.n + ' 유물 완성!<br><small style="font-size:15px">' + zone.buffText + ' (계속)</small>', 2800);
+  return '유물 발견: ' + r[2] + ' ' + r[1];
+}
+// 칸을 열었을 때 속에 든 것에 따라 일이 벌어져요
+function rcReveal(i) {
+  const run = S.cave.run, cell = run.cells[i], zone = rcZone(run.floor);
+  if (cell.k === 'find') {
+    const n = rcAmount(cell);
+    rcGain(cell.v, n); rcGain('glow', 1); cell.done = true;
+    rcLog(RC_FIND_ICON[cell.v] + ' ' + MAT_MAP[cell.v].n + ' ' + n + '개를 캤어요.');
+    Snd.harvest();
+  } else if (cell.k === 'chest') {
+    const money = dayMoney(zone.money), glow = 5 + rcZoneIndex(run.floor) * 3;
+    rcGain('money', money); rcGain('glow', glow); cell.done = true; S.cave.chests++;
+    if (Math.random() < 0.35) {
+      const item = pick(GDATA.ITEMS);
+      S.cave.items[item.id] = Math.min(99, S.cave.items[item.id] + 1);
+      rcLog('🎁 상자: 💰' + SBX.fmt(money) + ' · 빛돌 ' + glow + ' · ' + item.e + item.n);
+    } else rcLog('🎁 상자: 💰' + SBX.fmt(money) + ' · 빛돌 ' + glow);
+    Snd.sell();
+  } else if (cell.k === 'spring') {
+    rcGain('stamina', 6); cell.done = true;
+    rcLog('⛲ 지하 샘물을 마셔 기력 +6');
+  } else if (cell.k === 'relic') {
+    cell.done = true;
+    rcLog('🏺 ' + rcOpenRelic());
+  } else if (cell.k === 'foe') rcMeetFoe(i);
+  else if (cell.k === 'event') rcLog('❗ 무언가 있어요. 칸을 눌러 살펴보세요.');
+  else if (cell.k === 'stairs') rcLog('🪜 아래로 가는 길을 찾았어요!');
+  else if (cell.k === 'guard') rcLog(zone.guard.e + ' ' + zone.guard.n + '이(가) 길을 지키고 있어요!');
+  else cell.done = true;
+}
+function rcMeetFoe(i) {
+  const run = S.cave.run, cell = run.cells[i], foe = GDATA.FOES[cell.v];
+  S.cave.seen[cell.v] = S.cave.seen[cell.v] | 0;
+  rcLog(foe.e + ' ' + foe.n + '이(가) 나타났어요! ' + foe.tip);
+  Snd.no();
+  if (foe.trait === 'web') run.web = 3;
+  else if (foe.trait === 'bite') run.st--;
+  else if (foe.trait === 'fog') rcRing(i).forEach(j => { run.cells[j].fog = true; run.cells[j].peek = false; });
+  else if (foe.trait === 'steal') {
+    const have = ['wood', 'stone', 'pollen', 'gem'].filter(k => run.haul[k] > 0);
+    if (have.length) { cell.stole = pick(have); run.haul[cell.stole]--; }
+  }
+}
+function rcDig(i) {
+  const run = S.cave.run;
+  if (!run || !rcCanDig(i)) return false;
+  const cell = run.cells[i], cost = rcDigCost(cell);
+  run.st -= cost;
+  if (run.web > 0) run.web--;
+  cell.o = true; cell.fog = false;
+  S.cave.dug++;
+  rcReveal(i);
+  rcAfterAction();
+  return true;
+}
+const rcChaseCost = foeId => Math.max(1, GDATA.FOES[foeId].dmg - rcGear('boot'));
+function rcChase(i) {
+  const run = S.cave.run;
+  if (!run) return false;
+  const cell = run.cells[i];
+  if (!cell.o || cell.k !== 'foe' || cell.done) return false;
+  const foe = GDATA.FOES[cell.v], cost = rcChaseCost(cell.v);
+  run.st -= cost; cell.done = true;
+  S.cave.seen[cell.v] = (S.cave.seen[cell.v] | 0) + 1;
+  rcGain('glow', 2 + rcZoneIndex(run.floor));
+  if (cell.stole) { rcGain(cell.stole, 2); rcLog(foe.e + ' 보따리를 돌려받았어요! ' + RC_FIND_ICON[cell.stole] + ' ×2'); delete cell.stole; }
+  else rcLog(foe.e + ' ' + foe.n + '을(를) 쫓았어요. (기력 -' + cost + ')');
+  Snd.plant();
+  rcAfterAction();
+  return true;
+}
+const rcGuardPower = () => 2 + rcGear('pick');
+// 지킴이는 여러 번 두드려야 해요. 한 번마다 반격으로 기력이 줄어요
+function rcStrike(i) {
+  const run = S.cave.run;
+  if (!run) return false;
+  const cell = run.cells[i];
+  if (!cell.o || cell.k !== 'guard' || cell.done) return false;
+  const zone = rcZone(run.floor), g = zone.guard;
+  cell.hp = Math.max(0, (cell.hp === undefined ? g.hp : cell.hp) - rcGuardPower());
+  Snd.tone(140, 0.14, 'sawtooth', 0.07, 80);
+  if (cell.hp > 0) {
+    run.st -= Math.max(1, g.dmg - rcGear('boot'));
+    rcLog(g.e + ' ' + g.n + ' 버티기 ' + cell.hp + ' 남음');
+  } else {
+    cell.done = true;
+    const first = !S.cave.guards[zone.id];
+    S.cave.guards[zone.id] = (S.cave.guards[zone.id] | 0) + 1;
+    const glow = first ? g.glow : Math.ceil(g.glow / 5);
+    rcGain('glow', glow);
+    if (first) { rcGain('gem', 2 + rcZoneIndex(run.floor)); SBX.award(15); SBX.banner(g.e + ' ' + g.n + ' 통과!', 2200); }
+    rcLog(g.n + '이(가) 길을 열어 줬어요. 빛돌 +' + glow);
+    Snd.hatch(); checkAch();
+  }
+  rcAfterAction();
+  return true;
+}
+function rcChoose(i, k) {
+  const run = S.cave.run;
+  if (!run) return false;
+  const cell = run.cells[i];
+  if (!cell.o || cell.k !== 'event' || cell.done) return false;
+  const ev = GDATA.EVENTS.find(e => e.id === cell.v), p = ev && ev.picks[k];
+  if (!p) return false;
+  const need = p.need || {};
+  // 필요한 재료는 이번 짐에서 먼저 쓰고, 모자라면 창고에서 꺼내요
+  if (Object.keys(need).some(m => run.haul[m] + S.mats[m] < need[m])) { SBX.toast('재료가 모자라요 ' + matText(need)); Snd.no(); return false; }
+  Object.keys(need).forEach(m => {
+    const fromHaul = Math.min(run.haul[m], need[m]);
+    run.haul[m] -= fromHaul; S.mats[m] -= need[m] - fromHaul;
+  });
+  run.st -= p.cost;
+  cell.done = true;
+  const win = p.chance === undefined || Math.random() < p.chance;
+  if (win) Object.keys(p.get).forEach(kind => rcGain(kind, p.get[kind]));
+  rcLog(ev.e + ' ' + (win ? p.ok : p.no));
+  (win ? Snd.harvest : Snd.no).call(Snd);
+  rcAfterAction();
+  return true;
+}
+function rcUseItem(id, target) {
+  const run = S.cave.run;
+  if (!run || !(S.cave.items[id] > 0)) return false;
+  if (id === 'snack') {
+    if (run.st >= run.max) { SBX.toast('아직 기운이 넘쳐요'); return false; }
+    rcGain('stamina', 8);
+    rcLog('🍘 말린 과일을 먹어 기력 +8');
+  } else if (id === 'compass') {
+    const at = run.cells.findIndex(c => c.k === 'stairs' || c.k === 'guard');
+    if (at < 0 || run.cells[at].o || run.cells[at].peek) { SBX.toast('이미 길을 알고 있어요'); return false; }
+    run.cells[at].peek = true;
+    rcLog('🧭 나침반이 길 쪽을 가리켜요.');
+  } else if (id === 'flare') {
+    if (!(target >= 0 && target < run.cells.length)) return false;
+    const spots = [target].concat(rcRing(target)).filter(j => !run.cells[j].o && !run.cells[j].peek);
+    if (!spots.length) { SBX.toast('그 둘레는 이미 밝아요'); return false; }
+    spots.forEach(j => { run.cells[j].peek = true; run.cells[j].fog = false; });
+    rcLog('✨ 반짝 가루로 ' + spots.length + '칸 속을 비췄어요.');
+  } else return false;
+  S.cave.items[id]--;
+  Snd.plant(); persist();
+  return true;
+}
+const rcExitCell = () => (S.cave.run ? S.cave.run.cells.find(c => c.k === 'stairs' || c.k === 'guard') : null);
+const rcCanDescend = () => { const c = rcExitCell(); return !!c && c.o && (c.k === 'stairs' || c.done); };
+function rcDescend() {
+  const run = S.cave.run;
+  if (!run || !rcCanDescend()) return false;
+  run.floor++;
+  run.cells = rcMakeFloor(run.floor);
+  run.web = 0;
+  rcGain('stamina', 5);
+  S.cave.best = Math.max(S.cave.best, run.floor);
+  rcLog('🪜 ' + run.floor + '층 · ' + rcZone(run.floor).n + ' (숨 돌리며 기력 +5)');
+  Snd.plant(); checkAch(); persist();
+  return true;
+}
+// 탐험을 끝내고 짐을 창고로 옮겨요
+function rcFinish(safe) {
+  const run = S.cave.run;
+  if (!run) return null;
+  const h = run.haul, keep = safe ? 1 : 0.5;
+  const loot = {};
+  MATS.forEach(m => { loot[m.id] = Math.floor(h[m.id] * keep); });
+  matGain(loot);
+  const glow = safe ? h.glow : Math.ceil(h.glow * keep), money = safe ? h.money : Math.floor(h.money * keep);
+  S.cave.glow += glow; S.money += money;
+  if (safe) S.cave.safe++;
+  S.cave.run = null;
+  rcLast = { safe, floor: run.floor, loot, glow, money };
+  checkAch(); persist(); refreshBar();
+  return rcLast;
+}
+let rcLast = null;
+function rcAfterAction() {
+  const run = S.cave.run;
+  if (!run) return;
+  if (run.st <= 0) {
+    SBX.toast('😵 기력이 다해 밖으로 업혀 나왔어요', '#fca5a5');
+    rcFinish(false);
+    return;
+  }
+  persist();
+}
+const rcGearCost = g => { const lv = rcGear(g.id); return lv >= g.max ? null : { glow: g.glow[lv], mats: { [g.mat]: g.qty[lv] } }; };
+function rcUpgrade(id) {
+  const g = GDATA.GEARS.find(x => x.id === id), cost = g && rcGearCost(g);
+  if (!cost) return false;
+  if (S.cave.run) { SBX.toast('탐험 중에는 장비를 바꿀 수 없어요'); return false; }
+  if (S.cave.glow < cost.glow || !matHas(cost.mats)) { SBX.toast('빛돌이나 재료가 모자라요'); Snd.no(); return false; }
+  S.cave.glow -= cost.glow; matPay(cost.mats);
+  S.cave.gear[id] = rcGear(id) + 1;
+  Snd.hatch(); checkAch(); persist(); refreshBar();
+  return true;
+}
+function rcBuyItem(id) {
+  const it = GDATA.ITEMS.find(x => x.id === id);
+  if (!it) return false;
+  if (S.cave.glow < it.glow || S.cave.items[id] >= 99) { SBX.toast('빛돌이 모자라요'); Snd.no(); return false; }
+  S.cave.glow -= it.glow; S.cave.items[id]++;
+  Snd.sell(); persist();
+  return true;
+}
+/* ============================================================
+   🕳️ 뿌리 동굴 (2) 화면: 지도 · 행동 · 장비 · 유물과 생물 도감
+   ============================================================ */
+const RCUI = { tab: 'dig', sel: -1, flare: false };
+const RC_TABS = [['dig', '🕳️ 탐험'], ['gear', '🎒 장비'], ['dex', '🏺 유물·생물']];
+function rcCellFace(i) {
+  const run = S.cave.run, c = run.cells[i], zone = rcZone(run.floor);
+  const icon = () => {
+    if (c.k === 'find') return RC_FIND_ICON[c.v];
+    if (c.k === 'foe') return GDATA.FOES[c.v].e;
+    if (c.k === 'guard') return zone.guard.e;
+    if (c.k === 'event') return '❗';
+    return { chest: '🎁', spring: '⛲', relic: '🏺', stairs: '🪜', empty: '·' }[c.k];
+  };
+  if (!c.o) return { t: c.peek ? icon() : (c.rock ? '🪨' : ''), bg: zone.color, op: c.peek ? 0.75 : 1, can: rcCanDig(i) };
+  const live = !c.done || c.k === 'stairs' || c.k === 'guard';
+  const hint = c.fog ? '?' : rcHint(i) || '';
+  return { t: live ? icon() : (hint ? '<b style="color:#fbbf24">' + hint + '</b>' : ''), bg: rcBlocks(c) ? '#7f1d1d' : '#e7d3b1', op: 1, can: live && c.k !== 'empty' };
+}
+function rcGridHtml() {
+  let h = '<div style="display:grid;grid-template-columns:repeat(' + RC_N + ',1fr);gap:4px;max-width:360px;margin:6px auto;touch-action:manipulation">';
+  for (let i = 0; i < RC_N * RC_N; i++) {
+    const f = rcCellFace(i);
+    const ring = RCUI.sel === i ? '#fde047' : f.can ? '#ffffffaa' : '#0000';
+    h += '<button data-rcc="' + i + '" style="aspect-ratio:1;border-radius:9px;border:2px solid ' + ring + ';background:' + f.bg + ';opacity:' + f.op + ';font-size:22px;color:#111;padding:0">' + f.t + '</button>';
+  }
+  return h + '</div>';
+}
+// 고른 칸에서 할 수 있는 일
+function rcActionHtml() {
+  const run = S.cave.run, i = RCUI.sel, c = run.cells[i];
+  if (!c || !c.o || c.done) return '';
+  if (c.k === 'foe') {
+    const f = GDATA.FOES[c.v];
+    return xpRow(f.e + ' <b>' + f.n + '</b><br><small>' + f.tip + '</small>', xpBtn('rchase', i, '👋 쫓기 (기력 ' + rcChaseCost(c.v) + ')', false, 'o'));
+  }
+  if (c.k === 'guard') {
+    const g = rcZone(run.floor).guard;
+    return xpRow(g.e + ' <b>' + g.n + '</b><br><small>버티기 ' + c.hp + ' / ' + g.hp + ' · 한 번에 ' + rcGuardPower() + '</small>', xpBtn('rstrike', i, '⛏️ 두드리기', false, 'r'));
+  }
+  if (c.k === 'event') {
+    const ev = GDATA.EVENTS.find(e => e.id === c.v);
+    return '<div style="margin:6px 0">' + ev.e + ' ' + ev.t + '</div>' + ev.picks.map((p, k) =>
+      xpRow(p.n + '<br><small>기력 ' + p.cost + (p.need ? ' · ' + matText(p.need) : '') + (p.chance ? ' · 성공 ' + Math.round(p.chance * 100) + '%' : '') + '</small>', xpBtn('rpick', k, '고르기', false, 'g'))).join('');
+  }
+  return '';
+}
+const rcHaulText = h => MATS.map(m => m.e + h[m.id]).join(' ') + ' · 💎빛돌 ' + h.glow + ' · 💰' + SBX.fmt(h.money);
+function rcRunHtml() {
+  const run = S.cave.run, zone = rcZone(run.floor), pct = Math.max(0, Math.min(100, run.st / run.max * 100));
+  let h = '<div style="font-size:13px"><b>' + zone.e + ' ' + run.floor + '층 ' + zone.n + '</b> · 기력 ' + run.st + '/' + run.max + (run.web ? ' · 🕸️' + run.web : '') + '</div>';
+  h += '<div style="height:9px;background:#0007;border-radius:5px;margin:4px 0"><div style="height:9px;width:' + pct + '%;background:' + (pct < 30 ? '#ef4444' : '#22c55e') + ';border-radius:5px"></div></div>';
+  h += '<div style="font-size:12px">🎒 ' + rcHaulText(run.haul) + '</div>';
+  h += rcGridHtml();
+  if (RCUI.flare) h += xpNote('✨ 비추고 싶은 칸을 누르세요.');
+  h += rcActionHtml();
+  h += '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:6px 0">' + GDATA.ITEMS.map(it => xpBtn('ruse', it.id, it.e + ' ' + it.n + ' ' + S.cave.items[it.id], !S.cave.items[it.id], RCUI.flare && it.id === 'flare' ? 'g' : '')).join('');
+  h += xpBtn('rdown', 1, '🪜 내려가기', !rcCanDescend(), 'o') + xpBtn('rleave', 1, '🏠 짐 챙겨 올라가기', false, 'g') + '</div>';
+  h += (run.log || []).map((t, k) => '<div style="font-size:12px;opacity:' + (1 - k * 0.3) + '">' + t + '</div>').join('');
+  return h;
+}
+function rcLobbyHtml() {
+  rcOilSync();
+  const c = S.cave;
+  let h = '';
+  if (rcLast) h += xpRow((rcLast.safe ? '🏠 무사히 귀환' : '😵 업혀서 귀환 (절반)') + ' · ' + rcLast.floor + '층<br><small>' + rcHaulText(Object.assign({ glow: rcLast.glow, money: rcLast.money }, rcLast.loot)) + '</small>', '✅');
+  h += '<div style="margin:6px 0">🪔 기름 ' + '🟡'.repeat(c.oil) + '⚫'.repeat(RC_OIL_MAX - c.oil) + (c.oil < RC_OIL_MAX ? ' · 다음 ' + xpLeft(c.oilAt + RC_OIL_MS) : '') + '</div>';
+  h += xpNote('최고 ' + c.best + '층 · 탐험 ' + c.runs + '번 · 판 칸 ' + c.dug + ' · 밝힌 칸과 맞닿은 칸을 눌러 파요. 숫자는 둘레 8칸의 생물 수예요.');
+  const noFood = !S.bag.some(isCropItem);
+  if (noFood) h += xpNote('🍱 가방에 작물이 있어야 출발할 수 있어요.');
+  h += rcStartFloors().map(f => {
+    const z = rcZone(f);
+    return xpRow(z.e + ' <b>' + f + '층</b> ' + z.n + '<br><small>' + (f + 3) + '층에 ' + z.guard.e + ' ' + z.guard.n + '</small>',
+      xpBtn('rgo', f + ':0', '가벼운 도시락 ' + rcMaxStamina(false), noFood || !c.oil, 'g') + ' ' + xpBtn('rgo', f + ':1', '든든한 도시락 ' + rcMaxStamina(true), noFood || !c.oil, 'o'));
+  }).join('');
+  h += xpNote('가벼운 도시락은 가장 싼 작물, 든든한 도시락은 가장 비싼 작물을 써요.');
+  return h;
+}
+function rcGearHtml() {
+  let h = xpNote('💎 빛돌 <b>' + S.cave.glow + '</b> · 빛돌은 동굴에서만 얻어요');
+  h += GDATA.GEARS.map(g => {
+    const lv = rcGear(g.id), cost = rcGearCost(g);
+    return xpRow(g.e + ' <b>' + g.n + '</b> ' + lv + '/' + g.max + '<br><small>' + g.desc + '</small>',
+      cost ? xpBtn('rup', g.id, '💎' + cost.glow + ' ' + matText(cost.mats), !!S.cave.run || S.cave.glow < cost.glow || !matHas(cost.mats), 'o') : '완료');
+  }).join('');
+  h += '<b>소모품</b>' + GDATA.ITEMS.map(it => xpRow(it.e + ' <b>' + it.n + '</b> ×' + S.cave.items[it.id] + '<br><small>' + it.desc + '</small>', xpBtn('rbuy', it.id, '💎' + it.glow, S.cave.glow < it.glow, 'g'))).join('');
+  return h;
+}
+function rcDexHtml() {
+  const c = S.cave;
+  let h = xpNote('유물 ' + Object.keys(c.relics).length + ' / ' + GDATA.ZONES.length * 4 + ' · 한 지층의 4개를 모으면 보너스');
+  h += GDATA.ZONES.map(z => xpRow(z.e + ' <b>' + z.n + '</b>' + (rcZoneDone(z) ? ' ✅' : '') + '<br><span style="font-size:19px">' + z.relics.map(r => (c.relics[r[0]] ? r[2] : '❔')).join(' ') + '</span><br><small>' +
+    z.relics.filter(r => c.relics[r[0]]).map(r => r[1]).join(', ') + '</small>', '<small>' + z.buffText + '<br>' + (c.guards[z.id] ? z.guard.e + ' 통과 ' + c.guards[z.id] : '지킴이 미통과') + '</small>')).join('');
+  h += '<b>🐾 동굴 생물</b>';
+  h += Object.keys(GDATA.FOES).map(id => {
+    const f = GDATA.FOES[id], n = c.seen[id];
+    return n === undefined ? xpRow('❔ <b>???</b>', '') : xpRow(f.e + ' <b>' + f.n + '</b><br><small>' + f.tip + '</small>', '쫓음 ' + n);
+  }).join('');
+  return h;
+}
+function rcTapCell(i) {
+  const run = S.cave.run;
+  if (!run) return;
+  if (RCUI.flare) { if (rcUseItem('flare', i)) RCUI.flare = false; return; }
+  const c = run.cells[i];
+  if (!c.o) {
+    if (!rcDig(i)) { SBX.toast('밝혀진 길과 맞닿은 칸만 팔 수 있어요'); return; }
+    RCUI.sel = i;
+  } else RCUI.sel = i;
+}
+PANEL_EXT.cave = function () {
+  const run = S.cave.run;
+  let h = '<div style="display:flex;gap:4px;margin-bottom:8px">' + RC_TABS.map(t => '<button class="btn ' + (RCUI.tab === t[0] ? 'g' : '') + '" data-rct="' + t[0] + '" style="padding:6px 9px;font-size:12px">' + t[1] + '</button>').join('') + '</div>';
+  h += RCUI.tab === 'gear' ? rcGearHtml() : RCUI.tab === 'dex' ? rcDexHtml() : run ? rcRunHtml() : rcLobbyHtml();
+  xpPanel('cave', '🕳️ 뿌리 동굴', h);
+  xpOn('rct', 'cave', v => { RCUI.tab = v; UI.box.scrollTop = 0; });
+  xpOn('rgo', 'cave', v => { const [f, hearty] = v.split(':').map(Number); if (rcStart(f, !!hearty)) { rcLast = null; RCUI.sel = -1; RCUI.flare = false; } });
+  xpOn('rcc', 'cave', v => rcTapCell(+v));
+  xpOn('rchase', 'cave', v => rcChase(+v));
+  xpOn('rstrike', 'cave', v => rcStrike(+v));
+  xpOn('rpick', 'cave', v => rcChoose(RCUI.sel, +v));
+  xpOn('ruse', 'cave', id => { if (id === 'flare') RCUI.flare = !RCUI.flare; else rcUseItem(id); });
+  xpOn('rdown', 'cave', () => { if (rcDescend()) RCUI.sel = -1; });
+  xpOn('rleave', 'cave', () => { rcFinish(true); RCUI.sel = -1; RCUI.flare = false; });
+  xpOn('rup', 'cave', rcUpgrade);
+  xpOn('rbuy', 'cave', rcBuyItem);
+};
+/* ============================================================
+   🌷 조경 의뢰 (1) 저장 · 화단 판 · 채점
+   - 손님 20명의 조건을 지키며 화단을 꾸며요. 조각의 점수는 이웃에 따라 달라져요
+   - 별은 새로 얻을 때만 보상을 받고, 지난 설계는 저장돼요
+   - '오늘의 화단'은 날짜마다 다른 판이에요
+   ============================================================ */
+const LD_DAILY = 'daily';
+extendDefault({ land: { stars: {}, best: {}, draft: {}, show: '', dailyDay: '', dailyTier: 0, dailyBest: 0, dailyDone: 0, placed: 0 } });
+const ldClient = id => GDATA.CLIENTS.find(c => c.id === id);
+// 저장된 배치가 판 크기·바위·조각 수에 맞는지 확인해요
+function ldFits(job, board) {
+  if (!job || !Array.isArray(board) || board.length !== job.size * job.size) return false;
+  if (board.some((v, i) => (job.rocks.includes(i) ? v !== '#' : v !== '' && !job.inv[v]))) return false;
+  return Object.keys(job.inv).every(k => board.filter(v => v === k).length <= job.inv[k]);
+}
+const ldBlank = job => Array.from({ length: job.size * job.size }, (v, i) => (job.rocks.includes(i) ? '#' : ''));
+SAVE_FIX.push(s => {
+  const l = Object.assign({ show: '', dailyDay: '' }, xpObj(s.land));
+  ['stars', 'best', 'draft'].forEach(k => { l[k] = xpObj(l[k]); });
+  ['dailyTier', 'dailyBest', 'dailyDone', 'placed'].forEach(k => { l[k] = xpInt(l[k]); });
+  l.dailyTier = Math.min(3, l.dailyTier);
+  GDATA.CLIENTS.forEach(c => {
+    l.stars[c.id] = Math.min(3, xpInt(l.stars[c.id]));
+    if (l.draft[c.id] && !ldFits(c, l.draft[c.id])) delete l.draft[c.id];
+    const b = l.best[c.id];
+    if (b && !ldFits(c, b.board)) delete l.best[c.id];
+    else if (b) b.score = xpInt(b.score);
+  });
+  if (typeof l.show !== 'string' || !l.best[l.show]) l.show = '';
+  if (typeof l.dailyDay !== 'string') l.dailyDay = '';
+  s.land = l;
+});
+const ldStarTotal = () => GDATA.CLIENTS.reduce((a, c) => a + (S.land.stars[c.id] | 0), 0);
+const ldUnlocked = k => k === 0 || (S.land.stars[GDATA.CLIENTS[k - 1].id] | 0) > 0;
+// 모은 별 하나마다 판매가 +0.2% (조경 명성)
+SELL_MULS.push(() => 1 + 0.002 * ldStarTotal());
+// ---------- 오늘의 화단: 날짜를 씨앗값으로 판을 만들어요 ----------
+function ldSeeded(seed) {
+  let a = seed >>> 0 || 1;
+  return () => { a ^= a << 13; a >>>= 0; a ^= a >>> 17; a ^= a << 5; a >>>= 0; return a / 4294967296; };
+}
+let ldDailyCache = null;
+function ldDailyJob(day) {
+  day = day || today();
+  if (ldDailyCache && ldDailyCache.day === day) return ldDailyCache;
+  const rnd = ldSeeded(hash32('garden-land-' + day));
+  const ids = Object.keys(GDATA.PIECES), inv = {}, rocks = [];
+  while (Object.keys(inv).length < 6) {
+    const id = ids[Math.floor(rnd() * ids.length)];
+    if (!inv[id]) inv[id] = 3 + Math.floor(rnd() * 4);
+  }
+  while (rocks.length < 4) {
+    const i = Math.floor(rnd() * 25);
+    if (!rocks.includes(i)) rocks.push(i);
+  }
+  const job = { id: LD_DAILY, day, who: '오늘의 화단', e: '📅', say: '조건은 없어요. 주어진 조각으로 가장 높은 점수를 만들어 보세요!', size: 5, inv, rocks, req: [] };
+  job.ref = ldReference(job, rnd);
+  ldDailyCache = job;
+  return job;
+}
+// 기준 점수: 한 칸씩 바꿔 보며 나아지는 것만 남기는 방법으로 구해요
+function ldReference(job, rnd) {
+  let best = 0;
+  const ids = Object.keys(job.inv);
+  for (let round = 0; round < 6; round++) {
+    const board = ldBlank(job);
+    let score = 0;
+    for (let k = 0; k < 500; k++) {
+      const i = Math.floor(rnd() * board.length);
+      if (board[i] === '#') continue;
+      const id = ids[Math.floor(rnd() * ids.length)], old = board[i];
+      if (old !== id && board.filter(v => v === id).length >= job.inv[id]) continue;
+      board[i] = id;
+      const s = GDATA.boardScore(board, job.size);
+      if (s >= score) score = s; else board[i] = old;
+    }
+    best = Math.max(best, score);
+  }
+  return best;
+}
+const ldStarLine = job => (job.id === LD_DAILY ? [Math.ceil(job.ref * 0.65), Math.ceil(job.ref * 0.82), Math.ceil(job.ref * 0.95)] : [0].concat(GDATA.STARS[job.id]));
+function ldEvaluate(job, board) {
+  const score = GDATA.boardScore(board, job.size);
+  const checks = job.req.map(r => ({ text: GDATA.ruleText(r), ok: GDATA.ruleOk(board, job.size, r) }));
+  const pass = checks.every(c => c.ok) && board.some(v => GDATA.PIECES[v]);
+  const line = ldStarLine(job);
+  const stars = pass ? line.filter(n => score >= n).length : 0;
+  return { score, checks, pass, stars, line };
+}
+// ---------- 편집 ----------
+const LDUI = { job: null, board: null, brush: '', undo: [], hint: false };
+function ldOpen(id) {
+  const k = GDATA.CLIENTS.findIndex(c => c.id === id);
+  const job = id === LD_DAILY ? ldDailyJob() : ldClient(id);
+  if (!job || (k >= 0 && !ldUnlocked(k))) return false;
+  const saved = S.land.draft[id === LD_DAILY ? LD_DAILY + job.day : id];
+  LDUI.job = job;
+  LDUI.board = saved && ldFits(job, saved) ? saved.slice() : ldBlank(job);
+  LDUI.brush = Object.keys(job.inv)[0];
+  LDUI.undo = [];
+  return true;
+}
+const ldClose = () => { LDUI.job = null; LDUI.board = null; };
+const ldLeft = id => LDUI.job.inv[id] - LDUI.board.filter(v => v === id).length;
+function ldKeepDraft() {
+  const job = LDUI.job;
+  if (job.id === LD_DAILY) {
+    Object.keys(S.land.draft).forEach(k => { if (k.startsWith(LD_DAILY) && k !== LD_DAILY + job.day) delete S.land.draft[k]; });
+    S.land.draft[LD_DAILY + job.day] = LDUI.board.slice();
+  } else S.land.draft[job.id] = LDUI.board.slice();
+}
+// 칸 누르기: 같은 조각이면 치우고, 아니면 고른 조각을 놓아요
+function ldPlace(i) {
+  if (!LDUI.job || !(i >= 0 && i < LDUI.board.length) || LDUI.board[i] === '#') return false;
+  const old = LDUI.board[i];
+  const next = LDUI.brush === 'erase' || old === LDUI.brush ? '' : LDUI.brush;
+  if (next === old) return false;
+  if (next && ldLeft(next) <= 0) { SBX.toast(GDATA.PIECES[next].n + ' 조각을 다 썼어요'); Snd.no(); return false; }
+  LDUI.undo.push(LDUI.board.slice());
+  if (LDUI.undo.length > 40) LDUI.undo.shift();
+  LDUI.board[i] = next;
+  S.land.placed++;
+  ldKeepDraft();
+  Snd.tone(next ? 520 : 260, 0.07, 'triangle', 0.05);
+  return true;
+}
+function ldUndo() {
+  if (!LDUI.undo.length) return false;
+  LDUI.board = LDUI.undo.pop();
+  ldKeepDraft();
+  return true;
+}
+function ldReset() {
+  if (!LDUI.job) return false;
+  LDUI.undo.push(LDUI.board.slice());
+  LDUI.board = ldBlank(LDUI.job);
+  ldKeepDraft();
+  return true;
+}
+const LD_PAY = [4000, 9000, 20000];
+function ldReward(index, star) {
+  const tier = 1 + Math.floor(index / 4);
+  const money = dayMoney(LD_PAY[star - 1] * tier * tier);
+  const loot = {};
+  if (star === 1) loot.wood = 2 + tier;
+  else if (star === 2) loot.pollen = 1 + tier;
+  else loot.gem = Math.ceil(tier / 2);
+  return { money, loot };
+}
+// 손님에게 보여 주기: 처음 얻은 별만큼만 보상해요
+function ldSubmit() {
+  const job = LDUI.job;
+  if (!job) return null;
+  const r = ldEvaluate(job, LDUI.board);
+  if (!r.pass) { SBX.toast('아직 지키지 못한 조건이 있어요'); Snd.no(); return null; }
+  if (job.id === LD_DAILY) return ldSubmitDaily(job, r);
+  const index = GDATA.CLIENTS.findIndex(c => c.id === job.id), had = S.land.stars[job.id] | 0;
+  let money = 0;
+  const loot = {};
+  for (let star = had + 1; star <= r.stars; star++) {
+    const w = ldReward(index, star);
+    money += w.money;
+    Object.keys(w.loot).forEach(k => { loot[k] = (loot[k] || 0) + w.loot[k]; });
+  }
+  S.money += money; matGain(loot);
+  S.land.stars[job.id] = Math.max(had, r.stars);
+  const prev = S.land.best[job.id];
+  if (!prev || r.score > prev.score) S.land.best[job.id] = { board: LDUI.board.slice(), score: r.score };
+  if (!S.land.show) S.land.show = job.id;
+  if (r.stars > had) {
+    SBX.award((r.stars - had) * 4); Snd.hatch();
+    SBX.banner(job.e + ' ' + '⭐'.repeat(r.stars) + '<br><small style="font-size:15px">💰 ' + SBX.fmt(money) + ' ' + matText(loot) + '</small>', 2400);
+  } else { Snd.sell(); SBX.toast(job.e + ' 멋져요! 점수 ' + r.score + ' (새 별은 없어요)'); }
+  ldBuildShow(); checkAch(); persist(); refreshBar();
+  return { stars: r.stars, gained: Math.max(0, r.stars - had), money };
+}
+function ldSubmitDaily(job, r) {
+  if (job.day !== today()) { SBX.toast('날짜가 바뀌었어요. 새 화단을 열어 주세요'); ldClose(); return null; }
+  const l = S.land;
+  if (l.dailyDay !== job.day) { l.dailyDay = job.day; l.dailyTier = 0; l.dailyBest = 0; }
+  l.dailyBest = Math.max(l.dailyBest, r.score);
+  let money = 0;
+  const had = l.dailyTier;
+  for (let t = had + 1; t <= r.stars; t++) money += dayMoney(15000 * t);
+  if (r.stars > had) {
+    if (!had) l.dailyDone++;
+    l.dailyTier = r.stars;
+    S.money += money;
+    matGain({ pollen: (r.stars - had) * 2 });
+    SBX.award((r.stars - had) * 5); Snd.hatch();
+    SBX.toast('📅 오늘의 화단 ' + '⭐'.repeat(r.stars) + ' 💰 ' + SBX.fmt(money), '#fde047');
+  } else SBX.toast('📅 점수 ' + r.score + ' · 오늘 최고 ' + l.dailyBest);
+  checkAch(); persist(); refreshBar();
+  return { stars: r.stars, gained: Math.max(0, r.stars - had), money };
+}
+/* ============================================================
+   🌷 조경 의뢰 (2) 화면: 손님 목록 · 화단 편집기 · 조각 설명
+   ============================================================ */
+function ldListHtml() {
+  const l = S.land, total = ldStarTotal();
+  let h = xpNote('⭐ ' + total + ' / ' + GDATA.CLIENTS.length * 3 + ' · 조경 명성으로 판매가 +' + (total * 0.2).toFixed(1) + '%');
+  const doneToday = l.dailyDay === today() ? l.dailyTier : 0;
+  h += xpRow('📅 <b>오늘의 화단</b> ' + '★'.repeat(doneToday) + '☆'.repeat(3 - doneToday) + '<br><small>날마다 새 조각과 바위 · 지금까지 ' + l.dailyDone + '일 성공</small>', xpBtn('ldo', LD_DAILY, '도전', false, 'o'));
+  h += GDATA.CLIENTS.map((c, k) => {
+    if (!ldUnlocked(k)) return xpRow('🔒 <b>' + c.who + '</b><br><small>앞 손님에게 별을 받으면 찾아와요</small>', '');
+    const n = l.stars[c.id] | 0, best = l.best[c.id];
+    const show = best ? xpBtn('lds', c.id, l.show === c.id ? '🏡 전시 중' : '전시', l.show === c.id) + ' ' : '';
+    return xpRow(c.e + ' <b>' + c.who + '</b> ' + '★'.repeat(n) + '☆'.repeat(3 - n) + '<br><small>' + c.size + '×' + c.size + (best ? ' · 최고 ' + best.score + '점' : '') + '</small>', show + xpBtn('ldo', c.id, '꾸미기', false, 'g'));
+  }).join('');
+  return h;
+}
+function ldBoardHtml(job, board, hint) {
+  let h = '<div style="display:grid;grid-template-columns:repeat(' + job.size + ',1fr);gap:4px;max-width:' + (job.size * 66) + 'px;margin:6px auto;touch-action:manipulation">';
+  board.forEach((v, i) => {
+    const p = GDATA.PIECES[v];
+    const pts = hint && p ? '<span style="position:absolute;right:2px;bottom:0;font-size:11px;font-weight:900;color:#fff;text-shadow:0 0 3px #000">' + GDATA.cellScore(board, job.size, i) + '</span>' : '';
+    const bg = v === '#' ? '#4b5563' : v ? '#7ab55c' : '#8a6a45';
+    h += '<button data-ldc="' + i + '" style="position:relative;aspect-ratio:1;border:0;border-radius:9px;background:' + bg + ';font-size:26px;padding:0">' + (v === '#' ? '🪨' : p ? p.e : '') + pts + '</button>';
+  });
+  return h + '</div>';
+}
+function ldEditHtml() {
+  const job = LDUI.job, r = ldEvaluate(job, LDUI.board);
+  let h = xpRow(job.e + ' <b>' + job.who + '</b><br><small>' + job.say + '</small>', xpBtn('ldback', 1, '← 목록', false));
+  h += r.checks.map(c => '<div style="font-size:12px">' + (c.ok ? '✅' : '⬜') + ' ' + c.text + '</div>').join('');
+  const goal = r.line.map((n, k) => '<span style="opacity:' + (r.pass && r.score >= n ? 1 : 0.45) + '">' + '★'.repeat(k + 1) + (n ? ' ' + n + '점' : ' 조건') + '</span>').join(' · ');
+  h += '<div style="margin-top:5px"><b>점수 ' + r.score + '</b> <small>' + goal + '</small></div>';
+  h += ldBoardHtml(job, LDUI.board, LDUI.hint);
+  h += '<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center">' + Object.keys(job.inv).map(id => {
+    const p = GDATA.PIECES[id];
+    return xpBtn('ldb', id, p.e + ' ' + ldLeft(id), false, LDUI.brush === id ? 'g' : '');
+  }).join('') + xpBtn('ldb', 'erase', '🧽 지우개', false, LDUI.brush === 'erase' ? 'g' : '') + '</div>';
+  const picked = GDATA.PIECES[LDUI.brush];
+  if (picked) h += xpNote(picked.e + ' <b>' + picked.n + '</b> 기본 ' + picked.base + '점 · ' + picked.tip);
+  h += '<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:center">' + xpBtn('ldu', 1, '↩️ 되돌리기', !LDUI.undo.length) + xpBtn('ldr', 1, '🗑️ 비우기', false) +
+    xpBtn('ldh', 1, LDUI.hint ? '🔢 칸 점수 숨기기' : '🔢 칸 점수 보기', false) + xpBtn('ldsub', 1, '💌 보여 주기', !r.pass, 'o') + '</div>';
+  return h;
+}
+PANEL_EXT.land = function () {
+  const editing = !!LDUI.job;
+  xpPanel('land', '🌷 조경 의뢰', editing ? ldEditHtml() : ldListHtml());
+  xpOn('ldo', 'land', id => { if (ldOpen(id)) UI.box.scrollTop = 0; });
+  xpOn('lds', 'land', id => { if (ldSetShow(id)) SBX.toast('🏡 정원 전시 화단을 바꿨어요'); });
+  xpOn('ldback', 'land', ldClose);
+  xpOn('ldc', 'land', i => ldPlace(+i));
+  xpOn('ldb', 'land', id => { LDUI.brush = id; });
+  xpOn('ldu', 'land', ldUndo);
+  xpOn('ldr', 'land', ldReset);
+  xpOn('ldh', 'land', () => { LDUI.hint = !LDUI.hint; });
+  xpOn('ldsub', 'land', ldSubmit);
+};
+/* ============================================================
+   🏞️ 동굴 입구와 전시 화단 (3D) · 메뉴 · 업적 · 도움말
+   ============================================================ */
+const RCW = { mouth: null, glow: null, t: 0 };
+const LDW = { group: null, spin: [] };
+function rcBuildMouth() {
+  if (RCW.mouth) return;
+  const g = new T.Group();
+  for (let k = 0; k < 7; k++) {
+    const a = Math.PI * k / 6;
+    const rock = new T.Mesh(new T.DodecahedronGeometry(0.46, 0), new T.MeshLambertMaterial({ color: k % 2 ? 0x77736a : 0x5f5b54 }));
+    rock.position.set(Math.cos(a) * 1.15, 0.2 + Math.sin(a) * 1.15, 0);
+    rock.rotation.set(k, k * 2, 0); rock.castShadow = true;
+    g.add(rock);
+  }
+  const hole = new T.Mesh(new T.CircleGeometry(1.05, 20, 0, Math.PI), new T.MeshBasicMaterial({ color: 0x140c08 }));
+  hole.position.y = 0.15; g.add(hole);
+  RCW.glow = emojiSprite('🕳️'); RCW.glow.position.set(0, 2.2, 0); RCW.glow.scale.set(0.9, 0.9, 1); g.add(RCW.glow);
+  g.position.set(-10.4, 0, -1.5); g.rotation.y = Math.PI / 2.6;
+  scene.add(g);
+  RCW.mouth = g;
+  xpTappable(g, () => { RCUI.tab = 'dig'; openPanel('cave'); });
+}
+// 전시 화단의 조각 모형. 모양마다 한 번 만든 geometry 를 같이 써요
+const ldGeo = {};
+function ldShape(key, make) { return ldGeo[key] || (ldGeo[key] = make()); }
+const ldMats = {};
+const ldMat = color => ldMats[color] || (ldMats[color] = new T.MeshLambertMaterial({ color }));
+function ldPieceMesh(id) {
+  const p = GDATA.PIECES[id], g = new T.Group();
+  const add = (geo, color, y) => { const m = new T.Mesh(geo, ldMat(color)); m.position.y = y; g.add(m); return m; };
+  const ball = r => ldShape('ball' + r, () => new T.SphereGeometry(r, 8, 6));
+  const box = (w, h, d) => ldShape('box' + w + '_' + h + '_' + d, () => new T.BoxGeometry(w, h, d));
+  if (p.flower) {
+    add(box(0.05, 0.35, 0.05), 0x3a8a30, 0.18);
+    add(ball(id === 'sunf' ? 0.2 : 0.15), p.c, id === 'sunf' ? 0.52 : 0.42);
+    if (id === 'sunf') add(ball(0.09), 0x5a3a14, 0.68);
+  } else if (id === 'tree') {
+    add(box(0.12, 0.4, 0.12), 0x7a5230, 0.2);
+    add(ball(0.3), p.c, 0.62);
+  } else if (id === 'pond' || id === 'path') add(box(0.66, 0.06, 0.66), p.c, 0.04);
+  else if (id === 'bench') {
+    add(box(0.55, 0.08, 0.24), p.c, 0.2);
+    add(box(0.55, 0.24, 0.05), p.c, 0.34).position.z = -0.12;
+  } else if (id === 'mush') {
+    add(box(0.1, 0.2, 0.1), 0xf4ead8, 0.1);
+    add(ball(0.18), p.c, 0.24).scale.y = 0.6;
+  } else {
+    add(box(0.06, 0.55, 0.06), 0x3a3a42, 0.27);
+    add(ball(0.13), p.c, 0.6);
+  }
+  return g;
+}
+// 고른 설계를 정원 오른쪽에 작은 화단으로 보여 줘요 (geometry 는 공유하므로 떼어 내기만 해요)
+function ldBuildShow() {
+  if (!LDW.group) {
+    LDW.group = new T.Group();
+    LDW.group.position.set(10.4, 0, -1.5);
+    scene.add(LDW.group);
+    xpTappable(LDW.group, () => { ldClose(); openPanel('land'); });
+  }
+  const g = LDW.group;
+  while (g.children.length) {
+    const child = g.children[0];
+    g.remove(child);
+    if (child.isSprite) { child.material.map.dispose(); child.material.dispose(); }
+  }
+  const job = S.land.show ? ldClient(S.land.show) : null, best = job && S.land.best[job.id];
+  const n = job ? job.size : 3, cell = 0.75;
+  const base = new T.Mesh(ldShape('base' + n, () => new T.BoxGeometry(n * cell + 0.3, 0.16, n * cell + 0.3)), ldMat(0x8a6a45));
+  base.position.y = 0.08; g.add(base);
+  const sign = emojiSprite(job ? job.e : '🌷'); sign.position.set(0, 1.8, 0); sign.scale.set(0.9, 0.9, 1); g.add(sign);
+  if (!best) return;
+  best.board.forEach((v, i) => {
+    if (!v) return;
+    let m;
+    if (v === '#') m = new T.Mesh(ldShape('rock', () => new T.DodecahedronGeometry(0.22, 0)), ldMat(0x6b7280));
+    else m = ldPieceMesh(v);
+    m.position.set((i % n - (n - 1) / 2) * cell, v === '#' ? 0.3 : 0.16, (Math.floor(i / n) - (n - 1) / 2) * cell);
+    g.add(m);
+  });
+}
+function ldSetShow(id) {
+  if (!S.land.best[id]) return false;
+  S.land.show = id;
+  ldBuildShow(); persist();
+  return true;
+}
+START_HOOKS.push(rcBuildMouth);
+START_HOOKS.push(() => { rcOilSync(); ldBuildShow(); });
+TICK_HOOKS.push(function (dt) {
+  RCW.t += dt;
+  if (RCW.glow) RCW.glow.position.y = 2.2 + Math.sin(RCW.t * 2) * 0.12;
+});
+// 환생해도 동굴 기록과 조경 별은 남아요
+HUB.unshift(['cave', '🕳️', '뿌리 동굴', '파고 내려가기'], ['land', '🌷', '조경 의뢰', '화단 퍼즐']);
+HUB_DOTS.cave = () => { rcOilSync(); return !!S.cave.run || (S.cave.oil >= RC_OIL_MAX && S.bag.some(isCropItem)); };
+HUB_DOTS.land = () => S.land.dailyDay !== today() && S.harvested >= 5;
+ACHS.push(
+  { id: 'rc5', t: '뿌리 동굴 5층 도착', test: s => !!(s.cave && s.cave.best >= 5), r: 40000 },
+  { id: 'rc13', t: '뿌리 동굴 13층 도착', test: s => !!(s.cave && s.cave.best >= 13), r: 3000000 },
+  { id: 'rcboss', t: '다섯 지킴이 모두 통과', test: s => !!(s.cave && GDATA.ZONES.every(z => s.cave.guards && s.cave.guards[z.id])), r: 5e8 },
+  { id: 'rcrel', t: '동굴 유물 20개 모두 수집', test: s => !!(s.cave && Object.keys(s.cave.relics || {}).length >= 20), r: 1e9 },
+  { id: 'rcgear', t: '동굴 장비 하나를 최고 단계로', test: s => !!(s.cave && GDATA.GEARS.some(g => (s.cave.gear || {})[g.id] >= g.max)), r: 2000000 },
+  { id: 'rcdig', t: '동굴에서 1,000칸 파기', test: s => !!(s.cave && s.cave.dug >= 1000), r: 20000000 },
+  { id: 'ld1', t: '첫 조경 의뢰 성공', test: s => !!(s.land && Object.values(s.land.stars || {}).some(n => n > 0)), r: 20000 },
+  { id: 'ld30', t: '조경 별 30개', test: s => !!(s.land && Object.values(s.land.stars || {}).reduce((a, n) => a + n, 0) >= 30), r: 30000000 },
+  { id: 'ld60', t: '조경 별 60개 (전부)', test: s => !!(s.land && Object.values(s.land.stars || {}).reduce((a, n) => a + n, 0) >= 60), r: 2e9 },
+  { id: 'ldd7', t: '오늘의 화단 7일 성공', test: s => !!(s.land && s.land.dailyDone >= 7), r: 15000000 }
+);
+HELP2.push(['🕳️ 뿌리 동굴', '메뉴나 밭 왼쪽 동굴 입구를 눌러요. 작물 도시락과 등불 기름으로 들어가 칸을 파요. 숫자는 둘레의 생물 수예요. 기력이 다하기 전에 짐을 챙겨 올라오면 모두 가져와요. 4층마다 지킴이가 있어요.']);
+HELP2.push(['🌷 조경 의뢰', '메뉴나 밭 오른쪽 전시 화단을 눌러요. 손님의 조건을 지키며 조각을 놓으면 별을 받아요. 조각 점수는 이웃에 따라 달라지니 칸 점수 보기를 켜 보세요. 별 하나마다 판매가가 0.2% 올라요.']);
+// 테스트 창구
+Object.assign(window.__gardenTest, {
+  GDATA, RCUI, LDUI, rcStart, rcDig, rcCanDig, rcChase, rcStrike, rcChoose, rcUseItem, rcDescend, rcFinish, rcUpgrade, rcBuyItem, rcMakeFloor, rcOilSync, rcTapCell,
+  ldOpen, ldPlace, ldUndo, ldReset, ldSubmit, ldEvaluate, ldDailyJob, ldSetShow, ldBuildShow, openPanel
+});
+
 {const _ib=harvest;harvest=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
 if (window.SBXAD) { const adR = () => Math.max(500, Math.round((S.earned || 0) * 0.01)); SBXAD.mount({ game: 'garden', ib:{gain:m=>{const r=Math.round(adR()*m);S.money+=r;persist();return '💰 +'+SBX.fmt(r)},lose:m=>{const r=Math.min(S.money,Math.round(adR()*m));S.money-=r;persist();return r?'💰 -'+SBX.fmt(r):''}}, text: () => '💰 ' + SBX.fmt(adR()), give: () => { const r = adR(); S.money += r; persist(); return '💰 ' + SBX.fmt(r) + ' 받았어요!'; } }); }
