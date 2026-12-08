@@ -172,6 +172,7 @@
   }
   /* ---------- 게임 상세 화면: 초록 '플레이' 버튼을 눌러야 입장해요 ---------- */
   let friendsCache = [], detailGame = null, detailTab = 'about';
+  const IB_GAME = { garden: '🔍 탐구 · 💗 배려 · 📚 지식', forest99: '🧗 도전 · 💗 배려 · ⚖️ 균형', petride: '💗 배려 · ⚖️ 원칙 · 🔍 탐구', fisch: '⚖️ 원칙 · 🧗 도전 · 📚 지식', zombie: '💬 소통 · 💡 사고 · 🪞 성찰', mm2: '⚖️ 원칙 · 💡 사고 · 💗 배려', doors: '🧗 도전 · 💡 사고 · 💬 소통', feedthrow: '💗 배려 · ⚖️ 균형 · 🔍 탐구', toh: '🧗 도전 · ⚖️ 원칙 · ⚖️ 균형', poop: '💗 배려 · 💡 사고 · ⚖️ 원칙', egg: '⚖️ 원칙 · 🔍 탐구 · 🧗 도전', speed: '⚖️ 균형 · 🪞 성찰 · 🧗 도전', tower: '🧗 도전 · 🪞 성찰 · 🌈 열린 마음', rivals: '⚖️ 원칙 · 🪞 성찰 · 💬 소통', blockblast: '💡 사고 · ⚖️ 균형 · 🪞 성찰' };
   function openDetail(g) {
     detailGame = g; detailTab = 'about';
     $('gd-title').textContent = g.title;
@@ -193,6 +194,7 @@
     if (detailTab === 'about') {
       box.innerHTML = '<h3>게임 소개</h3><div></div><h3 style="margin-top:12px">알아두기</h3><div>• 진행 상황은 자동으로 저장돼요.<br>• 게임 화면의 <b>📺 광고 보상</b> 버튼으로 광고를 보면 게임 재화를 받을 수 있어요.<br>• 왼쪽 위 로고 버튼으로 로비에 돌아올 수 있어요.</div>';
       box.firstElementChild.nextElementSibling.textContent = g.desc;
+      const ibT = IB_GAME[g.key]; if (ibT) { const d3 = document.createElement('div'); d3.style.marginTop = '12px'; d3.innerHTML = '<h3>🌍 IB 연결</h3><div>이 게임에서 기를 수 있는 학습자상: <b>' + ibT + '</b><br>게임 화면 왼쪽 위 <b>🌍 버튼</b>으로 IB 퀴즈에 도전해 보세요! 퀴즈를 풀고 성찰하면 배지와 게임 보상을 받아요.</div>'; box.appendChild(d3); }
     } else if (detailTab === 'shop') {
       renderShopTab(g, box);
     } else {
@@ -282,6 +284,7 @@
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
     $('btn-ad').classList.add('hidden');
+    $('btn-ib').classList.add('hidden');
     startPresence();
     mpStart();
     $('game-frame').src = `/games/${g.key}.html?v=${Date.now()}`;
@@ -387,6 +390,7 @@
       else { if (!isAdmin()) { profile.robux = data; setRobux(); } e.source.postMessage({ type: 'sablox-spend-result', reqId: d.reqId, ok: true, balance: data, admin: isAdmin() }, '*'); }
     }
     else if (d.type === 'sablox-grant-done' && user && d.game === curGame) { claimGrant(d.game, d.item); }
+    else if (d.type === 'sablox-ib-ready' && d.game === curGame) { $('btn-ib').classList.remove('hidden'); }
     else if (d.type === 'sablox-ad-ready' && d.game === curGame) { $('btn-ad').classList.remove('hidden'); }
     else if (d.type === 'sablox-ad-request' && d.game === curGame) { playAd(e.source, d.reqId, d.game); }
     else if (d.type === 'sablox-award' && user && d.game === curGame) {
@@ -759,6 +763,7 @@
     $('av-rand').onclick = randomAvatar;
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
     $('btn-back').onclick = leaveGame;
+    $('btn-ib').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ib-open' }, '*'); } catch (e) { /* 무시 */ } };
     $('btn-ad').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ad-open' }, '*'); } catch (e) { /* 무시 */ } };
     const backToLobby = () => { detailGame = null; show('lobby'); try { renderLobby(); ensureAdminChannel(); } catch (err) { console.error(err); } };
     $('gd-back').onclick = backToLobby;

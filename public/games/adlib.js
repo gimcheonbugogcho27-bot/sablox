@@ -23,6 +23,11 @@
     post({ type: 'sablox-ad-request', game, reqId: id });
   }
   function mount(opt) {
+    window.SBXAD.opt = opt;
+    // IB 퀴즈도 같은 보상 함수를 써서 함께 붙여요
+    const sc = document.createElement('script'); sc.src = '/games/iblib.js?v=1';
+    sc.onload = () => { if (window.SBXIB) window.SBXIB.mount(opt); };
+    document.head.appendChild(sc);
     const key = 'sbxad_' + opt.game;
     const left = () => { let t = 0; try { t = +localStorage.getItem(key) || 0; } catch (e) { /* 무시 */ } return Math.max(0, Math.ceil((t - Date.now()) / 1000)); };
     const css = document.createElement('style');
@@ -68,5 +73,5 @@
     addEventListener('message', e => { if (e.data && e.data.type === 'sablox-ad-open') btn.onclick(); });
     post({ type: 'sablox-ad-ready', game: opt.game });
   }
-  window.SBXAD = { mount, request };
+  window.SBXAD = { mount, request, opt: null };
 })();
