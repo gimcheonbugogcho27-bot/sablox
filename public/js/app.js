@@ -53,9 +53,67 @@
     return true;
   }
 
+  /* ---------- SABLOX PLUS ---------- */
+  let plusInfo = null;
+  async function refreshPlus() {
+    if (!sb || !user) return null;
+    try {
+      const { data, error } = await sb.rpc('plus_status');
+      if (error) throw error;
+      plusInfo = data;
+      if (data && data.robux != null && !isAdmin()) { profile.robux = data.robux; setRobux(); }
+      const b = $('btn-plus'); if (b) b.textContent = data && data.active ? '✨ PLUS 회원' : '✨ PLUS';
+      const nm = $('me-name'); if (nm && data && data.active && nm.textContent.indexOf('PLUS') < 0) nm.textContent += ' ✨PLUS';
+      if (data && data.renewed > 0) toast('✨ PLUS 자동 갱신! -R$ 250 / +R$ 500 (' + data.renewed + '회)');
+    } catch (err) { console.error('plus_status', err); }
+    return plusInfo;
+  }
+  function toast(msg) { const t = document.createElement('div'); t.textContent = msg; t.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#b45309;color:#fff;font-weight:900;padding:10px 18px;border-radius:14px;z-index:99999;box-shadow:0 6px 20px #0006'; document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
+  async function openPlus() {
+    const info = (await refreshPlus()) || { active: false };
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9000;background:#000b;display:flex;align-items:center;justify-content:center;padding:12px';
+    const card = document.createElement('div');
+    card.style.cssText = 'background:linear-gradient(160deg,#1e1b4b,#3b0764);border:3px solid #fbbf24;border-radius:20px;padding:20px;width:min(94vw,420px);color:#fff;max-height:92vh;overflow:auto;font-family:inherit';
+    ov.appendChild(card); document.body.appendChild(ov);
+    const close = () => ov.remove();
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    const msgBox = () => card.querySelector('#plus-msg');
+    const draw = () => {
+      const i = plusInfo || info, exp = i.expires_at ? new Date(i.expires_at).toLocaleDateString('ko-KR') : '';
+      let status, btns = '';
+      if (i.admin) status = '👑 관리자는 기본 PLUS 회원이에요! (요금 없음)';
+      else if (i.active) {
+        status = '✅ PLUS 회원 · 다음 갱신일 <b>' + exp + '</b><br>' + (i.auto_renew ? '자동 갱신 켜짐 (매달 R$ 250 결제, 500 지급)' : '자동 갱신 꺼짐 — ' + exp + ' 에 해지돼요');
+        btns = '<button id="plus-tog" style="width:100%;padding:12px;margin-top:10px;border:0;border-radius:12px;font-weight:900;background:#475569;color:#fff;cursor:pointer">' + (i.auto_renew ? '자동 갱신 끄기 (해지 예약)' : '자동 갱신 다시 켜기') + '</button>';
+      } else {
+        status = '아직 PLUS 회원이 아니에요.<br>내 로벅스 R$ ' + ((profile && profile.robux) || 0).toLocaleString('ko-KR');
+        btns = '<button id="plus-join" style="width:100%;padding:13px;margin-top:10px;border:0;border-radius:12px;font-weight:900;font-size:16px;background:#fbbf24;color:#451a03;cursor:pointer">✨ 가입하기 (R$ 250)</button>';
+      }
+      card.innerHTML = '<h2 style="margin:0 0 6px">✨ SABLOX PLUS</h2><p style="margin:6px 0;line-height:1.55">매달 <b>R$ 250</b>를 내면 매달 <b>R$ 500</b>을 돌려받아요!<br>(한 달에 순수익 +R$ 250)<br>잔액이 부족해 결제하지 못하면 <b>자동 해지</b>돼요.<br>이름 옆에 ✨PLUS 표시도 붙어요.</p><div style="background:#0004;border-radius:12px;padding:10px;margin:10px 0;line-height:1.5">' + status + '</div>' + btns + '<div id="plus-msg" style="margin-top:8px;font-weight:700"></div><button id="plus-x" style="width:100%;padding:11px;margin-top:8px;border:0;border-radius:12px;font-weight:900;background:#334155;color:#fff;cursor:pointer">닫기</button>';
+      card.querySelector('#plus-x').onclick = close;
+      const j = card.querySelector('#plus-join'), t = card.querySelector('#plus-tog');
+      if (j) j.onclick = async () => {
+        j.disabled = true;
+        const { data, error } = await sb.rpc('plus_join');
+        if (error) { msgBox().textContent = /not enough/.test(error.message) ? '로벅스가 부족해요 (R$ 250 필요)' : '가입에 실패했어요. 잠시 뒤 다시 해 주세요.'; j.disabled = false; return; }
+        plusInfo = data; profile.robux = data.robux; setRobux(); refreshPlus(); draw();
+        msgBox().textContent = '🎉 가입 완료! R$ 250 결제, R$ 500 지급!';
+      };
+      if (t) t.onclick = async () => {
+        t.disabled = true;
+        const { data, error } = await sb.rpc('plus_cancel', { p_auto: !i.auto_renew });
+        if (error) { msgBox().textContent = '변경에 실패했어요.'; t.disabled = false; return; }
+        plusInfo = data; draw();
+      };
+    };
+    draw();
+  }
+
   /* ---------- 로비 ---------- */
   function renderLobby() {
-    $('me-name').textContent = ((profile && profile.display_name) || '') + (isAdmin() ? ' · 관리자' : '');
+    $('me-name').textContent = ((profile && profile.display_name) || '') + (isAdmin() ? ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
+    refreshPlus();
     setRobux();
     claimDaily();
     $('btn-grant').classList.toggle('hidden', !isAdmin());
@@ -442,7 +500,7 @@
     const v = ov.querySelector('#adVid'), info = ov.querySelector('#adInfo');
     let watched = 0, last = 0, done = false;
     const finish = ok => { if (done) return; done = true; ov.remove(); adBusy = false; if (ok) adLast[game] = Date.now(); reply(ok, ok ? '' : 'fail'); };
-    v.src = '/ads/sablox_ad_30s.mp4';
+    v.src = Math.random() < 0.5 ? '/ads/sablox_ad_30s.mp4' : '/ads/sablox_ad_2.mp4';
     v.addEventListener('timeupdate', () => {
       const t = v.currentTime;
       if (t > last && t - last < 1.2) watched += t - last;     // 건너뛰기(되감기·점프)는 시청 시간으로 안 쳐요
@@ -763,6 +821,7 @@
     $('av-rand').onclick = randomAvatar;
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
     $('btn-back').onclick = leaveGame;
+    $('btn-plus').onclick = openPlus;
     $('btn-ib').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ib-open' }, '*'); } catch (e) { /* 무시 */ } };
     $('btn-ad').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ad-open' }, '*'); } catch (e) { /* 무시 */ } };
     const backToLobby = () => { detailGame = null; show('lobby'); try { renderLobby(); ensureAdminChannel(); } catch (err) { console.error(err); } };
