@@ -379,5 +379,123 @@
     golem:    { n: '수정 골렘',   hp: 780, dmg: 25, spd: 3.1, r: 1.5, col: '#0e7490', col2: '#a5f3fc', drop: [['gem', 1], ['coal', 1], ['coal', 1]], aggro: 40, bold: 1, cave: 'golem', chief: 1 }
   });
 
-  window.F99 = { ORES, UG_THEMES, UG_TRAITS, FORGE, UG_GOODS, RELICS, UG_STORY, UG_EVENTS, UG_ORDERS, UG_PERKS, WEATHER, FISH, CROPS, THROWS, GEAR, DEALS, REQS, SITES, IT, AXES, WEAPONS, LIGHTS, SACKS, MOB, KIDS, FIRE_GROW, FIRE_FOG, FIRE_MAX, BENCH_UP, RECIPES, CHESTS, CLASSES, RBSHOP };
+  /* ---------- 자연 탐험: 채집물 · 요리 재료 ---------- */
+  // lure: 곤충을 부르는 시간(초), dish: 먹으면 생기는 요리 효과
+  Object.assign(IT, {
+    shiitake:  { n: '표고버섯',      em: '🍄', food: 7,  col: '#a16207', shape: 'food' },
+    pinemush:  { n: '송이버섯',      em: '🎍', food: 12, heal: 6, col: '#d6a877', shape: 'food' },
+    glowcap:   { n: '빛버섯',        em: '💡', food: 4,  col: '#5eead4', shape: 'gem' },
+    toadstool: { n: '알록 독버섯',    em: '☠️', lure: 25, col: '#e11d48', shape: 'small' },
+    chestnut:  { n: '알밤',          em: '🌰', food: 9,  col: '#7c2d12', shape: 'food' },
+    acorn:     { n: '도토리',        em: '🥜', food: 3,  col: '#b45309', shape: 'small' },
+    wildleek:  { n: '산마늘',        em: '🧄', food: 5,  col: '#d9f99d', shape: 'small' },
+    mint:      { n: '야생 박하',      em: '☘️', food: 3,  heal: 4, col: '#34d399', shape: 'flat' },
+    honey:     { n: '벌꿀',          em: '🍯', food: 15, lure: 40, col: '#f59e0b', shape: 'can' },
+
+    mushsoup:  { n: '버섯 수프',      em: '🥣', food: 40, dish: 'warm',   col: '#d6a877', shape: 'can' },
+    chestrice: { n: '밤 주먹밥',      em: '🍙', food: 55, dish: 'full',   col: '#fef3c7', shape: 'food' },
+    acornjelly:{ n: '도토리묵',      em: '🟫', food: 45, dish: 'tough',  col: '#92400e', shape: 'box' },
+    minttea:   { n: '박하차',        em: '🍵', food: 8,  dish: 'breath', col: '#6ee7b7', shape: 'can' },
+    honeyapple:{ n: '꿀사과',        em: '🍏', food: 35, heal: 10, dish: 'swift', col: '#fbbf24', shape: 'food' },
+    leekmeat:  { n: '산마늘 고기구이', em: '🥘', food: 70, dish: 'might',  col: '#9a3412', shape: 'box' },
+    pinefeast: { n: '송이 구이',      em: '🍢', food: 50, heal: 25, dish: 'might', col: '#c08457', shape: 'food' },
+    glowjelly: { n: '빛버섯 젤리',     em: '🍮', food: 25, dish: 'light',  col: '#99f6e4', shape: 'gem' },
+    berryjam:  { n: '베리 꿀잼',      em: '🫙', food: 40, dish: 'keen',   col: '#7e22ce', shape: 'can' },
+    fishstew:  { n: '생선 맑은탕',     em: '🍲', food: 65, dish: 'tough',  col: '#fdba74', shape: 'can' },
+    cornsoup:  { n: '옥수수 수프',     em: '🥣', food: 60, dish: 'warm',   col: '#fde047', shape: 'can' },
+    pumpkinpie:{ n: '호박 파이',      em: '🥧', food: 90, heal: 30, dish: 'swift', col: '#ea580c', shape: 'box' },
+    herbbowl:  { n: '약초 비빔밥',     em: '🥗', food: 60, heal: 40, dish: 'full', col: '#65a30d', shape: 'box' },
+    moonplate: { n: '달빛 한 접시',     em: '🍱', food: 100, heal: 60, dish: 'keen', col: '#bae6fd', shape: 'box' }
+  });
+  // 숲에서 줍는 자리. cnt: 자리 수, near~far: 캠프에서 거리, regrow: 다시 나는 날, dark: 밤·물안개에만
+  const FORAGE = {
+    shiitake:  { n: '표고버섯 그루터기', item: 'shiitake',  cnt: 16, near: 18,  far: 120, regrow: 2, n0: 1, n1: 2, look: 'cap',   col: '#a16207' },
+    pinemush:  { n: '송이버섯 자리',     item: 'pinemush',  cnt: 6,  near: 95,  far: 210, regrow: 4, n0: 1, n1: 1, look: 'cap',   col: '#e7c8a0' },
+    glowcap:   { n: '빛버섯 무리',       item: 'glowcap',   cnt: 9,  near: 40,  far: 180, regrow: 2, n0: 1, n1: 2, look: 'glow',  col: '#5eead4', dark: 1 },
+    toadstool: { n: '알록 독버섯',       item: 'toadstool', cnt: 8,  near: 25,  far: 160, regrow: 3, n0: 1, n1: 1, look: 'dots',  col: '#e11d48' },
+    chestnut:  { n: '떨어진 밤송이',     item: 'chestnut',  cnt: 12, near: 20,  far: 140, regrow: 3, n0: 1, n1: 3, look: 'burr',  col: '#65a30d' },
+    acorn:     { n: '도토리 더미',       item: 'acorn',     cnt: 14, near: 15,  far: 150, regrow: 2, n0: 2, n1: 3, look: 'pile',  col: '#b45309' },
+    wildleek:  { n: '산마늘 포기',       item: 'wildleek',  cnt: 10, near: 30,  far: 170, regrow: 2, n0: 1, n1: 2, look: 'leaf',  col: '#84cc16' },
+    mint:      { n: '박하 덤불',         item: 'mint',      cnt: 11, near: 16,  far: 130, regrow: 2, n0: 1, n1: 2, look: 'leaf',  col: '#2dd4bf' },
+    honey:     { n: '벌집 나무통',       item: 'honey',     cnt: 5,  near: 55,  far: 190, regrow: 4, n0: 1, n1: 2, look: 'hive',  col: '#f59e0b', sting: .4 }
+  };
+  // 모닥불·요리 솥에서 만드는 요리. need 의 재료를 모두 한 번씩이라도 손에 넣으면 만드는 법을 알게 돼요
+  const DISHES = [
+    { id: 'mushsoup',   need: { shiitake: 2 } },
+    { id: 'chestrice',  need: { chestnut: 2, carrot: 1 } },
+    { id: 'acornjelly', need: { acorn: 3 } },
+    { id: 'minttea',    need: { mint: 2 } },
+    { id: 'honeyapple', need: { honey: 1, apple: 1 } },
+    { id: 'leekmeat',   need: { wildleek: 1, csteak: 1 } },
+    { id: 'pinefeast',  need: { pinemush: 1, wildleek: 1 } },
+    { id: 'glowjelly',  need: { glowcap: 2, berry: 1 } },
+    { id: 'berryjam',   need: { berry: 3, honey: 1 } },
+    { id: 'fishstew',   need: { cfish: 1, wildleek: 1, shiitake: 1 } },
+    { id: 'cornsoup',   need: { corn: 1, mint: 1 } },
+    { id: 'pumpkinpie', need: { pumpkin: 1, chestnut: 1, honey: 1 } },
+    { id: 'herbbowl',   need: { herb: 1, shiitake: 1, acorn: 1 } },
+    { id: 'moonplate',  need: { moonfish: 1, mint: 1, pinemush: 1 } }
+  ];
+  const MEALS = {
+    warm:   { n: '뜨끈한 속',     em: '♨️', sec: 150, t: '체력이 서서히 회복되고 한파에 얼지 않아요' },
+    full:   { n: '든든한 배',     em: '🍚', sec: 200, t: '배고픔이 절반만 줄어요' },
+    tough:  { n: '단단한 몸',     em: '🧱', sec: 130, t: '받는 피해 -18%' },
+    breath: { n: '시원한 숨',     em: '🌬️', sec: 140, t: '기력이 훨씬 빨리 차요' },
+    swift:  { n: '가벼운 발',     em: '🐿️', sec: 140, t: '이동 속도 +12%' },
+    might:  { n: '넘치는 힘',     em: '💪', sec: 120, t: '공격 피해 +20%' },
+    light:  { n: '환한 눈',       em: '🔆', sec: 170, t: '손전등 배터리가 닳지 않아요' },
+    keen:   { n: '밝은 감각',     em: '🦉', sec: 160, t: '곤충이 덜 달아나고 채집물을 하나 더 얻어요' }
+  };
+  /* ---------- 곤충 ---------- */
+  // when: day/night/any, zone: 캠프에서 떨어진 구역(0~3), only: 해당 날씨에만, pt: 곤충 박사 점수, dia: 첫 기증 보상
+  const BUGS = {
+    whitefly:  { n: '배추흰나비',   em: '🦋', col: '#f8fafc', when: 'day',   zone: 0, w: 30, pt: 1, dia: 2, spd: 2.2, fly: 1.3 },
+    ladybug:   { n: '무당벌레',     em: '🐞', col: '#ef4444', when: 'day',   zone: 0, w: 26, pt: 1, dia: 2, spd: .9,  fly: .5 },
+    hopper:    { n: '메뚜기',       em: '🦗', col: '#84cc16', when: 'day',   zone: 0, w: 22, pt: 1, dia: 2, spd: 3.2, fly: .35, hop: 1 },
+    snail:     { n: '달팽이',       em: '🐌', col: '#d6a877', when: 'any',   zone: 0, w: 30, pt: 1, dia: 3, spd: .35, fly: .2,  only: ['rain', 'storm', 'mist'] },
+    swallow:   { n: '호랑나비',     em: '🦋', col: '#facc15', when: 'day',   zone: 1, w: 18, pt: 2, dia: 3, spd: 2.8, fly: 1.7 },
+    dragonfly: { n: '고추잠자리',   em: '🪰', col: '#f43f5e', when: 'day',   zone: 1, w: 16, pt: 2, dia: 3, spd: 4.2, fly: 1.8 },
+    cicada:    { n: '참매미',       em: '🪲', col: '#57534e', when: 'day',   zone: 1, w: 14, pt: 2, dia: 3, spd: 2.4, fly: 1.5 },
+    morpho:    { n: '파랑 큰나비',   em: '🦋', col: '#3b82f6', when: 'day',   zone: 2, w: 6,  pt: 5, dia: 8, spd: 3.4, fly: 2 },
+    firefly:   { n: '반딧불이',     em: '✨', col: '#bef264', when: 'night', zone: 0, w: 28, pt: 2, dia: 3, spd: 1.4, fly: 1.4, glow: 1 },
+    moth:      { n: '밤나방',       em: '🦋', col: '#a8a29e', when: 'night', zone: 0, w: 22, pt: 1, dia: 2, spd: 2,   fly: 1.5 },
+    rhino:     { n: '장수풍뎅이',   em: '🪲', col: '#7c2d12', when: 'night', zone: 1, w: 12, pt: 4, dia: 6, spd: 1.2, fly: .6 },
+    stag:      { n: '사슴벌레',     em: '🪲', col: '#1c1917', when: 'night', zone: 2, w: 10, pt: 4, dia: 6, spd: 1.5, fly: .6 },
+    goldbug:   { n: '황금 풍뎅이',   em: '🌟', col: '#fbbf24', when: 'any',   zone: 2, w: 3,  pt: 8, dia: 12, spd: 4,  fly: 1.1, glow: 1 },
+    moonmoth:  { n: '달빛 산누에나방', em: '🌙', col: '#a7f3d0', when: 'night', zone: 1, w: 14, pt: 6, dia: 10, spd: 2.6, fly: 2.1, glow: 1, only: ['aurora', 'mist'] }
+  };
+  // 곤충 박사 교환 (병 속 곤충 점수로)
+  const BUGSWAPS = [
+    { id: 'band',  em: '🩹', n: '붕대',          pt: 3,  item: 'bandage', num: 1 },
+    { id: 'batt',  em: '🔋', n: '건전지',        pt: 3,  item: 'battery', num: 1 },
+    { id: 'seeds', em: '🌰', n: '씨앗 두 봉지',   pt: 4,  seeds: 2 },
+    { id: 'med',   em: '💊', n: '구급상자',       pt: 7,  item: 'medkit', num: 1 },
+    { id: 'piece', em: '🧩', n: '보물지도 조각',   pt: 8,  piece: 1 }
+  ];
+  /* ---------- 보물지도 ---------- */
+  const TREASURES = {
+    pouch:  { n: '다람쥐의 비밀 창고', em: '🐿️', w: 36, items: ['chestnut', 'chestnut', 'acorn', 'acorn', 'acorn', 'honey'], dia: 1 },
+    tool:   { n: '목수의 연장통',     em: '🧰', w: 28, items: ['sheet', 'sheet', 'bolt', 'bolt', 'microwave', 'fuel'], dia: 1, scrap: 12 },
+    medic:  { n: '탐험대 구급 가방',   em: '⛑️', w: 24, items: ['medkit', 'medkit', 'bandage', 'bandage', 'battery'], dia: 2 },
+    royal:  { n: '숲 임금의 보물함',   em: '👑', w: 12, items: ['gem', 'gem', 'ammo2', 'medkit', 'fuel'], dia: 5, scrap: 20 }
+  };
+  Object.assign(GEAR, {
+    bugnet: { n: '곤충 채집망', em: '🥅', t: '숲의 곤충을 잡아 병에 담을 수 있어요', need: {} }
+  });
+  RECIPES.push({ id: 'bugnet', n: '곤충 채집망', em: '🥅', lv: 1, c: 5, k: 'gear', t: '곤충을 잡아 곤충 박사에게 보여 줘요' });
+
+  /* ---------- 별 관측: 숲 하늘의 별자리 ---------- */
+  // stars: 0~100 화면 좌표, 적힌 순서대로 이으면 그림이 돼요. buff: 그 밤에 받는 축복
+  const STARS = [
+    { id: 'owl',    n: '부엉이자리',   em: '🦉', buff: 'swift', dia: 4,  stars: [[22, 28], [40, 46], [60, 46], [78, 28], [50, 78]] },
+    { id: 'deer',   n: '꽃사슴자리',   em: '🦌', buff: 'warm',  dia: 4,  stars: [[18, 18], [34, 40], [52, 20], [58, 52], [80, 64], [62, 84]] },
+    { id: 'axe',    n: '도끼자리',     em: '🪓', buff: 'might', dia: 5,  stars: [[24, 82], [42, 60], [60, 36], [46, 18], [78, 20], [80, 50]] },
+    { id: 'fire',   n: '모닥불자리',   em: '🔥', buff: 'warm',  dia: 5,  stars: [[20, 80], [50, 66], [80, 80], [66, 46], [52, 14], [36, 44]] },
+    { id: 'fish',   n: '송어자리',     em: '🐟', buff: 'swift', dia: 6,  stars: [[14, 34], [30, 52], [14, 70], [52, 32], [84, 50], [56, 70]] },
+    { id: 'tent',   n: '천막자리',     em: '⛺', buff: 'guard', dia: 6,  stars: [[14, 82], [34, 50], [50, 18], [68, 50], [86, 82], [52, 82], [50, 56]] },
+    { id: 'bear',   n: '아기곰자리',   em: '🐻', buff: 'guard', dia: 8,  stars: [[18, 40], [26, 18], [42, 30], [62, 28], [80, 16], [84, 42], [66, 66], [38, 68]] },
+    { id: 'crown',  n: '숲 임금자리',  em: '👑', buff: 'might', dia: 12, stars: [[14, 76], [18, 28], [34, 54], [50, 14], [66, 54], [82, 28], [86, 76], [50, 80]] }
+  ];
+
+  window.F99 = { STARS, FORAGE, DISHES, MEALS, BUGS, BUGSWAPS, TREASURES, ORES, UG_THEMES, UG_TRAITS, FORGE, UG_GOODS, RELICS, UG_STORY, UG_EVENTS, UG_ORDERS, UG_PERKS, WEATHER, FISH, CROPS, THROWS, GEAR, DEALS, REQS, SITES, IT, AXES, WEAPONS, LIGHTS, SACKS, MOB, KIDS, FIRE_GROW, FIRE_FOG, FIRE_MAX, BENCH_UP, RECIPES, CHESTS, CLASSES, RBSHOP };
 })();

@@ -2119,7 +2119,8 @@ function updateUse() {
   const L = findCtx();
   const key = L.map(x => x.id + x.t).join('|');
   ctxList = L;
-  if (key === ctxKey) return;
+  // 할 일이 사라졌을 때(ctxKey 를 비운 직후 포함) 옛 버튼이 화면에 남지 않게 해요
+  if (key === ctxKey && (L.length || $('use').style.display === 'none')) return;
   ctxKey = key;
   const el = $('use');
   el.innerHTML = '';
@@ -7864,6 +7865,970 @@ TIPS.push(
   '폭약은 광맥 여러 개를 한 번에 부술 수 있어요.',
   '위험하면 귀환 밧줄을 써요. 광석을 하나도 잃지 않아요.'
 );
+
+/* =====================================================================
+   🌿 자연 탐험 공통: 판 안 상태(R.wild) · 계정 기록(S.x.wild)
+   - 채집 · 요리 · 곤충 채집 · 보물지도가 함께 써요
+   - 예전 저장이나 망가진 칸은 빈 값으로 되돌려요
+   ===================================================================== */
+const { FORAGE, DISHES, MEALS, BUGS, BUGSWAPS, TREASURES } = D;
+const WD_JAR = 20, WD_PIECES = 3, WD_DIG_MAX = 3;
+const wdObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+function wdr() {
+  if (!wdObj(R.wild)) R.wild = {};
+  const o = R.wild;
+  if (!wdObj(o.picked)) o.picked = {};
+  if (!wdObj(o.jar)) o.jar = {};
+  for (const k in o.jar) if (!BUGS[k] || !(o.jar[k] > 0)) delete o.jar[k];
+  if (!wdObj(o.known)) o.known = {};
+  if (o.meal && (!MEALS[o.meal.id] || !Number.isFinite(o.meal.end))) o.meal = null;
+  if (!o.meal) o.meal = null;
+  o.pieces = clamp(o.pieces | 0, 0, 9);
+  o.digs = Math.max(0, o.digs | 0);
+  o.starNight = o.starNight | 0;
+  if (o.map && (!TREASURES[o.map.kind] || !Number.isFinite(o.map.x) || !Number.isFinite(o.map.z))) o.map = null;
+  if (!o.map) o.map = null;
+  o.lure = Number.isFinite(o.lure) ? o.lure : 0;
+  return o;
+}
+function wdm() {
+  const m = xs('wild', { bug: {}, donated: {}, forage: {}, dish: {}, found: {}, perfect: 0, digs: 0, claim: {} });
+  m.perfect = Math.max(0, m.perfect | 0);
+  m.digs = Math.max(0, m.digs | 0);
+  return m;
+}
+const wdKinds = rec => Object.keys(rec).filter(k => rec[k] > 0).length;
+const wdSum = rec => Object.keys(rec).reduce((a, k) => a + (rec[k] | 0), 0);
+const wdMealOn = id => !!(R && R.wild && R.wild.meal && R.wild.meal.id === id && R.clock < R.wild.meal.end);
+// 주머니에 들어온 재료를 기억해서 요리법을 알려 줘요 (낚시 · 농사 · 줍기 어디서 얻어도)
+const WD_INGREDIENTS = [...new Set(DISHES.reduce((a, d) => a.concat(Object.keys(d.need)), []))];
+function wdKnows(d) { return Object.keys(d.need).every(k => wdm().found[k]); }
+function wdNotice() {
+  const m = wdm();
+  let fresh = null;
+  for (const k of R.bag) {
+    if (m.found[k] || !WD_INGREDIENTS.includes(k)) continue;
+    const before = DISHES.filter(wdKnows).length;
+    m.found[k] = 1;
+    const now = DISHES.filter(wdKnows);
+    if (now.length > before) fresh = now.find(d => d.need[k]);
+  }
+  if (fresh) toast('📖 새 요리법을 알았어요: ' + IT[fresh.id].em + ' ' + IT[fresh.id].n, 3000);
+}
+
+/* =====================================================================
+   🍄 채집: 숲 곳곳의 버섯 · 밤 · 산마늘 · 벌집. 며칠 지나면 다시 나요
+   - 자리는 숲 씨앗으로 정해서 같은 방 사람들은 같은 곳에서 찾아요
+   ===================================================================== */
+let WDF = [];
+const wdLeafGeo = new THREE.ConeGeometry(.16, .9, 4);
+function wdForageMesh(kind, rng) {
+  const f = FORAGE[kind], g = new THREE.Group();
+  const col = mat(f.col), stem = mat('#f1e7d0'), wood = mat('#6b4423');
+  if (f.look === 'cap' || f.look === 'dots' || f.look === 'glow') {
+    const capMat = f.look === 'glow' ? basic(0x5eead4) : col;
+    for (let i = 0; i < 3; i++) {
+      const s = .7 + rng() * .5, x = (i - 1) * .42 + rng() * .15, z = rng() * .4 - .2;
+      mesh(CYL, stem, .14 * s, .4 * s, .14 * s, x, .2 * s, z, g);
+      mesh(CON, capMat, .55 * s, .28 * s, .55 * s, x, .5 * s, z, g);
+      if (f.look === 'dots') mesh(SPH, stem, .09, .09, .09, x + .08, .56 * s, z + .13, g);
+    }
+  } else if (f.look === 'burr') {
+    for (let i = 0; i < 4; i++) {
+      const b = mesh(itemGeo.rock, col, .55, .45, .55, rng() * 1.1 - .55, .18, rng() * 1.1 - .55, g);
+      b.rotation.set(rng() * 3, rng() * 3, 0);
+    }
+    mesh(SPH, mat('#7c2d12'), .26, .22, .26, 0, .34, 0, g);
+  } else if (f.look === 'pile') {
+    for (let i = 0; i < 7; i++) mesh(SPH, col, .2, .26, .2, rng() * .9 - .45, .13, rng() * .9 - .45, g);
+    mesh(SPH, wood, .22, .1, .22, 0, .3, 0, g);
+  } else if (f.look === 'leaf') {
+    for (let i = 0; i < 6; i++) {
+      const leaf = mesh(wdLeafGeo, col, 1, .7 + rng() * .5, .4, rng() * .6 - .3, .35, rng() * .6 - .3, g);
+      leaf.rotation.set(rng() * .7 - .35, rng() * 6, rng() * .7 - .35);
+    }
+  } else if (f.look === 'hive') {
+    mesh(CYL, wood, .75, 1.3, .75, 0, .65, 0, g);
+    for (let i = 0; i < 3; i++) mesh(SPH, col, .85 - i * .18, .3, .85 - i * .18, 0, 1.4 + i * .22, 0, g);
+    mesh(BOX, basic(0x1c1917), .18, .18, .06, 0, 1.45, .43, g);
+  }
+  return g;
+}
+F9_BUILD.push(() => {
+  const o = wdr();
+  const rng = mulberry((R.seed ^ 0x2b71c3) >>> 0);
+  WDF = [];
+  Object.keys(FORAGE).forEach(kind => {
+    const f = FORAGE[kind];
+    for (let i = 0; i < f.cnt; i++) {
+      let x = f.near, z = 0;
+      for (let t = 0; t < 12; t++) {
+        const a = rng() * 6.2832, r = f.near + rng() * (f.far - f.near);
+        x = Math.cos(a) * r; z = Math.sin(a) * r;
+        if (!W.kids.some(k => dist2(k.hx, k.hz, x, z) < 9) && !WDF.some(s => dist2(s.x, s.z, x, z) < 5)) break;
+      }
+      const g = wdForageMesh(kind, rng);
+      g.position.set(x, 0, z);
+      FX9.root.add(g);
+      WDF.push({ id: kind + i, kind, x, z, g });
+    }
+  });
+  for (const id in o.picked) if (!WDF.some(s => s.id === id)) delete o.picked[id];
+  wdForageShow();
+});
+function wdRegrow(f) { return Math.max(1, f.regrow - (wxId() === 'rain' || wxId() === 'storm' ? 1 : 0)); }
+function wdReady(s) {
+  const f = FORAGE[s.kind], day = wdr().picked[s.id];
+  if (f.dark && !(isNight() || wxId() === 'mist')) return false;
+  return day === undefined || R.night - day >= wdRegrow(f);
+}
+function wdForageShow() {
+  for (const s of WDF) s.g.visible = dist2(s.x, s.z, P.x, P.z) < 85 && wdReady(s);
+}
+function wdPick(s) {
+  if (!R || !R.alive || !wdReady(s)) return false;
+  const f = FORAGE[s.kind], o = wdr();
+  if (R.bag.length >= sackCap()) { toast('🎒 주머니가 가득 찼어요'); return false; }
+  let n = ri(f.n0, f.n1) + (wdMealOn('keen') ? 1 : 0);
+  n = Math.min(n, sackCap() - R.bag.length);
+  o.picked[s.id] = R.night;
+  s.g.visible = false;
+  for (let i = 0; i < n; i++) R.bag.push(f.item);
+  wdm().forage[s.kind] = (wdm().forage[s.kind] | 0) + n;
+  sfx(760, .07); setTimeout(() => sfx(940, .07), 70);
+  let msg = IT[f.item].em + ' ' + IT[f.item].n + ' +' + n;
+  if (f.sting && Math.random() < f.sting) {
+    if (R.bag.includes('mint')) msg += ' · 박하향 덕분에 벌이 얌전해요';
+    else { hurtPlayer(8, '화난 벌'); msg += ' · 🐝 벌에게 쏘였어요! (박하를 지니면 안 쏘여요)'; }
+  }
+  if (s.kind === 'toadstool') msg += ' · 먹지는 말고 곤충 미끼로 써요';
+  if (Math.random() < .035 && wdAddPiece()) msg += ' · 🧩 지도 조각 발견!';
+  toast(msg, 2600);
+  wdNotice();
+  wdGoalPing();
+  updateHud(true);
+  return true;
+}
+F9_CTX.push(L => {
+  if (UG) return;
+  const s = WDF.find(w => dist2(w.x, w.z, P.x, P.z) < 2.4 && wdReady(w));
+  if (s) L.push({ id: 'fg' + s.id, t: IT[FORAGE[s.kind].item].em + ' ' + FORAGE[s.kind].n + ' 채집', fn: () => wdPick(s), c: 'b3' });
+});
+F9_MAP.push(dot => {
+  if (!wdMealOn('keen')) return;
+  for (const s of WDF) if (dist2(s.x, s.z, P.x, P.z) < 70 && wdReady(s)) dot(s.x, s.z, FORAGE[s.kind].col, 1.5);
+});
+/* =====================================================================
+   🍳 야영 요리: 모닥불이나 요리 솥에서 재료를 넣고 박자에 맞춰 저어요
+   - 세 번 모두 초록 칸에서 저으면 '대성공' 으로 한 그릇이 더 나와요
+   - 요리를 먹으면 한 가지 요리 효과가 생겨요 (새로 먹으면 바뀌어요)
+   ===================================================================== */
+const COOK = { dish: null, pos: 0, dir: 1, zone: .5, width: .24, tries: 0, hits: 0 };
+function wdAtStove() {
+  if (!R || !R.alive || UG) return false;
+  if (Math.hypot(P.x, P.z) < 4.8 && fireLit()) return true;
+  return !!W && W.placed.some(o => o.p.k === 'pot' && dist2(o.p.x, o.p.z, P.x, P.z) < 3);
+}
+function wdCanCook(d) { return wdKnows(d) && f9haveAll(d.need); }
+function wdCookStart(id) {
+  const d = DISHES.find(x => x.id === id);
+  if (!d || !R || !R.alive) return false;
+  if (!wdAtStove()) { toast('🔥 불 붙은 모닥불이나 요리 솥 가까이에서 만들어요'); return false; }
+  if (!wdCanCook(d)) { toast('재료가 필요해요: ' + f9needText(d.need)); return false; }
+  Object.assign(COOK, { dish: d, pos: 0, dir: 1, tries: 0, hits: 0 });
+  wdCookZone();
+  wdCookView();
+  return true;
+}
+function wdCookZone() {
+  COOK.width = Math.max(.16, .28 - COOK.tries * .04);
+  COOK.zone = rnd(.05, .95 - COOK.width);
+}
+const wdCookStars = () => '⭐'.repeat(COOK.hits) + '▫️'.repeat(COOK.tries - COOK.hits) + '⚪'.repeat(3 - COOK.tries);
+function wdCookView() {
+  const d = COOK.dish;
+  showInfo(`<h2>${IT[d.id].em} ${IT[d.id].n} 요리 중</h2>
+    <p style="text-align:center;font-size:13px">흰 막대가 초록 칸에 왔을 때 저어요! (${COOK.tries}/3)</p>
+    <div id="wdBar" style="position:relative;height:30px;background:#0008;border-radius:15px;overflow:hidden">
+      <i style="position:absolute;top:0;bottom:0;background:#22c55e;left:${COOK.zone * 100}%;width:${COOK.width * 100}%"></i>
+      <b id="wdMark" style="position:absolute;top:0;bottom:0;width:7px;margin-left:-3px;background:#fff;left:${COOK.pos * 100}%"></b>
+    </div>
+    <p style="text-align:center;font-size:20px">${wdCookStars()}</p>
+    <button class="btn y" id="wdStir">🥄 젓기</button><button class="btn" id="wdQuit">그만두기 (재료는 그대로)</button>`);
+  $('wdStir').onpointerdown = e => { e.preventDefault(); wdStir(); };
+  $('wdStir').onclick = e => { if (e.detail === 0) wdStir(); };
+  $('wdQuit').onclick = () => { COOK.dish = null; closeAll(); };
+}
+function wdCookTick(dt) {
+  if (!COOK.dish) return;
+  const mark = $('wdMark');
+  if (!mark || !$('ovInfo').classList.contains('on')) { COOK.dish = null; return; }
+  COOK.pos += COOK.dir * dt * (.75 + COOK.tries * .18);
+  if (COOK.pos >= 1) { COOK.pos = 1; COOK.dir = -1; }
+  if (COOK.pos <= 0) { COOK.pos = 0; COOK.dir = 1; }
+  mark.style.left = COOK.pos * 100 + '%';
+}
+function wdStir() {
+  if (!COOK.dish || COOK.tries >= 3) return false;
+  const hit = COOK.pos >= COOK.zone && COOK.pos <= COOK.zone + COOK.width;
+  COOK.tries++;
+  if (hit) COOK.hits++;
+  sfx(hit ? 880 : 220, .1, hit ? 'sine' : 'square', .05);
+  if (COOK.tries < 3) { wdCookZone(); wdCookView(); }
+  else wdCookFinish();
+  return hit;
+}
+function wdCookFinish() {
+  const d = COOK.dish;
+  COOK.dish = null;
+  if (!d || !f9haveAll(d.need)) { closeAll(); return false; }
+  f9takeAll(d.need);
+  const perfect = COOK.hits === 3, num = perfect ? 2 : 1, m = wdm();
+  f9put(d.id, num);
+  m.dish[d.id] = (m.dish[d.id] | 0) + 1;
+  if (perfect) m.perfect++;
+  closeAll();
+  banner(perfect ? '🌟 요리 대성공!' : IT[d.id].em + ' 요리 완성', perfect ? '#fde047' : '#fff');
+  toast(IT[d.id].em + ' ' + IT[d.id].n + ' ×' + num + ' · 먹으면 ' + MEALS[IT[d.id].dish].em + MEALS[IT[d.id].dish].n, 3200);
+  sfx(660, .15); setTimeout(() => sfx(990, .2), 120);
+  wdGoalPing();
+  saveNow();
+  return true;
+}
+function wdGiveMeal(id) {
+  const meal = MEALS[id];
+  if (!meal) return;
+  wdr().meal = { id, end: R.clock + meal.sec * (cls() === 'cook' ? 1.3 : 1) };
+  banner(meal.em + ' ' + meal.n, '#fed7aa');
+  toast(meal.t, 3000);
+}
+const _wdUse = useItem;
+useItem = function (k) {
+  const d = IT[k], had = !!R && R.bag.indexOf(k) >= 0;
+  _wdUse(k);
+  if (d && had && R && R.alive && d.dish) wdGiveMeal(d.dish);
+};
+const _wdTags = itemTags;
+itemTags = function (d) {
+  const extra = d.dish ? MEALS[d.dish].em + ' ' + MEALS[d.dish].t : d.lure ? '🥅 곤충 미끼로 쓸 수 있어요' : '';
+  return [_wdTags(d), extra].filter(Boolean).join(' · ');
+};
+const _wdDmg = dmgMul;
+dmgMul = function () { return _wdDmg() * (wdMealOn('might') ? 1.2 : 1); };
+const _wdHurt = hurtPlayer;
+hurtPlayer = function (dmg, src) { _wdHurt(dmg * (wdMealOn('tough') ? .82 : 1), src); };
+const _wdSurv = updateSurvival;
+updateSurvival = function (dt) {
+  const hunger = R.hunger, stam = R.stam, bat = R.bat, hp = R.hp;
+  _wdSurv(dt);
+  if (!R || !R.alive || !R.wild || !R.wild.meal) return;
+  if (wdMealOn('full') && R.hunger < hunger) R.hunger = hunger - (hunger - R.hunger) * .5;
+  if (wdMealOn('breath') && R.stam > stam) R.stam = Math.min(cls() === 'ranger' ? 150 : 100, R.stam + (R.stam - stam) * .8);
+  if (wdMealOn('light') && R.flash && R.bat < bat) R.bat = bat;
+  if (wdMealOn('warm')) {
+    // 한파에 떨며 잃는 체력(날씨 규칙과 같은 조건)을 돌려줘요
+    if (wx().cold && !f9has('coat') && Math.hypot(P.x, P.z) > safeR() + 12 && R.hp > 15 && R.hp < hp) R.hp = Math.min(R.maxHp, R.hp + 1.1 * dt);
+    R.hp = Math.min(R.maxHp, R.hp + .9 * dt);
+  }
+  if (R.clock >= R.wild.meal.end) { R.wild.meal = null; toast('요리 효과가 끝났어요'); }
+};
+const _wdMove = updatePlayer;
+updatePlayer = function (dt) {
+  const x = P.x, z = P.z;
+  _wdMove(dt);
+  if (!R || !P.moving || !wdMealOn('swift')) return;
+  P.x = x + (P.x - x) * 1.12;
+  P.z = z + (P.z - z) * 1.12;
+  collide(P, .45);
+  avatar.position.set(P.x, P.y, P.z);
+};
+F9_CTX.push(L => {
+  if (!wdAtStove()) return;
+  const n = DISHES.filter(wdCanCook).length;
+  if (n) L.push({ id: 'wdcook' + n, t: '🍳 야영 요리 (' + n + '가지 가능)', fn: () => openNature('cook') });
+});
+/* =====================================================================
+   🦋 곤충 채집: 채집망을 만들면 낮밤 · 날씨 · 구역마다 다른 곤충을 잡아요
+   - 달리면 달아나요. 살금살금 다가가면 놓치지 않아요
+   - 캠프의 곤충 박사에게 처음 보여 주면 다이아, 병 속 곤충은 물건과 바꿔요
+   ===================================================================== */
+const WD_STAND = { x: -1.5, z: -9.5 };
+const WD_BUG_MAX = 6, WD_CATCH_R = 2.7;
+let WDB = [], wdSpawnT = 0;
+const wdWingGeo = new THREE.CircleGeometry(.24, 8).translate(.22, 0, 0).rotateX(-Math.PI / 2);
+const wdBugMats = {};
+function wdBugMat(k) {
+  if (!wdBugMats[k]) wdBugMats[k] = new THREE.MeshBasicMaterial({ color: BUGS[k].col, side: THREE.DoubleSide });
+  return wdBugMats[k];
+}
+function wdBugMesh(k) {
+  const d = BUGS[k], g = new THREE.Group(), m = wdBugMat(k), wings = [];
+  mesh(SPH, mat('#27272a'), .14, .12, .34, 0, 0, 0, g);
+  if (k === 'snail') {
+    mesh(SPH, m, .4, .4, .34, 0, .14, .06, g);
+    mesh(BOX, mat('#f5d0a9'), .12, .09, .5, 0, -.06, -.08, g);
+  } else {
+    const big = d.fly >= 1 ? 1 : .6;
+    for (const side9 of [-1, 1]) {
+      const w = mesh(wdWingGeo, m, big, 1, big, 0, .04, 0, g);
+      w.rotation.y = side9 < 0 ? Math.PI : 0;
+      wings.push(w);
+    }
+    if (k === 'rhino' || k === 'stag') mesh(CON, m, .1, .3, .1, 0, .1, -.24, g).rotation.x = -1.2;
+  }
+  if (d.glow) mesh(SPH, m, .2, .2, .2, 0, 0, .18, g);
+  g.userData.wings = wings;
+  return g;
+}
+function wdBugPool(zone) {
+  const phase = R.phase, now = wxId();
+  return Object.keys(BUGS).filter(k => {
+    const d = BUGS[k];
+    return (d.when === 'any' || d.when === phase) && zone >= d.zone && (!d.only || d.only.includes(now));
+  });
+}
+function wdBugRoll(zone, r) {
+  const pool = wdBugPool(zone);
+  if (!pool.length) return '';
+  // 먼 구역일수록 그 구역의 귀한 곤충이 잘 나와요
+  const weight = k => BUGS[k].w * (BUGS[k].zone === zone && zone > 0 ? 1.8 : 1);
+  let x = (r === undefined ? Math.random() : r) * pool.reduce((a, k) => a + weight(k), 0);
+  for (const k of pool) { x -= weight(k); if (x <= 0) return k; }
+  return pool[pool.length - 1];
+}
+function wdBugAdd(k, x, z) {
+  if (!BUGS[k] || !FX9) return null;
+  const g = wdBugMesh(k);
+  g.position.set(x, BUGS[k].fly, z);
+  FX9.root.add(g);
+  const b = { k, x, z, g, a: rnd(0, 6.28), t: rnd(0, 6), turn: 0, flee: 0, life: rnd(35, 60) };
+  WDB.push(b);
+  return b;
+}
+function wdBugRemove(b) {
+  const i = WDB.indexOf(b);
+  if (i < 0) return;
+  WDB.splice(i, 1);
+  if (FX9) FX9.root.remove(b.g);
+}
+function wdBugSpawn() {
+  const lured = R.clock < wdr().lure;
+  if (WDB.length >= (lured ? WD_BUG_MAX + 4 : WD_BUG_MAX)) return null;
+  const a = rnd(0, 6.28), d = lured ? rnd(3, 8) : rnd(9, 26);
+  const x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d;
+  if (Math.hypot(x, z) > Math.min(285, fogR - 3)) return null;
+  const k = wdBugRoll(zoneOf(x, z));
+  return k ? wdBugAdd(k, x, z) : null;
+}
+function wdBugTick(dt) {
+  if (UG) { while (WDB.length) wdBugRemove(WDB[0]); return; }
+  wdSpawnT -= dt;
+  if (wdSpawnT <= 0) {
+    wdSpawnT = R.clock < wdr().lure ? 1 : 4;
+    wdBugSpawn();
+  }
+  const lured = R.clock < wdr().lure, calm = wdMealOn('keen');
+  for (let i = WDB.length - 1; i >= 0; i--) {
+    const b = WDB[i], d = BUGS[b.k], far = dist2(b.x, b.z, P.x, P.z);
+    b.life -= dt;
+    if (b.life <= 0 || far > 48 || (d.when !== 'any' && d.when !== R.phase)) { wdBugRemove(b); continue; }
+    b.t += dt;
+    b.turn -= dt;
+    let spd = d.spd * .45;
+    if (!calm && P.run && P.moving && far < 6) b.flee = 1.4;
+    if (b.flee > 0) {
+      b.flee -= dt;
+      b.a = Math.atan2(b.z - P.z, b.x - P.x);
+      spd = d.spd * 1.5;
+    } else if (b.turn <= 0) {
+      b.turn = rnd(.6, 2.2);
+      b.a = lured && far > 2.5 ? Math.atan2(P.z - b.z, P.x - b.x) + rnd(-.5, .5) : b.a + rnd(-2, 2);
+    }
+    b.x += Math.cos(b.a) * spd * dt;
+    b.z += Math.sin(b.a) * spd * dt;
+    const bob = d.hop ? Math.abs(Math.sin(b.t * 4)) * .5 : Math.sin(b.t * 2.3) * d.fly * .2;
+    b.g.position.set(b.x, Math.max(.12, d.fly + bob), b.z);
+    b.g.rotation.y = -b.a - Math.PI / 2;
+    const flap = Math.sin(b.t * (d.fly > 1 ? 16 : 7)) * .8;
+    b.g.userData.wings.forEach((w, n) => { w.rotation.z = n ? flap : -flap; });
+  }
+}
+const wdJarCount = () => wdSum(wdr().jar);
+function wdNearBug() {
+  let best = null, bd = WD_CATCH_R;
+  for (const b of WDB) { const d = dist2(b.x, b.z, P.x, P.z); if (d < bd) { bd = d; best = b; } }
+  return best;
+}
+function wdCatch(b) {
+  if (!R || !R.alive || !b || !WDB.includes(b)) return false;
+  if (!f9has('bugnet')) { toast('🥅 제작대에서 곤충 채집망을 먼저 만들어요'); return false; }
+  if (wdJarCount() >= WD_JAR) { toast('🫙 곤충 병이 가득해요 (' + WD_JAR + '마리) · 곤충 박사에게 가요'); return false; }
+  P.swing = .25;
+  const rushed = P.run && P.moving && !wdMealOn('keen');
+  if (rushed && Math.random() < .5) {
+    b.flee = 1.8;
+    sfx(200, .12, 'square', .04);
+    toast('휙! 놓쳤어요. 달리지 말고 살금살금 다가가요');
+    return false;
+  }
+  const o = wdr(), m = wdm(), d = BUGS[b.k], first = !m.bug[b.k];
+  o.jar[b.k] = (o.jar[b.k] | 0) + 1;
+  m.bug[b.k] = (m.bug[b.k] | 0) + 1;
+  burst(b.x, d.fly, b.z, new THREE.Color(d.col).getHex(), 6, 2);
+  wdBugRemove(b);
+  sfx(1100, .09); setTimeout(() => sfx(1400, .12), 90);
+  if (first) banner('🆕 ' + d.em + ' ' + d.n, '#bbf7d0');
+  toast(d.em + ' ' + d.n + ' 잡았다! 병 ' + wdJarCount() + '/' + WD_JAR + (first ? ' · 곤충 박사에게 보여 줘요' : ''), 2400);
+  wdGoalPing();
+  return true;
+}
+function wdLure(k) {
+  const d = IT[k];
+  if (!R || !R.alive || !d || !d.lure || UG) return false;
+  if (!bagTake(k)) return false;
+  wdr().lure = R.clock + d.lure;
+  wdSpawnT = 0;
+  burst(P.x, .5, P.z, 0xf59e0b, 10, 2);
+  toast(d.em + ' 미끼를 놓았어요! ' + d.lure + '초 동안 곤충이 모여요', 2600);
+  updateHud(true);
+  return true;
+}
+const wdNearStand = () => !UG && dist2(P.x, P.z, WD_STAND.x, WD_STAND.z) < 4.5;
+function wdPending() { const o = wdr(), m = wdm(); return Object.keys(o.jar).filter(k => !m.donated[k]); }
+// 처음 보여 주는 곤충만 다이아를 줘요 (계정에 한 번)
+function wdDonate() {
+  if (!wdNearStand()) { toast('🏕️ 캠프의 곤충 박사 가까이 가요'); return 0; }
+  const list = wdPending(), m = wdm();
+  if (!list.length) { toast('새로 보여 줄 곤충이 없어요'); return 0; }
+  let dia = 0;
+  list.forEach(k => { m.donated[k] = 1; dia += BUGS[k].dia; });
+  xGive(dia, 0);
+  R.st.dia += dia;
+  banner('🏛️ 표본 ' + list.length + '종 등록', '#bbf7d0');
+  toast('곤충 박사: "처음 보는 친구들이구나!" 💎 +' + dia, 3000);
+  updateHud(true);
+  return dia;
+}
+// 점수를 낼 때는 흔한 곤충부터 써요
+function wdJarPoints() { const o = wdr(); return Object.keys(o.jar).reduce((a, k) => a + o.jar[k] * BUGS[k].pt, 0); }
+function wdJarSpend(need) {
+  if (wdJarPoints() < need) return false;
+  const o = wdr(), keep = wdPending();
+  const order = Object.keys(o.jar).sort((a, b) => (keep.includes(a) ? 1 : 0) - (keep.includes(b) ? 1 : 0) || BUGS[a].pt - BUGS[b].pt);
+  let paid = 0;
+  for (const k of order) {
+    while (o.jar[k] > 0 && paid < need) { o.jar[k]--; paid += BUGS[k].pt; }
+    if (!o.jar[k]) delete o.jar[k];
+  }
+  return true;
+}
+function wdSwap(id) {
+  const s = BUGSWAPS.find(x => x.id === id);
+  if (!s || !R || !R.alive) return false;
+  if (!wdNearStand()) { toast('🏕️ 캠프의 곤충 박사 가까이 가요'); return false; }
+  if (s.piece && !wdCanPiece()) { toast('🧩 지금은 지도 조각을 더 가질 수 없어요'); return false; }
+  if (!wdJarSpend(s.pt)) { toast('곤충 점수가 모자라요 (' + wdJarPoints() + '/' + s.pt + ')'); return false; }
+  if (s.item) f9put(s.item, s.num);
+  if (s.seeds) for (let i = 0; i < s.seeds; i++) f9put(pick(['sdcarrot', 'sdcorn', 'sdpump', 'sdherb']), 1);
+  if (s.piece) wdAddPiece();
+  sfx(740, .12); setTimeout(() => sfx(990, .12), 100);
+  toast(s.em + ' ' + s.n + '와(과) 바꿨어요');
+  return true;
+}
+F9_BUILD.push(() => {
+  WDB = [];
+  wdSpawnT = 2;
+  f9clear(WD_STAND.x, WD_STAND.z, 3);
+  const g = f9group(WD_STAND.x, WD_STAND.z);
+  mesh(BOX, mat('#7c5a3a'), 2.2, .18, 1, 0, .9, 0, g);
+  for (const x of [-1, 1]) mesh(BOX, mat('#5b3d24'), .15, .9, .8, x * .95, .45, 0, g);
+  for (let i = 0; i < 3; i++) mesh(CYL, mat('#bae6fd', { transparent: true, opacity: .6 }), .35, .5, .35, (i - 1) * .65, 1.25, 0, g);
+  f9label('🔍 곤충 박사', '#bbf7d0', 2.4, g);
+});
+F9_CTX.push(L => {
+  if (UG) return;
+  const b = wdNearBug();
+  if (b && f9has('bugnet')) L.push({ id: 'bug' + b.k, t: '🥅 ' + BUGS[b.k].n + ' 잡기', fn: () => wdCatch(wdNearBug()), c: 'b2' });
+  else if (b) L.push({ id: 'nonet', t: '🥅 채집망이 있으면 ' + BUGS[b.k].n + '을(를) 잡아요', fn: () => wdCatch(b), c: 'b2' });
+  if (wdNearStand()) L.push({ id: 'wdstand', t: '🔍 곤충 박사 만나기', fn: () => openNature('bug'), c: 'b2' });
+});
+F9_MAP.push(dot => { if (wdr().meal && wdMealOn('keen')) WDB.forEach(b => dot(b.x, b.z, '#a7f3d0', 1.5)); });
+/* =====================================================================
+   🧩 보물지도: 조각 세 개를 모으면 묻힌 보물의 위치가 정해져요
+   - 따뜻함 표시를 따라가 땅을 파요 · 한 판에 세 번까지만 나와요
+   ===================================================================== */
+const wdChip = document.createElement('div');
+wdChip.className = 'chip';
+wdChip.id = 'wdChip';
+wdChip.style.cssText = 'display:none;font-size:12px;align-self:flex-start';
+$('hud').appendChild(wdChip);
+let wdMound = null;
+function wdCanPiece() {
+  const o = wdr();
+  return !o.map && o.digs < WD_DIG_MAX && o.pieces < WD_PIECES;
+}
+function wdAddPiece() {
+  if (!wdCanPiece()) return false;
+  const o = wdr();
+  o.pieces++;
+  sfx(1250, .15);
+  if (o.pieces >= WD_PIECES) wdMakeMap();
+  else toast('🧩 보물지도 조각 ' + o.pieces + '/' + WD_PIECES, 2200);
+  return true;
+}
+function wdTreasureRoll(r) {
+  const keys9 = Object.keys(TREASURES);
+  let x = r * keys9.reduce((a, k) => a + TREASURES[k].w, 0);
+  for (const k of keys9) { x -= TREASURES[k].w; if (x <= 0) return k; }
+  return keys9[0];
+}
+function wdMakeMap() {
+  const o = wdr();
+  const rng = mulberry((R.seed ^ (0x9e37 * (o.digs + 1))) >>> 0);
+  const reach = Math.max(40, Math.min(FIRE_FOG[R.fire.lv] - 15, 190));
+  const a = rng() * 6.2832, r = 30 + rng() * (reach - 30);
+  o.pieces = 0;
+  o.map = { x: +(Math.cos(a) * r).toFixed(1), z: +(Math.sin(a) * r).toFixed(1), kind: wdTreasureRoll(rng()) };
+  wdMoundShow();
+  banner('🗺️ 보물지도 완성!', '#fde68a');
+  toast('왼쪽의 따뜻함 표시를 따라 보물을 찾아요 (약 ' + Math.round(r) + 'm)', 3600);
+}
+function wdMoundShow() {
+  if (wdMound && FX9) FX9.root.remove(wdMound);
+  wdMound = null;
+  const map = R && wdr().map;
+  if (!map || !FX9) return;
+  const g = wdMound = f9group(map.x, map.z);
+  mesh(SPH, mat('#6b4f35'), 1.8, .5, 1.8, 0, .05, 0, g);
+  const a = mesh(BOX, mat('#dc2626'), 1.2, .09, .2, 0, .34, 0, g), b = mesh(BOX, mat('#dc2626'), 1.2, .09, .2, 0, .34, 0, g);
+  a.rotation.y = .78; b.rotation.y = -.78;
+  g.visible = false;
+}
+function wdHeat(d) {
+  if (d < 3) return '🎯 바로 여기!';
+  if (d < 12) return '🔥 뜨거워요';
+  if (d < 30) return '🌡️ 따뜻해요';
+  if (d < 70) return '😐 미지근해요';
+  return '❄️ 차가워요';
+}
+function wdArrow(map) {
+  const f = camFwd(), want = Math.atan2(map.x - P.x, map.z - P.z), face = Math.atan2(f.x, f.z);
+  const turn = angDiff(face, want);
+  if (Math.abs(turn) < .6) return '⬆️';
+  if (Math.abs(turn) > 2.4) return '⬇️';
+  return turn > 0 ? '⬅️' : '➡️';
+}
+function wdDig() {
+  const o = wdr(), map = o.map;
+  if (!R || !R.alive || !map || UG) return false;
+  if (dist2(P.x, P.z, map.x, map.z) > 3.2) { toast('🗺️ 아직 보물 위가 아니에요'); return false; }
+  const t = TREASURES[map.kind];
+  o.map = null;
+  o.digs++;
+  wdm().digs++;
+  t.items.forEach((k, i) => { const a = i / t.items.length * 6.2832; addItem(k, map.x + Math.cos(a) * 1.7, map.z + Math.sin(a) * 1.7, null, true); });
+  if (t.scrap) R.bench.pts += t.scrap;
+  const dia = addDia(t.dia);
+  R.st.dia += dia;
+  burst(map.x, .6, map.z, 0x92400e, 18, 5);
+  burst(map.x, 1.2, map.z, 0xfde047, 14, 6);
+  wdMoundShow();
+  banner(t.em + ' ' + t.n, '#fde047', 2800);
+  toast('보물 발견! 💎 +' + dia + (t.scrap ? ' · ⚙️ +' + t.scrap : '') + ' · 남은 기회 ' + (WD_DIG_MAX - o.digs) + '번', 3400);
+  sfx(520, .15); setTimeout(() => sfx(780, .15), 130); setTimeout(() => sfx(1040, .3), 260);
+  wdGoalPing();
+  updateHud(true);
+  saveNow();
+  return true;
+}
+F9_BUILD.push(() => wdMoundShow());
+F9_CTX.push(L => {
+  const map = wdr().map;
+  if (!UG && map && dist2(P.x, P.z, map.x, map.z) <= 3.2) L.push({ id: 'wddig', t: '⛏️ 보물 파기', fn: wdDig });
+});
+XH.chest.push(c => {
+  const chance = c.tier === 'gold' ? .5 : c.tier === 'iron' ? .25 : .12;
+  if (R && R.alive && Math.random() < chance && wdAddPiece()) toast('📦 상자 바닥에서 지도 조각이 나왔어요!', 2400);
+});
+
+/* ---------------- 자연 탐험의 흐름: 곤충 움직임 · 채집물 갱신 · 표시 ---------------- */
+let wdSlowT = 0, wdChipSig = '';
+function wdChipDraw() {
+  const o = wdr(), lines = [];
+  if (o.meal && R.clock < o.meal.end) lines.push(MEALS[o.meal.id].em + ' ' + MEALS[o.meal.id].n + ' ' + Math.ceil(o.meal.end - R.clock) + '초');
+  if (o.map && !UG) {
+    const d = dist2(P.x, P.z, o.map.x, o.map.z);
+    lines.push('🗺️ ' + wdArrow(o.map) + ' ' + wdHeat(d));
+  }
+  if (o.lure > R.clock) lines.push('🍯 곤충 미끼 ' + Math.ceil(o.lure - R.clock) + '초');
+  const sig = lines.join('<br>');
+  if (sig === wdChipSig) return;
+  wdChipSig = sig;
+  wdChip.innerHTML = sig;
+  wdChip.style.display = sig ? 'block' : 'none';
+}
+F9_TICK.push(dt => {
+  wdBugTick(dt);
+  wdSlowT -= dt;
+  if (wdSlowT > 0) return;
+  wdSlowT = .5;
+  wdNotice();
+  wdForageShow();
+  wdChipDraw();
+  const map = wdr().map;
+  if (wdMound && map) wdMound.visible = dist2(P.x, P.z, map.x, map.z) < 12;
+});
+const _wdUpdate = update;
+update = function (dt) {
+  _wdUpdate(dt);
+  wdCookTick(dt);
+};
+const _wdDispose = disposeWorld;
+disposeWorld = function () {
+  WDF = [];
+  WDB = [];
+  wdMound = null;
+  COOK.dish = null;
+  wdChipSig = '';
+  wdChip.style.display = 'none';
+  _wdDispose();
+};
+// 이어하기: 목록에 없는 아이템이 남아 있으면 가방 화면이 멈추던 문제를 막아요
+const _wdStartRun = startRun;
+startRun = function (cont, roomSeed) {
+  if (cont && S.run) wdRepairRun(S.run);
+  _wdStartRun(cont, roomSeed);
+};
+function wdRepairRun(run) {
+  const known = k => typeof k === 'string' && (Object.prototype.hasOwnProperty.call(IT, k) || k === 'dia' || (k.startsWith('tool:') && !!TOOLNAMES[k.slice(5)]));
+  run.bag = Array.isArray(run.bag) ? run.bag.filter(k => known(k) && Object.prototype.hasOwnProperty.call(IT, k)) : [];
+  run.drops = Array.isArray(run.drops) ? run.drops.filter(d => d && known(d.k) && Number.isFinite(d.x) && Number.isFinite(d.z)) : [];
+  return run;
+}
+/* =====================================================================
+   🌿 자연 수첩 (판 안): 요리 · 곤충 · 채집 · 보물 · 별
+   ===================================================================== */
+const NATURE_TABS = [['cook', '🍳 요리'], ['bug', '🦋 곤충'], ['forage', '🍄 채집'], ['map', '🗺️ 보물']];
+let natureTab = 'cook';
+const wdBtn = (ok, attr, text) => `<button class="${ok ? 'eq' : 'dis'}" ${ok ? attr : ''}>${text}</button>`;
+const wdBagText = need => Object.keys(need).map(k => IT[k].em + IT[k].n + ' ' + Math.min(bagCount(k), need[k]) + '/' + need[k]).join(' · ');
+const NATURE_VIEW = {
+  cook() {
+    const stove = wdAtStove(), known = DISHES.filter(wdKnows);
+    let h = `<div class="stats"><span>📖 아는 요리 ${known.length}/${DISHES.length}</span><span>🌟 대성공 ${wdm().perfect}</span></div>`;
+    if (!stove) h += '<p style="text-align:center;color:#fca5a5;font-size:12px">불 붙은 모닥불이나 요리 솥 가까이에서 만들 수 있어요</p>';
+    known.slice().sort((a, b) => (wdCanCook(b) ? 1 : 0) - (wdCanCook(a) ? 1 : 0)).forEach(d => {
+      const it = IT[d.id], meal = MEALS[it.dish], have = bagCount(d.id);
+      h += row9(it.em, it.n + (have ? ' (가진 것 ' + have + ')' : ''), wdBagText(d.need) + '<br>🍖+' + it.food + (it.heal ? ' ❤️+' + it.heal : '') + ' · ' + meal.em + ' ' + meal.t,
+        (have ? `<button data-eat="${d.id}">먹기</button>` : '') + wdBtn(stove && wdCanCook(d), `data-cook="${d.id}"`, '만들기'));
+    });
+    const hidden = DISHES.length - known.length;
+    if (hidden) h += row9('❔', '아직 모르는 요리 ' + hidden + '가지', '버섯 · 열매 · 생선 · 작물 같은 새 재료를 주머니에 담으면 알게 돼요');
+    return h;
+  },
+  bug() {
+    const o = wdr(), m = wdm(), near = wdNearStand();
+    let h = `<div class="stats"><span>🫙 병 ${wdJarCount()}/${WD_JAR}</span><span>⭐ 점수 ${wdJarPoints()}</span><span>🏛️ 표본 ${wdKinds(m.donated)}/${Object.keys(BUGS).length}</span></div>`;
+    if (!f9has('bugnet')) h += row9('🥅', '곤충 채집망이 없어요', '제작대 레벨 1에서 고철 점수 5로 만들어요');
+    const inJar = Object.keys(o.jar);
+    h += '<h3>🫙 병 속</h3>' + (inJar.length ? inJar.map(k => row9(BUGS[k].em, BUGS[k].n + ' ×' + o.jar[k], '점수 ' + BUGS[k].pt + (m.donated[k] ? '' : ' · 🆕 첫 표본 💎' + BUGS[k].dia))).join('') : '<p style="text-align:center;font-size:12px;opacity:.7">비어 있어요</p>');
+    h += '<h3>🔍 곤충 박사</h3>' + (near ? '' : '<p style="text-align:center;color:#fca5a5;font-size:12px">캠프 북쪽의 곤충 박사 탁자 가까이 가요</p>');
+    h += row9('🏛️', '새 표본 보여 주기', '처음 보는 종류마다 다이아를 받아요 (계정에 한 번)', wdBtn(near && wdPending().length, 'data-donate="1"', '보여 주기'));
+    h += BUGSWAPS.map(s => row9(s.em, s.n, '곤충 점수 ' + s.pt + (s.piece ? ' · 지도 조각은 모으는 중일 때만' : ''), wdBtn(near && wdJarPoints() >= s.pt && (!s.piece || wdCanPiece()), `data-swap="${s.id}"`, '바꾸기'))).join('');
+    const lures = [...new Set(R.bag.filter(k => IT[k].lure))];
+    h += '<h3>🍯 곤충 미끼</h3>' + (lures.length ? lures.map(k => row9(IT[k].em, IT[k].n + ' ×' + bagCount(k), IT[k].lure + '초 동안 곤충이 내 주위로 모여요', wdBtn(!UG, `data-lure="${k}"`, '놓기'))).join('') : '<p style="text-align:center;font-size:12px;opacity:.7">벌꿀이나 알록 독버섯이 미끼가 돼요</p>');
+    h += '<h3>🕒 지금 나올 수 있는 곤충</h3>';
+    const zone = zoneOf(P.x, P.z), pool = wdBugPool(zone);
+    h += `<p style="text-align:center;font-size:13px">${pool.length ? pool.map(k => (m.bug[k] ? BUGS[k].em + BUGS[k].n : '❔')).join(' · ') : '지금 이곳엔 없어요'}</p>`;
+    return h;
+  },
+  forage() {
+    let h = '<p style="text-align:center;font-size:12px;opacity:.85">비가 오면 하루 빨리 다시 나요</p>';
+    Object.keys(FORAGE).forEach(k => {
+      const f = FORAGE[k], mine = WDF.filter(s => s.kind === k), ready = mine.filter(wdReady);
+      let nearest = Infinity;
+      ready.forEach(s => { nearest = Math.min(nearest, dist2(s.x, s.z, P.x, P.z)); });
+      const when = f.dark ? '밤이나 물안개 때만 · ' : '';
+      h += row9(IT[f.item].em, f.n + ' · 가진 것 ' + bagCount(f.item), when + '캠프에서 ' + f.near + '~' + f.far + 'm · ' + (ready.length ? '가장 가까운 곳 약 ' + Math.round(nearest) + 'm' : '지금은 딸 곳이 없어요') + ' · ' + f.regrow + '일마다');
+    });
+    return h;
+  },
+  map() {
+    const o = wdr();
+    let h = `<div class="stats"><span>🧩 조각 ${o.pieces}/${WD_PIECES}</span><span>⛏️ 이번 판 ${o.digs}/${WD_DIG_MAX}</span><span>🏅 누적 ${wdm().digs}</span></div>`;
+    if (o.map) h += row9('🗺️', '완성된 보물지도', wdHeat(dist2(P.x, P.z, o.map.x, o.map.z)) + ' · 화살표는 지금 보는 방향 기준: ' + wdArrow(o.map));
+    else if (o.digs >= WD_DIG_MAX) h += row9('✅', '이 숲의 보물을 모두 찾았어요', '새 판에서 다시 찾을 수 있어요');
+    else h += row9('🧩', '조각을 모아요', '상자 열기 · 채집 · 곤충 박사 교환에서 나와요');
+    h += '<h3>💰 묻혀 있을지 모르는 보물</h3>' + Object.keys(TREASURES).map(k => {
+      const t = TREASURES[k];
+      return row9(t.em, t.n, [...new Set(t.items)].map(i => IT[i].em).join(' ') + ' · 💎 ' + t.dia + (t.scrap ? ' · ⚙️ ' + t.scrap : ''));
+    }).join('');
+    return h;
+  }
+};
+function openNature(tab) {
+  if (!R || !R.alive) return;
+  closeAll();
+  COOK.dish = null;
+  natureTab = NATURE_VIEW[tab] ? tab : natureTab;
+  wdr();
+  showInfo(`<h2>🌿 자연 수첩</h2><div class="tabs">${NATURE_TABS.map(([k, n]) => `<button data-nt="${k}" class="${k === natureTab ? 'on' : ''}">${n}</button>`).join('')}</div>${NATURE_VIEW[natureTab]()}<button class="btn" id="natureClose">닫기</button>`);
+  const q = s => $('infoCard').querySelectorAll(s);
+  q('[data-nt]').forEach(b => { b.onclick = () => openNature(b.dataset.nt); });
+  q('[data-cook]').forEach(b => { b.onclick = () => wdCookStart(b.dataset.cook); });
+  q('[data-eat]').forEach(b => { b.onclick = () => { useItem(b.dataset.eat); openNature(); }; });
+  q('[data-donate]').forEach(b => { b.onclick = () => { wdDonate(); openNature(); }; });
+  q('[data-swap]').forEach(b => { b.onclick = () => { wdSwap(b.dataset.swap); openNature(); }; });
+  q('[data-lure]').forEach(b => { b.onclick = () => { if (wdLure(b.dataset.lure)) closeAll(); }; });
+  $('natureClose').onclick = () => closeAll();
+}
+const natureBtn = document.createElement('button');
+natureBtn.id = 'bNature';
+natureBtn.textContent = '🌿 자연';
+$('bar').appendChild(natureBtn);
+natureBtn.onclick = () => openNature();
+addEventListener('keydown', e => { if (e.code === 'KeyJ' && !e.repeat && R && R.alive && !anyPanel()) openNature(); });
+const _wdMenu = renderMenu;
+renderMenu = function () {
+  _wdMenu();
+  const p = document.createElement('p');
+  p.style.cssText = 'font-size:13px;line-height:1.7';
+  p.innerHTML = '🌿 자연 버튼(J 키): 버섯과 열매를 모아 모닥불에서 요리하고, 채집망으로 곤충을 잡고, 지도 조각 3개로 보물을 찾아요.';
+  $('menuBody').insertBefore(p, $('mSave'));
+};
+
+/* =====================================================================
+   🏛️ 자연 박물관 (로비) · 단계 보상 · 업적
+   - 보상은 단계마다 계정에 한 번만 받아요
+   ===================================================================== */
+const WD_GOALS = [
+  { id: 'bug',    em: '🦋', n: '표본 종류',   v: () => wdKinds(wdm().donated), steps: [[3, 6], [6, 10], [9, 16], [12, 24], [14, 40]] },
+  { id: 'dish',   em: '🍳', n: '만든 요리 종류', v: () => wdKinds(wdm().dish), steps: [[3, 5], [6, 10], [10, 18], [14, 35]] },
+  { id: 'forage', em: '🍄', n: '모은 채집물',  v: () => wdSum(wdm().forage), steps: [[20, 4], [80, 10], [200, 18], [500, 30]] },
+  { id: 'chef',   em: '🌟', n: '요리 대성공',  v: () => wdm().perfect, steps: [[1, 3], [10, 10], [30, 22]] },
+  { id: 'dig',    em: '🗺️', n: '찾은 보물',    v: () => wdm().digs, steps: [[1, 4], [5, 12], [15, 28]] }
+];
+const wdStepReady = (g, i) => g.v() >= g.steps[i][0] && !wdm().claim[g.id + ':' + g.steps[i][0]];
+const wdAnyReady = () => WD_GOALS.some(g => g.steps.some((s, i) => wdStepReady(g, i)));
+function wdClaim(id, i) {
+  const g = WD_GOALS.find(x => x.id === id);
+  if (!g || !g.steps[i] || !wdStepReady(g, i)) return false;
+  wdm().claim[id + ':' + g.steps[i][0]] = 1;
+  xGive(g.steps[i][1], 0);
+  toast(g.em + ' ' + g.n + ' ' + g.steps[i][0] + ' 달성! 💎 +' + g.steps[i][1]);
+  return true;
+}
+// 판 중에 단계를 새로 채우면 한 번 알려 줘요
+const wdTold = {};
+function wdGoalPing() {
+  WD_GOALS.forEach(g => g.steps.forEach((s, i) => {
+    const key = g.id + ':' + s[0];
+    if (wdTold[key] || !wdStepReady(g, i)) return;
+    wdTold[key] = 1;
+    setTimeout(() => toast('🏛️ 자연 박물관에 받을 보상이 있어요 (로비 → 더보기)', 2800), 2600);
+  }));
+}
+MORE.push({
+  id: 'wild', em: '🏛️', n: '자연 박물관', d: '곤충 · 요리 · 채집 도감',
+  badge: wdAnyReady,
+  html() {
+    const m = wdm();
+    let h = '<h3>🎁 단계 보상</h3>';
+    WD_GOALS.forEach(g => {
+      const i = g.steps.findIndex(s => !m.claim[g.id + ':' + s[0]]), v = g.v();
+      if (i < 0) { h += row9('✅', g.n, '모든 단계를 받았어요'); return; }
+      const [need, dia] = g.steps[i];
+      h += row9(g.em, g.n + ' ' + (i + 1) + '/' + g.steps.length + '단계', Math.min(v, need) + ' / ' + need + ' · 보상 💎 ' + dia, wdBtn(v >= need, `data-wdc="${g.id}:${i}"`, '받기'));
+    });
+    h += `<h3>🦋 곤충 표본 ${wdKinds(m.donated)}/${Object.keys(BUGS).length}</h3><div class="grid">`;
+    const when = d => (d.when === 'day' ? '낮' : d.when === 'night' ? '밤' : '언제나') + ' · ' + (d.zone ? ['', '60m', '120m', '180m'][d.zone] + ' 밖' : '어디서나') + (d.only ? ' · ' + d.only.map(w => WEATHER[w].em).join('') : '');
+    h += Object.keys(BUGS).map(k => {
+      const d = BUGS[k], got = m.bug[k] | 0;
+      return `<div class="cls" style="opacity:${got ? 1 : .45}"><div class="e">${got ? d.em : '❔'}</div><b style="color:${got ? d.col : '#fff'}">${got ? d.n : '???'}</b>${when(d)}<br>${got}마리${m.donated[k] ? ' · 🏛️' : ''}</div>`;
+    }).join('');
+    h += `</div><h3>🍳 요리책 ${wdKinds(m.dish)}/${DISHES.length}</h3>`;
+    h += DISHES.map(d => {
+      const known = wdKnows(d);
+      return row9(known ? IT[d.id].em : '❔', known ? IT[d.id].n : '???', known ? f9needText(d.need) + ' · 만든 횟수 ' + (m.dish[d.id] | 0) : '재료를 모두 한 번씩 얻으면 알게 돼요');
+    }).join('');
+    h += '<h3>🍄 채집 기록</h3><div class="grid">' + Object.keys(FORAGE).map(k => {
+      const f = FORAGE[k], n = m.forage[k] | 0;
+      return `<div class="cls" style="opacity:${n ? 1 : .45}"><div class="e">${n ? IT[f.item].em : '❔'}</div><b>${n ? IT[f.item].n : '???'}</b>${n}개</div>`;
+    }).join('') + '</div>';
+    return h;
+  },
+  bind(q) {
+    q('[data-wdc]').forEach(b => { b.onclick = () => { const [id, i] = b.dataset.wdc.split(':'); wdClaim(id, +i); renderLobby(); }; });
+  }
+});
+ACH_LIST.push(
+  { id: 'wdbug1', em: '🥅', n: '첫 곤충 친구', d: '곤충 한 마리 잡기', v: () => wdSum(wdm().bug), g: 1, dia: 3 },
+  { id: 'wdbug2', em: '🌟', n: '황금빛 행운', d: '황금 풍뎅이 잡기', v: () => wdm().bug.goldbug | 0, g: 1, dia: 15 },
+  { id: 'wdcook', em: '👨‍🍳', n: '숲속 요리사', d: '요리 30번 만들기', v: () => wdSum(wdm().dish), g: 30, dia: 15 },
+  { id: 'wdfor', em: '🧺', n: '바구니 가득', d: '아홉 가지 채집물 모두 모으기', v: () => wdKinds(wdm().forage), g: Object.keys(FORAGE).length, dia: 20 },
+  { id: 'wddig', em: '💰', n: '보물 사냥꾼', d: '보물 10번 찾기', v: () => wdm().digs, g: 10, dia: 20, totem: 1 }
+);
+MORE.find(x => x.id === 'ach').d = ACH_LIST.length + '가지 목표 · 보상';
+QUIZ.push(
+  ['알록 독버섯은 어떻게 써야 할까요?', ['곤충 미끼로 써요', '날로 먹어요', '스튜에 넣어요', '아이에게 줘요'], 0, '모르는 버섯은 절대 먹지 않아요. 게임에서는 곤충 미끼로 써요.'],
+  ['곤충을 놓치지 않으려면?', ['살금살금 다가가요', '달려가요', '소리를 질러요', '점프만 해요'], 0, '달리면 곤충이 달아나요.'],
+  ['벌집에서 벌에게 안 쏘이려면 무엇을 지닐까요?', ['박하', '석탄', '타이어', '볼트'], 0, '박하향이 있으면 벌이 얌전해요.']
+);
+TIPS.push(
+  '새 재료를 주머니에 담으면 새 요리법이 떠올라요. 자연 수첩을 열어 보세요.',
+  '요리를 세 번 모두 초록 칸에서 저으면 두 그릇이 나와요.',
+  '밤 산책을 하면 반딧불이와 빛버섯을 만날 수 있어요. 불빛 밖은 조심해요.'
+);
+
+/* =====================================================================
+   🔭 별 관측: 맑은 밤 · 오로라 밤에 캠프 망원경으로 별을 순서대로 이어요
+   - 하룻밤에 한 번, 완성한 별자리의 축복을 받아요
+   - 처음 완성한 별자리만 다이아를 주고 별 지도에 남아요 (계정에 한 번)
+   ===================================================================== */
+const { STARS } = D;
+const WD_SCOPE = { x: 9.5, z: 4.5 };
+const STAR = { cur: null, step: 0, miss: 0, order: [] };
+function stData() {
+  const d = xs('stars', { seen: {}, total: 0, clean: 0 });
+  d.total = Math.max(0, d.total | 0);
+  d.clean = Math.max(0, d.clean | 0);
+  return d;
+}
+const stCount = () => STARS.filter(c => stData().seen[c.id]).length;
+const stSkyOpen = () => !!R && isNight() && (wxId() === 'clear' || wxId() === 'aurora');
+const stNear = () => !UG && dist2(P.x, P.z, WD_SCOPE.x, WD_SCOPE.z) < 3.6;
+function stWhyNot() {
+  if (!isNight()) return '별은 밤에만 보여요';
+  if (!stSkyOpen()) return '구름 때문에 별이 안 보여요 (맑음 · 오로라 밤)';
+  if (wdr().starNight === R.night) return '오늘 밤 별은 이미 봤어요';
+  return '';
+}
+// 아직 못 본 별자리를 먼저 보여 줘요
+function stTonight(seed, night) {
+  const unseen = STARS.filter(c => !stData().seen[c.id]);
+  const list = unseen.length ? unseen : STARS;
+  return list[dqHash('f99-star-' + seed + '-' + night) % list.length];
+}
+function stStart() {
+  if (!R || !R.alive) return false;
+  if (!stNear()) { toast('🔭 캠프의 망원경 가까이 가요'); return false; }
+  const why = stWhyNot();
+  if (why) { toast('🔭 ' + why); return false; }
+  closeAll();
+  const c = stTonight(R.seed, R.night);
+  const rng = mulberry(dqHash(c.id + R.night) >>> 0);
+  const order = c.stars.map((s, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
+  Object.assign(STAR, { cur: c, step: 0, miss: 0, order });
+  stView();
+  return true;
+}
+function stSvg() {
+  const c = STAR.cur;
+  const pts = c.stars.slice(0, STAR.step).map(s => s.join(',')).join(' ');
+  // 다음에 이을 별은 크게 반짝여요. 두 번 틀리면 노란 테두리도 보여 줘요
+  const dots = STAR.order.map(i => {
+    const [x, y] = c.stars[i], done = i < STAR.step, next = i === STAR.step;
+    const hint = next && STAR.miss >= 2 ? `<circle cx="${x}" cy="${y}" r="7" fill="none" stroke="#fde047" stroke-width="1"/>` : '';
+    return `${hint}<circle cx="${x}" cy="${y}" r="${done ? 3.4 : next ? 3.1 : 2.1}" fill="${done ? '#fde047' : '#e0f2fe'}"/><circle data-star="${i}" cx="${x}" cy="${y}" r="7.5" fill="transparent" style="cursor:pointer"/>`;
+  }).join('');
+  const guide = c.stars.map(s => s.join(',')).join(' ');
+  return `<svg viewBox="0 0 100 100" style="width:min(100%,56vh);display:block;margin:0 auto;background:radial-gradient(circle,#172554,#020617);border-radius:16px;touch-action:manipulation">
+    <polyline points="${guide}" fill="none" stroke="#ffffff22" stroke-width=".7" stroke-dasharray="2 2"/>
+    <polyline points="${pts}" fill="none" stroke="#fde047" stroke-width="1.1"/>${dots}</svg>`;
+}
+function stView() {
+  const c = STAR.cur;
+  showInfo(`<h2>🔭 ${c.em} ${c.n}</h2><p style="text-align:center;font-size:12px;margin:4px 0">점선을 따라 크게 반짝이는 별을 차례로 눌러요 (${STAR.step}/${c.stars.length})</p>${stSvg()}<button class="btn" id="stQuit">그만 보기</button>`);
+  $('infoCard').querySelectorAll('[data-star]').forEach(el => { el.onclick = () => stTap(+el.getAttribute('data-star')); });
+  $('stQuit').onclick = () => { STAR.cur = null; closeAll(); };
+}
+function stTap(i) {
+  const c = STAR.cur;
+  if (!c || !R || !R.alive) return false;
+  if (i < STAR.step) return false;
+  if (i !== STAR.step) {
+    STAR.miss++;
+    sfx(180, .12, 'square', .04);
+    toast('그 별이 아니에요. 더 크게 반짝이는 별을 찾아요');
+    stView();
+    return false;
+  }
+  STAR.step++;
+  sfx(520 + STAR.step * 70, .12);
+  if (STAR.step >= c.stars.length) stFinish();
+  else stView();
+  return true;
+}
+function stFinish() {
+  const c = STAR.cur;
+  STAR.cur = null;
+  const o = wdr(), d = stData(), first = !d.seen[c.id], b = BUFFS.find(x => x.id === c.buff);
+  o.starNight = R.night;
+  d.total++;
+  if (!STAR.miss) d.clean++;
+  closeAll();
+  giveBuff(c.buff, STAR.miss ? 90 : 120);
+  banner(c.em + ' ' + c.n + ' 완성', '#c7d2fe', 2600);
+  if (first) {
+    d.seen[c.id] = 1;
+    xGive(c.dia, 0);
+    R.st.dia += c.dia;
+    toast('🌌 새 별자리! 💎 +' + c.dia + ' · ' + b.em + ' ' + b.n, 3400);
+  } else toast(b.em + ' ' + b.n + ' · ' + b.t, 3000);
+  wdGoalPing();
+  saveNow();
+  return true;
+}
+F9_BUILD.push(() => {
+  f9clear(WD_SCOPE.x, WD_SCOPE.z, 2.4);
+  const g = f9group(WD_SCOPE.x, WD_SCOPE.z);
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.094;
+    const leg = mesh(CYL, mat('#5b3d24'), .09, 1.3, .09, Math.cos(a) * .3, .6, Math.sin(a) * .3, g);
+    leg.rotation.set(Math.sin(a) * .4, 0, -Math.cos(a) * .4);
+  }
+  const tube = mesh(CYL, mat('#b45309'), .32, 1.4, .32, 0, 1.45, 0, g);
+  tube.rotation.z = -.9;
+  mesh(SPH, basic(0xbae6fd), .3, .3, .3, .58, 1.9, 0, g);
+  f9label('🔭 망원경', '#c7d2fe', 2.7, g);
+});
+F9_CTX.push(L => {
+  if (!stNear()) return;
+  const why = stWhyNot();
+  L.push({ id: 'scope' + why, t: why ? '🔭 ' + why : '🔭 별 관측하기', fn: stStart, c: 'b2' });
+});
+NATURE_TABS.push(['star', '🔭 별']);
+NATURE_VIEW.star = () => {
+  const d = stData(), why = stWhyNot();
+  let h = `<div class="stats"><span>🌌 별자리 ${stCount()}/${STARS.length}</span><span>🔭 관측 ${d.total}번</span><span>✨ 한 번에 ${d.clean}</span></div>`;
+  h += row9('🔭', why || '오늘 밤 하늘이 열렸어요', '망원경은 모닥불 동쪽에 있어요', wdBtn(!why && stNear(), 'data-scope="1"', '관측'));
+  h += STARS.map(c => {
+    const b = BUFFS.find(x => x.id === c.buff), got = d.seen[c.id];
+    return row9(got ? c.em : '❔', got ? c.n : '아직 못 본 별자리', '별 ' + c.stars.length + '개 · 축복 ' + b.em + ' ' + b.n + (got ? '' : ' · 첫 관측 💎 ' + c.dia));
+  }).join('');
+  return h;
+};
+const _stOpen = openNature;
+openNature = function (tab) {
+  _stOpen(tab);
+  $('infoCard').querySelectorAll('[data-scope]').forEach(b => { b.onclick = () => stStart(); });
+};
+WD_GOALS.push({ id: 'star', em: '🌌', n: '찾은 별자리', v: stCount, steps: [[2, 5], [5, 12], [8, 30]] });
+ACH_LIST.push({ id: 'wdstar', em: '🌌', n: '별 헤는 밤', d: '모든 별자리 완성', v: stCount, g: STARS.length, dia: 25, totem: 1 });
+MORE.find(x => x.id === 'ach').d = ACH_LIST.length + '가지 목표 · 보상';
+TIPS.push('맑은 밤에는 모닥불 동쪽 망원경으로 별자리를 이어 보세요. 축복을 받아요.');
+
+/* ---------------- 보상 중복 수령 막기 ---------------- */
+// '모두 모으기' 보상은 받은 기록을 그때의 전체 개수로 남겨서, 종류가 늘 때마다 다시 받을 수 있던 문제
+function wdAllClaimed(claim, rewards) {
+  const below = rewards[rewards.length - 2].n;
+  return Object.keys(claim).some(k => +k > below);
+}
+const wdOnceAll = (ready, data, rewards) => i => ready(i) && !(i === rewards.length - 1 && wdAllClaimed(data().claim, rewards));
+cbkReady = wdOnceAll(cbkReady, cbkData, CBK_REW);
+colReady = wdOnceAll(colReady, colData, COL_REW);
+clgReady = wdOnceAll(clgReady, clgData, CLG_REW);
 
 requestAnimationFrame(loop);
 window.__f99 = { ug: () => ({ UG: () => UG, ugr, ugm, ugEnter, ugDescend, ugClimb, ugLeave, ugPlan, ugDistances, ugForge, ugMake, ugUse, ugBoom, ugMine, ugBreakOre, ugNearestOre, ugGainOre, ugOffer, ugTakeRelic, ugOpenChest, ugDoEvent, ugOpen, ugStoryClaim, ugStoryReady, ugOrders, ugDeliver, ugBuyPerk, ugDepthClaim, ugSpawn, ugEntrance: () => ugEntrance, ugSolid, ugColOf, ugRowOf, snapshot: () => snapshot(), UG_EVENTS, UG_X, FORGE, RELICS }), f9: () => ({ f9r, f9m, wxId, weatherAt, setWx: v => { wxForce = v; }, FS, fishStart, fishBite, fishPull, plantSeed, reapCrop, waterCrop, smokerPut, smokerTake, drinkWater, throwItem, throwCycle, bossSpawn, bossAlive, petFeed, petCommand, useSite, siteReady, crateDrop, crateOpen, reqList, reqState, f9req, reqClaim, traderDeals, trade, openCamp, f9buff, giveBuff, inBeam, nearLamp, FX: () => FX9, hurtPlayer: (a, b) => hurtPlayer(a, b), IT, MOB, DEALS, ACH_LIST, achClaim, saveNow, showLobby, closeAll, harvest, useItem, mergeMeta, setS: v => { S = v; }, openPanel }), damageMob, ext: () => ({ EVENTS, evTrigger, dqToday, wkToday, QUIZ, MORE, XH, KITS, CURSES, RESEARCH, rsStart, rsTick, rsLv, DIFFS, BLESS, TALENTS, tRank, lvAddXp, lvInfo, wsBegin, atStamp, luOpen, scAnswer, scToday, evShow, buSet, tsMake, seClaim, cbkKinds }), LB, enterHub, updateLobby, teleportGo, S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
