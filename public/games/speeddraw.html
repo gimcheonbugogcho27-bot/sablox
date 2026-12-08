@@ -83,12 +83,17 @@ let toastT=0;function toast(m,c){const t=$('toast');t.textContent=m;t.style.bord
 /* ===== 주제·모드 ===== */
 const THEMES='고양이,우주여행,생일 케이크,로봇 친구,해적선,공룡,비 오는 날,놀이공원,행복,우정,바닷속 세상,마법사,눈사람,축구 선수,도시락,무지개,외계인,캠핑,도서관,할로윈,꿈속 세계,딸기,자동차,숲속 오두막,우리 가족,과학 실험,달나라 토끼,피자,인공지능 로봇,재활용,지구를 지켜요,나의 보물,서커스,열기구,화산,사막의 낙타,겨울 눈썰매,용과 기사,시장 풍경,우리 학교,좋아하는 음식,미래의 집,나비,기차 여행,등대,팬더,아이스크림 가게,별똥별,나의 꿈,친절,용기,감사,소풍,신나는 운동회,무서운 괴물(귀엽게),요리사,우주 정거장,농장,수영장,새해 소원,비눗방울'.split(',');
 const MODES={m3:{n:'3분 서버',d:180},m6:{n:'6분 서버',d:360},mp:{n:'프로 서버 (10분)',d:600,star:120}};
+const modeOf=k=>{if(MODES[k])return MODES[k];const m=/^p([360])([a-z0-9]{4})$/.exec(k||'');return m?{n:'🔒 비공개 방 '+m[2].toUpperCase(),d:{3:180,6:360,0:600}[m[1]],priv:m[2]}:MODES.m3};
 const REV=8,UP=5,VOTE=30,RES=14;
 const hash=n=>{let h=Math.imul(n^0x9e3779b9,0x85ebca6b);h^=h>>>13;h=Math.imul(h,0xc2b2ae35);return (h^(h>>>16))>>>0};
-const themeOf=r=>THEMES[hash(r)%THEMES.length];
+const custom={};
+const customOf=r=>{const c=custom[r];if(!c)return null;const k=Object.keys(c).sort()[0];return k?c[k]:null};
+const themeOf=r=>customOf(r)||THEMES[hash(r)%THEMES.length];
+const BAD=['씨발','시발','개새','병신','좆','지랄','fuck','shit','섹스','sex','야동','자살','죽어'];
+function cleanTheme(t){t=String(t||'').replace(/[<>&"'`]/g,'').replace(/\s+/g,' ').trim().slice(0,20);const n=t.toLowerCase().replace(/[\s.\-_*]/g,'');if(!t||BAD.some(b=>n.indexOf(b)>=0))return '';return t}
 const QP=new URLSearchParams(location.search),SKEW=+(QP.get('skew')||0),DUR=+(QP.get('dur')||0);
 function clock(){
-  const m0=MODES[S.mode]||MODES.m3,m=DUR?Object.assign({},m0,{d:DUR}):m0,now=Date.now()+SKEW,cyc=(REV+m.d+UP+VOTE+RES)*1000;
+  const m0=modeOf(S.mode),m=DUR?Object.assign({},m0,{d:DUR}):m0,now=Date.now()+SKEW,cyc=(REV+m.d+UP+VOTE+RES)*1000;
   const r=Math.floor(now/cyc),t=(now%cyc)/1000;let ph,left;
   if(t<REV){ph='rev';left=REV-t}else if(t<REV+m.d){ph='draw';left=REV+m.d-t}else if(t<REV+m.d+UP){ph='up';left=REV+m.d+UP-t}
   else if(t<REV+m.d+UP+VOTE){ph='vote';left=REV+m.d+UP+VOTE-t}else{ph='res';left=cyc/1000-t}
@@ -245,24 +250,35 @@ addEventListener('message',e=>{
   if(d.type==='sablox-init'){
     if(d.user){ME={id:d.user.id||'me',name:d.user.name||'나',admin:!!d.user.isAdmin}}
     if(d.save&&typeof d.save==='object')S=Object.assign(S,d.save);
-    if(!MODES[S.mode])S.mode='m3';
+    S.mode=modeOf(S.mode)===MODES.m3&&S.mode!=='m3'?'m3':S.mode;
     announceRoom();buildPal();syncTools();window.__sdReady=1;
   }else if(d.type==='sablox-mp-peers'){peers=d.peers||[];$('pc').textContent='👥 '+(peers.length+1)}
   else if(d.type==='sablox-mp-data'&&typeof d.d==='string'){let m;try{m=JSON.parse(d.d)}catch(x){return}onNet(d.from,d.name,m)}
   else if(d.type==='sablox-grant'){grant(d.item)}
+  else if(d.type==='sablox-rank'&&d.game==='speeddraw'){showRank(Array.isArray(d.rows)?d.rows:[])}
   else if(d.type==='sablox-spend-result'){onSpend(d)}
 });
 function announceRoom(){if(inFrame)post({type:'sablox-mp-room',mode:S.mode})}
 setInterval(()=>{if(inFrame)post({type:'sablox-mp-state',p:[0,0,0,0]})},1000);
+function reserveTheme(raw){
+  const t=cleanTheme(raw);if(!t){toast('주제를 다시 써 주세요 (20자 이하, 바른 말만!)','#f87171');return}
+  const r=cur.r+1;custom[r]=custom[r]||{};if(custom[r][ME.id]){toast('이번 라운드에는 이미 주제를 정했어요');return}
+  const md=modeOf(S.mode);
+  if(md.priv||ME.admin||!inFrame){applyTheme(r,t)}
+  else{const id='t'+Date.now()+Math.random();pendBuy={id,k:'theme',t,r};post({type:'sablox-spend',game:'speeddraw',item:'theme',amount:35,reqId:id})}
+}
+function applyTheme(r,t){custom[r]=custom[r]||{};custom[r][ME.id]=t;send({k:'theme',r,t});toast('✅ 다음 라운드 주제: '+t,'#4ade80');if(menuOpen)renderMenu()}
 function onNet(from,name,m){
   if(!m||typeof m!=='object'||!Number.isInteger(m.r))return;
-  if(m.r<cur.r-1||m.r>cur.r+1)return;mkR(m.r);
+  if(m.r<cur.r-1||m.r>cur.r+1)return;if(m.k!=='theme')mkR(m.r);
   if(m.k==='art'&&typeof m.img==='string'&&m.img.indexOf('data:image/jpeg')===0&&m.img.length<42000){
     arts[m.r][from]={id:from,name:String(name||'?').slice(0,14),img:m.img};if(cur.ph==='vote')buildVote();
   }else if(m.k==='vote'&&arts[m.r]&&m.s>=1&&m.s<=5&&typeof m.to==='string'){
     (votes[m.r][m.to]=votes[m.r][m.to]||{})[from]=m.s|0;
   }else if(m.k==='rep'&&typeof m.to==='string'){
     (reps[m.r][m.to]=reps[m.r][m.to]||{})[from]=1;if(cur.ph==='vote')buildVote();
+  }else if(m.k==='theme'&&m.r>cur.r&&typeof m.t==='string'){
+    const t=cleanTheme(m.t);custom[m.r]=custom[m.r]||{};if(t&&!custom[m.r][from])custom[m.r][from]=t;
   }else if(m.k==='ask'){
     if(myFull&&myArtRound===m.r&&arts[m.r]&&arts[m.r][ME.id])setTimeout(()=>send({k:'art',r:m.r,img:arts[m.r][ME.id].img}),Math.random()*1500);
   }
@@ -320,7 +336,7 @@ function showResults(){
     awarded=cur.r;const x=rows[mi];S.played++;
     const bonus=rows.length>=2?[60,40,25][mi]||0:0,starGain=Math.max(1,Math.round(x.avg*2))+(rows.length>=2?[5,3,2][mi]||0:0);
     let coins=15+bonus;if(has('boost'))coins*=2;
-    S.stars+=starGain;S.coins+=coins;if(mi===0&&rows.length>=2)S.wins++;S.bestAvg=Math.max(S.bestAvg||0,x.avg);save();
+    S.stars+=starGain;S.coins+=coins;if(mi===0&&rows.length>=2)S.wins++;S.bestAvg=Math.max(S.bestAvg||0,x.avg);save();submitRank();
     msg=(rows.length>=2?mi+1+'위! ':'혼자 그렸어요 (친구가 오면 순위가 생겨요). ')+'⭐ +'+starGain+'  🪙 +'+coins+' · 등급 '+tierOf(S.stars);
     gallery.unshift({r:cur.r,theme:themeOf(cur.r),rows:rows.map(y=>({name:y.a.name,id:y.a.id,img:y.a.img,avg:y.avg,n:y.n}))});gallery=gallery.slice(0,4);
     try{window.SBXIB&&SBXIB.fire&&SBXIB.fire('e')}catch(e){}
@@ -335,12 +351,14 @@ function onPhase(){
   ['oReveal','oVote','oRes'].forEach(i=>hide($(i)));
   if(cur.ph==='rev'){
     if(prev!=='rev'){clearCanvas();myFull=null;fitView()}
-    $('revTheme').textContent=themeOf(cur.r);$('revSub').textContent=(MODES[S.mode].n)+' · 곧 시작해요! 그리기 시간 '+(MODES[S.mode].d/60)+'분';$('oReveal').classList.add('on');
+    $('revTheme').textContent=themeOf(cur.r);$('revSub').textContent=modeOf(S.mode).n+' · 곧 시작해요! 그리기 시간 '+(modeOf(S.mode).d/60)+'분';$('oReveal').classList.add('on');
   }else if(cur.ph==='draw'){
     if(prev===undefined||prev===''||prev==='up'||prev==='vote'||prev==='res'){ if(!inked&&prev!==''){} }
   }else if(cur.ph==='up'){submitArt();if(menuOpen)closeMenu();toast('⏱️ 시간 종료! 작품을 올렸어요')}
   else if(cur.ph==='vote'){mkR(cur.r);if(!inked&&myArtRound!==cur.r){/* 중간 합류: 다른 작품 요청 */}send({k:'ask',r:cur.r});buildVote();$('oVote').classList.add('on');if(menuOpen)closeMenu()}
   else if(cur.ph==='res'){mkR(cur.r);showResults();$('oRes').classList.add('on');if(menuOpen)closeMenu()}
+  if((cur.ph==='vote'||cur.ph==='res')&&custom[cur.r+1]&&custom[cur.r+1][ME.id])send({k:'theme',r:cur.r+1,t:custom[cur.r+1][ME.id]});
+  Object.keys(custom).forEach(k=>{if(+k<cur.r-1)delete custom[k]});
   // 오래된 라운드 정리
   Object.keys(arts).forEach(k=>{if(+k<cur.r-2){delete arts[k];delete votes[k];delete reps[k]}});
 }
@@ -350,7 +368,7 @@ function tick(){
   if(c.r!==cur.r){mkR(c.r)}
   cur=c;onPhase();
   $('phase').textContent=PL[c.ph];
-  const th=themeOf(c.r);$('theme').textContent=c.ph==='res'?'다음 주제 곧 공개':'🎨 '+th;
+  const th=themeOf(c.r);$('theme').textContent=c.ph==='res'?(customOf(c.r+1)?'다음 주제 예약됨: '+customOf(c.r+1):'다음 주제 곧 공개'):'🎨 '+th+(customOf(c.r)?' ✍️':'');
   const s=Math.ceil(c.left);$('timer').textContent=c.ph==='draw'?(Math.floor(s/60)+':'+String(s%60).padStart(2,'0')):s+'초';
   $('timer').style.color=c.ph==='draw'&&s<=15?'#f87171':'#fff';
   $('voteT').textContent=c.ph==='vote'?'('+s+'초)':'';$('resT').textContent=c.ph==='res'?'(다음 라운드까지 '+s+'초)':'';
@@ -367,19 +385,36 @@ $('btnMenu').onclick=()=>menuOpen?closeMenu():openMenu();$('mClose').onclick=clo
 const SHOP={pal_neon:['🌈 네온 팔레트','형광빛 색 12가지',50],pal_rainbow:['🌈 무지개 팔레트','무지개 색 12가지',120],pal_pastel:['🌸 파스텔 팔레트','부드러운 색 12가지',200],boost:['💰 코인 2배 (영구)','라운드 보상 코인 2배',299],coins1000:['🪙 코인 1,000개','바로 지급',30]};
 let pendBuy=null;
 function rbBuy(k){if(!SHOP[k]||!inFrame)return;const id='r'+Date.now()+Math.random();pendBuy={id,k};post({type:'sablox-spend',game:'speeddraw',item:k,amount:SHOP[k][2],reqId:id})}
-function onSpend(d){if(!pendBuy||d.reqId!==pendBuy.id)return;const k=pendBuy.k;pendBuy=null;
+function onSpend(d){if(!pendBuy||d.reqId!==pendBuy.id)return;const pb=pendBuy,k=pb.k;pendBuy=null;
   if(!d.ok){toast('로벅스가 부족하거나 결제에 실패했어요','#f87171');return}
+  if(k==='theme'){if(pb.r>cur.r)applyTheme(pb.r,pb.t);else toast('시간이 지나 다음 라운드로 미뤄졌어요');return}
   if(k==='coins1000'){S.coins+=1000}else S.owned[k]=1;save();buildPal();toast('✅ '+SHOP[k][0]+' 적용!','#4ade80');if(menuOpen)renderMenu()}
 function grant(k){if(SHOP[k]&&!(SHOP[k]&&k!=='coins1000'&&S.owned[k])){rbBuy(k)}}
 function renderMenu(){
-  const tabs=[['server','🌐 서버'],['shop','🛒 상점'],['me','🏅 내 정보'],['gal','🖼️ 갤러리'],['help','❓ 도움말']];
+  const tabs=[['server','🌐 서버'],['theme','✍️ 주제'],['rank','🏆 순위'],['shop','🛒 상점'],['me','🏅 내 정보'],['gal','🖼️ 갤러리'],['help','❓ 도움말']];
   $('mtabs').innerHTML=tabs.map(([k,n])=>'<button data-k="'+k+'" class="'+(k===mtab?'on':'')+'">'+n+'</button>').join('');
   $('mtabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{mtab=b.dataset.k;renderMenu()});
   const m=$('mbody');
-  if(mtab==='server'){
+  if(mtab==='theme'){
+    const md=modeOf(S.mode),mine=custom[cur.r+1]&&custom[cur.r+1][ME.id];
+    m.innerHTML='<b>✍️ 다음 라운드 주제 정하기</b><div class="sub" style="text-align:left;margin:4px 0">'+(md.priv||ME.admin?'비공개 방(또는 관리자)에서는 <b>무료</b>예요!':'공개 서버에서는 <b>R$ 35</b>가 들어요. (비공개 방에서는 무료)')+'<br>모두가 다음 라운드에 이 주제로 그려요. 여러 명이 정하면 한 명의 주제가 뽑혀요. 20자 이하, 바르고 고운 말만 써요.</div>'+
+      (customOf(cur.r+1)?'<div class="row"><span>예약된 다음 주제</span><b>'+customOf(cur.r+1)+'</b></div>':'')+
+      '<input id="thIn" maxlength="20" placeholder="예) 우리 학교 급식" style="width:100%;padding:11px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff;font-size:15px;margin-top:8px"><button class="btn g" id="thGo" style="width:100%;margin:8px 0 0" '+(mine?'disabled':'')+'>'+(mine?'이번 라운드는 이미 정했어요':(md.priv||ME.admin||!inFrame?'다음 주제로 정하기 (무료)':'다음 주제로 정하기 (R$ 35)'))+'</button>';
+    $('thGo').onclick=()=>reserveTheme($('thIn').value);
+  }else if(mtab==='rank'){
+    m.innerHTML='<div class="sub">순위를 불러오는 중…</div>';fetchRank();
+  }else if(mtab==='server'){
     m.innerHTML='<b>서버 선택</b> (모드마다 다른 방이에요. 같은 모드 친구들과 한 방에서 겨뤄요)'+Object.keys(MODES).map(k=>{const o=MODES[k],lock=o.star&&S.stars<o.star&&!ME.admin;return '<div class="row"><span>'+(S.mode===k?'✅ ':'')+o.n+(o.star?' <small>(별 '+o.star+'개 이상)</small>':'')+'</span><button class="btn '+(S.mode===k?'x':'')+'" data-m="'+k+'" '+(lock?'disabled':'')+'>'+(lock?'🔒':'입장')+'</button></div>'}).join('')+
       '<div style="margin-top:8px"><b>지금 방 사람들 ('+(peers.length+1)+'/12)</b><br>👤 '+ME.name.replace(/[<>&]/g,'')+' (나)'+peers.map(p=>'<br>👤 '+String(p.name||'?').replace(/[<>&]/g,'')).join('')+'</div>'+(peers.length?'':'<div class="sub" style="margin-top:6px">아직 혼자예요. 친구에게 같은 서버로 들어오자고 해 보세요!</div>');
-    m.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;save();announceRoom();lastPhaseKey='';peers=[];toast('서버를 옮겼어요: '+MODES[S.mode].n);renderMenu()});
+    const md0=modeOf(S.mode),pv=document.createElement('div');pv.style.marginTop='10px';
+    pv.innerHTML='<b>🔒 비공개 방</b> <small>(친구끼리만 · 주제 무료 · 시간 선택)</small>'+(md0.priv?'<div class="row"><span>지금 방 코드</span><b style="font-size:20px;letter-spacing:3px">'+md0.priv.toUpperCase()+'</b></div><div class="sub" style="text-align:left">친구에게 코드를 알려 주세요. 시간은 코드에 들어 있어요.</div>':'')+
+      '<div><button class="btn y" data-p="3">3분 방 만들기</button><button class="btn y" data-p="6">6분 방 만들기</button><button class="btn y" data-p="0">10분 방 만들기</button></div>'+
+      '<div style="display:flex;gap:6px"><input id="pcIn" maxlength="6" placeholder="6자리 코드 (예: P3AB12)" style="flex:1;padding:10px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff;text-transform:uppercase"><button class="btn" id="pcGo">코드로 입장</button></div>';
+    m.appendChild(pv);
+    const goRoom=k=>{S.mode=k;save();announceRoom();lastPhaseKey='';peers=[];toast('입장했어요: '+modeOf(S.mode).n);renderMenu()};
+    pv.querySelectorAll('button[data-p]').forEach(b=>b.onclick=()=>{const ch='abcdefghjkmnpqrstuvwxyz23456789';let c='';for(let i=0;i<4;i++)c+=ch[Math.floor(Math.random()*ch.length)];goRoom('p'+b.dataset.p+c)});
+    pv.querySelector('#pcGo').onclick=()=>{const v=pv.querySelector('#pcIn').value.trim().toLowerCase();if(/^p[360][a-z0-9]{4}$/.test(v))goRoom(v);else toast('코드를 다시 확인해 주세요 (예: P3AB12)','#f87171')};
+    m.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;save();announceRoom();lastPhaseKey='';peers=[];toast('서버를 옮겼어요: '+modeOf(S.mode).n);renderMenu()});
   }else if(mtab==='shop'){
     m.innerHTML='<div>내 코인 🪙 '+S.coins.toLocaleString('ko-KR')+'</div>'+Object.keys(SHOP).map(k=>{const [n,d,p]=SHOP[k],own=k!=='coins1000'&&has(k);return '<div class="row"><span><b>'+n+'</b><br><small>'+d+'</small></span><button class="btn y" data-b="'+k+'" '+(own?'disabled':'')+'>'+(own?'보유 중':'R$ '+p)+'</button></div>'}).join('')+'<div class="sub" style="margin-top:6px">로벅스(R$)로 구매해요. 관리자는 모두 열려 있어요.</div>';
     m.querySelectorAll('button[data-b]').forEach(b=>b.onclick=()=>rbBuy(b.dataset.b));
@@ -392,17 +427,30 @@ function renderMenu(){
   }
 }
 
+/* ===== 전체 순위표 ===== */
+const rankStats=()=>({stars:S.stars,wins:S.wins,played:S.played,best:Math.round((S.bestAvg||0)*100)});
+function submitRank(){if(inFrame)post({type:'sablox-rank-submit',game:'speeddraw',name:ME.name,stats:rankStats()})}
+let rankWait=0;
+function fetchRank(){
+  if(!inFrame){$('mbody').innerHTML='<div class="sub">플랫폼에서 접속하면 전체 순위를 볼 수 있어요.</div>';return}
+  const my=++rankWait;post({type:'sablox-rank-request',game:'speeddraw',name:ME.name,stats:rankStats()});
+  setTimeout(()=>{if(rankWait===my&&mtab==='rank'&&$('mbody').textContent.indexOf('불러오는')>=0)$('mbody').innerHTML='<div class="sub">순위를 가져오지 못했어요. 잠시 뒤 다시 열어 주세요.</div>'},6000);
+}
+function showRank(rows){
+  if(mtab!=='rank')return;
+  $('mbody').innerHTML='<b>🏆 전체 순위 (누적 별 기준)</b>'+(rows.length?rows.map((r,i)=>'<div class="row"><span>'+(['🥇','🥈','🥉'][i]||(i+1)+'위')+' '+String(r.name||'?').replace(/[<>&]/g,'')+(r.name===ME.name?' ⭐':'')+'</span><span>⭐ '+r.stars+' · 1위 '+r.wins+'회 · '+tierOf(r.stars)+'</span></div>').join(''):'<div class="sub">아직 기록이 없어요.</div>');
+}
 /* ===== 시작 ===== */
 function boot(){
   buildTools();clearCanvas();syncTools();buildPal();fitView();
   try{const l=JSON.parse(localStorage.getItem('speeddraw_save')||'null');if(l&&!inFrame)S=Object.assign(S,l)}catch(e){}
-  if(!MODES[S.mode])S.mode='m3';
+  if(modeOf(S.mode)===MODES.m3&&S.mode!=='m3')S.mode='m3';
   cur=clock();announceRoom();tick();
   if(inFrame)post({type:'sablox-ready',game:'speeddraw'});else window.__sdReady=1;
 }
 addEventListener('resize',fitView);
 boot();
-window.__sd={S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
+window.__sd={reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
 
 /* ===== 광고 보상 + IB 이야기 ===== */
 if(window.SBXAD)SBXAD.mount({game:'speeddraw',text:()=>'🪙 코인 150개',give:()=>{S.coins+=150;save();return '🪙 코인 150개!'},

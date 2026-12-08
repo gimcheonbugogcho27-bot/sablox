@@ -480,6 +480,14 @@
       const rows = (data || []).map(r => ({ name: r.name, earned: r.n1, caught: r.n2, big: r.n3 }));
       e.source.postMessage({ type: 'sablox-rank', game: 'fisch', rows }, '*');
     }
+    else if ((d.type === 'sablox-rank-submit' || d.type === 'sablox-rank-request') && user && d.game === 'speeddraw' && curGame === 'speeddraw') {
+      const st = d.stats || {};
+      await rankUpsert('speeddraw', '', num(st.stars), num(st.wins), num(st.played), d.name);
+      if (d.type === 'sablox-rank-request') {
+        const { data } = await sb.from('leaderboard').select('name,n1,n2,n3').eq('game_key', 'speeddraw').order('n1', { ascending: false }).limit(20);
+        e.source.postMessage({ type: 'sablox-rank', game: 'speeddraw', rows: (data || []).map(r => ({ name: r.name, stars: r.n1, wins: r.n2, played: r.n3 })) }, '*');
+      }
+    }
     else if ((d.type === 'sablox-rank-submit' || d.type === 'sablox-rank-request') && user && d.game === curGame && (curGame === 'forest99' || curGame === 'petride' || curGame === 'feedthrow' || curGame === 'zombie' || curGame === 'toh')) {
       const st = d.stats || {};
       const v = curGame === 'forest99' ? [num(st.best), num(st.kids), num(st.dia)] : curGame === 'feedthrow' ? [num(st.inc), num(st.best), num(st.caught)] : curGame === 'zombie' ? [num(st.wave), num(st.kills), num(st.lvl)] : curGame === 'toh' ? [num(st.wins), num(st.sec), num(st.lvl)] : [num(st.pets), num(st.leg), num(st.lv)];
