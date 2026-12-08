@@ -110,7 +110,7 @@ function defSave() {
   return {
     v: 1, money: 60, total: 0, collected: 0, sold: 0, earned: 0, kicks: 0, golds: 0, events: 0, car: 0, rebirth: 0, bonus: 0,
     carry: 0, carryV: 0, wh: 0, whV: 0, friends: [], dealers: [], upg: {}, ach: {}, day: '', dq: [], last: 0,
-    story: 0, sound: 1, sens: 1, prestige: 0, played: 0
+    story: 0, sound: 1, sens: 1, prestige: 0, played: 0, biz: defBiz()
   };
 }
 let S = defSave();
@@ -118,6 +118,7 @@ function mergeSave(d) {
   const s = defSave();
   if (d && typeof d === 'object' && d.v) {
     for (const k in s) if (d[k] !== undefined) s[k] = d[k];
+    s.biz = mergeBiz(d.biz);
     s.upg = Object.assign({}, d.upg || {});
     s.ach = Object.assign({}, d.ach || {});
     const seen = {};
@@ -132,8 +133,8 @@ const upLv = id => S.upg[id] | 0;
 const carryCap = () => 5 + upLv('carry') * 4;
 const whCap = () => 30 + upLv('wh') * 40;
 const boxCap = () => 20 + upLv('box') * 8;
-const speedMul = () => 1 + upLv('speed') * 0.08;
-const haggleMul = () => (1 + upLv('haggle') * 0.1) * (1 + S.prestige * 0.25);
+const speedMul = () => 1 + upLv('speed') * 0.08 + decoSum('speed');
+const haggleMul = () => (1 + upLv('haggle') * 0.1) * (1 + S.prestige * 0.25) * (1 + dexMul() + repMul() + decoSum('sell'));
 const goldChance = () => 0.01 + upLv('luck') * 0.008;
 function persist() {
   S.last = Date.now();
@@ -550,6 +551,8 @@ function pickUp(slot) {
   qAdd('collect', n);
   popSfx();
   burst(SLOT_POS[slot].x + 2.2, 1.4, SLOT_POS[slot].z, '💩', Math.min(6, n));
+  const rare = rollDex(fr.t, n);
+  if (rare) foundDex(rare, slot);
   checkAch();
   return n;
 }
@@ -597,6 +600,7 @@ function nearestAction() {
   test(5, 8, 3, { t: 'desk', label: '🛠️ 강화 책상(E)' });
   test(0, -11.8, 4, { t: 'car', label: '🏎️ 부가티(E)' });
   test(6, -10.5, 2.5, { t: 'gang', label: '🕴️ 말 걸기(E)' });
+  bizActions(test);
   return best.a;
 }
 function interact() {
@@ -611,6 +615,7 @@ function interact() {
   else if (a.t === 'desk') openPanel('upg');
   else if (a.t === 'car') openPanel('car');
   else if (a.t === 'gang') showStory(S.car ? STORY_END : STORY_START, null);
+  else bizInteract(a);
 }
 
 // ---------- 이벤트 ----------
@@ -653,16 +658,16 @@ function updProduction(dt) {
   S.friends.forEach(fr => {
     const kd = FMAP[fr.t];
     if (fr.faint) return;
-    fr.nf -= dt;
+    fr.nf -= dt / careStay(fr);
     if (fr.nf <= 0 && fr.box > 2) { fr.faint = 1; sfx(180, 0.3, 'sawtooth', 0.04); return; }
     if (fr.nf <= 0) fr.nf = 5;
-    fr.acc += kd.rate * friendMul(fr.lv) * flood * dt;
+    fr.acc += kd.rate * friendMul(fr.lv) * careRate(fr) * flood * dt;
     while (fr.acc >= 1) {
       fr.acc -= 1;
       if (fr.box >= boxCap()) { fr.acc = 0; break; }
       const gold = Math.random() < goldChance() * (evActive('gold') ? 4 : 1);
       fr.box++;
-      fr.boxV += kd.val * friendMul(fr.lv) * (gold ? 10 : 1);
+      fr.boxV += kd.val * friendMul(fr.lv) * careVal(fr) * (gold ? 10 : 1);
       if (gold) { S.golds++; qAdd('gold', 1); burst(SLOT_POS[fr.slot].x + 2.2, 1.6, SLOT_POS[fr.slot].z, '✨', 5); SBX.toast('✨ 황금 똥을 찾았어요! 값 ×10', '#fde047'); checkAch(); }
     }
   });
@@ -728,7 +733,8 @@ function offlineGain() {
     S.sold += n; got += price * n; sold += n;
   });
   if (got) earn(got);
-  if (made || sold) setTimeout(() => SBX.banner('😴 자리를 비운 동안<br><small style="font-size:15px">똥 ' + made + '개 생김 · ' + sold + '개 팔림 · ' + money(got) + ' 벌었어요</small>', 4000), 2500);
+  const goods = bizOffline(sec);
+  if (made || sold || goods) setTimeout(() => SBX.banner('😴 자리를 비운 동안<br><small style="font-size:15px">똥 ' + made + '개 생김 · ' + sold + '개 팔림 · ' + money(got) + ' 벌었어요' + (goods ? ' · 상품 ' + goods + '개 완성' : '') + '</small>', 4000), 2500);
 }
 
 // ---------- 엔딩 · 환생 ----------
@@ -747,8 +753,10 @@ function buyCar() {
 }
 function rebirth() {
   if (!S.car) return false;
-  const keep = { prestige: S.prestige + 1, car: 1, ach: S.ach, sound: S.sound, sens: S.sens, story: S.story, rebirth: S.rebirth + 1, collected: S.collected, sold: S.sold, earned: S.earned, kicks: S.kicks, golds: S.golds, events: S.events };
+  const keep = { prestige: S.prestige + 1, car: 0, biz: bizRebirthKeep(S.biz), ach: S.ach, sound: S.sound, sens: S.sens, story: S.story, rebirth: S.rebirth + 1, collected: S.collected, sold: S.sold, earned: S.earned, kicks: S.kicks, golds: S.golds, events: S.events };
+  bizReset();
   S = Object.assign(defSave(), keep);
+  showDecos();
   S.money = 200 * (1 + S.prestige);
   rollQuests();
   persist();
@@ -777,12 +785,16 @@ SBX.controls([{ k: 'a1', t: 'E<br>상호작용', c: '#f97316d0', key: 'KeyE' }, 
 SBX.pitch = 0.9;
 
 const UI = { cur: '', tab: 'friends', slot: -1, stall: -1 };
-function closePanel() { $('pnl').style.display = 'none'; UI.cur = ''; }
+function closePanel() { $('pnl').style.display = 'none'; UI.cur = ''; UI.html = ''; }
+let panelPressed = false;
+$('pnl').addEventListener('pointerdown', () => { panelPressed = true; });
+['pointerup', 'pointercancel'].forEach(ev => addEventListener(ev, () => { setTimeout(() => { panelPressed = false; }, 50); }));
 function openPanel(tab, arg) {
   UI.tab = tab;
   if (tab === 'friends') UI.slot = arg === undefined ? -1 : arg;
   if (tab === 'dealers') UI.stall = arg === undefined ? -1 : arg;
   UI.cur = tab;
+  UI.html = '';
   $('pnl').style.display = 'flex';
   renderPanel();
 }
@@ -846,8 +858,11 @@ function panelSet() {
 }
 function renderPanel() {
   if (!UI.cur) return;
-  const body = { friends: panelFriends, dealers: panelDealers, upg: panelUpg, quest: panelQuest, ach: panelAch, car: panelCar, set: panelSet }[UI.tab]();
-  $('pnlBox').innerHTML = `<div class="pnlh"><h2>💩 똥 장사 · ${money(S.money)}</h2><button class="btn r" id="pX" style="padding:6px 12px">✕</button></div><div class="tabs2">` + TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === UI.tab ? 'on' : ''}">${t[1]}</button>`).join('') + '</div>' + body;
+  const body = (BIZ_PANELS[UI.tab] || { friends: panelFriends, dealers: panelDealers, upg: panelUpg, quest: panelQuest, ach: panelAch, car: panelCar, set: panelSet }[UI.tab])();
+  const html = `<div class="pnlh"><h2>💩 똥 장사 · ${money(S.money)}</h2><button class="btn r" id="pX" style="padding:6px 12px">✕</button></div><div class="tabs2">` + TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === UI.tab ? 'on' : ''}">${t[1]}</button>`).join('') + '</div>' + body;
+  if (html === UI.html) return;           // 바뀐 게 없으면 다시 그리지 않아요(터치가 씹히는 문제 방지)
+  UI.html = html;
+  $('pnlBox').innerHTML = html;
   const q = (s, f) => $('pnlBox').querySelectorAll(s).forEach(f);
   $('pX').onclick = closePanel;
   q('[data-tab]', b => { b.onclick = () => { UI.tab = b.dataset.tab; renderPanel(); }; });
@@ -861,6 +876,7 @@ function renderPanel() {
   q('[data-car]', b => { b.onclick = () => buyCar(); });
   q('[data-reb]', b => { b.onclick = () => { if (confirm('환생할까요? 돈 · 친구 · 상인 · 강화가 초기화되고 판매 값이 영구적으로 +25% 늘어요.')) rebirth(); }; });
   q('[data-end]', b => { b.onclick = () => { closePanel(); showStory(STORY_END, null); }; });
+  bindBiz(q);
   q('[data-set]', b => {
     b.onclick = () => {
       if (b.dataset.set === 'sound') S.sound = S.sound ? 0 : 1;
@@ -930,23 +946,22 @@ function refreshViews() {
     v.label.userData.set(d ? DEALER_NAMES[i] + ' Lv.' + d.lv : '빈 가판대', d ? '#fde047' : '#aaa');
   });
   cloth.visible = !S.car;
+  bizViews();
 }
 let uiT = 0, saveT = 0, bob = 0;
 function gameStep(dt) {
-  if (S.story || true) {
-    updEvents(dt); updProduction(dt); updDealers(dt);
-  }
+  updEvents(dt); updProduction(dt); updDealers(dt); bizStep(dt);
   updCustomers(dt); updParts(dt); updFloaters(dt);
   // 이동
   const mv = SBX.move(), sp = 7 * speedMul();
-  if (!UI.cur && $('story').style.display !== 'flex') {
+  if (!UI.cur && !PIPE.run && $('story').style.display !== 'flex') {
     P.x = clamp(P.x + mv.x * sp * dt, WORLD.x0, WORLD.x1);
     P.z = clamp(P.z + mv.z * sp * dt, WORLD.z0, WORLD.z1);
     if (mv.mag > 0.1) { P.face = Math.atan2(mv.x, mv.z); me.rotation.y = P.face; }
     me.userData.walk(dt, mv.mag * sp);
   }
   me.position.set(P.x, 0, P.z);
-  if (SBX.in.a1) { SBX.in.a1 = false; if (!UI.cur) interact(); }
+  if (SBX.in.a1) { SBX.in.a1 = false; if (!UI.cur && !PIPE.run) interact(); }
   if (SBX.in.a2) { SBX.in.a2 = false; $('hMenu').onclick(); }
   stallView.forEach(v => { if (v.flash > 0) { v.flash -= dt; if (v.flash <= 0) v.bag.visible = false; } });
   CAR.rotation.y += dt * 0.6;
@@ -954,7 +969,7 @@ function gameStep(dt) {
   bob += dt;
   slotView.forEach(v => { if (v.warn.visible) v.warn.position.y = 3.4 + Math.sin(bob * 6) * 0.2; });
   uiT += dt;
-  if (uiT > 0.25) { uiT = 0; refreshViews(); refreshHud(); if (UI.cur && ['upg', 'friends', 'dealers', 'car'].indexOf(UI.cur) >= 0 && (Math.random() < 0.4)) renderPanel(); }
+  if (uiT > 0.25) { uiT = 0; refreshViews(); refreshHud(); if (UI.cur && !panelPressed && ['upg', 'friends', 'dealers', 'car', 'care', 'factory', 'orders'].indexOf(UI.cur) >= 0) renderPanel(); }
   achT -= dt;
   if (achT <= 0) { achT = 2; checkAch(); }
   saveT += dt;
@@ -965,6 +980,1060 @@ function gameStep(dt) {
   renderer.render(scene, cam);
 }
 
+/* ============================================================
+   💩 사업 확장 ① 공용 도구 · 친구 돌보기(간식/친밀도)
+   ============================================================ */
+function defBiz() {
+  return {
+    snacks: {}, love: {}, full: {}, dex: {}, dexGot: {}, mach: [], goods: {}, price: {}, hist: {}, priceT: 0,
+    orders: [], carryOrder: null, rep: 0, deco: {}, ach: {},
+    st: { fed: 0, pet: 0, made: 0, goodsSold: 0, delivered: 0, late: 0, flies: 0, rats: 0, frogs: 0, pipes: 0, perfect: 0, bestPipe: 0 }
+  };
+}
+function mergeBiz(d) {
+  const b = defBiz();
+  if (!d || typeof d !== 'object') return b;
+  const obj = v => v && typeof v === 'object' && !Array.isArray(v);
+  ['snacks', 'love', 'full', 'dex', 'dexGot', 'goods', 'price', 'hist', 'deco', 'ach'].forEach(k => { if (obj(d[k])) b[k] = d[k]; });
+  if (obj(d.st)) Object.keys(b.st).forEach(k => { if (isFinite(d.st[k])) b.st[k] = d.st[k]; });
+  b.mach = Array.isArray(d.mach) ? d.mach.filter(m => m && obj(m)) : [];
+  b.orders = Array.isArray(d.orders) ? d.orders.filter(o => o && typeof o.house === 'number' && o.good) : [];
+  b.carryOrder = obj(d.carryOrder) && d.carryOrder.good ? d.carryOrder : null;
+  b.rep = isFinite(d.rep) ? Math.max(0, d.rep) : 0;
+  b.priceT = isFinite(d.priceT) ? d.priceT : 0;
+  return b;
+}
+const B = () => S.biz;
+const bst = (k, n) => { B().st[k] = (B().st[k] || 0) + (n === undefined ? 1 : n); };
+function pay(cost) {
+  if (S.money < cost) { errSfx(); SBX.toast('돈이 부족해요 (' + money(cost) + ')'); return false; }
+  S.money -= cost;
+  return true;
+}
+const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const bar = (v, max) => `<div class="pb"><i style="width:${clamp(v / max * 100, 0, 100)}%"></i></div>`;
+const row = (em, title, small, btn, extra) => `<div class="rw"${extra || ''}><div class="em">${em}</div><div class="tx"><b>${title}</b><small>${small}</small></div>${btn || ''}</div>`;
+const btn = (attr, label, ok) => `<button ${attr} class="${ok === false ? 'dis' : ''}">${label}</button>`;
+const note = t => `<p style="font-size:12px;opacity:.85;margin:4px 0">${t}</p>`;
+
+// ---------- 간식: 친구에게 먹이면 잠깐 효과가 생겨요 ----------
+const SNACKS = [
+  { id: 'banana', n: '바나나', e: '🍌', price: 40, dur: 120, rate: 1.3, val: 1, stay: 1, love: 3, d: '똥이 30% 더 자주 나와요' },
+  { id: 'sweet', n: '고구마', e: '🍠', price: 220, dur: 150, rate: 1.7, val: 1, stay: 1, love: 5, d: '똥이 70% 더 자주 나와요' },
+  { id: 'yogurt', n: '요구르트', e: '🥛', price: 300, dur: 240, rate: 1, val: 1, stay: 3, love: 5, d: '4분 동안 잘 쓰러지지 않아요' },
+  { id: 'honey', n: '꿀떡', e: '🍡', price: 1400, dur: 180, rate: 1, val: 1.5, stay: 1, love: 8, d: '똥 값이 50% 올라요' },
+  { id: 'truffle', n: '송로버섯', e: '🍄', price: 9000, dur: 180, rate: 1.2, val: 2.2, stay: 1, love: 14, d: '똥 값 ×2.2, 속도 20% 증가' },
+  { id: 'feast', n: '왕의 만찬', e: '🍱', price: 60000, dur: 300, rate: 1.8, val: 2.5, stay: 4, love: 30, d: '모든 효과가 한 번에!' }
+];
+const SMAP = {}; SNACKS.forEach(s => { SMAP[s.id] = s; });
+const LOVE_STEPS = [0, 15, 45, 100, 190, 320];
+const LOVE_NAMES = ['처음 만난 사이', '아는 사이', '친한 사이', '단짝', '가족 같은 사이', '영원한 동료'];
+const LOVE_TALK = {
+  kid: ['안녕… 여기 냄새 나.', '오늘도 힘낼게!', '형아랑 있으면 재밌어.', '우리 부가티 타고 학교 가자!'],
+  dog: ['멍?', '멍멍!', '멍멍멍! (꼬리 살랑)', '월월! (배를 보여 준다)'],
+  pig: ['꿀…', '꿀꿀! 밥 줘!', '꿀꿀꿀~ 기분 좋아', '네가 제일 좋아 꿀!'],
+  ele: ['뿌…', '뿌우! 반가워', '코로 하이파이브!', '내 등에 타도 돼 뿌우~'],
+  dino: ['크르르…', '크앙! (인사)', '크아앙~ 고기보다 네가 좋아', '크르릉! 우린 백악기부터 친구']
+};
+const loveOf = slot => B().love[slot] || 0;
+function loveLv(slot) {
+  const v = loveOf(slot);
+  let lv = 0;
+  LOVE_STEPS.forEach((need, i) => { if (v >= need) lv = i; });
+  return lv;
+}
+const fedNow = slot => { const f = B().full[slot]; return f && f.t > 0 ? SMAP[f.id] : null; };
+function careRate(fr) {
+  const s = fedNow(fr.slot);
+  return (s ? s.rate : 1) * (1 + loveLv(fr.slot) * 0.05) * (flyOn(fr.slot) ? 0.4 : 1) * (1 + decoSum('rate'));
+}
+function careVal(fr) {
+  const s = fedNow(fr.slot);
+  return (s ? s.val : 1) * (1 + loveLv(fr.slot) * 0.04);
+}
+function careStay(fr) {
+  const s = fedNow(fr.slot);
+  return (s ? s.stay : 1) * (1 + decoSum('stay'));
+}
+function buySnack(id, n) {
+  const s = SMAP[id];
+  if (!s || !(n > 0) || !pay(s.price * n)) return false;
+  B().snacks[id] = (B().snacks[id] || 0) + n;
+  popSfx();
+  persist();
+  return true;
+}
+function addLove(slot, n) {
+  const before = loveLv(slot);
+  B().love[slot] = Math.min(LOVE_STEPS[LOVE_STEPS.length - 1], loveOf(slot) + n);
+  const after = loveLv(slot);
+  if (after > before) {
+    SBX.toast('💞 ' + (slot + 1) + '번 친구와 "' + LOVE_NAMES[after] + '"가 됐어요!', '#f9a8d4');
+    burst(SLOT_POS[slot].x, 2.4, SLOT_POS[slot].z, '💖', 8);
+    sfx(880, 0.25);
+  }
+}
+function feedFriend(slot, id) {
+  const fr = friendAt(slot), s = SMAP[id];
+  if (!fr || !s || !(B().snacks[id] > 0)) return false;
+  B().snacks[id]--;
+  B().full[slot] = { id, t: s.dur };
+  addLove(slot, s.love);
+  bst('fed');
+  if (fr.faint && s.stay > 1) { fr.faint = 0; SBX.toast(s.e + ' 먹고 벌떡 일어났어요!'); }
+  burst(SLOT_POS[slot].x, 1.8, SLOT_POS[slot].z, s.e, 4);
+  coinSfx();
+  persist();
+  return true;
+}
+const petCool = {};
+function petFriend(slot) {
+  const fr = friendAt(slot);
+  if (!fr || petCool[slot] > 0) return false;
+  petCool[slot] = 45;
+  addLove(slot, 2);
+  bst('pet');
+  const talk = LOVE_TALK[fr.t];
+  const line = talk[Math.min(talk.length - 1, Math.floor(loveLv(slot) / 1.5))];
+  floatText(line, '#fbcfe8', SLOT_POS[slot].x, 3.6, SLOT_POS[slot].z);
+  SBX.toast(FMAP[fr.t].e + ' "' + line + '"', '#f9a8d4');
+  sfx(620, 0.1);
+  return true;
+}
+function updCare(dt) {
+  for (const k in B().full) {
+    const f = B().full[k];
+    f.t -= dt;
+    if (f.t <= 0) delete B().full[k];
+  }
+  for (const k in petCool) if (petCool[k] > 0) petCool[k] -= dt;
+}
+function panelCare() {
+  let h = note('간식을 사서 친구에게 주면 효과가 생기고 친밀도가 올라요. 친밀도 1단계마다 속도 +5%, 값 +4%!');
+  h += SNACKS.map(s => row(s.e, `${s.n} <small>보유 ${B().snacks[s.id] || 0}</small>`, `${s.d} · ${mmss(s.dur)} · 친밀도 +${s.love}`,
+    btn(`data-sb="${s.id}:1"`, money(s.price), S.money >= s.price) + btn(`data-sb="${s.id}:5"`, '×5', S.money >= s.price * 5))).join('');
+  h += '<h3 style="margin:10px 0 4px;font-size:15px">친구들</h3>';
+  if (!S.friends.length) return h + note('아직 친구가 없어요. 하수구에서 먼저 모집해 주세요.');
+  S.friends.slice().sort((a, b) => a.slot - b.slot).forEach(fr => {
+    const lv = loveLv(fr.slot), next = LOVE_STEPS[lv + 1], f = B().full[fr.slot], kd = FMAP[fr.t];
+    const state = f ? `${SMAP[f.id].e} 효과 ${mmss(f.t)}` : '배고파요';
+    h += `<div class="rw"><div class="em">${kd.e}</div><div class="tx"><b>${fr.slot + 1}번 ${kd.n} · ${LOVE_NAMES[lv]}</b><small>${state}${next ? ' · 다음 단계 ' + loveOf(fr.slot) + '/' + next : ' · 최고 단계'}</small>${bar(loveOf(fr.slot), next || loveOf(fr.slot) || 1)}</div>${btn(`data-pet="${fr.slot}"`, '쓰담', !(petCool[fr.slot] > 0))}</div>`;
+    const have = SNACKS.filter(s => B().snacks[s.id] > 0);
+    if (have.length) h += '<div class="tabs2">' + have.map(s => `<button data-feed="${fr.slot}:${s.id}">${s.e} 주기 (${B().snacks[s.id]})</button>`).join('') + '</div>';
+  });
+  return h;
+}
+/* ============================================================
+   💩 사업 확장 ② 희귀 똥 도감
+   ============================================================ */
+const DEX = [
+  { id: 'round', n: '동글 똥', e: '🟤', w: 40, v: 8, f: 'kid', d: '아이가 만든 완벽한 동그라미.' },
+  { id: 'candy', n: '사탕 똥', e: '🍬', w: 14, v: 60, f: 'kid', d: '왠지 달콤한 향이… 맡지 마세요.' },
+  { id: 'crayon', n: '크레파스 똥', e: '🖍️', w: 6, v: 300, f: 'kid', d: '크레파스를 먹은 날의 작품.' },
+  { id: 'bone', n: '뼈다귀 똥', e: '🦴', w: 34, v: 20, f: 'dog', d: '간식의 흔적이 남아 있어요.' },
+  { id: 'sock', n: '양말 똥', e: '🧦', w: 12, v: 150, f: 'dog', d: '잃어버린 양말 한 짝을 찾았다!' },
+  { id: 'ball', n: '테니스공 똥', e: '🎾', w: 5, v: 700, f: 'dog', d: '공이 그대로 나왔어요. 어떻게…?' },
+  { id: 'acorn', n: '도토리 똥', e: '🌰', w: 30, v: 45, f: 'pig', d: '숲 맛이 나는 고급 비료감.' },
+  { id: 'coin', n: '저금통 똥', e: '🪙', w: 10, v: 420, f: 'pig', d: '돼지 저금통답게 동전이 섞였어요.' },
+  { id: 'pearl', n: '진주 똥', e: '🦪', w: 4, v: 2200, f: 'pig', d: '꿀꿀이 배 속에서 진주가?!' },
+  { id: 'hay', n: '건초 대왕 똥', e: '🌾', w: 28, v: 130, f: 'ele', d: '크기가 압도적이에요.' },
+  { id: 'paper', n: '종이 똥', e: '📜', w: 9, v: 1300, f: 'ele', d: '진짜로 종이를 만들 수 있대요.' },
+  { id: 'ivory', n: '무지개 똥', e: '🌈', w: 3, v: 7000, f: 'ele', d: '비 온 뒤 코끼리가 남긴 선물.' },
+  { id: 'fossil', n: '화석 똥', e: '🪨', w: 24, v: 500, f: 'dino', d: '6천5백만 년을 기다렸어요.' },
+  { id: 'amber', n: '호박 보석 똥', e: '🟠', w: 8, v: 4500, f: 'dino', d: '속에 모기가 잠들어 있어요.' },
+  { id: 'egg', n: '공룡알 똥', e: '🥚', w: 2.5, v: 26000, f: 'dino', d: '이건… 똥이 맞나요?' },
+  { id: 'star', n: '별똥별 똥', e: '🌠', w: 1.2, v: 40000, f: '', d: '누구에게서든 아주 드물게. 소원을 빌어요.' },
+  { id: 'clover', n: '네잎 똥', e: '🍀', w: 3, v: 2500, f: '', d: '발견한 날은 운이 좋대요.' },
+  { id: 'king', n: '왕관 똥', e: '👑', w: 0.5, v: 150000, f: '', d: '전설 속 똥의 왕.' }
+];
+const DEXMAP = {}; DEX.forEach(x => { DEXMAP[x.id] = x; });
+const DEX_REWARDS = [
+  { need: 3, money: 500, d: '판매 값 +2%' },
+  { need: 6, money: 3000, d: '판매 값 +2%' },
+  { need: 9, money: 15000, d: '판매 값 +3%' },
+  { need: 12, money: 60000, d: '판매 값 +3%' },
+  { need: 15, money: 150000, d: '판매 값 +5%' },
+  { need: 18, money: 500000, d: '판매 값 +10%' }
+];
+const DEX_BONUS = [0.02, 0.02, 0.03, 0.03, 0.05, 0.10];
+const dexCount = () => DEX.filter(x => B().dex[x.id] > 0).length;
+const dexMul = () => DEX_REWARDS.reduce((s, r, i) => s + (dexCount() >= r.need ? DEX_BONUS[i] : 0), 0);
+function rollDex(kind, count) {
+  const chance = Math.min(0.6, count * 0.025) * (1 + decoSum('luck')) * (evActive('gold') ? 2 : 1);
+  if (Math.random() >= chance) return null;
+  const pool = DEX.filter(x => !x.f || x.f === kind);
+  const total = pool.reduce((s, x) => s + x.w, 0);
+  let r = Math.random() * total;
+  for (const x of pool) { r -= x.w; if (r <= 0) return x; }
+  return pool[pool.length - 1];
+}
+function foundDex(x, slot) {
+  const isNew = !(B().dex[x.id] > 0);
+  B().dex[x.id] = (B().dex[x.id] || 0) + 1;
+  const p = SLOT_POS[slot];
+  burst(p.x + 2.2, 2, p.z, x.e, isNew ? 10 : 3);
+  if (isNew) {
+    SBX.banner(x.e + ' 새 도감!<br><small style="font-size:15px">' + x.n + ' — ' + x.d + '</small>', 3000);
+    S.money += x.v;
+    sfx(1200, 0.35);
+    checkDexReward();
+  } else {
+    const v = Math.round(x.v * 0.25);
+    earn(v);
+    floatText(x.e + ' +' + money(v), '#c4b5fd', p.x + 2.2, 3, p.z);
+  }
+}
+function checkDexReward() {
+  DEX_REWARDS.forEach(r => {
+    if (dexCount() >= r.need && !B().dexGot[r.need]) {
+      B().dexGot[r.need] = 1;
+      S.money += r.money;
+      SBX.toast('📖 도감 ' + r.need + '종 달성! ' + money(r.money) + ' · ' + r.d, '#c4b5fd');
+    }
+  });
+}
+function panelDex() {
+  let h = note(`똥을 주울 때 가끔 희귀 똥이 섞여 나와요. 한 번에 많이 주울수록 확률이 높아요. 발견 ${dexCount()}/${DEX.length} · 도감 판매 보너스 +${Math.round(dexMul() * 100)}%`);
+  h += DEX_REWARDS.map(r => row(B().dexGot[r.need] ? '✅' : '🎁', `${r.need}종 모으기`, `${money(r.money)} · ${r.d}${bar(dexCount(), r.need)}`)).join('');
+  h += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin-top:8px">';
+  h += DEX.map(x => {
+    const n = B().dex[x.id] || 0;
+    const owner = x.f ? FMAP[x.f].e : '🎲';
+    return `<button data-dex="${x.id}" style="border:0;border-radius:12px;background:${n ? '#312e81' : '#1e293b'};color:#fff;padding:8px 4px;font-weight:800;font-size:11px"><div style="font-size:26px">${n ? x.e : '❔'}</div>${n ? x.n : '???'}<br><small>${owner} ${n ? '×' + n : ''}</small></button>`;
+  }).join('');
+  return h + '</div>';
+}
+function dexInfo(id) {
+  const x = DEXMAP[id];
+  if (!x) return;
+  const who = x.f ? FMAP[x.f].n : '모든 친구';
+  SBX.toast(B().dex[id] ? `${x.e} ${x.n}: ${x.d} (처음 보상 ${money(x.v)})` : `❔ 힌트: ${who}에게서 나와요`, '#c4b5fd');
+}
+/* ============================================================
+   💩 사업 확장 ③ 똥 가공 공장 · 상품 시세
+   ============================================================ */
+const GOODS = [
+  { id: 'compost', n: '퇴비', e: '🌱', need: 5, time: 20, mul: 1.5, unlock: 0, d: '기본 가공품. 농부들이 좋아해요.' },
+  { id: 'brick', n: '친환경 벽돌', e: '🧱', need: 10, time: 45, mul: 1.8, unlock: 2000, d: '냄새 없는 튼튼한 벽돌.' },
+  { id: 'paperg', n: '코끼리 종이', e: '📄', need: 14, time: 60, mul: 2.0, unlock: 12000, d: '관광 기념품으로 인기.' },
+  { id: 'gas', n: '바이오 가스', e: '🔋', need: 22, time: 90, mul: 2.3, unlock: 45000, d: '똥으로 전기를 만들어요.' },
+  { id: 'coffee', n: '똥 커피', e: '☕', need: 30, time: 150, mul: 2.9, unlock: 150000, d: '세계에서 제일 비싼 커피 중 하나.' },
+  { id: 'gem', n: '압축 보석', e: '💎', need: 50, time: 260, mul: 3.8, unlock: 400000, d: '엄청난 압력이 만든 반짝임.' }
+];
+const GMAP = {}; GOODS.forEach(g => { GMAP[g.id] = g; });
+const MACH_MAX = 3, MACH_LV_MAX = 5, GOOD_STOCK_MAX = 30;
+const machCost = n => [800, 18000, 200000][n];
+const machUpCost = (i, lv) => Math.round(machCost(i) * 1.2 * Math.pow(2, lv));
+const machSpeed = m => 1 + (m.lv - 1) * 0.25 + decoSum('factory');
+const goodUnlocked = g => S.earned >= g.unlock;
+const goodsTotal = () => GOODS.reduce((s, g) => s + goodStock(g.id), 0);
+const goodStock = id => (B().goods[id] ? B().goods[id].n : 0);
+function buyMachine() {
+  const n = B().mach.length;
+  if (n >= MACH_MAX || !pay(machCost(n))) return false;
+  B().mach.push({ lv: 1, good: '', left: 0, val: 0, auto: 0 });
+  coinSfx();
+  burst(FACTORY.x, 3, FACTORY.z, '⚙️', 8);
+  SBX.toast('🏭 가공 기계 ' + (n + 1) + '호 설치!', '#7dd3fc');
+  persist();
+  return true;
+}
+function upMachine(i) {
+  const m = B().mach[i];
+  if (!m || m.lv >= MACH_LV_MAX || !pay(machUpCost(i, m.lv))) return false;
+  m.lv++;
+  coinSfx();
+  persist();
+  return true;
+}
+function startMake(i, id) {
+  const m = B().mach[i], g = GMAP[id];
+  if (!m || !g || m.good || !goodUnlocked(g)) return false;
+  if (S.wh < g.need) { errSfx(); SBX.toast('창고에 똥이 ' + g.need + '개 필요해요'); return false; }
+  const avg = S.whV / S.wh;
+  m.good = id;
+  m.left = g.time;
+  m.val = avg * g.need * g.mul;
+  S.wh -= g.need;
+  S.whV -= avg * g.need;
+  if (S.wh <= 0) { S.wh = 0; S.whV = 0; }
+  popSfx();
+  persist();
+  return true;
+}
+function finishMake(m) {
+  const id = m.good, g = GMAP[id];
+  if (!g) { m.good = ''; return false; }
+  const st = B().goods[id] || (B().goods[id] = { n: 0, v: 0 });
+  if (st.n >= GOOD_STOCK_MAX) return false;
+  st.n++;
+  st.v += m.val;
+  m.good = '';
+  m.left = 0;
+  bst('made');
+  floatText(g.e + ' 완성!', '#7dd3fc', FACTORY.x, 5, FACTORY.z);
+  sfx(740, 0.15);
+  return true;
+}
+function toggleAuto(i) {
+  const m = B().mach[i];
+  if (!m) return;
+  m.auto = m.auto ? 0 : 1;
+  persist();
+}
+let smokeT = 0;
+function updFactory(dt) {
+  let busy = false;
+  B().mach.forEach(m => {
+    if (!m.good) return;
+    busy = true;
+    m.left = Math.max(0, m.left - dt * machSpeed(m));
+    if (m.left > 0) return;
+    const again = m.good;
+    if (finishMake(m) && m.auto && S.wh >= GMAP[again].need) startMake(B().mach.indexOf(m), again);
+  });
+  smokeT -= dt;
+  if (busy && smokeT <= 0) { smokeT = 1.1; puffSmoke(); }
+}
+
+// ---------- 시세: 45초마다 오르내려요 ----------
+const priceOf = id => B().price[id] || 1;
+function updPrices(dt) {
+  B().priceT -= dt;
+  if (B().priceT > 0) return;
+  B().priceT = 45;
+  stepPrices();
+}
+function stepPrices() {
+  GOODS.forEach(g => {
+    let p = priceOf(g.id);
+    p += rnd(-0.22, 0.22) + (1 - p) * 0.18;
+    if (Math.random() < 0.04) p += pick([-0.35, 0.55]);
+    p = clamp(Math.round(p * 100) / 100, 0.5, 2.2);
+    B().price[g.id] = p;
+    const h = B().hist[g.id] || (B().hist[g.id] = []);
+    h.push(p);
+    while (h.length > 14) h.shift();
+  });
+}
+function goodUnitValue(id) {
+  const st = B().goods[id];
+  if (!st || !st.n) return 0;
+  return Math.max(1, Math.round(st.v / st.n * priceOf(id) * haggleMul()));
+}
+function takeGood(id) {
+  const st = B().goods[id];
+  if (!st || st.n <= 0) return null;
+  const base = st.v / st.n;
+  st.n--;
+  st.v = st.n ? st.v - base : 0;
+  return base;
+}
+function sellGoods(id, n) {
+  let got = 0, count = 0;
+  while (count < n && goodStock(id) > 0) {
+    got += goodUnitValue(id);
+    takeGood(id);
+    count++;
+  }
+  if (!count) return 0;
+  earn(got);
+  bst('goodsSold', count);
+  coinSfx();
+  SBX.toast(GMAP[id].e + ' ' + count + '개 판매 · +' + money(got), '#fde047');
+  const p = B().price[id] || 1;
+  B().price[id] = Math.max(0.5, Math.round((p - count * 0.01) * 100) / 100);
+  checkAch(); persist();
+  return got;
+}
+const SPARK = '▁▂▃▄▅▆▇█';
+const spark = list => (list || []).map(p => SPARK[clamp(Math.floor((p - 0.5) / 1.7 * 8), 0, 7)]).join('');
+function panelFactory() {
+  let h = note(`창고의 똥을 가공하면 훨씬 비싼 상품이 돼요. 지금 창고 ${Math.floor(S.wh)}개. 공장은 시장 뒤쪽에 있어요.`);
+  B().mach.forEach((m, i) => {
+    const g = GMAP[m.good];
+    const up = m.lv >= MACH_LV_MAX ? '<button class="dis">최대</button>' : btn(`data-mu="${i}"`, '⬆ ' + money(machUpCost(i, m.lv)), S.money >= machUpCost(i, m.lv));
+    const state = g ? `${g.e} ${g.n} 만드는 중 · ${mmss(m.left / machSpeed(m))}${bar(g.time - m.left, g.time)}` : '쉬는 중 — 만들 상품을 골라요';
+    h += row('⚙️', `${i + 1}호기 Lv.${m.lv}`, state, btn(`data-auto="${i}"`, m.auto ? '🔁 반복' : '1회', !!m.auto) + up);
+    if (!g) h += '<div class="tabs2">' + GOODS.map(x => goodUnlocked(x)
+      ? `<button data-mk="${i}:${x.id}" style="${S.wh >= x.need ? '' : 'opacity:.5'}">${x.e} ${x.n} (${x.need})</button>`
+      : `<button style="opacity:.35">🔒 누적 ${money(x.unlock)}</button>`).join('') + '</div>';
+  });
+  const n = B().mach.length;
+  if (n < MACH_MAX) h += row('➕', `기계 ${n + 1}호 설치`, '기계가 많으면 한꺼번에 여러 상품을 만들어요', btn('data-mb="1"', money(machCost(n)), S.money >= machCost(n)));
+  h += `<h3 style="margin:10px 0 4px;font-size:15px">📈 상품 시세 (${Math.max(0, Math.ceil(B().priceT))}초 뒤 변동)</h3>`;
+  GOODS.filter(goodUnlocked).forEach(g => {
+    const p = priceOf(g.id), have = goodStock(g.id);
+    const col = p >= 1.2 ? '#4ade80' : p <= 0.85 ? '#f87171' : '#fff';
+    h += row(g.e, `${g.n} ×${have} <small style="color:${col}">시세 ${Math.round(p * 100)}%</small>`,
+      `${g.d}<br><span style="color:${col};letter-spacing:1px">${spark(B().hist[g.id])}</span>${have ? ' · 개당 ' + money(goodUnitValue(g.id)) : ''}`,
+      btn(`data-gs="${g.id}:1"`, '팔기', have > 0) + btn(`data-gs="${g.id}:999"`, '전부', have > 0));
+  });
+  return h;
+}
+/* ============================================================
+   💩 사업 확장 ④ 배달 주문 · 가게 평판
+   ============================================================ */
+const HOUSES = [
+  { n: '농부 박씨', e: '👨‍🌾', x: -18, z: 11.4, roof: 0xdc2626, likes: 'compost' },
+  { n: '건축가 최씨', e: '👷', x: -10.5, z: 11.6, roof: 0xf59e0b, likes: 'brick' },
+  { n: '문구점', e: '✏️', x: 13, z: 11.4, roof: 0x16a34a, likes: 'paperg' },
+  { n: '발전소', e: '⚡', x: 21, z: 11.4, roof: 0x2563eb, likes: 'gas' },
+  { n: '고급 카페', e: '🍵', x: 22.5, z: -11.5, roof: 0x7c3aed, likes: 'coffee' },
+  { n: '보석 수집가', e: '🧐', x: 9.5, z: -15, roof: 0x0d9488, likes: 'gem' }
+];
+const ORDER_LINES = ['빨리 가져다줘요!', '오늘 꼭 필요해요.', '단골 할 테니 잘 부탁해요.', '지난번 것 정말 좋았어요!', '급해요 급해!', '천천히… 하지만 너무 늦진 말고요.'];
+const REP_LEVELS = [
+  { need: 0, n: '동네 똥 장수', bonus: 0 },
+  { need: 40, n: '믿음직한 가게', bonus: 0.05 },
+  { need: 120, n: '소문난 맛집… 아니 똥집', bonus: 0.1 },
+  { need: 300, n: '시청 지정 업체', bonus: 0.18 },
+  { need: 700, n: '전국구 똥 브랜드', bonus: 0.28 },
+  { need: 1500, n: '세계적인 똥 그룹', bonus: 0.45 }
+];
+const repLv = () => REP_LEVELS.reduce((best, r, i) => (B().rep >= r.need ? i : best), 0);
+const repMul = () => REP_LEVELS[repLv()].bonus;
+function addRep(n) {
+  const before = repLv();
+  B().rep = Math.max(0, B().rep + n);
+  const after = repLv();
+  if (after > before) {
+    SBX.banner('🎖️ 평판 상승!<br><small style="font-size:15px">' + REP_LEVELS[after].n + ' · 판매 값 +' + Math.round(REP_LEVELS[after].bonus * 100) + '%</small>', 3200);
+    sfx(1100, 0.4);
+  }
+}
+const ORDER_SLOTS = 3;
+function makeOrder() {
+  const open = GOODS.filter(goodUnlocked);
+  const free = HOUSES.map((h, i) => i).filter(i => !B().orders.some(o => o.house === i) && !(B().carryOrder && B().carryOrder.house === i));
+  if (!free.length) return null;
+  const house = pick(free);
+  const like = GMAP[HOUSES[house].likes];
+  const good = goodUnlocked(like) && Math.random() < 0.6 ? like : pick(open);
+  const count = 1 + Math.floor(Math.random() * (good.need > 20 ? 2 : 3));
+  const unit = Math.max(good.need * 8, S.wh > 0 ? S.whV / S.wh * good.need * good.mul : good.need * 8);
+  const reward = Math.round(unit * count * (good.id === like.id ? 2.4 : 1.9) * haggleMul());
+  return { house, good: good.id, count, reward, line: pick(ORDER_LINES), expire: 360, rep: 6 + GOODS.indexOf(good) * 4 + count * 2 };
+}
+function fillOrders() {
+  while (B().orders.length < ORDER_SLOTS) {
+    const o = makeOrder();
+    if (!o) break;
+    B().orders.push(o);
+  }
+}
+let orderCool = 0;
+function acceptOrder(i) {
+  const o = B().orders[i];
+  if (!o) return false;
+  if (B().carryOrder) { errSfx(); SBX.toast('이미 배달 중이에요. 먼저 끝내 주세요'); return false; }
+  if (goodStock(o.good) < o.count) { errSfx(); SBX.toast(GMAP[o.good].n + ' ' + o.count + '개가 필요해요. 공장에서 만들어요'); return false; }
+  for (let k = 0; k < o.count; k++) takeGood(o.good);
+  const h = HOUSES[o.house];
+  const dist = Math.hypot(h.x - P.x, h.z - P.z);
+  const limit = Math.round(10 + dist / (7 * speedMul()) * 2.2);
+  B().carryOrder = Object.assign({}, o, { left: limit, limit });
+  B().orders.splice(i, 1);
+  closePanel();
+  SBX.toast('📦 ' + h.n + '에게 배달 출발! 노란 화살표를 따라가요 (' + limit + '초)', '#fde047');
+  popSfx();
+  persist();
+  return true;
+}
+function skipOrder(i) {
+  if (!B().orders[i] || orderCool > 0) return false;
+  B().orders.splice(i, 1);
+  orderCool = 30;
+  fillOrders();
+  persist();
+  return true;
+}
+function deliver() {
+  const o = B().carryOrder;
+  if (!o) return false;
+  const h = HOUSES[o.house];
+  const onTime = o.left > 0;
+  const quick = onTime && o.left > o.limit * 0.5;
+  const got = Math.round(o.reward * (onTime ? (quick ? 1.25 : 1) : 0.5));
+  earn(got);
+  bst('delivered');
+  if (!onTime) bst('late');
+  addRep(onTime ? o.rep + (quick ? 3 : 0) : -4);
+  B().carryOrder = null;
+  burst(h.x, 2.5, h.z, quick ? '🌟' : '💵', 10);
+  floatText('+' + money(got), '#4ade80', h.x, 4, h.z);
+  SBX.toast(h.e + ' ' + (quick ? '"번개 배달! 팁이에요"' : onTime ? '"고마워요!"' : '"늦었네요… 반값만 드릴게요"') + ' +' + money(got), onTime ? '#4ade80' : '#f87171');
+  coinSfx();
+  fillOrders();
+  checkAch(); persist();
+  return true;
+}
+function updOrders(dt) {
+  orderCool = Math.max(0, orderCool - dt);
+  let changed = false;
+  for (let i = B().orders.length - 1; i >= 0; i--) {
+    const o = B().orders[i];
+    o.expire -= dt;
+    if (o.expire <= 0) { B().orders.splice(i, 1); changed = true; }
+  }
+  if (changed || B().orders.length < ORDER_SLOTS) fillOrders();
+  const c = B().carryOrder;
+  if (c && c.left > 0) {
+    c.left -= dt;
+    if (c.left <= 0) { c.left = 0; SBX.toast('⏰ 배달 시간이 지났어요! 그래도 가져다주면 반값', '#f87171'); errSfx(); }
+  }
+}
+function panelOrders() {
+  const lv = repLv(), next = REP_LEVELS[lv + 1];
+  let h = row('🎖️', REP_LEVELS[lv].n, `평판 ${Math.floor(B().rep)}${next ? ' / ' + next.need : ''} · 판매 값 +${Math.round(repMul() * 100)}%${bar(B().rep, next ? next.need : B().rep || 1)}`);
+  h += note('공장에서 만든 상품을 집까지 직접 배달하면 큰돈과 평판을 받아요. 절반 시간 안에 도착하면 팁 25%!');
+  const c = B().carryOrder;
+  if (c) h += row('🚚', `${HOUSES[c.house].n}에게 배달 중`, `${GMAP[c.good].e} ×${c.count} · 남은 시간 ${Math.ceil(c.left)}초 · 보상 ${money(c.reward)}`);
+  fillOrders();
+  B().orders.forEach((o, i) => {
+    const hs = HOUSES[o.house], g = GMAP[o.good], ok = !c && goodStock(o.good) >= o.count;
+    h += row(hs.e, `${hs.n} · ${g.e} ${g.n} ×${o.count}`, `"${o.line}" · 보상 ${money(o.reward)} · 평판 +${o.rep}<br>가진 개수 ${goodStock(o.good)} · ${mmss(o.expire)} 뒤 사라짐`,
+      btn(`data-oa="${i}"`, '배달', ok) + btn(`data-os="${i}"`, '넘기기', orderCool <= 0));
+  });
+  return h;
+}
+/* ============================================================
+   💩 사업 확장 ⑤ 하수구 소동(파리·쥐·황금 개구리) · 파이프 뚫기
+   ============================================================ */
+const FLY = { slot: -1, t: 0, next: 70, hits: 0, sprites: [] };
+const RAT = { on: false, x: 0, z: 0, slot: -1, state: '', next: 95, stolen: 0, value: 0, e: null };
+const FROG = { on: false, x: 0, z: 0, tx: 0, tz: 0, t: 0, next: 140, e: null };
+const flyOn = slot => FLY.slot === slot;
+function startFlies(slot) {
+  if (FLY.slot >= 0 || !friendAt(slot)) return false;
+  FLY.slot = slot;
+  FLY.t = 60;
+  FLY.hits = 3;
+  for (let i = 0; i < 6; i++) {
+    const s = emojiSprite('🪰', 0.6);
+    scene.add(s);
+    FLY.sprites.push(s);
+  }
+  SBX.toast('🪰 ' + (slot + 1) + '번 자리에 파리 떼! 가서 쫓아 주세요 (생산 -60%)', '#f87171');
+  return true;
+}
+function endFlies() {
+  FLY.sprites.forEach(s => scene.remove(s));
+  FLY.sprites.length = 0;
+  FLY.slot = -1;
+  FLY.next = rnd(90, 160) * (1 + decoSum('calm'));
+}
+function swatFlies() {
+  if (FLY.slot < 0) return false;
+  FLY.hits--;
+  const p = SLOT_POS[FLY.slot];
+  burst(p.x, 2.2, p.z, '💨', 4);
+  sfx(420, 0.07, 'square', 0.05);
+  const gone = FLY.sprites.pop(), gone2 = FLY.sprites.pop();
+  if (gone) scene.remove(gone);
+  if (gone2) scene.remove(gone2);
+  if (FLY.hits > 0) return true;
+  const reward = Math.round(30 + S.earned * 0.001);
+  earn(reward);
+  bst('flies');
+  addRep(1);
+  SBX.toast('🧹 파리 소탕! +' + money(reward), '#4ade80');
+  endFlies();
+  checkAch();
+  return true;
+}
+function startRat() {
+  const targets = S.friends.filter(f => f.box >= 3);
+  if (RAT.on || !targets.length) return false;
+  const fr = pick(targets);
+  Object.assign(RAT, { on: true, x: -26, z: pick([-9, 9]), slot: fr.slot, state: 'go', stolen: 0, value: 0 });
+  RAT.e = emojiSprite('🐀', 1.5);
+  RAT.e.position.set(RAT.x, 0.8, RAT.z);
+  scene.add(RAT.e);
+  SBX.toast('🐀 하수구 쥐가 나타났어요! 똥을 훔치기 전에 잡아요', '#f87171');
+  sfx(1500, 0.1, 'sawtooth', 0.03);
+  return true;
+}
+function removeRat() {
+  if (RAT.e) scene.remove(RAT.e);
+  RAT.e = null;
+  RAT.on = false;
+  RAT.next = rnd(100, 180) * (1 + decoSum('calm'));
+}
+function catchRat() {
+  if (!RAT.on) return false;
+  const fr = friendAt(RAT.slot);
+  if (fr && RAT.stolen) { fr.box += RAT.stolen; fr.boxV += RAT.value; }
+  const reward = Math.round(80 + S.earned * 0.002);
+  earn(reward);
+  bst('rats');
+  addRep(2);
+  burst(RAT.x, 1.4, RAT.z, '💥', 7);
+  SBX.toast('🐀 잡았다! 똥을 되찾고 현상금 +' + money(reward), '#4ade80');
+  removeRat();
+  coinSfx();
+  checkAch();
+  return true;
+}
+function moveToward(o, tx, tz, speed, dt) {
+  const dx = tx - o.x, dz = tz - o.z, d = Math.hypot(dx, dz);
+  const step = Math.min(d, speed * dt);
+  if (d > 1e-3) { o.x += dx / d * step; o.z += dz / d * step; }
+  return d - step;
+}
+function updRat(dt) {
+  if (!RAT.on) return;
+  const p = SLOT_POS[RAT.slot];
+  if (RAT.state === 'go') {
+    if (moveToward(RAT, p.x + 2.2, p.z, 4.2, dt) < 0.1) { RAT.state = 'eat'; RAT.t = 2.5; }
+  } else if (RAT.state === 'eat') {
+    RAT.t -= dt;
+    if (RAT.t <= 0) {
+      const fr = friendAt(RAT.slot);
+      if (fr && fr.box > 0) {
+        const n = Math.ceil(fr.box / 2), v = fr.boxV * (n / fr.box);
+        fr.box -= n; fr.boxV -= v;
+        RAT.stolen = n; RAT.value = v;
+      }
+      RAT.state = 'run';
+    }
+  } else if (moveToward(RAT, -26.5, p.z, 3.6, dt) < 0.1) {
+    SBX.toast('🐀 쥐가 똥 ' + RAT.stolen + '개를 들고 도망쳤어요…', '#f87171');
+    removeRat();
+    return;
+  }
+  RAT.e.position.set(RAT.x, 0.8 + Math.abs(Math.sin(performance.now() / 80)) * 0.2, RAT.z);
+  if (Math.hypot(P.x - RAT.x, P.z - RAT.z) < 1.2) catchRat();
+}
+function startFrog() {
+  if (FROG.on) return false;
+  Object.assign(FROG, { on: true, x: rnd(-6, 6), z: rnd(1, 9), t: 25 });
+  FROG.tx = FROG.x; FROG.tz = FROG.z;
+  FROG.e = emojiSprite('🐸', 1.4);
+  FROG.e.material.color.setHex(0xffe066);
+  scene.add(FROG.e);
+  SBX.toast('🐸✨ 황금 개구리가 나타났어요! 25초 안에 잡으면 대박', '#fde047');
+  return true;
+}
+function removeFrog() {
+  if (FROG.e) scene.remove(FROG.e);
+  FROG.e = null;
+  FROG.on = false;
+  FROG.next = rnd(180, 300);
+}
+function catchFrog() {
+  if (!FROG.on) return false;
+  const reward = Math.round(300 + S.earned * 0.01);
+  earn(reward);
+  bst('frogs');
+  burst(FROG.x, 1.6, FROG.z, '🪙', 12);
+  SBX.banner('🐸 황금 개구리 포획!<br><small style="font-size:15px">+' + money(reward) + '</small>', 2500);
+  removeFrog();
+  coinSfx();
+  checkAch();
+  return true;
+}
+function updFrog(dt) {
+  if (!FROG.on) return;
+  FROG.t -= dt;
+  if (FROG.t <= 0) { SBX.toast('🐸 개구리가 폴짝 사라졌어요'); removeFrog(); return; }
+  if (Math.hypot(P.x - FROG.x, P.z - FROG.z) < 4 || moveToward(FROG, FROG.tx, FROG.tz, 6.2, dt) < 0.2) {
+    const away = Math.atan2(FROG.z - P.z, FROG.x - P.x) + rnd(-1.2, 1.2);
+    FROG.tx = clamp(FROG.x + Math.cos(away) * 5, -7, 7);
+    FROG.tz = clamp(FROG.z + Math.sin(away) * 5, -2, 11);
+  }
+  FROG.e.position.set(FROG.x, 0.8 + Math.abs(Math.sin(performance.now() / 150)) * 0.9, FROG.z);
+  if (Math.hypot(P.x - FROG.x, P.z - FROG.z) < 1.3) catchFrog();
+}
+function updMischief(dt) {
+  if (S.friends.length) {
+    if (FLY.slot < 0) {
+      FLY.next -= dt;
+      if (FLY.next <= 0) { FLY.next = 20; startFlies(pick(S.friends).slot); }
+    } else {
+      FLY.t -= dt;
+      const p = SLOT_POS[FLY.slot], now = performance.now() / 300;
+      FLY.sprites.forEach((s, i) => s.position.set(p.x + Math.cos(now * (1 + i * 0.13) + i) * 1.3, 2.4 + Math.sin(now * 1.7 + i) * 0.5, p.z + Math.sin(now * (1.2 + i * 0.07) + i * 2) * 1.1));
+      if (FLY.t <= 0 || !friendAt(FLY.slot)) endFlies();
+    }
+    if (!RAT.on) {
+      RAT.next -= dt;
+      if (RAT.next <= 0) { RAT.next = 15; startRat(); }
+    }
+  }
+  if (!FROG.on && S.earned > 500) {
+    FROG.next -= dt;
+    if (FROG.next <= 0) startFrog();
+  }
+  updRat(dt);
+  updFrog(dt);
+}
+
+// ---------- 파이프 뚫기: 바늘이 초록 칸에 왔을 때 누르기 ----------
+const PIPE = { cool: 0, run: false, pos: 0, dir: 1, speed: 0.9, zone: 0.5, width: 0.22, hits: 0, miss: 0, perfect: 0 };
+const PIPE_COOL = 150, PIPE_NEED = 5, PIPE_LIVES = 3;
+function openPipe() {
+  if (PIPE.cool > 0) { SBX.toast('🔧 파이프는 ' + mmss(PIPE.cool) + ' 뒤에 다시 막혀요'); return false; }
+  Object.assign(PIPE, { run: true, pos: 0, dir: 1, speed: 0.75, width: 0.24, hits: 0, miss: 0, perfect: 0, zone: rnd(0.25, 0.75) });
+  $('pipe').style.display = 'flex';
+  drawPipe('초록 칸에서 "뚫어!"를 눌러요');
+  return true;
+}
+function drawPipe(msg) {
+  $('pipeInfo').textContent = msg + ' · 성공 ' + PIPE.hits + '/' + PIPE_NEED + ' · 실수 ' + PIPE.miss + '/' + PIPE_LIVES;
+  const z = $('pipeZone');
+  z.style.left = (PIPE.zone - PIPE.width / 2) * 100 + '%';
+  z.style.width = PIPE.width * 100 + '%';
+}
+function hitPipe() {
+  if (!PIPE.run) return false;
+  const off = Math.abs(PIPE.pos - PIPE.zone);
+  const ok = off <= PIPE.width / 2;
+  if (ok) {
+    PIPE.hits++;
+    const great = off <= PIPE.width / 8;
+    if (great) { PIPE.perfect++; bst('perfect'); }
+    sfx(great ? 1200 : 760, 0.1);
+    PIPE.speed += 0.18;
+    PIPE.width = Math.max(0.1, PIPE.width - 0.025);
+    PIPE.zone = rnd(0.2, 0.8);
+    drawPipe(great ? '🌟 완벽!' : '👍 좋아요!');
+  } else {
+    PIPE.miss++;
+    errSfx();
+    drawPipe('💦 빗나갔어요!');
+  }
+  if (PIPE.hits >= PIPE_NEED) endPipe(true);
+  else if (PIPE.miss >= PIPE_LIVES) endPipe(false);
+  return ok;
+}
+function endPipe(win) {
+  PIPE.run = false;
+  PIPE.cool = win ? PIPE_COOL : PIPE_COOL / 3;
+  $('pipe').style.display = 'none';
+  if (!win) { SBX.toast('💦 다음에 다시 뚫어 봐요', '#f87171'); return; }
+  const score = PIPE.hits * 10 + PIPE.perfect * 15 - PIPE.miss * 5;
+  const reward = Math.round((100 + S.earned * 0.004) * (1 + score / 100));
+  earn(reward);
+  bst('pipes');
+  if (score > B().st.bestPipe) B().st.bestPipe = score;
+  addRep(3 + PIPE.perfect);
+  S.friends.forEach(fr => { if (fr.faint) fr.faint = 0; });
+  SBX.banner('🚰 뻥! 파이프가 뚫렸어요<br><small style="font-size:15px">' + score + '점 · +' + money(reward) + ' · 쓰러진 친구도 벌떡!</small>', 3000);
+  burst(PIPE_AT.x, 2.5, PIPE_AT.z, '💦', 14);
+  coinSfx();
+  checkAch(); persist();
+}
+function updPipe(dt) {
+  if (PIPE.cool > 0) PIPE.cool -= dt;
+  if (!PIPE.run) return;
+  PIPE.pos += PIPE.dir * PIPE.speed * dt;
+  if (PIPE.pos >= 1) { PIPE.pos = 1; PIPE.dir = -1; }
+  if (PIPE.pos <= 0) { PIPE.pos = 0; PIPE.dir = 1; }
+  $('pipeNeedle').style.left = PIPE.pos * 100 + '%';
+}
+/* ============================================================
+   💩 사업 확장 ⑥ 3D 장소 · 장식 가게
+   ============================================================ */
+const FACTORY = { x: 18, z: -13.5 };
+const PIPE_AT = { x: -17, z: -9.2 };
+const factoryView = (function () {
+  const g = new T.Group();
+  g.position.set(FACTORY.x, 0, FACTORY.z);
+  scene.add(g);
+  mk(BOX, 0x9ca3af, 6, 2.6, 3.4, 0, 1.3, 0, g);
+  mk(BOX, 0x475569, 6.4, 0.3, 3.8, 0, 2.75, 0, g);
+  mk(CYL, 0xb91c1c, 0.4, 2.4, 0.4, -2, 3.8, -0.6, g);
+  mk(CYL, 0xb91c1c, 0.3, 1.6, 0.3, -0.9, 3.4, -0.6, g);
+  mk(BOX, 0x1e293b, 1.4, 1.7, 0.1, 1.4, 0.85, 1.72, g);
+  [-1.9, -0.6].forEach(x => mk(BOX, 0xfde68a, 0.9, 0.7, 0.1, x, 1.6, 1.72, g));
+  const sign = textSprite('🏭 가공 공장', '#7dd3fc', 3);
+  sign.position.set(0.8, 4.2, 0);
+  g.add(sign);
+  return { g };
+})();
+const smokes = [];
+function puffSmoke() {
+  if (smokes.length > 8) return;
+  const s = emojiSprite('☁️', 1.1);
+  s.position.set(FACTORY.x - 2, 5.1, FACTORY.z - 0.6);
+  scene.add(s);
+  smokes.push({ s, l: 2.4 });
+}
+function updSmoke(dt) {
+  for (let i = smokes.length - 1; i >= 0; i--) {
+    const p = smokes[i];
+    p.l -= dt;
+    p.s.position.y += dt * 1.1;
+    p.s.position.x += dt * 0.35;
+    p.s.material.opacity = clamp(p.l / 2.4, 0, 1);
+    if (p.l <= 0) { scene.remove(p.s); p.s.material.dispose(); smokes.splice(i, 1); }
+  }
+}
+const houseViews = HOUSES.map(h => {
+  const g = new T.Group();
+  g.position.set(h.x, 0, h.z);
+  scene.add(g);
+  mk(BOX, 0xfef3c7, 2.4, 1.7, 1.6, 0, 0.85, 0, g);
+  mk(BOX, h.roof, 2.8, 0.45, 2, 0, 1.9, 0, g);
+  mk(BOX, h.roof, 1.8, 0.4, 1.4, 0, 2.3, 0, g);
+  mk(BOX, 0x7c4a21, 0.6, 1.0, 0.1, 0, 0.5, h.z > 0 ? -0.82 : 0.82, g);
+  const face = emojiSprite(h.e, 1.2);
+  face.position.set(0, 3.2, 0);
+  g.add(face);
+  const mark = emojiSprite('❗', 1.3);
+  mark.position.set(0, 4.5, 0);
+  mark.visible = false;
+  g.add(mark);
+  return { g, mark };
+});
+const pipeView = (function () {
+  const g = new T.Group();
+  g.position.set(PIPE_AT.x, 0, PIPE_AT.z);
+  scene.add(g);
+  const tube = mk(CYL, 0x3f6212, 0.7, 2.2, 0.7, 0, 0.9, -0.7, g);
+  tube.rotation.x = Math.PI / 3;
+  mk(CYL, 0x1c1917, 0.9, 0.06, 0.9, 0, 0.06, 0.3, g);
+  const mark = emojiSprite('🔧', 1.1);
+  mark.position.set(0, 2.6, 0);
+  g.add(mark);
+  return { g, mark };
+})();
+const arrow = emojiSprite('🔻', 1.2);
+arrow.visible = false;
+scene.add(arrow);
+function updArrow() {
+  const c = B().carryOrder;
+  arrow.visible = !!c;
+  if (!c) return;
+  const h = HOUSES[c.house];
+  const dx = h.x - P.x, dz = h.z - P.z, d = Math.hypot(dx, dz);
+  const bounce = Math.sin(performance.now() / 160) * 0.25;
+  if (d < 6) arrow.position.set(h.x, 5.4 + bounce, h.z);
+  else arrow.position.set(P.x + dx / d * 3.2, 1.6 + bounce, P.z + dz / d * 3.2);
+}
+
+// ---------- 장식: 한 번 사면 계속 남고 효과가 있어요 ----------
+const DECOS = [
+  { id: 'flower', n: '향기 꽃밭', e: '🌷', price: 600, k: 'sell', v: 0.03, x: -4, z: 2, s: 1.4, d: '판매 값 +3%' },
+  { id: 'fan', n: '대형 환풍기', e: '🌀', price: 2500, k: 'stay', v: 0.4, x: -25, z: 0.5, s: 2.0, d: '친구가 40% 덜 쓰러져요' },
+  { id: 'trap', n: '쥐덫과 끈끈이', e: '🪤', price: 4000, k: 'calm', v: 0.6, x: -25, z: 7, s: 1.2, d: '파리·쥐가 훨씬 덜 와요' },
+  { id: 'radio', n: '하수구 라디오', e: '📻', price: 9000, k: 'rate', v: 0.1, x: -15.5, z: 8.8, s: 1.4, d: '모든 친구 생산 +10%' },
+  { id: 'cat', n: '행운의 고양이', e: '🐱', price: 20000, k: 'luck', v: 0.35, x: 4, z: 2, s: 1.5, d: '희귀 똥 확률 +35%' },
+  { id: 'cart', n: '배달 손수레', e: '🛒', price: 35000, k: 'speed', v: 0.1, x: 7, z: 7.5, s: 1.6, d: '이동 속도 +10%' },
+  { id: 'gear', n: '황금 톱니', e: '⚙️', price: 60000, k: 'factory', v: 0.25, x: 22, z: -15, s: 1.8, d: '공장 속도 +25%' },
+  { id: 'fountain', n: '분수대', e: '⛲', price: 90000, k: 'sell', v: 0.08, x: 0, z: 2.5, s: 2.6, d: '판매 값 +8%' },
+  { id: 'statue', n: '황금 똥 동상', e: '🏆', price: 250000, k: 'sell', v: 0.15, x: -5.5, z: -8, s: 2.6, d: '판매 값 +15%' }
+];
+const decoSum = k => DECOS.reduce((s, d) => s + (d.k === k && S.biz.deco[d.id] ? d.v : 0), 0);
+const decoViews = {};
+function showDecos() {
+  DECOS.forEach(d => {
+    const own = !!B().deco[d.id];
+    if (own && !decoViews[d.id]) {
+      const g = new T.Group();
+      g.position.set(d.x, 0, d.z);
+      mk(CYL, 0xd6d3d1, d.s * 0.45, 0.2, d.s * 0.45, 0, 0.1, 0, g);
+      const sp = emojiSprite(d.e, d.s);
+      sp.position.set(0, 0.2 + d.s / 2, 0);
+      g.add(sp);
+      scene.add(g);
+      decoViews[d.id] = g;
+    }
+    if (decoViews[d.id]) decoViews[d.id].visible = own;
+  });
+}
+function buyDeco(id) {
+  const d = DECOS.find(x => x.id === id);
+  if (!d || B().deco[id] || !pay(d.price)) return false;
+  B().deco[id] = 1;
+  showDecos();
+  burst(d.x, 1.8, d.z, '🎉', 8);
+  coinSfx();
+  SBX.toast(d.e + ' ' + d.n + ' 설치! ' + d.d, '#f9a8d4');
+  addRep(4);
+  checkAch(); persist();
+  return true;
+}
+function panelDeco() {
+  const n = DECOS.filter(d => B().deco[d.id]).length;
+  return note(`장식은 환생해도 그대로 남아요. 설치 ${n}/${DECOS.length}`) + DECOS.map(d => row(d.e, d.n, d.d,
+    B().deco[d.id] ? '<button class="dis">설치됨</button>' : btn(`data-deco="${d.id}"`, money(d.price), S.money >= d.price))).join('');
+}
+/* ============================================================
+   💩 사업 확장 ⑦ 새 업적 · 안내 · 연결(패널/상호작용/루프)
+   ============================================================ */
+const BIZ_ACHS = [
+  { id: 'fed1', e: '🍌', n: '첫 간식', d: '간식 1번 주기', get: () => B().st.fed, v: 1, r: 80 },
+  { id: 'fed50', e: '🍱', n: '하수구 영양사', d: '간식 50번 주기', get: () => B().st.fed, v: 50, r: 6000 },
+  { id: 'love', e: '💞', n: '영원한 동료', d: '친밀도 최고 단계 친구 만들기', get: () => S.friends.reduce((m, f) => Math.max(m, loveLv(f.slot)), 0), v: LOVE_STEPS.length - 1, r: 20000 },
+  { id: 'dex5', e: '📖', n: '관찰 일기', d: '희귀 똥 5종 발견', get: () => dexCount(), v: 5, r: 1500 },
+  { id: 'dexall', e: '📚', n: '똥 대백과', d: '희귀 똥 전부 발견', get: () => dexCount(), v: DEX.length, r: 300000 },
+  { id: 'made10', e: '🏭', n: '사장님의 공장', d: '상품 10개 생산', get: () => B().st.made, v: 10, r: 1200 },
+  { id: 'made200', e: '🏗️', n: '산업 혁명', d: '상품 200개 생산', get: () => B().st.made, v: 200, r: 40000 },
+  { id: 'trader', e: '📈', n: '시세 읽기', d: '상품 50개 직접 팔기', get: () => B().st.goodsSold, v: 50, r: 7000 },
+  { id: 'del1', e: '🚚', n: '첫 배달', d: '배달 1번 성공', get: () => B().st.delivered, v: 1, r: 500 },
+  { id: 'del30', e: '🛵', n: '배달의 달인', d: '배달 30번 성공', get: () => B().st.delivered, v: 30, r: 25000 },
+  { id: 'fly10', e: '🧹', n: '파리 사냥꾼', d: '파리 떼 10번 소탕', get: () => B().st.flies, v: 10, r: 3000 },
+  { id: 'rat10', e: '🐀', n: '하수구 보안관', d: '쥐 10마리 잡기', get: () => B().st.rats, v: 10, r: 5000 },
+  { id: 'frog3', e: '🐸', n: '개구리 왕자', d: '황금 개구리 3마리 잡기', get: () => B().st.frogs, v: 3, r: 8000 },
+  { id: 'pipe10', e: '🚰', n: '배관공', d: '파이프 10번 뚫기', get: () => B().st.pipes, v: 10, r: 6000 },
+  { id: 'perfect', e: '🎯', n: '명중', d: '완벽한 타이밍 25번', get: () => B().st.perfect, v: 25, r: 9000 },
+  { id: 'deco', e: '🎀', n: '꾸미기 왕', d: '장식 전부 설치', get: () => DECOS.filter(d => B().deco[d.id]).length, v: DECOS.length, r: 100000 },
+  { id: 'rep', e: '🎖️', n: '세계적인 브랜드', d: '평판 최고 등급', get: () => repLv(), v: REP_LEVELS.length - 1, r: 200000 }
+];
+function checkBizAch() {
+  BIZ_ACHS.forEach(a => {
+    if (B().ach[a.id] || a.get() < a.v) return;
+    B().ach[a.id] = 1;
+    S.money += a.r;
+    SBX.toast('🏅 업적: ' + a.n + ' (+' + money(a.r) + ')', '#a78bfa');
+    sfx(1050, 0.2);
+  });
+}
+function panelRecord() {
+  const st = B().st;
+  const done = BIZ_ACHS.filter(a => B().ach[a.id]).length;
+  let h = row('📊', '사업 기록', `간식 ${st.fed} · 쓰다듬기 ${st.pet} · 생산 ${st.made} · 상품 판매 ${st.goodsSold}<br>배달 ${st.delivered} (지각 ${st.late}) · 파리 ${st.flies} · 쥐 ${st.rats} · 개구리 ${st.frogs}<br>파이프 ${st.pipes} (최고 ${st.bestPipe}점)`);
+  h += row('💹', '지금 판매 보너스', `흥정·환생 포함 ×${haggleMul().toFixed(2)} (도감 +${Math.round(dexMul() * 100)}% · 평판 +${Math.round(repMul() * 100)}% · 장식 +${Math.round(decoSum('sell') * 100)}%)`);
+  h += note(`사업 업적 ${done}/${BIZ_ACHS.length}`);
+  h += BIZ_ACHS.map(a => {
+    const v = Math.min(a.get(), a.v), got = B().ach[a.id];
+    return row(got ? '🏅' : a.e, a.n, `${a.d} · ${v}/${a.v} · +${money(a.r)}${got ? '' : bar(v, a.v)}`);
+  }).join('');
+  return h;
+}
+const GUIDE = [
+  ['🍌', '친구 돌보기', '📋 메뉴 → 돌보기에서 간식을 사서 주세요. 친구 앞에서 "쓰담"을 해도 친해져요.'],
+  ['📖', '희귀 똥', '똥을 모았다가 한 번에 주우면 희귀 똥이 더 잘 나와요. 친구마다 나오는 종류가 달라요.'],
+  ['🏭', '가공 공장', '시장 뒤 공장에서 창고의 똥을 상품으로 만들어요. 🔁 반복을 켜면 계속 만들어요.'],
+  ['📈', '시세', '상품 값은 45초마다 변해요. 한꺼번에 많이 팔면 값이 조금 내려가요.'],
+  ['🚚', '배달', '주문을 받으면 화살표를 따라 집으로 가서 E를 눌러요.'],
+  ['🪰', '소동', '파리는 E로 3번 쫓고, 쥐와 황금 개구리는 몸으로 부딪혀 잡아요.'],
+  ['🔧', '파이프', '하수구 안쪽 파이프가 막히면 뚫어서 보너스를 받아요.']
+];
+const panelGuide = () => note('새로 생긴 즐길 거리 안내예요.') + GUIDE.map(g => row(g[0], g[1], g[2])).join('');
+
+TABS.splice(4, 0, ['care', '🍌 돌보기'], ['factory', '🏭 공장'], ['orders', '🚚 배달'], ['dex', '📖 도감'], ['deco', '🎀 장식']);
+TABS.splice(TABS.length - 1, 0, ['record', '📊 기록'], ['guide', '❓ 안내']);
+const BIZ_PANELS = { care: panelCare, factory: panelFactory, orders: panelOrders, dex: panelDex, deco: panelDeco, record: panelRecord, guide: panelGuide };
+function bindBiz(q) {
+  const redo = () => renderPanel();
+  const on = (attr, fn) => q('[data-' + attr + ']', b => { b.onclick = () => { fn(b.getAttribute('data-' + attr)); redo(); }; });
+  const pair = v => v.split(':');
+  on('sb', v => buySnack(pair(v)[0], +pair(v)[1]));
+  on('feed', v => feedFriend(+pair(v)[0], pair(v)[1]));
+  on('pet', v => petFriend(+v));
+  on('mb', () => buyMachine());
+  on('mu', v => upMachine(+v));
+  on('auto', v => toggleAuto(+v));
+  on('mk', v => startMake(+pair(v)[0], pair(v)[1]));
+  on('gs', v => sellGoods(pair(v)[0], +pair(v)[1]));
+  on('oa', v => acceptOrder(+v));
+  on('os', v => skipOrder(+v));
+  on('dex', v => dexInfo(v));
+  on('deco', v => buyDeco(v));
+}
+
+// ---------- 월드 상호작용 ----------
+function bizActions(test) {
+  const c = B().carryOrder;
+  if (c) test(HOUSES[c.house].x, HOUSES[c.house].z, 3.2, { t: 'deliver', label: '📦 배달하기(E)' });
+  if (FLY.slot >= 0) {
+    const p = SLOT_POS[FLY.slot];
+    test(p.x + 0.01, p.z, 3.4, { t: 'swat', label: '🪰 파리 쫓기(E) ' + FLY.hits });
+  }
+  test(FACTORY.x, FACTORY.z + 2.4, 3.2, { t: 'factory', label: '🏭 공장(E)' });
+  if (PIPE.cool <= 0) test(PIPE_AT.x, PIPE_AT.z, 2.4, { t: 'pipe', label: '🔧 파이프 뚫기(E)' });
+  S.friends.forEach(fr => {
+    const p = SLOT_POS[fr.slot];
+    if (!fr.faint && !(petCool[fr.slot] > 0)) test(p.x - 1.8, p.z, 1.5, { t: 'pet', slot: fr.slot, label: '🤚 쓰다듬기(E)' });
+  });
+}
+function bizInteract(a) {
+  if (a.t === 'deliver') deliver();
+  else if (a.t === 'swat') swatFlies();
+  else if (a.t === 'factory') openPanel('factory');
+  else if (a.t === 'pipe') openPipe();
+  else if (a.t === 'pet') petFriend(a.slot);
+}
+let bizAchT = 0;
+function bizStep(dt) {
+  updCare(dt);
+  updFactory(dt);
+  updPrices(dt);
+  updOrders(dt);
+  updMischief(dt);
+  updPipe(dt);
+  updSmoke(dt);
+  updArrow();
+  pipeView.mark.visible = PIPE.cool <= 0;
+  pipeView.mark.position.y = 2.6 + Math.sin(performance.now() / 250) * 0.2;
+  bizAchT -= dt;
+  if (bizAchT <= 0) { bizAchT = 2; checkBizAch(); }
+}
+function bizViews() {
+  const c = B().carryOrder;
+  houseViews.forEach((v, i) => { v.mark.visible = !!c && c.house === i; });
+  const chip = $('hBiz');
+  const parts2 = [];
+  if (c) parts2.push('🚚 ' + HOUSES[c.house].n + ' ' + (c.left > 0 ? Math.ceil(c.left) + '초' : '지각!'));
+  const busy = B().mach.filter(m => m.good).length;
+  if (B().mach.length) parts2.push('🏭 ' + busy + '/' + B().mach.length);
+  if (goodsTotal()) parts2.push('📦 ' + goodsTotal());
+  chip.style.display = parts2.length ? 'block' : 'none';
+  chip.textContent = parts2.join(' · ');
+}
+// 자리를 비운 동안에도 공장은 돌아가요 (최대 8시간)
+function bizOffline(sec) {
+  let made = 0;
+  B().mach.forEach(m => {
+    if (!m.good) return;
+    m.left = Math.max(0, m.left - sec * machSpeed(m));
+    if (m.left <= 0 && finishMake(m)) made++;
+  });
+  B().full = {};
+  return made;
+}
+function bizReset() {
+  endFlies();
+  removeRat();
+  removeFrog();
+  PIPE.run = false;
+  PIPE.cool = 0;
+  $('pipe').style.display = 'none';
+}
+// 환생: 도감·장식·평판·업적·기록은 남고 공장·간식·친밀도·상품은 처음부터
+function bizRebirthKeep(old) {
+  const fresh = defBiz();
+  ['dex', 'dexGot', 'deco', 'ach', 'st', 'rep'].forEach(k => { fresh[k] = old[k]; });
+  return fresh;
+}
+function buildBizHud() {
+  const d = document.createElement('div');
+  d.innerHTML = `<div class="chip" id="hBiz" style="left:10px;top:120px;display:none"></div>
+  <div class="panel" id="pipe" style="z-index:38"><div style="text-align:center">
+    <h3 style="margin:0 0 8px">🔧 막힌 파이프 뚫기</h3>
+    <p id="pipeInfo" style="font-size:13px;margin:0 0 10px"></p>
+    <div style="position:relative;height:34px;background:#334155;border-radius:10px;overflow:hidden">
+      <div id="pipeZone" style="position:absolute;top:0;bottom:0;background:#22c55e"></div>
+      <div id="pipeNeedle" style="position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:#fff"></div>
+    </div>
+    <button class="btn o" id="pipeHit" style="width:100%;margin-top:12px;font-size:20px;padding:16px">뚫어!</button>
+    <button class="btn" id="pipeQuit" style="margin-top:8px">그만두기</button>
+  </div></div>`;
+  document.body.appendChild(d);
+  $('pipeHit').addEventListener('pointerdown', e => { e.preventDefault(); hitPipe(); });
+  $('pipeQuit').onclick = () => endPipe(false);
+  addEventListener('keydown', e => {
+    if (!PIPE.run || (e.code !== 'KeyE' && e.code !== 'Space')) return;
+    e.preventDefault();
+    SBX.in.a1 = false;
+    if (!e.repeat) hitPipe();
+  });
+}
+buildBizHud();
+
 SBX.start('poop', save => {
   S = mergeSave(save);
   rollQuests();
@@ -973,6 +2042,8 @@ SBX.start('poop', save => {
   S.friends.forEach(f => { f.nf = rnd(40, 90); });
   S.dealers.forEach(d => { d.t = rnd(0, 3); });
   offlineGain();
+  fillOrders();
+  showDecos();
   window.SBX_POS = () => [P.x, 0, P.z, P.face];
   SBX.onFlush = persist;
   refreshViews(); refreshHud();
