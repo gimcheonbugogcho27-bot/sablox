@@ -4,6 +4,7 @@
   const cfg = window.SABLOX_CONFIG || {};
   const AV = window.SABLOX_AV;
   const GAMES = [
+    { key: 'speeddraw', title: '스피드 드로우', desc: '같은 주제를 제한 시간 안에 그리고, 서로 별점 투표로 겨루는 멀티플레이 그림 게임' },
     { key: 'speed', title: '스피드 키보드 탈출 3D', desc: '키보드를 누르며 탈출하기' },
     { key: 'egg', title: '게란을 훔치다', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
     { key: 'rivals', title: 'RIVALS 3D', desc: '라운드형 3D 대결' },
@@ -175,7 +176,8 @@
 
   /* ---------- 게임 실행 + 게임과 대화 (아바타·저장) ---------- */
   const eggRoom = () => { try { return localStorage.getItem('egg_room') || ''; } catch (e) { return ''; } };
-  const curRoom = () => (curGame === 'egg' ? eggRoom() : '');
+  let mpSuffix = 'm3';
+  const curRoom = () => (curGame === 'egg' ? eggRoom() : curGame === 'speeddraw' ? mpSuffix : '');
   let presT = null;
   function pingPresence() { if (user && curGame) sb.rpc('set_presence', { p_game: curGame, p_room: curRoom() }).then(() => {}, () => {}); }
   function startPresence() { clearInterval(presT); pingPresence(); presT = setInterval(pingPresence, 20000); }
@@ -205,10 +207,14 @@
       if (!payload || payload.id === me || !payload.ev || typeof payload.ev !== 'object') return;
       try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-event', from: payload.id, ev: payload.ev }, '*'); } catch (e) { /* 무시 */ }
     });
+    ch.on('broadcast', { event: 'd' }, ({ payload }) => {
+      if (!payload || payload.id === me || typeof payload.d !== 'string') return;
+      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-data', from: payload.id, name: String(payload.name || '').slice(0, 14), d: payload.d }, '*'); } catch (e) { /* 무시 */ }
+    });
     ch.on('presence', { event: 'sync' }, () => {
       if (mpChecked || mpCh !== ch) return;
       mpChecked = true;
-      if (Object.keys(ch.presenceState()).length > MP_MAX && n < 30) { const c = ch; mpCh = null; try { c.unsubscribe(); sb.removeChannel(c); } catch (e) { /* 무시 */ } mpJoin(n + 1); }
+      if (Object.keys(ch.presenceState()).length > (curGame === 'speeddraw' ? 12 : MP_MAX) && n < 30) { const c = ch; mpCh = null; try { c.unsubscribe(); sb.removeChannel(c); } catch (e) { /* 무시 */ } mpJoin(n + 1); }
     });
     ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ t: Date.now() }); });
     clearInterval(mpTimer);
@@ -224,13 +230,17 @@
     for (const k of Object.keys(d.ev).slice(0, 6)) { const v = d.ev[k]; if (typeof v === 'number' || typeof v === 'string') ev[k] = typeof v === 'string' ? v.slice(0, 30) : v; }
     try { mpCh.send({ type: 'broadcast', event: 'e', payload: { id: user.id, ev } }); } catch (e) { /* 무시 */ }
   }
+  function mpData(d) {
+    if (!mpCh || !user || typeof d.d !== 'string' || d.d.length > 45000) return;
+    try { mpCh.send({ type: 'broadcast', event: 'd', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', d: d.d } }); } catch (e) { /* 무시 */ }
+  }
   function mpSend(d) {
     if (!mpCh || !user || !Array.isArray(d.p)) return;
     try { mpCh.send({ type: 'broadcast', event: 's', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', p: d.p.slice(0, 4).map(v => Math.round(Number(v) * 20) / 20) } }); } catch (e) { /* 무시 */ }
   }
   /* ---------- 게임 상세 화면: 초록 '플레이' 버튼을 눌러야 입장해요 ---------- */
   let friendsCache = [], detailGame = null, detailTab = 'about';
-  const IB_GAME = { garden: '🔍 탐구 · 💗 배려 · 📚 지식', forest99: '🧗 도전 · 💗 배려 · ⚖️ 균형', petride: '💗 배려 · ⚖️ 원칙 · 🔍 탐구', fisch: '⚖️ 원칙 · 🧗 도전 · 📚 지식', zombie: '💬 소통 · 💡 사고 · 🪞 성찰', mm2: '⚖️ 원칙 · 💡 사고 · 💗 배려', doors: '🧗 도전 · 💡 사고 · 💬 소통', feedthrow: '💗 배려 · ⚖️ 균형 · 🔍 탐구', toh: '🧗 도전 · ⚖️ 원칙 · ⚖️ 균형', poop: '💗 배려 · 💡 사고 · ⚖️ 원칙', egg: '⚖️ 원칙 · 🔍 탐구 · 🧗 도전', speed: '⚖️ 균형 · 🪞 성찰 · 🧗 도전', tower: '🧗 도전 · 🪞 성찰 · 🌈 열린 마음', rivals: '⚖️ 원칙 · 🪞 성찰 · 💬 소통', blockblast: '💡 사고 · ⚖️ 균형 · 🪞 성찰' };
+  const IB_GAME = { speeddraw: '💬 소통 · ⚖️ 원칙(정직·공정) · 🌈 열린 마음', garden: '🔍 탐구 · 💗 배려 · 📚 지식', forest99: '🧗 도전 · 💗 배려 · ⚖️ 균형', petride: '💗 배려 · ⚖️ 원칙 · 🔍 탐구', fisch: '⚖️ 원칙 · 🧗 도전 · 📚 지식', zombie: '💬 소통 · 💡 사고 · 🪞 성찰', mm2: '⚖️ 원칙 · 💡 사고 · 💗 배려', doors: '🧗 도전 · 💡 사고 · 💬 소통', feedthrow: '💗 배려 · ⚖️ 균형 · 🔍 탐구', toh: '🧗 도전 · ⚖️ 원칙 · ⚖️ 균형', poop: '💗 배려 · 💡 사고 · ⚖️ 원칙', egg: '⚖️ 원칙 · 🔍 탐구 · 🧗 도전', speed: '⚖️ 균형 · 🪞 성찰 · 🧗 도전', tower: '🧗 도전 · 🪞 성찰 · 🌈 열린 마음', rivals: '⚖️ 원칙 · 🪞 성찰 · 💬 소통', blockblast: '💡 사고 · ⚖️ 균형 · 🪞 성찰' };
   function openDetail(g) {
     detailGame = g; detailTab = 'about';
     $('gd-title').textContent = g.title;
@@ -341,6 +351,7 @@
   function launch(g, room) {
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
+    if (g.key === 'speeddraw') mpSuffix = 'm3';
     $('btn-ad').classList.add('hidden');
     $('btn-ib').classList.add('hidden');
     startPresence();
@@ -412,6 +423,8 @@
     const d = e.data || {};
     if (d.type === 'sablox-mp-state') mpSend(d);
     else if (d.type === 'sablox-mp-event') mpEvent(d);
+    else if (d.type === 'sablox-mp-data') mpData(d);
+    else if (d.type === 'sablox-mp-room' && curGame === 'speeddraw') { const m = String(d.mode || 'm3').replace(/[^a-z0-9]/g, '').slice(0, 6) || 'm3'; if (m !== mpSuffix) { mpSuffix = m; mpStart(); } }
     else if (d.type === 'sablox-ready') sendInit(e.source);
     else if (curGame === 'speed' && typeof d.type === 'string' && d.type.indexOf('bw2:') === 0 && d.type !== 'bw2:leaderboard-request' && d.type.slice(-8) === '-request') handleSpeedAdmin(d);
     else if (d.type === 'bw2:leaderboard-request' && user && curGame === 'speed') {

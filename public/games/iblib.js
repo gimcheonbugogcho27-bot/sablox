@@ -236,7 +236,7 @@ const BYGAME = {
       return c.length ? c[Math.floor(Math.random() * c.length)] : null;
     }
     function story(kind) {
-      if (document.hidden || box.style.display === 'flex') return false;
+      if (document.hidden || window.SBXIB_HOLD || box.style.display === 'flex') return false;
       const pk = pickStory(kind); if (!pk) return false;
       const [sc, idx] = pk; lastFire = Date.now(); shown++;
       try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { /* 무시 */ }
@@ -278,7 +278,7 @@ const BYGAME = {
       if (idle > 200000) story('t') || (idle > 360000 && story('any'));
     }, 15000);
     window.SBXIB.fire = fire; window.SBXIB.story = story;
-    if (!window.SBXIB_STORY) { const sc = document.createElement('script'); sc.src = '/games/ibstory.js?v=1'; document.head.appendChild(sc); }
+    if (!window.SBXIB_STORY) { const sc = document.createElement('script'); sc.src = '/games/ibstory.js?v=2'; document.head.appendChild(sc); }
     window.SBXIB.home = home;
   }
   window.SBXIB = { mount, TR, fire: () => false, story: () => false };
