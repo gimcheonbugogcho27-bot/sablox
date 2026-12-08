@@ -300,3 +300,130 @@
 
   window.TOHD = { CHAPTERS, RELICS, GUARDIANS, SKILLS, MATS, ITEMS, BENCH, ADVACHS, ADVKEY, SECTIONS, SECTIPS, TOWERS, MEDALS, MEDALDEF, CHARMS, PETS, PETNEED, EVENTS, WEEKLY, MUTATORS, GEARS, TRAILS, TITLES, STARTGEAR, UPGRADES, MISSIONS, ACHS, RBSHOP };
 })();
+
+/* =====================================================================
+   지옥의 탑 — 도전 광장 데이터 (설계소 · 라이벌 · 면허 · 스티커)
+   ===================================================================== */
+(function () {
+  'use strict';
+  /* 설계소 예시 도면: 구간 id 순서 + 변덕 */
+  const TEMPLATES = [
+    { n: '첫 걸음 탑', em: '🐣', secs: ['stairs', 'bounce', 'zigzag'], mu: [] },
+    { n: '균형 감각', em: '⚖️', secs: ['beams', 'poles', 'beams', 'zigzag'], mu: [] },
+    { n: '불의 산', em: '🌋', secs: ['lava', 'firejet', 'stairs', 'lava'], mu: ['lava'] },
+    { n: '겨울 궁전', em: '❄️', secs: ['ice', 'beams', 'ice', 'wind'], mu: ['slip'] },
+    { n: '시계 공장', em: '⚙️', secs: ['conveyor', 'piston', 'spinners', 'crusher'], mu: [] },
+    { n: '달나라 산책', em: '🌙', secs: ['orbit', 'bounce', 'updraft', 'portal'], mu: ['lowgrav'] },
+    { n: '안개 숲', em: '🌫️', secs: ['tiles', 'blink', 'pendulum', 'zigzag'], mu: ['fog'] },
+    { n: '번개 질주', em: '⚡', secs: ['roller', 'laser', 'conveyor', 'gauntlet'], mu: ['fast'] },
+    { n: '열쇠 탐험', em: '🗝️', secs: ['keygate', 'switch', 'ladder', 'movers'], mu: [] },
+    { n: '최후의 시험', em: '👑', secs: ['gauntlet', 'pendulum', 'crusher', 'orbit', 'poles', 'laser'], mu: ['lava', 'fog'] }
+  ];
+  /* 변덕 하나가 난이도에 더하는 점수 */
+  const MUWEIGHT = { lowgrav: -1, fast: 1, slip: 3, lava: 4, fog: 2 };
+  const GRADEWORD = [
+    { min: 0, n: '산책', col: '#86efac' }, { min: 8, n: '쉬움', col: '#a7f3d0' }, { min: 14, n: '보통', col: '#fde047' },
+    { min: 22, n: '어려움', col: '#fb923c' }, { min: 30, n: '매우 어려움', col: '#f87171' }, { min: 40, n: '지옥', col: '#c084fc' }
+  ];
+  /* 라이벌: secs 구간을 pace(구간당 초)로 올라가요 */
+  const RIVALS = [
+    { id: 'r1', n: '느긋한 거북', em: '🐢', col: '#4ade80', secs: ['stairs', 'bounce', 'zigzag'], mu: [], pace: 34, coin: 200, say: '천천히 가도 도착만 하면 되지~', win: '어라, 벌써 왔어?', lose: '거봐, 꾸준함이 최고야.' },
+    { id: 'r2', n: '깡총 토끼', em: '🐇', col: '#fca5a5', secs: ['bounce', 'lava', 'ladder'], mu: [], pace: 29, coin: 260, say: '내 점프를 따라올 수 있을까?', win: '낮잠 자다 졌네!', lose: '폴짝! 먼저 갈게.' },
+    { id: 'r3', n: '다람쥐 도토리', em: '🐿️', col: '#fdba74', secs: ['beams', 'zigzag', 'ladder', 'bounce'], mu: [], pace: 26, coin: 320, say: '나무 타기는 내가 제일이야.', win: '도토리 하나 줄게.', lose: '도토리 줍고도 이겼다!' },
+    { id: 'r4', n: '펭귄 대장', em: '🐧', col: '#93c5fd', secs: ['ice', 'beams', 'ice', 'stairs'], mu: [], pace: 25, coin: 380, say: '얼음 위에서는 내가 왕이다.', win: '미끄러운 실력이군!', lose: '뒤뚱뒤뚱 1등!' },
+    { id: 'r5', n: '원숭이 재롱', em: '🐒', col: '#fcd34d', secs: ['movers', 'poles', 'bounce', 'tiles'], mu: [], pace: 24, coin: 450, say: '매달리고 뛰고! 신난다!', win: '바나나 껍질 밟았어...', lose: '우끼끼! 내가 먼저.' },
+    { id: 'r6', n: '수증기 로봇', em: '🤖', col: '#cbd5e1', secs: ['conveyor', 'piston', 'spinners', 'conveyor'], mu: [], pace: 23, coin: 520, say: '계산 결과: 당신은 2등.', win: '오차 발생. 축하합니다.', lose: '계산대로입니다.' },
+    { id: 'r7', n: '안개 유령', em: '👻', col: '#e0e7ff', secs: ['blink', 'tiles', 'portal', 'blink'], mu: ['fog'], pace: 22, coin: 600, say: '내가 보이니...?', win: '들켜 버렸네.', lose: '안개 속에선 내가 빨라.' },
+    { id: 'r8', n: '불꽃 여우', em: '🦊', col: '#fb923c', secs: ['lava', 'firejet', 'roller', 'lava'], mu: ['lava'], pace: 21, coin: 700, say: '뜨거운 건 좋아해?', win: '네 발이 더 뜨겁구나.', lose: '꼬리에 불 붙이고 달렸지.' },
+    { id: 'r9', n: '바람 매', em: '🦅', col: '#7dd3fc', secs: ['wind', 'updraft', 'orbit', 'wind'], mu: [], pace: 21, coin: 800, say: '바람은 내 편이야.', win: '역풍이었어.', lose: '날개가 있는 쪽이 이기지.' },
+    { id: 'r10', n: '닌자 고양이', em: '🐱', col: '#a78bfa', secs: ['laser', 'gauntlet', 'poles', 'zigzag', 'laser'], mu: [], pace: 20, coin: 920, say: '발소리를 내면 지는 거다냥.', win: '대단한 발놀림이다냥.', lose: '그림자도 못 밟았다냥.' },
+    { id: 'r11', n: '기계 장인', em: '👷', col: '#facc15', secs: ['crusher', 'piston', 'switch', 'keygate', 'conveyor'], mu: [], pace: 20, coin: 1050, say: '이 탑, 내가 설계했거든.', win: '설계를 다시 해야겠군.', lose: '지름길은 나만 알지.' },
+    { id: 'r12', n: '달의 무희', em: '💃', col: '#f9a8d4', secs: ['orbit', 'pendulum', 'movers', 'blink', 'bounce'], mu: ['lowgrav'], pace: 18, coin: 1200, say: '박자에 맞춰 올라와.', win: '멋진 춤이었어.', lose: '한 박자 늦었네.' },
+    { id: 'r13', n: '폭풍 기사', em: '🛡️', col: '#60a5fa', secs: ['pendulum', 'wind', 'gauntlet', 'roller', 'spinners'], mu: ['fast'], pace: 17, coin: 1400, say: '정정당당히 겨루자.', win: '내 패배를 인정한다.', lose: '더 수련하고 오게.' },
+    { id: 'r14', n: '심연의 마법사', em: '🧙', col: '#c084fc', secs: ['tiles', 'laser', 'portal', 'crusher', 'orbit', 'blink'], mu: ['fog', 'slip'], pace: 18, coin: 1700, say: '발밑을 믿지 마라.', win: '마법보다 강한 끈기라니.', lose: '환영에 속았구나.' },
+    { id: 'r15', n: '탑의 주인', em: '👑', col: '#fde047', secs: ['gauntlet', 'poles', 'crusher', 'pendulum', 'orbit', 'laser', 'firejet'], mu: ['lava', 'fog'], pace: 17, coin: 3000, say: '여기까지 온 자는 드물다.', win: '이제 네가 주인이다.', lose: '다시 아래에서 시작하라.' }
+  ];
+  /* 면허 시험: rule 은 fall(허용 추락) · noGear · noKit · jumps(점프 제한) · gems(최소 동전) */
+  const LICENSES = [
+    { id: 'b1', g: 0, n: '걸음마', secs: ['stairs'], par: 30, rule: {} },
+    { id: 'b2', g: 0, n: '중심 잡기', secs: ['beams'], par: 28, rule: { fall: 1 } },
+    { id: 'b3', g: 0, n: '용암 건너기', secs: ['lava'], par: 28, rule: { fall: 2 } },
+    { id: 'b4', g: 0, n: '통통 점프', secs: ['bounce'], par: 24, rule: {} },
+    { id: 'b5', g: 0, n: '동전 줍기', secs: ['zigzag', 'stairs'], par: 60, rule: { gems: 3 } },
+    { id: 'b6', g: 0, n: '초급 종합', secs: ['stairs', 'beams', 'bounce'], par: 75, rule: { fall: 2 } },
+    { id: 'm1', g: 1, n: '맨몸 등반', secs: ['ladder', 'movers'], par: 55, rule: { noGear: 1, noKit: 1 } },
+    { id: 'm2', g: 1, n: '빙판 곡예', secs: ['ice', 'beams'], par: 50, rule: { fall: 2 } },
+    { id: 'm3', g: 1, n: '타이밍 감각', secs: ['spinners', 'tiles'], par: 50, rule: { fall: 1 } },
+    { id: 'm4', g: 1, n: '점프 아끼기', secs: ['zigzag', 'conveyor'], par: 55, rule: { jumps: 34 } },
+    { id: 'm5', g: 1, n: '바람 읽기', secs: ['wind', 'blink'], par: 55, rule: { fall: 2, noKit: 1 } },
+    { id: 'm6', g: 1, n: '중급 종합', secs: ['movers', 'laser', 'tiles', 'roller'], par: 105, rule: { fall: 3, noGear: 1 } },
+    { id: 'h1', g: 2, n: '철퇴 통과', secs: ['pendulum', 'gauntlet'], par: 48, rule: { fall: 0 } },
+    { id: 'h2', g: 2, n: '압축기 돌파', secs: ['crusher', 'piston'], par: 50, rule: { fall: 1, noKit: 1 } },
+    { id: 'h3', g: 2, n: '공중 기둥', secs: ['poles', 'orbit'], par: 55, rule: { fall: 0, noGear: 1 } },
+    { id: 'h4', g: 2, n: '불길 속으로', secs: ['firejet', 'lava', 'roller'], par: 75, rule: { fall: 1, gems: 5 } },
+    { id: 'h5', g: 2, n: '열쇠 달인', secs: ['keygate', 'switch', 'portal'], par: 90, rule: { fall: 1, noGear: 1, noKit: 1 } },
+    { id: 'h6', g: 2, n: '최종 면허', secs: ['gauntlet', 'crusher', 'pendulum', 'orbit', 'laser'], par: 140, rule: { fall: 2, noGear: 1, noKit: 1 } }
+  ];
+  const GRADES = [
+    { n: '초급 면허', em: '🟢', perk: '동전 +5%', coin: 500, title: '초급 등반가' },
+    { n: '중급 면허', em: '🔵', perk: '동전 +5% 추가', coin: 1200, title: '중급 등반가' },
+    { n: '고급 면허', em: '🟣', perk: '동전 +10% 추가', coin: 3000, title: '탑의 장인' }
+  ];
+  /* 스티커 앨범 */
+  const ALBUMS = [
+    { id: 'zoo', n: '탑 속 동물원', em: '🦁', title: '동물 친구', list: [['🦁', '사자'], ['🐼', '판다'], ['🦒', '기린'], ['🐘', '코끼리'], ['🦘', '캥거루'], ['🐨', '코알라'], ['🦉', '부엉이'], ['🐉', '꼬마 용']] },
+    { id: 'sweet', n: '달콤한 간식', em: '🍭', title: '간식 대장', list: [['🍭', '막대사탕'], ['🍩', '도넛'], ['🍪', '쿠키'], ['🧁', '컵케이크'], ['🍫', '초콜릿'], ['🍦', '아이스크림'], ['🍮', '푸딩'], ['🎂', '케이크']] },
+    { id: 'space', n: '우주 여행', em: '🚀', title: '별 여행자', list: [['🚀', '로켓'], ['🛸', 'UFO'], ['🪐', '고리 행성'], ['🌕', '보름달'], ['☄️', '혜성'], ['👽', '외계 친구'], ['🛰️', '인공위성'], ['🌌', '은하수']] },
+    { id: 'tool', n: '등반 장비', em: '🧗', title: '장비 수집가', list: [['🪢', '밧줄'], ['⛏️', '곡괭이'], ['🥾', '등산화'], ['🧤', '장갑'], ['🧭', '나침반'], ['🔦', '손전등'], ['🎒', '배낭'], ['🏕️', '야영 텐트']] },
+    { id: 'gem', n: '전설의 보물', em: '💎', title: '보물 사냥꾼', list: [['💎', '다이아'], ['👑', '왕관'], ['🗝️', '황금 열쇠'], ['🏺', '고대 항아리'], ['🔮', '수정 구슬'], ['📜', '비밀 지도'], ['🪙', '옛 금화'], ['🏆', '우승컵']] }
+  ];
+  const STICKERRATE = [.34, .26, .2, .14, .06];
+  const SHARDCOST = [8, 12, 16, 22, 40];
+  /* 도전 광장 업적: key 는 hbValues() 항목 */
+  const HBACHS = [
+    { id: 'h_f1', k: 'forge', v: 1, n: '첫 설계', coin: 150 }, { id: 'h_f2', k: 'forge', v: 10, n: '설계 장인', coin: 600 },
+    { id: 'h_f3', k: 'forge', v: 40, n: '건축왕', coin: 2000 }, { id: 'h_h1', k: 'hardest', v: 22, n: '어려운 도면 정복', coin: 500 },
+    { id: 'h_h2', k: 'hardest', v: 40, n: '지옥 도면 정복', coin: 2500 }, { id: 'h_r1', k: 'rivals', v: 1, n: '첫 라이벌', coin: 150 },
+    { id: 'h_r2', k: 'rivals', v: 5, n: '떠오르는 신예', coin: 500 }, { id: 'h_r3', k: 'rivals', v: 10, n: '리그의 강자', coin: 1200 },
+    { id: 'h_r4', k: 'rivals', v: 15, n: '리그 우승', coin: 4000 }, { id: 'h_l1', k: 'licStars', v: 6, n: '별 여섯', coin: 300 },
+    { id: 'h_l2', k: 'licStars', v: 27, n: '별 스물일곱', coin: 1200 }, { id: 'h_l3', k: 'licStars', v: 54, n: '완벽한 면허증', coin: 5000 },
+    { id: 'h_s1', k: 'stickers', v: 5, n: '수집 시작', coin: 150 }, { id: 'h_s2', k: 'stickers', v: 20, n: '절반의 앨범', coin: 800 },
+    { id: 'h_s3', k: 'stickers', v: 40, n: '앨범 완성', coin: 5000 }, { id: 'h_w1', k: 'weeks', v: 1, n: '주간 과제 해결', coin: 300 },
+    { id: 'h_w2', k: 'weeks', v: 4, n: '한 달 개근', coin: 1500 }, { id: 'h_i1', k: 'imports', v: 1, n: '친구의 도면', coin: 200 }
+  ];
+  Object.assign(window.TOHD, { TEMPLATES, MUWEIGHT, GRADEWORD, RIVALS, LICENSES, GRADES, ALBUMS, STICKERRATE, SHARDCOST, HBACHS });
+})();
+
+/* 연출 꾸미기 · 구간 기록 메달 · 광장 일일 과제 */
+(function () {
+  'use strict';
+  const FXSLOTS = [['jump', '🦘 점프'], ['land', '👣 착지'], ['clear', '🎆 구간 통과'], ['win', '🎉 정상 세리머니']];
+  const FXLIST = [
+    { id: 'j_dust', s: 'jump', n: '흙먼지', em: '💨', price: 400, col: ['#d6d3d1', '#a8a29e'], n2: 6, spd: 2, sz: .18 },
+    { id: 'j_spark', s: 'jump', n: '번개 불꽃', em: '⚡', price: 1500, col: ['#fde047', '#38bdf8'], n2: 10, spd: 4, sz: .14 },
+    { id: 'j_petal', s: 'jump', n: '벚꽃잎', em: '🌸', price: 2600, col: ['#f9a8d4', '#fbcfe8'], n2: 12, spd: 2.5, sz: .2 },
+    { id: 'l_ring', s: 'land', n: '물결 고리', em: '🌊', price: 500, col: ['#7dd3fc', '#bae6fd'], n2: 10, spd: 3, sz: .16 },
+    { id: 'l_ember', s: 'land', n: '불씨', em: '🔥', price: 1600, col: ['#fb923c', '#ef4444'], n2: 9, spd: 2.5, sz: .17 },
+    { id: 'l_leaf', s: 'land', n: '나뭇잎', em: '🍃', price: 2400, col: ['#4ade80', '#a3e635'], n2: 11, spd: 2.2, sz: .2 },
+    { id: 'c_star', s: 'clear', n: '별가루', em: '✨', price: 800, col: ['#fef08a', '#ffffff'], n2: 24, spd: 6, sz: .2 },
+    { id: 'c_bubble', s: 'clear', n: '비눗방울', em: '🫧', price: 1800, col: ['#c7d2fe', '#a5f3fc'], n2: 28, spd: 4, sz: .3 },
+    { id: 'c_rain', s: 'clear', n: '무지개비', em: '🌈', price: 3500, col: ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7'], n2: 36, spd: 7, sz: .22 },
+    { id: 'w_fire', s: 'win', n: '불꽃놀이', em: '🎆', price: 2000, col: ['#f43f5e', '#fde047', '#38bdf8'], n2: 30, spd: 9, sz: .28 },
+    { id: 'w_gold', s: 'win', n: '황금 분수', em: '🏆', price: 5000, col: ['#fbbf24', '#fde68a'], n2: 40, spd: 8, sz: .3 },
+    { id: 'w_galaxy', s: 'win', n: '은하 폭발', em: '🌌', price: 9000, col: ['#818cf8', '#e879f9', '#ffffff'], n2: 48, spd: 11, sz: .26 }
+  ];
+  /* 구간 기록 메달 기준(초) = 난이도별 */
+  const SECPAR = { 1: [9, 13, 20], 2: [8, 12, 18], 3: [9, 14, 22], 4: [11, 17, 26] };
+  const SECMEDAL = [{ n: '금', em: '🥇', coin: 350 }, { n: '은', em: '🥈', coin: 180 }, { n: '동', em: '🥉', coin: 90 }];
+  const HBQUESTS = [
+    { id: 'q_sec', n: '구간 통과하기', em: '🧗', goals: [8, 14], coin: 300 },
+    { id: 'q_clean', n: '추락 없이 구간 통과', em: '✨', goals: [3, 6], coin: 400 },
+    { id: 'q_forge', n: '설계 도면 정상 오르기', em: '🏗️', goals: [1, 2], coin: 450 },
+    { id: 'q_rival', n: '라이벌 이기기', em: '⚔️', goals: [1, 2], coin: 500 },
+    { id: 'q_lic', n: '면허 시험 합격', em: '🪪', goals: [1, 3], coin: 400 },
+    { id: 'q_jump', n: '점프하기', em: '🦘', goals: [80, 200], coin: 250 },
+    { id: 'q_gem', n: '탑의 동전 줍기', em: '🪙', goals: [10, 25], coin: 300 },
+    { id: 'q_stk', n: '스티커 얻기', em: '📔', goals: [2, 5], coin: 300 }
+  ];
+  Object.assign(window.TOHD, { FXSLOTS, FXLIST, SECPAR, SECMEDAL, HBQUESTS });
+})();

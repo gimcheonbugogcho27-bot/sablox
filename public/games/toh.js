@@ -116,7 +116,7 @@ function defSave() {
     set: { sound: 1, quality: 1, view: 'tp', shake: 1, sens: 1, events: 1, split: 1 },
     sec: {}, medal: {}, tbest: {}, charm: '', pet: '', petXp: {}, hist: [], week: null, deaths: {},
     st: { combo: 0, stars: 0, gems: 0, events: 0, dailyWins: 0, proWins: 0, easyWins: 0, trains: 0, portals: 0 },
-    dly: { day: '', best: 0, done: 0 }, ghost: null, cards: {}, road: {}, adv: defAdv()
+    dly: { day: '', best: 0, done: 0 }, ghost: null, cards: {}, road: {}, adv: defAdv(), hb: hbDefault()
   };
 }
 let S = defSave();
@@ -125,7 +125,8 @@ function merge(d) {
   const s = defSave();
   s.adv = normAdv(d && d.adv);
   if (d && typeof d === 'object' && d.v) {
-    for (const k in s) if (k !== 'adv' && d[k] !== undefined) s[k] = d[k];
+    for (const k in s) if (k !== 'adv' && k !== 'hb' && d[k] !== undefined) s[k] = d[k];
+    s.hb = hbNorm(d.hb);
     for (const k of ['upg', 'rbp', 'ach', 'set']) s[k] = Object.assign(defSave()[k], d[k] || {});
     const own = d.own || {};
     s.own = { charm: Object.assign({}, own.charm), pet: Object.assign({}, own.pet), trail: Object.assign({ none: 1 }, d.own && d.own.trail), title: Object.assign({ '': 1 }, d.own && d.own.title), startGear: Object.assign({}, d.own && d.own.startGear) };
@@ -822,6 +823,7 @@ const canRevive = () => !isAdv() && S.tokens > 0 && !!P.safe && !cardOn('nosave'
 $('reviveBtn').onclick = () => { if (P.dead && canRevive()) respawn(true); };
 
 function useGear(i) {
+  if (hbGearBlocked()) return;
   if (!MT.on || P.dead || MT.state !== 'run') return;
   const id = MT.gear[i];
   if (!id) return;
@@ -938,7 +940,7 @@ function updRound(dt) {
   MT.clock += dt;
   S.playT += dt;
   if (P.dead) { P.deadT += dt; if (P.deadT > (canRevive() ? 3 : 1.4)) respawn(false); return; }
-  updEvents(dt); updGhost(dt); updVendor(); checkGoals(); updKit(dt); updBoss(dt);
+  updEvents(dt); updGhost(dt); updVendor(); checkGoals(); updKit(dt); updBoss(dt); hbTick(dt); fxTick();
   if (MT.state !== 'run') return;
   // 구간 통과
   for (let i = MT.lastRest + 1; i < W.rests.length; i++) {
@@ -964,7 +966,7 @@ function secClear(i) {
   const c = Math.floor(20 * i * coinMul() * secBonus(rec) * cardMul() * (train ? .25 : 1));
   MT.coins += c; S.coins += c; addXp(Math.floor((8 + i * 2) * (train ? .3 : 1) * (1 + petBonus('xp'))));
   if (!train && !isAdv() && MT.mode !== 'easy') S.bestSec = Math.max(S.bestSec, Math.min(i, SEC_COUNT));
-  feedPet(1); sectionDrop();
+  feedPet(1); sectionDrop(); hbSection(i, rec);
   if (rec && rec.time <= 15) MT.quick = 1;
   jingle();
   banner(i >= secN() ? '🏆 꼭대기!' : `✅ ${i}구간 통과`, '#4ade80', 1300, '🪙 +' + fmtInt(c) + splitText(rec));
@@ -987,6 +989,7 @@ function endRound(win) {
     else coins = Math.floor((mode === 'train' ? 25 : 60) * coinMul());
     if (mode === 'challenge') award(3);
     bigJingle();
+    fxCeremony();
   } else dieSfx();
   if (mode === 'practice') { coins = Math.floor(coins * .4); xp = Math.floor(xp * .5); }
   const extra = settleRun(win, place);
@@ -1075,7 +1078,7 @@ function checkAch() {
    12. 로비
    ===================================================================== */
 let lobbyTab = 'play';
-const TABS = [['play', '🎮 플레이'], ['tower', '🗼 탑'], ['adv', '🧭 모험'], ['craft', '🔧 공방'], ['pet', '🐾 동료'], ['codex', '📖 도감'], ['log', '📊 기록·보상'], ['shop', '🛒 상점'], ['upg', '💪 강화'], ['miss', '📋 미션'], ['ach', '🏅 업적'], ['rank', '🏆 순위'], ['rb', '💎 R$'], ['set', '⚙️ 설정']];
+const TABS = [['play', '🎮 플레이'], ['tower', '🗼 탑'], ['adv', '🧭 모험'], ['hub', '🏟️ 광장'], ['craft', '🔧 공방'], ['pet', '🐾 동료'], ['codex', '📖 도감'], ['log', '📊 기록·보상'], ['shop', '🛒 상점'], ['upg', '💪 강화'], ['miss', '📋 미션'], ['ach', '🏅 업적'], ['rank', '🏆 순위'], ['rb', '💎 R$'], ['set', '⚙️ 설정']];
 function toLobby() {
   MT.on = false; MT.state = 'idle'; advCleanup(); $('kitChip').style.display = 'none'; clearBots(); clearEvent(); removeGhost(); vend = null; $('vendBox').style.display = 'none'; $('splitTxt').textContent = '';
   $('hud').style.display = 'none'; $('deathBox').style.display = 'none'; $('ovResult').classList.remove('on');
@@ -1093,7 +1096,7 @@ function renderLobby() {
   $('lbTabs').innerHTML = TABS.map(t => `<button data-t="${t[0]}" class="${t[0] === lobbyTab ? 'on' : ''}">${t[1]}</button>`).join('');
   $('lbTabs').querySelectorAll('button').forEach(b => { b.onclick = () => { lobbyTab = b.dataset.t; sfx(600, .05); renderLobby(); if (lobbyTab === 'rank') reqRank(); }; });
   const body = $('lbBody');
-  body.innerHTML = ({ adv: lobbyAdv, craft: lobbyCraft, tower: lobbyTower, pet: lobbyPet, codex: lobbyCodex, log: lobbyLog, play: lobbyPlay, shop: lobbyShop, upg: lobbyUpg, miss: lobbyMiss, ach: lobbyAch, rank: lobbyRank, rb: lobbyRb, set: lobbySet }[lobbyTab])();
+  body.innerHTML = ({ hub: lobbyHub, adv: lobbyAdv, craft: lobbyCraft, tower: lobbyTower, pet: lobbyPet, codex: lobbyCodex, log: lobbyLog, play: lobbyPlay, shop: lobbyShop, upg: lobbyUpg, miss: lobbyMiss, ach: lobbyAch, rank: lobbyRank, rb: lobbyRb, set: lobbySet }[lobbyTab])();
   wireLobby();
 }
 function lobbyPlay() {
@@ -1188,6 +1191,8 @@ function wireLobby() {
   q('[data-mc]', b => { b.onclick = () => { const m = S.miss.list[+b.dataset.mc], d = MISSIONS.find(x => x.k === m.k); m.claimed = 1; S.coins += d.coin[m.tier]; addXp(30); jingle(); saveNow(); renderLobby(); }; });
   wireExtra(q);
   wireAdv(q);
+  wireHub(q);
+  wireHubExtra(q);
   q('[data-rb]', b => { b.onclick = () => rbBuy(b.dataset.rb); });
   q('[data-set]', b => {
     b.onclick = () => {
@@ -2412,6 +2417,7 @@ function stageOpen(id) {
 /* 라운드 시작 전에 모험 설정을 만들어요. 잠겨 있으면 false */
 function advPrepare(mode, arg) {
   if (!ADV_MODES.includes(mode)) return null;
+  if (HB_MODES.includes(mode)) return hbPrepare(mode, arg);
   if (mode === 'story') {
     const s = STAGES.find(x => x.id === arg);
     if (!s || !stageOpen(arg)) { errSfx(); toast('🔒 앞의 원정을 먼저 클리어해요'); return false; }
@@ -2426,6 +2432,7 @@ function advPrepare(mode, arg) {
   return { floor: 1, lives: 4, limit: 100, mu: [], relics: {}, bank: 0, title: '♾️ 무한 탑 1층' };
 }
 function advBuild(a) {
+  if (a.hb) return hbBuild(a);
   if (a.stage) {
     const ids = a.stage.secs.map(secIdx);
     buildTower(hashStr('toh-story-' + a.stage.id), { secs: ids.length, pool: i => [ids[i]] });
@@ -2446,9 +2453,11 @@ function advStart() {
   $('bossBar').style.display = a && a.guard ? 'block' : 'none';
   resetKit();
   updAdvHud();
+  hbStart();
 }
 function advCleanup() {
   MT.adv = null; BOSS = null;
+  hbRemoveRival();
   $('bossBar').style.display = 'none'; $('lifeChip').style.display = 'none';
   $('ovAdv').classList.remove('on');
   $('kitBox').style.display = 'none';
@@ -2464,6 +2473,7 @@ function updAdvHud() {
     $('bossF').style.width = (BOSS.hp / BOSS.def.hp * 100) + '%';
   }
   $('rankList').innerHTML = '';
+  hbHud();
 }
 function advOnDeath() {
   if (!isAdv()) return;
@@ -2492,7 +2502,7 @@ function advEnd(win) {
   MT.state = 'end'; MT.on = false;
   $('vendBox').style.display = 'none'; $('kitBox').style.display = 'none';
   if (win) bigJingle(); else dieSfx();
-  if (MT.adv.guard) bossEnd(win); else storyEnd(win);
+  if (MT.adv.hb) hbEnd(win); else if (MT.adv.guard) bossEnd(win); else storyEnd(win);
   checkAch(); saveNow();
 }
 function storyEnd(win) {
@@ -2874,7 +2884,7 @@ const ITMAP = {}; ITEMS.forEach(i => { ITMAP[i.id] = i; });
 /* 라운드 동안만 쓰는 상태 */
 const KIT = { cd: 0, dashT: 0, dx: 0, dz: 0, hoverT: 0, slowT: 0, chuteT: 0, shoesT: 0, jamT: 0, netOn: false, used: {}, hist: [], histT: 0, sig: '' };
 /* 오늘의 탑은 모두 같은 조건, 맨손 등반 카드는 도구 금지 */
-const kitAllowed = () => MT.mode !== 'daily' && !cardOn('nogear');
+const kitAllowed = () => MT.mode !== 'daily' && !cardOn('nogear') && !(MT.adv && MT.adv.noKit);
 const skillLv = id => S.adv.skills[id] | 0;
 const skillCd = s => s.cd * (1 - (skillLv(s.id) - 1) * .12) * Math.max(.3, 1 - relicSum('cd'));
 const itemUses = () => 1 + (S.adv.bench.belt | 0);
@@ -3203,6 +3213,942 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyZ' && S.adv.slots[0]) useItem(S.adv.slots[0]);
   if (e.code === 'KeyX' && S.adv.slots[1]) useItem(S.adv.slots[1]);
 });
+
+/* =====================================================================
+   15. 도전 광장 — 설계소 · 라이벌 리그 · 등반 면허 · 스티커 · 주간 도면
+   ===================================================================== */
+const { TEMPLATES, MUWEIGHT, GRADEWORD, RIVALS, LICENSES, GRADES, ALBUMS, STICKERRATE, SHARDCOST, HBACHS } = D;
+const HB_MODES = ['forge', 'rival', 'license', 'weekmap'];
+HB_MODES.forEach(m => { if (!ADV_MODES.includes(m)) ADV_MODES.push(m); });
+const BP_MAX = 6, BP_SECS = 10, BP_MUS = 3, FORGE_DAILY = 6;
+const STICKER_TOTAL = ALBUMS.reduce((n, a) => n + a.list.length, 0);
+const secName = sid => { const s = SECTIONS[secIdx(sid)]; return s ? s.em + ' ' + s.n : sid; };
+const isHb = () => !!(MT.on && MT.adv && MT.adv.hb);
+let hbView = 'forge', bpEdit = null, bpSlot = -1, hbCodeMsg = '';
+let rivalMesh = null, rivalTag = '';
+
+/* ---------- 저장 ---------- */
+function hbDefault() {
+  return {
+    bps: [], clears: {}, forge: 0, hardest: 0, imports: 0, day: '', dayN: 0,
+    rival: {}, lic: {}, grade: {}, stk: {}, shards: 0, albumGot: {}, ach: {},
+    week: { key: '', best: 0, done: 0 }, weeks: 0,
+    fxOwn: {}, fxUse: {}, secMedal: {}, quest: null
+  };
+}
+function hbNorm(v) {
+  const base = hbDefault();
+  if (!v || typeof v !== 'object') return base;
+  const obj = x => (x && typeof x === 'object' && !Array.isArray(x) ? Object.assign({}, x) : {});
+  for (const k of ['forge', 'hardest', 'imports', 'dayN', 'shards', 'weeks']) {
+    base[k] = Number.isFinite(v[k]) ? Math.max(0, Math.floor(v[k])) : 0;
+  }
+  for (const k of ['clears', 'rival', 'lic', 'grade', 'stk', 'albumGot', 'ach', 'fxOwn', 'fxUse', 'secMedal']) base[k] = obj(v[k]);
+  base.quest = v.quest && typeof v.quest === 'object' && Array.isArray(v.quest.list) ? v.quest : null;
+  base.day = typeof v.day === 'string' ? v.day : '';
+  base.week = Object.assign(base.week, obj(v.week));
+  base.bps = (Array.isArray(v.bps) ? v.bps : []).map(bpClean).filter(Boolean).slice(0, BP_MAX);
+  return base;
+}
+
+/* ---------- 도면 ---------- */
+function bpClean(b) {
+  if (!b || !Array.isArray(b.secs)) return null;
+  const secs = b.secs.filter(id => secIdx(id) >= 0).slice(0, BP_SECS);
+  if (!secs.length) return null;
+  const mu = Array.from(new Set((Array.isArray(b.mu) ? b.mu : []).filter(id => MUMAP[id]))).slice(0, BP_MUS);
+  const seed = Number.isFinite(b.seed) ? Math.abs(Math.floor(b.seed)) % 46656 : 1;
+  const name = String(b.n || '내 도면').slice(0, 14);
+  return { n: name, secs, mu, seed };
+}
+function bpRating(b) {
+  let r = 0;
+  for (const id of b.secs) r += SECTIONS[secIdx(id)].hard || 2;
+  for (const id of b.mu) r += MUWEIGHT[id] || 0;
+  if (b.mu.includes('lava') && b.secs.length >= 6) r += 3;
+  return Math.max(1, Math.round(r));
+}
+function bpGrade(rating) {
+  let g = GRADEWORD[0];
+  for (const w of GRADEWORD) if (rating >= w.min) g = w;
+  return g;
+}
+const bpLimit = b => 60 + b.secs.reduce((n, id) => n + 22 + (SECTIONS[secIdx(id)].hard || 2) * 6, 0);
+const bpLives = b => 3 + Math.floor(b.secs.length / 3);
+/* 공유 코드: 구간 번호와 변덕, 씨앗을 36진수로 묶고 검사 글자를 붙여요 */
+function bpEncode(b) {
+  const secs = b.secs.map(id => secIdx(id).toString(36)).join('');
+  let mask = 0;
+  MUTATORS.forEach((m, i) => { if (b.mu.includes(m.id)) mask |= 1 << i; });
+  const body = secs + '-' + mask.toString(36) + '-' + b.seed.toString(36);
+  return ('T' + body + '-' + (hashStr('bp:' + body) % 36).toString(36)).toUpperCase();
+}
+function bpDecode(code) {
+  const text = String(code || '').trim().toLowerCase().replace(/\s+/g, '');
+  const m = /^t([0-9a-z]{1,10})-([0-9a-z]{1,2})-([0-9a-z]{1,4})-([0-9a-z])$/.exec(text);
+  if (!m) return null;
+  const body = m[1] + '-' + m[2] + '-' + m[3];
+  if ((hashStr('bp:' + body) % 36).toString(36) !== m[4]) return null;
+  const secs = [];
+  for (const ch of m[1]) {
+    const s = SECTIONS[parseInt(ch, 36)];
+    if (!s) return null;
+    secs.push(s.id);
+  }
+  const mask = parseInt(m[2], 36);
+  const mu = MUTATORS.filter((x, i) => mask & (1 << i)).map(x => x.id);
+  return bpClean({ n: '받은 도면', secs, mu, seed: parseInt(m[3], 36) });
+}
+function bpNew(from) {
+  const src = from || { n: '내 도면', secs: ['stairs', 'bounce'], mu: [] };
+  return bpClean({ n: src.n, secs: src.secs.slice(), mu: src.mu.slice(), seed: src.seed == null ? ri(1, 46000) : src.seed });
+}
+/* 원하는 난이도에 가까운 도면을 자동으로 만들어요 */
+function bpRandom(target) {
+  const want = clamp(target | 0, 6, 40);
+  let best = null, gap = 1e9;
+  for (let t = 0; t < 30; t++) {
+    const secs = [];
+    const len = clamp(Math.round(want / 3) + ri(-1, 1), 2, BP_SECS);
+    while (secs.length < len) {
+      const id = pick(SECTIONS).id;
+      if (secs[secs.length - 1] !== id) secs.push(id);
+    }
+    const mu = want >= 22 && Math.random() < .5 ? [pick(MUTATORS).id] : [];
+    const b = bpClean({ n: '뽑기 도면', secs, mu, seed: ri(1, 46000) });
+    const d = Math.abs(bpRating(b) - want);
+    if (d < gap) { gap = d; best = b; }
+  }
+  return best;
+}
+function bpCopy() {
+  if (!bpEdit) return;
+  const code = bpEncode(bpEdit);
+  const fail = () => toast('코드를 직접 적어 가요: ' + code, 4000);
+  if (!navigator.clipboard) return fail();
+  navigator.clipboard.writeText(code).then(() => toast('📋 코드를 복사했어요'), fail);
+}
+function bpSave() {
+  if (!bpEdit) return false;
+  const b = bpClean(bpEdit);
+  if (!b) { toast('구간을 하나 이상 넣어요'); return false; }
+  if (bpSlot >= 0 && S.hb.bps[bpSlot]) S.hb.bps[bpSlot] = b;
+  else {
+    if (S.hb.bps.length >= BP_MAX) { errSfx(); toast(`도면은 ${BP_MAX}개까지 저장해요`); return false; }
+    S.hb.bps.push(b);
+    bpSlot = S.hb.bps.length - 1;
+  }
+  jingle();
+  toast('💾 도면 저장!');
+  saveNow();
+  return true;
+}
+function bpImport(code) {
+  const b = bpDecode(code);
+  if (!b) {
+    errSfx();
+    hbCodeMsg = '❌ 코드가 올바르지 않아요';
+    return false;
+  }
+  bpEdit = b;
+  bpSlot = -1;
+  S.hb.imports++;
+  hbCodeMsg = `✅ ${b.secs.length}구간 도면을 불러왔어요`;
+  hbCheck();
+  saveNow();
+  return true;
+}
+/* 이번 주 도면: 날짜만으로 정해져서 모두 같아요 */
+function weekBlueprint() {
+  const key = weekKey(new Date());
+  const R = mulberry(hashStr('toh-weekmap-' + key));
+  const pool = SECTIONS.map(s => s.id);
+  const secs = [];
+  while (secs.length < 6) {
+    const id = pool[Math.floor(R() * pool.length)];
+    if (!secs.includes(id)) secs.push(id);
+  }
+  secs.sort((a, b) => (SECTIONS[secIdx(a)].hard || 2) - (SECTIONS[secIdx(b)].hard || 2));
+  const mu = [MUTATORS[Math.floor(R() * MUTATORS.length)].id];
+  return { key, bp: bpClean({ n: '이번 주 도면', secs, mu, seed: Math.floor(R() * 46000) }) };
+}
+
+/* ---------- 라운드 준비 ---------- */
+function hbPrepare(mode, arg) {
+  if (mode === 'forge') {
+    const b = bpClean(arg);
+    if (!b) { errSfx(); toast('도면이 비어 있어요'); return false; }
+    return { hb: 'forge', bp: b, lives: bpLives(b), limit: bpLimit(b), mu: b.mu.slice(), title: '🏗️ ' + b.n };
+  }
+  if (mode === 'weekmap') {
+    const w = weekBlueprint();
+    return { hb: 'week', bp: w.bp, key: w.key, lives: 4, limit: bpLimit(w.bp), mu: w.bp.mu.slice(), title: '🗓️ 이번 주 도면' };
+  }
+  if (mode === 'rival') {
+    const i = RIVALS.findIndex(r => r.id === arg);
+    if (i < 0 || !rivalOpen(i)) { errSfx(); toast('🔒 앞의 라이벌을 먼저 이겨요'); return false; }
+    const r = RIVALS[i];
+    const bp = { secs: r.secs, mu: r.mu, seed: hashStr('toh-rival-' + r.id) % 46656 };
+    const limit = Math.ceil(r.pace * r.secs.length) + 90;
+    return { hb: 'rival', rival: r, bp, lives: 5, limit, mu: r.mu.slice(), title: `${r.em} ${r.n}` };
+  }
+  const L = LICENSES.find(x => x.id === arg);
+  if (!L || !gradeOpen(L.g)) { errSfx(); toast('🔒 앞 등급 면허를 먼저 따요'); return false; }
+  const bp = { secs: L.secs, mu: [], seed: hashStr('toh-lic-' + L.id) % 46656 };
+  const lives = L.rule.fall == null ? 5 : L.rule.fall + 1;
+  return {
+    hb: 'license', lic: L, bp, lives, limit: Math.ceil(L.par * 1.8), mu: [],
+    noKit: !!L.rule.noKit, noGear: !!L.rule.noGear, title: `🪪 ${L.n}`
+  };
+}
+function hbBuild(a) {
+  const ids = a.bp.secs.map(secIdx);
+  buildTower(hashStr('toh-hb-' + a.bp.seed), { secs: ids.length, pool: i => [ids[i]] });
+}
+function hbStart() {
+  hbRemoveRival();
+  fxReset();
+  const a = MT.adv;
+  if (!a || !a.hb) return;
+  if (a.noGear) {
+    MT.gear = [];
+    W.pickups.forEach(k => { k.mesh.visible = false; });
+  }
+  if (a.rival) {
+    hbSpawnRival(a.rival);
+    setTimeout(() => { if (isHb()) toast(`${a.rival.em} "${a.rival.say}"`, 2600); }, 400);
+  }
+  if (a.lic) {
+    setTimeout(() => { if (isHb()) toast('📋 ' + ruleText(a.lic).join(' · '), 3200); }, 400);
+  }
+}
+
+/* ---------- 라이벌 ---------- */
+const rivalOpen = i => i === 0 || !!(S.hb.rival[RIVALS[i - 1].id] || {}).w;
+const rivalWins = () => RIVALS.filter(r => (S.hb.rival[r.id] || {}).w).length;
+function hbSpawnRival(r) {
+  rivalMesh = mkAvatar(1, r.col);
+  const tag = label(r.em + ' ' + r.n, '#fff', .6);
+  tag.position.y = 2.7;
+  rivalMesh.add(tag);
+  rivalMesh.position.set(1.4, 0, 1.4);
+  rivalTag = r.id;
+}
+function hbRemoveRival() {
+  if (!rivalMesh) return;
+  scene.remove(rivalMesh);
+  rivalMesh.traverse(o => {
+    if (o.isSprite && o.material.map) { o.material.map.dispose(); o.material.dispose(); }
+  });
+  rivalMesh = null;
+  rivalTag = '';
+}
+/* 라이벌의 진행도(구간 단위). 중간에 잠깐 쉬는 흉내를 내요 */
+function rivalProgress(r, t) {
+  const n = r.secs.length;
+  const raw = t / r.pace;
+  const i = Math.floor(raw);
+  if (i >= n) return n;
+  const f = raw - i;
+  const eased = f < .12 ? 0 : (f - .12) / .88;
+  return i + eased;
+}
+function rivalPoint(prog) {
+  const n = W.rests.length - 1;
+  const k = clamp(prog, 0, n);
+  const i = Math.min(n - 1, Math.floor(k));
+  const f = k - i;
+  const a = W.rests[i], b = W.rests[i + 1];
+  const hop = Math.abs(Math.sin(f * Math.PI * 6)) * 1.1;
+  return { x: lerp(a.x, b.x, f) + 1.4, y: lerp(a.y, b.y, f) + hop, z: lerp(a.z, b.z, f) + 1.4 };
+}
+function hbTick(dt) {
+  if (!isHb()) return;
+  const a = MT.adv;
+  if (a.rival && rivalMesh) {
+    const prog = rivalProgress(a.rival, MT.t);
+    const p = rivalPoint(prog);
+    const q = rivalPoint(prog + .05);
+    rivalMesh.position.set(p.x, p.y, p.z);
+    if (Math.hypot(q.x - p.x, q.z - p.z) > .05) rivalMesh.rotation.y = Math.atan2(-(q.x - p.x), -(q.z - p.z));
+    const limbs = rivalMesh.userData;
+    const sw = Math.sin(MT.t * 11) * .8;
+    limbs.legL.rotation.x = sw;
+    limbs.legR.rotation.x = -sw;
+    if (!a.halfSaid && prog >= a.rival.secs.length / 2) {
+      a.halfSaid = 1;
+      feed(`${a.rival.em} ${a.rival.n}: 벌써 절반이야!`, a.rival.col);
+    }
+    if (prog >= a.rival.secs.length) {
+      feed(`${a.rival.em} ${a.rival.n} 먼저 도착!`, '#f87171');
+      endRound(false);
+      return;
+    }
+  }
+  if (a.lic && a.lic.rule.jumps && MT.jumps > a.lic.rule.jumps) {
+    toast('점프 횟수를 넘었어요');
+    endRound(false);
+  }
+}
+function hbHud() {
+  const a = MT.adv;
+  if (!a || !a.hb || !W) return;
+  if (a.rival) {
+    const mine = Math.min(secN(), MT.secDone);
+    const his = rivalProgress(a.rival, MT.t);
+    const bar = v => '■'.repeat(Math.round(v / secN() * 8)).padEnd(8, '□');
+    $('rankList').innerHTML = `<div class="me"><span>🙂 나</span><span>${bar(mine)}</span></div><div><span>${a.rival.em}</span><span>${bar(his)}</span></div>`;
+  }
+  if (a.lic) {
+    const r = a.lic.rule, bits = [];
+    bits.push(`⏱️ 목표 ${fmtClock(a.lic.par)}`);
+    if (r.jumps) bits.push(`🦘 ${MT.jumps}/${r.jumps}`);
+    if (r.gems) bits.push(`🪙 ${MT.gems}/${r.gems}`);
+    if (r.fall != null) bits.push(`💥 ${MT.falls}/${r.fall}`);
+    $('rankList').innerHTML = bits.map(b => `<div><span>${b}</span></div>`).join('');
+  }
+}
+/* 장비 제한 시험에서는 장비를 쓸 수 없어요 */
+function hbGearBlocked() {
+  if (!isHb() || !MT.adv.noGear) return false;
+  errSfx();
+  toast('🚫 이 시험은 장비를 쓸 수 없어요');
+  return true;
+}
+
+/* ---------- 면허 ---------- */
+const licStars = id => S.hb.lic[id] ? S.hb.lic[id].s | 0 : 0;
+const licTotal = () => LICENSES.reduce((n, L) => n + licStars(L.id), 0);
+const gradeDone = g => LICENSES.filter(L => L.g === g).every(L => licStars(L.id) > 0);
+const gradeOpen = g => g === 0 || gradeDone(g - 1);
+const licenseCoinMul = () => 1 + (S.hb.grade[0] ? .05 : 0) + (S.hb.grade[1] ? .05 : 0) + (S.hb.grade[2] ? .1 : 0);
+function ruleText(L) {
+  const r = L.rule, out = [`⏱️ ${fmtClock(L.par)} 안에 별 +1`];
+  if (r.fall != null) out.push(r.fall ? `💥 추락 ${r.fall}번까지` : '💥 한 번도 떨어지면 안 돼요');
+  if (r.noGear) out.push('🚫 장비 금지');
+  if (r.noKit) out.push('🚫 특기·아이템 금지');
+  if (r.jumps) out.push(`🦘 점프 ${r.jumps}번 이하`);
+  if (r.gems) out.push(`🪙 동전 ${r.gems}개 이상 줍기`);
+  return out;
+}
+/* 별: 통과 1 + 시간 안 1 + 추락 없음 1 */
+function licJudge(L, time, falls, jumps, gems) {
+  const r = L.rule;
+  if (r.fall != null && falls > r.fall) return { pass: false, why: '추락이 너무 많아요' };
+  if (r.jumps && jumps > r.jumps) return { pass: false, why: '점프가 너무 많아요' };
+  if (r.gems && gems < r.gems) return { pass: false, why: `동전이 ${r.gems - gems}개 모자라요` };
+  let stars = 1;
+  if (time <= L.par) stars++;
+  if (falls === 0) stars++;
+  return { pass: true, stars };
+}
+function checkGrades() {
+  const rows = [];
+  GRADES.forEach((g, i) => {
+    if (S.hb.grade[i] || !gradeDone(i)) return;
+    S.hb.grade[i] = 1;
+    S.coins += g.coin;
+    S.own.title[g.title] = 1;
+    rows.push([`${g.em} ${g.n} 획득!`, `+🪙${g.coin} · ${g.perk}`]);
+  });
+  return rows;
+}
+
+/* ---------- 스티커 ---------- */
+const stickerKey = (a, i) => a.id + ':' + i;
+const stickerOwned = (a, i) => S.hb.stk[stickerKey(a, i)] | 0;
+const stickerKinds = () => Object.keys(S.hb.stk).filter(k => S.hb.stk[k] > 0).length;
+function rollAlbum(bonus) {
+  let roll = Math.random() - (bonus || 0);
+  for (let i = 0; i < STICKERRATE.length; i++) {
+    roll -= STICKERRATE[i];
+    if (roll <= 0) return i;
+  }
+  return STICKERRATE.length - 1;
+}
+function giveSticker(albumIdx, quiet) {
+  const a = ALBUMS[albumIdx == null ? rollAlbum(0) : albumIdx];
+  const i = ri(0, a.list.length - 1);
+  const key = stickerKey(a, i);
+  const had = S.hb.stk[key] | 0;
+  S.hb.stk[key] = had + 1;
+  questBump('q_stk', 1);
+  if (had) S.hb.shards += 1 + ALBUMS.indexOf(a);
+  if (!quiet) feed(`${a.list[i][0]} 스티커 ${had ? '중복 (조각 획득)' : '새로 발견!'}`, had ? '#cbd5e1' : '#fde047');
+  return { album: a, i, fresh: !had };
+}
+function stickerCraft(albumId, i) {
+  const ai = ALBUMS.findIndex(a => a.id === albumId);
+  if (ai < 0) return false;
+  const a = ALBUMS[ai];
+  if (!a.list[i] || stickerOwned(a, i)) return false;
+  const cost = SHARDCOST[ai];
+  if (S.hb.shards < cost) { errSfx(); toast(`조각이 ${cost - S.hb.shards}개 모자라요`); return false; }
+  S.hb.shards -= cost;
+  S.hb.stk[stickerKey(a, i)] = 1;
+  jingle();
+  toast(`${a.list[i][0]} ${a.list[i][1]} 스티커 완성!`);
+  hbCheck();
+  saveNow();
+  return true;
+}
+const albumFull = a => a.list.every((x, i) => stickerOwned(a, i) > 0);
+function claimAlbum(id) {
+  const a = ALBUMS.find(x => x.id === id);
+  if (!a || S.hb.albumGot[id] || !albumFull(a)) return false;
+  S.hb.albumGot[id] = 1;
+  const coin = 1000 * (ALBUMS.indexOf(a) + 1);
+  S.coins += coin;
+  S.own.title[a.title] = 1;
+  bigJingle();
+  banner(`${a.em} ${a.n} 완성!`, '#fde047', 2400, `🪙 +${fmtInt(coin)} · 칭호 [${a.title}]`);
+  saveNow();
+  return true;
+}
+function buyStickerPack() {
+  const price = 600;
+  if (S.coins < price) { errSfx(); toast('동전이 부족해요'); return false; }
+  S.coins -= price;
+  const got = [0, 1, 2].map(() => giveSticker(null, true));
+  jingle();
+  toast('📦 ' + got.map(g => g.album.list[g.i][0] + (g.fresh ? '✨' : '')).join('  '), 3000);
+  hbCheck();
+  saveNow();
+  return true;
+}
+/* 구간을 통과할 때마다 가끔 스티커가 나와요 */
+function hbSection(i, rec) {
+  if (MT.mode === 'train' || MT.mode === 'practice') return;
+  const clean = rec && rec.clean;
+  const chance = .16 + (clean ? .08 : 0) + (isHb() ? .06 : 0);
+  if (Math.random() < chance) giveSticker();
+  questBump('q_sec', 1);
+  if (clean) questBump('q_clean', 1);
+  fxPlay('clear');
+}
+
+/* ---------- 결과 정산 ---------- */
+const backToHub = () => { lobbyTab = 'hub'; toLobby(); };
+function hbResult(title, rows, again) {
+  const arg = again;
+  advResult(title, rows, [
+    ['🔁 다시 도전', () => startRound(arg[0], arg[1])],
+    ['🏟️ 도전 광장', backToHub]
+  ]);
+}
+function forgeReward(a, time) {
+  const rating = bpRating(a.bp);
+  const code = bpEncode(a.bp);
+  const day = today();
+  if (S.hb.day !== day) { S.hb.day = day; S.hb.dayN = 0; }
+  const first = !S.hb.clears[code];
+  const rows = [['📐 난이도', `${bpGrade(rating).n} (${rating})`]];
+  let coin = 0;
+  /* 같은 도면을 반복해서 벌지 못하게 하루 보상 횟수를 둬요 */
+  if (S.hb.dayN < FORGE_DAILY) {
+    coin = Math.floor(rating * (first ? 22 : 7) * coinMul() * licenseCoinMul());
+    S.hb.dayN++;
+    S.coins += coin;
+    rows.push([first ? '🎉 첫 정상 보상' : '🪙 보상', '+🪙' + fmtInt(coin)]);
+  } else rows.push(['🪙 보상', '오늘 보상은 모두 받았어요']);
+  const old = S.hb.clears[code];
+  if (!old || time < old) S.hb.clears[code] = Math.floor(time * 10) / 10;
+  if (old && time < old) rows.push(['⏱️ 도면 신기록', fmtClock(time)]);
+  const keys = Object.keys(S.hb.clears);
+  if (keys.length > 60) delete S.hb.clears[keys[0]];
+  S.hb.forge++;
+  questBump('q_forge', 1);
+  S.hb.hardest = Math.max(S.hb.hardest, rating);
+  addXp(10 + rating * 3);
+  return rows;
+}
+function rivalReward(a, win, time) {
+  const r = a.rival;
+  const rec = S.hb.rival[r.id] || { w: 0, l: 0, best: 0 };
+  const rows = [];
+  if (win) {
+    const first = !rec.w;
+    rec.w++;
+    questBump('q_rival', 1);
+    if (!rec.best || time < rec.best) rec.best = Math.floor(time * 10) / 10;
+    const coin = Math.floor((first ? r.coin : r.coin * .2) * coinMul() * licenseCoinMul());
+    S.coins += coin;
+    addXp(first ? 120 : 30);
+    rows.push([`${r.em} "${r.win}"`, '승리']);
+    rows.push([first ? '🏅 첫 승리 보상' : '🪙 재대결 보상', '+🪙' + fmtInt(coin)]);
+    if (first) {
+      const g = giveSticker(null, true);
+      rows.push(['🎁 라이벌의 선물', g.album.list[g.i][0] + ' 스티커']);
+      if (rivalWins() === RIVALS.length) {
+        S.own.title['탑의 챔피언'] = 1;
+        rows.push(['👑 리그 우승!', '칭호 [탑의 챔피언]']);
+      }
+    }
+  } else {
+    rec.l++;
+    rows.push([`${r.em} "${r.lose}"`, '패배']);
+  }
+  S.hb.rival[r.id] = rec;
+  return rows;
+}
+function licenseReward(a, win, time) {
+  const L = a.lic;
+  if (!win) return [['📋 결과', MT.lives <= 0 ? '추락 제한을 넘었어요' : '불합격']];
+  const j = licJudge(L, time, MT.falls, MT.jumps, MT.gems);
+  if (!j.pass) return [['📋 불합격', j.why]];
+  const rec = S.hb.lic[L.id] || { s: 0, t: 0 };
+  const gain = Math.max(0, j.stars - rec.s);
+  rec.s = Math.max(rec.s, j.stars);
+  if (!rec.t || time < rec.t) rec.t = Math.floor(time * 10) / 10;
+  S.hb.lic[L.id] = rec;
+  questBump('q_lic', 1);
+  const coin = Math.floor(gain * 120 * (L.g + 1) * coinMul());
+  S.coins += coin;
+  addXp(20 + gain * 20 * (L.g + 1));
+  const rows = [['⭐ 이번 별', '★'.repeat(j.stars) + '☆'.repeat(3 - j.stars)]];
+  if (coin) rows.push(['🪙 새 별 보상', '+🪙' + fmtInt(coin)]);
+  return rows.concat(checkGrades());
+}
+function weekReward(a, win, time) {
+  if (S.hb.week.key !== a.key) S.hb.week = { key: a.key, best: 0, done: 0 };
+  if (!win) return [['🗓️ 이번 주 도면', '다음에 다시 도전!']];
+  const rows = [];
+  const w = S.hb.week;
+  if (!w.best || time < w.best) { w.best = Math.floor(time * 10) / 10; rows.push(['⏱️ 이번 주 최고', fmtClock(time)]); }
+  if (!w.done) {
+    w.done = 1;
+    S.hb.weeks++;
+    const coin = Math.floor(1500 * licenseCoinMul());
+    S.coins += coin;
+    addXp(200);
+    giveSticker(4, true);
+    rows.push(['🎁 주간 첫 정상', `+🪙${fmtInt(coin)} · 💎 보물 스티커`]);
+    award(2);
+  }
+  return rows;
+}
+function hbEnd(win) {
+  const a = MT.adv, time = MT.t;
+  hbRemoveRival();
+  let rows = [['🧗 통과한 구간', MT.secDone + ' / ' + secN()], ['⏱️ 걸린 시간', fmtClock(time)], ['💥 추락', MT.falls]];
+  let title = win ? '🏆 정상 도착!' : '😢 아쉬워요';
+  let again = ['forge', a.bp];
+  if (a.hb === 'forge') {
+    if (win) rows = rows.concat(forgeReward(a, time));
+  } else if (a.hb === 'rival') {
+    rows = rows.concat(rivalReward(a, win, time));
+    title = win ? `🏆 ${a.rival.n}에게 승리!` : `${a.rival.em} 라이벌에게 졌어요`;
+    again = ['rival', a.rival.id];
+  } else if (a.hb === 'license') {
+    rows = rows.concat(licenseReward(a, win, time));
+    title = win && licStars(a.lic.id) ? '🪪 시험 결과' : '📋 불합격';
+    again = ['license', a.lic.id];
+  } else {
+    rows = rows.concat(weekReward(a, win, time));
+    again = ['weekmap'];
+  }
+  hbCheck();
+  if (win) fxCeremony();
+  hbResult(title, rows, again);
+}
+
+/* ---------- 업적 ---------- */
+function hbValues() {
+  return {
+    forge: S.hb.forge, hardest: S.hb.hardest, imports: S.hb.imports, weeks: S.hb.weeks,
+    rivals: rivalWins(), licStars: licTotal(), stickers: stickerKinds()
+  };
+}
+function hbCheck() {
+  const v = hbValues();
+  let n = 0;
+  for (const a of HBACHS) {
+    if (S.hb.ach[a.id] || v[a.k] < a.v) continue;
+    S.hb.ach[a.id] = 1;
+    S.coins += a.coin;
+    n++;
+    toast(`🏅 ${a.n} (+🪙${fmtInt(a.coin)})`, 2600);
+  }
+  return n;
+}
+
+/* ---------- 화면 ---------- */
+const HBVIEWS = [['forge', '🏗️ 설계소'], ['rival', '⚔️ 라이벌'], ['lic', '🪪 면허'], ['stk', '📔 스티커'], ['goal', '🎯 광장 업적'], ['quest', '📋 오늘 과제'], ['medal', '🥇 구간 메달'], ['fx', '🎆 연출'], ['trend', '📈 그래프']];
+const hbRow = (em, title, sub, right) => `<div class="row"><div class="em">${em}</div><div class="tx"><b>${title}</b><small>${sub}</small></div>${right || ''}</div>`;
+function forgeListHtml() {
+  const w = weekBlueprint();
+  const wr = S.hb.week.key === w.key ? S.hb.week : null;
+  let h = hbRow('🗓️', '이번 주 도면', `${w.bp.secs.map(secName).join(' → ')}<br>${wr && wr.best ? '내 최고 ' + fmtClock(wr.best) : '첫 정상 보상 🪙1500 + 보물 스티커'}`, '<button data-hbweek="1">도전</button>');
+  h += `<h3>📁 내 도면 (${S.hb.bps.length}/${BP_MAX})</h3>`;
+  S.hb.bps.forEach((b, i) => {
+    const r = bpRating(b), g = bpGrade(r);
+    const best = S.hb.clears[bpEncode(b)];
+    h += hbRow('🗼', esc(b.n), `${b.secs.length}구간 · <span style="color:${g.col}">${g.n} ${r}</span>${best ? ' · 최고 ' + fmtClock(best) : ''}`,
+      `<div class="two"><button data-bpplay="${i}">도전</button><button class="eq" data-bpedit="${i}">고치기</button></div>`);
+  });
+  h += '<button class="bigbtn g" data-bpnew="1">➕ 새 도면 만들기</button>';
+  h += '<h3>📨 친구 코드</h3><div class="row"><div class="tx"><input id="bpCode" maxlength="24" placeholder="T..." autocomplete="off" style="width:100%;padding:9px;border-radius:9px;border:0;font-weight:900;text-transform:uppercase"></div><button data-bpimport="1">불러오기</button></div>';
+  if (hbCodeMsg) h += `<p style="font-size:12px">${hbCodeMsg}</p>`;
+  h += '<h3>🎲 도면 뽑기</h3><div class="subtabs">' + [['쉬움', 9], ['보통', 17], ['어려움', 26], ['지옥', 40]].map(x => `<button data-bprand="${x[1]}">${x[0]}</button>`).join('') + '</div>';
+  h += '<h3>📐 예시 도면</h3>';
+  TEMPLATES.forEach((t, i) => {
+    const r = bpRating(t);
+    h += hbRow(t.em, t.n, `${t.secs.length}구간 · <span style="color:${bpGrade(r).col}">${bpGrade(r).n} ${r}</span>`, `<button data-bptpl="${i}">열기</button>`);
+  });
+  return h;
+}
+function forgeEditHtml() {
+  const b = bpEdit, r = bpRating(b), g = bpGrade(r);
+  let h = `<button class="btn" data-bpback="1">⬅️ 목록으로</button>`;
+  h += `<div class="stats"><span>📐 <b style="color:${g.col}">${g.n} ${r}</b></span><span>❤️ ${bpLives(b)}</span><span>⏱️ ${fmtClock(bpLimit(b))}</span><span>🧱 ${b.secs.length}/${BP_SECS}</span></div>`;
+  h += `<div class="row"><div class="tx"><b>공유 코드</b><small style="user-select:text;-webkit-user-select:text;font-size:15px;color:#fde047">${bpEncode(b)}</small></div></div>`;
+  h += '<button class="btn" data-bpcopy="1">📋 코드 복사</button>';
+  h += '<h3>쌓은 순서 (아래부터)</h3>';
+  b.secs.forEach((id, i) => {
+    h += `<div class="row"><div class="tx"><b>${i + 1}. ${secName(id)}</b></div><button class="eq" data-bpup="${i}">▲</button><button class="dis" data-bpdel="${i}">✕</button></div>`;
+  });
+  h += '<h3>구간 넣기</h3><div class="subtabs">' + SECTIONS.map(s => `<button data-bpadd="${s.id}">${s.em} ${s.n}</button>`).join('') + '</div>';
+  h += `<h3>변덕 (${b.mu.length}/${BP_MUS})</h3><div class="subtabs">` + MUTATORS.map(m => `<button class="${b.mu.includes(m.id) ? 'on' : ''}" data-bpmu="${m.id}">${m.n}</button>`).join('') + '</div>';
+  h += '<button class="btn" data-bpseed="1">🎲 모양 바꾸기</button>';
+  h += '<button class="btn y" data-bpsave="1">💾 저장</button><button class="btn g" data-bptry="1">▶️ 바로 도전</button>';
+  if (bpSlot >= 0) h += '<button class="btn" data-bpremove="1">🗑️ 이 도면 지우기</button>';
+  return h;
+}
+function rivalHtml() {
+  let h = `<div class="stats"><span>⚔️ ${rivalWins()}/${RIVALS.length}명 승리</span><span>라이벌보다 먼저 정상에!</span></div>`;
+  RIVALS.forEach((r, i) => {
+    const rec = S.hb.rival[r.id], open = rivalOpen(i);
+    const sub = open
+      ? `${r.secs.length}구간 · 라이벌 기록 ${fmtClock(r.pace * r.secs.length)}${rec && rec.best ? ' · 내 최고 ' + fmtClock(rec.best) : ''}<br>"${r.say}"`
+      : '앞의 라이벌을 이기면 열려요';
+    const btn = open ? `<button data-rival="${r.id}">${rec && rec.w ? '재대결' : '🪙' + fmtInt(r.coin)}</button>` : '<button class="dis">🔒</button>';
+    h += hbRow(open ? r.em : '❔', `${i + 1}. ${open ? r.n : '???'} ${rec && rec.w ? '✅' : ''}`, sub, btn);
+  });
+  return h;
+}
+function licHtml() {
+  let h = `<div class="stats"><span>⭐ ${licTotal()}/${LICENSES.length * 3}</span><span>🪙 면허 보너스 ×${licenseCoinMul().toFixed(2)}</span></div>`;
+  GRADES.forEach((g, gi) => {
+    h += `<div class="row chap"><div class="em">${g.em}</div><div class="tx"><b>${g.n} ${S.hb.grade[gi] ? '✅' : ''}</b><small>모두 합격: ${g.perk} · 칭호 [${g.title}]</small></div>${S.hb.grade[gi] ? `<button class="${S.title === g.title ? 'eq' : ''}" data-hbtitle="${g.title}">칭호</button>` : ''}</div>`;
+    if (!gradeOpen(gi)) { h += '<p style="font-size:12px;opacity:.7">앞 등급을 모두 합격하면 열려요.</p>'; return; }
+    for (const L of LICENSES.filter(x => x.g === gi)) {
+      const s = licStars(L.id);
+      h += hbRow('🪪', `${L.n} ${'★'.repeat(s)}${'☆'.repeat(3 - s)}`, `${L.secs.map(secName).join(' → ')}<br>${ruleText(L).join(' · ')}`, `<button data-lic="${L.id}">응시</button>`);
+    }
+  });
+  return h;
+}
+function stickerHtml() {
+  let h = `<div class="stats"><span>📔 ${stickerKinds()}/${STICKER_TOTAL}</span><span>🧩 조각 ${S.hb.shards}</span></div>`;
+  h += '<button class="bigbtn b" data-pack="1">📦 스티커 3장 뽑기 (🪙600)</button>';
+  ALBUMS.forEach((a, ai) => {
+    h += `<h3>${a.em} ${a.n}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px">`;
+    a.list.forEach((x, i) => {
+      const n = stickerOwned(a, i);
+      h += n
+        ? `<div style="background:#1e293b;border-radius:10px;text-align:center;padding:5px;font-size:11px"><div style="font-size:24px">${x[0]}</div>${x[1]}${n > 1 ? ' ×' + n : ''}</div>`
+        : `<button data-craftstk="${a.id}:${i}" style="background:#0b1220;border:2px dashed #475569;border-radius:10px;color:#94a3b8;font-size:11px;padding:5px;cursor:pointer"><div style="font-size:24px">❔</div>🧩${SHARDCOST[ai]}</button>`;
+    });
+    h += '</div>';
+    if (S.hb.albumGot[a.id]) h += `<button class="btn" data-hbtitle="${a.title}">🎖️ 칭호 [${a.title}] ${S.title === a.title ? '사용중' : '사용'}</button>`;
+    else if (albumFull(a)) h += `<button class="btn g" data-album="${a.id}">🎁 완성 보상 받기</button>`;
+  });
+  return h + '<p style="font-size:12px;opacity:.7">스티커는 구간을 통과하면 가끔 나와요. 중복은 조각이 되고, 조각으로 빈 칸을 채워요.</p>';
+}
+function hbGoalHtml() {
+  const v = hbValues();
+  let h = '';
+  if (S.own.title['탑의 챔피언']) h += `<button class="btn y" data-hbtitle="탑의 챔피언">👑 칭호 [탑의 챔피언] ${S.title === '탑의 챔피언' ? '사용중' : '사용'}</button>`;
+  return h + HBACHS.map(a => {
+    const done = !!S.hb.ach[a.id], p = Math.min(1, v[a.k] / a.v);
+    return `<div class="row"><div class="em">${done ? '🏅' : '🔒'}</div><div class="tx"><b>${a.n}</b><small>${Math.min(v[a.k], a.v)}/${a.v} · 🪙${fmtInt(a.coin)}</small><div class="pbar"><b style="width:${p * 100}%"></b></div></div></div>`;
+  }).join('');
+}
+function lobbyHub() {
+  let body;
+  if (hbView === 'forge') body = bpEdit ? forgeEditHtml() : forgeListHtml();
+  else if (hbView === 'rival') body = rivalHtml();
+  else if (hbView === 'lic') body = licHtml();
+  else if (hbView === 'stk') body = stickerHtml();
+  else if (hbView === 'quest') body = questHtml();
+  else if (hbView === 'medal') body = secMedalHtml();
+  else if (hbView === 'fx') body = fxHtml();
+  else if (hbView === 'trend') body = trendHtml();
+  else body = hbGoalHtml();
+  return subTabs(HBVIEWS, hbView, 'data-hbv') + body;
+}
+function wireHub(q) {
+  const on = (attr, fn) => q(`[data-${attr}]`, el => { el.onclick = () => fn(el.getAttribute('data-' + attr)); });
+  const redraw = () => { sfx(600, .05); renderLobby(); };
+  const edit = fn => v => { if (bpEdit) { fn(v); redraw(); } };
+  on('hbv', v => { hbView = v; redraw(); $('lbBody').scrollTop = 0; });
+  on('hbweek', () => startRound('weekmap'));
+  on('bpplay', i => startRound('forge', S.hb.bps[+i]));
+  on('bpedit', i => { bpSlot = +i; bpEdit = bpNew(S.hb.bps[+i]); redraw(); });
+  on('bpnew', () => { bpSlot = -1; bpEdit = bpNew(); redraw(); });
+  on('bptpl', i => { bpSlot = -1; bpEdit = bpNew(TEMPLATES[+i]); redraw(); $('lbBody').scrollTop = 0; });
+  on('bpimport', () => { const el = $('bpCode'); bpImport(el ? el.value : ''); redraw(); });
+  on('bprand', v => { bpSlot = -1; bpEdit = bpRandom(+v); redraw(); $('lbBody').scrollTop = 0; });
+  on('bpcopy', () => bpCopy());
+  on('bpback', () => { bpEdit = null; bpSlot = -1; redraw(); });
+  on('bpadd', edit(id => {
+    if (bpEdit.secs.length >= BP_SECS) toast(`구간은 ${BP_SECS}개까지!`);
+    else bpEdit.secs.push(id);
+  }));
+  on('bpdel', edit(i => {
+    if (bpEdit.secs.length <= 1) toast('구간이 하나는 있어야 해요');
+    else bpEdit.secs.splice(+i, 1);
+  }));
+  on('bpup', edit(i => {
+    const k = +i, j = (k + 1) % bpEdit.secs.length;
+    const t = bpEdit.secs[k];
+    bpEdit.secs[k] = bpEdit.secs[j];
+    bpEdit.secs[j] = t;
+  }));
+  on('bpmu', edit(id => {
+    const at = bpEdit.mu.indexOf(id);
+    if (at >= 0) bpEdit.mu.splice(at, 1);
+    else if (bpEdit.mu.length < BP_MUS) bpEdit.mu.push(id);
+    else toast(`변덕은 ${BP_MUS}개까지!`);
+  }));
+  on('bpseed', edit(() => { bpEdit.seed = ri(1, 46000); }));
+  on('bpsave', () => { bpSave(); redraw(); });
+  on('bptry', () => { if (bpEdit) startRound('forge', bpEdit); });
+  on('bpremove', () => {
+    if (bpSlot >= 0) S.hb.bps.splice(bpSlot, 1);
+    bpEdit = null;
+    bpSlot = -1;
+    saveNow();
+    redraw();
+  });
+  on('rival', id => startRound('rival', id));
+  on('lic', id => startRound('license', id));
+  on('pack', () => { buyStickerPack(); renderLobby(); });
+  on('craftstk', v => { const [id, i] = v.split(':'); stickerCraft(id, +i); renderLobby(); });
+  on('album', id => { claimAlbum(id); renderLobby(); });
+  on('hbtitle', t => {
+    if (!S.own.title[t]) return;
+    S.title = t;
+    setNameTag();
+    saveNow();
+    redraw();
+  });
+}
+
+/* =====================================================================
+   16. 연출 꾸미기 · 구간 메달 · 광장 일일 과제 · 기록 그래프
+   ===================================================================== */
+const { FXSLOTS, FXLIST, SECPAR, SECMEDAL, HBQUESTS } = D;
+const FXMAP = {};
+FXLIST.forEach(f => { FXMAP[f.id] = f; });
+let fxGround = true, fxVy = 0, fxJumps = 0, fxGems = 0;
+
+/* ---------- 연출 ---------- */
+const fxOwned = id => !!S.hb.fxOwn[id];
+const fxOn = slot => {
+  const f = FXMAP[S.hb.fxUse[slot]];
+  return f && f.s === slot && fxOwned(f.id) ? f : null;
+};
+function fxBurst(f, x, y, z, scale) {
+  if (!f || !S.set.quality) return;
+  const per = Math.max(2, Math.round(f.n2 * (scale || 1) / f.col.length));
+  for (const col of f.col) puff(x, y, z, col, per, f.spd, f.sz);
+}
+function fxPlay(slot, scale) {
+  const f = fxOn(slot);
+  if (!f) return false;
+  fxBurst(f, P.x, P.y + (slot === 'win' ? 2.2 : .25), P.z, scale);
+  return true;
+}
+function fxCeremony() {
+  const f = fxOn('win');
+  if (!f) return;
+  for (let k = 0; k < 4; k++) {
+    setTimeout(() => {
+      if (W && W.goal) fxBurst(f, W.goal.x + rnd(-2, 2), W.goal.y + rnd(2, 5), W.goal.z + rnd(-2, 2), .8);
+      sfx(500 + k * 180, .12, 'triangle', .04);
+    }, k * 260);
+  }
+}
+/* 매 프레임: 점프 · 착지 순간을 알아내서 연출과 과제에 반영 */
+function fxTick() {
+  if (MT.state !== 'run' || P.dead) return;
+  if (fxGround && !P.grounded && P.vy > 3) fxPlay('jump');
+  if (!fxGround && P.grounded && fxVy < -9) fxPlay('land');
+  fxGround = P.grounded;
+  fxVy = P.vy;
+  if (MT.jumps > fxJumps) questBump('q_jump', MT.jumps - fxJumps);
+  fxJumps = MT.jumps;
+  const gems = MT.gems | 0;
+  if (gems > fxGems) questBump('q_gem', gems - fxGems);
+  fxGems = gems;
+}
+function fxReset() {
+  fxGround = true;
+  fxVy = 0;
+  fxJumps = 0;
+  fxGems = 0;
+}
+function fxShop(id) {
+  const f = FXMAP[id];
+  if (!f) return false;
+  if (!fxOwned(id)) {
+    if (S.coins < f.price) { errSfx(); toast('동전이 부족해요'); return false; }
+    S.coins -= f.price;
+    S.hb.fxOwn[id] = 1;
+    S.hb.fxUse[f.s] = id;
+    jingle();
+  } else if (S.hb.fxUse[f.s] === id) delete S.hb.fxUse[f.s];
+  else S.hb.fxUse[f.s] = id;
+  saveNow();
+  return true;
+}
+
+/* ---------- 구간 기록 메달 ---------- */
+function secPar(sid) {
+  const s = SECTIONS[secIdx(sid)];
+  return SECPAR[clamp((s && s.hard) || 2, 1, 4)];
+}
+function secMedalOf(sid) {
+  const r = S.sec[sid];
+  if (!r || !r.best) return -1;
+  return secPar(sid).findIndex(t => r.best <= t);
+}
+const secClaimed = sid => (S.hb.secMedal[sid] == null ? 3 : S.hb.secMedal[sid]);
+/* 새로 딴 등급까지의 보상을 합쳐서 돌려줘요 */
+function secPending(sid) {
+  const now = secMedalOf(sid);
+  if (now < 0) return 0;
+  let sum = 0;
+  for (let m = now; m < secClaimed(sid); m++) sum += SECMEDAL[m].coin;
+  return sum;
+}
+function claimSecMedals() {
+  let sum = 0, n = 0;
+  for (const s of SECTIONS) {
+    const c = secPending(s.id);
+    if (!c) continue;
+    sum += c;
+    n++;
+    S.hb.secMedal[s.id] = secMedalOf(s.id);
+  }
+  if (!sum) { toast('받을 메달 보상이 없어요'); return 0; }
+  S.coins += sum;
+  bigJingle();
+  toast(`🏅 구간 메달 ${n}개 보상 +🪙${fmtInt(sum)}`);
+  saveNow();
+  return sum;
+}
+function secMedalHtml() {
+  const total = SECTIONS.reduce((n, s) => n + secPending(s.id), 0);
+  const golds = SECTIONS.filter(s => secMedalOf(s.id) === 0).length;
+  let h = `<div class="stats"><span>🥇 금 ${golds}/${SECTIONS.length}</span><span>받을 보상 🪙${fmtInt(total)}</span></div>`;
+  h += `<button class="bigbtn ${total ? 'g' : 'b'}" data-secclaim="1">🏅 메달 보상 모두 받기</button>`;
+  for (const s of SECTIONS) {
+    const r = S.sec[s.id], m = secMedalOf(s.id), par = secPar(s.id);
+    const next = m < 0 ? par[2] : m > 0 ? par[m - 1] : 0;
+    const sub = r && r.best
+      ? `내 기록 ${r.best.toFixed(1)}초${next ? ` · 다음 메달 ${next}초` : ' · 최고 등급!'}`
+      : `동메달 ${par[2]}초 · 은 ${par[1]}초 · 금 ${par[0]}초`;
+    h += hbRow(m >= 0 ? SECMEDAL[m].em : s.em, s.n, sub, `<button class="eq" data-tn="${s.id}">연습</button>`);
+  }
+  return h;
+}
+
+/* ---------- 일일 과제 ---------- */
+function questRoll() {
+  const day = today();
+  if (S.hb.quest && S.hb.quest.day === day && Array.isArray(S.hb.quest.list)) return S.hb.quest;
+  const R = mulberry(hashStr('toh-quest-' + day));
+  const pool = HBQUESTS.slice();
+  const list = [];
+  while (list.length < 3 && pool.length) {
+    const q = pool.splice(Math.floor(R() * pool.length), 1)[0];
+    const hard = R() < .4 ? 1 : 0;
+    list.push({ id: q.id, goal: q.goals[hard], coin: q.coin * (hard + 1), p: 0, got: 0 });
+  }
+  S.hb.quest = { day, list, bonus: 0 };
+  return S.hb.quest;
+}
+function questBump(id, n) {
+  const q = questRoll();
+  for (const it of q.list) {
+    if (it.id !== id || it.p >= it.goal) continue;
+    it.p = Math.min(it.goal, it.p + n);
+    if (it.p >= it.goal) {
+      const def = HBQUESTS.find(x => x.id === id);
+      feed(`📋 과제 완료: ${def.n}`, '#86efac');
+    }
+  }
+}
+function questClaim(i) {
+  const q = questRoll();
+  const it = q.list[i];
+  if (!it || it.got || it.p < it.goal) return false;
+  it.got = 1;
+  S.coins += it.coin;
+  addXp(40);
+  jingle();
+  if (!q.bonus && q.list.every(x => x.got)) {
+    q.bonus = 1;
+    const g = giveSticker(null, true);
+    toast(`🎁 오늘 과제 완주! ${g.album.list[g.i][0]} 스티커`, 2600);
+  }
+  saveNow();
+  return true;
+}
+function questHtml() {
+  const q = questRoll();
+  let h = '<p style="font-size:12px;opacity:.85">매일 3개! 모두 받으면 스티커를 하나 더 줘요.</p>';
+  q.list.forEach((it, i) => {
+    const def = HBQUESTS.find(x => x.id === it.id);
+    if (!def) return;
+    const btn = it.got ? '<button class="dis">완료</button>' : it.p >= it.goal ? `<button data-hbq="${i}">받기</button>` : '<button class="dis">진행중</button>';
+    h += `<div class="row"><div class="em">${def.em}</div><div class="tx"><b>${def.n} ${it.p}/${it.goal}</b><small>🪙${fmtInt(it.coin)}</small><div class="pbar"><b style="width:${it.p / it.goal * 100}%"></b></div></div>${btn}</div>`;
+  });
+  return h;
+}
+
+/* ---------- 최근 기록 그래프 ---------- */
+function trendData() {
+  return S.hist.slice(0, 12).reverse().map(r => ({
+    ratio: r.n ? clamp(r.s / r.n, 0, 1) : 0,
+    win: !!r.w,
+    falls: r.f | 0,
+    mode: r.m
+  }));
+}
+function trendHtml() {
+  const data = trendData();
+  if (!data.length) return '<p style="text-align:center;opacity:.8">탑을 한 번 오르면 그래프가 생겨요</p>';
+  const bars = data.map(d => `<div title="${d.mode}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:90px"><div style="height:${Math.max(4, d.ratio * 100)}%;background:${d.win ? '#4ade80' : '#f97316'};border-radius:4px 4px 0 0"></div></div>`).join('');
+  const wins = data.filter(d => d.win).length;
+  const avgFall = data.reduce((n, d) => n + d.falls, 0) / data.length;
+  const half = Math.floor(data.length / 2);
+  const avg = list => list.reduce((n, d) => n + d.ratio, 0) / Math.max(1, list.length);
+  const diff = avg(data.slice(half)) - avg(data.slice(0, half));
+  const word = data.length < 4 ? '기록을 모으는 중' : diff > .08 ? '📈 실력이 늘고 있어요!' : diff < -.08 ? '📉 잠깐 쉬어 가도 좋아요' : '➡️ 꾸준해요';
+  return `<h3>최근 ${data.length}판</h3><div style="display:flex;gap:4px;background:#1e293b;border-radius:12px;padding:8px">${bars}</div>`
+    + `<div class="stats"><span>🏆 정상 ${wins}번</span><span>💥 판당 추락 ${avgFall.toFixed(1)}</span><span>${word}</span></div>`;
+}
+function fxHtml() {
+  let h = '<p style="font-size:12px;opacity:.85">칸마다 하나씩 장착해요. 다시 누르면 해제돼요.</p>';
+  for (const [slot, name] of FXSLOTS) {
+    h += `<h3>${name}</h3>`;
+    for (const f of FXLIST.filter(x => x.s === slot)) {
+      const own = fxOwned(f.id), on = S.hb.fxUse[slot] === f.id;
+      const dots = f.col.map(c => `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c};margin-right:3px"></span>`).join('');
+      h += hbRow(f.em, f.n, dots, `<button class="${on ? 'eq' : ''}" data-fx="${f.id}">${on ? '장착중' : own ? '장착' : '🪙 ' + fmtInt(f.price)}</button>`);
+    }
+  }
+  return h;
+}
+function wireHubExtra(q) {
+  const on = (attr, fn) => q(`[data-${attr}]`, el => { el.onclick = () => fn(el.getAttribute('data-' + attr)); });
+  on('fx', id => { fxShop(id); renderLobby(); });
+  on('secclaim', () => { claimSecMedals(); renderLobby(); });
+  on('hbq', i => { questClaim(+i); renderLobby(); });
+}
 
 /* =====================================================================
    13. 메시지 (사블록스)
