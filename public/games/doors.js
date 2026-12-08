@@ -8494,6 +8494,1212 @@ DOOR_NEWS.push(
 HUB_ITEMS.push(['mnForge', '⛏️', '갱도 대장간', () => MN_FORGE_IDS.some(mnCanForge)]);
 window.__doorsMine = { get MN() { return MN; }, get S() { return S; }, P, UI, mnStart, mnTick, mnInteract, mnUseTool, mnExtract, mnDie, mnDescend, mnEnterFloor, mnMakeLevel, mnFlood, mnLeave, mnDoForge, mnBuyTool, mnSellOre, mnTrade, mnGoals, mnClaimBook, mnTakeBoon, mnExplode, mnNoise, openPanel: k => openPanel(k), showLobby: () => showLobby(), startRun: () => startRun(), closePanel, mergeSave: s => mergeSave(s), MN_FORGE_IDS, MN_BOONS, MN_ORE_IDS };
 /* ============================================================
+   🌙 야간 경비실: 감시 카메라로 밤 손님을 살피며 아침 6시까지 버티는 모드
+   - 로비의 🌙 버튼이나 🏅 더보기에서 들어가요. 100개의 방 도전과는 따로예요.
+   - 전력을 쓰는 문·덮개·카메라·불빛을 아껴 써야 해요.
+   ============================================================ */
+const NW_HOUR = 30;                 // 게임 속 1시간 = 30초
+const NW_END = 6;
+const NW_DRAIN = { base: 0.14, door: 0.5, cam: 0.2, light: 0.5, cat: 0.55 };
+const NW_GUEST_IDS = Object.keys(DOORS_DATA.guests);
+const NW_CAM_IDS = Object.keys(DOORS_DATA.cams);
+let NW = null;                      // 진행 중인 근무
+const NWUI = {};
+const NW_CUSTOM = {};
+NW_GUEST_IDS.forEach(id => { NW_CUSTOM[id] = 3; });
+
+function nwDefault() {
+  return { stars: {}, gear: {}, spent: 0, best: 0, day: '', met: {}, shifts: 0, wins: 0, fails: 0, answered: 0 };
+}
+function nwFill(v) {
+  const out = Object.assign(nwDefault(), v && typeof v === 'object' ? v : {});
+  ['stars', 'gear', 'met'].forEach(k => { if (!out[k] || typeof out[k] !== 'object') out[k] = {}; });
+  ['spent', 'best', 'shifts', 'wins', 'fails', 'answered'].forEach(k => { out[k] = Math.max(0, +out[k] || 0); });
+  Object.keys(out.stars).forEach(k => { out.stars[k] = Math.max(0, Math.min(3, out.stars[k] | 0)); });
+  if (typeof out.day !== 'string') out.day = '';
+  return out;
+}
+S.nw = nwDefault();
+const _mergeSaveNw = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveNw(save);
+  S.nw = nwFill(save && save.nw);
+};
+
+// ---------- 별 · 장비 ----------
+function nwStarTotal() { return DOORS_DATA.nights.reduce((a, n, k) => a + (S.nw.stars[k] | 0), 0); }
+function nwStarFree() { return Math.max(0, nwStarTotal() - S.nw.spent); }
+function nwGearLv(id) { return Math.min(DOORS_DATA.gear[id].max, S.nw.gear[id] | 0); }
+function nwBuyGear(id) {
+  const d = DOORS_DATA.gear[id];
+  if (!d) return false;
+  const lv = nwGearLv(id);
+  if (lv >= d.max || nwStarFree() < d.cost[lv]) return false;
+  S.nw.spent += d.cost[lv];
+  S.nw.gear[id] = lv + 1;
+  Snd.gold(); persist();
+  return true;
+}
+function nwUnlocked(k) { return k === 0 || (S.nw.stars[k - 1] | 0) > 0; }
+function nwCustomOpen() { return (S.nw.stars[4] | 0) > 0; }
+
+// ---------- 근무 시작 ----------
+function nwNewGuest(id, ai) {
+  const d = DOORS_DATA.guests[id];
+  const route = d.routes[Math.floor(Math.random() * d.routes.length)];
+  return { id, ai, route, at: 0, t: 0, wait: 0, knock: 0, mood: 0, rush: false };
+}
+function nwNewShift(night, custom) {
+  const ai = custom || DOORS_DATA.nights[night].ai;
+  const guests = NW_GUEST_IDS.filter(id => ai[id] > 0).map(id => nwNewGuest(id, ai[id]));
+  const max = 100 + 8 * nwGearLv('battery');
+  return {
+    night, custom: custom ? Object.assign({}, custom) : null, t: 0, power: max, max, cam: null, last: 'lobby',
+    door: { L: false, R: false, V: false }, light: { L: 0, R: 0 }, guests, over: false, win: false, by: '',
+    call: null, nextCall: 22 + Math.random() * 16, staticT: 0, musicCd: 0, log: [], blocked: 0, hourSeen: 0
+  };
+}
+function nwHour() { return Math.min(NW_END, Math.floor(NW.t / NW_HOUR)); }
+function nwClock() { const h = nwHour(); return (h === 0 ? '밤 12' : '새벽 ' + h) + '시'; }
+function nwLog(text) {
+  NW.log.unshift(nwClock() + ' · ' + text);
+  if (NW.log.length > 4) NW.log.pop();
+}
+function nwRoom(g) { return g.route[g.at]; }
+function nwAtDoor(g) { return g.at === g.route.length - 1; }
+function nwSide(g) { return DOORS_DATA.cams[g.route[g.route.length - 1]].door; }
+function nwGuestsIn(room) { return NW.guests.filter(g => nwRoom(g) === room); }
+
+// ---------- 조작 ----------
+function nwToggleDoor(side) {
+  if (!NW || NW.over) return false;
+  if (NW.power <= 0) { SBX.toast('🪫 전기가 없어서 움직이지 않아요', '#f87171'); return false; }
+  NW.door[side] = !NW.door[side];
+  Snd.door(); nwDraw();
+  return NW.door[side];
+}
+function nwLight(side) {
+  if (!NW || NW.over || NW.power <= 0 || side === 'V') return false;
+  NW.light[side] = 1.4;
+  Snd.tone(620, 0.1, 'sine', 0.05);
+  NW.guests.forEach(g => {
+    if (g.id !== 'cat' || !nwAtDoor(g) || nwSide(g) !== side) return;
+    nwSendHome(g);
+    nwLog('🐈‍⬛ 고양이가 불빛에 놀라 도망갔어요');
+    Snd.tone(900, 0.2, 'triangle', 0.06, -500);
+  });
+  nwDraw();
+  return true;
+}
+function nwSetCam(id) {
+  if (!NW || NW.over) return;
+  if (id && NW.power <= 0) { SBX.toast('🪫 카메라가 꺼졌어요', '#f87171'); return; }
+  NW.cam = id && DOORS_DATA.cams[id] ? id : null;
+  if (NW.cam) {
+    NW.last = NW.cam;
+    nwGuestsIn(NW.cam).forEach(g => { S.nw.met[g.id] = 1; });
+  }
+  Snd.tone(240, 0.05, 'square', 0.03);
+  nwDraw();
+}
+function nwMusic() {
+  if (!NW || NW.over || NW.cam !== 'ballroom' || NW.musicCd > 0) return false;
+  const g = NW.guests.find(x => x.id === 'pianist');
+  NW.musicCd = 3;
+  [523, 659, 587, 440].forEach((f, k) => setTimeout(() => Snd.tone(f, 0.25, 'triangle', 0.05), k * 150));
+  if (g && !g.rush) g.mood = Math.max(0, g.mood - 34 * (1 + 0.25 * nwGearLv('box')));
+  nwDraw();
+  return true;
+}
+function nwAnswer() {
+  if (!NW || NW.over || !NW.call) return false;
+  const c = NW.call.def;
+  NW.power = Math.min(NW.max, NW.power + c.power);
+  if (c.static) NW.staticT = 0;
+  nwLog(c.e + ' ' + c.say);
+  S.nw.answered++;
+  NW.call = null;
+  Snd.gold(); nwDraw();
+  return true;
+}
+
+// ---------- 손님 움직임 ----------
+function nwSendHome(g) {
+  g.at = 0; g.t = 0; g.wait = 0; g.knock = 0; g.rush = false; g.mood = 0;
+  const routes = DOORS_DATA.guests[g.id].routes;
+  g.route = routes[Math.floor(Math.random() * routes.length)];
+}
+function nwArrive(g) {
+  const d = DOORS_DATA.guests[g.id];
+  g.wait = 0; g.knock = 0;
+  if (!nwGearLv('chime')) return;
+  Snd.tone(880, 0.12, 'sine', 0.07); setTimeout(() => Snd.tone(660, 0.18, 'sine', 0.07), 130);
+  nwLog('🔔 ' + DOORS_DATA.doors[nwSide(g)] + ' 앞에 ' + d.n);
+}
+function nwAdvance(g) {
+  if (nwAtDoor(g)) return;
+  g.at++;
+  if (NW.cam === nwRoom(g)) S.nw.met[g.id] = 1;
+  if (nwAtDoor(g)) nwArrive(g);
+}
+function nwStepAtDoor(g, dt) {
+  const d = DOORS_DATA.guests[g.id], side = nwSide(g);
+  if (g.id === 'cat') return;
+  if (NW.door[side]) {
+    g.knock += dt;
+    g.wait = 0;
+    if (g.knock >= d.knock) {
+      NW.blocked++;
+      nwLog(d.e + ' ' + d.n + '이(가) 돌아갔어요');
+      nwSendHome(g);
+    }
+    return;
+  }
+  g.wait += dt;
+  if (g.wait >= Math.max(2.5, d.wait - g.ai * 0.18)) nwFinish(false, g.id);
+}
+function nwStepGuest(g, dt) {
+  const d = DOORS_DATA.guests[g.id];
+  if (g.id === 'pianist' && !g.rush) {
+    g.mood += dt * (0.8 + g.ai * 0.34 + nwHour() * 0.15);
+    if (g.mood >= 100) { g.mood = 100; g.rush = true; g.t = 0; nwLog('🎩 피아노 신사가 연회장을 나섰어요!'); Snd.warn(); }
+    return;
+  }
+  if (nwAtDoor(g)) { nwStepAtDoor(g, dt); return; }
+  if (g.id === 'doll' && NW.cam === nwRoom(g) && NW.staticT <= 0) { g.t = 0; return; }
+  g.t += dt;
+  if (g.t < d.every) return;
+  g.t = 0;
+  const chance = g.id === 'pianist' ? 1 : Math.min(0.95, (g.ai + nwHour() * 0.5) / 11);
+  if (Math.random() < chance) nwAdvance(g);
+}
+function nwDrainRate() {
+  let r = NW_DRAIN.base;
+  const shut = ['L', 'R', 'V'].filter(k => NW.door[k]).length;
+  r += shut * NW_DRAIN.door * (1 - 0.15 * nwGearLv('hinge'));
+  if (NW.cam) r += NW_DRAIN.cam * (1 - 0.3 * nwGearLv('lens'));
+  r += ['L', 'R'].filter(k => NW.light[k] > 0).length * NW_DRAIN.light;
+  r += NW.guests.filter(g => g.id === 'cat' && nwAtDoor(g)).length * NW_DRAIN.cat;
+  return r;
+}
+function nwStepCall(dt) {
+  if (NW.call) {
+    NW.call.t -= dt;
+    if (NW.call.t > 0) return;
+    const c = NW.call.def;
+    if (c.fail) { NW.power = Math.max(0, NW.power + c.fail); nwLog(c.e + ' 놓쳐서 전력이 줄었어요'); }
+    NW.call = null;
+    return;
+  }
+  NW.nextCall -= dt;
+  if (NW.nextCall > 0) return;
+  NW.nextCall = 26 + Math.random() * 18;
+  const def = DOORS_DATA.calls[Math.floor(Math.random() * DOORS_DATA.calls.length)];
+  NW.call = { def, t: 8 };
+  if (def.static) NW.staticT = def.static;
+  Snd.tone(1046, 0.1, 'square', 0.04); setTimeout(() => Snd.tone(1046, 0.1, 'square', 0.04), 180);
+}
+function nwBlackout() {
+  NW.power = 0;
+  NW.cam = null;
+  NW.door.L = NW.door.R = NW.door.V = false;
+  NW.light.L = NW.light.R = 0;
+  nwLog('🪫 정전! 문이 모두 열렸어요');
+  Snd.tone(90, 1.2, 'sawtooth', 0.1, -50);
+}
+function nwStep(dt) {
+  if (!NW || NW.over) return;
+  NW.t += dt;
+  if (NW.t >= NW_END * NW_HOUR) { nwFinish(true); return; }
+  if (nwHour() > NW.hourSeen) { NW.hourSeen = nwHour(); nwLog('🕰️ 종이 ' + NW.hourSeen + '번 울렸어요'); Snd.tone(330, 0.5, 'sine', 0.06); }
+  NW.light.L = Math.max(0, NW.light.L - dt);
+  NW.light.R = Math.max(0, NW.light.R - dt);
+  NW.staticT = Math.max(0, NW.staticT - dt);
+  NW.musicCd = Math.max(0, NW.musicCd - dt);
+  if (NW.power > 0) {
+    NW.power -= nwDrainRate() * dt;
+    if (NW.power <= 0) nwBlackout();
+  }
+  nwStepCall(dt);
+  for (const g of NW.guests) {
+    if (NW.over) return;
+    nwStepGuest(g, dt);
+  }
+}
+
+// ---------- 결과 / 보상 ----------
+function nwStarsFor(ratio) { return ratio >= 0.4 ? 3 : ratio >= 0.18 ? 2 : 1; }
+function nwReward() {
+  const out = { gold: 0, stars: 0, score: 0, record: false };
+  if (NW.custom) {
+    const levels = NW_GUEST_IDS.reduce((a, id) => a + (NW.custom[id] | 0), 0);
+    out.score = levels * 10 + Math.round(NW.power);
+    if (out.score > S.nw.best) {
+      out.gold = Math.round((out.score - S.nw.best) * 2);
+      out.record = true;
+      S.nw.best = out.score;
+    }
+    return out;
+  }
+  const k = NW.night, prev = S.nw.stars[k] | 0;
+  out.stars = nwStarsFor(NW.power / NW.max);
+  if (!prev) out.gold += DOORS_DATA.nights[k].gold;
+  if (out.stars > prev) {
+    out.gold += (out.stars - prev) * 40;
+    S.nw.stars[k] = out.stars;
+  }
+  // 다시 근무한 수당은 하루 한 번만
+  if (prev && S.nw.day !== dayStr()) { out.gold += 80; S.nw.day = dayStr(); }
+  return out;
+}
+function nwFinish(win, by) {
+  if (!NW || NW.over) return;
+  NW.over = true; NW.win = win; NW.by = by || '';
+  NW.cam = null;
+  let res = null;
+  if (win) {
+    S.nw.wins++;
+    res = nwReward();
+    S.gold += res.gold; S.totalGold += res.gold;
+    Snd.win();
+  } else {
+    S.nw.fails++;
+    if (by) S.nw.met[by] = 1;
+    Snd.tone(700, 0.3, 'triangle', 0.1, 300);
+  }
+  checkAch(); persist();
+  nwShowEnd(res);
+}
+
+// ---------- 화면 만들기 ----------
+function nwButton(label, fn, style) {
+  const b = el('button', { className: 'btn', style: 'padding:11px 8px;font-size:14px;touch-action:manipulation;' + (style || '') }, label);
+  b.onclick = fn;
+  return b;
+}
+function nwBuildUi() {
+  if (NWUI.root) return;
+  NWUI.root = el('div', { id: 'nwRoot', style: 'position:fixed;inset:0;z-index:24;background:#070a14;display:none;overflow:auto;padding:8px' });
+  const wrap = el('div', { style: 'max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:6px' });
+  NWUI.top = el('div', { style: 'display:flex;gap:8px;align-items:center;font-weight:900;font-size:14px;flex-wrap:wrap' });
+  NWUI.clock = el('span', {});
+  NWUI.power = el('span', { style: 'flex:1' });
+  NWUI.quit = nwButton('🚪 퇴근', () => nwExit(), 'background:#475569;padding:7px 10px');
+  NWUI.top.append(NWUI.clock, NWUI.power, NWUI.quit);
+  NWUI.view = el('canvas', { width: 640, height: 330, style: 'width:100%;max-height:44vh;object-fit:contain;border:3px solid #334155;border-radius:12px;background:#000;touch-action:manipulation' });
+  NWUI.view.addEventListener('pointerdown', e => {
+    if (!NW || NW.cam) return;
+    const r = NWUI.view.getBoundingClientRect();
+    nwTapOffice((e.clientX - r.left) / r.width);
+  });
+  NWUI.cams = el('div', { style: 'display:grid;grid-template-columns:repeat(5,1fr);gap:4px' });
+  NWUI.camBtn = {};
+  ['office'].concat(NW_CAM_IDS).forEach(id => {
+    const label = id === 'office' ? '🪑 경비실' : '📹 ' + DOORS_DATA.cams[id].n;
+    const b = nwButton(label, () => nwSetCam(id === 'office' ? null : id), 'font-size:12px;padding:10px 2px');
+    b.dataset.cam = id;
+    NWUI.camBtn[id] = b;
+    NWUI.cams.appendChild(b);
+  });
+  const ctl = el('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:5px' });
+  NWUI.doorL = nwButton('', () => nwToggleDoor('L'));
+  NWUI.doorV = nwButton('', () => nwToggleDoor('V'));
+  NWUI.doorR = nwButton('', () => nwToggleDoor('R'));
+  NWUI.lightL = nwButton('💡 왼쪽 불빛', () => nwLight('L'), 'background:#a16207');
+  NWUI.music = nwButton('🎵 자장가', () => nwMusic(), 'background:#7c3aed');
+  NWUI.lightR = nwButton('💡 오른쪽 불빛', () => nwLight('R'), 'background:#a16207');
+  ctl.append(NWUI.doorL, NWUI.doorV, NWUI.doorR, NWUI.lightL, NWUI.music, NWUI.lightR);
+  NWUI.call = nwButton('', () => nwAnswer(), 'background:#0891b2;display:none');
+  NWUI.log = el('div', { style: 'font-size:12px;opacity:.8;line-height:1.5;min-height:56px' });
+  NWUI.end = el('div', { style: 'display:none;position:fixed;inset:0;background:#000d;align-items:center;justify-content:center;padding:14px' });
+  wrap.append(NWUI.top, NWUI.view, NWUI.call, ctl, NWUI.cams, NWUI.log);
+  NWUI.root.append(wrap, NWUI.end);
+  document.body.appendChild(NWUI.root);
+}
+function nwTapOffice(fx) {
+  if (fx < 0.22) nwToggleDoor('L');
+  else if (fx > 0.78) nwToggleDoor('R');
+}
+
+// ---------- 화면 그리기 ----------
+function nwEmoji(c, e, x, y, size, alpha) {
+  c.globalAlpha = alpha === undefined ? 1 : alpha;
+  c.font = size + 'px system-ui, sans-serif';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = '#fff';
+  c.fillText(e, x, y);
+  c.globalAlpha = 1;
+}
+function nwDrawMiniMap(c) {
+  const ox = 505, oy = 10, w = 125, h = 105;
+  c.fillStyle = '#000b'; c.fillRect(ox, oy, w, h);
+  NW_CAM_IDS.forEach(id => {
+    const d = DOORS_DATA.cams[id];
+    c.fillStyle = id === NW.last ? '#4ade80' : '#64748b';
+    c.fillRect(ox + d.x * w / 100 - 7, oy + d.y * h / 100 - 4, 14, 9);
+  });
+  c.fillStyle = '#facc15';
+  c.fillRect(ox + w / 2 - 10, oy + h - 14, 20, 10);
+}
+function nwDrawCam(c, W, H) {
+  const d = DOORS_DATA.cams[NW.cam];
+  c.fillStyle = d.wall; c.fillRect(0, 0, W, H);
+  c.fillStyle = d.floor;
+  c.beginPath(); c.moveTo(0, H); c.lineTo(150, 190); c.lineTo(W - 150, 190); c.lineTo(W, H); c.fill();
+  c.fillStyle = '#0006'; c.fillRect(150, 50, W - 300, 140);
+  d.props.forEach((p, k) => nwEmoji(c, p, 110 + k * 210, 160 + (k % 2) * 40, 54, 0.85));
+  nwGuestsIn(NW.cam).forEach((g, k) => {
+    const def = DOORS_DATA.guests[g.id];
+    const bob = Math.sin(NW.t * 2 + k) * (g.id === 'doll' ? 0 : 8);
+    c.fillStyle = def.color + '33';
+    c.beginPath(); c.arc(230 + k * 100, 230 + bob, 56, 0, 7); c.fill();
+    nwEmoji(c, def.e, 230 + k * 100, 230 + bob, 78);
+  });
+  if (NW.cam === 'ballroom') {
+    const p = NW.guests.find(g => g.id === 'pianist');
+    if (p) {
+      c.fillStyle = '#0009'; c.fillRect(16, H - 40, 220, 24);
+      c.fillStyle = p.mood > 70 ? '#f87171' : '#a78bfa'; c.fillRect(20, H - 36, 212 * p.mood / 100, 16);
+      nwEmoji(c, p.rush ? '🎩 나갔어요!' : '심심함', 126, H - 28, 13);
+    }
+  }
+  c.fillStyle = '#fff'; c.font = 'bold 18px system-ui'; c.textAlign = 'left'; c.fillText('● ' + d.n, 14, 22);
+  const noise = NW.staticT > 0 ? 340 : 40;
+  for (let k = 0; k < noise; k++) {
+    c.fillStyle = Math.random() < 0.5 ? '#ffffff33' : '#00000055';
+    c.fillRect(Math.random() * W, Math.random() * H, NW.staticT > 0 ? 26 : 3, 2);
+  }
+  nwDrawMiniMap(c);
+}
+function nwDrawDoorway(c, side, x) {
+  const shut = NW.door[side], lit = NW.light[side] > 0;
+  c.fillStyle = lit ? '#fde68a' : '#02030a';
+  c.fillRect(x, 50, 120, 240);
+  const g = NW.guests.find(v => nwAtDoor(v) && nwSide(v) === side);
+  if (g && !shut) nwEmoji(c, DOORS_DATA.guests[g.id].e, x + 60, 180, 70, lit ? 1 : 0.22);
+  if (shut) {
+    c.fillStyle = '#7c4a21'; c.fillRect(x, 50, 120, 240);
+    c.fillStyle = '#facc15'; c.beginPath(); c.arc(side === 'L' ? x + 100 : x + 20, 175, 8, 0, 7); c.fill();
+    if (g && g.knock > 0) nwEmoji(c, '똑똑!', x + 60, 90 + Math.sin(NW.t * 20) * 4, 24);
+  }
+  c.strokeStyle = '#a16207'; c.lineWidth = 8; c.strokeRect(x, 50, 120, 240);
+}
+function nwDrawOffice(c, W, H) {
+  c.fillStyle = NW.power > 0 ? '#1e293b' : '#05060a'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#3b2616'; c.fillRect(0, 290, W, H - 290);
+  nwDrawDoorway(c, 'L', 16);
+  nwDrawDoorway(c, 'R', W - 136);
+  c.fillStyle = NW.door.V ? '#94a3b8' : '#000'; c.fillRect(260, 24, 120, 54);
+  const sock = NW.guests.find(g => nwAtDoor(g) && nwSide(g) === 'V');
+  if (sock && !NW.door.V) nwEmoji(c, '👀', 320, 52, 30, 0.5 + 0.4 * Math.sin(NW.t * 3));
+  if (NW.door.V) for (let k = 0; k < 4; k++) { c.fillStyle = '#334155'; c.fillRect(270, 32 + k * 11, 100, 4); }
+  c.fillStyle = '#6b4425'; c.fillRect(200, 240, 240, 55);
+  nwEmoji(c, '🖥️', 320, 215, 70); nwEmoji(c, '☕', 238, 226, 34); nwEmoji(c, '🔦', 405, 228, 34);
+  nwEmoji(c, NW.power > 0 ? '양옆 문을 눌러 여닫아요' : '🪫 정전… 조용히 아침을 기다려요', 320, 130, 16, 0.8);
+}
+function nwDraw() {
+  if (!NW || !NWUI.root) return;
+  const cv = NWUI.view, c = cv.getContext('2d');
+  if (NW.cam) nwDrawCam(c, cv.width, cv.height);
+  else nwDrawOffice(c, cv.width, cv.height);
+  const pct = Math.max(0, NW.power / NW.max * 100);
+  NWUI.clock.textContent = '🕰️ ' + nwClock() + (NW.custom ? ' · 자유 근무' : ' · ' + (NW.night + 1) + '일차');
+  NWUI.power.textContent = '🔋 ' + Math.ceil(pct) + '%  (소모 ' + (NW.power > 0 ? nwDrainRate().toFixed(2) : '0') + '/초)';
+  NWUI.power.style.color = pct < 20 ? '#f87171' : pct < 45 ? '#fbbf24' : '#86efac';
+  ['L', 'V', 'R'].forEach(k => {
+    const b = NWUI['door' + k], shut = NW.door[k];
+    b.textContent = (shut ? '🔒 ' : '🔓 ') + DOORS_DATA.doors[k] + (shut ? ' 닫힘' : ' 열림');
+    b.style.background = shut ? '#dc2626' : '#334155';
+  });
+  NWUI.music.disabled = NW.cam !== 'ballroom' || NW.musicCd > 0;
+  Object.keys(NWUI.camBtn).forEach(id => { NWUI.camBtn[id].style.background = (NW.cam || 'office') === id ? '#16a34a' : '#334155'; });
+  NWUI.call.style.display = NW.call ? 'block' : 'none';
+  if (NW.call) NWUI.call.textContent = NW.call.def.e + ' ' + NW.call.def.t + ' — ' + NW.call.def.btn + ' (' + Math.ceil(NW.call.t) + ')';
+  NWUI.log.innerHTML = NW.log.join('<br>');
+}
+
+// ---------- 시작 / 끝 ----------
+function nwStopTimer() { if (NWUI.timer) { clearInterval(NWUI.timer); NWUI.timer = null; } }
+function nwTick() {
+  const now = performance.now();
+  const dt = Math.min(0.25, (now - NWUI.last) / 1000);
+  NWUI.last = now;
+  nwStep(dt);
+  if (NW && !NW.over) nwDraw();
+}
+function nwStart(night, custom) {
+  if (!custom && (!DOORS_DATA.nights[night] || !nwUnlocked(night))) return false;
+  if (custom && (!nwCustomOpen() || !NW_GUEST_IDS.some(id => custom[id] > 0))) return false;
+  nwBuildUi();
+  nwStopTimer();
+  closePanel();
+  UI.cur = 'night';                 // 뒤의 3D 게임은 멈춰 둬요
+  NW = nwNewShift(night, custom);
+  S.nw.shifts++;
+  NWUI.root.style.display = 'block';
+  NWUI.end.style.display = 'none';
+  NWUI.last = performance.now();
+  NWUI.timer = setInterval(nwTick, 100);
+  nwLog('📞 근무를 시작해요');
+  nwDraw(); persist();
+  return true;
+}
+function nwExit() {
+  nwStopTimer();
+  NW = null;
+  if (NWUI.root) NWUI.root.style.display = 'none';
+  SBX.in.a1 = SBX.in.a2 = false;
+  if (P.dead) showLobby(); else closePanel();
+}
+function nwShowEnd(res) {
+  nwStopTimer();
+  if (!NWUI.root) return;
+  const d = NW.by ? DOORS_DATA.guests[NW.by] : null;
+  let h = '<div style="background:#111a33;border:3px solid #ffffff33;border-radius:18px;padding:18px;width:min(92vw,420px);text-align:center;line-height:1.7">';
+  if (NW.win) {
+    h += '<h2 style="margin:0">🌅 아침 6시!</h2>';
+    h += res.stars ? '<div style="font-size:30px">' + '⭐'.repeat(res.stars) + '☆'.repeat(3 - res.stars) + '</div>' : '<div>점수 ' + res.score + (res.record ? ' · 🎉 새 기록!' : '') + '</div>';
+    h += '<div>🔋 남은 전력 ' + Math.ceil(NW.power / NW.max * 100) + '% · 🚪 돌려보낸 손님 ' + NW.blocked + '번</div>';
+    h += '<div style="color:#fde047;font-weight:900">💰 근무 수당 +' + SBX.fmt(res.gold) + '</div>';
+  } else {
+    h += '<h2 style="margin:0">' + (d ? d.e : '😆') + ' 까꿍! 간지럼 공격!</h2><div>' + (d ? d.n + '이(가) 경비실에 놀러 왔어요.' : '') + '</div>';
+    h += '<div style="font-size:13px;opacity:.85;background:#ffffff12;border-radius:10px;padding:8px;margin:8px 0">💡 ' + (d ? d.tip : '') + '</div>';
+  }
+  h += btn('🔁 다시', 'g', 'nwAgain') + ' ' + btn('📋 근무표', '', 'nwList') + '</div>';
+  NWUI.end.innerHTML = h;
+  NWUI.end.style.display = 'flex';
+  const night = NW.night, custom = NW.custom;
+  document.getElementById('nwAgain').onclick = () => nwStart(night, custom);
+  document.getElementById('nwList').onclick = () => {
+    nwExit();
+    openPanel('night');
+    const x = document.getElementById('pX');
+    if (x && P.dead) x.onclick = showLobby;   // 로비에서 왔다면 로비로 돌아가요
+  };
+}
+addEventListener('keydown', e => {
+  if (!NW || NW.over || e.repeat) return;
+  const map = { KeyA: () => nwToggleDoor('L'), KeyD: () => nwToggleDoor('R'), KeyW: () => nwToggleDoor('V'), KeyQ: () => nwLight('L'), KeyE: () => nwLight('R'), KeyS: () => nwSetCam(NW.cam ? null : NW.last), KeyM: () => nwMusic() };
+  if (map[e.code]) map[e.code]();
+});
+
+// ---------- 근무표 패널 ----------
+function nwPanelKeepClose(html) {
+  const x0 = document.getElementById('pX');
+  const back = UI.box.querySelector('[data-nwk]') && x0 ? x0.onclick : null;
+  UI.box.innerHTML = '<div data-nwk="1">' + html + '</div>';
+  bindX();
+  const x = document.getElementById('pX');
+  if (back && x) x.onclick = back;
+}
+// 창을 닫으면 표시를 지워서, 다음에 열 때 예전 닫기 동작이 남지 않게 해요
+const _closePanelNw = closePanel;
+closePanel = function () {
+  const mark = UI.box && UI.box.querySelector('[data-nwk]');
+  if (mark) mark.removeAttribute('data-nwk');
+  _closePanelNw();
+};
+PANEL_EXT.night = function () {
+  UI.cur = 'night'; UI.panel.style.display = 'flex';
+  let h = head('🌙 야간 경비실');
+  h += '<div style="font-size:12px;opacity:.8;margin-bottom:6px">카메라로 손님을 살피고 아침 6시까지 버텨요. 전력이 남을수록 별이 많아요.</div>';
+  DOORS_DATA.nights.forEach((n, k) => {
+    const open = nwUnlocked(k), st = S.nw.stars[k] | 0;
+    const left = '<b>' + (k + 1) + '일차 · ' + n.t + '</b><br><small>' + Object.keys(n.ai).map(id => DOORS_DATA.guests[id].e).join(' ') + ' · ' + '⭐'.repeat(st) + '☆'.repeat(3 - st) + (st ? '' : ' · 첫 수당 💰' + n.gold) + '</small>' +
+      (open ? '<br><small style="opacity:.7">📞 ' + n.call + '</small>' : '');
+    h += wshRow(left, btn(open ? '출근' : '🔒', open ? 'g' : '', '', 'data-nwgo="' + k + '" ' + (open ? '' : 'disabled')), st === 3);
+  });
+  h += '<div style="margin-top:10px;font-weight:900">🧰 경비실 장비 <small>남은 별 ⭐' + nwStarFree() + '</small></div>';
+  Object.keys(DOORS_DATA.gear).forEach(id => {
+    const d = DOORS_DATA.gear[id], lv = nwGearLv(id), full = lv >= d.max;
+    h += wshRow(d.e + ' <b>' + d.n + '</b> ' + lv + '/' + d.max + '<br><small>' + d.desc + '</small>',
+      btn(full ? '완료' : '⭐' + d.cost[lv], 'o', '', 'data-nwbuy="' + id + '" ' + (full || nwStarFree() < d.cost[lv] ? 'disabled' : '')));
+  });
+  h += '<div style="margin-top:10px;font-weight:900">📒 손님 수첩</div>';
+  NW_GUEST_IDS.forEach(id => {
+    const d = DOORS_DATA.guests[id];
+    h += wshRow(S.nw.met[id] ? d.e + ' <b>' + d.n + '</b><br><small>' + d.tip + '</small>' : '❔ 아직 만나지 못한 손님', '');
+  });
+  h += '<div style="margin-top:10px;font-weight:900">🎛️ 자유 근무 <small>최고 점수 ' + S.nw.best + '</small></div>';
+  if (!nwCustomOpen()) h += '<div style="font-size:12px;opacity:.7">5일차를 마치면 열려요.</div>';
+  else {
+    NW_GUEST_IDS.forEach(id => {
+      h += wshRow(DOORS_DATA.guests[id].e + ' ' + DOORS_DATA.guests[id].n, btn('−', '', '', 'data-nwlv="' + id + '" data-d="-1"') + ' <b style="display:inline-block;width:26px;text-align:center">' + NW_CUSTOM[id] + '</b> ' + btn('+', '', '', 'data-nwlv="' + id + '" data-d="1"'));
+    });
+    h += btn('▶ 자유 근무 시작', 'g', 'nwFree', 'style="width:100%"');
+  }
+  h += '<div style="font-size:11px;opacity:.6;margin-top:8px">키보드: A/D 문 · W 환기구 · Q/E 불빛 · S 카메라 · M 자장가</div>';
+  nwPanelKeepClose(h);
+  UI.box.querySelectorAll('[data-nwgo]').forEach(b => b.onclick = () => nwStart(+b.dataset.nwgo));
+  UI.box.querySelectorAll('[data-nwbuy]').forEach(b => b.onclick = () => { if (nwBuyGear(b.dataset.nwbuy)) PANEL_EXT.night(); });
+  UI.box.querySelectorAll('[data-nwlv]').forEach(b => b.onclick = () => {
+    const id = b.dataset.nwlv;
+    NW_CUSTOM[id] = Math.max(0, Math.min(10, NW_CUSTOM[id] + +b.dataset.d));
+    PANEL_EXT.night();
+  });
+  const free = document.getElementById('nwFree');
+  if (free) free.onclick = () => { if (!nwStart(0, NW_CUSTOM)) SBX.toast('손님을 한 명 이상 켜 주세요', '#fbbf24'); };
+};
+ACH.push(
+  { id: 'nw1',   t: '야간 경비 첫 근무 마치기', test: s => ((s.nw || {}).wins | 0) >= 1, r: 100 },
+  { id: 'nw6',   t: '야간 경비 6일 모두 마치기', test: s => Object.values((s.nw || {}).stars || {}).filter(v => v > 0).length >= 6, r: 800 },
+  { id: 'nwst',  t: '야간 경비 별 18개',        test: s => Object.values((s.nw || {}).stars || {}).reduce((a, b) => a + (b | 0), 0) >= 18, r: 1500 }
+);
+
+/* ============================================================
+   📸 유령 사진첩: 방에 가끔 나타나는 겁 많은 흔적을 찍어 모아요.
+   - 100개의 방 도전 중에 왼쪽의 📷 버튼(키보드 C)으로 찍어요.
+   - 화면 가운데에 알맞은 거리로 담을수록 별이 많아요.
+   - 같은 흔적은 더 좋은 사진을 찍었을 때만 보상을 받아요.
+   ============================================================ */
+const SNAP_BY_ID = {};
+DOORS_DATA.snaps.forEach(d => { SNAP_BY_ID[d.id] = d; });
+const SNAP_FILM = 8;                 // 한 판의 기본 필름
+const SNAP_CHANCE = 0.34;
+const SNAP_RANGE = 16;
+const SNAP_CONE = 0.5;               // 화면 가운데에서 벗어날 수 있는 각도(라디안)
+const SNAP_GOLD = [0, 30, 70, 150];  // 희귀도별 별 1개당 보상
+const SNAP_TEX = {};
+const SNAP = { film: SNAP_FILM, cool: 0, t: 0, refill: {}, roll: [] };
+
+function snapDefault() { return { best: {}, pages: {}, master: {}, shots: 0, good: 0, day: '', orders: 0 }; }
+function snapFill(v) {
+  const out = Object.assign(snapDefault(), v && typeof v === 'object' ? v : {});
+  ['best', 'pages', 'master'].forEach(k => { if (!out[k] || typeof out[k] !== 'object') out[k] = {}; });
+  Object.keys(out.best).forEach(k => {
+    if (!SNAP_BY_ID[k]) delete out.best[k];
+    else out.best[k] = Math.max(0, Math.min(3, out.best[k] | 0));
+  });
+  ['shots', 'good', 'orders'].forEach(k => { out[k] = Math.max(0, out[k] | 0); });
+  if (typeof out.day !== 'string') out.day = '';
+  return out;
+}
+S.snap = snapDefault();
+const _mergeSaveSnap = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveSnap(save);
+  S.snap = snapFill(save && save.snap);
+};
+
+// ---------- 방에 흔적 놓기 ----------
+function snapTexture(id) {
+  if (SNAP_TEX[id]) return SNAP_TEX[id];
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const c = cv.getContext('2d');
+  const glow = c.createRadialGradient(64, 64, 8, 64, 64, 62);
+  glow.addColorStop(0, '#bfe9ffcc'); glow.addColorStop(1, '#bfe9ff00');
+  c.fillStyle = glow; c.fillRect(0, 0, 128, 128);
+  c.font = '74px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
+  c.fillText(SNAP_BY_ID[id].e, 64, 68);
+  SNAP_TEX[id] = new T.CanvasTexture(cv);
+  return SNAP_TEX[id];
+}
+function snapCandidates(theme) {
+  return DOORS_DATA.snaps.filter(d => d.themes.indexOf(theme) >= 0);
+}
+// 아직 덜 모은 흔적과 흔한 흔적이 더 잘 나와요
+function snapChoose(theme) {
+  const list = snapCandidates(theme);
+  if (!list.length) return null;
+  const weight = d => (4 - d.rare) * ((S.snap.best[d.id] | 0) >= 3 ? 1 : 3);
+  let r = Math.random() * list.reduce((a, d) => a + weight(d), 0);
+  for (const d of list) { r -= weight(d); if (r <= 0) return d; }
+  return list[list.length - 1];
+}
+function addSnapSpirit(R, d) {
+  const material = new T.SpriteMaterial({ map: snapTexture(d.id), transparent: true, opacity: 0.85, depthWrite: false });
+  const sp = new T.Sprite(material);
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const x = side * (1.6 + Math.random() * 2.6);
+  const z = R.z0 + 6 + Math.random() * (RL - 11);
+  const y = d.move === 'nap' ? 0.8 : 1.7;
+  sp.position.set(x, y, z);
+  sp.scale.set(1.5, 1.5, 1);
+  R.g.add(sp);
+  R.snap = { id: d.id, sp, x, y, z, phase: Math.random() * 6, op: 0.85, taken: false };
+  return R.snap;
+}
+ROOM_HOOKS.push(function (R) {
+  const i = R.i;
+  if (i < 1 || bossKind(i) || isMerchantRoom(i) || (P.mods && P.mods.practice)) return;
+  if (Math.random() >= SNAP_CHANCE) return;
+  const d = snapChoose(R.theme);
+  if (d) addSnapSpirit(R, d);
+});
+const _dropRoomSnap = dropRoom;
+dropRoom = function (i) {
+  const r = rooms[i];
+  if (r && r.snap) { r.snap.sp.material.dispose(); r.snap = null; }
+  _dropRoomSnap(i);
+};
+
+// ---------- 움직임 ----------
+function snapAnimate(a, t) {
+  const d = SNAP_BY_ID[a.id];
+  const dist = Math.hypot(a.x - P.x, a.z - P.z);
+  let x = a.x, y = a.y, op = 0.85;
+  const w = t + a.phase;
+  if (d.move === 'bob') y += Math.sin(w * 2) * 0.35;
+  else if (d.move === 'drift') { x += Math.sin(w * 0.9) * 1.3; y += Math.sin(w * 3) * 0.08; }
+  else if (d.move === 'peek') op = Math.max(0, Math.min(0.9, Math.sin(w * 1.5) * 1.6 + 0.35));
+  else if (d.move === 'shy') op = dist < 4.5 ? 0 : Math.min(0.85, (dist - 4.5) / 2);
+  else if (d.move === 'nap') op = P.crouch ? 0.9 : 0.14;
+  else if (d.move === 'spin') { x += Math.cos(w * 1.7) * 0.8; y += Math.sin(w * 1.7) * 0.5; }
+  a.op = op;
+  a.sp.position.set(x, y, a.z);
+  a.sp.material.opacity = op;
+  if (d.move === 'spin') a.sp.material.rotation = Math.sin(w * 2) * 0.5;
+}
+UPDATE_HOOKS.push(function (dt) {
+  SNAP.t += dt;
+  SNAP.cool = Math.max(0, SNAP.cool - dt);
+  [P.cur, P.cur + 1, P.cur - 1].forEach(i => {
+    const r = rooms[i];
+    if (r && r.snap && !r.snap.taken) snapAnimate(r.snap, SNAP.t);
+  });
+});
+
+// ---------- 촬영 판정 ----------
+const snapDir = new T.Vector3();
+const snapTo = new T.Vector3();
+function snapMeasure(a) {
+  cam.getWorldDirection(snapDir);
+  snapTo.copy(a.sp.position).sub(cam.position);
+  const dist = snapTo.length();
+  if (dist < 0.01) return null;
+  snapTo.multiplyScalar(1 / dist);
+  const angle = Math.acos(Math.max(-1, Math.min(1, snapDir.dot(snapTo))));
+  return { dist, angle };
+}
+function snapQuality(m) {
+  const center = Math.max(0, 1 - m.angle / SNAP_CONE);
+  let far = 1;
+  if (m.dist < 4) far = Math.max(0, (m.dist - 1) / 3);
+  else if (m.dist > 8) far = Math.max(0, 1 - (m.dist - 8) / (SNAP_RANGE - 8));
+  return center * 0.6 + far * 0.4;
+}
+function snapStars(q) { return q >= 0.78 ? 3 : q >= 0.52 ? 2 : 1; }
+function snapBlocked(i) {
+  // 닫힌 문 너머는 찍을 수 없어요
+  return i > P.cur && rooms[P.cur] && !rooms[P.cur].open;
+}
+function snapFind() {
+  let best = null;
+  [P.cur, P.cur + 1].forEach(i => {
+    const r = rooms[i];
+    if (!r || !r.snap || r.snap.taken || snapBlocked(i)) return;
+    const m = snapMeasure(r.snap);
+    if (!m || m.angle > SNAP_CONE || m.dist > SNAP_RANGE) return;
+    const q = snapQuality(m);
+    if (!best || q > best.q) best = { a: r.snap, q, room: i };
+  });
+  return best;
+}
+function snapGain(d, stars) {
+  const prev = S.snap.best[d.id] | 0;
+  if (stars <= prev) return 0;
+  S.snap.best[d.id] = stars;
+  return (stars - prev) * SNAP_GOLD[d.rare];
+}
+function snapTake() {
+  if (P.dead || UI.cur || MN || P.hide || SNAP.cool > 0) return null;
+  if (P.mods.practice) { SBX.toast('연습 중에는 찍지 않아요', '#9ca3af'); return null; }
+  if (SNAP.film <= 0) { SBX.toast('🎞️ 필름이 없어요. 새 방을 10개 지나면 채워져요', '#f87171'); return null; }
+  SNAP.cool = 1.2;
+  SNAP.film--;
+  S.snap.shots++;
+  emitFlash('#ffffff');
+  Snd.tone(1400, 0.05, 'square', 0.07); setTimeout(() => Snd.tone(500, 0.08, 'square', 0.05), 70);
+  const hit = snapFind();
+  let out = { stars: 0, gold: 0, id: null };
+  if (hit && hit.a.op >= 0.45) {
+    const d = SNAP_BY_ID[hit.a.id];
+    const stars = snapStars(hit.q);
+    const fresh = !S.snap.best[d.id];
+    const order = snapOrderCheck(d.id, stars);
+    const gold = snapGain(d, stars) + order;
+    hit.a.taken = true;
+    hit.a.sp.visible = false;
+    S.gold += gold; S.totalGold += gold;
+    S.snap.good++;
+    SNAP.roll.push({ id: d.id, stars });
+    out = { stars, gold, id: d.id };
+    snapCard(d, stars, gold, fresh, order);
+  } else if (hit) {
+    SBX.toast('흐릿해요… 또렷해질 때 찍어 보세요', '#bae6fd');
+  } else SBX.toast('📷 찰칵! 아무것도 담기지 않았어요', '#9ca3af');
+  snapDrawButton();
+  checkAch(); persist(); refreshHud();
+  return out;
+}
+let snapCardTimer = null;
+function snapCard(d, stars, gold, fresh, order) {
+  let card = document.getElementById('snapCard');
+  if (!card) {
+    card = el('div', { id: 'snapCard', style: 'position:absolute;left:50%;top:20%;transform:translateX(-50%) rotate(-3deg);z-index:13;background:#f8fafc;color:#111827;border-radius:8px;padding:10px 10px 14px;width:200px;text-align:center;font-weight:900;pointer-events:none;box-shadow:0 8px 24px #000a' });
+    document.body.appendChild(card);
+  }
+  card.innerHTML = '<div style="background:#1e293b;border-radius:4px;font-size:70px;padding:12px 0">' + d.e + '</div>' +
+    '<div style="margin-top:8px">' + d.n + (fresh ? ' <span style="color:#dc2626">NEW</span>' : '') + '</div>' +
+    '<div style="font-size:18px">' + '⭐'.repeat(stars) + '☆'.repeat(3 - stars) + '</div>' +
+    '<div style="font-size:12px">' + (gold ? '💰 +' + gold : '이미 더 좋은 사진이 있어요') + '</div>' +
+    (order ? '<div style="font-size:13px;color:#0e7490">📮 오늘의 의뢰 완료!</div>' : '');
+  card.style.display = 'block';
+  clearTimeout(snapCardTimer);
+  snapCardTimer = setTimeout(() => { card.style.display = 'none'; }, 2300);
+}
+
+// ---------- 오늘의 촬영 의뢰 ----------
+function snapOrder() {
+  const pool = DOORS_DATA.snaps.filter(d => d.themes.some(t => (THEME_MIN[t] || 0) <= Math.max(12, S.best)));
+  const key = dayStr();
+  let h = 7;
+  for (let k = 0; k < key.length; k++) h = (h * 31 + key.charCodeAt(k)) >>> 0;
+  const d = pool[h % pool.length];
+  return { d, need: d.rare === 3 ? 1 : 2, gold: 120 + d.rare * 80, done: S.snap.day === key };
+}
+function snapOrderCheck(id, stars) {
+  const o = snapOrder();
+  if (o.done || o.d.id !== id || stars < o.need) return 0;
+  S.snap.day = dayStr();
+  S.snap.orders++;
+  return o.gold;
+}
+
+// ---------- 필름 · 버튼 ----------
+function snapResetRun() {
+  SNAP.film = SNAP_FILM;
+  SNAP.cool = 0;
+  SNAP.refill = {};
+  SNAP.roll = [];
+  snapDrawButton();
+}
+START_HOOKS.push(snapResetRun);
+ENTER_HOOKS.push(function (i) {
+  if (i < 10 || i % 10 || SNAP.refill[i]) return;
+  SNAP.refill[i] = 1;
+  SNAP.film = Math.min(SNAP_FILM + 4, SNAP.film + 3);
+  snapDrawButton();
+  SBX.toast('🎞️ 필름 3장을 찾았어요', '#bae6fd');
+});
+function snapDrawButton() {
+  const b = document.getElementById('snapBtn');
+  if (!b) return;
+  b.textContent = '📷 ' + SNAP.film;
+  b.style.opacity = SNAP.film > 0 ? 1 : 0.45;
+}
+const _buildHudExtSnap = buildHudExt;
+buildHudExt = function () {
+  _buildHudExtSnap();
+  const hud = document.getElementById('hud');
+  if (!hud || document.getElementById('snapBtn')) return;
+  const b = el('button', { className: 'btn', id: 'snapBtn', style: 'position:absolute;right:62px;top:8px;z-index:7;padding:10px 12px;font-size:17px;background:#0e7490;touch-action:manipulation' }, '📷 ' + SNAP_FILM);
+  b.onclick = () => snapTake();
+  hud.appendChild(b);
+};
+addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat && !UI.cur) snapTake(); });
+
+// ---------- 사진첩 ----------
+function snapPageList(p) { return DOORS_DATA.snaps.filter(d => d.page === p); }
+function snapPageCount(p) { return snapPageList(p).filter(d => S.snap.best[d.id]).length; }
+function snapPageReady(p, kind) {
+  const list = snapPageList(p);
+  if (kind === 'master') return !S.snap.master[p] && list.every(d => S.snap.best[d.id] >= 3);
+  return !S.snap.pages[p] && list.every(d => S.snap.best[d.id]);
+}
+function snapClaim(p, kind) {
+  if (!DOORS_DATA.snapPages[p] || !snapPageReady(p, kind)) return false;
+  const gold = DOORS_DATA.snapPages[p].gold * (kind === 'master' ? 2 : 1);
+  (kind === 'master' ? S.snap.master : S.snap.pages)[p] = 1;
+  S.gold += gold; S.totalGold += gold;
+  Snd.win();
+  SBX.toast('📸 사진첩 보상 💰 +' + gold, '#fde047');
+  checkAch(); persist();
+  return true;
+}
+function snapAnyReady() {
+  return DOORS_DATA.snapPages.some((p, k) => snapPageReady(k) || snapPageReady(k, 'master'));
+}
+let snapTab = 0;
+PANEL_EXT.snapbook = function () {
+  UI.cur = 'snapbook'; UI.panel.style.display = 'flex';
+  const o = snapOrder();
+  const total = DOORS_DATA.snaps.filter(d => S.snap.best[d.id]).length;
+  let h = head('📸 유령 사진첩 <small>' + total + '/' + DOORS_DATA.snaps.length + '</small>');
+  h += wshRow('📮 <b>오늘의 의뢰</b>: ' + o.d.e + ' ' + o.d.n + ' ⭐' + o.need + ' 이상<br><small>나오는 곳: ' + o.d.themes.map(t => THEMES[t].n).join(', ') + '</small>',
+    o.done ? '✅ 완료' : '💰 ' + o.gold, !o.done);
+  h += '<div style="display:flex;gap:4px;margin:6px 0">' + DOORS_DATA.snapPages.map((p, k) =>
+    btn(p.n.split(' · ')[0] + ' ' + snapPageCount(k) + '/' + snapPageList(k).length, k === snapTab ? 'g' : '', '', 'data-sntab="' + k + '" style="flex:1;font-size:12px"')).join('') + '</div>';
+  h += '<div style="font-weight:900;margin:4px 0">' + DOORS_DATA.snapPages[snapTab].n + '</div>';
+  h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' + snapPageList(snapTab).map(d => {
+    const st = S.snap.best[d.id] | 0;
+    return '<div style="background:#ffffff10;border-radius:10px;padding:8px;text-align:center;font-size:12px;line-height:1.5">' +
+      '<div style="font-size:34px;' + (st ? '' : 'filter:brightness(0);opacity:.45') + '">' + d.e + '</div>' +
+      '<b>' + (st ? d.n : '???') + '</b><br>' + '⭐'.repeat(st) + '☆'.repeat(3 - st) + ' · 희귀 ' + '◆'.repeat(d.rare) +
+      '<br><span style="opacity:.7">' + (st ? d.lore : d.themes.map(t => THEMES[t].n).join('·') + '에 숨어 있어요') + '</span></div>';
+  }).join('') + '</div>';
+  const gold = DOORS_DATA.snapPages[snapTab].gold;
+  h += '<div style="display:flex;gap:6px;margin-top:8px">' +
+    btn(S.snap.pages[snapTab] ? '✅ 수집 보상' : '🎁 수집 💰' + gold, 'o', '', 'data-snclaim="page" style="flex:1" ' + (snapPageReady(snapTab) ? '' : 'disabled')) +
+    btn(S.snap.master[snapTab] ? '✅ 명작 보상' : '🏆 모두 ⭐3 💰' + gold * 2, 'o', '', 'data-snclaim="master" style="flex:1" ' + (snapPageReady(snapTab, 'master') ? '' : 'disabled')) + '</div>';
+  h += '<div style="font-size:12px;opacity:.75;margin-top:8px;line-height:1.6">도전 중 📷 버튼으로 찍어요. 가운데에, 4~8걸음 거리에서 찍으면 별 3개! 낮잠 자는 흔적은 웅크려야 보이고, 수줍은 흔적은 멀리서 찍어야 해요.<br>총 촬영 ' + S.snap.shots + ' · 성공 ' + S.snap.good + ' · 의뢰 ' + S.snap.orders + '</div>';
+  nwPanelKeepClose(h);
+  UI.box.querySelectorAll('[data-sntab]').forEach(b => b.onclick = () => { snapTab = +b.dataset.sntab; PANEL_EXT.snapbook(); });
+  UI.box.querySelectorAll('[data-snclaim]').forEach(b => b.onclick = () => {
+    if (snapClaim(snapTab, b.dataset.snclaim === 'master' ? 'master' : '')) PANEL_EXT.snapbook();
+  });
+};
+ACH.push(
+  { id: 'snap1',  t: '첫 유령 사진 찍기',      test: s => ((s.snap || {}).good | 0) >= 1, r: 60 },
+  { id: 'snap9',  t: '사진첩에 9종 모으기',    test: s => Object.keys((s.snap || {}).best || {}).length >= 9, r: 400 },
+  { id: 'snap18', t: '사진첩 18종 완성',       test: s => Object.keys((s.snap || {}).best || {}).length >= 18, r: 1500 },
+  { id: 'snapo7', t: '촬영 의뢰 7번 완료',     test: s => ((s.snap || {}).orders | 0) >= 7, r: 500 }
+);
+
+/* ============================================================
+   🔧 객실 수리: 고장 난 객실 3곳을 퍼즐 36개로 고쳐요.
+   - 전등 배선 / 배관 연결 / 액자 맞추기. 적게 움직일수록 별이 많아요.
+   - 모든 문제는 풀 수 있도록 정답에서 거꾸로 섞어 만들어요.
+   ============================================================ */
+const FIX_KINDS = Object.keys(DOORS_DATA.fixKinds);
+const PIPE_DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // 위 · 오른쪽 · 아래 · 왼쪽 (비트 1,2,4,8)
+const FIX_HINT_COST = 60;
+let FX = null;                       // 풀고 있는 문제
+
+function fixDefault() { return { stars: {}, bonus: {}, solved: 0, hints: 0 }; }
+function fixFill(v) {
+  const out = Object.assign(fixDefault(), v && typeof v === 'object' ? v : {});
+  ['stars', 'bonus'].forEach(k => { if (!out[k] || typeof out[k] !== 'object') out[k] = {}; });
+  Object.keys(out.stars).forEach(k => { out.stars[k] = Math.max(0, Math.min(3, out.stars[k] | 0)); });
+  ['solved', 'hints'].forEach(k => { out[k] = Math.max(0, out[k] | 0); });
+  return out;
+}
+S.fix = fixDefault();
+const _mergeSaveFix = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveFix(save);
+  S.fix = fixFill(save && save.fix);
+};
+
+function fixId(ch, kind, n) { return ch + '-' + kind + '-' + n; }
+function fixStar(ch, kind, n) { return S.fix.stars[fixId(ch, kind, n)] | 0; }
+function fixSeed(ch, kind, n) { return 5011 + ch * 977 + FIX_KINDS.indexOf(kind) * 131 + n * 37; }
+function fixUnlocked(ch, kind, n) {
+  if (n > 0) return fixStar(ch, kind, n - 1) > 0;
+  return ch === 0 || fixStar(ch - 1, kind, DOORS_DATA.fixChapters[ch - 1][kind].length - 1) > 0;
+}
+function fixInt(r, n) { return Math.floor(r() * n); }
+
+// ---------- 전등 배선 ----------
+function lampPress(board, size, k) {
+  const x = k % size, y = Math.floor(k / size);
+  board[k] ^= 1;
+  PIPE_DIRS.forEach(d => {
+    const nx = x + d[0], ny = y + d[1];
+    if (nx >= 0 && ny >= 0 && nx < size && ny < size) board[ny * size + nx] ^= 1;
+  });
+}
+function lampMake(size, mix, r) {
+  const board = new Array(size * size).fill(1);
+  const plan = {};
+  let count = 0;
+  while (count < mix) {
+    const k = fixInt(r, size * size);
+    if (plan[k]) continue;
+    plan[k] = 1;
+    lampPress(board, size, k);
+    count++;
+  }
+  if (board.every(v => v === 1)) { plan[0] = plan[0] ? 0 : 1; lampPress(board, size, 0); }
+  return { size, board, plan, par: Object.values(plan).filter(Boolean).length };
+}
+
+// ---------- 배관 ----------
+function pipeRotate(mask) { return ((mask << 1) | (mask >> 3)) & 15; }
+// 모든 칸을 잇는 나무 모양 배관을 먼저 만들고, 칸마다 돌려서 섞어요
+function pipeSolution(size, r) {
+  const cells = new Array(size * size).fill(0);
+  const seen = { 0: 1 };
+  const stack = [0];
+  while (stack.length) {
+    const k = stack[stack.length - 1];
+    const x = k % size, y = Math.floor(k / size);
+    const next = [];
+    PIPE_DIRS.forEach((d, i) => {
+      const nx = x + d[0], ny = y + d[1];
+      if (nx >= 0 && ny >= 0 && nx < size && ny < size && !seen[ny * size + nx]) next.push([ny * size + nx, i]);
+    });
+    if (!next.length) { stack.pop(); continue; }
+    const [to, dir] = next[fixInt(r, next.length)];
+    cells[k] |= 1 << dir;
+    cells[to] |= 1 << ((dir + 2) % 4);
+    seen[to] = 1;
+    stack.push(to);
+  }
+  return cells;
+}
+function pipeTurnsTo(mask, goal) {
+  let m = mask;
+  for (let n = 0; n < 4; n++) {
+    if (m === goal) return n;
+    m = pipeRotate(m);
+  }
+  return 0;
+}
+function pipeWater(board, size) {
+  const wet = { 0: 1 };
+  const queue = [0];
+  let leaks = 0;
+  while (queue.length) {
+    const k = queue.shift();
+    const x = k % size, y = Math.floor(k / size);
+    PIPE_DIRS.forEach((d, i) => {
+      if (!(board[k] & (1 << i))) return;
+      const nx = x + d[0], ny = y + d[1], to = ny * size + nx;
+      if (nx < 0 || ny < 0 || nx >= size || ny >= size || !(board[to] & (1 << ((i + 2) % 4)))) { leaks++; return; }
+      if (!wet[to]) { wet[to] = 1; queue.push(to); }
+    });
+  }
+  return { wet, leaks, full: Object.keys(wet).length === size * size };
+}
+function pipeMake(size, r) {
+  const goal = pipeSolution(size, r);
+  const board = goal.map(m => {
+    let v = m;
+    for (let n = fixInt(r, 4); n > 0; n--) v = pipeRotate(v);
+    return v;
+  });
+  const st = pipeWater(board, size);
+  if (st.full && !st.leaks) board[0] = pipeRotate(board[0]);
+  const par = board.reduce((a, m, k) => a + pipeTurnsTo(m, goal[k]), 0);
+  return { size, board, goal, par: Math.max(1, par) };
+}
+
+// ---------- 액자 ----------
+function frameNeighbors(size, k) {
+  const x = k % size, y = Math.floor(k / size);
+  return PIPE_DIRS.map(d => [x + d[0], y + d[1]])
+    .filter(p => p[0] >= 0 && p[1] >= 0 && p[0] < size && p[1] < size)
+    .map(p => p[1] * size + p[0]);
+}
+function frameSlide(board, size, k) {
+  const gap = board.indexOf(0);
+  if (frameNeighbors(size, gap).indexOf(k) < 0) return false;
+  board[gap] = board[k];
+  board[k] = 0;
+  return true;
+}
+function frameSolved(board) { return board.every((v, k) => v === (k === board.length - 1 ? 0 : k + 1)); }
+function frameMake(size, mix, r) {
+  const board = [];
+  for (let k = 0; k < size * size; k++) board.push(k === size * size - 1 ? 0 : k + 1);
+  let prev = -1;
+  const shove = () => {
+    const gap = board.indexOf(0);
+    const list = frameNeighbors(size, gap).filter(k => k !== prev);
+    prev = gap;
+    frameSlide(board, size, list[fixInt(r, list.length)]);
+  };
+  for (let n = 0; n < mix; n++) shove();
+  while (frameSolved(board)) shove();
+  return { size, board, par: mix };
+}
+
+// ---------- 공통 진행 ----------
+function fixMake(ch, kind, n) {
+  const spec = DOORS_DATA.fixChapters[ch][kind][n];
+  const r = mnRng(fixSeed(ch, kind, n));
+  const base = kind === 'lamp' ? lampMake(spec[0], spec[1], r) : kind === 'pipe' ? pipeMake(spec, r) : frameMake(spec[0], spec[1], r);
+  return Object.assign(base, { ch, kind, n, moves: 0, done: false, hinted: -1, start: base.board.slice() });
+}
+function fixSolvedNow() {
+  if (FX.kind === 'lamp') return FX.board.every(v => v === 1);
+  if (FX.kind === 'frame') return frameSolved(FX.board);
+  const st = pipeWater(FX.board, FX.size);
+  return st.full && !st.leaks;
+}
+function fixStarsFor(moves, par) { return moves <= par ? 3 : moves <= Math.ceil(par * 1.6) + 2 ? 2 : 1; }
+function fixOpen(ch, kind, n) {
+  const c = DOORS_DATA.fixChapters[ch];
+  if (!c || !c[kind] || c[kind][n] === undefined || !fixUnlocked(ch, kind, n)) return false;
+  FX = fixMake(ch, kind, n);
+  PANEL_EXT.fixplay();
+  return true;
+}
+function fixTap(k) {
+  if (!FX || FX.done || k < 0 || k >= FX.board.length) return false;
+  if (FX.kind === 'lamp') {
+    lampPress(FX.board, FX.size, k);
+    if (FX.plan) FX.plan[k] = FX.plan[k] ? 0 : 1;   // 힌트용: 아직 눌러야 하는 칸
+  } else if (FX.kind === 'pipe') FX.board[k] = pipeRotate(FX.board[k]);
+  else if (!frameSlide(FX.board, FX.size, k)) return false;
+  FX.moves++;
+  FX.hinted = -1;
+  Snd.tone(FX.kind === 'pipe' ? 300 : 520, 0.05, 'triangle', 0.05);
+  if (fixSolvedNow()) fixWin();
+  PANEL_EXT.fixplay();
+  return true;
+}
+function fixReset() {
+  if (!FX) return;
+  FX = fixMake(FX.ch, FX.kind, FX.n);
+  PANEL_EXT.fixplay();
+}
+function fixHintCell() {
+  if (FX.kind === 'lamp') {
+    const k = Object.keys(FX.plan).find(key => FX.plan[key]);
+    return k === undefined ? -1 : +k;
+  }
+  if (FX.kind === 'pipe') return FX.board.findIndex((m, k) => m !== FX.goal[k]);
+  return -1;
+}
+function fixHint() {
+  if (!FX || FX.done || FX.kind === 'frame' || S.gold < FIX_HINT_COST) return false;
+  const k = fixHintCell();
+  if (k < 0) return false;
+  S.gold -= FIX_HINT_COST;
+  S.fix.hints++;
+  FX.hinted = k;
+  persist();
+  PANEL_EXT.fixplay();
+  return true;
+}
+function fixChapterDone(ch) {
+  return FIX_KINDS.every(kind => DOORS_DATA.fixChapters[ch][kind].every((s, n) => fixStar(ch, kind, n) > 0));
+}
+function fixWin() {
+  FX.done = true;
+  const id = fixId(FX.ch, FX.kind, FX.n);
+  const prev = S.fix.stars[id] | 0;
+  const stars = fixStarsFor(FX.moves, FX.par);
+  let gold = 0;
+  if (stars > prev) {
+    gold = (stars - prev) * (15 + FX.size * 5 + FX.ch * 20);
+    S.fix.stars[id] = stars;
+  }
+  if (!prev) S.fix.solved++;
+  let bonus = 0;
+  if (!S.fix.bonus[FX.ch] && fixChapterDone(FX.ch)) {
+    bonus = DOORS_DATA.fixChapters[FX.ch].bonus;
+    S.fix.bonus[FX.ch] = 1;
+    SBX.banner('🏨 ' + DOORS_DATA.fixChapters[FX.ch].n + ' 수리 완료!', 2600);
+  }
+  S.gold += gold + bonus; S.totalGold += gold + bonus;
+  FX.result = { stars, gold, bonus };
+  Snd.win();
+  checkAch(); persist();
+}
+
+// ---------- 화면 ----------
+// 배관 한 칸: 가운데에서 열린 방향으로 선을 그려요
+function pipeSvg(mask, wet) {
+  const ends = [[20, 0], [40, 20], [20, 40], [0, 20]];
+  const color = wet ? '#38bdf8' : '#94a3b8';
+  let s = '<svg viewBox="0 0 40 40" width="100%" height="100%" style="display:block;pointer-events:none">';
+  ends.forEach((p, i) => {
+    if (mask & (1 << i)) s += '<line x1="20" y1="20" x2="' + p[0] + '" y2="' + p[1] + '" stroke="' + color + '" stroke-width="9"/>';
+  });
+  return s + '<circle cx="20" cy="20" r="6" fill="' + color + '"/></svg>';
+}
+function fixCellHtml(k, wet) {
+  const v = FX.board[k];
+  let inner = '', bg = '#334155';
+  if (FX.kind === 'lamp') { inner = v ? '💡' : '🌑'; bg = v ? '#a16207' : '#1e293b'; }
+  else if (FX.kind === 'frame') { inner = v ? String(v) : ''; bg = v ? (v === k + 1 ? '#15803d' : '#7c4a21') : '#0f172a'; }
+  else {
+    inner = pipeSvg(v, wet[k]) + (k === 0 ? '<span style="position:absolute;left:2px;top:0;font-size:13px">💧</span>' : '');
+    bg = '#0f172a';
+  }
+  return '<button data-fxc="' + k + '" style="position:relative;aspect-ratio:1;border-radius:8px;border:3px solid ' + (FX.hinted === k ? '#f43f5e' : '#ffffff22') +
+    ';background:' + bg + ';color:#fff;font:900 22px system-ui;padding:0;touch-action:manipulation;cursor:pointer">' + inner + '</button>';
+}
+PANEL_EXT.fixplay = function () {
+  if (!FX) { PANEL_EXT.fix(); return; }
+  UI.cur = 'fixplay'; UI.panel.style.display = 'flex';
+  const def = DOORS_DATA.fixKinds[FX.kind];
+  const wet = FX.kind === 'pipe' ? pipeWater(FX.board, FX.size).wet : {};
+  let h = head(def.e + ' ' + def.n + ' ' + (FX.n + 1));
+  h += '<div style="font-size:12px;opacity:.8;margin-bottom:6px">' + def.how + '</div>';
+  h += '<div style="display:flex;justify-content:space-between;font-weight:900;margin-bottom:6px"><span>👆 ' + FX.moves + '번</span><span>⭐3 기준 ' + FX.par + '번 이하</span></div>';
+  h += '<div style="display:grid;grid-template-columns:repeat(' + FX.size + ',1fr);gap:4px;width:min(100%,46vh);margin:0 auto">' +
+    FX.board.map((v, k) => fixCellHtml(k, wet)).join('') + '</div>';
+  if (FX.done) {
+    const r = FX.result;
+    h += '<div style="text-align:center;margin-top:8px;line-height:1.6"><b style="font-size:22px">' + '⭐'.repeat(r.stars) + '☆'.repeat(3 - r.stars) + '</b><br>' +
+      (r.gold ? '💰 +' + r.gold : '이전 기록보다 높은 별에만 보상이 있어요') + (r.bonus ? '<br>🎁 객실 완성 보너스 +' + r.bonus : '') + '</div>';
+  }
+  h += '<div style="display:flex;gap:6px;margin-top:10px">' + btn('↺ 처음부터', '', 'fxReset', 'style="flex:1"') +
+    (FX.kind !== 'frame' && !FX.done ? btn('💡 힌트 💰' + FIX_HINT_COST, 'o', 'fxHint', 'style="flex:1" ' + (S.gold >= FIX_HINT_COST ? '' : 'disabled')) : '') +
+    (FX.done && FX.n + 1 < DOORS_DATA.fixChapters[FX.ch][FX.kind].length ? btn('다음 ▶', 'g', 'fxNext', 'style="flex:1"') : '') +
+    btn('📋 목록', '', 'fxList', 'style="flex:1"') + '</div>';
+  nwPanelKeepClose(h);
+  UI.box.querySelectorAll('[data-fxc]').forEach(b => b.onclick = () => fixTap(+b.dataset.fxc));
+  const on = (id, fn) => { const e = document.getElementById(id); if (e) e.onclick = fn; };
+  on('fxReset', fixReset);
+  on('fxHint', fixHint);
+  on('fxNext', () => fixOpen(FX.ch, FX.kind, FX.n + 1));
+  on('fxList', () => PANEL_EXT.fix());
+};
+PANEL_EXT.fix = function () {
+  UI.cur = 'fix'; UI.panel.style.display = 'flex';
+  const total = Object.values(S.fix.stars).reduce((a, b) => a + b, 0);
+  let h = head('🔧 객실 수리 <small>⭐' + total + '</small>');
+  DOORS_DATA.fixChapters.forEach((c, ch) => {
+    h += '<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:' + (fixChapterDone(ch) ? '#14532d' : '#ffffff10') + '">' +
+      '<b>' + c.n + '</b><div style="font-size:12px;opacity:.75">' + c.story + ' · 완성 보너스 💰' + c.bonus + (S.fix.bonus[ch] ? ' ✅' : '') + '</div>';
+    FIX_KINDS.forEach(kind => {
+      const def = DOORS_DATA.fixKinds[kind];
+      h += '<div style="display:flex;align-items:center;gap:4px;margin-top:6px"><span style="flex:0 0 86px;font-size:12px">' + def.e + ' ' + def.n + '</span>';
+      c[kind].forEach((spec, n) => {
+        const open = fixUnlocked(ch, kind, n), st = fixStar(ch, kind, n);
+        h += btn(open ? (n + 1) + '<br><small style="font-size:9px">' + ('★'.repeat(st) || '·') + '</small>' : '🔒', st ? 'g' : '', '',
+          'data-fxo="' + ch + ',' + kind + ',' + n + '" style="flex:1;padding:6px 2px;font-size:13px" ' + (open ? '' : 'disabled'));
+      });
+      h += '</div>';
+    });
+    h += '</div>';
+  });
+  nwPanelKeepClose(h);
+  UI.box.querySelectorAll('[data-fxo]').forEach(b => b.onclick = () => {
+    const [ch, kind, n] = b.dataset.fxo.split(',');
+    fixOpen(+ch, kind, +n);
+  });
+};
+ACH.push(
+  { id: 'fix1',  t: '객실 수리 첫 성공',       test: s => ((s.fix || {}).solved | 0) >= 1, r: 50 },
+  { id: 'fix12', t: '객실 수리 12문제 해결',   test: s => ((s.fix || {}).solved | 0) >= 12, r: 350 },
+  { id: 'fix36', t: '객실 수리 36문제 모두',   test: s => ((s.fix || {}).solved | 0) >= 36, r: 1800 }
+);
+
+/* ============================================================
+   새 콘텐츠 입구: 로비 버튼 · 🏅 더보기
+   ============================================================ */
+HUB_ITEMS.push(
+  ['night', '🌙', '야간 경비실', () => false],
+  ['snapbook', '📸', '유령 사진첩', () => snapAnyReady()],
+  ['fix', '🔧', '객실 수리', () => false]
+);
+const _showLobbyExtra = showLobby;
+showLobby = function () {
+  _showLobbyExtra();
+  if (UI.cur !== 'lobby') return;   // 처음 접속의 도움말 화면은 그대로 둬요
+  const go = document.getElementById('bGo');
+  if (!go) return;
+  const row = el('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px' },
+    [['night', '🌙 야간 경비'], ['snapbook', '📸 사진첩'], ['fix', '🔧 객실 수리']].map(m =>
+      btn(m[1], 'o', '', 'data-extra="' + m[0] + '" style="font-size:13px;padding:11px 4px"')).join(''));
+  go.insertAdjacentElement('afterend', row);
+  row.querySelectorAll('[data-extra]').forEach(b => b.onclick = () => {
+    const key = b.dataset.extra;
+    UI.cur = key;
+    PANEL_EXT[key]();
+    const x = document.getElementById('pX');
+    if (x) x.onclick = showLobby;
+  });
+};
+
+/* ============================================================
    메인: 런 시작/부활/사망 · 조작 · 루프
    ============================================================ */
 SBX.controls([
