@@ -465,5 +465,116 @@ const LG_GEAR=[
 {id:'shock',n:'충격 챔질 장치',em:'⚡',max:3,cost:12,t:'챔질 위력 +25% · 재사용 -2초'}
 ];
 const LG={BEASTS:LG_BEASTS,MOVES:LG_MOVES,GEAR:LG_GEAR};
-return {RAR,ZONES,ISLN,ISLE,BAITS,REGBAIT,FISH,RODS,ENCH,EXA,MUT,TOT,BOATS,GEAR,POTS,ITEMS,SPEARS,BOBS,TITLES,XD,NV,LG};
+/* ---------- 심해 잠수정: 탐사 해역 (len: 바닥까지 거리, dark: 어두운 정도) ---------- */
+const SB_SITES=[
+{id:'reef',n:'산호 절벽',em:'🪸',lv:3,len:200,dark:.15,top:'#0ea5e9',bot:'#0c4a6e',haz:['jelly','rock'],gap:1.05,chest:.5},
+{id:'wreck',n:'침몰선 계곡',em:'🚢',lv:10,len:300,dark:.4,top:'#0369a1',bot:'#082f49',haz:['jelly','rock','net'],gap:.9,chest:.6},
+{id:'vent',n:'열수 분출공',em:'🌋',lv:20,len:420,dark:.62,top:'#1e3a5f',bot:'#1c0f1f',haz:['rock','vent','ink'],gap:.8,chest:.7},
+{id:'abyss',n:'별빛 해연',em:'🌌',lv:35,len:560,dark:.82,top:'#172554',bot:'#020617',haz:['jelly','vent','ink','net'],gap:.7,chest:.85}
+];
+// 채집 생물: [id, 해역, 이름, 그림, 값, 드문 정도(클수록 흔함), 설명]
+const SB_THINGS=[
+['clown','reef','흰동가리','🐠',90,40,'말미잘 속에 숨어 살아요'],
+['seahorse','reef','해마','🦄',150,22,'아빠 해마가 알을 품어요'],
+['puffer','reef','복어','🐡',130,26,'놀라면 몸을 부풀려요'],
+['starfish','reef','푸른 불가사리','⭐',110,30,'팔이 잘려도 다시 자라요'],
+['seaslug','reef','갯민숭달팽이','🐌',260,10,'알록달록한 색으로 경고해요'],
+['anchor','wreck','녹슨 닻 장식','⚓',320,28,'오래전 배에서 떨어졌어요'],
+['lobster','wreck','늙은 바닷가재','🦞',420,24,'백 년 가까이 살기도 해요'],
+['moray','wreck','곰치','🐍',520,18,'입을 뻐끔거리는 건 숨쉬기예요'],
+['bottle','wreck','봉인된 유리병','🍾',640,14,'안에 낡은 편지가 보여요'],
+['grouper','wreck','대왕 바리','🐟',900,8,'덩치가 크지만 얌전해요'],
+['crab','vent','설인게','🦀',1100,28,'털 달린 집게로 먹이를 길러요'],
+['tubeworm','vent','관벌레','🪱',1300,22,'입 대신 세균과 함께 살아요'],
+['shrimp','vent','눈먼 새우','🦐',1500,20,'등으로 빛을 느껴요'],
+['crystal','vent','유황 결정','🔶',1900,12,'뜨거운 물이 굳어 생겼어요'],
+['dumbo','vent','덤보 문어','🐙',2800,7,'귀처럼 생긴 지느러미가 있어요'],
+['angler','abyss','초롱아귀','🏮',3200,26,'머리의 등불로 먹이를 꾀어요'],
+['viper','abyss','독사고기','🐉',3800,20,'이빨이 입 밖으로 나와 있어요'],
+['glass','abyss','유리 오징어','🦑',4500,15,'몸속이 훤히 비쳐요'],
+['isopod','abyss','대왕 등각류','🪲',5200,12,'몇 년을 굶어도 버텨요'],
+['starjelly','abyss','별빛 해파리','🌟',9000,5,'밤하늘처럼 반짝여요']
+].map(r=>({id:r[0],site:r[1],n:r[2],em:r[3],v:r[4],w:r[5],t:r[6]}));
+const SB_RELICS=[
+{id:'r_comb',set:'reef',n:'조개 머리빗',em:'🪮'},
+{id:'r_flute',set:'reef',n:'산호 피리',em:'🪈'},
+{id:'r_mask',set:'reef',n:'파도 가면',em:'🎭'},
+{id:'r_helm',set:'wreck',n:'선장의 키',em:'☸️'},
+{id:'r_scope',set:'wreck',n:'황동 망원경',em:'🔭'},
+{id:'r_bell',set:'wreck',n:'침몰선의 종',em:'🔔'},
+{id:'r_tablet',set:'vent',n:'불의 석판',em:'🪨'},
+{id:'r_urn',set:'vent',n:'검은 항아리',em:'⚱️'},
+{id:'r_gear',set:'vent',n:'정체불명 톱니',em:'⚙️'},
+{id:'r_orb',set:'abyss',n:'별의 구슬',em:'🔮'},
+{id:'r_crown',set:'abyss',n:'해저 왕관',em:'👑'},
+{id:'r_key',set:'abyss',n:'심연의 열쇠',em:'🗝️'}
+];
+const SB_SETS={
+reef:{n:'산호 문명',t:'행운 +0.2',fx:{L:.2}},
+wreck:{n:'옛 항해단',t:'물고기 값 +5%',fx:{val:.05}},
+vent:{n:'불의 공방',t:'물고기 무게 +6%',fx:{wt:.06}},
+abyss:{n:'별의 왕국',t:'경험치 +12% · 변이 +10%',fx:{xp:.12,mut:.1}}
+};
+const SB_PARTS=[
+{id:'hull',n:'강화 선체',em:'🛡️',max:5,cost:3000,t:'내구 +1'},
+{id:'batt',n:'대용량 전지',em:'🔋',max:5,cost:2500,t:'전지 +20'},
+{id:'lamp',n:'탐조등',em:'💡',max:4,cost:4000,t:'밝게 보이는 범위가 넓어져요'},
+{id:'arm',n:'집게 팔',em:'🦾',max:4,cost:5000,t:'채집 거리 +6'},
+{id:'hold',n:'표본 보관함',em:'🧺',max:5,cost:3500,t:'담을 수 있는 수 +2'},
+{id:'motor',n:'추진기',em:'🌀',max:4,cost:4500,t:'좌우로 움직이는 속도 +15%'}
+];
+const SB_HAZ={
+jelly:{n:'해파리 떼',em:'🪼',r:17,dmg:1,drift:42},
+rock:{n:'바위 턱',em:'🪨',r:22,dmg:1,drift:0},
+net:{n:'버려진 그물',em:'🕸️',r:24,dmg:0,slow:3,drift:8},
+vent:{n:'뜨거운 분출',em:'♨️',r:20,dmg:1,drift:24},
+ink:{n:'먹물 구름',em:'🌫️',r:28,dmg:0,blind:3.5,drift:16}
+};
+const SB={SITES:SB_SITES,THINGS:SB_THINGS,RELICS:SB_RELICS,SETS:SB_SETS,PARTS:SB_PARTS,HAZ:SB_HAZ};
+/* ---------- 섬 마을 재건: 단계마다 [코인, 최소 등급, 물고기 수, 재료] ---------- */
+const VL_LIST=[
+{isl:0,id:'light',n:'무스우드 등대',em:'🗼',who:'등대지기 한결',lv:1,at:[10,7],fx:{L:.08},ft:'행운 +0.08',
+ need:[[800,0,5,{wood:4}],[4000,1,6,{wood:8,glass:3}],[15000,2,5,{glass:6,star:4}]],
+ say:['받침돌이 다시 섰어! 이제 기둥을 올릴 수 있겠구나.','창문에 유리를 끼웠단다. 불만 켜면 돼.','등대에 불이 들어왔어! 밤낚시 하는 배들이 길을 잃지 않겠지.']},
+{isl:1,id:'sauna',n:'스노우캡 온천 오두막',em:'♨️',who:'털모자 아저씨 두리',lv:5,at:[-9,7],fx:{xp:.04},ft:'경험치 +4%',
+ need:[[2500,0,8,{frost:3,wood:5}],[9000,1,8,{frost:6,shell:8}],[30000,2,6,{frost:10,star:5}]],
+ say:['바닥에 돌을 깔았네. 발이 벌써 따뜻해!','벽을 세우니 눈바람이 안 들어와.','김이 모락모락! 추운 날엔 언제든 몸 녹이러 와.']},
+{isl:2,id:'herb',n:'늪지 약초 연구소',em:'🧪',who:'약초 박사 이슬',lv:8,at:[9,6],fx:{mut:.04},ft:'변이 확률 +4%',
+ need:[[4000,1,6,{spore:3,wood:6}],[16000,2,5,{spore:6,glass:5}],[55000,3,3,{spore:10,pearl:2}]],
+ say:['기둥을 박았어요. 늪에서도 안 가라앉아요!','실험대가 생겼어요. 포자 연구를 시작할게요.','연구소 완성! 신기한 색의 물고기를 더 자주 볼 거예요.']},
+{isl:3,id:'well',n:'사막 오아시스',em:'🌴',who:'낙타 몰이 모래',lv:12,at:[-9,6],fx:{wt:.03},ft:'물고기 무게 +3%',
+ need:[[6000,1,7,{amber:3,shell:8}],[22000,2,6,{amber:6,wood:10}],[75000,3,4,{amber:10,star:8}]],
+ say:['땅을 파니 물기가 올라와요!','우물 벽을 쌓았어요. 맑은 물이 고여요.','야자수가 자랐어요! 시원한 그늘에서 쉬어 가요.']},
+{isl:4,id:'forge',n:'화산 대장간',em:'⚒️',who:'대장장이 무쇠',lv:18,at:[9,7],fx:{ctl:.008},ft:'릴 조작 +0.8%p',
+ need:[[12000,2,4,{obsid:3,wood:8}],[45000,3,3,{obsid:6,amber:4}],[150000,3,6,{obsid:10,rune:3}]],
+ say:['화덕 자리를 잡았다. 용암 열은 공짜지!','모루를 놓았어. 이제 바늘을 벼릴 수 있다.','대장간 완성! 네 낚싯대 손잡이를 단단히 감아 주마.']},
+{isl:5,id:'obs',n:'고대 천문대',em:'🔭',who:'별지기 아라',lv:25,at:[-9,7],fx:{L:.12},ft:'행운 +0.12',
+ need:[[25000,2,6,{rune:3,glass:6}],[90000,3,5,{rune:6,pearl:3}],[300000,4,2,{rune:10,pearl:6}]],
+ say:['옛 주춧돌을 찾아냈어요!','둥근 지붕의 뼈대가 올라갔어요.','별이 보여요! 행운의 별자리를 알려 드릴게요.']},
+{isl:6,id:'tavern',n:'해적선 식당',em:'🏴‍☠️',who:'요리사 갈고리',lv:30,at:[9,6],fx:{val:.04},ft:'물고기 값 +4%',
+ need:[[30000,2,8,{coin:3,wood:15}],[110000,3,5,{coin:6,glass:8}],[350000,4,2,{coin:10,bpearl:1}]],
+ say:['갑판을 고쳤다네. 식탁을 놓을 수 있겠어!','돛을 달았더니 제법 배 같지?','식당 개업! 소문이 나서 생선값이 올랐어.']},
+{isl:7,id:'nursery',n:'산호 돌봄터',em:'🪸',who:'바다 지킴이 마루',lv:40,at:[-9,6],fx:{xp:.04,L:.08},ft:'경험치 +4% · 행운 +0.08',
+ need:[[60000,3,4,{coral:4,shell:15}],[200000,3,8,{coral:8,pearl:5}],[600000,4,3,{coral:14,bpearl:2}]],
+ say:['아기 산호를 심을 틀을 놓았어요.','산호가 뿌리를 내리고 있어요!','바다가 되살아났어요. 정말 고마워요!']}
+];
+/* ---------- 낚시 친구 (펫): per 는 1레벨당 효과, gift 는 선물을 물어 오는 간격(초) ---------- */
+const PT_LIST=[
+{id:'otter',n:'수달 퐁이',em:'🦦',lv:2,price:3000,fx:'grab',per:.08,t:'채집·표류물 줍는 거리',gift:'mat',every:300,fav:0,col:'#8b5a2b',belly:'#e7cfa8',shape:'long'},
+{id:'gull',n:'갈매기 끼룩',em:'🕊️',lv:6,price:8000,fx:'lure',per:.006,t:'입질 시간 단축',gift:'bait',every:360,fav:0,col:'#f8fafc',belly:'#cbd5e1',shape:'bird'},
+{id:'cat',n:'어부 고양이 나비',em:'🐈',lv:10,price:20000,fx:'val',per:.006,t:'물고기 값',gift:'coin',every:330,fav:1,col:'#f59e0b',belly:'#fef3c7',shape:'cat'},
+{id:'penguin',n:'펭귄 뒤뚱',em:'🐧',lv:15,price:45000,fx:'xp',per:.012,t:'경험치',gift:'bait',every:400,fav:1,col:'#1f2937',belly:'#f8fafc',shape:'bird'},
+{id:'turtle',n:'거북 느림보',em:'🐢',lv:22,price:90000,fx:'ctl',per:.002,t:'릴 조작',gift:'mat',every:420,fav:2,col:'#4d7c0f',belly:'#d9f99d',shape:'shell'},
+{id:'seal',n:'물범 동글',em:'🦭',lv:30,price:180000,fx:'wt',per:.007,t:'물고기 무게',gift:'coin',every:380,fav:2,col:'#94a3b8',belly:'#e2e8f0',shape:'long'}
+];
+const PT_HATS=[
+{id:'none',n:'맨머리',em:'🙂',price:0,col:null},
+{id:'cap',n:'빨간 모자',em:'🧢',price:1500,col:'#ef4444'},
+{id:'straw',n:'밀짚모자',em:'👒',price:4000,col:'#eab308'},
+{id:'party',n:'파티 고깔',em:'🎉',price:9000,col:'#ec4899'},
+{id:'sailor',n:'선원 모자',em:'⚓',price:20000,col:'#2563eb'},
+{id:'crown',n:'작은 왕관',em:'👑',price:120000,col:'#fbbf24'}
+];
+const PT={LIST:PT_LIST,HATS:PT_HATS};
+return {RAR,ZONES,ISLN,ISLE,BAITS,REGBAIT,FISH,RODS,ENCH,EXA,MUT,TOT,BOATS,GEAR,POTS,ITEMS,SPEARS,BOBS,TITLES,XD,NV,LG,SB,VL:VL_LIST,PT};
 })();

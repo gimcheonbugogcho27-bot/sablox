@@ -7243,6 +7243,1110 @@ XCTX.push(items => {
   const b = LGD.BEASTS.find(x => x.isl === curIsl && S.lv >= x.lv && lgClues(x.id) >= 3);
   if (b) items.push(['🐉 전설 추적', () => lgStartHunt(b.id)]);
 });
+/* =====================================================================
+   🛥️ 심해 잠수정: 직접 조종해서 깊은 바다를 탐사해요
+   - 화면을 누르고 있으면 잠수정이 손가락 쪽으로 움직여요
+   - 아래쪽을 누르면 빨리, 위쪽을 누르면 천천히 내려가요
+   - 부상하기 전까지 담은 표본은 위험해요 (고장 나면 절반을 잃어요)
+   ===================================================================== */
+const SBD = window.FD.SB;
+const SB_W = 360, SB_H = 460, SB_MAXCH = 4, SB_REGEN = 25 * 60000;
+let sbRun = null, sbTab = 'go', sbLast = null;
+function sbData() {
+  const d = xs('sb', { ch: SB_MAXCH, at: 0, part: {}, seen: {}, relic: {}, deep: {}, clear: {}, dives: 0, got: 0, wrecks: 0 });
+  d.ch = clamp(d.ch | 0, 0, SB_MAXCH);
+  return d;
+}
+function sbSite(id) { return SBD.SITES.find(s => s.id === id); }
+function sbPartLv(id) {
+  const p = SBD.PARTS.find(x => x.id === id);
+  return p ? clamp(sbData().part[id] | 0, 0, p.max) : 0;
+}
+function sbPartCost(p) { return Math.round(p.cost * Math.pow(2.2, sbPartLv(p.id))); }
+// 잠수 횟수는 시간이 지나면 다시 차요
+function sbCharges(now) {
+  const d = sbData();
+  now = now || Date.now();
+  if (d.ch >= SB_MAXCH || !d.at || d.at > now) { d.at = now; return d.ch; }
+  const n = Math.floor((now - d.at) / SB_REGEN);
+  if (n > 0) {
+    d.ch = Math.min(SB_MAXCH, d.ch + n);
+    d.at += n * SB_REGEN;
+  }
+  return d.ch;
+}
+function sbNextIn() {
+  const d = sbData();
+  return sbCharges() >= SB_MAXCH ? 0 : Math.max(1, Math.ceil((d.at + SB_REGEN - Date.now()) / 60000));
+}
+function sbStats() {
+  return {
+    hull: 3 + sbPartLv('hull'),
+    batt: 100 + sbPartLv('batt') * 20,
+    light: 78 + sbPartLv('lamp') * 22,
+    reach: 20 + sbPartLv('arm') * 6,
+    hold: 8 + sbPartLv('hold') * 2,
+    speed: 130 * (1 + sbPartLv('motor') * .15)
+  };
+}
+function sbSetDone(set) {
+  const d = sbData();
+  return SBD.RELICS.filter(r => r.set === set).every(r => d.relic[r.id]);
+}
+function sbFx(key) {
+  return Object.keys(SBD.SETS).reduce((a, k) => a + (sbSetDone(k) ? SBD.SETS[k].fx[key] || 0 : 0), 0);
+}
+function sbBuyPart(id) {
+  const p = SBD.PARTS.find(x => x.id === id);
+  if (!p || sbRun || sbPartLv(id) >= p.max) return false;
+  const c = sbPartCost(p);
+  if (S.coins < c) { toast('🪙 코인이 모자라요'); return false; }
+  S.coins -= c;
+  sbData().part[id] = sbPartLv(id) + 1;
+  sfx(990, .12);
+  saveNow();
+  setUi();
+  return true;
+}
+const sbOv = document.createElement('div');
+sbOv.className = 'ov';
+sbOv.id = 'ovSb';
+sbOv.innerHTML = '<div class="card" id="sbCard" style="max-width:420px;padding:10px">' +
+  '<div id="sbTop" style="display:flex;justify-content:space-between;font-weight:900;font-size:13px;margin-bottom:5px"></div>' +
+  '<canvas id="sbCv" width="' + SB_W + '" height="' + SB_H + '" style="width:auto;height:auto;max-width:100%;max-height:62vh;margin:0 auto;border-radius:12px;touch-action:none;display:block"></canvas>' +
+  '<div id="sbMsg" style="text-align:center;font-size:12px;font-weight:800;min-height:17px;margin:4px 0"></div>' +
+  '<div class="lgpad"><button id="sbLamp">💡 조명</button><button id="sbPing">📡 음파</button><button id="sbUp">⬆️ 부상</button></div></div>';
+document.body.appendChild(sbOv);
+const sbCv = $('sbCv'), sbG = sbCv.getContext('2d');
+function sbPoint(e) {
+  const r = sbCv.getBoundingClientRect();
+  return { x: clamp((e.clientX - r.left) / (r.width || 1) * SB_W, 0, SB_W), y: clamp((e.clientY - r.top) / (r.height || 1) * SB_H, 0, SB_H) };
+}
+sbCv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (!sbRun) return;
+  sbRun.ptr = sbPoint(e);
+  try { sbCv.setPointerCapture(e.pointerId); } catch (_) {}
+});
+sbCv.addEventListener('pointermove', e => { if (sbRun && sbRun.ptr) sbRun.ptr = sbPoint(e); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => sbCv.addEventListener(n, () => { if (sbRun) sbRun.ptr = null; }));
+$('sbLamp').onclick = () => sbToggleLamp();
+$('sbPing').onclick = () => sbPing();
+$('sbUp').onclick = () => sbEnd(true);
+function sbStart(id) {
+  const site = sbSite(id), d = sbData();
+  if (!site || sbRun || nvb || lgHunt || lgFight || race || !ready || DV.on || GL.on || SP.on || F.st !== 'idle') { toast('지금은 잠수할 수 없어요'); return false; }
+  if (S.lv < site.lv) { toast('레벨 ' + site.lv + ' 부터 갈 수 있어요'); return false; }
+  if (sbCharges() < 1) { toast('🔋 잠수정 충전 중… ' + sbNextIn() + '분 뒤에 와요'); return false; }
+  if (d.ch >= SB_MAXCH) d.at = Date.now();
+  d.ch--;
+  d.dives++;
+  const st = sbStats();
+  sbRun = { site, st, x: SB_W / 2, y: 130, depth: 0, hull: st.hull, batt: st.batt, lamp: false, ping: 0, pingCd: 0, inv: 0, slow: 0, blind: 0, spawn: .6, obj: [], cargo: [], relic: null, chest: false, ptr: null, t: 0, msg: '화면을 눌러 조종해요!', msgT: 3 };
+  closeAll();
+  sbOv.classList.add('on');
+  saveNow();
+  sbDraw();
+  return true;
+}
+function sbSay(t) {
+  if (!sbRun) return;
+  sbRun.msg = t;
+  sbRun.msgT = 2.2;
+}
+function sbToggleLamp() {
+  if (!sbRun) return false;
+  sbRun.lamp = !sbRun.lamp;
+  sbSay(sbRun.lamp ? '💡 조명 켬 (전지를 더 써요)' : '조명을 껐어요');
+  return sbRun.lamp;
+}
+function sbPing() {
+  const R = sbRun;
+  if (!R || R.pingCd > 0 || R.batt <= 6) return false;
+  R.batt -= 6;
+  R.ping = 2.5;
+  R.pingCd = 7;
+  sfx(1200, .25);
+  sbSay('📡 주변이 환해졌어요');
+  return true;
+}
+function sbPickThing(site) {
+  return xpPick(SBD.THINGS.filter(t => t.site === site.id));
+}
+// 새 물체는 화면 아래에서 올라와요
+function sbSpawnObj() {
+  const R = sbRun, roll = Math.random();
+  const o = { x: rnd(24, SB_W - 24), y: SB_H + 30, ph: rnd(0, 6.28) };
+  if (roll < .46) {
+    o.kind = 'thing';
+    o.def = sbPickThing(R.site);
+    o.r = 15;
+  } else if (roll < .54) {
+    o.kind = 'cell';
+    o.r = 13;
+  } else {
+    o.kind = 'haz';
+    o.def = SBD.HAZ[pick(R.site.haz)];
+    o.r = o.def.r;
+  }
+  R.obj.push(o);
+  return o;
+}
+function sbHit(o) {
+  const R = sbRun;
+  if (o.kind === 'thing') {
+    if (R.cargo.length >= R.st.hold) { if (R.msgT <= 0) sbSay('🧺 보관함이 가득! 부상해서 옮겨요'); return false; }
+    R.cargo.push(o.def.id);
+    sfx(900, .08);
+    sbSay(o.def.em + ' ' + o.def.n + (sbData().seen[o.def.id] ? '' : ' (처음 발견!)'));
+    return true;
+  }
+  if (o.kind === 'cell') {
+    R.batt = Math.min(R.st.batt, R.batt + 18);
+    sfx(640, .1);
+    sbSay('🔋 전지 보충 +18');
+    return true;
+  }
+  if (R.inv > 0) return false;
+  const h = o.def;
+  R.inv = 1.3;
+  if (h.dmg) R.hull -= h.dmg;
+  if (h.slow) R.slow = h.slow;
+  if (h.blind) R.blind = h.blind;
+  sfx(130, .22, 'sawtooth');
+  sbSay(h.em + ' ' + h.n + (h.dmg ? '! 선체가 다쳤어요' : h.slow ? '! 그물에 걸려 느려졌어요' : '! 앞이 안 보여요'));
+  return true;
+}
+function sbReachBottom() {
+  const R = sbRun, d = sbData(), site = R.site;
+  R.chest = true;
+  d.clear[site.id] = (d.clear[site.id] || 0) + 1;
+  const missing = SBD.RELICS.filter(r => r.set === site.id && !d.relic[r.id]);
+  if (missing.length && Math.random() < site.chest) R.relic = pick(missing).id;
+  sbEnd(true);
+}
+// safe: 무사히 떠올랐는지. 고장이면 표본이 절반만 남고 유물은 놓쳐요
+function sbEnd(safe) {
+  const R = sbRun;
+  if (!R) return null;
+  sbRun = null;
+  const d = sbData(), site = R.site;
+  const cargo = safe ? R.cargo : R.cargo.slice(0, Math.floor(R.cargo.length / 2));
+  let coins = 0, fresh = 0;
+  const lines = {};
+  cargo.forEach(id => {
+    const t = SBD.THINGS.find(x => x.id === id);
+    if (!d.seen[id]) { fresh++; coins += t.v * 3; d.seen[id] = 1; } else d.seen[id]++;
+    coins += t.v;
+    lines[id] = (lines[id] || 0) + 1;
+  });
+  if (R.chest) coins += Math.round(site.len * (1 + SBD.SITES.indexOf(site)) * 2);
+  let relic = null;
+  if (safe && R.relic) {
+    d.relic[R.relic] = 1;
+    relic = SBD.RELICS.find(r => r.id === R.relic);
+  }
+  d.got += cargo.length;
+  if (!safe) d.wrecks++;
+  d.deep[site.id] = Math.max(d.deep[site.id] || 0, Math.floor(R.depth));
+  S.coins += coins;
+  S.st.earned += coins;
+  const xp = Math.round(cargo.length * 8 * (1 + SBD.SITES.indexOf(site)));
+  if (xp) gainXp(xp);
+  sbLast = { site: site.id, safe, coins, fresh, xp, n: cargo.length, lost: R.cargo.length - cargo.length, relic: relic && relic.id, bottom: R.chest };
+  const list = Object.keys(lines).map(id => {
+    const t = SBD.THINGS.find(x => x.id === id);
+    return t.em + ' ' + t.n + ' ×' + lines[id];
+  }).join('<br>') || '담아 온 표본이 없어요';
+  sbOv.classList.remove('on');
+  saveNow();
+  setUi();
+  showInfo(`<div class="big">${relic ? relic.em : safe ? '🛥️' : '🆘'}</div><h2>${R.chest ? '바닥 탐사 성공!' : safe ? '무사히 부상!' : '긴급 부상…'}</h2><p style="font-size:13px">${list}</p>` +
+    `<p>🪙 ${fmt(coins)} · ⭐ ${fmt(xp)}${fresh ? ' · 새 생물 ' + fresh + '종' : ''}${sbLast.lost ? '<br>표본 ' + sbLast.lost + '개를 잃었어요' : ''}</p>` +
+    (relic ? `<p style="font-weight:900;color:#fbbf24">유물 발견: ${relic.n}${sbSetDone(site.id) ? '<br>' + SBD.SETS[site.id].n + ' 세트 완성! ' + SBD.SETS[site.id].t : ''}</p>` : ''));
+  return sbLast;
+}
+function sbStep(dt) {
+  const R = sbRun;
+  if (!R) return;
+  // 창이 닫히면(ESC 등) 안전하게 올라온 것으로 해요
+  if (!sbOv.classList.contains('on')) { sbEnd(true); return; }
+  R.t += dt;
+  ['ping', 'pingCd', 'inv', 'slow', 'blind', 'msgT'].forEach(k => { if (R[k] > 0) R[k] = Math.max(0, R[k] - dt); });
+  let dx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+  let dy = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
+  if (R.ptr) {
+    dx = clamp((R.ptr.x - R.x) / 24, -1, 1);
+    dy = clamp((R.ptr.y - R.y) / 60, -1, 1);
+  }
+  const slow = R.slow > 0 ? .45 : 1;
+  R.x = clamp(R.x + dx * R.st.speed * slow * dt, 18, SB_W - 18);
+  R.y = clamp(R.y + dy * 70 * slow * dt, 70, 260);
+  const sink = (46 + SBD.SITES.indexOf(R.site) * 7) * (1 + dy * .6) * slow;
+  R.depth += sink * dt / 11;
+  R.batt -= dt * (1.5 + (R.lamp ? 1.1 : 0));
+  R.spawn -= dt * (1 + dy * .5);
+  if (R.spawn <= 0) { R.spawn = R.site.gap * rnd(.6, 1.3); sbSpawnObj(); }
+  for (let i = R.obj.length - 1; i >= 0; i--) {
+    const o = R.obj[i];
+    o.y -= sink * dt;
+    o.ph += dt * 2;
+    if (o.kind === 'haz' && o.def.drift) o.x = clamp(o.x + Math.sin(o.ph) * o.def.drift * dt, 10, SB_W - 10);
+    if (o.kind === 'thing') o.x = clamp(o.x + Math.cos(o.ph) * 14 * dt, 10, SB_W - 10);
+    const reach = o.kind === 'haz' ? 11 : R.st.reach;
+    if (Math.hypot(o.x - R.x, o.y - R.y) < o.r + reach && sbHit(o) && o.def !== SBD.HAZ.rock) { R.obj.splice(i, 1); continue; }
+    if (o.y < -40) R.obj.splice(i, 1);
+  }
+  if (R.hull <= 0 || R.batt <= 0) { sbEnd(false); return; }
+  if (R.depth >= R.site.len) { sbReachBottom(); return; }
+  sbDraw();
+}
+function sbEmoji(g, em, x, y, size) {
+  g.font = size + 'px sans-serif';
+  g.fillText(em, x, y);
+}
+function sbDrawSub(g, x, y, lamp) {
+  g.fillStyle = '#facc15';
+  g.beginPath();
+  g.ellipse(x, y, 21, 12, 0, 0, 6.29);
+  g.fill();
+  g.fillRect(x - 6, y - 19, 11, 9);
+  g.fillRect(x - 27, y - 7, 6, 14);
+  g.fillStyle = lamp ? '#fef9c3' : '#0ea5e9';
+  g.beginPath();
+  g.arc(x + 7, y - 1, 6, 0, 6.29);
+  g.fill();
+}
+function sbDraw() {
+  const R = sbRun;
+  if (!R) return;
+  const g = sbG, site = R.site, k = R.depth / site.len;
+  const grad = g.createLinearGradient(0, 0, 0, SB_H);
+  grad.addColorStop(0, site.top);
+  grad.addColorStop(1, site.bot);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, SB_W, SB_H);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  // 양옆 절벽과 올라가는 물방울로 내려가는 느낌을 줘요
+  g.fillStyle = '#0006';
+  for (let y = -(R.depth * 11 % 60); y < SB_H; y += 60) {
+    const w = 10 + (xHash(site.id + Math.floor((y + R.depth * 11) / 60)) % 16);
+    g.fillRect(0, y, w, 52);
+    g.fillRect(SB_W - w * .8, y + 24, w, 52);
+  }
+  g.strokeStyle = '#ffffff55';
+  for (let i = 0; i < 18; i++) {
+    const bx = (i * 83) % SB_W, by = SB_H - ((R.t * (30 + i % 5 * 9) + i * 71) % SB_H);
+    g.beginPath();
+    g.arc(bx, by, 1.5 + i % 3, 0, 6.29);
+    g.stroke();
+  }
+  R.obj.forEach(o => sbEmoji(g, o.kind === 'cell' ? '🔋' : o.def.em, o.x, o.y, o.r * 1.8));
+  // 어둠: 잠수정 주변만 밝아요
+  const dark = clamp(site.dark * (.45 + k) + (R.blind > 0 ? .5 : 0), 0, .96) * (R.ping > 0 ? .12 : 1);
+  const lr = R.st.light * (R.lamp ? 1.8 : 1) * (R.blind > 0 ? .5 : 1);
+  const shade = g.createRadialGradient(R.x, R.y, lr * .45, R.x, R.y, lr * 1.5);
+  shade.addColorStop(0, 'rgba(0,0,0,0)');
+  shade.addColorStop(1, 'rgba(0,0,10,' + dark + ')');
+  g.fillStyle = shade;
+  g.fillRect(0, 0, SB_W, SB_H);
+  if (R.inv <= 0 || Math.floor(R.t * 10) % 2) sbDrawSub(g, R.x, R.y, R.lamp);
+  g.strokeStyle = '#7dd3fc66';
+  g.beginPath();
+  g.arc(R.x, R.y, R.st.reach + 12, 0, 6.29);
+  g.stroke();
+  g.fillStyle = '#0008';
+  g.fillRect(8, 8, 104, 10);
+  g.fillStyle = R.batt / R.st.batt < .25 ? '#ef4444' : '#facc15';
+  g.fillRect(10, 10, 100 * clamp(R.batt / R.st.batt, 0, 1), 6);
+  g.fillStyle = '#fff';
+  g.fillRect(SB_W - 10, 40, 3, SB_H - 80);
+  sbEmoji(g, '🔻', SB_W - 9, 40 + (SB_H - 80) * k, 12);
+  $('sbTop').innerHTML = `<span>${site.em} ${Math.floor(R.depth * 5)} / ${site.len * 5}m</span><span>${'❤️'.repeat(Math.max(0, R.hull))}</span><span>🧺 ${R.cargo.length}/${R.st.hold}</span>`;
+  $('sbMsg').textContent = R.msgT > 0 ? R.msg : '';
+  $('sbPing').textContent = R.pingCd > 0 ? '📡 ' + Math.ceil(R.pingCd) + '초' : '📡 음파';
+}
+XH.frame.push(sbStep);
+const _sbStats = stats;
+stats = function () {
+  const s = _sbStats();
+  s.L += sbFx('L');
+  s.val *= 1 + sbFx('val');
+  s.wt *= 1 + sbFx('wt');
+  s.xp *= 1 + sbFx('xp');
+  s.mut *= 1 + sbFx('mut');
+  return s;
+};
+function sbHtmlGo() {
+  const d = sbData(), ch = sbCharges();
+  let h = `<p style="text-align:center;font-weight:900;margin:2px 0 6px">잠수 기회 ${'🔋'.repeat(ch)}${'▫️'.repeat(Math.max(0, SB_MAXCH - ch))}${ch < SB_MAXCH ? ' · ' + sbNextIn() + '분 뒤 +1' : ''}</p>`;
+  SBD.SITES.forEach(s => {
+    const open = S.lv >= s.lv;
+    const hz = s.haz.map(x => SBD.HAZ[x].em).join('');
+    h += `<div class="row" style="opacity:${open ? 1 : .55}"><div class="em">${open ? s.em : '🔒'}</div><div class="tx"><b>${s.n}</b><small>Lv.${s.lv} · 바닥 ${s.len * 5}m · 위험 ${hz}<br>최고 ${(d.deep[s.id] || 0) * 5}m · 바닥 도착 ${d.clear[s.id] || 0}번</small></div><button data-sg="${s.id}" class="${open && ch > 0 ? '' : 'dis'}">잠수</button></div>`;
+  });
+  return h + '<p style="font-size:12px;opacity:.8">누른 곳으로 움직여요. 아래를 누르면 빨리 내려가요. 바닥에 닿으면 유물을 찾을 수 있어요.</p>';
+}
+function sbHtmlParts() {
+  return SBD.PARTS.map(p => {
+    const lv = sbPartLv(p.id), max = lv >= p.max;
+    return `<div class="row"><div class="em">${p.em}</div><div class="tx"><b>${p.n} ${lv}/${p.max}</b><small>${p.t}</small></div><button data-sp="${p.id}" class="${!max && S.coins >= sbPartCost(p) ? '' : 'dis'}">${max ? '최대' : '🪙' + fmt(sbPartCost(p))}</button></div>`;
+  }).join('');
+}
+function sbHtmlDex() {
+  const d = sbData();
+  let h = `<p style="text-align:center;font-size:12px">해양 생물 ${Object.keys(d.seen).length}/${SBD.THINGS.length} · 유물 ${Object.keys(d.relic).length}/${SBD.RELICS.length}</p>`;
+  SBD.SITES.forEach(s => {
+    const set = SBD.SETS[s.id];
+    h += `<h3>${s.em} ${s.n}</h3><div class="pgrid">`;
+    SBD.THINGS.filter(t => t.site === s.id).forEach(t => {
+      const n = d.seen[t.id] || 0;
+      h += `<div class="pc ${n ? 'on' : ''}"><div class="e">${n ? t.em : '❔'}</div><b>${n ? t.n : '???'}</b>${n ? t.t + '<br>×' + n : ''}</div>`;
+    });
+    const relics = SBD.RELICS.filter(r => r.set === s.id).map(r => d.relic[r.id] ? r.em + r.n : '▫️ ???').join(' · ');
+    h += `</div><div class="row"><div class="em">${sbSetDone(s.id) ? '🏺' : '🧩'}</div><div class="tx"><b>${set.n} ${sbSetDone(s.id) ? '(완성)' : ''}</b><small>${relics}<br>세트 효과: ${set.t}</small></div></div>`;
+  });
+  return h;
+}
+MORE.push({
+  id: 'sb', em: '🛥️', n: '심해 잠수정', d: '직접 조종 탐사 · 유물',
+  badge: () => sbCharges() >= SB_MAXCH && S.lv >= SBD.SITES[0].lv,
+  html() {
+    const tabs = [['go', '🌊 탐사'], ['part', '🔧 개조'], ['dex', '🏺 표본실']];
+    const body = { go: sbHtmlGo, part: sbHtmlParts, dex: sbHtmlDex }[sbTab];
+    return `<div class="tabs">${tabs.map(t => `<button data-st="${t[0]}" class="${sbTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>` + body();
+  },
+  bind(q) {
+    q('[data-st]').forEach(b => { b.onclick = () => { sbTab = b.dataset.st; moreRender(); }; });
+    q('[data-sg]').forEach(b => { b.onclick = () => { sbStart(b.dataset.sg); }; });
+    q('[data-sp]').forEach(b => { b.onclick = () => { sbBuyPart(b.dataset.sp); moreRender(); }; });
+  }
+});
+[
+  { id: 'sb_dive', em: '🛥️', n: '첫 잠항', d: '잠수정 탐사 1번', v: () => sbData().dives, g: 1, r: { c: 800 } },
+  { id: 'sb_got', em: '🧺', n: '표본 수집가', d: '표본 100개 가져오기', v: () => sbData().got, g: 100, r: { c: 20000, it: { chest: 1 } } },
+  { id: 'sb_dex', em: '🔬', n: '해양 생물학자', d: '심해 생물 20종', v: () => Object.keys(sbData().seen).length, g: 20, r: { c: 100000, it: { chest: 3 }, rel: 2 } },
+  { id: 'sb_relic', em: '🏺', n: '해저 고고학자', d: '유물 12개', v: () => Object.keys(sbData().relic).length, g: 12, r: { c: 250000, it: { chest: 4 }, rel: 3 } }
+].forEach(a => { if (!FI_ACH.some(x => x.id === a.id)) FI_ACH.push(a); });
+
+/* =====================================================================
+   🏗️ 섬 마을 재건: 코인 · 물고기 · 채집 재료를 모아 섬마다 건물을 세워요
+   - 단계가 오를 때마다 섬에 실제 건물이 올라가고 능력이 영구히 늘어요
+   - 지은 마을에서는 하루에 한 번 감사 선물을 받아요
+   ===================================================================== */
+const VLD = window.FD.VL;
+const VL_MAX = 3;
+let vlSel = 0;
+function vlData() { return xs('vl', { stage: {}, put: {}, gift: {}, gifts: 0, fish: 0 }); }
+function vlDef(id) { return VLD.find(v => v.id === id); }
+function vlStage(id) { return clamp(vlData().stage[id] | 0, 0, VL_MAX); }
+// 지금 단계에 필요한 것과 이미 넣은 것
+function vlNeed(v) {
+  const n = v.need[vlStage(v.id)];
+  return n ? { coin: n[0], rar: n[1], fish: n[2], mats: n[3] } : null;
+}
+function vlPut(id) {
+  const d = vlData();
+  let p = d.put[id];
+  if (!p || typeof p !== 'object') p = d.put[id] = { coin: 0, fish: 0, mats: {} };
+  if (!p.mats || typeof p.mats !== 'object') p.mats = {};
+  p.coin = Math.max(0, +p.coin || 0);
+  p.fish = Math.max(0, p.fish | 0);
+  return p;
+}
+function vlTotal() { return VLD.reduce((a, v) => a + vlStage(v.id), 0); }
+function vlFx(key) { return VLD.reduce((a, v) => a + (v.fx[key] || 0) * vlStage(v.id), 0); }
+function vlProgress(v) {
+  const need = vlNeed(v);
+  if (!need) return 1;
+  const p = vlPut(v.id);
+  let have = Math.min(1, p.coin / need.coin) + Math.min(1, p.fish / need.fish), all = 2;
+  for (const k in need.mats) { have += Math.min(1, (p.mats[k] || 0) / need.mats[k]); all++; }
+  return have / all;
+}
+function vlGiveCoin(id) {
+  const v = vlDef(id), need = v && vlNeed(v);
+  if (!need || S.lv < v.lv) return 0;
+  const p = vlPut(id), n = Math.min(S.coins, need.coin - p.coin);
+  if (n <= 0) { toast(p.coin >= need.coin ? '코인은 이미 다 냈어요' : '🪙 코인이 없어요'); return 0; }
+  S.coins -= n;
+  p.coin += n;
+  vlCheck(v);
+  return n;
+}
+// 잠그지 않은 물고기 중 조건에 맞는 것을 싼 것부터 골라요
+function vlFishPick(v) {
+  const need = vlNeed(v);
+  if (!need) return [];
+  const want = need.fish - vlPut(v.id).fish;
+  return S.bag.map((it, i) => ({ it, i }))
+    .filter(o => !o.it.lock && FISH[o.it.id].rar >= need.rar)
+    .sort((a, b) => a.it.v - b.it.v)
+    .slice(0, Math.max(0, want))
+    .map(o => o.i);
+}
+function vlGiveFish(id) {
+  const v = vlDef(id);
+  if (!v || S.lv < v.lv) return 0;
+  const list = vlFishPick(v);
+  if (!list.length) { toast('낼 수 있는 물고기가 없어요 (잠근 물고기는 빼요)'); return 0; }
+  const set = new Set(list);
+  S.bag = S.bag.filter((it, i) => !set.has(i));
+  vlPut(id).fish += list.length;
+  vlData().fish += list.length;
+  vlCheck(v);
+  return list.length;
+}
+function vlGiveMats(id) {
+  const v = vlDef(id), need = v && vlNeed(v);
+  if (!need || S.lv < v.lv) return 0;
+  const p = vlPut(id);
+  let total = 0;
+  for (const k in need.mats) {
+    const n = Math.min(matHave(k), need.mats[k] - (p.mats[k] || 0));
+    if (n <= 0) continue;
+    matAdd(k, -n);
+    p.mats[k] = (p.mats[k] || 0) + n;
+    total += n;
+  }
+  if (!total) { toast('낼 수 있는 재료가 없어요. 해변에서 주워 와요'); return 0; }
+  vlCheck(v);
+  return total;
+}
+function vlCheck(v) {
+  const done = vlProgress(v) >= 1 && vlNeed(v);
+  if (done) {
+    const d = vlData(), stage = vlStage(v.id) + 1, cost = vlNeed(v).coin;
+    d.stage[v.id] = stage;
+    delete d.put[v.id];
+    vlBuild(v);
+    const xp = Math.round(cost * .02) + 40 * stage;
+    gainXp(xp);
+    sfx(700, .12);
+    setTimeout(() => sfx(1050, .18), 120);
+    setTimeout(() => sfx(1400, .24), 260);
+    closeAll();
+    showInfo(`<div class="big">${v.em}</div><h2>${v.n} ${stage}/${VL_MAX}단계!</h2><p>"${v.say[stage - 1]}"<br><small>— ${v.who}</small></p><p style="font-weight:900;color:#4ade80">영구 효과: ${v.ft} ×${stage} · ⭐ ${fmt(xp)}</p>` +
+      (vlTotal() === VLD.length * VL_MAX ? '<p style="font-weight:900;color:#fbbf24">🎆 모든 섬의 마을이 되살아났어요!</p>' : ''));
+    if (stage === VL_MAX) award(30);
+  }
+  saveNow();
+  setUi();
+}
+function vlGiftReady(v) { return vlStage(v.id) > 0 && vlData().gift[v.id] !== xDay(); }
+function vlGiftOf(v) {
+  const stage = vlStage(v.id), i = VLD.indexOf(v);
+  const r = { c: 150 * stage * (1 + i) };
+  const bait = REGBAIT[v.isl];
+  if (bait >= 0) r.bi = { [bait]: stage * 2 };
+  else r.bi = { 4: stage * 2 };
+  if (stage === VL_MAX) r.it = { crate2: 1 };
+  return r;
+}
+function vlClaimGifts() {
+  let n = 0;
+  const got = [];
+  VLD.forEach(v => {
+    if (!vlGiftReady(v)) return;
+    vlData().gift[v.id] = xDay();
+    got.push(v.who + ': ' + xGive(vlGiftOf(v)));
+    n++;
+  });
+  if (n) {
+    vlData().gifts += n;
+    saveNow();
+    toast('🎁 마을 선물 ' + n + '개! ' + got[0], 3200);
+  }
+  return n;
+}
+
+// ----- 섬에 세워지는 3D 건물 -----
+const vlMeshes = {};
+function vlPart(g, geo, color, sx, sy, sz, x, y, z, opt) {
+  return mesh(geo, mat(color, opt), sx, sy, sz, x, y, z, g);
+}
+const vlGlow = { emissive: 0xffc233, emissiveIntensity: 1 };
+const VL_SHAPE = {
+  light(g, s) {
+    vlPart(g, CYL, '#94a3b8', 1.7, .6, 1.7, 0, .7, 0);
+    if (s > 1) for (let i = 0; i < 4; i++) vlPart(g, CYL, i % 2 ? '#ef4444' : '#f8fafc', 1.1 - i * .12, 1.2, 1.1 - i * .12, 0, 1.6 + i * 1.2, 0);
+    if (s > 2) {
+      vlPart(g, SPH, '#fde68a', .65, .65, .65, 0, 6.4, 0, vlGlow);
+      vlPart(g, CON, '#1e293b', 1, .8, 1, 0, 7.3, 0);
+    }
+  },
+  sauna(g, s) {
+    vlPart(g, CYL, '#64748b', 2.2, .4, 2.2, 0, .6, 0);
+    if (s > 1) [[-1.3, 0, .3, 2.4], [1.3, 0, .3, 2.4], [0, -1.2, 2.9, .3]].forEach(w => vlPart(g, BOX, '#92400e', w[2], 1.6, w[3], w[0], 1.5, w[1]));
+    if (s > 2) {
+      const roof = vlPart(g, CON, '#e2e8f0', 2.6, 1.3, 2.6, 0, 3, 0);
+      roof.rotation.y = Math.PI / 4;
+      for (let i = 0; i < 3; i++) vlPart(g, SPH, '#ffffff', .3 + i * .12, .3 + i * .1, .3 + i * .12, .7, 3.8 + i * .6, -.4, { transparent: true, opacity: .5 });
+    }
+  },
+  herb(g, s) {
+    [[-1.3, -1], [1.3, -1], [-1.3, 1], [1.3, 1]].forEach(p => vlPart(g, CYL, '#713f12', .16, 1.6, .16, p[0], 1.1, p[1]));
+    vlPart(g, BOX, '#854d0e', 3, .2, 2.4, 0, 1.9, 0);
+    if (s > 1) ['#a855f7', '#22c55e', '#38bdf8'].forEach((c, i) => vlPart(g, SPH, c, .28, .36, .28, -.9 + i * .9, 2.35, 0, { transparent: true, opacity: .85 }));
+    if (s > 2) {
+      vlPart(g, CON, '#166534', 2.3, 1.2, 2.3, 0, 4.1, 0);
+      [-1.4, 1.4].forEach(x => vlPart(g, CYL, '#713f12', .1, 1.8, .1, x, 2.9, 0));
+    }
+  },
+  well(g, s) {
+    vlPart(g, CYL, '#a8a29e', 1.3, .5, 1.3, 0, .65, 0);
+    vlPart(g, CYL, s > 1 ? '#38bdf8' : '#78350f', 1.05, .1, 1.05, 0, .93, 0);
+    if (s > 2) [[-2.2, .6], [2, -.8]].forEach(p => {
+      vlPart(g, CYL, '#92400e', .22, 3.2, .22, p[0], 1.9, p[1]);
+      for (let i = 0; i < 5; i++) {
+        const a = i / 5 * 6.28;
+        const leaf = vlPart(g, BOX, '#16a34a', 1.4, .08, .4, p[0] + Math.cos(a) * .6, 3.5, p[1] + Math.sin(a) * .6);
+        leaf.rotation.y = -a;
+      }
+    });
+  },
+  forge(g, s) {
+    vlPart(g, BOX, '#44403c', 3, .5, 2.4, 0, .65, 0);
+    vlPart(g, BOX, '#57534e', 1.2, 1.1, 1.2, -.7, 1.4, -.3);
+    if (s > 1) {
+      vlPart(g, BOX, '#1f2937', .9, .35, .45, .8, 1.35, .3);
+      vlPart(g, BOX, '#374151', .35, .5, .3, .8, 1, .3);
+    }
+    if (s > 2) {
+      vlPart(g, CYL, '#292524', .35, 2.4, .35, -.7, 3, -.3);
+      vlPart(g, SPH, '#fb923c', .4, .3, .4, -.7, 2, .32, { emissive: 0xff5500, emissiveIntensity: 1 });
+    }
+  },
+  obs(g, s) {
+    vlPart(g, CYL, '#9ca3af', 2, .6, 2, 0, .7, 0);
+    if (s > 1) vlPart(g, CYL, '#d6d3d1', 1.5, 1.8, 1.5, 0, 1.9, 0);
+    if (s > 2) {
+      vlPart(g, SPH, '#6366f1', 1.55, 1.3, 1.55, 0, 2.9, 0);
+      const tube = vlPart(g, CYL, '#fbbf24', .24, 1.7, .24, .7, 4, .5);
+      tube.rotation.z = -.7;
+    }
+  },
+  tavern(g, s) {
+    vlPart(g, BOX, '#78350f', 4, .7, 2.2, 0, .8, 0);
+    vlPart(g, BOX, '#92400e', 1, .5, 2, 2.1, 1.1, 0);
+    if (s > 1) {
+      vlPart(g, CYL, '#451a03', .12, 3.4, .12, 0, 2.8, 0);
+      vlPart(g, BOX, '#fef3c7', .08, 1.6, 1.9, 0, 3.3, 0);
+    }
+    if (s > 2) {
+      vlPart(g, BOX, '#111827', .06, .6, 1, 0, 4.8, .5);
+      [-1.4, 1.2].forEach(x => vlPart(g, CYL, '#a16207', .4, .55, .4, x, 1.45, .6));
+      vlPart(g, SPH, '#fde68a', .22, .28, .22, -1.9, 1.6, -.8, vlGlow);
+    }
+  },
+  nursery(g, s) {
+    vlPart(g, CYL, '#e7e5e4', 2.1, .35, 2.1, 0, .6, 0);
+    vlPart(g, CYL, '#0ea5e9', 1.8, .1, 1.8, 0, .8, 0, { transparent: true, opacity: .8 });
+    const cols = ['#fb7185', '#f97316', '#a855f7', '#2dd4bf', '#facc15'];
+    for (let i = 0; i < s * 3; i++) {
+      const a = i * 2.4, r = .35 + (i % 3) * .45, h = .5 + (i % 4) * .22;
+      vlPart(g, CON, cols[i % cols.length], .2, h, .2, Math.cos(a) * r, .85 + h / 2, Math.sin(a) * r);
+    }
+  }
+};
+// 공사장을 가리는 나무 · 선인장은 치워요 (식물 재질만 골라요)
+function vlClearTrees(v) {
+  const isl = ISL[v.isl], leaves = ['#6b4423', '#1f6b3a', '#2a7f45', '#e8f1f5', '#4a3b28', '#2f5a2f', '#3f8f4a'].map(c => mat(c));
+  scene.children.forEach(G => {
+    if (!G.isGroup || G.position.x !== isl.x || G.position.z !== isl.z) return;
+    G.children.forEach(o => {
+      if (leaves.includes(o.material) && Math.hypot(o.position.x - v.at[0], o.position.z - v.at[1]) < 5.5) o.visible = false;
+    });
+  });
+}
+function vlBuild(v) {
+  if (vlMeshes[v.id]) {
+    scene.remove(vlMeshes[v.id].g);
+    delete vlMeshes[v.id];
+  }
+  const stage = vlStage(v.id), isl = ISL[v.isl];
+  const g = new THREE.Group();
+  g.position.set(isl.x + v.at[0], 0, isl.z + v.at[1]);
+  if (S.lv >= v.lv || stage > 0) vlClearTrees(v);
+  if (stage > 0) VL_SHAPE[v.id](g, stage);
+  else if (S.lv >= v.lv) {
+    // 아직 공사 전: 말뚝과 팻말
+    vlPart(g, CYL, '#92400e', .1, 1.2, .1, 0, 1, 0);
+    vlPart(g, BOX, '#fef3c7', 1.1, .6, .1, 0, 1.65, 0);
+  }
+  scene.add(g);
+  vlMeshes[v.id] = { g, stage, open: S.lv >= v.lv };
+}
+// 저장 파일을 새로 불러와도 건물이 맞게 보이도록 가끔 확인해요
+function vlSync() {
+  if (!ready) return;
+  VLD.forEach(v => {
+    const m = vlMeshes[v.id];
+    if (!m || m.stage !== vlStage(v.id) || m.open !== (S.lv >= v.lv)) vlBuild(v);
+  });
+}
+XH.tick.push(vlSync);
+const _vlStats = stats;
+stats = function () {
+  const s = _vlStats();
+  s.L += vlFx('L');
+  s.xp *= 1 + vlFx('xp');
+  s.wt *= 1 + vlFx('wt');
+  s.val *= 1 + vlFx('val');
+  s.mut *= 1 + vlFx('mut');
+  s.ctl = Math.min(.72, s.ctl + vlFx('ctl'));
+  return s;
+};
+function vlHtml() {
+  const v = VLD[vlSel] || VLD[0], stage = vlStage(v.id), need = vlNeed(v), open = S.lv >= v.lv;
+  const gifts = VLD.filter(vlGiftReady).length;
+  let h = `<p style="text-align:center;font-size:12px;margin:2px 0">재건 ${vlTotal()} / ${VLD.length * VL_MAX}단계</p><div class="tabs">` +
+    VLD.map((x, i) => `<button data-vs="${i}" class="${i === vlSel ? 'on' : ''}">${x.em}${vlStage(x.id) ? vlStage(x.id) : ''}</button>`).join('') + '</div>';
+  h += `<div class="row"><div class="em">${v.em}</div><div class="tx"><b>${v.n} ${'🧱'.repeat(stage)}${'▫️'.repeat(VL_MAX - stage)}</b><small>${ISLE[v.isl]} ${ISLN[v.isl]} · ${v.who}<br>단계마다 ${v.ft}</small></div></div>`;
+  if (!open) h += `<p style="text-align:center">🔒 레벨 ${v.lv} 부터 도울 수 있어요</p>`;
+  else if (!need) h += `<p style="text-align:center;font-weight:900">"${v.say[VL_MAX - 1]}"</p>`;
+  else {
+    const p = vlPut(v.id), fishN = vlFishPick(v).length;
+    h += `<div class="xp2"><i style="width:${Math.round(vlProgress(v) * 100)}%"></i></div>`;
+    h += `<div class="row"><div class="em">🪙</div><div class="tx"><b>공사비</b><small>${fmt(p.coin)} / ${fmt(need.coin)}</small></div><button data-vc="${v.id}" class="${p.coin < need.coin && S.coins > 0 ? '' : 'dis'}">내기</button></div>`;
+    h += `<div class="row"><div class="em">🐟</div><div class="tx"><b>일꾼들 식사 (${RAR[need.rar].n} 이상)</b><small>${p.fish} / ${need.fish}마리 · 지금 낼 수 있음 ${fishN}</small></div><button data-vf="${v.id}" class="${fishN ? '' : 'dis'}">내기</button></div>`;
+    const mats = Object.keys(need.mats).map(k => `${matDef(k).em} ${matDef(k).n} ${p.mats[k] || 0}/${need.mats[k]} (보유 ${matHave(k)})`).join('<br>');
+    const can = Object.keys(need.mats).some(k => matHave(k) > 0 && (p.mats[k] || 0) < need.mats[k]);
+    h += `<div class="row"><div class="em">🪵</div><div class="tx"><b>건축 재료</b><small>${mats}</small></div><button data-vm="${v.id}" class="${can ? '' : 'dis'}">내기</button></div>`;
+  }
+  h += `<button class="btn ${gifts ? 'g' : ''}" data-vg="1">🎁 마을 감사 선물 받기 (${gifts})</button>`;
+  h += `<button class="btn p" data-vt="${v.isl}">🚤 ${ISLN[v.isl]} 구경 가기</button>`;
+  return h;
+}
+function vlVisit(isl) {
+  if (B.on || DV.on || GL.on || F.st !== 'idle' || nvb || race) { toast('배에서 내리고 낚시를 멈춘 뒤 갈 수 있어요'); return false; }
+  const v = VLD.find(x => x.isl === isl);
+  if (!v || !S.cnt.vis[isl]) { toast('먼저 배를 타고 한 번 가 봐야 해요'); return false; }
+  // 숲에 가리지 않도록 바다 쪽에서 건물 너머로 바라봐요
+  P.x = ISL[isl].x + v.at[0] * .55;
+  P.z = ISL[isl].z + v.at[1] * .55;
+  cam.yaw = Math.atan2(v.at[0], v.at[1]);
+  cam.pitch = .6;
+  cam.dist = 13;
+  closeAll();
+  toast(v.em + ' ' + v.n + ' 에 도착!');
+  return true;
+}
+MORE.push({
+  id: 'vl', em: '🏗️', n: '섬 마을 재건', d: '건물 짓기 · 영구 능력',
+  badge: () => VLD.some(vlGiftReady),
+  html: vlHtml,
+  bind(q) {
+    q('[data-vs]').forEach(b => { b.onclick = () => { vlSel = +b.dataset.vs; moreRender(); }; });
+    q('[data-vc]').forEach(b => { b.onclick = () => { vlGiveCoin(b.dataset.vc); moreRender(); }; });
+    q('[data-vf]').forEach(b => { b.onclick = () => { vlGiveFish(b.dataset.vf); moreRender(); }; });
+    q('[data-vm]').forEach(b => { b.onclick = () => { vlGiveMats(b.dataset.vm); moreRender(); }; });
+    q('[data-vg]').forEach(b => { b.onclick = () => { vlClaimGifts(); moreRender(); }; });
+    q('[data-vt]').forEach(b => { b.onclick = () => { vlVisit(+b.dataset.vt); }; });
+  }
+});
+[
+  { id: 'vl_one', em: '🏗️', n: '첫 삽', d: '마을 재건 1단계', v: vlTotal, g: 1, r: { c: 2000 } },
+  { id: 'vl_half', em: '🏘️', n: '든든한 일꾼', d: '마을 재건 12단계', v: vlTotal, g: 12, r: { c: 50000, it: { chest: 2 } } },
+  { id: 'vl_all', em: '🎆', n: '여덟 섬의 영웅', d: '마을 재건 24단계', v: vlTotal, g: 24, r: { c: 400000, it: { chest: 5 }, rel: 4 } }
+].forEach(a => { if (!FI_ACH.some(x => x.id === a.id)) FI_ACH.push(a); });
+
+/* =====================================================================
+   🦦 낚시 친구: 함께 다니는 동물 친구를 키워요
+   - 물고기를 주면 자라고, 레벨만큼 능력을 도와줘요 (배고프면 절반)
+   - 놀다 보면 선물을 물어 와요 · 모자 꾸미기 · 간식 숨바꼭질
+   ===================================================================== */
+const PTD = window.FD.PT;
+const PT_MAXLV = 10, PT_BASKET = 5, PT_FULL_MIN = .35;
+let ptTab = 'my', ptGame = null;
+function ptData() {
+  const d = xs('pt', { own: {}, cur: '', hats: {}, basket: [], timer: 0, petAt: 0, playAt: 0, fed: 0, gifts: 0, wins: 0 });
+  for (const id in d.own) {
+    const o = d.own[id];
+    if (!ptDef(id) || !o || typeof o !== 'object') { delete d.own[id]; continue; }
+    o.food = Math.max(0, +o.food || 0);
+    o.full = clamp(+o.full || 0, 0, 100);
+    o.love = Math.max(0, o.love | 0);
+    if (typeof o.hat !== 'string') o.hat = 'none';
+  }
+  return d;
+}
+function ptDef(id) { return PTD.LIST.find(p => p.id === id); }
+function ptCur() {
+  const d = ptData();
+  return d.own[d.cur] ? { def: ptDef(d.cur), o: d.own[d.cur] } : null;
+}
+// 레벨 n 이 되려면 모두 합쳐 4*n*(n-1) 만큼 먹어야 해요
+function ptNeed(lv) { return 4 * lv * (lv - 1); }
+function ptLevel(o) {
+  let lv = 1;
+  while (lv < PT_MAXLV && o.food >= ptNeed(lv + 1)) lv++;
+  return lv;
+}
+function ptPower(def, o) { return def.per * ptLevel(o) * (o.full > 0 ? 1 : .5) * (o.love >= 50 ? 1.2 : 1); }
+function ptFx(key) {
+  const c = ptCur();
+  return c && c.def.fx === key ? ptPower(c.def, c.o) : 0;
+}
+function ptFxText(def, o) {
+  const v = ptPower(def, o);
+  if (def.fx === 'grab') return def.t + ' +' + v.toFixed(2);
+  if (def.fx === 'ctl') return def.t + ' +' + (v * 100).toFixed(1) + '%p';
+  return def.t + ' +' + (v * 100).toFixed(1) + '%';
+}
+function ptAdopt(id) {
+  const p = ptDef(id), d = ptData();
+  if (!p || d.own[id]) return false;
+  if (S.lv < p.lv) { toast('레벨 ' + p.lv + ' 부터 만날 수 있어요'); return false; }
+  if (S.coins < p.price) { toast('🪙 코인이 모자라요'); return false; }
+  S.coins -= p.price;
+  d.own[id] = { food: 0, full: 60, love: 0, hat: 'none' };
+  d.cur = id;
+  sfx(880, .12);
+  setTimeout(() => sfx(1320, .18), 110);
+  toast(p.em + ' ' + p.n + ' 와 친구가 됐어요!', 2800);
+  ptRefresh();
+  saveNow();
+  setUi();
+  return true;
+}
+function ptSelect(id) {
+  const d = ptData();
+  if (id && !d.own[id]) return false;
+  d.cur = d.cur === id ? '' : id;
+  d.timer = 0;
+  ptRefresh();
+  saveNow();
+  return true;
+}
+// 먹이 점수: 등급이 높을수록 많고, 좋아하는 바다에서 잡은 것은 2배
+function ptFoodValue(def, it) {
+  const f = FISH[it.id];
+  return (1 + f.rar * 2) * (f.zone === def.fav ? 2 : 1);
+}
+function ptFeedPick(def) {
+  let best = -1, bestV = Infinity;
+  S.bag.forEach((it, i) => {
+    if (it.lock || FISH[it.id].rar > 2 || it.m >= 0) return;
+    // 값에 비해 먹이 점수가 높은 물고기부터 골라요
+    const score = it.v / ptFoodValue(def, it);
+    if (score < bestV) { bestV = score; best = i; }
+  });
+  return best;
+}
+function ptFeed() {
+  const c = ptCur();
+  if (!c) return false;
+  if (c.o.full >= 100) { toast(c.def.em + ' 배가 불러요!'); return false; }
+  const i = ptFeedPick(c.def);
+  if (i < 0) { toast('줄 물고기가 없어요 (에픽 이하 · 변이 없음 · 안 잠근 것)'); return false; }
+  const it = S.bag[i], lv0 = ptLevel(c.o), n = ptFoodValue(c.def, it);
+  S.bag.splice(i, 1);
+  c.o.food += n;
+  c.o.full = Math.min(100, c.o.full + 12 + FISH[it.id].rar * 8);
+  ptData().fed++;
+  sfx(520, .08);
+  const lv = ptLevel(c.o);
+  toast(lv > lv0 ? '⬆️ ' + c.def.n + ' 레벨 ' + lv + '!' : c.def.em + ' ' + FISH[it.id].name + ' 냠냠 (+' + n + ')');
+  ptHop(lv > lv0 ? 2 : 1);
+  saveNow();
+  setUi();
+  return true;
+}
+function ptStroke(now) {
+  const c = ptCur(), d = ptData();
+  now = now || Date.now();
+  if (!c) return false;
+  if (now - d.petAt < 10 * 60000 && d.petAt <= now) { toast('조금 이따가 또 쓰다듬어 줘요'); return false; }
+  d.petAt = now;
+  c.o.love = Math.min(100, c.o.love + 3);
+  toast(c.def.em + ' 💕 기분이 좋아요 (친밀도 ' + c.o.love + ')');
+  ptHop(1.5);
+  saveNow();
+  return true;
+}
+// ----- 간식 숨바꼭질: 조개 세 개 중 간식이 든 곳 맞히기 -----
+function ptPlayReady(now) {
+  const d = ptData();
+  now = now || Date.now();
+  return d.playAt > now || now - d.playAt >= 30 * 60000;
+}
+function ptPlayStart() {
+  if (!ptCur()) return false;
+  if (!ptPlayReady()) { toast('놀이는 30분에 한 번이에요'); return false; }
+  ptData().playAt = Date.now();
+  ptGame = { at: ri(0, 2), round: 1, score: 0, last: '' };
+  saveNow();
+  return true;
+}
+function ptPlayPick(i) {
+  const c = ptCur();
+  if (!ptGame || !c || ptGame.round > 3) return false;
+  const hit = i === ptGame.at;
+  if (hit) ptGame.score++;
+  ptGame.last = hit ? '🎉 찾았어요!' : '아쉬워요, ' + (ptGame.at + 1) + '번 조개였어요';
+  sfx(hit ? 980 : 220, .12);
+  ptGame.round++;
+  ptGame.at = ri(0, 2);
+  if (ptGame.round > 3) {
+    const sc = ptGame.score;
+    c.o.love = Math.min(100, c.o.love + 2 + sc * 2);
+    c.o.full = Math.max(0, c.o.full - 5);
+    ptData().wins += sc;
+    const got = sc ? xGive({ c: 120 * sc * ptLevel(c.o) }) : '';
+    ptGame.last += '<br>놀이 끝! ' + sc + '번 성공' + (got ? ' · ' + got : '') + ' · 친밀도 ' + c.o.love;
+    ptHop(2);
+    saveNow();
+  }
+  return hit;
+}
+// ----- 선물: 접속해서 놀고 있는 동안에만 시간이 쌓여요 -----
+function ptMakeGift(def, lv) {
+  if (def.gift === 'coin') return { c: 90 * lv + ri(0, 60) };
+  if (def.gift === 'bait') {
+    const reg = REGBAIT[curIsl];
+    return { bi: { [reg >= 0 && Math.random() < .5 ? reg : pick([0, 2, 4, 6])]: 1 + Math.floor(lv / 4) } };
+  }
+  const pool = MATS.filter(m => m.isl === -1 || m.isl === curIsl);
+  return { mat: xpPick(pool).id, n: 1 + Math.floor(lv / 4) };
+}
+function ptTick(s) {
+  const c = ptCur(), d = ptData();
+  if (!c) return;
+  c.o.full = Math.max(0, c.o.full - s * .055);
+  if (d.basket.length >= PT_BASKET || c.o.full <= 0) return;
+  d.timer += s * (c.o.full / 100 < PT_FULL_MIN ? .5 : 1);
+  if (d.timer >= c.def.every) {
+    d.timer = 0;
+    d.basket.push(ptMakeGift(c.def, ptLevel(c.o)));
+    toast(c.def.em + ' ' + c.def.n + ' 가 선물을 물어 왔어요! 🧺');
+    ptHop(2);
+  }
+}
+function ptCollect() {
+  const d = ptData();
+  if (!d.basket.length) return 0;
+  const list = d.basket.splice(0, d.basket.length);
+  const out = [];
+  list.forEach(g => {
+    if (!g || typeof g !== 'object') return;
+    if (g.mat) {
+      if (!matDef(g.mat)) return;
+      matAdd(g.mat, g.n);
+      out.push(matDef(g.mat).em + g.n);
+    } else out.push(xGive(g));
+  });
+  d.gifts += out.length;
+  saveNow();
+  setUi();
+  if (out.length) toast('🧺 ' + out.join(' · '), 3000);
+  return out.length;
+}
+function ptBuyHat(id) {
+  const h = PTD.HATS.find(x => x.id === id), c = ptCur(), d = ptData();
+  if (!h || !c) return false;
+  if (h.price && !d.hats[id]) {
+    if (S.coins < h.price) { toast('🪙 코인이 모자라요'); return false; }
+    S.coins -= h.price;
+    d.hats[id] = 1;
+  }
+  c.o.hat = id;
+  ptRefresh();
+  saveNow();
+  setUi();
+  return true;
+}
+
+// ----- 3D 모습과 따라다니기 -----
+const ptBody = { g: null, key: '', x: 0, z: 0, y: .3, hop: 0, t: 0 };
+function ptHop(n) { ptBody.hop = Math.max(ptBody.hop, n * .45); }
+function ptModel(def, hat) {
+  const g = new THREE.Group();
+  const part = (geo, col, sx, sy, sz, x, y, z) => mesh(geo, mat(col), sx, sy, sz, x, y, z, g);
+  let headY = .75, headZ = .28;
+  if (def.shape === 'bird') {
+    part(SPH, def.col, .3, .42, .28, 0, .45, 0);
+    part(SPH, def.belly, .22, .32, .18, 0, .42, .15);
+    part(SPH, def.col, .23, .22, .22, 0, .95, .03);
+    part(CON, '#f97316', .07, .2, .07, 0, .93, .29).rotation.x = Math.PI / 2;
+    [-1, 1].forEach(s => {
+      part(BOX, def.col, .08, .4, .26, s * .32, .46, 0).rotation.z = s * .25;
+      part(BOX, '#f97316', .14, .06, .24, s * .13, .04, .08);
+    });
+    headY = .95;
+    headZ = .03;
+  } else if (def.shape === 'shell') {
+    part(SPH, def.col, .48, .3, .52, 0, .35, 0);
+    part(SPH, '#365314', .3, .16, .32, 0, .56, 0);
+    part(SPH, def.belly, .19, .18, .2, 0, .42, .62);
+    [[-.4, .35], [.4, .35], [-.4, -.35], [.4, -.35]].forEach(p => part(SPH, def.belly, .14, .1, .18, p[0], .15, p[1]));
+    headY = .42;
+    headZ = .62;
+  } else {
+    const long = def.shape === 'long';
+    part(SPH, def.col, .26, .25, long ? .58 : .4, 0, .32, -.05);
+    part(SPH, def.belly, .2, .17, long ? .42 : .28, 0, .25, .06);
+    part(SPH, def.col, .25, .23, .23, 0, .62, long ? .4 : .28);
+    part(SPH, def.belly, .13, .09, .1, 0, .56, long ? .6 : .48);
+    const tail = part(CYL, def.col, .07, .55, .07, 0, .42, long ? -.75 : -.5);
+    tail.rotation.x = long ? -1.2 : -.5;
+    if (def.shape === 'cat') [-1, 1].forEach(s => part(CON, def.col, .09, .18, .07, s * .14, .87, .28));
+    [[-.18, .18], [.18, .18], [-.18, -.28], [.18, -.28]].forEach(p => part(CYL, def.col, .07, .2, .07, p[0], .1, p[1]));
+    headY = .62;
+    headZ = long ? .4 : .28;
+  }
+  [-1, 1].forEach(s => part(SPH, '#111827', .035, .04, .03, s * .09, headY + .06, headZ + .2));
+  const h = PTD.HATS.find(x => x.id === hat);
+  if (h && h.col) {
+    const top = headY + .22;
+    if (hat === 'party') part(CON, h.col, .14, .34, .14, 0, top + .13, headZ);
+    else if (hat === 'crown') {
+      part(CYL, h.col, .15, .08, .15, 0, top, headZ);
+      for (let i = 0; i < 5; i++) part(CON, h.col, .04, .13, .04, Math.cos(i * 1.256) * .12, top + .1, headZ + Math.sin(i * 1.256) * .12);
+    } else {
+      part(CYL, h.col, hat === 'straw' ? .32 : .17, .04, hat === 'straw' ? .32 : .17, 0, top - .02, headZ);
+      part(SPH, h.col, .15, .1, .15, 0, top + .03, headZ);
+    }
+  }
+  return g;
+}
+function ptRefresh() {
+  const c = ptCur();
+  const key = c ? c.def.id + ':' + c.o.hat : '';
+  if (key === ptBody.key) return;
+  // 도형과 재질은 함께 쓰는 것이라 장면에서 빼기만 해요
+  if (ptBody.g) scene.remove(ptBody.g);
+  ptBody.g = null;
+  ptBody.key = key;
+  if (!c) return;
+  ptBody.g = ptModel(c.def, c.o.hat);
+  scene.add(ptBody.g);
+  ptBody.x = P.x - 1;
+  ptBody.z = P.z + .5;
+}
+function ptMove(dt) {
+  const g = ptBody.g;
+  if (!g) return;
+  g.visible = !DV.on && !GL.on && !nvb && !race;
+  if (!g.visible) return;
+  ptBody.t += dt;
+  ptBody.hop = Math.max(0, ptBody.hop - dt);
+  let walking = false;
+  if (B.on) {
+    // 배 위에서는 뱃머리 쪽에 앉아요
+    ptBody.x = P.x + Math.sin(B.h) * 1.1;
+    ptBody.z = P.z + Math.cos(B.h) * 1.1;
+    ptBody.y = .65 + waterY(B.x, B.z, clock) * .6;
+    g.rotation.y = B.h;
+  } else {
+    const dx = P.x - ptBody.x, dz = P.z - ptBody.z, dist = Math.hypot(dx, dz);
+    if (dist > 14) {
+      ptBody.x = P.x - 1;
+      ptBody.z = P.z;
+    } else if (dist > 1.5) {
+      const k = Math.min(1, dt * 2.6 * Math.max(1, dist - 1));
+      const nx = ptBody.x + dx * k * (1 - 1.4 / dist), nz = ptBody.z + dz * k * (1 - 1.4 / dist);
+      if (allowed(nx, nz)) { ptBody.x = nx; ptBody.z = nz; }
+      else { ptBody.x = P.x; ptBody.z = P.z; }
+      walking = true;
+    }
+    ptBody.y = .3;
+    if (dist > .05) g.rotation.y = Math.atan2(dx, dz);
+  }
+  const bounce = ptBody.hop > 0 ? Math.abs(Math.sin(ptBody.hop * 11)) * .6 : walking ? Math.abs(Math.sin(ptBody.t * 10)) * .14 : 0;
+  g.position.set(ptBody.x, ptBody.y + bounce, ptBody.z);
+}
+XH.frame.push(ptMove);
+XH.tick.push(s => {
+  if (!ready) return;
+  ptRefresh();
+  ptTick(s);
+});
+// 귀한 물고기를 잡으면 친구가 좋아서 폴짝 뛰어요
+XH.catch.push((it, f) => {
+  const c = ptCur();
+  if (!c || !f || f.crate || f.rar < 2) return;
+  ptHop(f.rar);
+  if (f.rar >= 4) c.o.love = Math.min(100, c.o.love + 1);
+});
+const _ptStats = stats;
+stats = function () {
+  const s = _ptStats();
+  s.val *= 1 + ptFx('val');
+  s.xp *= 1 + ptFx('xp');
+  s.wt *= 1 + ptFx('wt');
+  s.lure *= Math.max(.8, 1 - ptFx('lure'));
+  s.ctl = Math.min(.72, s.ctl + ptFx('ctl'));
+  return s;
+};
+const _ptAmFx = amFx;
+amFx = function (key) { return _ptAmFx(key) + (key === 'grab' ? ptFx('grab') : 0); };
+
+function ptHtmlMy() {
+  const c = ptCur(), d = ptData();
+  if (!c) return '<p style="text-align:center">함께 다니는 친구가 없어요.<br>"친구 만나기"에서 데려오거나 골라 주세요.</p>';
+  const lv = ptLevel(c.o), cur = ptNeed(lv), next = ptNeed(lv + 1);
+  const pct = lv >= PT_MAXLV ? 100 : Math.round((c.o.food - cur) / (next - cur) * 100);
+  let h = `<div class="row"><div class="em">${c.def.em}</div><div class="tx"><b>${c.def.n} Lv.${lv}</b><small>${ptFxText(c.def, c.o)}${c.o.full <= 0 ? ' (배고파서 절반)' : ''}${c.o.love >= 50 ? ' · 단짝 효과 +20%' : ''}</small><div class="xp2"><i style="width:${pct}%"></i></div></div></div>`;
+  h += `<div class="row"><div class="em">🍽️</div><div class="tx"><b>배부름 ${Math.round(c.o.full)} · 친밀도 ${c.o.love}</b><small>좋아하는 먹이: ${ZONES[c.def.fav]} 물고기 (2배)</small></div><button data-pf="1" class="${c.o.full < 100 && ptFeedPick(c.def) >= 0 ? '' : 'dis'}">먹이</button></div>`;
+  h += `<div class="row"><div class="em">🧺</div><div class="tx"><b>선물 바구니 ${d.basket.length}/${PT_BASKET}</b><small>${d.basket.length >= PT_BASKET ? '바구니가 가득 찼어요' : '다음 선물까지 약 ' + Math.max(1, Math.ceil((c.def.every - d.timer) / 60)) + '분 (배고프면 느려요)'}</small></div><button data-pc="1" class="${d.basket.length ? '' : 'dis'}">받기</button></div>`;
+  h += '<button class="btn p" data-ps="1">✋ 쓰다듬기</button>';
+  if (ptGame) {
+    h += `<h3>🐚 간식 숨바꼭질 ${Math.min(3, ptGame.round)}/3</h3><p style="text-align:center;font-size:13px">${ptGame.last || '간식은 어느 조개에 있을까요?'}</p>`;
+    if (ptGame.round <= 3) h += '<div class="lgpad">' + [0, 1, 2].map(i => `<button data-pg="${i}">🐚 ${i + 1}</button>`).join('') + '</div>';
+  }
+  if (!ptGame || ptGame.round > 3) h += `<button class="btn ${ptPlayReady() ? 'g' : ''}" data-pp="1">🎲 같이 놀기${ptPlayReady() ? '' : ' (잠시 쉬는 중)'}</button>`;
+  h += '<h3>🎩 모자</h3><div class="pgrid">' + PTD.HATS.map(x => `<div class="pc ${c.o.hat === x.id ? 'on' : ''}" data-ph="${x.id}"><div class="e">${x.em}</div><b>${x.n}</b>${!x.price || d.hats[x.id] ? '보유' : '🪙' + fmt(x.price)}</div>`).join('') + '</div>';
+  return h;
+}
+function ptHtmlMeet() {
+  const d = ptData();
+  return PTD.LIST.map(p => {
+    const own = d.own[p.id], open = S.lv >= p.lv;
+    const label = own ? (d.cur === p.id ? '쉬게 하기' : '함께 가기') : '🪙' + fmt(p.price);
+    const cls = own ? (d.cur === p.id ? 'eq' : '') : (open && S.coins >= p.price ? '' : 'dis');
+    return `<div class="row" style="opacity:${open || own ? 1 : .55}"><div class="em">${p.em}</div><div class="tx"><b>${p.n}${own ? ' Lv.' + ptLevel(own) : ''}</b><small>Lv.${p.lv} · ${p.t} 도움 · ${{ mat: '재료', bait: '미끼', coin: '코인' }[p.gift]} 선물</small></div><button data-pa="${p.id}" class="${cls}">${label}</button></div>`;
+  }).join('');
+}
+MORE.push({
+  id: 'pt', em: '🦦', n: '낚시 친구', d: '동물 친구 키우기',
+  badge: () => ptData().basket.length > 0,
+  html() {
+    const tabs = [['my', '💕 내 친구'], ['meet', '🐾 친구 만나기']];
+    return `<div class="tabs">${tabs.map(t => `<button data-pt="${t[0]}" class="${ptTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>` + (ptTab === 'my' ? ptHtmlMy() : ptHtmlMeet());
+  },
+  bind(q) {
+    const on = (sel, fn) => q(sel).forEach(b => { b.onclick = () => { fn(b); moreRender(); }; });
+    on('[data-pt]', b => { ptTab = b.dataset.pt; });
+    on('[data-pf]', () => ptFeed());
+    on('[data-pc]', () => ptCollect());
+    on('[data-ps]', () => ptStroke());
+    on('[data-pp]', () => ptPlayStart());
+    on('[data-pg]', b => ptPlayPick(+b.dataset.pg));
+    on('[data-ph]', b => ptBuyHat(b.dataset.ph));
+    on('[data-pa]', b => {
+      const id = b.dataset.pa;
+      if (ptData().own[id]) ptSelect(id);
+      else ptAdopt(id);
+    });
+  }
+});
+[
+  { id: 'pt_one', em: '🐾', n: '첫 친구', d: '낚시 친구 1마리', v: () => Object.keys(ptData().own).length, g: 1, r: { c: 1000 } },
+  { id: 'pt_all', em: '🦭', n: '동물 농장', d: '낚시 친구 6마리', v: () => Object.keys(ptData().own).length, g: 6, r: { c: 120000, it: { chest: 3 } } },
+  { id: 'pt_max', em: '💕', n: '다 컸구나', d: '친구 레벨 10', v: () => Math.max(0, ...Object.values(ptData().own).map(ptLevel)), g: 10, r: { c: 80000, it: { chest: 2 }, rel: 2 } },
+  { id: 'pt_gift', em: '🧺', n: '보답의 선물', d: '선물 50개 받기', v: () => ptData().gifts, g: 50, r: { c: 30000, it: { crate2: 2 } } }
+].forEach(a => { if (!FI_ACH.some(x => x.id === a.id)) FI_ACH.push(a); });
+XCTX.push(items => {
+  if (nvb || race || !xpCan()) return;
+  if (ptData().basket.length) items.push(['🧺 친구 선물 ' + ptData().basket.length, ptCollect]);
+  if (B.on && S.lv >= SBD.SITES[0].lv && sbCharges() > 0) items.push(['🛥️ 잠수정', () => { moreSub = 'sb'; sbTab = 'go'; openMore(); }]);
+  const v = VLD.find(x => x.isl === curIsl);
+  if (v && !B.on && S.lv >= v.lv && vlNeed(v) && Math.hypot(P.x - ISL[v.isl].x - v.at[0], P.z - ISL[v.isl].z - v.at[1]) < 4.5)
+    items.push(['🏗️ ' + v.n, () => { moreSub = 'vl'; vlSel = VLD.indexOf(v); openMore(); }]);
+});
+
 window.__fisch2 = {
   nvStart, nvStep, nvFire, nvEnd, nvLeave, nvPick, nvSpawn, nvHurt, nvRepair, nvBoost, nvCycleAmmo, nvBuyMod, nvCrew, nvBuyAmmo, nvData, nvStats, nvWanted, nvWantedClaim, nvSink, nvBossSkill, NVD,
   nv: () => nvb, lgData, lgStartHunt, lgPing, lgAddClue, lgStep, lgShock, lgPress, lgFinish, lgBuyGear, lgBuyTip, lgRumor, lgIn, lgFx, LGD, hunt: () => lgHunt, fight: () => lgFight,
