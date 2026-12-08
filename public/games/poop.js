@@ -110,7 +110,7 @@ function defSave() {
   return {
     v: 1, money: 60, total: 0, collected: 0, sold: 0, earned: 0, kicks: 0, golds: 0, events: 0, car: 0, rebirth: 0, bonus: 0,
     carry: 0, carryV: 0, wh: 0, whV: 0, friends: [], dealers: [], upg: {}, ach: {}, day: '', dq: [], last: 0,
-    story: 0, sound: 1, sens: 1, prestige: 0, played: 0, biz: defBiz()
+    story: 0, sound: 1, sens: 1, prestige: 0, played: 0, biz: defBiz(), life: defLife()
   };
 }
 let S = defSave();
@@ -119,23 +119,28 @@ function mergeSave(d) {
   if (d && typeof d === 'object' && d.v) {
     for (const k in s) if (d[k] !== undefined) s[k] = d[k];
     s.biz = mergeBiz(d.biz);
+    s.life = mergeLife(d.life);
     s.upg = Object.assign({}, d.upg || {});
     s.ach = Object.assign({}, d.ach || {});
     const seen = {};
     s.friends = (Array.isArray(d.friends) ? d.friends : []).filter(f => f && FMAP[f.t] && typeof f.slot === 'number' && f.slot >= 0 && f.slot < SLOTS && !seen[f.slot] && (seen[f.slot] = 1)).map(f => ({ slot: f.slot | 0, t: f.t, lv: clamp(f.lv | 0 || 1, 1, FRIEND_LV_MAX), box: Math.max(0, f.box | 0), boxV: Math.max(0, +f.boxV || 0), acc: 0, faint: 0, nf: 0 }));
-    s.dealers = (Array.isArray(d.dealers) ? d.dealers : []).filter(x => x && typeof x.stall === 'number').slice(0, STALLS).map(x => ({ stall: clamp(x.stall | 0, 0, STALLS - 1), lv: clamp(x.lv | 0 || 1, 1, DEALER_LV_MAX) }));
-    if (!isFinite(s.money)) s.money = 0;
+    s.dealers = (Array.isArray(d.dealers) ? d.dealers : []).filter((x, i, all) => x && typeof x.stall === 'number' && all.findIndex(y => y && y.stall === x.stall) === i).slice(0, STALLS).map(x => ({ stall: clamp(x.stall | 0, 0, STALLS - 1), lv: clamp(x.lv | 0 || 1, 1, DEALER_LV_MAX) }));
+    // 숫자 칸에 글자·NaN 이 들어온 저장은 기본값으로 되돌려요
+    const base = defSave();
+    for (const k in base) if (typeof base[k] === 'number' && (typeof s[k] !== 'number' || !isFinite(s[k]))) s[k] = base[k];
+    s.dq = (Array.isArray(s.dq) ? s.dq : []).filter(q => q && QUEST_POOL.some(x => x.k === q.k) && q.g > 0 && isFinite(q.p) && isFinite(q.tier));
+    if (typeof s.day !== 'string' || s.dq.length < 3) s.day = '';
     ['carry', 'carryV', 'wh', 'whV'].forEach(k => { if (!isFinite(s[k]) || s[k] < 0) s[k] = 0; });
   }
   return s;
 }
 const upLv = id => S.upg[id] | 0;
-const carryCap = () => 5 + upLv('carry') * 4;
-const whCap = () => 30 + upLv('wh') * 40;
+const carryCap = () => 5 + upLv('carry') * 4 + perk('carry');
+const whCap = () => 30 + upLv('wh') * 40 + perk('wh');
 const boxCap = () => 20 + upLv('box') * 8;
-const speedMul = () => 1 + upLv('speed') * 0.08 + decoSum('speed');
-const haggleMul = () => (1 + upLv('haggle') * 0.1) * (1 + S.prestige * 0.25) * (1 + dexMul() + repMul() + decoSum('sell'));
-const goldChance = () => 0.01 + upLv('luck') * 0.008;
+const speedMul = () => 1 + upLv('speed') * 0.08 + decoSum('speed') + perk('speed');
+const haggleMul = () => (1 + upLv('haggle') * 0.1) * (1 + S.prestige * 0.25) * (1 + dexMul() + repMul() + decoSum('sell') + perk('sell'));
+const goldChance = () => 0.01 + upLv('luck') * 0.008 + perk('gold');
 function persist() {
   S.last = Date.now();
   SBX.save(S);
@@ -332,7 +337,7 @@ function updCustomers(dt) {
       c.e.position.x += 5.5 * dt;
       c.e.position.y = 1.1 + Math.abs(Math.sin(performance.now() / 100 + i)) * 0.25;
       c.bag.position.y = 0.2 + Math.sin(performance.now() / 90) * 0.25;
-      if (c.e.position.x > 27) { scene.remove(c.e); customers.splice(i, 1); }
+      if (c.e.position.x > 27) { freeSprite(c.e); customers.splice(i, 1); }
     }
   }
 }
@@ -378,7 +383,7 @@ function updParts(dt) {
     p.l -= dt; p.vy -= 12 * dt;
     p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.s.position.z += p.vz * dt;
     p.s.material.opacity = Math.max(0, p.l * 1.4);
-    if (p.l <= 0) { scene.remove(p.s); parts.splice(i, 1); }
+    if (p.l <= 0) { freeSprite(p.s); parts.splice(i, 1); }
   }
 }
 const floaters = [];
@@ -394,7 +399,7 @@ function updFloaters(dt) {
     f.l -= dt;
     f.s.position.y += 1.6 * dt;
     f.s.material.opacity = clamp(f.l, 0, 1);
-    if (f.l <= 0) { scene.remove(f.s); floaters.splice(i, 1); }
+    if (f.l <= 0) { freeSprite(f.s, true); floaters.splice(i, 1); }
   }
 }
 /* ============================================================
@@ -497,6 +502,9 @@ function fireFriend(slot) {
   const fr = S.friends[i];
   S.money += Math.floor(FMAP[fr.t].price * 0.4);
   S.friends.splice(i, 1);
+  delete S.biz.love[slot];
+  delete S.biz.full[slot];
+  if (FLY.slot === slot) endFlies();
   persist();
   return true;
 }
@@ -601,6 +609,7 @@ function nearestAction() {
   test(0, -11.8, 4, { t: 'car', label: '🏎️ 부가티(E)' });
   test(6, -10.5, 2.5, { t: 'gang', label: '🕴️ 말 걸기(E)' });
   bizActions(test);
+  lifeActions(test);
   return best.a;
 }
 function interact() {
@@ -615,6 +624,7 @@ function interact() {
   else if (a.t === 'desk') openPanel('upg');
   else if (a.t === 'car') openPanel('car');
   else if (a.t === 'gang') showStory(S.car ? STORY_END : STORY_START, null);
+  else if (a.t.indexOf('lf') === 0) lifeInteract(a);
   else bizInteract(a);
 }
 
@@ -734,7 +744,8 @@ function offlineGain() {
   });
   if (got) earn(got);
   const goods = bizOffline(sec);
-  if (made || sold || goods) setTimeout(() => SBX.banner('😴 자리를 비운 동안<br><small style="font-size:15px">똥 ' + made + '개 생김 · ' + sold + '개 팔림 · ' + money(got) + ' 벌었어요' + (goods ? ' · 상품 ' + goods + '개 완성' : '') + '</small>', 4000), 2500);
+  const ripe = lifeOffline(sec);
+  if (made || sold || goods || ripe) setTimeout(() => SBX.banner('😴 자리를 비운 동안<br><small style="font-size:15px">똥 ' + made + '개 생김 · ' + sold + '개 팔림 · ' + money(got) + ' 벌었어요' + (goods ? ' · 상품 ' + goods + '개 완성' : '') + (ripe ? ' · 밭 ' + ripe + '칸 익음' : '') + '</small>', 4000), 2500);
 }
 
 // ---------- 엔딩 · 환생 ----------
@@ -753,8 +764,10 @@ function buyCar() {
 }
 function rebirth() {
   if (!S.car) return false;
-  const keep = { prestige: S.prestige + 1, car: 0, biz: bizRebirthKeep(S.biz), ach: S.ach, sound: S.sound, sens: S.sens, story: S.story, rebirth: S.rebirth + 1, collected: S.collected, sold: S.sold, earned: S.earned, kicks: S.kicks, golds: S.golds, events: S.events };
+  const keep = { prestige: S.prestige + 1, car: 0, biz: bizRebirthKeep(S.biz), life: lifeRebirthKeep(S.life), ach: S.ach, sound: S.sound, sens: S.sens, story: S.story, rebirth: S.rebirth + 1, collected: S.collected, sold: S.sold, earned: S.earned, kicks: S.kicks, golds: S.golds, events: S.events };
   bizReset();
+  setWeather('sun');
+  FARM_UI.sel = 0;
   S = Object.assign(defSave(), keep);
   showDecos();
   S.money = 200 * (1 + S.prestige);
@@ -848,7 +861,7 @@ function panelAch() {
 function panelCar() {
   let h = `<div class="rw"><div class="em">🏎️</div><div class="tx"><b>파란 부가티</b><small>${money(CAR_PRICE)} · 가지고 있는 돈 ${money(S.money)}</small><div class="pb"><i style="width:${Math.min(100, S.money / CAR_PRICE * 100)}%"></i></div></div></div>`;
   if (!S.car) h += `<button class="btn ${S.money >= CAR_PRICE ? 'g' : ''}" data-car="1" style="width:100%;margin-top:6px;${S.money >= CAR_PRICE ? '' : 'opacity:.5'}">🏎️ 부가티 사기!</button>`;
-  else h += `<p style="text-align:center">✅ 부가티를 가지고 있어요!</p><button class="btn o" data-reb="1" style="width:100%">🔄 환생하기 (모든 진행 초기화 · 판매 값 영구 +25%) · 지금 환생 ${S.prestige}번</button><button class="btn" data-end="1" style="width:100%;margin-top:6px">🎬 엔딩 다시 보기</button>`;
+  else h += `<p style="text-align:center">✅ 부가티를 가지고 있어요!</p><button class="btn o" data-reb="1" style="width:100%">🔄 환생하기 (진행 초기화 · 도감·유물·연구 유지 · 판매 값 영구 +25%) · 지금 환생 ${S.prestige}번</button><button class="btn" data-end="1" style="width:100%;margin-top:6px">🎬 엔딩 다시 보기</button>`;
   return h;
 }
 function panelSet() {
@@ -858,7 +871,7 @@ function panelSet() {
 }
 function renderPanel() {
   if (!UI.cur) return;
-  const body = (BIZ_PANELS[UI.tab] || { friends: panelFriends, dealers: panelDealers, upg: panelUpg, quest: panelQuest, ach: panelAch, car: panelCar, set: panelSet }[UI.tab])();
+  const body = (LIFE_PANELS[UI.tab] || BIZ_PANELS[UI.tab] || { friends: panelFriends, dealers: panelDealers, upg: panelUpg, quest: panelQuest, ach: panelAch, car: panelCar, set: panelSet }[UI.tab])();
   const html = `<div class="pnlh"><h2>💩 똥 장사 · ${money(S.money)}</h2><button class="btn r" id="pX" style="padding:6px 12px">✕</button></div><div class="tabs2">` + TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === UI.tab ? 'on' : ''}">${t[1]}</button>`).join('') + '</div>' + body;
   if (html === UI.html) return;           // 바뀐 게 없으면 다시 그리지 않아요(터치가 씹히는 문제 방지)
   UI.html = html;
@@ -874,9 +887,10 @@ function renderPanel() {
   q('[data-up]', b => { b.onclick = () => { buyUpg(b.dataset.up); renderPanel(); }; });
   q('[data-qc]', b => { b.onclick = () => { qClaim(+b.dataset.qc); renderPanel(); }; });
   q('[data-car]', b => { b.onclick = () => buyCar(); });
-  q('[data-reb]', b => { b.onclick = () => { if (confirm('환생할까요? 돈 · 친구 · 상인 · 강화가 초기화되고 판매 값이 영구적으로 +25% 늘어요.')) rebirth(); }; });
+  q('[data-reb]', b => { b.onclick = () => { if (confirm('환생할까요? 돈 · 친구 · 상인 · 강화 · 밭 · 요리가 초기화되고(도감 · 장식 · 유물 · 연구는 유지) 판매 값이 영구적으로 +25% 늘어요.')) rebirth(); }; });
   q('[data-end]', b => { b.onclick = () => { closePanel(); showStory(STORY_END, null); }; });
   bindBiz(q);
+  bindLife(q);
   q('[data-set]', b => {
     b.onclick = () => {
       if (b.dataset.set === 'sound') S.sound = S.sound ? 0 : 1;
@@ -947,10 +961,11 @@ function refreshViews() {
   });
   cloth.visible = !S.car;
   bizViews();
+  lifeViews();
 }
 let uiT = 0, saveT = 0, bob = 0;
 function gameStep(dt) {
-  updEvents(dt); updProduction(dt); updDealers(dt); bizStep(dt);
+  updEvents(dt); updProduction(dt); updDealers(dt); bizStep(dt); lifeStep(dt);
   updCustomers(dt); updParts(dt); updFloaters(dt);
   // 이동
   const mv = SBX.move(), sp = 7 * speedMul();
@@ -969,7 +984,7 @@ function gameStep(dt) {
   bob += dt;
   slotView.forEach(v => { if (v.warn.visible) v.warn.position.y = 3.4 + Math.sin(bob * 6) * 0.2; });
   uiT += dt;
-  if (uiT > 0.25) { uiT = 0; refreshViews(); refreshHud(); if (UI.cur && !panelPressed && ['upg', 'friends', 'dealers', 'car', 'care', 'factory', 'orders'].indexOf(UI.cur) >= 0) renderPanel(); }
+  if (uiT > 0.25) { uiT = 0; refreshViews(); refreshHud(); if (UI.cur && !panelPressed && ['upg', 'friends', 'dealers', 'car', 'care', 'factory', 'orders'].concat(LIFE_LIVE).indexOf(UI.cur) >= 0) renderPanel(); }
   achT -= dt;
   if (achT <= 0) { achT = 2; checkAch(); }
   saveT += dt;
@@ -990,15 +1005,22 @@ function defBiz() {
     st: { fed: 0, pet: 0, made: 0, goodsSold: 0, delivered: 0, late: 0, flies: 0, rats: 0, frogs: 0, pipes: 0, perfect: 0, bestPipe: 0 }
   };
 }
+const GOOD_IDS = ['compost', 'brick', 'paperg', 'gas', 'coffee', 'gem'];
+function validOrder(o) {
+  return !!o && Number.isInteger(o.house) && o.house >= 0 && o.house < 6 && GOOD_IDS.indexOf(o.good) >= 0 && o.count > 0 && isFinite(o.reward);
+}
 function mergeBiz(d) {
   const b = defBiz();
   if (!d || typeof d !== 'object') return b;
   const obj = v => v && typeof v === 'object' && !Array.isArray(v);
   ['snacks', 'love', 'full', 'dex', 'dexGot', 'goods', 'price', 'hist', 'deco', 'ach'].forEach(k => { if (obj(d[k])) b[k] = d[k]; });
   if (obj(d.st)) Object.keys(b.st).forEach(k => { if (isFinite(d.st[k])) b.st[k] = d.st[k]; });
-  b.mach = Array.isArray(d.mach) ? d.mach.filter(m => m && obj(m)) : [];
-  b.orders = Array.isArray(d.orders) ? d.orders.filter(o => o && typeof o.house === 'number' && o.good) : [];
-  b.carryOrder = obj(d.carryOrder) && d.carryOrder.good ? d.carryOrder : null;
+  b.mach = (Array.isArray(d.mach) ? d.mach.filter(m => m && obj(m)) : []).slice(0, 3).map(m => ({ lv: Math.max(1, Math.min(5, m.lv | 0)), good: GOOD_IDS.indexOf(m.good) >= 0 ? m.good : '', left: Math.max(0, +m.left || 0), val: Math.max(0, +m.val || 0), auto: m.auto ? 1 : 0 }));
+  const goods = {};
+  GOOD_IDS.forEach(id => { const g = b.goods[id]; if (g && g.n > 0 && isFinite(g.n) && isFinite(g.v)) goods[id] = g; });
+  b.goods = goods;
+  b.orders = Array.isArray(d.orders) ? d.orders.filter(validOrder) : [];
+  b.carryOrder = validOrder(d.carryOrder) ? d.carryOrder : null;
   b.rep = isFinite(d.rep) ? Math.max(0, d.rep) : 0;
   b.priceT = isFinite(d.priceT) ? d.priceT : 0;
   return b;
@@ -1045,7 +1067,7 @@ function loveLv(slot) {
 const fedNow = slot => { const f = B().full[slot]; return f && f.t > 0 ? SMAP[f.id] : null; };
 function careRate(fr) {
   const s = fedNow(fr.slot);
-  return (s ? s.rate : 1) * (1 + loveLv(fr.slot) * 0.05) * (flyOn(fr.slot) ? 0.4 : 1) * (1 + decoSum('rate'));
+  return (s ? s.rate : 1) * (1 + loveLv(fr.slot) * 0.05) * (flyOn(fr.slot) ? 0.4 : 1) * (1 + decoSum('rate') + perk('rate'));
 }
 function careVal(fr) {
   const s = fedNow(fr.slot);
@@ -1159,7 +1181,7 @@ const DEX_BONUS = [0.02, 0.02, 0.03, 0.03, 0.05, 0.10];
 const dexCount = () => DEX.filter(x => B().dex[x.id] > 0).length;
 const dexMul = () => DEX_REWARDS.reduce((s, r, i) => s + (dexCount() >= r.need ? DEX_BONUS[i] : 0), 0);
 function rollDex(kind, count) {
-  const chance = Math.min(0.6, count * 0.025) * (1 + decoSum('luck')) * (evActive('gold') ? 2 : 1);
+  const chance = Math.min(0.6, count * 0.025) * (1 + decoSum('luck') + perk('luck')) * (evActive('gold') ? 2 : 1);
   if (Math.random() >= chance) return null;
   const pool = DEX.filter(x => !x.f || x.f === kind);
   const total = pool.reduce((s, x) => s + x.w, 0);
@@ -1224,7 +1246,7 @@ const GMAP = {}; GOODS.forEach(g => { GMAP[g.id] = g; });
 const MACH_MAX = 3, MACH_LV_MAX = 5, GOOD_STOCK_MAX = 30;
 const machCost = n => [800, 18000, 200000][n];
 const machUpCost = (i, lv) => Math.round(machCost(i) * 1.2 * Math.pow(2, lv));
-const machSpeed = m => 1 + (m.lv - 1) * 0.25 + decoSum('factory');
+const machSpeed = m => 1 + (m.lv - 1) * 0.25 + decoSum('factory') + perk('factory');
 const goodUnlocked = g => S.earned >= g.unlock;
 const goodsTotal = () => GOODS.reduce((s, g) => s + goodStock(g.id), 0);
 const goodStock = id => (B().goods[id] ? B().goods[id].n : 0);
@@ -1518,7 +1540,7 @@ function startFlies(slot) {
   return true;
 }
 function endFlies() {
-  FLY.sprites.forEach(s => scene.remove(s));
+  FLY.sprites.forEach(s => freeSprite(s));
   FLY.sprites.length = 0;
   FLY.slot = -1;
   FLY.next = rnd(90, 160) * (1 + decoSum('calm'));
@@ -1530,8 +1552,8 @@ function swatFlies() {
   burst(p.x, 2.2, p.z, '💨', 4);
   sfx(420, 0.07, 'square', 0.05);
   const gone = FLY.sprites.pop(), gone2 = FLY.sprites.pop();
-  if (gone) scene.remove(gone);
-  if (gone2) scene.remove(gone2);
+  if (gone) freeSprite(gone);
+  if (gone2) freeSprite(gone2);
   if (FLY.hits > 0) return true;
   const reward = Math.round(30 + S.earned * 0.001);
   earn(reward);
@@ -1555,7 +1577,7 @@ function startRat() {
   return true;
 }
 function removeRat() {
-  if (RAT.e) scene.remove(RAT.e);
+  if (RAT.e) freeSprite(RAT.e);
   RAT.e = null;
   RAT.on = false;
   RAT.next = rnd(100, 180) * (1 + decoSum('calm'));
@@ -1616,7 +1638,7 @@ function startFrog() {
   return true;
 }
 function removeFrog() {
-  if (FROG.e) scene.remove(FROG.e);
+  if (FROG.e) freeSprite(FROG.e);
   FROG.e = null;
   FROG.on = false;
   FROG.next = rnd(180, 300);
@@ -1767,7 +1789,7 @@ function updSmoke(dt) {
     p.s.position.y += dt * 1.1;
     p.s.position.x += dt * 0.35;
     p.s.material.opacity = clamp(p.l / 2.4, 0, 1);
-    if (p.l <= 0) { scene.remove(p.s); p.s.material.dispose(); smokes.splice(i, 1); }
+    if (p.l <= 0) { freeSprite(p.s); smokes.splice(i, 1); }
   }
 }
 const houseViews = HOUSES.map(h => {
@@ -2033,6 +2055,999 @@ function buildBizHud() {
   });
 }
 buildBizHud();
+
+/* ============================================================
+   💩 뒷마당 ① 저장 · 공용 효과 · 기록
+   ============================================================ */
+function defLifeStats() {
+  return { harvest: 0, perfectCrop: 0, weeds: 0, cooked: 0, served: 0, missed: 0, eaten: 0, digs: 0, bestFloor: 0, digEarned: 0 };
+}
+function defLife() {
+  return {
+    plots: PLOT_FREE, field: [], basket: {}, stoves: 1, cooking: [], dishes: {}, mastery: {}, buffs: [], diner: null, dinerT: 25,
+    dig: null, digCool: 0, tools: {}, relics: {}, setGot: {}, rp: 0, res: {}, ach: {}, st: defLifeStats()
+  };
+}
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const numOr = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+const countOf = v => Math.max(0, Math.floor(numOr(v, 0)));
+// 이름표가 맞는 개수만 골라 담아요 (손상된 저장 방어)
+function cleanCounts(src, table) {
+  const out = {};
+  if (!isObj(src)) return out;
+  Object.keys(table).forEach(k => { const n = countOf(src[k]); if (n > 0) out[k] = n; });
+  return out;
+}
+function cleanPlot(p) {
+  if (!isObj(p) || !CROPMAP[p.crop]) return null;
+  const c = CROPMAP[p.crop];
+  return { crop: p.crop, grown: clamp(numOr(p.grown, 0), 0, c.time), wet: Math.max(0, numOr(p.wet, 0)), care: Math.max(0, numOr(p.care, 0)), pest: p.pest === 'bug' || p.pest === 'weed' ? p.pest : '' };
+}
+function cleanDig(d) {
+  if (!isObj(d) || !Array.isArray(d.tiles) || d.tiles.length !== DIG_SIZE * DIG_SIZE) return null;
+  if (!d.tiles.every(t => isObj(t) && typeof t.k === 'string')) return null;
+  return {
+    floor: Math.max(1, countOf(d.floor)), energy: countOf(d.energy), loot: countOf(d.loot), tool: '',
+    log: typeof d.log === 'string' ? d.log : '', tiles: d.tiles.map(t => ({ k: t.k, open: t.open ? 1 : 0, mark: t.mark ? 1 : 0 }))
+  };
+}
+function mergeLife(d) {
+  const l = defLife();
+  if (!isObj(d)) return l;
+  l.plots = clamp(countOf(d.plots) || PLOT_FREE, PLOT_FREE, PLOT_COST.length);
+  l.field = PLOT_COST.map((c, i) => (Array.isArray(d.field) ? cleanPlot(d.field[i]) : null));
+  l.basket = cleanCounts(d.basket, CROPMAP);
+  l.dishes = cleanCounts(d.dishes, RMAP);
+  l.mastery = cleanCounts(d.mastery, RMAP);
+  l.relics = cleanCounts(d.relics, RELMAP);
+  l.stoves = clamp(countOf(d.stoves) || 1, 1, STOVE_COST.length);
+  l.cooking = (Array.isArray(d.cooking) ? d.cooking : []).filter(c => isObj(c) && RMAP[c.id]).slice(0, l.stoves).map(c => ({ id: c.id, left: Math.max(0, numOr(c.left, 0)) }));
+  l.buffs = (Array.isArray(d.buffs) ? d.buffs : []).filter(b => isObj(b) && RMAP[b.id] && numOr(b.t, 0) > 0).map(b => ({ id: b.id, t: b.t }));
+  if (isObj(d.diner) && DINERS[d.diner.who] && RMAP[d.diner.want]) l.diner = { who: d.diner.who, want: d.diner.want, t: Math.max(1, numOr(d.diner.t, 30)), max: Math.max(1, numOr(d.diner.max, 100)) };
+  l.dinerT = clamp(numOr(d.dinerT, 25), 0, 120);
+  l.dig = cleanDig(d.dig);
+  l.digCool = clamp(numOr(d.digCool, 0), 0, 600);
+  DIG_TOOLS.forEach(t => { if (isObj(d.tools)) l.tools[t.id] = Math.min(9, countOf(d.tools[t.id])); });
+  RESEARCH.forEach(r => { const lv = isObj(d.res) ? Math.min(r.max, countOf(d.res[r.id])) : 0; if (lv) l.res[r.id] = lv; });
+  if (isObj(d.setGot)) RELIC_SETS.forEach(s => { if (d.setGot[s.id]) l.setGot[s.id] = 1; });
+  if (isObj(d.ach)) LIFE_ACHS.forEach(a => { if (d.ach[a.id]) l.ach[a.id] = 1; });
+  if (isObj(d.st)) Object.keys(l.st).forEach(k => { l.st[k] = countOf(d.st[k]); });
+  l.rp = countOf(d.rp);
+  return l;
+}
+// 환생: 유물·연구·숙련·업적·기록·탐험 대기시간은 남고, 밭·재고·도구는 처음부터
+function lifeRebirthKeep(old) {
+  const fresh = defLife();
+  ['mastery', 'relics', 'setGot', 'rp', 'res', 'ach', 'st', 'digCool'].forEach(k => { fresh[k] = old[k]; });
+  return fresh;
+}
+const L = () => S.life;
+const lst = (k, n) => { L().st[k] += n === undefined ? 1 : n; };
+
+// ---------- 효과 합산: 연구 + 유물 묶음 + 먹은 요리 ----------
+const resLvOf = id => L().res[id] | 0;
+const setDone = id => RELICS.filter(r => r.set === id).every(r => L().relics[r.id] > 0);
+function perk(k) {
+  let sum = 0;
+  RESEARCH.forEach(r => { if (r.k === k) sum += r.v * resLvOf(r.id); });
+  RELIC_SETS.forEach(s => { if (s.k === k && setDone(s.id)) sum += s.v; });
+  // 같은 종류의 요리 효과는 가장 센 것 하나만 적용해요
+  let food = 0;
+  L().buffs.forEach(b => { const r = RMAP[b.id]; if (r.buff.k === k) food = Math.max(food, r.buff.v); });
+  return sum + food;
+}
+function addRp(n) {
+  const got = Math.max(0, Math.round(n * (1 + perk('rp'))));
+  L().rp += got;
+  return got;
+}
+function lifeStat(k) {
+  if (k === 'relicKinds') return RELICS.filter(r => L().relics[r.id] > 0).length;
+  if (k === 'resLv') return RESEARCH.reduce((s, r) => s + resLvOf(r.id), 0);
+  return L().st[k] || 0;
+}
+function checkLifeAch() {
+  LIFE_ACHS.forEach(a => {
+    if (L().ach[a.id] || lifeStat(a.k) < a.v) return;
+    L().ach[a.id] = 1;
+    S.money += a.r;
+    L().rp += a.p;
+    SBX.toast('🏅 업적: ' + a.n + ' (+' + money(a.r) + (a.p ? ' · 연구 ' + a.p : '') + ')', '#a78bfa');
+    sfx(1050, 0.2);
+  });
+}
+// 지워지는 스프라이트의 GPU 자원을 풀어 줘요 (이모지 그림은 캐시라서 남기고, 글자 그림은 버려요)
+function freeSprite(s, ownMap) {
+  scene.remove(s);
+  if (ownMap && s.material.map) s.material.map.dispose();
+  s.material.dispose();
+  s.children.slice().forEach(c => { if (c.isSprite) c.material.dispose(); });
+}
+/* ============================================================
+   💩 뒷마당 ② 텃밭 · 날씨
+   ============================================================ */
+const WATER_SEC = 50;
+const waterSec = () => WATER_SEC * (1 + perk('water'));
+const cropUnlocked = c => L().st.harvest >= c.unlock;
+const plotAt = i => L().field[i] || null;
+const isRipe = p => !!p && p.grown >= CROPMAP[p.crop].time;
+const FARM_UI = { sel: 0 };
+
+// ---------- 날씨 ----------
+const SKY = { id: 'sun', t: 90, next: 'cloud' };
+function rollWeather() {
+  const total = WEATHERS.reduce((s, w) => s + w.w, 0);
+  let r = Math.random() * total;
+  for (const w of WEATHERS) { r -= w.w; if (r <= 0) return w.id; }
+  return 'sun';
+}
+function setWeather(id) {
+  const w = WMAP[id];
+  if (!w) return false;
+  SKY.id = id;
+  SKY.t = id === 'bow' ? 45 : rnd(70, 120);
+  scene.background.setHex(w.sky);
+  scene.fog.color.setHex(w.sky);
+  rainView.visible = id === 'rain';
+  return true;
+}
+function updWeather(dt) {
+  SKY.t -= dt;
+  if (SKY.t <= 0) {
+    setWeather(SKY.next);
+    SKY.next = rollWeather();
+    SBX.toast(WMAP[SKY.id].e + ' 날씨: ' + WMAP[SKY.id].n + ' — ' + WMAP[SKY.id].d, '#bae6fd');
+  }
+  if (!rainView.visible) return;
+  const pos = rainView.geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let y = pos.getY(i) - dt * 14;
+    if (y < 0) y += 11;
+    pos.setY(i, y);
+  }
+  pos.needsUpdate = true;
+  rainView.position.set(P.x, 0, P.z);
+}
+
+// ---------- 거름: 가방의 똥부터 쓰고 모자라면 창고에서 ----------
+const manureHave = () => Math.floor(S.carry) + Math.floor(S.wh);
+function useManure(n) {
+  if (manureHave() < n) return false;
+  const fromBag = Math.min(n, Math.floor(S.carry));
+  if (fromBag > 0) {
+    S.carryV -= S.carryV * (fromBag / S.carry);
+    S.carry -= fromBag;
+    if (S.carry <= 0) { S.carry = 0; S.carryV = 0; }
+  }
+  const rest = n - fromBag;
+  if (rest > 0) {
+    S.whV -= S.whV * (rest / S.wh);
+    S.wh -= rest;
+    if (S.wh <= 0) { S.wh = 0; S.whV = 0; }
+  }
+  return true;
+}
+
+// ---------- 심기 · 돌보기 · 수확 ----------
+function buyPlot() {
+  const n = L().plots;
+  if (n >= PLOT_COST.length || !pay(PLOT_COST[n])) return false;
+  L().plots++;
+  coinSfx();
+  SBX.toast('🟫 새 밭 ' + (n + 1) + '번이 생겼어요!', '#a3e635');
+  burst(PLOT_POS[n].x, 1.2, PLOT_POS[n].z, '🌱', 7);
+  persist();
+  return true;
+}
+function plantCrop(i, id) {
+  const c = CROPMAP[id];
+  if (!c || i < 0 || i >= L().plots || plotAt(i)) return false;
+  if (!cropUnlocked(c)) { errSfx(); SBX.toast('수확을 ' + c.unlock + '번 하면 심을 수 있어요'); return false; }
+  if (manureHave() < c.poop) { errSfx(); SBX.toast('거름으로 쓸 똥이 ' + c.poop + '개 필요해요 (가방+창고)'); return false; }
+  if (!pay(c.seed)) return false;
+  useManure(c.poop);
+  L().field[i] = { crop: id, grown: 0, wet: WMAP[SKY.id].wet ? waterSec() : 0, care: 0, pest: '' };
+  popSfx();
+  burst(PLOT_POS[i].x, 0.8, PLOT_POS[i].z, '🟤', 4);
+  persist();
+  return true;
+}
+function waterPlot(i) {
+  const p = plotAt(i);
+  if (!p || isRipe(p) || p.wet > waterSec() * 0.5) return false;
+  p.wet = waterSec();
+  sfx(520, 0.12, 'sine', 0.06);
+  burst(PLOT_POS[i].x, 1.6, PLOT_POS[i].z, '💧', 5);
+  return true;
+}
+function cleanPest(i) {
+  const p = plotAt(i);
+  if (!p || !p.pest) return false;
+  burst(PLOT_POS[i].x, 1.2, PLOT_POS[i].z, p.pest === 'bug' ? '🐛' : '🌾', 5);
+  p.pest = '';
+  lst('weeds');
+  popSfx();
+  checkLifeAch();
+  return true;
+}
+// 자라는 동안 젖어 있던 비율이 높을수록 별이 늘어요
+function cropStars(p) {
+  const ratio = p.care / CROPMAP[p.crop].time;
+  return ratio >= 0.6 ? 3 : ratio >= 0.25 ? 2 : 1;
+}
+function harvestPlot(i) {
+  const p = plotAt(i);
+  if (!isRipe(p)) return false;
+  const c = CROPMAP[p.crop], stars = cropStars(p);
+  const n = stars === 3 && Math.random() < 0.5 ? 2 : 1;   // 별 3개면 절반 확률로 2개
+  L().basket[c.id] = (L().basket[c.id] || 0) + n;
+  L().field[i] = null;
+  const before = CROPS.filter(cropUnlocked).length;
+  lst('harvest');
+  if (stars === 3) lst('perfectCrop');
+  const rp = addRp(stars === 3 ? 2 : 1);
+  if (stars === 2) earn(Math.round(c.sell * 0.15));
+  floatText(c.e + ' ×' + n + ' ' + '★'.repeat(stars), '#fde047', PLOT_POS[i].x, 2.6, PLOT_POS[i].z);
+  burst(PLOT_POS[i].x, 1.4, PLOT_POS[i].z, c.e, 4 + stars * 2);
+  coinSfx();
+  const open = CROPS.filter(cropUnlocked);
+  if (open.length > before) SBX.banner('🌱 새 씨앗!<br><small style="font-size:15px">' + open[open.length - 1].e + ' ' + open[open.length - 1].n + '을 심을 수 있어요</small>', 2600);
+  else SBX.toast(c.e + ' ' + c.n + ' ' + n + '개 수확 · 연구 +' + rp, '#a3e635');
+  checkLifeAch();
+  persist();
+  return true;
+}
+function tendAll(kind) {
+  if (!perk('all')) return 0;
+  let n = 0;
+  for (let i = 0; i < L().plots; i++) {
+    if (kind === 'water') { if (waterPlot(i)) n++; continue; }
+    cleanPest(i);
+    if (harvestPlot(i)) n++;
+  }
+  if (!n) SBX.toast(kind === 'water' ? '물 줄 밭이 없어요' : '아직 다 익은 작물이 없어요');
+  return n;
+}
+const cropPrice = id => Math.round(CROPMAP[id].sell * (1 + S.prestige * 0.1));
+function sellCrop(id, n) {
+  const have = L().basket[id] || 0;
+  const k = Math.min(have, Math.floor(n));
+  if (!(k > 0)) return 0;
+  const got = cropPrice(id) * k;
+  L().basket[id] = have - k;
+  earn(got);
+  coinSfx();
+  SBX.toast(CROPMAP[id].e + ' ' + k + '개 판매 · +' + money(got), '#fde047');
+  persist();
+  return got;
+}
+function growField(dt) {
+  const w = WMAP[SKY.id];
+  const speed = w.grow * (1 + perk('grow'));
+  for (let i = 0; i < L().plots; i++) {
+    const p = plotAt(i);
+    if (!p || isRipe(p)) continue;
+    if (w.wet) p.wet = waterSec();
+    const wet = p.wet > 0;
+    // 마른 밭은 절반 속도, 벌레·잡초가 있으면 다시 절반
+    const step = dt * speed * (wet ? 1 : 0.5) * (p.pest ? 0.4 : 1);
+    p.grown = Math.min(CROPMAP[p.crop].time, p.grown + step);
+    if (wet && !p.pest) p.care += step;
+    p.wet = Math.max(0, p.wet - dt * (SKY.id === 'hot' ? 1.8 : 1));
+    if (!p.pest && Math.random() < dt / 160 * w.pest * Math.max(0.1, 1 - perk('calm'))) p.pest = Math.random() < 0.5 ? 'bug' : 'weed';
+    if (isRipe(p)) { sfx(840, 0.15); SBX.toast(CROPMAP[p.crop].e + ' ' + (i + 1) + '번 밭이 다 익었어요!', '#a3e635'); }
+  }
+}
+function plotState(p) {
+  if (!p) return '빈 밭';
+  const c = CROPMAP[p.crop];
+  if (isRipe(p)) return '다 익었어요! ' + '★'.repeat(cropStars(p));
+  const left = (c.time - p.grown) / Math.max(0.05, WMAP[SKY.id].grow * (1 + perk('grow')) * (p.wet > 0 ? 1 : 0.5) * (p.pest ? 0.4 : 1));
+  return mmss(left) + ' 남음 · ' + (p.wet > 0 ? '💧 촉촉' : '🏜️ 마름') + (p.pest ? (p.pest === 'bug' ? ' · 🐛 벌레' : ' · 🌾 잡초') : '');
+}
+function panelFarm() {
+  const w = WMAP[SKY.id];
+  let h = row(w.e, '지금 ' + w.n, `${w.d}<br>${Math.max(0, Math.ceil(SKY.t))}초 뒤 ${WMAP[SKY.next].e} ${WMAP[SKY.next].n} 예보`);
+  h += note(`거름으로 쓸 똥 ${manureHave()}개 · 수확 ${L().st.harvest}번. 밭을 고른 뒤 씨앗을 눌러 심어요.`);
+  if (perk('all')) h += '<div class="tabs2"><button data-lf="allwater">🚿 모두 물주기</button><button data-lf="allpick">🧺 모두 수확</button></div>';
+  if (FARM_UI.sel >= L().plots) FARM_UI.sel = 0;
+  for (let i = 0; i < L().plots; i++) {
+    const p = plotAt(i), on = FARM_UI.sel === i;
+    let act = btn(`data-lf="sel:${i}"`, on ? '선택됨' : '선택', !on);
+    if (p && isRipe(p)) act = btn(`data-lf="harvest:${i}"`, '🧺 수확', true);
+    else if (p && p.pest) act = btn(`data-lf="clean:${i}"`, '🧤 치우기', true);
+    else if (p) act = btn(`data-lf="water:${i}"`, '💧 물', p.wet <= waterSec() * 0.5);
+    h += row(p ? CROPMAP[p.crop].e : '🟫', `${i + 1}번 밭${p ? ' · ' + CROPMAP[p.crop].n : ''}`, plotState(p) + (p ? bar(p.grown, CROPMAP[p.crop].time) : ''), act, on ? ' style="outline:2px solid #a3e635"' : '');
+  }
+  if (L().plots < PLOT_COST.length) h += row('➕', '밭 넓히기', `${L().plots}/${PLOT_COST.length}칸`, btn('data-lf="plot"', money(PLOT_COST[L().plots]), S.money >= PLOT_COST[L().plots]));
+  h += `<h3 style="margin:10px 0 4px;font-size:15px">씨앗 → ${FARM_UI.sel + 1}번 밭</h3>`;
+  h += CROPS.map(c => {
+    if (!cropUnlocked(c)) return row('🔒', '???', `수확 ${c.unlock}번이면 열려요 (${L().st.harvest}/${c.unlock})`);
+    const ok = !plotAt(FARM_UI.sel) && S.money >= c.seed && manureHave() >= c.poop;
+    return row(c.e, c.n, `${c.d} · 거름 ${c.poop} · ${mmss(c.time)} · 팔면 ${money(cropPrice(c.id))}`, btn(`data-lf="plant:${c.id}"`, money(c.seed), ok));
+  }).join('');
+  h += '<h3 style="margin:10px 0 4px;font-size:15px">🧺 바구니</h3>';
+  const kept = CROPS.filter(c => L().basket[c.id] > 0);
+  if (!kept.length) return h + note('아직 수확한 작물이 없어요.');
+  return h + kept.map(c => row(c.e, `${c.n} ×${L().basket[c.id]}`, `개당 ${money(cropPrice(c.id))} · 요리하면 더 비싸요`,
+    btn(`data-lf="csell:${c.id}:1"`, '팔기', true) + btn(`data-lf="csell:${c.id}:999"`, '전부', true))).join('');
+}
+/* ============================================================
+   💩 뒷마당 ③ 식당: 요리 · 숙련 · 손님 · 먹기 효과
+   ============================================================ */
+const recipeUnlocked = r => L().st.cooked >= r.unlock;
+const needText = r => Object.keys(r.need).map(k => CROPMAP[k].e + (L().basket[k] || 0) + '/' + r.need[k]).join(' ');
+const hasNeed = r => Object.keys(r.need).every(k => (L().basket[k] || 0) >= r.need[k]);
+function masteryLv(id) {
+  const n = L().mastery[id] || 0;
+  let lv = 0;
+  MASTERY_STEPS.forEach((need, i) => { if (n >= need) lv = i; });
+  return lv;
+}
+function dishPrice(id) {
+  const r = RMAP[id];
+  const base = Object.keys(r.need).reduce((s, k) => s + cropPrice(k) * r.need[k], 0);
+  return Math.round(base * r.mul * (1 + masteryLv(id) * 0.04) * (1 + perk('dishval')));
+}
+const cookSpeed = () => 1 + perk('cookspd');
+function buyStove() {
+  const n = L().stoves;
+  if (n >= STOVE_COST.length || !pay(STOVE_COST[n])) return false;
+  L().stoves++;
+  coinSfx();
+  SBX.toast('🔥 화덕이 ' + L().stoves + '개가 됐어요!', '#fdba74');
+  persist();
+  return true;
+}
+function startCook(id) {
+  const r = RMAP[id];
+  if (!r || !recipeUnlocked(r)) return false;
+  if (L().cooking.length >= L().stoves) { errSfx(); SBX.toast('화덕이 모두 사용 중이에요'); return false; }
+  if (!hasNeed(r)) { errSfx(); SBX.toast('재료가 부족해요. 텃밭에서 수확해요'); return false; }
+  Object.keys(r.need).forEach(k => { L().basket[k] -= r.need[k]; });
+  L().cooking.push({ id, left: r.time });
+  popSfx();
+  persist();
+  return true;
+}
+function finishCook(i) {
+  const job = L().cooking[i];
+  if (!job || job.left > 0) return false;
+  const r = RMAP[job.id], lv = masteryLv(r.id);
+  L().cooking.splice(i, 1);
+  L().dishes[r.id] = (L().dishes[r.id] || 0) + 1;
+  L().mastery[r.id] = (L().mastery[r.id] || 0) + 1;
+  const before = RECIPES.filter(recipeUnlocked).length;
+  lst('cooked');
+  if (masteryLv(r.id) > lv) SBX.toast('👨‍🍳 ' + r.n + ' 숙련 ' + masteryLv(r.id) + '단계! 값이 올랐어요', '#fdba74');
+  else SBX.toast(r.e + ' ' + r.n + ' 완성!', '#fdba74');
+  const open = RECIPES.filter(recipeUnlocked);
+  if (open.length > before) SBX.banner('📖 새 요리법!<br><small style="font-size:15px">' + open[open.length - 1].e + ' ' + open[open.length - 1].n + '</small>', 2600);
+  floatText(r.e, '#fff', KITCHEN.x, 4.2, KITCHEN.z);
+  sfx(990, 0.15);
+  checkLifeAch();
+  return true;
+}
+function sellDish(id) {
+  if (!(L().dishes[id] > 0)) return 0;
+  const got = dishPrice(id);
+  L().dishes[id]--;
+  earn(got);
+  coinSfx();
+  SBX.toast(RMAP[id].e + ' 포장 판매 +' + money(got), '#fde047');
+  persist();
+  return got;
+}
+function eatDish(id) {
+  const r = RMAP[id];
+  if (!r || !(L().dishes[id] > 0)) return false;
+  L().dishes[id]--;
+  const dur = Math.round(r.buff.dur * (1 + perk('buffdur')));
+  const same = L().buffs.find(b => b.id === id);
+  if (same) same.t = dur;
+  else L().buffs.push({ id, t: dur });
+  lst('eaten');
+  SBX.toast(r.e + ' 냠냠! ' + r.d + ' (' + mmss(dur) + ')', '#f9a8d4');
+  burst(P.x, 2.4, P.z, r.e, 5);
+  sfx(660, 0.2, 'sine', 0.07);
+  checkLifeAch();
+  persist();
+  return true;
+}
+// ---------- 손님: 만들 수 있게 열린 요리 중에서 주문해요 ----------
+function newDiner() {
+  const open = RECIPES.filter(recipeUnlocked);
+  if (!open.length) return null;
+  const who = Math.floor(Math.random() * DINERS.length);
+  // 이미 만들어 둔 요리를 주문할 때가 조금 더 많아요
+  const ready = open.filter(r => L().dishes[r.id] > 0);
+  const want = ready.length && Math.random() < 0.5 ? pick(ready) : pick(open);
+  const wait = Math.round(DINERS[who].wait * (1 + perk('patience')) + want.time);
+  L().diner = { who, want: want.id, t: wait, max: wait };
+  SBX.toast(DINERS[who].e + ' ' + DINERS[who].n + ': "' + DINERS[who].hi + '" (' + want.e + ')', '#fdba74');
+  return L().diner;
+}
+function serveDiner() {
+  const d = L().diner;
+  if (!d) return false;
+  if (!(L().dishes[d.want] > 0)) { errSfx(); SBX.toast(RMAP[d.want].n + '이(가) 필요해요'); return false; }
+  const g = DINERS[d.who];
+  const fast = d.t > d.max * 0.6;
+  const got = Math.round(dishPrice(d.want) * g.tip * (fast ? 1.15 : 1));
+  L().dishes[d.want]--;
+  L().diner = null;
+  L().dinerT = rnd(25, 45);
+  earn(got);
+  lst('served');
+  const rp = addRp(3);
+  addRep(2);
+  SBX.toast(g.e + ' "' + g.ok + '" +' + money(got) + ' · 연구 +' + rp, '#4ade80');
+  burst(KITCHEN.x, 2.6, KITCHEN.z + 2, fast ? '💖' : '💵', 8);
+  coinSfx();
+  checkLifeAch();
+  persist();
+  return true;
+}
+function sendAway() {
+  if (!L().diner) return false;
+  L().diner = null;
+  L().dinerT = 40;
+  persist();
+  return true;
+}
+function updKitchen(dt) {
+  const jobs = L().cooking;
+  for (let i = jobs.length - 1; i >= 0; i--) {
+    jobs[i].left = Math.max(0, jobs[i].left - dt * cookSpeed());
+    if (jobs[i].left <= 0) finishCook(i);
+  }
+  for (let i = L().buffs.length - 1; i >= 0; i--) {
+    const b = L().buffs[i];
+    b.t -= dt;
+    if (b.t <= 0) { SBX.toast(RMAP[b.id].e + ' 효과가 끝났어요'); L().buffs.splice(i, 1); }
+  }
+  const d = L().diner;
+  if (d) {
+    d.t -= dt;
+    if (d.t <= 0) {
+      lst('missed');
+      SBX.toast(DINERS[d.who].e + ' "' + DINERS[d.who].bad + '"', '#f87171');
+      L().diner = null;
+      L().dinerT = rnd(40, 60);
+    }
+  } else if (L().st.cooked > 0) {
+    L().dinerT -= dt;
+    if (L().dinerT <= 0) { L().dinerT = 35; newDiner(); }
+  }
+}
+function panelCook() {
+  let h = '';
+  const d = L().diner;
+  if (d) {
+    const g = DINERS[d.who], r = RMAP[d.want];
+    h += row(g.e, `${g.n} · ${r.e} ${r.n}`, `"${g.hi}" · 팁 ×${g.tip} · ${Math.ceil(d.t)}초 기다려요${bar(d.t, d.max)}`,
+      btn('data-lf="serve"', money(Math.round(dishPrice(d.want) * g.tip)), L().dishes[d.want] > 0) + btn('data-lf="away"', '돌려보내기', false));
+  } else h += note(L().st.cooked ? '곧 손님이 올 거예요.' : '첫 요리를 완성하면 손님이 찾아와요.');
+  h += note(`화덕 ${L().cooking.length}/${L().stoves} 사용 중. 요리는 팔거나 먹거나 손님에게 대접해요.`);
+  L().cooking.forEach(job => {
+    const r = RMAP[job.id];
+    h += row('🔥', `${r.e} ${r.n} 요리 중`, `${mmss(job.left / cookSpeed())} 남음${bar(r.time - job.left, r.time)}`);
+  });
+  if (L().stoves < STOVE_COST.length) h += row('➕', '화덕 늘리기', '동시에 여러 요리를 해요', btn('data-lf="stove"', money(STOVE_COST[L().stoves]), S.money >= STOVE_COST[L().stoves]));
+  const made = RECIPES.filter(r => L().dishes[r.id] > 0);
+  if (made.length) h += '<h3 style="margin:10px 0 4px;font-size:15px">🍽️ 완성된 요리</h3>';
+  h += made.map(r => row(r.e, `${r.n} ×${L().dishes[r.id]}`, `${r.d} · ${mmss(r.buff.dur * (1 + perk('buffdur')))}`,
+    btn(`data-lf="eat:${r.id}"`, '먹기', true) + btn(`data-lf="dsell:${r.id}"`, money(dishPrice(r.id)), true))).join('');
+  h += `<h3 style="margin:10px 0 4px;font-size:15px">📖 요리책 (누적 ${L().st.cooked}번)</h3>`;
+  h += RECIPES.map(r => {
+    if (!recipeUnlocked(r)) return row('🔒', '???', `요리 ${r.unlock}번이면 열려요`);
+    const lv = masteryLv(r.id), next = MASTERY_STEPS[lv + 1];
+    return row(r.e, `${r.n} <small>${'★'.repeat(lv)}${next ? ' ' + (L().mastery[r.id] || 0) + '/' + next : ''}</small>`, `${needText(r)} · ${mmss(r.time / cookSpeed())} · 값 ${money(dishPrice(r.id))}<br>먹으면: ${r.d}`,
+      btn(`data-lf="cook:${r.id}"`, '요리', hasNeed(r) && L().cooking.length < L().stoves));
+  }).join('');
+  return h;
+}
+/* ============================================================
+   💩 뒷마당 ④ 하수도 보물 탐험 · 유물 박물관
+   ============================================================ */
+const DIG_ICON = { empty: '·', coin: '💰', relic: '🏺', note: '📘', rock: '🪨', water: '💦', snack: '🍙', ladder: '🪜', chest: '🎁' };
+const TREASURE = { coin: 1, relic: 1, note: 1, chest: 1 };
+const DIG_BASE_ENERGY = 18, DIG_COOL = 180;
+const digMaxEnergy = () => DIG_BASE_ENERGY + perk('energy');
+function digNeighbors(i) {
+  const x = i % DIG_SIZE, y = Math.floor(i / DIG_SIZE), out = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if ((dx || dy) && nx >= 0 && ny >= 0 && nx < DIG_SIZE && ny < DIG_SIZE) out.push(ny * DIG_SIZE + nx);
+    }
+  }
+  return out;
+}
+// 한 층에 들어갈 칸 종류를 정해진 개수만큼 담고 섞어요
+function makeFloor(floor) {
+  const bag = [];
+  const put = (k, n) => { for (let i = 0; i < n; i++) bag.push(k); };
+  put('ladder', 1);
+  put('coin', 5);
+  put('note', 2);
+  put('snack', 2);
+  put('rock', Math.min(10, 4 + floor));
+  put('water', Math.min(6, 1 + Math.floor(floor / 2)));
+  if (Math.random() < 0.35 + floor * 0.05) put('chest', 1);
+  if (Math.random() < Math.min(0.95, 0.45 * (1 + perk('relic')) + floor * 0.05)) put('relic', 1);
+  put('empty', DIG_SIZE * DIG_SIZE - bag.length);
+  for (let i = bag.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = bag[i]; bag[i] = bag[j]; bag[j] = t;
+  }
+  return bag.map(k => ({ k, open: 0, mark: 0 }));
+}
+function lightFloor(tiles) {
+  if (!perk('lamp')) return;
+  const dark = tiles.map((t, i) => i).filter(i => tiles[i].k === 'empty');
+  for (let n = 0; n < 2 && dark.length; n++) tiles[dark.splice(Math.floor(Math.random() * dark.length), 1)[0]].open = 1;
+}
+function startDig() {
+  if (L().dig) return false;
+  if (L().digCool > 0) { errSfx(); SBX.toast('⛏️ ' + mmss(L().digCool) + ' 쉬고 다시 갈 수 있어요'); return false; }
+  const tiles = makeFloor(1);
+  lightFloor(tiles);
+  L().dig = { floor: 1, energy: digMaxEnergy(), loot: 0, tool: '', log: '맨홀 아래로 내려왔어요. 칸을 눌러 파 보세요!', tiles };
+  L().st.bestFloor = Math.max(L().st.bestFloor, 1);
+  sfx(220, 0.3, 'sine', 0.08);
+  persist();
+  return true;
+}
+const digMoney = (floor, base) => Math.round(Math.min(4000 * floor, base * floor + S.earned * 0.0005));
+function rollRelic(floor) {
+  const pool = RELICS.filter(r => r.floor <= floor);
+  // 아직 없는 유물은 두 배 잘 나와요
+  const weight = r => r.w * (L().relics[r.id] ? 1 : 2);
+  let n = Math.random() * pool.reduce((s, r) => s + weight(r), 0);
+  for (const r of pool) { n -= weight(r); if (n <= 0) return r; }
+  return pool[0];
+}
+function gainRelic(r) {
+  const fresh = !L().relics[r.id];
+  L().relics[r.id] = (L().relics[r.id] || 0) + 1;
+  if (!fresh) return r.e + ' ' + r.n + ' 또 발견 → 연구 +' + addRp(5);
+  addRp(8);
+  SBX.banner(r.e + ' 새 유물!<br><small style="font-size:15px">' + r.n + ' — ' + r.d + '</small>', 3000);
+  sfx(1250, 0.4);
+  const set = RELIC_SETS.find(s => s.id === r.set);
+  if (setDone(set.id) && !L().setGot[set.id]) {
+    L().setGot[set.id] = 1;
+    SBX.toast(set.e + ' ' + set.n + ' 완성! ' + set.d, '#fde047');
+  }
+  return r.e + ' ' + r.n + ' 발견!';
+}
+// 칸 하나를 열고 결과 글을 돌려줘요 (체력 소모는 부른 쪽에서)
+function openTile(i) {
+  const d = L().dig, t = d.tiles[i];
+  if (!t || t.open) return '';
+  t.open = 1;
+  t.mark = 0;
+  if (t.k === 'coin') {
+    const v = digMoney(d.floor, 60);
+    earn(v); d.loot += v; lst('digEarned', v);
+    return '💰 ' + money(v) + ' 발견';
+  }
+  if (t.k === 'chest') {
+    const v = digMoney(d.floor, 220);
+    earn(v); d.loot += v; lst('digEarned', v);
+    const tool = pick(DIG_TOOLS);
+    L().tools[tool.id] = Math.min(9, (L().tools[tool.id] || 0) + 1);
+    return '🎁 보물 상자! ' + money(v) + ' + ' + tool.e + ' ' + tool.n;
+  }
+  if (t.k === 'relic') return gainRelic(rollRelic(d.floor));
+  if (t.k === 'note') return '📘 옛 연구 노트! 연구 +' + addRp(2);
+  if (t.k === 'snack') { d.energy = Math.min(digMaxEnergy(), d.energy + 3); return '🍙 주먹밥! 체력 +3'; }
+  if (t.k === 'rock') { d.energy = Math.max(0, d.energy - 1); return '🪨 단단한 바위… 체력 -1 더'; }
+  if (t.k === 'water') { d.energy = Math.max(0, d.energy - 2); return '💦 물벼락! 체력 -2'; }
+  if (t.k === 'ladder') return '🪜 사다리를 찾았어요! 사다리를 다시 누르면 내려가요';
+  return '아무것도 없어요';
+}
+function digTap(i) {
+  const d = L().dig;
+  if (!d || !d.tiles[i]) return false;
+  const t = d.tiles[i];
+  if (d.tool === 'bomb') return useBomb(i);
+  if (t.open) {
+    if (t.k !== 'ladder') return false;
+    return goDeeper();
+  }
+  if (d.energy <= 0) return false;
+  d.energy--;
+  d.log = openTile(i);
+  sfx(TREASURE[t.k] ? 900 : 240, 0.1, 'square', 0.04);
+  checkLifeAch();
+  if (d.energy <= 0 && !d.tiles.some(x => x.open && x.k === 'ladder')) endDig('체력이 다 떨어졌어요');
+  return true;
+}
+function goDeeper() {
+  const d = L().dig;
+  if (!d || !d.tiles.some(t => t.open && t.k === 'ladder')) return false;
+  if (d.energy <= 0) { endDig('체력이 없어서 올라왔어요'); return false; }
+  d.floor++;
+  d.tiles = makeFloor(d.floor);
+  lightFloor(d.tiles);
+  L().st.bestFloor = Math.max(L().st.bestFloor, d.floor);
+  d.log = '지하 ' + d.floor + '층 도착! 연구 +' + addRp(d.floor);
+  sfx(180, 0.35, 'sine', 0.08);
+  checkLifeAch();
+  persist();
+  return true;
+}
+function endDig(why) {
+  const d = L().dig;
+  if (!d) return false;
+  L().dig = null;
+  L().digCool = Math.round(DIG_COOL * Math.max(0.3, 1 - perk('digrest')));
+  lst('digs');
+  SBX.banner('⛏️ 탐험 끝<br><small style="font-size:15px">' + (why || '무사히 올라왔어요') + ' · 지하 ' + d.floor + '층 · ' + money(d.loot) + '</small>', 3000);
+  checkLifeAch();
+  persist();
+  return true;
+}
+function buyTool(id) {
+  const t = DIG_TOOLS.find(x => x.id === id);
+  if (!t || (L().tools[id] || 0) >= 9 || !pay(t.price)) return false;
+  L().tools[id] = (L().tools[id] || 0) + 1;
+  popSfx();
+  persist();
+  return true;
+}
+function useTool(id) {
+  const d = L().dig;
+  if (!d || !(L().tools[id] > 0)) return false;
+  if (id === 'bomb') {
+    d.tool = d.tool === 'bomb' ? '' : 'bomb';
+    d.log = d.tool ? '🧨 터뜨릴 가운데 칸을 골라요' : '폭죽을 넣었어요';
+    return true;
+  }
+  if (id === 'drink') {
+    if (d.energy >= digMaxEnergy()) return false;
+    d.energy = Math.min(digMaxEnergy(), d.energy + 6);
+    d.log = '🥤 꿀꺽! 체력 +6';
+  } else {
+    const hidden = d.tiles.filter(t => !t.open && !t.mark && (TREASURE[t.k] || t.k === 'ladder'));
+    if (!hidden.length) { d.log = '📡 더 찾을 게 없어요'; return false; }
+    // 유물과 사다리를 먼저 알려 줘요
+    const best = hidden.find(t => t.k === 'relic') || hidden.find(t => t.k === 'ladder') || pick(hidden);
+    best.mark = 1;
+    d.log = '📡 삐빅! 반짝이는 칸을 찾았어요';
+  }
+  L().tools[id]--;
+  sfx(700, 0.2);
+  return true;
+}
+function useBomb(i) {
+  const d = L().dig;
+  if (!d || !(L().tools.bomb > 0)) return false;
+  L().tools.bomb--;
+  d.tool = '';
+  const energy = d.energy;
+  const found = [i].concat(digNeighbors(i)).map(openTile).filter(s => s && s !== '아무것도 없어요');
+  d.energy = Math.max(d.energy, energy);   // 폭죽은 바위·물에도 체력이 줄지 않아요
+  d.log = '🧨 펑! ' + (found.length ? found.slice(0, 3).join(' / ') : '흙먼지만 날려요');
+  sfx(90, 0.4, 'sawtooth', 0.1);
+  checkLifeAch();
+  return true;
+}
+const digHint = i => digNeighbors(i).filter(n => TREASURE[L().dig.tiles[n].k] && !L().dig.tiles[n].open).length;
+function panelDig() {
+  const d = L().dig;
+  let h = '';
+  if (!d) {
+    h += note(`지하 하수도를 파서 돈·연구 점수·유물을 찾아요. 체력 ${digMaxEnergy()} · 최고 지하 ${L().st.bestFloor}층`);
+    h += L().digCool > 0 ? row('😴', '쉬는 중', `${mmss(L().digCool)} 뒤에 다시 갈 수 있어요`) : '<button class="btn o" data-lf="dig" style="width:100%">⛏️ 탐험 시작</button>';
+  } else {
+    h += row('🕳️', `지하 ${d.floor}층 · 체력 ${d.energy}/${digMaxEnergy()}`, d.log + bar(d.energy, digMaxEnergy()));
+    h += `<div style="display:grid;grid-template-columns:repeat(${DIG_SIZE},1fr);gap:4px;max-width:340px;margin:6px auto">`;
+    h += d.tiles.map((t, i) => {
+      const n = t.open && t.k === 'empty' ? digHint(i) : 0;
+      const face = t.open ? (t.k === 'empty' ? (n || '') : DIG_ICON[t.k]) : t.mark ? '✨' : '';
+      const bg = t.open ? '#292524' : d.tool ? '#b45309' : '#78350f';
+      return `<button data-lf="tile:${i}" style="aspect-ratio:1;border:0;border-radius:8px;background:${bg};color:#fde68a;font-size:20px;font-weight:900">${face}</button>`;
+    }).join('') + '</div>';
+    h += '<div class="tabs2">' + DIG_TOOLS.map(t => `<button data-lf="use:${t.id}" style="${L().tools[t.id] > 0 ? '' : 'opacity:.4'}">${t.e} ${t.n} ×${L().tools[t.id] || 0}</button>`).join('') + '<button data-lf="up">⬆ 올라가기</button></div>';
+    if (d.tiles.some(t => t.open && t.k === 'ladder')) h += '<button class="btn g" data-lf="deeper" style="width:100%">🪜 더 깊이 내려가기</button>';
+  }
+  h += '<h3 style="margin:10px 0 4px;font-size:15px">🧰 도구 가게</h3>';
+  h += DIG_TOOLS.map(t => row(t.e, `${t.n} ×${L().tools[t.id] || 0}`, t.d, btn(`data-lf="tool:${t.id}"`, money(t.price), S.money >= t.price))).join('');
+  h += `<h3 style="margin:10px 0 4px;font-size:15px">🏛️ 유물 박물관 ${lifeStat('relicKinds')}/${RELICS.length}</h3>`;
+  RELIC_SETS.forEach(s => {
+    const list = RELICS.filter(r => r.set === s.id);
+    const shown = list.map(r => (L().relics[r.id] ? `${r.e} ${r.n}` : `❔ 지하 ${r.floor}층부터`)).join(' · ');
+    h += row(setDone(s.id) ? '✅' : s.e, `${s.n} <small>${s.d}</small>`, shown + bar(list.filter(r => L().relics[r.id]).length, list.length));
+  });
+  return h;
+}
+/* ============================================================
+   💩 뒷마당 ⑤ 연구소 · 뒷마당 기록
+   ============================================================ */
+const resCost = (r, lv) => Math.round(r.cost * Math.pow(1.8, lv));
+const resOpen = r => !r.req || resLvOf(r.req) > 0;
+function buyResearch(id) {
+  const r = RESMAP[id];
+  if (!r || !resOpen(r)) return false;
+  const lv = resLvOf(id);
+  if (lv >= r.max) return false;
+  const c = resCost(r, lv);
+  if (L().rp < c) { errSfx(); SBX.toast('연구 점수가 모자라요 (' + c + ')'); return false; }
+  L().rp -= c;
+  L().res[id] = lv + 1;
+  SBX.toast('🔬 ' + r.n + ' ' + (lv + 1) + '단계! ' + r.d, '#7dd3fc');
+  burst(LAB.x, 3, LAB.z, '🧪', 8);
+  sfx(950, 0.25);
+  checkLifeAch();
+  persist();
+  return true;
+}
+function panelLab() {
+  let h = row('🔬', `연구 점수 ${L().rp}`, `수확·손님 대접·탐험으로 모아요. 연구는 환생해도 남아요. 완료 ${lifeStat('resLv')}/${RESEARCH.reduce((s, r) => s + r.max, 0)}`);
+  RES_BRANCHES.forEach(b => {
+    h += `<h3 style="margin:10px 0 4px;font-size:15px">${b[1]}</h3>`;
+    h += RESEARCH.filter(r => r.b === b[0]).map(r => {
+      const lv = resLvOf(r.id), mx = lv >= r.max;
+      if (!resOpen(r)) return row('🔒', r.n, `먼저 "${RESMAP[r.req].n}" 연구가 필요해요`);
+      return row(r.e, `${r.n} ${lv}/${r.max}`, r.d + bar(lv, r.max), mx ? '<button class="dis">완료</button>' : btn(`data-lf="res:${r.id}"`, '🧪 ' + resCost(r, lv), L().rp >= resCost(r, lv)));
+    }).join('');
+  });
+  const st = L().st;
+  h += '<h3 style="margin:10px 0 4px;font-size:15px">📒 뒷마당 기록</h3>';
+  h += row('📊', '지금까지', `수확 ${st.harvest} (★3 ${st.perfectCrop}) · 잡초/벌레 ${st.weeds}<br>요리 ${st.cooked} · 손님 ${st.served} (놓침 ${st.missed}) · 먹기 ${st.eaten}<br>탐험 ${st.digs} · 최고 지하 ${st.bestFloor}층 · 탐험 수입 ${money(st.digEarned)}`);
+  h += note(`뒷마당 업적 ${LIFE_ACHS.filter(a => L().ach[a.id]).length}/${LIFE_ACHS.length}`);
+  h += LIFE_ACHS.map(a => {
+    const v = Math.min(lifeStat(a.k), a.v), got = L().ach[a.id];
+    return row(got ? '🏅' : a.e, a.n, `${a.d} · ${v}/${a.v} · +${money(a.r)}${a.p ? ' · 연구 ' + a.p : ''}${got ? '' : bar(v, a.v)}`);
+  }).join('');
+  h += '<h3 style="margin:10px 0 4px;font-size:15px">❓ 뒷마당 안내</h3>';
+  return h + LIFE_GUIDE.map(g => row(g[0], g[1], g[2])).join('');
+}
+/* ============================================================
+   💩 뒷마당 ⑥ 3D 장소 · 연결(패널/상호작용/루프)
+   ============================================================ */
+const PLOT_POS = PLOT_COST.map((c, i) => ({ x: -13.5 + (i % 4) * 3.4, z: 17 + Math.floor(i / 4) * 4.2 }));
+const KITCHEN = { x: 8, z: 18.5 };
+const MANHOLE = { x: -21, z: 19 };
+const LAB = { x: 18, z: 19.5 };
+WORLD.z1 = 25.5;
+
+function signAt(text, color, x, y, z, size, parent) {
+  const s = textSprite(text, color, size);
+  s.position.set(x, y, z);
+  (parent || scene).add(s);
+  return s;
+}
+(function backyard() {
+  mk(BOX, 0x7fc45c, 60, 0.4, 16, 0, -0.22, 23);                 // 뒷마당 잔디
+  mk(BOX, 0xd6bb8a, 3.4, 0.42, 13, 1.6, -0.2, 17.5);            // 오솔길
+  signAt('🌱 뒷마당', '#bbf7d0', 1.6, 3.4, 13.8, 2.4);
+  for (let x = -26; x <= 26; x += 4) {                           // 울타리
+    mk(BOX, 0xa16207, 0.25, 1.2, 0.25, x, 0.6, 27);
+    mk(BOX, 0xca8a04, 4, 0.14, 0.12, x + 2, 0.85, 27);
+  }
+})();
+const plotViews = PLOT_POS.map((p, i) => {
+  const g = new T.Group();
+  g.position.set(p.x, 0, p.z);
+  scene.add(g);
+  const soil = mk(BOX, 0x92400e, 2.8, 0.3, 2.8, 0, 0.1, 0, g);
+  const plants = [[-0.6, -0.6], [0.6, -0.6], [0, 0.6]].map(q => {
+    const sp = emojiSprite('🌱', 1);
+    sp.position.set(q[0], 0.7, q[1]);
+    sp.visible = false;
+    g.add(sp);
+    return sp;
+  });
+  const mark = emojiSprite('💧', 0.9);
+  mark.position.set(0, 2.2, 0);
+  mark.visible = false;
+  g.add(mark);
+  return { g, soil, plants, mark, face: '', state: '' };
+});
+const kitchenView = (function () {
+  const g = new T.Group();
+  g.position.set(KITCHEN.x, 0, KITCHEN.z);
+  scene.add(g);
+  mk(BOX, 0xfff1d6, 5, 2.4, 2.6, 0, 1.2, -0.6, g);
+  mk(BOX, 0xe11d48, 5.6, 0.35, 3.6, 0, 2.7, -0.3, g);
+  mk(BOX, 0x7c4a21, 4.4, 0.9, 0.7, 0, 0.45, 1.2, g);
+  mk(CYL, 0x57534e, 0.3, 1.3, 0.3, -1.7, 3.4, -0.8, g);
+  signAt('🍳 하수구 식당', '#fdba74', 0, 4.3, 0, 3, g);
+  const guest = emojiSprite('🧑‍🎓', 1.7);
+  guest.position.set(-0.8, 1.2, 2.4);
+  guest.visible = false;
+  g.add(guest);
+  const wish = emojiSprite('🥗', 1.0);
+  wish.position.set(0.5, 2.5, 2.4);
+  wish.visible = false;
+  g.add(wish);
+  const fire = emojiSprite('🔥', 0.9);
+  fire.position.set(1.5, 1.5, 1.2);
+  fire.visible = false;
+  g.add(fire);
+  return { g, guest, wish, fire, who: -1, want: '' };
+})();
+(function manhole() {
+  const g = new T.Group();
+  g.position.set(MANHOLE.x, 0, MANHOLE.z);
+  scene.add(g);
+  mk(CYL, 0x44403c, 1.7, 0.2, 1.7, 0, 0.1, 0, g);
+  mk(CYL, 0x0c0a09, 1.2, 0.24, 1.2, 0, 0.11, 0, g);
+  mk(BOX, 0xfacc15, 0.15, 1.4, 0.15, 0.5, 0.7, -0.9, g);
+  mk(BOX, 0xfacc15, 0.15, 1.4, 0.15, -0.5, 0.7, -0.9, g);
+  [0.4, 0.8, 1.2].forEach(y => mk(BOX, 0xfacc15, 1, 0.1, 0.1, 0, y, -0.9, g));
+  signAt('⛏️ 보물 맨홀', '#fde68a', 0, 3, 0, 2.6, g);
+})();
+(function labHouse() {
+  const g = new T.Group();
+  g.position.set(LAB.x, 0, LAB.z);
+  scene.add(g);
+  mk(BOX, 0xe0f2fe, 4.2, 2.4, 3, 0, 1.2, 0, g);
+  mk(SPH, 0x38bdf8, 1.5, 1.1, 1.5, 0, 2.4, 0, g);
+  mk(CYL, 0x94a3b8, 0.1, 1.2, 0.1, 1.5, 3.2, 0, g);
+  mk(BOX, 0x1e293b, 0.9, 1.4, 0.1, 0, 0.7, -1.52, g);
+  signAt('🔬 연구소', '#7dd3fc', 0, 4.3, 0, 2.8, g);
+})();
+const rainView = (function () {
+  const n = 220, arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    arr[i * 3] = rnd(-14, 14);
+    arr[i * 3 + 1] = rnd(0, 11);
+    arr[i * 3 + 2] = rnd(-14, 10);
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(arr, 3));
+  const pts = new T.Points(geo, new T.PointsMaterial({ color: 0xdbeafe, size: 0.16, transparent: true, opacity: 0.8 }));
+  pts.frustumCulled = false;
+  pts.visible = false;
+  scene.add(pts);
+  return pts;
+})();
+
+function setPlant(v, emoji) {
+  if (v.face === emoji) return;
+  v.face = emoji;
+  v.plants.forEach(sp => { sp.material.map = emojiTex(emoji, 1); });
+}
+function lifeViews() {
+  plotViews.forEach((v, i) => {
+    const open = i < L().plots, p = open ? plotAt(i) : null;
+    v.soil.material = mat(!open ? 0x6b7280 : p && p.wet > 0 ? 0x57310c : 0x92400e);
+    v.plants.forEach(sp => { sp.visible = !!p; });
+    if (p) {
+      const c = CROPMAP[p.crop], ratio = p.grown / c.time;
+      setPlant(v, ratio >= 1 ? c.e : ratio >= 0.45 ? '🌿' : '🌱');
+      const size = 0.55 + Math.min(1, ratio) * 0.75;
+      v.plants.forEach(sp => sp.scale.set(size, size, 1));
+    }
+    const state = !p ? '' : isRipe(p) ? '✨' : p.pest === 'bug' ? '🐛' : p.pest === 'weed' ? '🌾' : p.wet <= 0 ? '💧' : '';
+    v.mark.visible = !!state;
+    if (state && v.state !== state) { v.state = state; v.mark.material.map = emojiTex(state, 1); }
+  });
+  const d = L().diner, k = kitchenView;
+  k.guest.visible = !!d;
+  k.wish.visible = !!d;
+  if (d && (k.who !== d.who || k.want !== d.want)) {
+    k.who = d.who; k.want = d.want;
+    k.guest.material.map = emojiTex(DINERS[d.who].e, 1);
+    k.wish.material.map = emojiTex(RMAP[d.want].e, 1);
+  }
+  k.fire.visible = L().cooking.length > 0;
+  const chip = $('hLife'), bits = [WMAP[SKY.id].e + ' ' + WMAP[SKY.id].n];
+  const ripe = L().field.filter(isRipe).length;
+  if (ripe) bits.push('🧺 ' + ripe);
+  if (d) bits.push('🛎️ ' + RMAP[d.want].e + ' ' + Math.ceil(d.t) + '초');
+  L().buffs.forEach(b => bits.push(RMAP[b.id].e + ' ' + mmss(b.t)));
+  chip.textContent = bits.join(' · ');
+}
+const LIFE_PANELS = { farm: panelFarm, cook: panelCook, dig: panelDig, lab: panelLab };
+const LIFE_LIVE = ['farm', 'cook', 'dig'];
+TABS.splice(4, 0, ['farm', '🌱 텃밭'], ['cook', '🍳 식당'], ['dig', '⛏️ 탐험'], ['lab', '🔬 연구']);
+const LIFE_CMDS = {
+  sel: a => { FARM_UI.sel = +a; },
+  plot: () => buyPlot(),
+  plant: a => { if (plantCrop(FARM_UI.sel, a)) selectEmptyPlot(); },
+  water: a => waterPlot(+a),
+  clean: a => cleanPest(+a),
+  harvest: a => { if (harvestPlot(+a)) FARM_UI.sel = +a; },
+  allwater: () => tendAll('water'),
+  allpick: () => tendAll('pick'),
+  csell: (a, n) => sellCrop(a, +n),
+  stove: () => buyStove(),
+  cook: a => startCook(a),
+  eat: a => eatDish(a),
+  dsell: a => sellDish(a),
+  serve: () => serveDiner(),
+  away: () => sendAway(),
+  dig: () => startDig(),
+  tile: a => digTap(+a),
+  use: a => useTool(a),
+  tool: a => buyTool(a),
+  up: () => endDig(),
+  deeper: () => goDeeper(),
+  res: a => buyResearch(a)
+};
+function selectEmptyPlot() {
+  for (let i = 0; i < L().plots; i++) if (!plotAt(i)) { FARM_UI.sel = i; return; }
+}
+function bindLife(q) {
+  q('[data-lf]', b => {
+    b.onclick = () => {
+      const a = b.getAttribute('data-lf').split(':');
+      if (LIFE_CMDS[a[0]]) LIFE_CMDS[a[0]](a[1], a[2]);
+      renderPanel();
+    };
+  });
+}
+// ---------- 월드 상호작용: 밭 앞에서는 상황에 맞는 행동 ----------
+function plotAction(i) {
+  if (i >= L().plots) return { t: 'lfopen', tab: 'farm', label: '➕ 밭 넓히기(E)' };
+  const p = plotAt(i);
+  if (!p) return { t: 'lfopen', tab: 'farm', sel: i, label: '🌱 씨앗 심기(E)' };
+  if (isRipe(p)) return { t: 'lfharvest', plot: i, label: '🧺 수확하기(E)' };
+  if (p.pest) return { t: 'lfclean', plot: i, label: p.pest === 'bug' ? '🐛 벌레 잡기(E)' : '🌾 잡초 뽑기(E)' };
+  if (p.wet <= waterSec() * 0.5) return { t: 'lfwater', plot: i, label: '💧 물 주기(E)' };
+  return { t: 'lfopen', tab: 'farm', sel: i, label: '🔍 밭 살피기(E)' };
+}
+function lifeActions(test) {
+  PLOT_POS.forEach((p, i) => test(p.x, p.z, 2.1, plotAction(i)));
+  const d = L().diner;
+  if (d && L().dishes[d.want] > 0) test(KITCHEN.x, KITCHEN.z + 2.6, 3, { t: 'lfserve', label: '🛎️ 손님 대접(E)' });
+  else test(KITCHEN.x, KITCHEN.z + 2.6, 3, { t: 'lfopen', tab: 'cook', label: '🍳 요리하기(E)' });
+  test(MANHOLE.x, MANHOLE.z, 2.8, { t: 'lfopen', tab: 'dig', label: '⛏️ 보물 탐험(E)' });
+  test(LAB.x, LAB.z - 2.4, 3, { t: 'lfopen', tab: 'lab', label: '🔬 연구하기(E)' });
+}
+function lifeInteract(a) {
+  if (a.t === 'lfharvest') harvestPlot(a.plot);
+  else if (a.t === 'lfclean') cleanPest(a.plot);
+  else if (a.t === 'lfwater') waterPlot(a.plot);
+  else if (a.t === 'lfserve') serveDiner();
+  else if (a.t === 'lfopen') {
+    if (a.sel !== undefined) FARM_UI.sel = a.sel;
+    openPanel(a.tab);
+  }
+}
+let lifeAchT = 0;
+function lifeStep(dt) {
+  updWeather(dt);
+  growField(dt);
+  updKitchen(dt);
+  if (L().digCool > 0) L().digCool = Math.max(0, L().digCool - dt);
+  plotViews.forEach(v => { if (v.mark.visible) v.mark.position.y = 2.2 + Math.sin(performance.now() / 220) * 0.15; });
+  lifeAchT -= dt;
+  if (lifeAchT <= 0) { lifeAchT = 2; checkLifeAch(); }
+}
+// 자리를 비운 동안: 밭은 마른 속도로 자라고, 화덕은 끝까지 익고, 효과·손님은 시간이 지나요
+function lifeOffline(sec) {
+  let ripe = 0;
+  for (let i = 0; i < L().plots; i++) {
+    const p = plotAt(i);
+    if (!p || isRipe(p)) continue;
+    const c = CROPMAP[p.crop];
+    const wetSec = Math.min(p.wet, sec);
+    const step = Math.min(c.time - p.grown, (wetSec + (sec - wetSec) * 0.5) * (p.pest ? 0.4 : 1));
+    if (!p.pest) p.care += Math.min(wetSec, step);
+    p.grown += step;
+    p.wet = Math.max(0, p.wet - sec);
+    if (isRipe(p)) ripe++;
+  }
+  L().cooking.forEach(job => { job.left = Math.max(0, job.left - sec * cookSpeed()); });
+  L().buffs = L().buffs.filter(b => { b.t -= sec; return b.t > 0; });
+  L().digCool = Math.max(0, L().digCool - sec);
+  L().diner = null;
+  return ripe;
+}
+function buildLifeHud() {
+  const d = document.createElement('div');
+  d.innerHTML = '<div class="chip" id="hLife" style="left:10px;top:156px;max-width:70vw"></div>';
+  document.body.appendChild(d);
+  setWeather('sun');
+}
+buildLifeHud();
 
 SBX.start('poop', save => {
   S = mergeSave(save);
