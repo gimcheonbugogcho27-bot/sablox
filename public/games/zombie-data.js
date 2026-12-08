@@ -385,5 +385,111 @@
     MD('m_nest', '둥지 청소부', '🧹', 'nests', 15, 20), MD('m_chg', '투우사', '🐂', 'chargers', 25, 15), MD('m_war', '방벽 붕괴', '💠', 'wardens', 15, 15)
   );
 
-  window.ZAD = { OP_CHAPTERS, OP_STAGES, SUPPORTS, OP_TALENTS, SYNERGIES, CARDS, CARD_RAR, GADGETS, SLOTS, PARTS, FACILITIES, EXPEDITIONS, OBJECTIVES, DEVICES, MEDALS, WEAPONS, WPRICE, WGEM, ZOMBIES, BOSSES, MAPS, CLASSES, SHOPITEMS, PERKS, POWERUPS, UPGRADES, MISSIONS, ACHS, RBSHOP };
+  /* ---------- 주머니 좀비 4종 (보따리 · 눈사람 · 풍선 · 자석) ---------- */
+  Object.assign(ZOMBIES, {
+    sack:    Z('sack', '보따리 좀비', { hp: 95, spd: 3.7, dmg: 7, coin: 45, col: '#a3e635', shirt: '#92400e', sack: 1, from: 6 }),
+    snowman: Z('snowman', '눈사람 좀비', { hp: 190, spd: 2.1, dmg: 13, coin: 60, col: '#e0f2fe', shirt: '#38bdf8', snow: 1, big: 1.15, r: .75, from: 9 }),
+    balloon: Z('balloon', '풍선 좀비', { hp: 65, spd: 3.1, dmg: 9, coin: 40, col: '#f9a8d4', shirt: '#db2777', floaty: 1, from: 11 }),
+    magnet:  Z('magnet', '자석 좀비', { hp: 240, spd: 2.2, dmg: 15, coin: 80, col: '#93c5fd', shirt: '#b91c1c', magnet: 12, big: 1.2, r: .75, from: 14 })
+  });
+
+  /* ---------- 제작 재료 ---------- */
+  const MATS = [
+    { id: 'cloth', n: '천 조각', em: '🧵', col: '#f9a8d4', w: 5 },
+    { id: 'nail', n: '나사못', em: '📎', col: '#cbd5e1', w: 5 },
+    { id: 'herb', n: '약초', em: '🌿', col: '#4ade80', w: 4 },
+    { id: 'sugar', n: '별사탕', em: '🍬', col: '#fda4af', w: 4 },
+    { id: 'cell', n: '건전지', em: '🔋', col: '#fde047', w: 2.5 },
+    { id: 'ice', n: '얼음 결정', em: '❄️', col: '#7dd3fc', w: 2 }
+  ];
+  // 좀비 종류마다 잘 떨어뜨리는 재료
+  const MAT_BIAS = { sack: 'cloth', snowman: 'ice', ice: 'ice', balloon: 'sugar', magnet: 'cell', armored: 'nail', shielder: 'nail', medic: 'herb', toxic: 'herb', brute: 'cloth' };
+
+  /* ---------- 제작대 요리 · 도구 (로비에서 만들고 판에서 써요) ---------- */
+  const RC = (id, n, em, need, v, d) => ({ id, n, em, need, v, d });
+  const RECIPES = [
+    RC('sandwich', '잼 샌드위치', '🥪', { herb: 2, sugar: 1 }, 60, '체력 {v} 회복'),
+    RC('tape', '테이프 갑옷', '🩹', { cloth: 3, nail: 1 }, 55, '방어구 +{v}'),
+    RC('ammobox', '탄약 꾸러미', '🧰', { nail: 3, cloth: 1 }, 100, '모든 총의 탄약을 {v}% 채워요'),
+    RC('soda', '번개 음료', '🥤', { sugar: 3, cell: 1 }, 20, '{v}초 동안 이동속도 +35%'),
+    RC('popper', '사탕 폭죽', '🎉', { sugar: 4, nail: 2 }, 220, '주변에 폭죽 피해 {v}'),
+    RC('popsicle', '꽁꽁 아이스바', '🍧', { ice: 3, sugar: 1 }, 3.5, '주변 좀비를 {v}초 동안 얼려요'),
+    RC('charger', '휴대 충전기', '🔌', { cell: 3, nail: 2 }, 60, '스킬 대기 0 · 지원 게이지 +{v}'),
+    RC('cookie', '행운 쿠키', '🥠', { sugar: 3, herb: 2 }, 15, '{v}초 동안 동전 2배'),
+    RC('teddy', '말하는 곰인형', '🧸', { cloth: 5, cell: 1 }, 9, '좀비를 {v}초 동안 유인해요'),
+    RC('wrench', '만능 수리 키트', '🔧', { nail: 4, cell: 1 }, 100, '포탑·바리케이드·함정을 {v}% 수리'),
+    RC('rainbow', '무지개 젤리', '🍮', { sugar: 5, ice: 2, herb: 2 }, 6, '{v}초 동안 무적'),
+    RC('feast', '생존자 도시락', '🍱', { herb: 5, sugar: 4, cloth: 2 }, 100, '체력·방어구를 {v}% 채우고 수류탄 +2')
+  ];
+
+  /* ---------- 함정 (고철로 해금 · 판에서 동전으로 설치) ---------- */
+  // scrap: 해금 고철, price: 설치 동전, max: 동시에 놓는 수, uses: 작동 횟수, life: 유지 시간(초), up: 강화 재료
+  const TR = (id, n, em, col, o) => Object.assign({ id, n, em, col, scrap: 0, price: 300, max: 3, uses: 0, life: 40, r: 2, dmg: 0, up: 'nail' }, o);
+  const TRAPS = [
+    TR('pin', '압정 발판', '📌', '#94a3b8', { price: 200, max: 4, uses: 25, dmg: 34, r: 1.7, d: '밟을 때마다 따끔! 25번 작동해요' }),
+    TR('tar', '끈끈이 웅덩이', '🍯', '#ca8a04', { scrap: 60, price: 250, life: 24, r: 3.2, up: 'sugar', d: '지나가는 좀비가 아주 느려져요' }),
+    TR('spring', '용수철 판', '🌀', '#22c55e', { scrap: 110, price: 300, uses: 10, dmg: 55, r: 1.5, up: 'cloth', d: '좀비를 멀리 튕겨 내요' }),
+    TR('fan', '왕 선풍기', '🪭', '#38bdf8', { scrap: 150, price: 400, max: 2, life: 20, r: 7, dmg: 6, up: 'cell', d: '놓은 방향 앞의 좀비를 밀어내요' }),
+    TR('bubble', '비눗방울 기계', '🫧', '#a5f3fc', { scrap: 200, price: 500, max: 2, life: 28, r: 6, up: 'herb', d: '좀비를 방울에 가둬 잠깐 멈춰요' }),
+    TR('coil', '번개 탑', '⚡', '#818cf8', { scrap: 280, price: 750, max: 2, life: 30, r: 7.5, dmg: 42, up: 'cell', d: '가까운 좀비 3마리를 번갈아 지져요' }),
+    TR('jack', '깜짝 상자', '🎁', '#f43f5e', { scrap: 340, price: 600, uses: 1, life: 90, r: 5.5, dmg: 420, up: 'sugar', d: '좀비가 3마리 이상 모이면 크게 펑!' }),
+    TR('spa', '포근 난로', '♨️', '#fb923c', { scrap: 400, price: 800, max: 1, life: 25, r: 3.5, dmg: 7, up: 'ice', d: '원 안에서 체력이 차고 얼음·느림이 풀려요' })
+  ];
+  // 두 함정의 범위가 겹치면 생기는 연계 효과
+  const TRAP_COMBOS = [
+    { id: 'shockglue', a: 'tar', b: 'coil', n: '찌릿 끈끈이', d: '끈끈이 안의 좀비는 번개 피해 +60%' },
+    { id: 'bounce', a: 'spring', b: 'pin', n: '통통 압정', d: '압정 옆 용수철의 피해 +50%' },
+    { id: 'foam', a: 'fan', b: 'bubble', n: '거품 폭풍', d: '선풍기 바람 속에서 방울이 2마리씩 잡아요' }
+  ];
+
+  /* ---------- 생존자 마을 (의뢰 5단계 · 친해지면 도움) ---------- */
+  // k: 세는 기록, v: 목표, scrap/gem/mat: 보상(단계마다 한 번)
+  const Q = (k, v, n, scrap, gem, mat) => ({ k, v, n, scrap, gem, mat });
+  const VILLAGERS = [
+    { id: 'chef', n: '보리 아주머니', em: '👩‍🍳', perk: '만든 요리·도구 효과 +6%', d: '마을 식당을 다시 열고 싶어 해요', quests: [
+      Q('matk', 10, '요리 재료를 모아 주렴', 20, 5, { herb: 3, sugar: 3 }), Q('crafted', 3, '제작대에서 세 가지를 만들어 보렴', 35, 8, { herb: 4 }),
+      Q('used', 6, '만든 것을 판에서 써 보렴', 50, 10, { sugar: 5 }), Q('vwave', 30, '식당 문 앞의 밤을 지켜 주렴', 80, 15, { ice: 4 }),
+      Q('crafted', 15, '잔치 준비를 도와주렴', 130, 30, { herb: 8, sugar: 8 })
+    ] },
+    { id: 'tinker', n: '뚝딱 박사', em: '👨‍🔧', perk: '함정 설치비 -5%', d: '괴짜 발명가. 함정 이야기만 해요', quests: [
+      Q('trapset', 5, '함정을 설치해 보게', 25, 5, { nail: 5 }), Q('trapk', 20, '함정으로 좀비를 쓰러뜨려 주게', 45, 8, { nail: 4, cell: 2 }),
+      Q('devices', 6, '경기장 장치를 점검해 주게', 60, 10, { cell: 4 }), Q('trapk', 120, '내 발명품의 힘을 증명해 주게', 100, 18, { nail: 10 }),
+      Q('combo', 8, '함정 연계를 실험해 주게', 160, 30, { cell: 8 })
+    ] },
+    { id: 'scout', n: '날쌘 소미', em: '🏃‍♀️', perk: '재료가 떨어질 확률 +8%', d: '지름길을 모두 아는 정찰대원', quests: [
+      Q('obj', 3, '현장 임무를 해결해 줘', 25, 6, { cloth: 4 }), Q('oddk', 15, '수상한 주머니 좀비들을 막아 줘', 45, 9, { cloth: 5 }),
+      Q('barrels', 8, '길을 막는 통을 터뜨려 줘', 55, 10, { nail: 6 }), Q('matk', 120, '창고를 가득 채우자', 100, 18, { cloth: 8, ice: 3 }),
+      Q('obj', 25, '정찰 임무를 끝까지 함께해 줘', 170, 32, { cell: 6 })
+    ] },
+    { id: 'nurse', n: '하늘 간호사', em: '👩‍⚕️', perk: '최대 체력 +6', d: '다친 사람을 그냥 지나치지 못해요', quests: [
+      Q('vwave', 10, '환자들이 쉴 시간을 벌어 주세요', 25, 5, { herb: 5 }), Q('used', 3, '챙겨 간 물건으로 몸을 돌보세요', 35, 8, { herb: 4, cloth: 3 }),
+      Q('rescue', 3, '길 잃은 생존자를 데려와 주세요', 70, 14, { herb: 6 }), Q('sups', 15, '무전 지원으로 마을을 도와주세요', 90, 16, { cell: 4 }),
+      Q('vwave', 120, '긴 밤을 함께 버텨 주세요', 180, 35, { herb: 12 })
+    ] },
+    { id: 'kid', n: '꼬마 두리', em: '🧒', perk: '함정 작동 횟수·시간 +6%', d: '좀비 도감을 만드는 호기심 대장', quests: [
+      Q('oddk', 5, '보따리 좀비 친구들을 보고 싶어요', 20, 5, { sugar: 4 }), Q('trapset', 20, '멋진 함정 놀이터를 보여 주세요', 40, 8, { sugar: 5 }),
+      Q('splitk', 10, '말랑말랑 분열 좀비를 관찰해 주세요', 55, 10, { ice: 3 }), Q('shields', 10, '방패 좀비의 방패를 구경하고 싶어요', 80, 14, { nail: 8 }),
+      Q('oddk', 100, '주머니 좀비 도감을 완성해 주세요', 170, 32, { sugar: 10, cell: 5 })
+    ] }
+  ];
+  // 날마다 바뀌는 배달 주문 후보
+  const OD = (id, who, em, n, need, scrap, gem) => ({ id, who, em, n, need, scrap, gem });
+  const ORDERS = [
+    OD('o_soup', 'chef', '🍲', '따뜻한 수프 재료', { herb: 5, sugar: 2 }, 30, 5),
+    OD('o_blanket', 'nurse', '🛏️', '담요 만들 천', { cloth: 7 }, 28, 4),
+    OD('o_fence', 'tinker', '🚧', '울타리 고칠 못', { nail: 8 }, 32, 4),
+    OD('o_lamp', 'scout', '🔦', '손전등 건전지', { cell: 4 }, 34, 6),
+    OD('o_party', 'kid', '🎈', '생일 잔치 사탕', { sugar: 7 }, 26, 5),
+    OD('o_cold', 'nurse', '🧊', '열 내리는 얼음', { ice: 4 }, 36, 6),
+    OD('o_doll', 'kid', '🪆', '인형 옷감', { cloth: 4, nail: 2 }, 28, 4),
+    OD('o_radio', 'tinker', '📻', '라디오 부품', { cell: 3, nail: 4 }, 42, 7),
+    OD('o_tea', 'chef', '🍵', '향긋한 풀차', { herb: 4, ice: 2 }, 34, 6)
+  ];
+  MEDALS.push(
+    MD('m_trap', '함정 설계사', '🪤', 'trapset', 50, 20), MD('m_trapk', '손 안 대고 청소', '🧲', 'trapk', 200, 35), MD('m_combo', '연계의 달인', '🔗', 'combo', 20, 20),
+    MD('m_craft', '제작 장인', '🍳', 'crafted', 30, 25), MD('m_used', '알뜰한 생존자', '🎒', 'used', 40, 20), MD('m_odd', '주머니 사냥꾼', '👜', 'oddk', 60, 20),
+    MD('m_quest', '마을의 영웅', '🏘️', 'quests', 25, 80), MD('m_deli', '성실한 배달부', '📦', 'delivers', 20, 30)
+  );
+
+  window.ZAD = { MATS, MAT_BIAS, RECIPES, TRAPS, TRAP_COMBOS, VILLAGERS, ORDERS, OP_CHAPTERS, OP_STAGES, SUPPORTS, OP_TALENTS, SYNERGIES, CARDS, CARD_RAR, GADGETS, SLOTS, PARTS, FACILITIES, EXPEDITIONS, OBJECTIVES, DEVICES, MEDALS, WEAPONS, WPRICE, WGEM, ZOMBIES, BOSSES, MAPS, CLASSES, SHOPITEMS, PERKS, POWERUPS, UPGRADES, MISSIONS, ACHS, RBSHOP };
 })();

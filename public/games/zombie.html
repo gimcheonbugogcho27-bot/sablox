@@ -207,9 +207,21 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
 #supBtns button small{display:block;font-size:10px;font-weight:900}
 #waveTxt small b{font-size:inherit}
 .opbtns{display:flex;flex-direction:column;gap:4px}
+#peddlerBtn{display:none;position:absolute;left:50%;top:34%;transform:translateX(-50%);z-index:8;min-height:44px;border:3px solid #fff;border-radius:16px;padding:10px 18px;font-weight:900;font-size:15px;color:#422006;background:#fde047;cursor:pointer;white-space:nowrap}
+#kitBox{display:none;align-items:flex-start;gap:5px;align-self:flex-start;pointer-events:auto}
+#kitBox button{border:2px solid #ffffff44;border-radius:11px;background:#0f172ad0;color:#fff;cursor:pointer;touch-action:manipulation;padding:0;font-family:inherit}
+#trapKitToggle{width:34px;height:44px;font-size:17px}
+#kitRows{display:flex;flex-direction:column;gap:4px}
+#kitBox.mini #kitRows{display:none}
+#trapBtns,#itemBtns{display:flex;gap:5px}
+#kitRows button{width:52px;height:44px;opacity:.65;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+#kitRows button span{font-size:19px}
+#kitRows button small{font-size:10px;font-weight:900;white-space:nowrap}
+#trapBtns button.ok{opacity:1;border-color:#fb923c;background:#7c2d12e0}
+#itemBtns button.ok{opacity:1;border-color:#4ade80;background:#14532de0}
 .mapc.opc{background:linear-gradient(160deg,#334155,#0f172a)}
 .statline{display:flex;justify-content:space-between;font-size:13px;padding:3px 2px}
-@media (max-height:520px){body.touch #cardStrip,body.touch #objChip,body.touch #cardBtn,body.touch #supBox,body.touch #timers{margin-left:84px}}
+@media (max-height:520px){body.touch #cardStrip,body.touch #objChip,body.touch #cardBtn,body.touch #supBox,body.touch #kitBox,body.touch #timers{margin-left:84px}}
 @media (max-height:520px) and (max-width:1000px){#wepBox{left:36%}}
 @media (max-height:520px){#useBtn{bottom:calc(132px + env(safe-area-inset-bottom))}.augc .e{font-size:26px}}
 @media (max-height:520px){#minimap{width:90px;height:90px}#feed{top:140px}#act{grid-template-columns:repeat(6,52px)}#act button{width:52px;height:52px;font-size:20px}}
@@ -231,6 +243,7 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
     <div class="chip" id="objChip"></div>
     <button id="cardBtn">🃏 증강 카드 고르기 (N)</button>
     <div id="supBox"><div id="supBar"><b id="supFill"></b></div><div id="supBtns"></div></div>
+    <div id="kitBox"><button id="trapKitToggle" title="함정 · 가방 접기">🧰</button><div id="kitRows"><div id="trapBtns"></div><div id="itemBtns"></div></div></div>
     <div id="timers"></div>
   </div>
   <div class="chip" id="waveTxt">🌊 <b>0</b>웨이브</div>
@@ -254,6 +267,7 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
     <button id="abBtn">⭐<small>스킬</small></button>
   </div>
   <button id="useBtn"></button>
+  <button id="peddlerBtn">🛺 상인과 거래</button>
   <div class="stick" id="joy"><i></i></div>
   <div class="stick" id="aimJoy"><i></i></div>
   <div id="cross"></div>
@@ -279,8 +293,8 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/mp.js?v=2"></script>
 <script src="/js/avatar-items.js?v=5"></script>
-<script src="/games/zombie-data.js?v=4"></script>
+<script src="/games/zombie-data.js?v=5"></script>
 <script src="/games/adlib.js?v=6"></script>
-<script src="/games/zombie.js?v=9"></script>
+<script src="/games/zombie.js?v=10"></script>
 </body>
 </html>

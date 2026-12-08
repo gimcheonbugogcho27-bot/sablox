@@ -210,6 +210,7 @@ function defSave() {
     scrap: 0, xs: {}, medal: {}, cardSeen: {}, partOwn: {}, wpart: {}, gadOwn: {}, gad: 'frag', base: {}, exp: null,
     pet: '', petOwn: {}, petLv: {}, passXp: 0, passGot: {}, titles: {}, wUp: {}, codes: {}, chDone: '', zdex: {},
     op: {},
+    mat: {}, item: {}, pouch: [], trap: {}, vil: {},
     set: { view: 'tp', sound: 1, quality: 1, autofire: isTouch ? 1 : 0, assist: 1, shake: 1, dmgNum: 1 }
   };
 }
@@ -233,6 +234,7 @@ function merge(d) {
     fixExtraSave(s);
   }
   fixOpSave(s);
+  fixVillageSave(s);
   return s;
 }
 let lastSave = 0;
@@ -882,6 +884,7 @@ function playerSpeed() {
   const w = curW() && WMAP[curW().id];
   if (w && (w.id === 'minigun' || w.id === 'goldmini' || w.id === 'lmg')) s *= .85;
   if (P.slow > 0) s *= .55;
+  s *= vSpeedMul();
   return s;
 }
 function updatePlayer(dt) {
@@ -1260,6 +1263,7 @@ function spawnZombie(type, opt) {
   }
   decorZombie(z);
   decorMutant(z);
+  decorOddball(z);
   z.mesh.position.set(z.x, -2, z.z);
   scene.add(z.mesh);
   ZS.push(z);
@@ -1279,7 +1283,7 @@ function zTarget(z) {
   let best = P.down ? null : { x: P.x, z: P.z, kind: 'p' }, bd = best ? d2(z.x, z.z, P.x, P.z) : 1e9;
   for (const m of MERCS) { if (m.dead) continue; const d = d2(z.x, z.z, m.x, m.z) + 3; if (d < bd) { bd = d; best = { x: m.x, z: m.z, kind: 'm', o: m }; } }
   for (const t of TURRETS) { const d = d2(z.x, z.z, t.x, t.z) + 5; if (d < bd && d < 12) { bd = d; best = { x: t.x, z: t.z, kind: 't', o: t }; } }
-  return decoyTarget(z) || opTarget(z) || best;
+  return decoyTarget(z) || opTarget(z) || fleeTarget(z) || best;
 }
 function updateZombies(dt) {
   const scream = [];
@@ -1302,7 +1306,11 @@ function updateZombies(dt) {
     // 상태 이상
     let spMul = 1;
     if (z.slowT > 0) { z.slowT -= dt; spMul *= .45; }
-    if (z.frozen > 0) { z.frozen -= dt; spMul = 0; }
+    if (z.frozen > 0) {
+      z.frozen -= dt;
+      spMul = 0;
+      if (z.frozen <= 0 && z.flash <= 0) u.parts.forEach(p => { p.material = p.userData.base; });
+    }
     if (z.buffT > 0) { z.buffT -= dt; spMul *= 1.5; }
     if (TIME_SLOW > 0) spMul *= .35;
     if (z.burnT > 0) {
@@ -1346,7 +1354,7 @@ function updateZombies(dt) {
       z.z += z.lvz * dt;
       z.y = Math.sin(Math.max(0, z.leapT) / .7 * Math.PI) * 3;
       move = false;
-    } else z.y = D2.dragon ? 2.5 + Math.sin(z.t * 2) * .5 : 0;
+    } else z.y = D2.dragon ? 2.5 + Math.sin(z.t * 2) * .5 : D2.floaty ? .9 + Math.sin(z.t * 3) * .25 : 0;
     if (D2.scream && z.abT <= 0 && dist < 18) { z.abT = 7; scream.push(z); }
     if (D2.summon && z.abT <= 0 && ZS.length < MT.maxAlive + 8) {
       z.abT = z.boss ? 9 : 8;
@@ -1360,6 +1368,7 @@ function updateZombies(dt) {
     }
     if (z.boss) bossAbility(z, tg, dist, dt);
     specialZombie(z, dist);
+    oddAct(z, dist, dt);
     if (z.spawnT > 0) continue;
     const held = mutantAct(z, dist, dt);
     if (z.dead) continue;
@@ -1428,6 +1437,7 @@ function updateZombies(dt) {
         u.lunge = .25;
         if (tg.kind === 'p') {
           hurtPlayer(z.dmg, D2.id, z);
+          oddHit(z);
           if (D2.chill) P.slow = 1.6;
           if (D2.ignite) P.burn = 3;
           if (D2.knock || z.boss) { const k = z.boss ? 14 : 9; P.dvx = dx / dist * k; P.dvz = dz / dist * k; P.dashT = .15; }
@@ -1558,6 +1568,7 @@ function killZombie(z, o) {
   cardOnKill(z, o);
   specialDeath(z);
   warKill(z);
+  vKill(z, o);
   // 파워업
   let pc = .035 * (MT.perks.lucky ? 2 : 1);
   if (z.elite) pc = .5;
@@ -2566,7 +2577,7 @@ function maxHpCalc() {
   let h = 100 + upLv('hp') * 15;
   if (S.cls === 'tank') h += 100;
   if (MT.perks.jug) h += 60;
-  h += facLv('clinic') * 8 + cardSum('hp');
+  h += facLv('clinic') * 8 + cardSum('hp') + vilStep('nurse') * 6;
   return Math.round(h * mutVal('hp', 1));
 }
 function startMatch() {
@@ -3384,7 +3395,7 @@ function renderLobby() {
   $('lbRank').innerHTML = rankChip();
   ensureMissions();
   const missReady = S.miss.list.some(m => !m.claimed && m.p >= MISSIONS.find(x => x.k === m.k).goal[m.tier]);
-  const tabs = [['play', '▶️ 플레이'], ['op', '🎖️ 작전'], ['cls', '🧑 클래스'], ['arm', '🔫 무기고'], ['upg', '⬆️ 강화'], ['work', '🔧 작업장'], ['base', '🏕️ 기지' + (baseReady() ? ' 🔴' : '')], ['miss', '📜 미션' + (missReady ? ' 🔴' : '')], ['pet', '🐶 펫'], ['pass', '🎟️ 패스'], ['dex', '📖 도감'], ['ach', '🏅 업적'], ['trial', '🎖 시련' + (trialSummary().ready ? ' 🔴' : '')], ['stats', '📊 기록'], ['rank', '🏆 순위'], ['rb', '💎 R$ 상점'], ['set', '⚙️ 설정']];
+  const tabs = [['play', '▶️ 플레이'], ['op', '🎖️ 작전'], ['cls', '🧑 클래스'], ['arm', '🔫 무기고'], ['upg', '⬆️ 강화'], ['work', '🔧 작업장'], ['base', '🏕️ 기지' + (baseReady() ? ' 🔴' : '')], ['trap', '🪤 함정'], ['craft', '🍳 제작대'], ['vil', '🏘️ 마을' + (villageAlert() ? ' 🔴' : '')], ['miss', '📜 미션' + (missReady ? ' 🔴' : '')], ['pet', '🐶 펫'], ['pass', '🎟️ 패스'], ['dex', '📖 도감'], ['ach', '🏅 업적'], ['trial', '🎖 시련' + (trialSummary().ready ? ' 🔴' : '')], ['stats', '📊 기록'], ['rank', '🏆 순위'], ['rb', '💎 R$ 상점'], ['set', '⚙️ 설정']];
   $('lbTabs').innerHTML = tabs.map(([k, n]) => `<button data-t="${k}" class="${lobbyTab === k ? 'on' : ''} ${k === 'rb' ? 'rb' : ''}">${n}</button>`).join('');
   $('lbTabs').querySelectorAll('button').forEach(b => { b.onclick = () => { lobbyTab = b.dataset.t; renderLobby(); if (lobbyTab === 'rank') requestRank(); }; });
   const body = $('lbBody');
@@ -3396,6 +3407,9 @@ function renderLobby() {
   else if (lobbyTab === 'upg') h = lobbyUpg();
   else if (lobbyTab === 'work') h = lobbyWork();
   else if (lobbyTab === 'base') h = lobbyBase();
+  else if (lobbyTab === 'trap') h = lobbyTrap();
+  else if (lobbyTab === 'craft') h = lobbyCraft();
+  else if (lobbyTab === 'vil') h = lobbyVillage();
   else if (lobbyTab === 'miss') h = lobbyMiss();
   else if (lobbyTab === 'ach') h = lobbyAch();
   else if (lobbyTab === 'pet') h = lobbyPets();
@@ -3597,6 +3611,7 @@ function bindLobby(root) {
   bindSettings(root);
   bindPets(root);
   bindWUp(root);
+  bindVillage(root);
   on('[data-pass]', b => claimPass(+b.dataset.pass));
   const cs = $('chStart');
   if (cs) cs.onclick = () => { try { audio(); } catch (e) { /* 무시 */ } startChallenge(); };
@@ -5910,8 +5925,10 @@ function xStart() {
   setupDevices();
   updateCardHud();
   updateGadgetHud();
+  vStart();
 }
 function xClear() {
+  vClear();
   clearObjective();
   BARRELS.forEach(b => scene.remove(b.mesh));
   BARRELS.length = 0;
@@ -5937,9 +5954,12 @@ function xWaveClear(w) {
   if (BARRELS.length < 5) addBarrel();
   if (BARRELS.length < 5) addBarrel();
   gainScrap(1 + Math.floor(w / 4), true);
+  xAdd('vwave');
+  if (w % PEDDLER_EVERY === 0 && !MT.op) spawnPeddler();
   if (w === 1 || w % 3 === 0) offerCards();
 }
 function xUpdate(dt) {
+  vUpdate(dt);
   if (MT.objDelay && MT.state === 'wave') {
     MT.objDelay.t -= dt;
     if (MT.objDelay.t <= 0) { const id = MT.objDelay.id; MT.objDelay = null; startObjective(id); }
@@ -5960,6 +5980,7 @@ function xMinimap(tx, tz) {
   const dot = (x, z, col, r) => { mmc.fillStyle = col; mmc.beginPath(); mmc.arc(tx(x), tz(z), r, 0, 7); mmc.fill(); };
   for (const b of BARRELS) dot(b.x, b.z, '#ef4444', 2);
   for (const v of GADGET_PADS) dot(v.x, v.z, v.def.col, 3.5);
+  for (const v of PLACED) dot(v.x, v.z, v.def.col, 2.5);
   if (!OBJ) return;
   if (OBJ.x !== undefined) dot(OBJ.x, OBJ.z0, OBJ.id === 'hold' ? '#22c55e' : '#38bdf8', 6);
   for (const it of OBJ.items) dot(it.x, it.z, '#facc15', 4);
@@ -5967,7 +5988,7 @@ function xMinimap(tx, tz) {
   if (OBJ.z && !OBJ.z.dead) dot(OBJ.z.x, OBJ.z.z, '#f472b6', 5);
 }
 function xResultHtml() {
-  return `<div class="stats"><span>🔩 고철 +${fmtInt(MT.scrap | 0)}</span><span>🚩 임무 ${MT.objDone | 0}개</span><span>🃏 증강 ${Object.values(MT.cards || {}).reduce((a, b) => a + b, 0)}장</span></div>`;
+  return `<div class="stats"><span>🔩 고철 +${fmtInt(MT.scrap | 0)}</span><span>🚩 임무 ${MT.objDone | 0}개</span><span>🃏 증강 ${Object.values(MT.cards || {}).reduce((a, b) => a + b, 0)}장</span></div>` + vResultHtml();
 }
 
 /* =====================================================================
@@ -6040,7 +6061,7 @@ function baseExpHtml() {
 function baseMedalHtml() {
   const got = MEDALS.filter(m => S.medal[m.id]).length;
   let h = `<div class="stats"><span>🎗 훈장 ${got} / ${MEDALS.length}</span></div><div class="agrid">`;
-  const names = { opwin: '작전 성공', sups: '지원 호출', nests: '둥지 파괴', chargers: '돌진 좀비', wardens: '수호 좀비', obj: '현장 임무', cards: '카드 고르기', carddex: '카드 종류', barrels: '폭발통', devices: '장치 사용', rescue: '생존자 구출', scrap: '누적 고철', parts: '부품 제작', gadgets: '투척 장비 종류', exps: '원정 완료', baselv: '시설 단계 합', splitk: '분열 좀비', shields: '방패 파괴' };
+  const names = { opwin: '작전 성공', sups: '지원 호출', nests: '둥지 파괴', chargers: '돌진 좀비', wardens: '수호 좀비', obj: '현장 임무', cards: '카드 고르기', carddex: '카드 종류', barrels: '폭발통', devices: '장치 사용', rescue: '생존자 구출', scrap: '누적 고철', parts: '부품 제작', gadgets: '투척 장비 종류', exps: '원정 완료', baselv: '시설 단계 합', splitk: '분열 좀비', shields: '방패 파괴', trapset: '함정 설치', trapk: '함정 처치', combo: '함정 연계', crafted: '물건 제작', used: '물건 사용', oddk: '주머니 좀비', quests: '의뢰 완료', delivers: '배달' };
   for (const m of MEDALS) h += `<div class="ac ${S.medal[m.id] ? '' : 'lock'}"><div class="e">${S.medal[m.id] ? m.em : '🔒'}</div><b>${m.n}</b><small>${names[m.k]} ${fmtInt(Math.min(medalValue(m.k), m.v))}/${fmtInt(m.v)}<br>💎 ${m.gem}</small></div>`;
   return h + '</div>';
 }
@@ -7195,6 +7216,1014 @@ addEventListener('keydown', e => {
 });
 
 /* =====================================================================
+   55. 🎒 재료 · 제작대 · 가방
+   - 좀비가 가끔 재료를 떨어뜨려요 (한 판에 줍는 양은 정해져 있어요)
+   - 로비의 🍳 제작대에서 만들고, 가방에 3가지를 담아 판에서 써요
+   ===================================================================== */
+const { MATS, MAT_BIAS, RECIPES, TRAPS, TRAP_COMBOS, VILLAGERS, ORDERS } = D;
+const MATMAP = {};
+MATS.forEach(m => { MATMAP[m.id] = m; });
+const RCMAP = {};
+RECIPES.forEach(r => { RCMAP[r.id] = r; });
+const TRMAP = {};
+TRAPS.forEach(t => { TRMAP[t.id] = t; });
+const VILMAP = {};
+VILLAGERS.forEach(v => { VILMAP[v.id] = v; });
+const ITEM_MAX = 9;
+const MAT_MAX = 999;
+const MAT_PER_MATCH = 40;     // 한 판에서 주울 수 있는 재료 수
+const ITEM_CD = 6;
+Object.assign(ZINFO, {
+  sack: '때리면 동전을 훔쳐 달아나요! 쓰러뜨리면 덤까지 얹어 돌려줘요.',
+  snowman: '지나간 자리에 얼음판을 남겨요. 얼음 위에서는 느려져요.',
+  balloon: '둥둥 떠서 바닥 함정을 피해요. 터지면 주변 좀비가 밀려나요.',
+  magnet: '파란 고리가 보이면 끌어당기기 직전! 대시로 빠져나와요.'
+});
+
+const vilStep = id => S.vil.step[id] | 0;
+const matCount = id => S.mat[id] | 0;
+const itemCount = id => S.item[id] | 0;
+const itemPower = r => r.v * (1 + vilStep('chef') * .06);
+const itemText = r => r.d.replace('{v}', Math.round(itemPower(r) * 10) / 10);
+const canPay = need => Object.keys(need).every(k => matCount(k) >= need[k]);
+const needText = need => Object.keys(need).map(k => `<span style="color:${matCount(k) >= need[k] ? '#86efac' : '#fca5a5'}">${MATMAP[k].em}${matCount(k)}/${need[k]}</span>`).join(' ');
+const rewardText = mats => Object.keys(mats || {}).map(k => MATMAP[k].em + '×' + mats[k]).join(' ');
+function addMat(id, n) {
+  if (!MATMAP[id]) return;
+  S.mat[id] = clamp(matCount(id) + n, 0, MAT_MAX);
+}
+function payMats(need) {
+  if (!canPay(need)) return false;
+  for (const k in need) addMat(k, -need[k]);
+  return true;
+}
+function craftItem(id) {
+  const r = RCMAP[id];
+  if (!r || MT.on) return false;
+  if (itemCount(id) >= ITEM_MAX) { toast(r.em + ' 더는 담을 수 없어요 (최대 ' + ITEM_MAX + '개)'); return false; }
+  if (!payMats(r.need)) { errSfx(); toast('재료가 모자라요. 좀비를 잡으면 떨어져요!'); return false; }
+  S.item[id] = itemCount(id) + 1;
+  // 처음 만든 물건은 빈 가방 칸에 바로 담아요
+  if (S.pouch.length < 3 && !S.pouch.includes(id)) S.pouch.push(id);
+  xAdd('crafted');
+  jingle();
+  toast(r.em + ' ' + r.n + ' 완성!');
+  saveNow();
+  return true;
+}
+function togglePouch(id) {
+  if (!RCMAP[id]) return false;
+  const i = S.pouch.indexOf(id);
+  if (i >= 0) S.pouch.splice(i, 1);
+  else {
+    S.pouch.push(id);
+    if (S.pouch.length > 3) S.pouch.shift();
+  }
+  saveNow();
+  return true;
+}
+// 처치한 좀비에서 재료 떨어뜨리기
+function dropMats(z) {
+  if (!MT.on || MT.practice || z.minion || z.splitChild || !MT.v) return 0;
+  const luck = 1 + vilStep('scout') * .08;
+  let n = 0;
+  if (z.boss) n = 5;
+  else if (Math.random() < (z.elite ? .5 : z.def.sack || z.def.snow || z.def.magnet || z.def.floaty ? .3 : .09) * luck) n = 1;
+  n = Math.min(n, MAT_PER_MATCH - MT.v.matGot);
+  if (n <= 0) return 0;
+  const bias = MAT_BIAS[z.def.id];
+  for (let i = 0; i < n; i++) {
+    const id = bias && Math.random() < .65 ? bias : wpick(MATS, m => m.w).id;
+    addMat(id, 1);
+    MT.v.matGot++;
+    MT.v.mats[id] = (MT.v.mats[id] | 0) + 1;
+    floatAt(MATMAP[id].em + ' +1', z.x, z.h + .4 + i * .35, z.z, MATMAP[id].col, 16);
+  }
+  xAdd('matk', n);
+  if (MT.v.matGot >= MAT_PER_MATCH) toast('🎒 이번 판 재료 주머니가 가득 찼어요 (' + MAT_PER_MATCH + '개)');
+  return n;
+}
+
+/* ---------- 가방 속 물건 쓰기 ---------- */
+const nearZombies = r => ZS.filter(z => !z.dead && z.spawnT <= 0 && d2(z.x, z.z, P.x, P.z) < r);
+function freezeZombie(z, sec) {
+  if (z.boss) { z.slowT = Math.max(z.slowT, sec); return; }
+  z.frozen = Math.max(z.frozen, sec);
+  z.mesh.userData.parts.forEach(p => { p.material = FROZEN; });
+}
+function refillGuns(frac) {
+  let used = false;
+  for (const w of MT.weps) {
+    const d = WMAP[w.id];
+    if (d.melee) continue;
+    const full = resOf(d, w);
+    if (w.reserve < full || w.mag < magOf(w)) used = true;
+    w.reserve = Math.min(full, w.reserve + Math.ceil(full * frac));
+    w.mag = magOf(w);
+  }
+  updateWeaponHud();
+  return used;
+}
+function repairAll(frac) {
+  let n = 0;
+  for (const t of TURRETS) if (t.hp < t.maxHp) { t.hp = Math.min(t.maxHp, t.hp + t.maxHp * frac); n++; }
+  for (const b of BARRS) if (b.hp < b.maxHp) { b.hp = Math.min(b.maxHp, b.hp + b.maxHp * frac); n++; }
+  for (const t of PLACED) {
+    if (t.uses >= t.maxUses && t.t <= 0) continue;
+    t.uses = Math.min(t.maxUses, t.uses + Math.ceil(t.maxUses * frac));
+    t.t = Math.max(0, t.t - t.life * frac);
+    n++;
+  }
+  return n > 0;
+}
+// 돌려주는 값이 false 면 쓸모가 없는 상황이라 물건을 아껴요
+const ITEM_RUN = {
+  sandwich: v => {
+    if (MT.hp >= MT.maxHp) return false;
+    MT.hp = Math.min(MT.maxHp, MT.hp + v);
+    return true;
+  },
+  tape: v => {
+    if (MT.armor >= 100) return false;
+    MT.armor = Math.min(100, MT.armor + v);
+    return true;
+  },
+  ammobox: v => refillGuns(v / 100),
+  soda: v => { MT.v.speedT = v; return true; },
+  popper: v => {
+    const list = nearZombies(8);
+    if (!list.length) return false;
+    boom(P.x, P.z, 8, 0xf472b6, true);
+    for (let i = 0; i < 24; i++) particle(P.x, 2, P.z, pick([0xf472b6, 0xfde047, 0x38bdf8, 0x4ade80]), .22, 1, rnd(-9, 9), rnd(4, 11), rnd(-9, 9), 14);
+    for (const z of list) hitZombie(z, v * (1 + MT.wave * .08), { splash: 1 });
+    return true;
+  },
+  popsicle: v => {
+    const list = nearZombies(11);
+    if (!list.length) return false;
+    for (const z of list) freezeZombie(z, v);
+    boom(P.x, P.z, 11, 0x7dd3fc, true);
+    return true;
+  },
+  charger: v => {
+    if (MT.abilityCd <= 0 && (!MT.sup || MT.sup.e >= 100)) return false;
+    MT.abilityCd = 0;
+    addEnergy(v);
+    updateAbilityHud();
+    return true;
+  },
+  cookie: v => {
+    if (MT.doubleT >= v) return false;
+    MT.doubleT = v;
+    return true;
+  },
+  teddy: v => {
+    spawnDecoy(clamp(P.x + P.ax * 4, -ARENA + 2, ARENA - 2), clamp(P.z + P.az * 4, -ARENA + 2, ARENA - 2));
+    DECOYS[DECOYS.length - 1].life = v;
+    return true;
+  },
+  wrench: v => repairAll(v / 100),
+  rainbow: v => { MT.godT = Math.max(MT.godT, v); return true; },
+  feast: v => {
+    MT.hp = Math.min(MT.maxHp, MT.hp + MT.maxHp * v / 100);
+    MT.armor = Math.min(100, MT.armor + v);
+    MT.grenades += 2;
+    return true;
+  }
+};
+function useItem(i) {
+  const r = RCMAP[S.pouch[i]];
+  if (!r || !MT.on || !MT.v || MT.ended || P.down || anyPanel()) return false;
+  if (!MT.practice && itemCount(r.id) <= 0) { errSfx(); toast(r.em + ' 다 썼어요. 제작대에서 더 만들어요'); return false; }
+  if (MT.v.itemCd > 0) { toast('⏳ ' + Math.ceil(MT.v.itemCd) + '초 뒤에 쓸 수 있어요', 900); return false; }
+  if (!ITEM_RUN[r.id](itemPower(r))) { toast(r.em + ' 지금은 쓸 필요가 없어요', 1100); return false; }
+  if (!MT.practice) S.item[r.id] = itemCount(r.id) - 1;
+  MT.v.itemCd = MT.practice ? 1 : ITEM_CD;
+  floatAt(r.em + ' ' + r.n, P.x, 3.4, P.z, '#fef9c3', 18);
+  sfx(660, .12, 'triangle', .06);
+  slide(500, 900, .22, 'triangle', .04);
+  xAdd('used');
+  updateKitHud();
+  return true;
+}
+
+/* =====================================================================
+   56. 🪤 함정 8종 · 연계 3종 · 함정 숙련
+   - 로비에서 고철로 해금 · 강화하고 3개를 골라 들고 가요
+   - 판에서는 왼쪽 위 버튼(Y · O · P)으로 발 앞에 설치해요
+   ===================================================================== */
+const PLACED = [];
+const TRAP_MAX_LV = 3;
+const TRAP_MASTER = [30, 120, 400];       // 숙련 점수 (설치 1 + 처치 1)
+const trapOwned = id => id === 'pin' || !!S.trap.own[id];
+const trapLv = id => clamp(S.trap.lv[id] | 0, 1, TRAP_MAX_LV);
+const trapPoints = id => S.trap.k[id] | 0;
+const trapMaster = id => TRAP_MASTER.filter(v => trapPoints(id) >= v).length;
+const trapPower = id => (1 + (trapLv(id) - 1) * .35) * (1 + trapMaster(id) * .08);
+const trapPrice = def => Math.round(def.price * (1 - vilStep('tinker') * .05));
+const trapEndure = () => 1 + vilStep('kid') * .06;
+const trapUses = def => (def.uses ? Math.ceil(def.uses * (def.id === 'jack' ? 1 : trapEndure() * (1 + (trapLv(def.id) - 1) * .2))) : 1);
+const trapUpCost = id => ({ scrap: 50 * trapLv(id) * (trapLv(id) + 1) / 2 + Math.round(TRMAP[id].scrap * .3), mats: { [TRMAP[id].up]: 6 * trapLv(id) } });
+function unlockTrap(id) {
+  const def = TRMAP[id];
+  if (!def || trapOwned(id) || MT.on) return false;
+  if (S.scrap < def.scrap) { errSfx(); toast('🔩 고철이 모자라요 (' + def.scrap + ' 필요)'); return false; }
+  S.scrap -= def.scrap;
+  S.trap.own[id] = 1;
+  if (S.trap.load.length < 3) S.trap.load.push(id);
+  jingle();
+  toast(def.em + ' ' + def.n + ' 해금!');
+  saveNow();
+  return true;
+}
+function upgradeTrap(id) {
+  if (!TRMAP[id] || !trapOwned(id) || trapLv(id) >= TRAP_MAX_LV || MT.on) return false;
+  const c = trapUpCost(id);
+  if (S.scrap < c.scrap || !canPay(c.mats)) { errSfx(); toast('고철이나 재료가 모자라요'); return false; }
+  S.scrap -= c.scrap;
+  payMats(c.mats);
+  S.trap.lv[id] = trapLv(id) + 1;
+  jingle();
+  saveNow();
+  return true;
+}
+function equipTrap(id) {
+  if (!TRMAP[id] || !trapOwned(id)) return false;
+  const i = S.trap.load.indexOf(id);
+  if (i >= 0) S.trap.load.splice(i, 1);
+  else {
+    S.trap.load.push(id);
+    if (S.trap.load.length > 3) S.trap.load.shift();
+  }
+  saveNow();
+  return true;
+}
+function trapAddPoint(id) {
+  if (MT.practice) return;
+  const before = trapMaster(id);
+  S.trap.k[id] = trapPoints(id) + 1;
+  if (trapMaster(id) > before) toast(TRMAP[id].em + ' ' + TRMAP[id].n + ' 숙련 ' + trapMaster(id) + '단계! 위력 +8%', 2400);
+}
+
+/* ---------- 함정 모양 ---------- */
+function trapMesh(def, dx, dz) {
+  const g = new THREE.Group();
+  const u = g.userData;
+  const flat = (op, r) => flatRing(new THREE.Color(def.col).getHex(), op, r, g);
+  if (def.id === 'pin') {
+    mesh(CYL, mat('#475569'), 2.6, .08, 2.6, 0, .05, 0, g);
+    for (let i = 0; i < 9; i++) {
+      const a = i / 8 * Math.PI * 2, r = i === 8 ? 0 : .8;
+      mesh(CON, mat('#e2e8f0'), .22, .4, .22, Math.cos(a) * r, .28, Math.sin(a) * r, g);
+    }
+  } else if (def.id === 'tar') {
+    mesh(CYL, mat('#a16207'), def.r * 2, .05, def.r * 2, 0, .04, 0, g);
+    for (let i = 0; i < 5; i++) mesh(SPH_LO, glowMat('#facc15', .25), rnd(.4, .8), .2, rnd(.4, .8), rnd(-1.8, 1.8), .1, rnd(-1.8, 1.8), g);
+  } else if (def.id === 'spring') {
+    for (let i = 0; i < 3; i++) mesh(TOR, mat('#64748b'), 1.5, 1.5, 1.5, 0, .1 + i * .14, 0, g).rotation.x = Math.PI / 2;
+    u.pad = mesh(CYL, glowMat('#22c55e', .3), 1.8, .14, 1.8, 0, .55, 0, g);
+  } else if (def.id === 'fan') {
+    mesh(CYL, mat('#334155'), .35, 1.4, .35, 0, .7, 0, g);
+    u.rotor = new THREE.Group();
+    u.rotor.position.set(0, 1.6, 0);
+    for (let i = 0; i < 4; i++) {
+      const arm = new THREE.Group();
+      arm.rotation.z = i * Math.PI / 2;
+      mesh(BOX, mat('#7dd3fc'), .32, .85, .06, 0, .5, 0, arm);
+      u.rotor.add(arm);
+    }
+    mesh(SPH_LO, mat('#0369a1'), .35, .35, .35, 0, 0, 0, u.rotor);
+    g.add(u.rotor);
+    g.rotation.y = Math.atan2(dx, dz);
+  } else if (def.id === 'bubble') {
+    mesh(BOX, mat('#0891b2'), 1, .7, 1, 0, .35, 0, g);
+    u.orb = mesh(SPH, basic(0xa5f3fc, .5), .9, .9, .9, 0, 1.3, 0, g);
+  } else if (def.id === 'coil') {
+    mesh(CYL, mat('#312e81'), .9, .4, .9, 0, .2, 0, g);
+    mesh(CYL, mat('#a5b4fc'), .24, 2.2, .24, 0, 1.4, 0, g);
+    for (let i = 0; i < 3; i++) mesh(TOR, mat('#6366f1'), .8 - i * .12, .8 - i * .12, 1, 0, .9 + i * .45, 0, g).rotation.x = Math.PI / 2;
+    u.orb = mesh(SPH, glowMat('#c7d2fe', .8), .55, .55, .55, 0, 2.7, 0, g);
+  } else if (def.id === 'jack') {
+    mesh(BOX, mat('#e11d48'), 1.1, 1, 1.1, 0, .5, 0, g);
+    mesh(BOX, mat('#fde047'), 1.15, 1.02, .2, 0, .5, 0, g);
+    u.orb = mesh(SPH_LO, mat('#fde047'), .4, .4, .4, 0, 1.2, 0, g);
+  } else {
+    mesh(CYL, mat('#9a3412'), 1.1, .8, 1.1, 0, .4, 0, g);
+    u.orb = mesh(CON, glowMat('#fb923c', .9), .7, 1, .7, 0, 1.25, 0, g);
+  }
+  if (def.id !== 'pin' && def.id !== 'jack') u.area = flat(def.id === 'tar' ? .35 : .18, def.id === 'fan' ? 1.4 : def.r);
+  return g;
+}
+
+/* ---------- 설치 · 제거 · 연계 ---------- */
+function placeTrap(i) {
+  const def = TRMAP[S.trap.load[i]];
+  if (!def || !MT.on || !MT.v || MT.ended || P.down || anyPanel() || MT.v.trapCd > 0) return false;
+  const price = trapPrice(def);
+  if (PLACED.filter(t => t.def === def).length >= def.max) { toast(def.em + ' ' + def.n + '은 한 번에 ' + def.max + '개까지예요'); return false; }
+  const o = { x: clamp(P.x + P.ax * 1.8, -ARENA + 2, ARENA - 2), z: clamp(P.z + P.az * 1.8, -ARENA + 2, ARENA - 2) };
+  pushOut(o, .8);
+  if (PLACED.some(t => d2(t.x, t.z, o.x, o.z) < 1.4)) { toast('🪤 다른 함정과 너무 가까워요', 1100); return false; }
+  if (!pay(price)) return false;
+  const uses = trapUses(def);
+  const life = def.life * (def.uses ? 1 : trapEndure()) * (def.uses ? 3 : 1);
+  const t = { def, x: o.x, z: o.z, dx: P.ax, dz: P.az, t: 0, cd: def.id === 'jack' ? 1 : .3, uses, maxUses: uses, life, power: trapPower(def.id), combo: null, mesh: trapMesh(def, P.ax, P.az) };
+  t.mesh.position.set(o.x, 0, o.z);
+  scene.add(t.mesh);
+  PLACED.push(t);
+  MT.v.trapCd = .6;
+  MT.v.placed++;
+  trapAddPoint(def.id);
+  xAdd('trapset');
+  refreshCombos();
+  sfx(300, .1, 'square', .05);
+  puff(o.x, .3, o.z, '#e2e8f0', 1.4, .6);
+  updateKitHud();
+  return true;
+}
+function removeTrap(i) {
+  const t = PLACED[i];
+  scene.remove(t.mesh);
+  disposeTree(t.mesh);
+  PLACED.splice(i, 1);
+  refreshCombos();
+  updateKitHud();
+}
+// 연계: 짝이 되는 함정의 범위가 겹치면 두 함정 모두에 표시해요
+function refreshCombos() {
+  for (const t of PLACED) {
+    let found = null;
+    for (const c of TRAP_COMBOS) {
+      const other = c.a === t.def.id ? c.b : c.b === t.def.id ? c.a : null;
+      if (!other) continue;
+      if (PLACED.some(o => o.def.id === other && d2(o.x, o.z, t.x, t.z) < Math.max(o.def.r, t.def.r) + 1)) { found = c; break; }
+    }
+    if (found && !t.combo) {
+      floatAt('🔗 ' + found.n + '!', t.x, 3, t.z, '#f0abfc', 18);
+      if (found.a === t.def.id) xAdd('combo');
+    }
+    t.combo = found;
+  }
+}
+const comboIs = (t, id) => !!t.combo && t.combo.id === id;
+const trapDamage = t => t.def.dmg * t.power * dmgMul() * (1 + MT.wave * .1);
+function trapHit(t, z, dmg) {
+  hitZombie(z, dmg, { splash: 1, trap: t.def.id });
+}
+const grounded = z => !z.def.floaty && !z.def.dragon && !z.def.ghost && z.y < .6;
+const trapTargets = (t, r) => ZS.filter(z => !z.dead && z.spawnT <= 0 && d2(z.x, z.z, t.x, t.z) < r + z.r * .5);
+
+/* ---------- 함정마다 다른 작동 ---------- */
+const TRAP_TICK = {
+  pin: t => {
+    for (const z of trapTargets(t, t.def.r)) {
+      if (t.uses <= 0) break;
+      if (!grounded(z) || z.pinT > MT.time) continue;
+      z.pinT = MT.time + .8;
+      t.uses--;
+      trapHit(t, z, trapDamage(t));
+      spark(z.x, .4, z.z, 0xe2e8f0, 1);
+    }
+  },
+  tar: t => {
+    for (const z of trapTargets(t, t.def.r)) {
+      if (!grounded(z)) continue;
+      z.slowT = Math.max(z.slowT, z.boss ? .15 : .3 + (t.power - 1));
+      z.gluedT = MT.time + .4;
+    }
+  },
+  spring: t => {
+    for (const z of trapTargets(t, t.def.r)) {
+      if (t.uses <= 0) break;
+      if (!grounded(z) || z.springT > MT.time) continue;
+      z.springT = MT.time + 1.5;
+      t.uses--;
+      if (!z.boss) {
+        const dd = d2(z.x, z.z, t.x, t.z);
+        const a = dd > .2 ? Math.atan2(z.z - t.z, z.x - t.x) : rnd(0, 6.28);
+        z.kvx += Math.cos(a) * 17;
+        z.kvz += Math.sin(a) * 17;
+        z.stun = Math.max(z.stun, .7);
+      }
+      slide(200, 900, .18, 'sine', .06);
+      t.squash = .25;
+      trapHit(t, z, trapDamage(t) * (comboIs(t, 'bounce') ? 1.5 : 1));
+    }
+  },
+  fan: (t, dt) => {
+    const tickDmg = t.cd <= 0;
+    if (tickDmg) t.cd = .5;
+    for (const z of trapTargets(t, t.def.r)) {
+      const ox = z.x - t.x, oz = z.z - t.z, dd = Math.hypot(ox, oz) || .01;
+      if ((ox * t.dx + oz * t.dz) / dd < .65) continue;
+      z.windT = MT.time + .3;
+      if (!z.boss && !z.def.nest) {
+        const push = (z.def.floaty ? 9 : 4.5) * Math.min(1.7, t.power);
+        z.x += t.dx * push * dt;
+        z.z += t.dz * push * dt;
+      }
+      if (tickDmg) trapHit(t, z, trapDamage(t));
+    }
+    if (Math.random() < dt * 14) particle(t.x + t.dx, 1.4 + rnd(-.5, .5), t.z + t.dz, 0xe0f2fe, .12, .5, t.dx * 13 + rnd(-2, 2), rnd(-.5, .5), t.dz * 13 + rnd(-2, 2), 0);
+  },
+  bubble: t => {
+    if (t.cd > 0) return;
+    t.cd = 2.6 / Math.min(1.8, t.power);
+    const free = trapTargets(t, t.def.r).filter(z => !z.boss && !z.def.nest && z.stun <= 0 && z.frozen <= 0);
+    free.sort((a, b) => d2(a.x, a.z, t.x, t.z) - d2(b.x, b.z, t.x, t.z));
+    const grab = comboIs(t, 'foam') ? 2 : 1;
+    for (const z of free.slice(0, grab)) {
+      z.stun = 2.4;
+      const ball = mesh(SPH, basic(0xa5f3fc, .35), 2.1, 2.4, 2.1, z.x, 1.2, z.z);
+      FX.push({ mesh: ball, t: 0, life: 2.4, upd: f => { f.mesh.position.set(z.x, 1.2 + Math.sin(gt * 5) * .1, z.z); f.mesh.visible = !z.dead; } });
+      sfx(1200, .07, 'sine', .04);
+    }
+  },
+  coil: t => {
+    if (t.cd > 0) return;
+    const list = trapTargets(t, t.def.r);
+    if (!list.length) return;
+    t.cd = 1.4;
+    list.sort((a, b) => d2(a.x, a.z, t.x, t.z) - d2(b.x, b.z, t.x, t.z));
+    for (const z of list.slice(0, 3)) {
+      const glued = z.gluedT > MT.time && comboIs(t, 'shockglue');
+      zap(t.x, 2.7, t.z, z.x, z.h * .6 + z.y, z.z);
+      z.stun = Math.max(z.stun, .2);
+      trapHit(t, z, trapDamage(t) * (glued ? 1.6 : 1));
+    }
+    sfx(1500, .08, 'sawtooth', .03);
+  },
+  jack: t => {
+    if (t.cd > 0) return;
+    const near = trapTargets(t, 3);
+    if (near.length < 3 && !near.some(z => z.boss)) return;
+    const dmg = trapDamage(t);
+    t.uses = 0;
+    boom(t.x, t.z, t.def.r, 0xf43f5e);
+    shake(.5);
+    banner('🎁 깜짝이야!', '#fda4af', 900);
+    for (const z of trapTargets(t, t.def.r)) {
+      if (!z.boss) { const dd = d2(z.x, z.z, t.x, t.z) || 1; z.kvx += (z.x - t.x) / dd * 12; z.kvz += (z.z - t.z) / dd * 12; }
+      trapHit(t, z, dmg);
+    }
+  },
+  spa: (t, dt) => {
+    if (Math.random() < dt * 6) particle(t.x + rnd(-1, 1), 1.2, t.z + rnd(-1, 1), 0xfdba74, .16, 1, 0, rnd(1, 2), 0, -1);
+    if (P.down || d2(P.x, P.z, t.x, t.z) > t.def.r) return;
+    MT.hp = Math.min(MT.maxHp, MT.hp + t.def.dmg * t.power * dt);
+    P.slow = 0;
+    P.poison = 0;
+  }
+};
+function updateTraps(dt) {
+  for (let i = PLACED.length - 1; i >= 0; i--) {
+    const t = PLACED[i], u = t.mesh.userData;
+    t.t += dt;
+    t.cd -= dt;
+    TRAP_TICK[t.def.id](t, dt);
+    if (u.rotor) u.rotor.rotation.z += dt * 18;
+    if (u.orb) u.orb.rotation.y += dt * 3;
+    if (u.pad) { t.squash = Math.max(0, (t.squash || 0) - dt); u.pad.position.y = .55 + t.squash * 2.4; }
+    // 사라지기 직전에는 깜빡여요
+    const left = t.life - t.t;
+    t.mesh.visible = left > 4 || Math.floor(t.t * 8) % 2 === 0;
+    if (t.uses <= 0 || left <= 0) {
+      puff(t.x, .5, t.z, '#cbd5e1', 1.6, .6);
+      removeTrap(i);
+    }
+  }
+}
+
+/* =====================================================================
+   57. 👜 주머니 좀비 4종 — 보따리 · 눈사람 · 풍선 · 자석
+   ===================================================================== */
+const ICE = [];
+const ICE_MAX = 14;
+const isOddball = def => !!(def.sack || def.snow || def.floaty || def.magnet);
+function decorOddball(z) {
+  const def = z.def, g = z.mesh, u = g.userData;
+  const part = (geo, m, sx, sy, sz, x, y, zz) => {
+    const o = mesh(geo, m, sx, sy, sz, x, y, zz, g);
+    o.userData.base = o.material;
+    u.parts.push(o);
+    return o;
+  };
+  if (def.sack) {
+    part(SPH, mat('#b45309'), 1, 1.1, .9, 0, 1.4, .55);
+    part(CON, mat('#92400e'), .35, .35, .35, 0, 2.05, .55);
+    u.loot = mesh(CYL, glowMat('#facc15', .6), .45, .1, .45, 0, 2.6, 0, g);
+    u.loot.rotation.x = Math.PI / 2;
+    u.loot.visible = false;
+    z.stolen = 0;
+    z.fleeT = 0;
+  }
+  if (def.snow) {
+    part(SPH, mat('#f8fafc'), 1.25, .9, 1.1, 0, .75, 0);
+    part(CON, mat('#f97316'), .16, .5, .16, 0, 1.95, -.42).rotation.x = -Math.PI / 2;
+    part(CYL, mat('#0f172a'), .5, .38, .5, 0, 2.45, 0);
+    z.iceT = 0;
+  }
+  if (def.floaty) {
+    part(CYL, mat('#e2e8f0'), .04, 1, .04, 0, 2.6, 0);
+    part(SPH, glowMat('#f43f5e', .25), .95, 1.1, .95, 0, 3.55, 0);
+  }
+  if (def.magnet) {
+    part(BOX, mat('#dc2626'), .8, .22, .25, 0, 2.35, 0);
+    for (const side of [-1, 1]) {
+      part(BOX, mat('#dc2626'), .22, .45, .25, side * .29, 2.65, 0);
+      part(BOX, mat('#f1f5f9'), .22, .18, .25, side * .29, 2.97, 0);
+    }
+    z.pullRing = flatRing(0x60a5fa, .5, 2, g);
+    z.pullRing.visible = false;
+    z.pullT = 0;
+  }
+}
+// 동전을 훔친 보따리 좀비는 잠깐 도망가요
+function fleeTarget(z) {
+  if (!z.def.sack || !(z.fleeT > 0)) return null;
+  const a = Math.atan2(z.z - P.z, z.x - P.x);
+  const lim = ARENA - 3;
+  let x = z.x + Math.cos(a) * 8, zz = z.z + Math.sin(a) * 8;
+  // 구석에 몰리면 옆으로 빠져나가요
+  if (Math.abs(x) > lim || Math.abs(zz) > lim) { x = z.x + Math.cos(a + 1.9) * 8; zz = z.z + Math.sin(a + 1.9) * 8; }
+  return { x: clamp(x, -lim, lim), z: clamp(zz, -lim, lim), kind: 'flee' };
+}
+function oddHit(z) {
+  if (!z.def.sack || z.stolen > 0 || z.dead || MT.godT > 0 || MT.shieldT > 0 || P.dashT > 0 || P.down) return;
+  const take = Math.min(MT.coins, 60 + MT.wave * 8);
+  if (take <= 0) return;
+  MT.coins -= take;
+  z.stolen = take;
+  z.fleeT = 6;
+  z.mesh.userData.loot.visible = true;
+  floatAt('👜 -' + take + ' 🪙', P.x, 3, P.z, '#fdba74', 18);
+  killFeed('👜 보따리 좀비가 동전을 들고 달아나요!', '#fdba74');
+  slide(900, 300, .3, 'square', .04);
+}
+function addIce(x, z) {
+  if (ICE.length >= ICE_MAX) { const o = ICE.shift(); scene.remove(o.mesh); }
+  const m = mesh(CYL, basic(0xbae6fd, .55), 2.6, .03, 2.6, x, .03 + Math.random() * .01, z);
+  ICE.push({ mesh: m, x, z, life: 7 });
+}
+function oddAct(z, dist, dt) {
+  const def = z.def;
+  if (!isOddball(def)) return;
+  const u = z.mesh.userData;
+  const busy = z.stun > 0 || z.frozen > 0;
+  if (def.sack) {
+    if (z.fleeT > 0) z.fleeT -= dt;
+    if (u.loot.visible) u.loot.rotation.z += dt * 5;
+  }
+  if (def.snow && !busy) {
+    z.iceT -= dt;
+    if (z.iceT <= 0) { z.iceT = 1.6; addIce(z.x, z.z); }
+  }
+  if (def.magnet && !busy) {
+    // 1초 예고한 뒤 1.2초 동안 끌어당겨요
+    if (z.pullT <= 0 && z.abT <= 0 && dist < def.magnet && dist > 3) {
+      z.pullT = 2.2;
+      z.abT = 6;
+      z.pullRing.visible = true;
+      sfx(220, .5, 'sine', .05);
+    }
+    if (z.pullT > 0) {
+      z.pullT -= dt;
+      z.pullRing.scale.setScalar(2 * (.4 + (z.pullT * 1.6) % 1));
+      const dd = d2(z.x, z.z, P.x, P.z);
+      if (z.pullT < 1.2 && dd > 2 && dd < def.magnet + 2 && !P.down && P.dashT <= 0) {
+        const o = { x: P.x + (z.x - P.x) / dd * 4.2 * dt, z: P.z + (z.z - P.z) / dd * 4.2 * dt };
+        pushOut(o, .6);
+        P.x = o.x;
+        P.z = o.z;
+        if (Math.random() < dt * 20) tracer(P.x, 1.2, P.z, z.x, 2.4, z.z, '#93c5fd', .05, .08);
+      }
+      if (z.pullT <= 0) z.pullRing.visible = false;
+    }
+  } else if (def.magnet) {
+    z.pullT = 0;
+    z.pullRing.visible = false;
+  }
+}
+function oddKill(z) {
+  const def = z.def;
+  if (!isOddball(def)) return;
+  xAdd('oddk');
+  if (def.magnet) z.pullRing.visible = false;
+  if (def.sack && z.stolen > 0) {
+    // 되찾은 돈은 새로 번 돈이 아니라서 미션에는 넣지 않고, 덤만 넣어요
+    MT.coins += z.stolen;
+    addCoins(Math.ceil(z.stolen * .25));
+    floatAt('👜 되찾았다! +' + z.stolen + ' 🪙', z.x, z.h + 1.2, z.z, '#fde047', 19);
+    coinSfx();
+    z.stolen = 0;
+    z.mesh.userData.loot.visible = false;
+  }
+  if (def.snow) addIce(z.x, z.z);
+  if (def.floaty) {
+    boom(z.x, z.z, 3.5, 0xf472b6, true);
+    for (const o of ZS) {
+      if (o === z || o.dead || o.boss || o.spawnT > 0) continue;
+      const dd = d2(o.x, o.z, z.x, z.z);
+      if (dd > 4.5) continue;
+      o.kvx += (o.x - z.x) / (dd || 1) * 11;
+      o.kvz += (o.z - z.z) / (dd || 1) * 11;
+      o.stun = Math.max(o.stun, .5);
+    }
+  }
+}
+function updateIce(dt) {
+  let on = false;
+  for (let i = ICE.length - 1; i >= 0; i--) {
+    const o = ICE[i];
+    o.life -= dt;
+    if (o.life <= 0) { scene.remove(o.mesh); ICE.splice(i, 1); continue; }
+    if (o.life < 1) o.mesh.scale.x = o.mesh.scale.z = 2.6 * o.life;
+    if (!on && !P.down && d2(P.x, P.z, o.x, o.z) < 1.3) on = true;
+  }
+  if (on) P.slow = Math.max(P.slow, .2);
+}
+/* =====================================================================
+   60. 🛺 떠돌이 상인 — 4웨이브마다 준비 시간에 찾아와요
+   - 가까이 가면 거래 버튼이 떠요 · 물건은 방문마다 한 번씩만 살 수 있어요
+   ===================================================================== */
+const PEDDLER_EVERY = 4;
+let PEDDLER = null;
+// cost: 동전 값 (웨이브가 높을수록 조금 비싸요), run 이 false 면 돈을 받지 않아요
+const OFFERS = [
+  { id: 'matbag', em: '🎒', n: '재료 보따리', d: '아무 재료 3개', cost: 700, run: () => { for (let i = 0; i < 3; i++) addMat(wpick(MATS, m => m.w).id, 1); return true; } },
+  { id: 'rare', em: '🔋', n: '귀한 재료 꾸러미', d: '건전지 1개 · 얼음 결정 1개', cost: 900, run: () => { addMat('cell', 1); addMat('ice', 1); return true; } },
+  { id: 'snack', em: '🥪', n: '갓 만든 샌드위치', d: '잼 샌드위치 1개를 창고에', cost: 600, run: () => { if (itemCount('sandwich') >= ITEM_MAX) return false; S.item.sandwich = itemCount('sandwich') + 1; return true; } },
+  { id: 'fix', em: '🔧', n: '출장 수리', d: '함정·포탑·바리케이드를 모두 수리', cost: 400, run: () => repairAll(1) },
+  { id: 'ammo', em: '📦', n: '탄약 떨이', d: '모든 총의 탄약 가득', cost: 250, run: () => refillGuns(1) },
+  { id: 'vest', em: '🦺', n: '중고 조끼', d: '방어구 가득', cost: 400, run: () => { if (MT.armor >= 100) return false; MT.armor = 100; return true; } },
+  { id: 'boom', em: '💣', n: '수류탄 묶음', d: '수류탄 +3', cost: 350, run: () => { MT.grenades += 3; return true; } },
+  { id: 'radio', em: '📻', n: '무전기 건전지', d: '지원 게이지 +50', cost: 500, run: () => { if (!MT.sup || MT.sup.e >= 100) return false; addEnergy(50); return true; } }
+];
+const offerPrice = o => Math.round(o.cost * (1 + MT.wave * .04));
+function peddlerMesh() {
+  const g = new THREE.Group();
+  mesh(BOX, mat('#b45309'), 2.4, .9, 1.4, 0, .85, 0, g);
+  mesh(BOX, mat('#fde047'), 2.8, .18, 1.8, 0, 2.7, 0, g);
+  for (const sx of [-1.15, 1.15]) {
+    mesh(CYL, mat('#78350f'), .1, 1.4, .1, sx, 1.95, .6, g);
+    mesh(CYL, mat('#0f172a'), .8, .3, .8, sx, .4, .75, g).rotation.x = Math.PI / 2;
+  }
+  mesh(SPH, mat('#fcd34d'), .6, .6, .6, 0, 1.95, -.2, g);
+  mesh(CON, mat('#16a34a'), .8, .5, .8, 0, 2.4, -.2, g);
+  for (let i = 0; i < 4; i++) mesh(SPH_LO, mat(['#ef4444', '#22c55e', '#38bdf8', '#f472b6'][i]), .36, .36, .36, -.8 + i * .53, 1.48, .45, g);
+  const tag = label('🛺 떠돌이 상인', '#fef08a', .7);
+  tag.position.set(0, 3.5, 0);
+  g.add(tag);
+  return g;
+}
+function spawnPeddler() {
+  leavePeddler();
+  const o = freeSpot(5, 2, 12);
+  const m = peddlerMesh();
+  m.position.set(o.x, 0, o.z);
+  scene.add(m);
+  const pool = OFFERS.slice(), stock = [];
+  while (stock.length < 3) stock.push(pool.splice(ri(0, pool.length - 1), 1)[0]);
+  PEDDLER = { x: o.x, z: o.z, mesh: m, stock, sold: {} };
+  killFeed('🛺 떠돌이 상인이 찾아왔어요! 웨이브가 시작되면 떠나요', '#fef08a');
+  jingle();
+}
+function leavePeddler() {
+  $('peddlerBtn').style.display = 'none';
+  if (!PEDDLER) return;
+  scene.remove(PEDDLER.mesh);
+  disposeTree(PEDDLER.mesh);
+  PEDDLER = null;
+}
+function buyOffer(id) {
+  if (!PEDDLER || !MT.on) return false;
+  const o = PEDDLER.stock.find(x => x.id === id);
+  if (!o || PEDDLER.sold[id]) return false;
+  const price = offerPrice(o);
+  if (MT.coins < price) { errSfx(); toast('🪙 동전이 부족해요'); return false; }
+  if (!o.run()) { toast(o.em + ' 지금은 필요 없어 보여요'); return false; }
+  pay(price);
+  PEDDLER.sold[id] = 1;
+  updateWeaponHud();
+  updateKitHud();
+  saveNow();
+  return true;
+}
+function openPeddler() {
+  if (!PEDDLER || !MT.on || MT.ended || P.down) return;
+  const rows = PEDDLER.stock.map(o => `<div class="row"><div class="em">${o.em}</div><div class="tx"><b>${o.n}</b><small>${o.d}</small></div><button data-offer="${o.id}" class="${PEDDLER.sold[o.id] || MT.coins < offerPrice(o) ? 'dis' : ''}">${PEDDLER.sold[o.id] ? '품절' : '🪙 ' + offerPrice(o)}</button></div>`).join('');
+  $('infoCard').innerHTML = `<h2>🛺 떠돌이 상인</h2><p class="hint" style="text-align:center">“어서 와요! 가진 동전: 🪙 ${fmtInt(MT.coins)}”</p>${rows}<button class="btn" id="peddlerClose">다녀올게요</button>`;
+  openPanel('Info');
+  $('infoCard').querySelectorAll('[data-offer]').forEach(b => { b.onclick = () => { buyOffer(b.dataset.offer); openPeddler(); }; });
+  $('peddlerClose').onclick = closeAll;
+}
+function updatePeddler() {
+  if (!PEDDLER) return;
+  if (MT.state !== 'prep') { leavePeddler(); return; }
+  const near = !P.down && d2(P.x, P.z, PEDDLER.x, PEDDLER.z) < 4.2 ? 'block' : 'none';
+  if ($('peddlerBtn').style.display !== near) $('peddlerBtn').style.display = near;
+}
+tap('peddlerBtn', openPeddler);
+
+
+/* =====================================================================
+   58. 🏘️ 생존자 마을 — 의뢰 5단계 × 5명 · 오늘의 배달 3건
+   - 의뢰는 "받기"를 누른 뒤의 기록만 세고, 단계마다 보상은 한 번이에요
+   ===================================================================== */
+const QUEST_NAMES = { matk: '재료 줍기', crafted: '물건 만들기', used: '가방 물건 쓰기', vwave: '웨이브 넘기', trapset: '함정 설치', trapk: '함정 처치', devices: '장치 사용', combo: '함정 연계', obj: '현장 임무', oddk: '주머니 좀비 처치', barrels: '폭발통 터뜨리기', rescue: '생존자 구출', sups: '지원 호출', splitk: '분열 좀비 처치', shields: '방패 파괴' };
+const questOf = id => VILMAP[id].quests[vilStep(id)] || null;
+const questActive = id => S.vil.base[id] !== undefined;
+function questProgress(id) {
+  const q = questOf(id);
+  if (!q || !questActive(id)) return 0;
+  return clamp(xStat(q.k) - S.vil.base[id], 0, q.v);
+}
+const questReady = id => !!questOf(id) && questActive(id) && questProgress(id) >= questOf(id).v;
+function acceptQuest(id) {
+  if (!VILMAP[id] || !questOf(id) || questActive(id)) return false;
+  S.vil.base[id] = xStat(questOf(id).k);
+  sfx(700, .1, 'triangle', .05);
+  saveNow();
+  return true;
+}
+function claimQuest(id) {
+  if (!VILMAP[id] || !questReady(id)) return false;
+  const q = questOf(id), v = VILMAP[id];
+  S.vil.step[id] = vilStep(id) + 1;
+  delete S.vil.base[id];
+  S.scrap += q.scrap;
+  S.gems += q.gem;
+  for (const k in q.mat) addMat(k, q.mat[k]);
+  bigJingle();
+  toast(v.em + ' ' + esc(v.n) + ': 고마워! 🔩+' + q.scrap + ' 💎+' + q.gem + ' ' + rewardText(q.mat) + '<br>친밀도 ' + vilStep(id) + '단계 · ' + esc(v.perk), 3200);
+  xAdd('quests');
+  saveNow();
+  return true;
+}
+// 날짜가 바뀌면 배달 완료 표시를 지워요
+function ensureOrders() {
+  if (S.vil.day !== today()) {
+    S.vil.day = today();
+    S.vil.done = {};
+  }
+}
+function todayOrders() {
+  const pool = ORDERS.slice();
+  let h = hashDay('ord:' + today());
+  const out = [];
+  while (out.length < 3 && pool.length) {
+    out.push(pool.splice(h % pool.length, 1)[0]);
+    h = hashDay(h + ':' + out.length);
+  }
+  return out;
+}
+function deliverOrder(id) {
+  ensureOrders();
+  const o = todayOrders().find(x => x.id === id);
+  if (!o || S.vil.done[id]) return false;
+  if (!payMats(o.need)) { errSfx(); toast('재료가 모자라요'); return false; }
+  S.vil.done[id] = 1;
+  S.scrap += o.scrap;
+  S.gems += o.gem;
+  coinSfx();
+  toast('📦 배달 완료! 🔩 +' + o.scrap + ' · 💎 +' + o.gem);
+  xAdd('delivers');
+  if (todayOrders().every(x => S.vil.done[x.id])) {
+    S.gems += 8;
+    toast('📦 오늘 배달을 모두 마쳤어요! 덤 💎 +8', 2600);
+  }
+  saveNow();
+  return true;
+}
+function villageAlert() {
+  ensureOrders();
+  return VILLAGERS.some(v => questReady(v.id)) || todayOrders().some(o => !S.vil.done[o.id] && canPay(o.need));
+}
+
+/* =====================================================================
+   59. 로비 화면 (함정 · 제작대 · 마을) 과 판 속 버튼
+   ===================================================================== */
+let trapSel = 'pin', craftTab = 'make', vilTab = 'quest';
+const matBar = () => `<div class="stats">${MATS.map(m => `<span title="${m.n}">${m.em} ${m.n} ${matCount(m.id)}</span>`).join('')}</div>`;
+const subTabs = (list, cur, attr) => `<div class="tabs">${list.map(([k, n]) => `<button data-${attr}="${k}" class="${cur === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+function lobbyTrap() {
+  if (!TRMAP[trapSel]) trapSel = 'pin';
+  let h = `<div class="stats"><span>🔩 고철 ${fmtInt(S.scrap)}</span><span>🪤 들고 가기 ${S.trap.load.length}/3</span></div><p class="hint">함정을 눌러 자세히 보고, 3개까지 골라 가요. 판에서는 동전을 내고 발 앞에 설치해요.</p><div class="agrid">`;
+  for (const t of TRAPS) {
+    const own = trapOwned(t.id);
+    h += `<div class="ac ${own ? '' : 'lock'} ${trapSel === t.id ? 'sel' : ''}" data-trsel="${t.id}"><div class="e">${t.em}</div><b>${t.n}</b><small>${own ? 'Lv.' + trapLv(t.id) + ' · 숙련 ' + trapMaster(t.id) : '🔩 ' + t.scrap}</small>${S.trap.load.includes(t.id) ? '<span class="tag">✅</span>' : ''}</div>`;
+  }
+  h += '</div>';
+  const d = TRMAP[trapSel], own = trapOwned(d.id), pw = trapPower(d.id);
+  h += `<div class="detail"><h3>${d.em} ${d.n}</h3><p class="hint">${d.d}</p><div class="stats"><span>🪙 설치 ${trapPrice(d)}</span><span>동시에 ${d.max}개</span>${d.dmg ? `<span>${d.id === 'spa' ? '초당 회복' : '기본 피해'} ${Math.round(d.dmg * pw)}</span>` : ''}<span>${d.uses ? '작동 ' + trapUses(d) + '번' : '유지 ' + Math.round(d.life * trapEndure()) + '초'}</span></div>`;
+  const next = TRAP_MASTER[trapMaster(d.id)];
+  h += `<p class="hint">숙련 점수 ${fmtInt(trapPoints(d.id))}${next ? ' / ' + next + ' (설치·처치마다 +1, 단계마다 위력 +8%)' : ' · 최고 숙련!'}</p>`;
+  if (!own) h += `<button class="btn y" data-trbuy="${d.id}">🔓 해금 (🔩 ${d.scrap})</button>`;
+  else {
+    h += `<button class="btn ${S.trap.load.includes(d.id) ? '' : 'g'}" data-treq="${d.id}">${S.trap.load.includes(d.id) ? '✖️ 빼기' : '✅ 들고 가기'}</button>`;
+    if (trapLv(d.id) < TRAP_MAX_LV) {
+      const c = trapUpCost(d.id);
+      h += `<button class="btn p" data-trup="${d.id}">⬆️ Lv.${trapLv(d.id) + 1} 강화 · 🔩 ${c.scrap} ${needText(c.mats)}</button>`;
+    } else h += '<p class="hint">⭐ 최고 단계예요</p>';
+  }
+  h += '</div><h3>🔗 함정 연계</h3>';
+  for (const c of TRAP_COMBOS) h += `<div class="row"><div class="em">${TRMAP[c.a].em}${TRMAP[c.b].em}</div><div class="tx"><b>${c.n}</b><small>${TRMAP[c.a].n} + ${TRMAP[c.b].n}을 가까이 놓으면: ${c.d}</small></div></div>`;
+  return h + matBar();
+}
+function craftMakeHtml() {
+  let h = '';
+  for (const r of RECIPES) {
+    const n = itemCount(r.id), on = S.pouch.includes(r.id);
+    h += `<div class="row"><div class="em">${r.em}</div><div class="tx"><b>${r.n} <small>×${n}</small></b><small>${itemText(r)}<br>${needText(r.need)}</small></div><div class="opbtns"><button data-craft="${r.id}" class="${canPay(r.need) && n < ITEM_MAX ? '' : 'dis'}">만들기</button><button data-pouch="${r.id}" class="${on ? 'eq' : 'dis'}">${on ? '가방 속 ✅' : '가방에'}</button></div></div>`;
+  }
+  return h;
+}
+function craftBookHtml() {
+  let h = '<p class="hint">재료는 좀비를 잡으면 가끔 떨어져요. 한 판에 최대 ' + MAT_PER_MATCH + '개! 아래 좀비는 그 재료를 더 잘 줘요.</p>';
+  for (const m of MATS) {
+    const from = Object.keys(MAT_BIAS).filter(k => MAT_BIAS[k] === m.id && ZOMBIES[k]).map(k => ZOMBIES[k].n);
+    const uses = RECIPES.filter(r => r.need[m.id]).map(r => r.em).join('');
+    h += `<div class="row"><div class="em">${m.em}</div><div class="tx"><b>${m.n} <small>×${matCount(m.id)}</small></b><small>${from.length ? '잘 주는 좀비: ' + from.join(', ') : '모든 좀비'}<br>쓰는 곳: ${uses}</small></div></div>`;
+  }
+  return h;
+}
+function lobbyCraft() {
+  const bag = [0, 1, 2].map(i => { const r = RCMAP[S.pouch[i]]; return `<span>${r ? r.em + ' ' + r.n + ' ×' + itemCount(r.id) : '빈 칸'}</span>`; }).join('');
+  return `<h3>🎒 가방 (판에 들고 가는 3칸)</h3><div class="loadout">${bag}</div>${matBar()}` +
+    subTabs([['make', '🍳 만들기'], ['book', '📒 재료 수첩']], craftTab, 'crtab') +
+    (craftTab === 'book' ? craftBookHtml() : craftMakeHtml());
+}
+function vilQuestHtml() {
+  let h = '';
+  for (const v of VILLAGERS) {
+    const step = vilStep(v.id), q = questOf(v.id);
+    const hearts = '❤️'.repeat(step) + '🤍'.repeat(Math.max(0, v.quests.length - step));
+    let body = `<b>${v.n} <small>${hearts}</small></b><small>${v.d}<br>도움: ${v.perk}${step ? ' ×' + step : ''}</small>`;
+    let btn = '';
+    if (q) {
+      const p = questProgress(v.id);
+      body += `<small style="display:block;color:#fde68a">“${q.n}” · ${QUEST_NAMES[q.k]} ${questActive(v.id) ? p : 0}/${q.v}<br>보상 🔩${q.scrap} 💎${q.gem} ${rewardText(q.mat)}</small>`;
+      if (questActive(v.id)) body += `<div class="bar"><b style="width:${p / q.v * 100}%"></b></div>`;
+      btn = !questActive(v.id) ? `<button class="eq" data-qget="${v.id}">의뢰 받기</button>` : `<button data-qdone="${v.id}" class="${questReady(v.id) ? '' : 'dis'}">${questReady(v.id) ? '🎁 완료' : '진행 중'}</button>`;
+    } else body += '<small style="display:block;color:#86efac">모든 의뢰 완료! 가장 친한 친구예요</small>';
+    h += `<div class="row"><div class="em">${v.em}</div><div class="tx">${body}</div>${btn}</div>`;
+  }
+  return h;
+}
+function vilOrderHtml() {
+  ensureOrders();
+  let h = '<p class="hint">날마다 세 집에서 주문이 와요. 모두 배달하면 덤 💎 8!</p>';
+  for (const o of todayOrders()) {
+    const done = !!S.vil.done[o.id], v = VILMAP[o.who];
+    h += `<div class="row"><div class="em">${o.em}</div><div class="tx"><b>${o.n}</b><small>${v.em} ${v.n}<br>${done ? '배달 완료' : needText(o.need)}<br>보상 🔩${o.scrap} 💎${o.gem}</small></div><button data-deliver="${o.id}" class="${!done && canPay(o.need) ? '' : 'dis'}">${done ? '✅' : '배달'}</button></div>`;
+  }
+  return h;
+}
+function lobbyVillage() {
+  const hearts = VILLAGERS.reduce((a, v) => a + vilStep(v.id), 0);
+  return `<div class="stats"><span>🏘️ 친밀도 ${hearts}/${VILLAGERS.length * 5}</span><span>🔩 ${fmtInt(S.scrap)}</span><span>📦 누적 배달 ${xStat('delivers')}</span></div>` +
+    subTabs([['quest', '📜 의뢰'], ['order', '📦 오늘의 배달']], vilTab, 'viltab') +
+    (vilTab === 'order' ? vilOrderHtml() + matBar() : vilQuestHtml());
+}
+function bindVillage(root) {
+  const on = (attr, fn) => root.querySelectorAll('[data-' + attr + ']').forEach(b => {
+    b.onclick = () => { fn(b.getAttribute('data-' + attr)); renderLobby(); };
+  });
+  on('trsel', id => { trapSel = id; });
+  on('trbuy', unlockTrap);
+  on('treq', equipTrap);
+  on('trup', upgradeTrap);
+  on('craft', craftItem);
+  on('pouch', togglePouch);
+  on('crtab', k => { craftTab = k; });
+  on('viltab', k => { vilTab = k; });
+  on('qget', acceptQuest);
+  on('qdone', claimQuest);
+  on('deliver', deliverOrder);
+}
+
+/* ---------- 판 속 함정 · 가방 버튼 ---------- */
+function setupKitHud() {
+  const make = (box, ids, attr, run) => {
+    $(box).innerHTML = ids.map((id, i) => `<button data-${attr}="${i}"><span></span><small></small></button>`).join('');
+    $(box).querySelectorAll('button').forEach((b, i) => {
+      b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); try { audio(); } catch (x) { /* 무시 */ } run(i); });
+    });
+  };
+  make('trapBtns', S.trap.load, 'trap', placeTrap);
+  make('itemBtns', S.pouch, 'item', useItem);
+  $('kitBox').style.display = 'flex';
+  $('kitBox').classList.toggle('mini', !!S.set.kitMini);
+  updateKitHud();
+}
+function updateKitHud() {
+  if (!MT.v) return;
+  const setBtn = (b, em, txt, ok) => {
+    const key = em + txt + (ok ? 1 : 0);
+    if (b.dataset.k === key) return;
+    b.dataset.k = key;
+    b.firstElementChild.textContent = em;
+    b.lastElementChild.textContent = txt;
+    b.classList.toggle('ok', ok);
+  };
+  const trapEls = $('trapBtns').children, itemEls = $('itemBtns').children;
+  for (let i = 0; i < trapEls.length; i++) {
+    const d = TRMAP[S.trap.load[i]];
+    if (!d) continue;
+    const n = PLACED.filter(t => t.def === d).length;
+    setBtn(trapEls[i], d.em, trapPrice(d) + (n ? ' ·' + n : ''), n < d.max && MT.coins >= trapPrice(d));
+  }
+  for (let i = 0; i < itemEls.length; i++) {
+    const r = RCMAP[S.pouch[i]];
+    if (!r) continue;
+    const cd = MT.v.itemCd;
+    const have = MT.practice ? '∞' : '×' + itemCount(r.id);
+    setBtn(itemEls[i], r.em, cd > 0 ? Math.ceil(cd) + '초' : have, cd <= 0 && (MT.practice || itemCount(r.id) > 0));
+  }
+}
+
+/* ---------- 매치 연결 ---------- */
+function vStart() {
+  MT.v = { matGot: 0, mats: {}, itemCd: 0, trapCd: 0, speedT: 0, placed: 0, trapKills: 0, hudT: 0 };
+  setupKitHud();
+}
+function vClear() {
+  leavePeddler();
+  while (PLACED.length) removeTrap(PLACED.length - 1);
+  ICE.forEach(o => scene.remove(o.mesh));
+  ICE.length = 0;
+  $('kitBox').style.display = 'none';
+}
+function vUpdate(dt) {
+  if (!MT.v) return;
+  const v = MT.v;
+  v.itemCd = Math.max(0, v.itemCd - dt);
+  v.trapCd = Math.max(0, v.trapCd - dt);
+  if (v.speedT > 0) {
+    v.speedT -= dt;
+    if (P.moving && Math.random() < dt * 12) particle(P.x, .4, P.z, 0xfde047, .18, .4, 0, 1, 0, 0);
+  }
+  updateTraps(dt);
+  updateIce(dt);
+  updatePeddler();
+  v.hudT -= dt;
+  if (v.hudT <= 0) { v.hudT = .2; updateKitHud(); }
+}
+const vSpeedMul = () => (MT.on && MT.v && MT.v.speedT > 0 ? 1.35 : 1);
+function vKill(z, o) {
+  if (!MT.v) return;
+  if (o.trap) {
+    MT.v.trapKills++;
+    trapAddPoint(o.trap);
+    xAdd('trapk');
+  }
+  oddKill(z);
+  dropMats(z);
+}
+function vResultHtml() {
+  if (!MT.v) return '';
+  const got = rewardText(MT.v.mats);
+  return `<div class="stats"><span>🎒 재료 ${got || '없음'}</span><span>🪤 함정 ${MT.v.placed}개 · 처치 ${MT.v.trapKills}</span></div>`;
+}
+// 옛 저장이나 망가진 값은 기본값으로 되돌려요
+function fixVillageSave(s) {
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const counts = (src, map, max) => {
+    const out = {};
+    for (const k in obj(src)) if (map[k] && Number.isFinite(src[k]) && src[k] > 0) out[k] = Math.min(max, Math.floor(src[k]));
+    return out;
+  };
+  const list = (src, ok) => (Array.isArray(src) ? src.filter((id, i) => src.indexOf(id) === i && ok(id)).slice(0, 3) : []);
+  s.mat = counts(s.mat, MATMAP, MAT_MAX);
+  s.item = counts(s.item, RCMAP, ITEM_MAX);
+  s.pouch = list(s.pouch, id => !!RCMAP[id]);
+  const t = obj(s.trap);
+  const own = counts(t.own, TRMAP, 1);
+  const fresh = !Array.isArray(t.load);
+  s.trap = {
+    own, lv: counts(t.lv, TRMAP, TRAP_MAX_LV), k: counts(t.k, TRMAP, 1e7),
+    load: fresh ? ['pin'] : list(t.load, id => !!TRMAP[id] && (id === 'pin' || !!own[id]))
+  };
+  const v = obj(s.vil);
+  const base = {};
+  for (const k in obj(v.base)) if (VILMAP[k] && Number.isFinite(v.base[k])) base[k] = Math.max(0, Math.floor(v.base[k]));
+  s.vil = { step: counts(v.step, VILMAP, 5), base, day: typeof v.day === 'string' ? v.day : '', done: Object.assign({}, obj(v.done)) };
+}
+TIPS.push(
+  '💡 🪤 함정 버튼을 누르면 보는 방향 발 앞에 설치돼요 · 짝을 맞추면 연계 효과!',
+  '💡 🍳 제작대에서 만든 물건은 가방 3칸에 담아 판에서 써요',
+  '💡 👜 보따리 좀비가 훔친 동전은 쓰러뜨리면 덤까지 돌아와요'
+);
+tap('trapKitToggle', () => { S.set.kitMini = S.set.kitMini ? 0 : 1; $('kitBox').classList.toggle('mini', !!S.set.kitMini); });
+addEventListener('keydown', e => {
+  if (e.repeat || !MT.on || anyPanel()) return;
+  const t = ['KeyY', 'KeyO', 'KeyP'].indexOf(e.code);
+  if (t >= 0) placeTrap(t);
+  const i = ['Digit4', 'Digit5', 'Digit6'].indexOf(e.code);
+  if (i >= 0) useItem(i);
+});
+
+/* =====================================================================
    34. 시작
    ===================================================================== */
 function boot() {
@@ -7220,7 +8249,8 @@ window.__za = {
   giveWeapon, buyItem, buyPerk, useAbility, throwGrenade, renderLobby, openShop, renderShop, leaveToLobby, keys, mouse, closeAll, usePower,
   setTab: t => { lobbyTab = t; renderLobby(); }, evt: () => EVT, pushHistory, seeEvent, setEvt: id => { eventEnd(); EVT = EVENTS.find(e => e.id === id) || null; if (EVT) ev2Start(EVT); }, ev2: EV2, dailyMut, trialClaim, trialReady, trialSummary, milestoneChest, comboMul, curMapRef: () => curMap(), setArm: id => { armSel = id; }, rbApply, openWheel: () => openWheel(), cam,
   w: { startOp, opFinish, callSupport, buyTalent, resetTalents, upgradeSupport, equipSupport, totalStars, talFree, fireShell, SHELLS, SWARM, SUPZONES, WARDENS, wardGuard, addEnergy, opDamage, supOpen, stages: OP_STAGES, setOp: (t, id) => { opTab = t; if (id) opSel = id; }, curMap },
-  x: { merge, saveNow, offerCards, openCards, takeCard, rerollCards, cardSum, buyPart, equipPart, partStat, buyGadget, cycleGadget, buyFacility, sendExpedition, claimExpedition, startObjective, updateObjective, obj: () => OBJ, BARRELS, PADS: GADGET_PADS, DECOYS, useDevice, hitZombie, hurtPlayer, killZombie, gainScrap, magOf, resOf, maxHpCalc, weaponDmg, fireRate, reloadTime, waveClear, checkMedals, hurtBarrel, setWork: (a, b) => { workTab = a; if (b) workWep = b; }, setBase: a => { baseTab = a; }, setSave: v => { S = v; } }
+  x: { merge, saveNow, offerCards, openCards, takeCard, rerollCards, cardSum, buyPart, equipPart, partStat, buyGadget, cycleGadget, buyFacility, sendExpedition, claimExpedition, startObjective, updateObjective, obj: () => OBJ, BARRELS, PADS: GADGET_PADS, DECOYS, useDevice, hitZombie, hurtPlayer, killZombie, gainScrap, magOf, resOf, maxHpCalc, weaponDmg, fireRate, reloadTime, waveClear, checkMedals, hurtBarrel, setWork: (a, b) => { workTab = a; if (b) workWep = b; }, setBase: a => { baseTab = a; }, setSave: v => { S = v; } },
+  v: { spawnPeddler, openPeddler, buyOffer, craftItem, togglePouch, useItem, placeTrap, unlockTrap, upgradeTrap, equipTrap, acceptQuest, claimQuest, deliverOrder, PLACED, ICE }
 };
 if (inFrame) {
   parent.postMessage({ type: 'sablox-ready' }, '*');
