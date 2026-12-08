@@ -7700,6 +7700,7 @@ PANEL_EXT.defense = function () {
 ACHS.push({ id: 'tdms', t: '전장 임무 6개 달성', test: s => Object.keys(s.tdm || {}).length >= 6, r: 4e7 });
 Object.assign(window.__gardenTest, { TD_LUNCH, TD_MISSIONS, tdLunch: v => { tdLunchSel = v; }, tdUse: () => tdUse, tdBegin, tdBuild, tdSkill, tdRemove });
 
+{const _ib=harvest;harvest=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
-if (window.SBXAD) { const adR = () => Math.max(500, Math.round((S.earned || 0) * 0.01)); SBXAD.mount({ game: 'garden', text: () => '💰 ' + SBX.fmt(adR()), give: () => { const r = adR(); S.money += r; persist(); return '💰 ' + SBX.fmt(r) + ' 받았어요!'; } }); }
+if (window.SBXAD) { const adR = () => Math.max(500, Math.round((S.earned || 0) * 0.01)); SBXAD.mount({ game: 'garden', ib:{gain:m=>{const r=Math.round(adR()*m);S.money+=r;persist();return '💰 +'+SBX.fmt(r)},lose:m=>{const r=Math.min(S.money,Math.round(adR()*m));S.money-=r;persist();return r?'💰 -'+SBX.fmt(r):''}}, text: () => '💰 ' + SBX.fmt(adR()), give: () => { const r = adR(); S.money += r; persist(); return '💰 ' + SBX.fmt(r) + ' 받았어요!'; } }); }
 

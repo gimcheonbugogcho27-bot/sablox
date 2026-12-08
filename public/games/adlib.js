@@ -25,7 +25,7 @@
   function mount(opt) {
     window.SBXAD.opt = opt;
     // IB 퀴즈도 같은 보상 함수를 써서 함께 붙여요
-    const sc = document.createElement('script'); sc.src = '/games/iblib.js?v=1';
+    const sc = document.createElement('script'); sc.src = '/games/iblib.js?v=2';
     sc.onload = () => { if (window.SBXIB) window.SBXIB.mount(opt); };
     document.head.appendChild(sc);
     const key = 'sbxad_' + opt.game;

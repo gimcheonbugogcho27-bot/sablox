@@ -8210,6 +8210,7 @@ TIPS.gen.push(
 NEWS.unshift({ v: '3.2', d: '야간 경비', t: '🏮 혼자 하는 생존 방어전, 야간 경비',
   body: '밤마다 몰려오는 그림자에게서 마을 등불을 지켜요. 초소 6곳, 그림자 8종과 보스 3종, 무기 6종, 설치물 5종, 강화 카드 18장, 월석으로 배우는 특기가 있어요.' });
 
+{const _ib=endRound;endRound=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
-if (window.SBXAD) SBXAD.mount({ game: 'mm2', text: () => '🪙 코인 150개', give: () => { S.coins += 150; persist(); return '🪙 코인 150개!'; } });
+if (window.SBXAD) SBXAD.mount({ game: 'mm2', ib:{gain:m=>{const r=Math.round(75*m);S.coins+=r;persist();return '🪙 +'+r},lose:m=>{const r=Math.min(S.coins,Math.round(75*m));S.coins-=r;persist();return r?'🪙 -'+r:''}}, text: () => '🪙 코인 150개', give: () => { S.coins += 150; persist(); return '🪙 코인 150개!'; } });
 

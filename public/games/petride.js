@@ -7353,7 +7353,8 @@ window.__prx = {
 requestAnimationFrame(loop);
 window.__pr = { S: () => S, P, cam, step: update, mount, dismount, buyEgg, hatch, givePet, refreshPets, teleport, startRace, race, fuseNeon, neonSel: () => neonSel, setNeonSel: a => { neonSel = a; }, usePotion, openPanel, needObj: () => need, newNeed, completeNeed, RINGS, mainPet: () => mainPet, jumpPress, rbApply, RBSHOP };
 
+{const _ib=hatch;hatch=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
-if (window.SBXAD) { const adR = () => Math.max(500, S.lv * 300); SBXAD.mount({ game: 'petride', text: () => '💵 ' + adR() + ' 벅스', give: () => { const r = adR(); S.bucks += r; saveNow(); toast('💵 +' + r); return '💵 ' + r + ' 벅스!'; } }); }
+if (window.SBXAD) { const adR = () => Math.max(500, S.lv * 300); SBXAD.mount({ game: 'petride', ib:{gain:m=>{const r=Math.round(adR()*m);S.bucks+=r;saveNow();return '💵 +'+r},lose:m=>{const r=Math.min(S.bucks,Math.round(adR()*m));S.bucks-=r;saveNow();return r?'💵 -'+r:''}}, text: () => '💵 ' + adR() + ' 벅스', give: () => { const r = adR(); S.bucks += r; saveNow(); toast('💵 +' + r); return '💵 ' + r + ' 벅스!'; } }); }
 
 })();

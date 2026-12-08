@@ -2053,5 +2053,5 @@ SBX.start('poop', save => {
 });
 
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
-if (window.SBXAD) { const adR = () => Math.max(500, Math.round((S.earned || 0) * 0.02)); SBXAD.mount({ game: 'poop', text: () => '💰 ' + money(adR()), give: () => { const r = adR(); S.money += r; persist(); return '💰 ' + money(r) + '!'; } }); }
+if (window.SBXAD) { const adR = () => Math.max(500, Math.round((S.earned || 0) * 0.02)); SBXAD.mount({ game: 'poop', ib:{gain:m=>{const r=Math.round(adR()*m);S.money+=r;persist();return '💰 +'+money(r)},lose:m=>{const r=Math.min(S.money,Math.round(adR()*m));S.money-=r;persist();return r?'💰 -'+money(r):''}}, text: () => '💰 ' + money(adR()), give: () => { const r = adR(); S.money += r; persist(); return '💰 ' + money(r) + '!'; } }); }
 

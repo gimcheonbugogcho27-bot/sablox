@@ -137,7 +137,7 @@ canvas{display:block;width:100%;height:100%}
 <script src="/js/avatar-items.js?v=4"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/mp.js?v=2"></script>
-<script src="/games/adlib.js?v=5"></script>
+<script src="/games/adlib.js?v=6"></script>
 <script>
 (function(){
 'use strict';
@@ -542,7 +542,8 @@ requestAnimationFrame(loop);
 /* 📺 광고 보상: 추락 보호 3회 (일반 모드에서 떨어져도 마지막 체크포인트에서 바로 복귀) */
 var adSave=0;
 {const _die=die;die=function(why){if(adSave>0&&mode==='n'&&P.cp>=0&&String(why).indexOf('😵')===0){adSave--;const c=checkpoints[P.cp];respawnAt(c.x,c.y,c.z);toast('🪂 추락 보호! 남은 '+adSave+'회');return}return _die.apply(this,arguments)}}
-if(window.SBXAD)SBXAD.mount({game:'tower',text:()=>'🪂 추락 보호 3회',give:()=>{adSave+=3;toast('🪂 추락 보호 '+adSave+'회');return '🪂 추락 보호 3회! (떨어져도 마지막 체크포인트에서 바로 이어가요)'}});
+{const _tdie=die;die=function(){const r=_tdie.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
+if(window.SBXAD)SBXAD.mount({game:'tower',ib:{gain:m=>{const n=Math.max(1,Math.round(m));adSave+=n;toast('🪂 추락 보호 '+adSave+'회');return '🪂 추락 보호 +'+n},lose:m=>{if(adSave>0){adSave--;return '🪂 추락 보호 -1'}return ''}},text:()=>'🪂 추락 보호 3회',give:()=>{adSave+=3;toast('🪂 추락 보호 '+adSave+'회');return '🪂 추락 보호 3회! (떨어져도 마지막 체크포인트에서 바로 이어가요)'}});
 window.__tower={ADM,BUILD,setAdmin,placeBlock,removeBlock,tp,get touchMode(){return touchMode},P,S,step,startRun,checkpoints,floorSegs,climbs,pads,solids,kills,win,die,respawnAt,movers,vanishes,fallers,lasers,spinners,CORN,FH,FLOORS,get mode(){return mode},get won(){return won},keys,cam};
 })();
 </script>

@@ -3310,7 +3310,8 @@ if (!inFrame) {
 }
 requestAnimationFrame(frame);
 
+{const _ib=die;die=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
-if (window.SBXAD) { const adR = () => 250 + S.lvl * 40; SBXAD.mount({ game: 'toh', text: () => '🪙 ' + adR() + ' + 🔁 토큰 1개', give: () => { const r = adR(); S.coins += r; S.tokens = (S.tokens | 0) + 1; saveNow(); toast('🪙 +' + r + ' · 🔁 +1'); return '🪙 ' + r + ' + 🔁 토큰 1개!'; } }); }
+if (window.SBXAD) { const adR = () => 250 + S.lvl * 40; SBXAD.mount({ game: 'toh', ib:{gain:m=>{const r=Math.round(adR()*m);S.coins+=r;saveNow();return '🪙 +'+r},lose:m=>{const r=Math.min(S.coins,Math.round(adR()*m));S.coins-=r;saveNow();return r?'🪙 -'+r:''}}, text: () => '🪙 ' + adR() + ' + 🔁 토큰 1개', give: () => { const r = adR(); S.coins += r; S.tokens = (S.tokens | 0) + 1; saveNow(); toast('🪙 +' + r + ' · 🔁 +1'); return '🪙 ' + r + ' + 🔁 토큰 1개!'; } }); }
 
 })();

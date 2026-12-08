@@ -405,11 +405,12 @@ rebuildLobbyChar();ui();rs();loop();
 })();
 </script>
 <script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{if(mode==='game'){rnd--;newRound()}}catch(_){}});</script>
-<script src="/games/adlib.js?v=5"></script>
+<script src="/games/adlib.js?v=6"></script>
 <script>
 /* 📺 광고 보상: 다음 3판 시작 시 방어막 +50 */
 var adShield=0;
 (function(){const _nr=newRound;newRound=function(){_nr.apply(this,arguments);if(adShield>0&&P){adShield--;P.sh=(P.sh||0)+50;upd()}}})();
-if(window.SBXAD)SBXAD.mount({game:'rivals',text:()=>'🛡️ 다음 3판 시작 방어막 +50',give:()=>{adShield+=3;return '🛡️ 앞으로 3판은 방어막 +50으로 시작해요!'}});
+(function(){const _nr2=newRound;newRound=function(){const r=_nr2.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}})();
+if(window.SBXAD)SBXAD.mount({game:'rivals',ib:{gain:m=>{const n=Math.max(1,Math.round(m/1.5));adShield+=n;return '🛡️ 방어막 판 +'+n},lose:m=>{if(adShield>0){adShield--;return '🛡️ -1판'}return ''}},text:()=>'🛡️ 다음 3판 시작 방어막 +50',give:()=>{adShield+=3;return '🛡️ 앞으로 3판은 방어막 +50으로 시작해요!'}});
 </script>
 </body></html>

@@ -223,7 +223,63 @@ const BYGAME = {
       b.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:35;border:2px solid #fff;border-radius:18px;background:#059669;color:#fff;font-weight:900;padding:6px 12px';
       b.onclick = home; document.body.appendChild(b);
     }
+    /* ===== 게임 속 IB 스토리: 게임 진행 중 선택 상황이 나타나고, 선택이 실제 결과에 영향을 줘요 ===== */
+    const SK = 'sbxibs_' + game;
+    let lastFire = Date.now() - 60000, shown = 0;
+    const seenSet = () => { try { return JSON.parse(localStorage.getItem(SK) || '[]'); } catch (e) { return []; } };
+    function pickStory(kind) {
+      const all = (window.SBXIB_STORY && window.SBXIB_STORY[game]) || [];
+      let seen = seenSet();
+      const ok = (x, i) => !seen.includes(i) && (kind === 'any' || x[0] === kind);
+      let c = all.map((x, i) => [x, i]).filter(([x, i]) => ok(x, i));
+      if (!c.length) { seen = []; try { localStorage.removeItem(SK); } catch (e) { /* 무시 */ } c = all.map((x, i) => [x, i]).filter(([x, i]) => ok(x, i)); }
+      return c.length ? c[Math.floor(Math.random() * c.length)] : null;
+    }
+    function story(kind) {
+      if (document.hidden || box.style.display === 'flex') return false;
+      const pk = pickStory(kind); if (!pk) return false;
+      const [sc, idx] = pk; lastFire = Date.now(); shown++;
+      try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { /* 무시 */ }
+      const badgeN = badges(load()).n, mul = 1 + 0.1 * badgeN;
+      const order = shuffle([0, 1, 2]);
+      draw('<h3>🌍 IB 이야기 · 핵심 개념: ' + esc(sc[1]) + '</h3><p>' + esc(sc[2]) + '</p><p><small>어떻게 할까요? 선택에 따라 게임 결과가 달라져요.</small></p>' +
+        order.map((o, k) => '<button class="ibo" data-k="' + k + '">' + esc(sc[3][o][0]) + '</button>').join('') +
+        '<button class="ibg" id="ibLater">나중에 할래요</button>');
+      box.querySelector('#ibLater').onclick = () => { close(); lastFire = Date.now() - 100000; };
+      box.querySelectorAll('.ibo').forEach(btn => {
+        btn.onclick = () => {
+          const ch = sc[3][order[+btn.dataset.k]], tr = ch[1];
+          const st = load(); st.stars[tr] = (st.stars[tr] || 0) + 1; store(st);
+          try { const sn = seenSet(); sn.push(idx); localStorage.setItem(SK, JSON.stringify(sn)); } catch (e) { /* 무시 */ }
+          let fx = [];
+          try {
+            if (opt.ib) {
+              if (ch[2] > 0 && opt.ib.gain) { const t = opt.ib.gain(ch[2] * mul); if (t) fx.push(t); }
+              if (ch[3] > 0 && opt.ib.lose) { const t = opt.ib.lose(ch[3]); if (t) fx.push(t); }
+            }
+          } catch (e) { console.error('SBXIB fx', e); }
+          draw('<h3>' + TR[tr].e + ' ' + TR[tr].n + ' ⭐+1</h3><p>' + esc(ch[4]) + '</p>' + (fx.length ? '<p><b>' + fx.map(esc).join(' &nbsp; ') + '</b></p>' : '') +
+            (badgeN ? '<p><small>🏅 배지 ' + badgeN + '개 보너스 +' + (badgeN * 10) + '%</small></p>' : '') + '<button class="ibp" id="ibOk">계속하기 ▶</button>');
+          box.querySelector('#ibOk').onclick = close;
+        };
+      });
+      return true;
+    }
+    // 게임 사건(수확·부화·라운드 시작 등)에서 호출 → 확률적으로 이야기 등장
+    function fire(kind) {
+      const now = Date.now();
+      if (now - lastFire < 130000) return false;
+      if (Math.random() > 0.55) return false;
+      return story(kind || 'e');
+    }
+    // 시간이 지나도 사건이 안 일어나면 시간 이야기가 나타나요
+    setInterval(() => {
+      const idle = Date.now() - lastFire;
+      if (idle > 200000) story('t') || (idle > 360000 && story('any'));
+    }, 15000);
+    window.SBXIB.fire = fire; window.SBXIB.story = story;
+    if (!window.SBXIB_STORY) { const sc = document.createElement('script'); sc.src = '/games/ibstory.js?v=1'; document.head.appendChild(sc); }
     window.SBXIB.home = home;
   }
-  window.SBXIB = { mount, TR };
+  window.SBXIB = { mount, TR, fire: () => false, story: () => false };
 })();

@@ -7231,7 +7231,8 @@ if (inFrame) {
 }
 requestAnimationFrame(loop);
 
+{const _ib=waveClear;waveClear=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
-if (window.SBXAD) { const adR = () => 30 + S.lvl * 3; SBXAD.mount({ game: 'zombie', text: () => '💎 보석 ' + adR() + '개', give: () => { const r = adR(); S.gems += r; saveNow(); toast('💎 +' + r); return '💎 보석 ' + r + '개!'; } }); }
+if (window.SBXAD) { const adR = () => 30 + S.lvl * 3; SBXAD.mount({ game: 'zombie', ib:{gain:m=>{const r=Math.round(adR()*m);S.gems+=r;saveNow();return '💎 +'+r},lose:m=>{const r=Math.min(S.gems,Math.round(adR()*m));S.gems-=r;saveNow();return r?'💎 -'+r:''}}, text: () => '💎 보석 ' + adR() + '개', give: () => { const r = adR(); S.gems += r; saveNow(); toast('💎 +' + r); return '💎 보석 ' + r + '개!'; } }); }
 
 })();

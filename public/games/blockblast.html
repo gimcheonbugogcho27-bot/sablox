@@ -71,5 +71,5 @@ if(!hand.some(p=>p&&canAny(p.s)))endCheck();
 })();
 </script><script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{reset();}catch(_){}});</script>
 <script src="/games/iblib.js?v=1"></script>
-<script>if(window.SBXIB)SBXIB.mount({game:"blockblast"});</script>
+<script>if(window.SBXIB)SBXIB.mount({game:"blockblast",ib:{gain:m=>{let n=Math.max(1,Math.round(m)),c=0;for(;n>0;n--){let br=-1,bc=-1;grid.forEach((row,r)=>{const k=row.filter(x=>x).length;if(k>bc){bc=k;br=r}});if(br>=0&&bc>0){grid[br].fill(null);c++}}score+=60*c;try{save()}catch(e){}return c?"🧹 줄 "+c+"개 정리! +"+(60*c)+"점":""},lose:m=>{const r=Math.min(score,Math.round(60*m));score-=r;return r?"점수 -"+r:""}}});</script>
 </body></html>

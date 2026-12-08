@@ -8690,6 +8690,7 @@ SBX.start('doors', save => {
   });
 });
 
+{const _ib=onWin;onWin=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
-if (window.SBXAD) { const adR = () => 120 + Math.floor((S.best || 0) * 4); SBXAD.mount({ game: 'doors', text: () => '🪙 골드 ' + adR(), give: () => { const r = adR(); S.gold += r; S.totalGold = (S.totalGold || 0) + r; persist(); return '🪙 골드 ' + r + '!'; } }); }
+if (window.SBXAD) { const adR = () => 120 + Math.floor((S.best || 0) * 4); SBXAD.mount({ game: 'doors', ib:{gain:m=>{const r=Math.round(adR()*m);S.gold+=r;S.totalGold=(S.totalGold||0)+r;persist();return '🪙 +'+r},lose:m=>{const r=Math.min(S.gold,Math.round(adR()*m));S.gold-=r;persist();return r?'🪙 -'+r:''}}, text: () => '🪙 골드 ' + adR(), give: () => { const r = adR(); S.gold += r; S.totalGold = (S.totalGold || 0) + r; persist(); return '🪙 골드 ' + r + '!'; } }); }
 
