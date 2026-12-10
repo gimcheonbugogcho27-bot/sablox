@@ -450,6 +450,11 @@
     else if (d.type === 'sablox-mp-event') mpEvent(d);
     else if (d.type === 'sablox-mp-data') mpData(d);
     else if (d.type === 'sablox-mp-gdata') gSend(d);
+    else if (d.type === 'sablox-sd-theme-set' && curGame === 'speeddraw' && user) sb.rpc('sd_theme_set', { p_slot: Math.floor(Number(d.s)), p_theme: String(d.t || '').slice(0, 20), p_kind: d.kind === 'a' ? 'a' : 'c' }).then(() => {}, () => {});
+    else if (d.type === 'sablox-sd-theme-get' && curGame === 'speeddraw' && user) {
+      const r = await sb.rpc('sd_theme_get', { p_from: Math.floor(Number(d.s)) });
+      try { e.source.postMessage({ type: 'sablox-sd-themes', rows: (r.data || []).map(x => ({ s: Number(x.slot), k: x.kind, u: x.user_id, t: x.theme })) }, '*'); } catch (x) { /* 무시 */ }
+    }
     else if (d.type === 'sablox-mp-room' && curGame === 'speeddraw') { const m = String(d.mode || 'm3').replace(/[^a-z0-9]/g, '').slice(0, 6) || 'm3'; if (m !== mpSuffix) { mpSuffix = m; mpInst = 1; mpWant = 1; mpStart(); pingPresence(); } }
     else if (d.type === 'sablox-ready') sendInit(e.source);
     else if (curGame === 'speed' && typeof d.type === 'string' && d.type.indexOf('bw2:') === 0 && d.type !== 'bw2:leaderboard-request' && d.type.slice(-8) === '-request') handleSpeedAdmin(d);

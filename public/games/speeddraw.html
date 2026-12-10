@@ -55,7 +55,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0f172a;color:#fff;fon
 #toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:#0f172af0;border:2px solid #ffffff44;border-radius:12px;padding:8px 16px;font-weight:800;z-index:99;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90vw;text-align:center}
 </style></head><body>
 <div id="app">
- <div id="hud"><span id="phase">준비</span><span id="theme">주제를 기다리는 중…</span><span id="timer">--</span><span id="pc">👥 1</span><button id="btnAdm" title="관리자 패널" style="display:none">🛡️</button><button id="btnMenu" title="메뉴">☰</button></div>
+ <div id="hud"><span id="phase">준비</span><span id="theme">주제를 기다리는 중…</span><span id="timer">--</span><button id="btnTime" style="display:none;font-size:12px">⏱️ 로벅스로 시간추가 +1분 · 15R$</button><span id="pc">👥 1</span><button id="btnAdm" title="관리자 패널" style="display:none">🛡️</button><button id="btnMenu" title="메뉴">☰</button></div>
  <div id="main">
   <div id="tools"></div>
   <div id="view"><canvas id="cv" width="800" height="600"></canvas><canvas id="ov" width="800" height="600"></canvas></div>
@@ -97,21 +97,27 @@ const LOB=+(new URLSearchParams(location.search).get('lob')||40),REV=8,UP=5,VOTE
 const hash=n=>{let h=Math.imul(n^0x9e3779b9,0x85ebca6b);h^=h>>>13;h=Math.imul(h,0xc2b2ae35);return (h^(h>>>16))>>>0};
 const custom={};
 const nextTarget=()=>cur.ph==='lob'?cur.r:cur.r+1;
-const cycMs=()=>{const m=modeOf(S.mode);return (LOB+REV+m.d+UP+VOTE+RES)*1000};
-const SL=r=>Math.floor((r*cycMs()+(LOB+REV)*1000)/120000);
+const cycMs=()=>{const m=modeOf(S.mode);return (LOB+REV+(DUR||m.d)+UP+VOTE+RES)*1000};
+const SL=r=>{const cy=cycMs();let sub=0;for(const w of INS){if(w.X-sub<(r-1)*cy)sub+=w.E;else break}return Math.floor((r*cy+(LOB+REV)*1000-SKEW+sub)/120000)};
 const customOf=r=>{const c=custom[SL(r)];if(!c)return null;const k=Object.keys(c).sort()[0];return k?c[k]:null};
 const adminTheme={};
 const themeOf=r=>{const s=SL(r);return adminTheme[s]||customOf(r)||THEMES[hash(s)%THEMES.length]};
 const BAD=['씨발','시발','개새','병신','좆','지랄','fuck','shit','섹스','sex','야동','자살','죽어'];
 function cleanTheme(t){t=String(t||'').replace(/[<>&"'`]/g,'').replace(/\s+/g,' ').trim().slice(0,20);const n=t.toLowerCase().replace(/[\s.\-_*]/g,'');if(!t||BAD.some(b=>n.indexOf(b)>=0))return '';return t}
 const QP=new URLSearchParams(location.search),SKEW=+(QP.get('skew')||0),DUR=+(QP.get('dur')||0);
+const INS=[]; // 시간 추가: 그리기가 끝날 시각 X에서 E밀리초를 끼워 넣어요 (서버 사람들이 모두 같은 목록을 가져요)
+function vmap(n){let sub=0;for(const w of INS){if(n>=w.X+w.E)sub+=w.E;else if(n>=w.X)return{v:w.X-sub-1,extra:(w.X+w.E-n)/1000,w};else break}return{v:n-sub}}
+function realOf(v){let sub=0;for(const w of INS){if(v>w.X-sub)sub+=w.E;else break}return v+sub}
+function applyExt(X,E){let w=INS.find(q=>Math.abs(q.X-X)<3000);if(w){if(E>w.E){w.E=E;return true}return false}INS.push({X,E});INS.sort((a,b)=>a.X-b.X);if(INS.length>100)INS.shift();return true}
 function clock(){
-  const m0=modeOf(S.mode),m=DUR?Object.assign({},m0,{d:DUR}):m0,now=Date.now()+SKEW,cyc=(LOB+REV+m.d+UP+VOTE+RES)*1000;
+  const m0=modeOf(S.mode),m=DUR?Object.assign({},m0,{d:DUR}):m0,nowR=Date.now()+SKEW,mp=vmap(nowR),now=mp.v,cyc=(LOB+REV+m.d+UP+VOTE+RES)*1000;
   const r=Math.floor(now/cyc),t0=(now%cyc)/1000;let ph,left;
   if(t0<LOB){ph='lob';left=LOB-t0}else{const t=t0-LOB;
   if(t<REV){ph='rev';left=REV-t}else if(t<REV+m.d){ph='draw';left=REV+m.d-t}else if(t<REV+m.d+UP){ph='up';left=REV+m.d+UP-t}
   else if(t<REV+m.d+UP+VOTE){ph='vote';left=REV+m.d+UP+VOTE-t}else{ph='res';left=cyc/1000-t0}}
-  return {r,ph,left,m};
+  if(mp.extra!==undefined){ph='draw';left=mp.extra}
+  else if(ph==='draw'){for(const w of INS)if(w.X>nowR)left+=w.E/1000}
+  return {r,ph,left,m,nowR,w:mp.w};
 }
 
 /* ===== 그림판 ===== */
@@ -169,7 +175,10 @@ function drawShape(c,a,b){
   c.stroke();
 }
 let cur=clock();
-const canDraw=()=>cur.ph==='draw'&&!menuOpen;
+const nowMs=()=>Date.now()+SKEW;
+let exR=-1,exN=0,exEnd=0,exDoneR=-1;
+const exActive=()=>false;
+const canDraw=()=>(cur.ph==='draw'||exActive())&&!menuOpen;
 let menuOpen=false;
 function startStroke(e){
   const p=toCanvas(e);
@@ -273,13 +282,14 @@ addEventListener('message',e=>{
     }
     announceRoom();buildPal();syncTools();admInit();window.__sdReady=1;
   }else if(d.type==='sablox-mp-peers'){peers=d.peers||[];$('pc').textContent='👥 '+(peers.length+1);admPeersChanged()}
+  else if(d.type==='sablox-sd-themes')onThemeRows(d.rows);
   else if(d.type==='sablox-mp-data'&&typeof d.d==='string'){let m;try{m=JSON.parse(d.d)}catch(x){return}onNet(d.from,d.name,m,!!d.adm)}
   else if(d.type==='sablox-avatar'){setAvatar(d.avatar)}
   else if(d.type==='sablox-grant'){grant(d.item)}
   else if(d.type==='sablox-rank'&&d.game==='speeddraw'){showRank(Array.isArray(d.rows)?d.rows:[],d.room)}
   else if(d.type==='sablox-spend-result'){onSpend(d)}
 });
-function announceRoom(){if(inFrame)post({type:'sablox-mp-room',mode:S.mode})}
+function announceRoom(){INS.length=0;if(inFrame)post({type:'sablox-mp-room',mode:S.mode})}
 function reserveTheme(raw){
   const t=cleanTheme(raw);if(!t){toast('주제를 다시 써 주세요 (20자 이하, 바른 말만!)','#f87171');return}
   const r=nextTarget(),sl=SL(r);custom[sl]=custom[sl]||{};if(custom[sl][ME.id]){toast('이번 라운드에는 이미 주제를 정했어요');return}
@@ -295,10 +305,22 @@ function gNet(from,m,adm){
   if(m.k==='theme'&&typeof m.t==='string'&&(m.s>base||(m.s===base&&cur.ph==='lob'))){const t=cleanTheme(m.t);custom[m.s]=custom[m.s]||{};if(t&&!custom[m.s][from])custom[m.s][from]=t}
   else if(m.k==='atheme'&&adm&&typeof m.t==='string'&&m.s>=base){const t=cleanTheme(m.t);if(t){adminTheme[m.s]=t;toast('🛡️ 관리자가 주제를 바꿨어요: '+t,'#fbbf24');if(m.s===base&&cur.ph==='rev')$('revTheme').textContent=t}}
 }
-function applyTheme(r,t){const sl=SL(r);custom[sl]=custom[sl]||{};custom[sl][ME.id]=t;sendG({g:1,k:'theme',s:sl,t});toast('✅ 다음 라운드 주제: '+t,'#4ade80');if(menuOpen)renderMenu()}
+function fetchThemes(){if(inFrame&&cur&&Number.isInteger(cur.r))post({type:'sablox-sd-theme-get',s:SL(cur.r)})}
+function onThemeRows(rows){
+  if(!Array.isArray(rows)||gMy())return;const base=SL(cur.r);
+  rows.slice(0,200).forEach(x=>{
+    if(!x||!Number.isInteger(x.s)||x.s<base||x.s>base+12||typeof x.t!=='string'||typeof x.u!=='string')return;const t=cleanTheme(x.t);if(!t)return;
+    if(x.k==='a'){if(adminTheme[x.s]!==t){adminTheme[x.s]=t;if(x.s===base&&cur.ph==='rev')$('revTheme').textContent=t}}
+    else{custom[x.s]=custom[x.s]||{};if(!custom[x.s][x.u])custom[x.s][x.u]=t}
+  });
+}
+setInterval(fetchThemes,12000);setTimeout(fetchThemes,1500);
+function applyTheme(r,t){const sl=SL(r);custom[sl]=custom[sl]||{};custom[sl][ME.id]=t;sendG({g:1,k:'theme',s:sl,t});if(inFrame&&!gMy())post({type:'sablox-sd-theme-set',s:sl,t,kind:'c'});toast('✅ 다음 라운드 주제: '+t,'#4ade80');if(menuOpen)renderMenu()}
 function onNet(from,name,m,adm){
   if(m&&typeof m==='object'&&m.g){gNet(from,m,adm);return}
   if(!m||typeof m!=='object'||!Number.isInteger(m.r))return;
+  if(m.k==='ext'){if(Number.isFinite(m.X)&&Number.isFinite(m.E)&&m.E>0&&m.E<=EXT_MAX){if(applyExt(m.X,m.E)&&cur.ph==='draw')toast('⏱️ 누군가 시간을 늘렸어요!','#4ade80')}return}
+  if(m.k==='sk'){if(Array.isArray(m.ins))m.ins.slice(0,100).forEach(q=>{if(Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[1]>0&&q[1]<=EXT_MAX)applyExt(q[0],q[1])});return}
   if(adminNet(from,m,adm))return;
   if(m.r<cur.r-1||m.r>cur.r+1)return;if(m.k!=='theme')mkR(m.r);
   if(m.k==='art'&&typeof m.img==='string'&&m.img.indexOf('data:image/jpeg')===0&&m.img.length<42000){
@@ -386,8 +408,8 @@ function onPhase(){
     $('revTheme').textContent=themeOf(cur.r);$('revSub').textContent=modeOf(S.mode).n+' · 곧 시작해요! 그리기 시간 '+(modeOf(S.mode).d/60)+'분';$('oReveal').classList.add('on');
   }else if(cur.ph==='draw'){
     if(prev===undefined||prev===''||prev==='up'||prev==='vote'||prev==='res'){ if(!inked&&prev!==''){} }
-  }else if(cur.ph==='up'){submitArt();if(menuOpen)closeMenu();toast('⏱️ 시간 종료! 작품을 올렸어요')}
-  else if(cur.ph==='vote'){mkR(cur.r);if(!inked&&myArtRound!==cur.r){/* 중간 합류: 다른 작품 요청 */}send({k:'ask',r:cur.r});buildVote();$('oVote').classList.add('on');if(menuOpen)closeMenu()}
+  }else if(cur.ph==='up'){if(!exActive()){submitArt();if(menuOpen)closeMenu();toast('⏱️ 시간 종료! 작품을 올렸어요')}}
+  else if(cur.ph==='vote'){mkR(cur.r);if(!inked&&myArtRound!==cur.r){/* 중간 합류: 다른 작품 요청 */}send({k:'ask',r:cur.r});buildVote();if(!exActive())$('oVote').classList.add('on');if(menuOpen)closeMenu()}
   else if(cur.ph==='res'){mkR(cur.r);showResults();$('oRes').classList.add('on');if(menuOpen)closeMenu()}
   {const nt=SL(nextTarget());if((cur.ph==='vote'||cur.ph==='res'||cur.ph==='lob')&&custom[nt]&&custom[nt][ME.id])sendG({g:1,k:'theme',s:nt,t:custom[nt][ME.id]})}
   Object.keys(custom).forEach(k=>{if(+k<SL(cur.r)-1)delete custom[k]});Object.keys(adminTheme).forEach(k=>{if(+k<SL(cur.r)-1)delete adminTheme[k]});
@@ -404,7 +426,11 @@ function tick(){
   const s=Math.ceil(c.left);drawBoard();$('timer').textContent=c.ph==='draw'?(Math.floor(s/60)+':'+String(s%60).padStart(2,'0')):s+'초';
   $('timer').style.color=c.ph==='draw'&&s<=15?'#f87171':'#fff';
   $('voteT').textContent=c.ph==='vote'?'('+s+'초)':'';$('resT').textContent=c.ph==='res'?'(다음 라운드까지 '+s+'초)':'';
-  const dis=c.ph!=='draw';document.querySelectorAll('#tools button,#tools input').forEach(b=>{if(b.id!=='bUndo'&&b.id!=='bRedo')b.disabled=false});
+  if(exR===c.r&&exN>0&&exDoneR!==c.r&&!exActive()&&(c.ph==='up'||c.ph==='vote')){exDoneR=c.r;submitArt();toast('⏱️ 추가 시간 종료! 작품을 올렸어요');if(menuOpen)closeMenu();if(c.ph==='vote'){buildVote();$('oVote').classList.add('on')}}
+  const exOn=exActive();
+  if(exOn){const l=Math.max(0,Math.ceil((exEnd-nowMs())/1000));$('phase').textContent='그리기 +'+(exN*11)+'초';$('timer').textContent=Math.floor(l/60)+':'+String(l%60).padStart(2,'0');$('timer').style.color=l<=15?'#f87171':'#fff'}
+  $('btnTime').style.display=c.ph==='draw'&&!(c.w&&c.w.E+60000>EXT_MAX)?'':'none';
+  const dis=c.ph!=='draw'&&!exOn;document.querySelectorAll('#tools button,#tools input').forEach(b=>{if(b.id!=='bUndo'&&b.id!=='bRedo')b.disabled=false});
   $('view').style.opacity=dis&&c.ph!=='rev'?.55:1;
 }
 setInterval(tick,200);
@@ -416,9 +442,27 @@ function closeMenu(){menuOpen=false;$('oMenu').classList.remove('on')}
 $('btnMenu').onclick=()=>menuOpen?closeMenu():openMenu();$('mClose').onclick=closeMenu;
 const SHOP={pal_neon:['🌈 네온 팔레트','형광빛 색 12가지',50],pal_rainbow:['🌈 무지개 팔레트','무지개 색 12가지',120],pal_pastel:['🌸 파스텔 팔레트','부드러운 색 12가지',200],boost:['💰 코인 2배 (영구)','라운드 보상 코인 2배',299],coins1000:['🪙 코인 1,000개','바로 지급',30]};
 let pendBuy=null;
+const EXT_MAX=180000;
+function addTime(){
+  if(cur.ph!=="draw")return;
+  if(cur.w&&cur.w.E+60000>EXT_MAX){toast('이번 판에는 더 늘릴 수 없어요 (최대 3분)','#f87171');return}
+  if(ME.admin||!inFrame){doAddTime(cur.r);return}
+  const id='x'+Date.now()+Math.random();pendBuy={id,k:'time',r:cur.r};post({type:'sablox-spend',game:'speeddraw',item:'time',amount:15,reqId:id});
+}
+function doAddTime(r){
+  const c=clock();
+  if(r!==c.r||c.ph!=='draw'){toast('그리기 시간이 끝나서 적용되지 않았어요','#f87171');return}
+  let X,E;
+  if(c.w){X=c.w.X;E=c.w.E+60000}else{X=Math.round(c.nowR+c.left*1000);E=60000}
+  if(E>EXT_MAX){toast('이번 판에는 더 늘릴 수 없어요 (최대 3분)','#f87171');return}
+  applyExt(X,E);send({k:'ext',r:c.r,X,E});toast('⏱️ 시간 +1분! 서버 모두의 그리기 시간이 늘어났어요','#4ade80');tick();
+}
+setInterval(()=>{if(INS.length)send({k:'sk',r:cur.r,ins:INS.slice(-100).map(q=>[q.X,q.E])})},4000);
+$('btnTime').onclick=addTime;
 function rbBuy(k){if(!SHOP[k]||!inFrame)return;const id='r'+Date.now()+Math.random();pendBuy={id,k};post({type:'sablox-spend',game:'speeddraw',item:k,amount:SHOP[k][2],reqId:id})}
 function onSpend(d){if(!pendBuy||d.reqId!==pendBuy.id)return;const pb=pendBuy,k=pb.k;pendBuy=null;
   if(!d.ok){toast('로벅스가 부족하거나 결제에 실패했어요','#f87171');return}
+  if(k==='time'){doAddTime(pb.r);return}
   if(k==='theme'){if(pb.r>cur.r||(pb.r===cur.r&&cur.ph==='lob'))applyTheme(pb.r,pb.t);else toast('시간이 지나 다음 라운드로 미뤄졌어요');return}
   if(k==='coins1000'){S.coins+=1000}else S.owned[k]=1;save();buildPal();toast('✅ '+SHOP[k][0]+' 적용!','#4ade80');if(menuOpen)renderMenu()}
 function grant(k){if(SHOP[k]&&!(SHOP[k]&&k!=='coins1000'&&S.owned[k])){rbBuy(k)}}
@@ -661,7 +705,7 @@ function renderAdm(){
   }
   h+='<button class="btn x" id="adClose">닫기</button>';
   o.innerHTML=h;
-  const sendT=(r)=>{const t=cleanTheme($('atIn').value);if(!t){toast('주제를 써 주세요','#f87171');return}adminTheme[SL(r)]=t;sendG({g:1,k:'atheme',s:SL(r),t});toast('✅ 주제를 바꿨어요: '+t,'#4ade80');renderAdm()};
+  const sendT=(r)=>{const t=cleanTheme($('atIn').value);if(!t){toast('주제를 써 주세요','#f87171');return}adminTheme[SL(r)]=t;if(inFrame&&!gMy())post({type:'sablox-sd-theme-set',s:SL(r),t,kind:'a'});sendG({g:1,k:'atheme',s:SL(r),t});if(inFrame)post({type:'sablox-sd-theme-set',s:SL(r),t,kind:'a'});toast('✅ 주제를 바꿨어요: '+t,'#4ade80');renderAdm()};
   $('atNow').onclick=()=>sendT(cur.r);$('atNext').onclick=()=>sendT(cur.r+1);
   $('adClose').onclick=closeAdm;
   o.querySelectorAll('button[data-sp]').forEach(b=>b.onclick=()=>startSpec(b.dataset.sp));
@@ -703,7 +747,7 @@ function boot(){
 }
 addEventListener('resize',fitView);
 boot();
-window.__sd={themeOf,SL,custom,adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
+window.__sd={addTime,INS,themeOf,SL,custom,adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
 
 /* ===== 광고 보상 + IB 이야기 ===== */
 if(window.SBXAD)SBXAD.mount({game:'speeddraw',text:()=>'🪙 코인 150개',give:()=>{S.coins+=150;save();return '🪙 코인 150개!'},
