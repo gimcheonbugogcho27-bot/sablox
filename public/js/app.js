@@ -176,29 +176,47 @@
 
   /* ---------- 게임 실행 + 게임과 대화 (아바타·저장) ---------- */
   const eggRoom = () => { try { return localStorage.getItem('egg_room') || ''; } catch (e) { return ''; } };
-  let mpSuffix = 'm3', joinRoom = null;
+  let mpSuffix = 'm3', joinRoom = null, mpInst = 1, mpWant = 1;
   const curRoom = () => (curGame === 'egg' ? eggRoom() : curGame === 'speeddraw' ? mpSuffix : '');
   let presT = null;
-  function pingPresence() { if (user && curGame) sb.rpc('set_presence', { p_game: curGame, p_room: curRoom() }).then(() => {}, () => {}); }
+  function pingPresence() { if (user && curGame) sb.rpc('set_presence', { p_game: curGame, p_room: curRoom() + (curGame === 'speeddraw' && mpInst > 1 ? '~' + mpInst : '') }).then(() => {}, () => {}); }
   function startPresence() { clearInterval(presT); pingPresence(); presT = setInterval(pingPresence, 20000); }
   function stopPresence() { mpStop(); clearInterval(presT); presT = null; if (user) sb.rpc('set_presence', { p_game: null, p_room: '' }).then(() => {}, () => {}); }
 
   /* ---------- 멀티플레이 중계 (Supabase Realtime) ---------- */
   const MP_MAX = 8;
   let mpCh = null, mpPeers = {}, mpTimer = null, mpChecked = false;
+  let gCh = null;
+  function gJoin() {
+    if (gCh) return;
+    const me = user.id, ch = sb.channel('mp:speeddraw:global', { config: { broadcast: { self: false } } });
+    gCh = ch;
+    ch.on('broadcast', { event: 'g' }, ({ payload }) => {
+      if (!payload || payload.id === me || typeof payload.d !== 'string') return;
+      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-data', from: payload.id, name: String(payload.name || '').slice(0, 14), d: payload.d, adm: !!payload.adm, g: 1 }, '*'); } catch (e) { /* 무시 */ }
+    });
+    ch.subscribe();
+  }
+  function gSend(d) {
+    if (!gCh || !user || typeof d.d !== 'string' || d.d.length > 2000) return;
+    try { gCh.send({ type: 'broadcast', event: 'g', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', d: d.d, adm: isAdmin() } }); } catch (e) { /* 무시 */ }
+  }
   function mpStop() {
+    if (gCh) { try { gCh.unsubscribe(); sb.removeChannel(gCh); } catch (e) { /* 무시 */ } gCh = null; }
     clearInterval(mpTimer); mpTimer = null; mpPeers = {};
     if (mpCh) { try { mpCh.unsubscribe(); sb.removeChannel(mpCh); } catch (e) { /* 무시 */ } mpCh = null; }
   }
   function mpStart() {
     mpStop();
     if (!user || !sb || !curGame || curGame === 'blockblast' || curGame === 'egg') return;
-    mpJoin(1);
+    mpJoin(mpWant > 0 ? mpWant : 1); mpWant = 1;
+    if (curGame === 'speeddraw') gJoin();
   }
   function mpJoin(n) {
     const game = curGame, me = user.id;
     const ch = sb.channel(`mp:${game}:${curRoom()}:${n}`, { config: { broadcast: { self: false }, presence: { key: me } } });
     mpCh = ch; mpChecked = false; mpPeers = {};
+    if (mpInst !== n) { mpInst = n; pingPresence(); }
     ch.on('broadcast', { event: 's' }, ({ payload }) => {
       if (!payload || payload.id === me || !Array.isArray(payload.p)) return;
       const old = mpPeers[payload.id]; let av = old && old.av;
@@ -357,7 +375,8 @@
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
     joinRoom = null;
-    if (g.key === 'speeddraw') { const rm = typeof room === 'string' ? room.replace(/[^a-z0-9]/g, '').slice(0, 6) : ''; mpSuffix = rm || 'm3'; joinRoom = rm || null; }
+    mpInst = 1; mpWant = 1;
+    if (g.key === 'speeddraw') { const parts = typeof room === 'string' ? room.split('~') : ['']; const rm = parts[0].replace(/[^a-z0-9]/g, '').slice(0, 6); mpSuffix = rm || 'm3'; joinRoom = rm || null; const w = parseInt(parts[1], 10); if (w > 1 && w <= 30) { mpWant = w; mpInst = w; } }
     $('btn-ad').classList.add('hidden');
     $('btn-ib').classList.add('hidden');
     startPresence();
@@ -430,7 +449,8 @@
     if (d.type === 'sablox-mp-state') mpSend(d);
     else if (d.type === 'sablox-mp-event') mpEvent(d);
     else if (d.type === 'sablox-mp-data') mpData(d);
-    else if (d.type === 'sablox-mp-room' && curGame === 'speeddraw') { const m = String(d.mode || 'm3').replace(/[^a-z0-9]/g, '').slice(0, 6) || 'm3'; if (m !== mpSuffix) { mpSuffix = m; mpStart(); pingPresence(); } }
+    else if (d.type === 'sablox-mp-gdata') gSend(d);
+    else if (d.type === 'sablox-mp-room' && curGame === 'speeddraw') { const m = String(d.mode || 'm3').replace(/[^a-z0-9]/g, '').slice(0, 6) || 'm3'; if (m !== mpSuffix) { mpSuffix = m; mpInst = 1; mpWant = 1; mpStart(); pingPresence(); } }
     else if (d.type === 'sablox-ready') sendInit(e.source);
     else if (curGame === 'speed' && typeof d.type === 'string' && d.type.indexOf('bw2:') === 0 && d.type !== 'bw2:leaderboard-request' && d.type.slice(-8) === '-request') handleSpeedAdmin(d);
     else if (d.type === 'bw2:leaderboard-request' && user && curGame === 'speed') {

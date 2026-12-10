@@ -97,9 +97,11 @@ const LOB=+(new URLSearchParams(location.search).get('lob')||40),REV=8,UP=5,VOTE
 const hash=n=>{let h=Math.imul(n^0x9e3779b9,0x85ebca6b);h^=h>>>13;h=Math.imul(h,0xc2b2ae35);return (h^(h>>>16))>>>0};
 const custom={};
 const nextTarget=()=>cur.ph==='lob'?cur.r:cur.r+1;
-const customOf=r=>{const c=custom[r];if(!c)return null;const k=Object.keys(c).sort()[0];return k?c[k]:null};
+const cycMs=()=>{const m=modeOf(S.mode);return (LOB+REV+m.d+UP+VOTE+RES)*1000};
+const SL=r=>Math.floor((r*cycMs()+(LOB+REV)*1000)/120000);
+const customOf=r=>{const c=custom[SL(r)];if(!c)return null;const k=Object.keys(c).sort()[0];return k?c[k]:null};
 const adminTheme={};
-const themeOf=r=>adminTheme[r]||customOf(r)||THEMES[hash(r)%THEMES.length];
+const themeOf=r=>{const s=SL(r);return adminTheme[s]||customOf(r)||THEMES[hash(s)%THEMES.length]};
 const BAD=['씨발','시발','개새','병신','좆','지랄','fuck','shit','섹스','sex','야동','자살','죽어'];
 function cleanTheme(t){t=String(t||'').replace(/[<>&"'`]/g,'').replace(/\s+/g,' ').trim().slice(0,20);const n=t.toLowerCase().replace(/[\s.\-_*]/g,'');if(!t||BAD.some(b=>n.indexOf(b)>=0))return '';return t}
 const QP=new URLSearchParams(location.search),SKEW=+(QP.get('skew')||0),DUR=+(QP.get('dur')||0);
@@ -280,13 +282,22 @@ addEventListener('message',e=>{
 function announceRoom(){if(inFrame)post({type:'sablox-mp-room',mode:S.mode})}
 function reserveTheme(raw){
   const t=cleanTheme(raw);if(!t){toast('주제를 다시 써 주세요 (20자 이하, 바른 말만!)','#f87171');return}
-  const r=nextTarget();custom[r]=custom[r]||{};if(custom[r][ME.id]){toast('이번 라운드에는 이미 주제를 정했어요');return}
+  const r=nextTarget(),sl=SL(r);custom[sl]=custom[sl]||{};if(custom[sl][ME.id]){toast('이번 라운드에는 이미 주제를 정했어요');return}
   const md=modeOf(S.mode);
   if(md.priv||ME.admin||!inFrame){applyTheme(r,t)}
   else{const id='t'+Date.now()+Math.random();pendBuy={id,k:'theme',t,r};post({type:'sablox-spend',game:'speeddraw',item:'theme',amount:35,reqId:id})}
 }
-function applyTheme(r,t){custom[r]=custom[r]||{};custom[r][ME.id]=t;send({k:'theme',r,t});toast('✅ 다음 라운드 주제: '+t,'#4ade80');if(menuOpen)renderMenu()}
+const gMy=()=>modeOf(S.mode).priv?S.mode:'';
+function sendG(o){if(!inFrame)return;if(gMy())o.rm=gMy();let s;try{s=JSON.stringify(o)}catch(e){return}if(s.length<1900)post({type:'sablox-mp-gdata',d:s})}
+function gNet(from,m,adm){
+  if((m.rm||'')!==gMy())return;
+  const base=SL(cur.r);if(!Number.isInteger(m.s)||m.s>base+12)return;
+  if(m.k==='theme'&&typeof m.t==='string'&&(m.s>base||(m.s===base&&cur.ph==='lob'))){const t=cleanTheme(m.t);custom[m.s]=custom[m.s]||{};if(t&&!custom[m.s][from])custom[m.s][from]=t}
+  else if(m.k==='atheme'&&adm&&typeof m.t==='string'&&m.s>=base){const t=cleanTheme(m.t);if(t){adminTheme[m.s]=t;toast('🛡️ 관리자가 주제를 바꿨어요: '+t,'#fbbf24');if(m.s===base&&cur.ph==='rev')$('revTheme').textContent=t}}
+}
+function applyTheme(r,t){const sl=SL(r);custom[sl]=custom[sl]||{};custom[sl][ME.id]=t;sendG({g:1,k:'theme',s:sl,t});toast('✅ 다음 라운드 주제: '+t,'#4ade80');if(menuOpen)renderMenu()}
 function onNet(from,name,m,adm){
+  if(m&&typeof m==='object'&&m.g){gNet(from,m,adm);return}
   if(!m||typeof m!=='object'||!Number.isInteger(m.r))return;
   if(adminNet(from,m,adm))return;
   if(m.r<cur.r-1||m.r>cur.r+1)return;if(m.k!=='theme')mkR(m.r);
@@ -296,8 +307,7 @@ function onNet(from,name,m,adm){
     (votes[m.r][m.to]=votes[m.r][m.to]||{})[from]=m.s|0;
   }else if(m.k==='rep'&&typeof m.to==='string'){
     (reps[m.r][m.to]=reps[m.r][m.to]||{})[from]=1;if(cur.ph==='vote')buildVote();
-  }else if(m.k==='theme'&&(m.r>cur.r||(m.r===cur.r&&cur.ph==='lob'))&&typeof m.t==='string'){
-    const t=cleanTheme(m.t);custom[m.r]=custom[m.r]||{};if(t&&!custom[m.r][from])custom[m.r][from]=t;
+  }else if(false){
   }else if(m.k==='ask'){
     if(myFull&&myArtRound===m.r&&arts[m.r]&&arts[m.r][ME.id])setTimeout(()=>send({k:'art',r:m.r,img:arts[m.r][ME.id].img}),Math.random()*1500);
   }
@@ -379,8 +389,8 @@ function onPhase(){
   }else if(cur.ph==='up'){submitArt();if(menuOpen)closeMenu();toast('⏱️ 시간 종료! 작품을 올렸어요')}
   else if(cur.ph==='vote'){mkR(cur.r);if(!inked&&myArtRound!==cur.r){/* 중간 합류: 다른 작품 요청 */}send({k:'ask',r:cur.r});buildVote();$('oVote').classList.add('on');if(menuOpen)closeMenu()}
   else if(cur.ph==='res'){mkR(cur.r);showResults();$('oRes').classList.add('on');if(menuOpen)closeMenu()}
-  {const nt=nextTarget();if((cur.ph==='vote'||cur.ph==='res'||cur.ph==='lob')&&custom[nt]&&custom[nt][ME.id])send({k:'theme',r:nt,t:custom[nt][ME.id]})}
-  Object.keys(custom).forEach(k=>{if(+k<cur.r-1)delete custom[k]});
+  {const nt=SL(nextTarget());if((cur.ph==='vote'||cur.ph==='res'||cur.ph==='lob')&&custom[nt]&&custom[nt][ME.id])sendG({g:1,k:'theme',s:nt,t:custom[nt][ME.id]})}
+  Object.keys(custom).forEach(k=>{if(+k<SL(cur.r)-1)delete custom[k]});Object.keys(adminTheme).forEach(k=>{if(+k<SL(cur.r)-1)delete adminTheme[k]});
   // 오래된 라운드 정리
   Object.keys(arts).forEach(k=>{if(+k<cur.r-2){delete arts[k];delete votes[k];delete reps[k]}});
 }
@@ -418,7 +428,7 @@ function renderMenu(){
   $('mtabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{mtab=b.dataset.k;renderMenu()});
   const m=$('mbody');
   if(mtab==='theme'){
-    const md=modeOf(S.mode),mine=custom[nextTarget()]&&custom[nextTarget()][ME.id];
+    const md=modeOf(S.mode),mine=custom[SL(nextTarget())]&&custom[SL(nextTarget())][ME.id];
     m.innerHTML='<b>✍️ 다음 라운드 주제 정하기</b><div class="sub" style="text-align:left;margin:4px 0">'+(md.priv||ME.admin?'비공개 방(또는 관리자)에서는 <b>무료</b>예요!':'공개 서버에서는 <b>R$ 35</b>가 들어요. (비공개 방에서는 무료)')+'<br>모두가 다음 라운드에 이 주제로 그려요. 여러 명이 정하면 한 명의 주제가 뽑혀요. 20자 이하, 바르고 고운 말만 써요.</div>'+
       (customOf(nextTarget())?'<div class="row"><span>예약된 다음 주제</span><b>'+customOf(nextTarget())+'</b></div>':'')+
       '<input id="thIn" maxlength="20" placeholder="예) 우리 학교 급식" style="width:100%;padding:11px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff;font-size:15px;margin-top:8px"><button class="btn g" id="thGo" style="width:100%;margin:8px 0 0" '+(mine?'disabled':'')+'>'+(mine?'이번 라운드는 이미 정했어요':(md.priv||ME.admin||!inFrame?'다음 주제로 정하기 (무료)':'다음 주제로 정하기 (R$ 35)'))+'</button>';
@@ -614,7 +624,6 @@ function drawBoard(){
 let admOpen=false,specTarget=null,specTimer=null,specUntil=0,specBy=null,lastEditToast=0,peerKey='';
 function admInit(){$('btnAdm').style.display=ME.admin?'':'none';$('btnAdm').onclick=()=>admOpen?closeAdm():openAdm()}
 function adminNet(from,m,adm){
-  if(m.k==='atheme'&&adm&&typeof m.t==='string'&&(m.r===cur.r||m.r===cur.r+1)){const t=cleanTheme(m.t);if(t){adminTheme[m.r]=t;toast('🛡️ 관리자가 주제를 바꿨어요: '+t,'#fbbf24');if(m.r===cur.r&&cur.ph==='rev')$('revTheme').textContent=t}return true}
   if(m.k==='spec'&&adm&&m.to===ME.id){specUntil=Date.now()+6000;specBy=from;return true}
   if(m.k==='aedit'&&adm&&m.to===ME.id&&Array.isArray(m.ops)){if(cur.ph==='draw')applyOps(m.ops.slice(0,60));return true}
   if(m.k==='live'&&m.to===ME.id&&ME.admin&&from===specTarget&&typeof m.img==='string'&&m.img.indexOf('data:image/jpeg')===0){const im=$('specImg');if(im){im.src=m.img;const l=$('specInfo');if(l)l.textContent='단계: '+({lob:'로비',rev:'주제 공개',draw:'그리는 중',up:'제출',vote:'투표',res:'결과'}[m.ph]||m.ph)+' · 갱신 '+new Date().toLocaleTimeString('ko-KR')}return true}
@@ -652,7 +661,7 @@ function renderAdm(){
   }
   h+='<button class="btn x" id="adClose">닫기</button>';
   o.innerHTML=h;
-  const sendT=(r)=>{const t=cleanTheme($('atIn').value);if(!t){toast('주제를 써 주세요','#f87171');return}adminTheme[r]=t;send({k:'atheme',r,t});toast('✅ 주제를 바꿨어요: '+t,'#4ade80');renderAdm()};
+  const sendT=(r)=>{const t=cleanTheme($('atIn').value);if(!t){toast('주제를 써 주세요','#f87171');return}adminTheme[SL(r)]=t;sendG({g:1,k:'atheme',s:SL(r),t});toast('✅ 주제를 바꿨어요: '+t,'#4ade80');renderAdm()};
   $('atNow').onclick=()=>sendT(cur.r);$('atNext').onclick=()=>sendT(cur.r+1);
   $('adClose').onclick=closeAdm;
   o.querySelectorAll('button[data-sp]').forEach(b=>b.onclick=()=>startSpec(b.dataset.sp));
@@ -694,7 +703,7 @@ function boot(){
 }
 addEventListener('resize',fitView);
 boot();
-window.__sd={adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
+window.__sd={themeOf,SL,custom,adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
 
 /* ===== 광고 보상 + IB 이야기 ===== */
 if(window.SBXAD)SBXAD.mount({game:'speeddraw',text:()=>'🪙 코인 150개',give:()=>{S.coins+=150;save();return '🪙 코인 150개!'},
