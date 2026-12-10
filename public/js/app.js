@@ -176,7 +176,7 @@
 
   /* ---------- 게임 실행 + 게임과 대화 (아바타·저장) ---------- */
   const eggRoom = () => { try { return localStorage.getItem('egg_room') || ''; } catch (e) { return ''; } };
-  let mpSuffix = 'm3';
+  let mpSuffix = 'm3', joinRoom = null;
   const curRoom = () => (curGame === 'egg' ? eggRoom() : curGame === 'speeddraw' ? mpSuffix : '');
   let presT = null;
   function pingPresence() { if (user && curGame) sb.rpc('set_presence', { p_game: curGame, p_room: curRoom() }).then(() => {}, () => {}); }
@@ -351,7 +351,8 @@
   function launch(g, room) {
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
-    if (g.key === 'speeddraw') mpSuffix = 'm3';
+    joinRoom = null;
+    if (g.key === 'speeddraw') { const rm = typeof room === 'string' ? room.replace(/[^a-z0-9]/g, '').slice(0, 6) : ''; mpSuffix = rm || 'm3'; joinRoom = rm || null; }
     $('btn-ad').classList.add('hidden');
     $('btn-ib').classList.add('hidden');
     startPresence();
@@ -412,7 +413,7 @@
       save = data ? data.data : null;
     } catch (e) { /* 저장이 없어도 게임은 시작 */ }
     const name = (profile && profile.display_name) || '';
-    win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username, isAdmin: isAdmin() }, avatar, save, robux: (profile && profile.robux) || 0 }, '*');
+    win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username, isAdmin: isAdmin() }, avatar, save, robux: (profile && profile.robux) || 0, joinRoom }, '*');
     win.postMessage({ type: 'bw2:account', isAdmin: isAdmin(), towerAdmin: isAdmin(), players: [] }, '*');
     win.postMessage({ type: 'sablox-avatar', avatar, name }, '*');
     deliverGrants(win, curGame);
@@ -424,7 +425,7 @@
     if (d.type === 'sablox-mp-state') mpSend(d);
     else if (d.type === 'sablox-mp-event') mpEvent(d);
     else if (d.type === 'sablox-mp-data') mpData(d);
-    else if (d.type === 'sablox-mp-room' && curGame === 'speeddraw') { const m = String(d.mode || 'm3').replace(/[^a-z0-9]/g, '').slice(0, 6) || 'm3'; if (m !== mpSuffix) { mpSuffix = m; mpStart(); } }
+    else if (d.type === 'sablox-mp-room' && curGame === 'speeddraw') { const m = String(d.mode || 'm3').replace(/[^a-z0-9]/g, '').slice(0, 6) || 'm3'; if (m !== mpSuffix) { mpSuffix = m; mpStart(); pingPresence(); } }
     else if (d.type === 'sablox-ready') sendInit(e.source);
     else if (curGame === 'speed' && typeof d.type === 'string' && d.type.indexOf('bw2:') === 0 && d.type !== 'bw2:leaderboard-request' && d.type.slice(-8) === '-request') handleSpeedAdmin(d);
     else if (d.type === 'bw2:leaderboard-request' && user && curGame === 'speed') {
@@ -939,7 +940,7 @@
     const g = GAMES.find(x => x.key === u.game);
     if (!g) return msg('fr-msg', '이 게임으로는 이동할 수 없어요.');
     $('friends-box').style.display = 'none'; clearInterval(frTimer);
-    launch(g, g.key === 'egg' ? (u.room || '') : undefined);
+    launch(g, g.key === 'egg' || g.key === 'speeddraw' ? (u.room || '') : undefined);
   }
   function openFriends() {
     $('friends-box').style.display = 'flex'; msg('fr-msg', ''); $('fr-q').value = ''; $('fr-results').innerHTML = '';

@@ -264,6 +264,11 @@ addEventListener('message',e=>{
     if(d.user){ME={id:d.user.id||'me',name:d.user.name||'나',admin:!!d.user.isAdmin}}
     if(d.save&&typeof d.save==='object')S=Object.assign(S,d.save);
     S.mode=modeOf(S.mode)===MODES.m3&&S.mode!=='m3'?'m3':S.mode;
+    if(typeof d.joinRoom==='string'&&d.joinRoom&&modeOf(d.joinRoom)!==MODES.m3||d.joinRoom==='m3'){          // 친구 서버로 입장
+      const jm=modeOf(d.joinRoom);
+      if(jm.star&&S.stars<jm.star&&!ME.admin){toast('프로 서버는 별 '+jm.star+'개 이상이 필요해서 3분 서버로 들어왔어요','#f87171')}
+      else{S.mode=d.joinRoom;toast('👥 친구 서버로 들어왔어요: '+jm.n,'#4ade80')}
+    }
     announceRoom();buildPal();syncTools();admInit();window.__sdReady=1;
   }else if(d.type==='sablox-mp-peers'){peers=d.peers||[];$('pc').textContent='👥 '+(peers.length+1);admPeersChanged()}
   else if(d.type==='sablox-mp-data'&&typeof d.d==='string'){let m;try{m=JSON.parse(d.d)}catch(x){return}onNet(d.from,d.name,m,!!d.adm)}
