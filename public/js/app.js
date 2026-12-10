@@ -188,7 +188,7 @@
   function stopPresence() { mpStop(); clearInterval(presT); presT = null; if (user) sb.rpc('set_presence', { p_game: null, p_room: '' }).then(() => {}, () => {}); }
 
   /* ---------- 멀티플레이 중계 (Supabase Realtime) ---------- */
-  const MP_MAX = 8;
+  const MP_MAX = 6;
   let mpCh = null, mpPeers = {}, mpTimer = null, mpChecked = false;
   let gCh = null;
   function gJoin() {

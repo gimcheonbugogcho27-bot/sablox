@@ -138,7 +138,7 @@
     if (k === lastSent && now - lastT < 1500) return;
     lastSent = k; lastT = now;
     try { parent.postMessage({ type: 'sablox-mp-state', game, p: r }, '*'); } catch (e) { /* 무시 */ }
-  }, 125);
+  }, 250);
 
   /* 그리기 */
   let last = performance.now();
