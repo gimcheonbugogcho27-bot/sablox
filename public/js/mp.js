@@ -46,16 +46,42 @@
   function mkGhost(name) {
     const g = new T.Group();
     const col = 'hsl(' + hueOf(name) + ',70%,55%)';
-    const part = (c, sx, sy, sz, x, y, z) => { const m = new T.Mesh(BOX, new T.MeshLambertMaterial({ color: c })); m.scale.set(sx, sy, sz); m.position.set(x, y, z); g.add(m); return m; };
-    g.userData.legL = part('#1e3a8a', .34, .8, .36, -.19, .4, 0);
-    g.userData.legR = part('#1e3a8a', .34, .8, .36, .19, .4, 0);
-    part(col, .78, .8, .42, 0, 1.2, 0);
-    g.userData.armL = part('#fcd34d', .24, .75, .26, -.52, 1.2, 0);
-    g.userData.armR = part('#fcd34d', .24, .75, .26, .52, 1.2, 0);
-    part('#fcd34d', .5, .5, .5, 0, 1.86, 0);
-    const f = part('#111', .3, .08, .02, 0, 1.8, -.26); f.material = new T.MeshBasicMaterial({ color: '#111' });
+    const mat = c => new T.MeshLambertMaterial({ color: c });
+    const body = new T.Mesh(BOX, mat(col)); body.scale.set(.8, .9, .4); body.position.y = 1.15; g.add(body);
+    const head = new T.Mesh(BOX, mat('#fcd34d')); head.scale.set(.6, .6, .6); head.position.y = 1.9; g.add(head);
+    const legGeo = new T.BoxGeometry(.34, .7, .34); legGeo.translate(0, -.35, 0);
+    const armGeo = new T.BoxGeometry(.26, .8, .26); armGeo.translate(0, -.35, 0);
+    const legs = [-.2, .2].map(x => { const l = new T.Mesh(legGeo, mat('#1e3a8a')); l.position.set(x, .7, 0); g.add(l); return l; });
+    const arms = [-.58, .58].map(x => { const a = new T.Mesh(armGeo, mat('#fcd34d')); a.position.set(x, 1.5, 0); g.add(a); return a; });
+    const f = new T.Mesh(BOX, new T.MeshBasicMaterial({ color: '#111' })); f.scale.set(.3, .08, .02); f.position.set(0, 1.86, -.31); g.add(f);
+    g.userData = { legL: legs[0], legR: legs[1], armL: arms[0], armR: arms[1], legs, arms, head, body, f };
     const tag = label(name); tag.position.y = 2.7; g.add(tag);
     return g;
+  }
+  /* 다른 사람이 꾸민 아바타를 그대로 입혀요 (플랫폼의 SABLOX_AV 모듈 사용) */
+  function loadAV(cb) {
+    if (window.SABLOX_AV) return cb();
+    if (loadAV.q) { loadAV.q.push(cb); return; }
+    loadAV.q = [cb];
+    const sc = document.createElement('script'); sc.src = '/js/avatar-items.js?v=5';
+    sc.onload = () => { const q = loadAV.q; loadAV.q = null; q.forEach(f => f()); };
+    sc.onerror = () => { loadAV.q = null; };
+    document.head.appendChild(sc);
+  }
+  function dressGhost(q) {
+    const g = q.g, u = g.userData;
+    if (!q.av || !window.SABLOX_AV) return;
+    try {
+      if (!q.rig) {
+        q.rig = { front: 1, pants: '#1e3a8a',
+          head: { parent: g, pos: [0, 1.9, 0], size: .6 },
+          body: { parent: g, pos: [0, 1.15, 0], u: .8, hh: .45 / .8, dd: .2 / .8 },
+          hand: { parent: g, pos: [.58, .85, .1], u: .8 },
+          meshes: { skin: [u.head], torso: [u.body], frontIdx: 4, armsFull: u.arms, legs: u.legs } };
+        if (u.f) u.f.visible = false;
+      }
+      SABLOX_AV.apply(T, q.rig, q.av);
+    } catch (e) { /* 기본 모습 */ }
   }
   const root = new T.Group();
   root.name = 'sbx-peers';
@@ -84,6 +110,10 @@
       let q = peers[p.id];
       if (!q) { q = peers[p.id] = { g: mkGhost(String(p.name || '플레이어').slice(0, 12)), first: true, name: p.name }; root.add(q.g); }
       q.tx = p.p[0]; q.ty = p.p[1]; q.tz = p.p[2]; q.try = p.p[3]; q.seen = now;
+      if (p.av && typeof p.av === 'object') {
+        const sg = JSON.stringify(p.av);
+        if (q.avs !== sg) { q.avs = sg; q.av = p.av; loadAV(() => { if (peers[p.id] === q) dressGhost(q); }); }
+      }
       if (q.first) { q.g.position.set(q.tx, q.ty, q.tz); q.g.rotation.y = q.try; q.first = false; }
     }
     for (const id in peers) if (!seen[id]) { root.remove(peers[id].g); delete peers[id]; }

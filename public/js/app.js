@@ -201,7 +201,9 @@
     mpCh = ch; mpChecked = false; mpPeers = {};
     ch.on('broadcast', { event: 's' }, ({ payload }) => {
       if (!payload || payload.id === me || !Array.isArray(payload.p)) return;
-      mpPeers[payload.id] = { id: payload.id, name: String(payload.name || '').slice(0, 14), p: payload.p.slice(0, 4).map(Number), seen: Date.now() };
+      const old = mpPeers[payload.id]; let av = old && old.av;
+      if (payload.av && typeof payload.av === 'object') { av = {}; Object.keys(payload.av).slice(0, 16).forEach(k => { const v = payload.av[k]; if (typeof v === 'string' && v.length <= 40) av[k] = v.replace(/[^\w.#-]/g, ''); else if (v === null) av[k] = null; }); }
+      mpPeers[payload.id] = { id: payload.id, name: String(payload.name || '').slice(0, 14), p: payload.p.slice(0, 4).map(Number), av, seen: Date.now() };
     });
     ch.on('broadcast', { event: 'e' }, ({ payload }) => {
       if (!payload || payload.id === me || !payload.ev || typeof payload.ev !== 'object') return;
@@ -234,9 +236,11 @@
     if (!mpCh || !user || typeof d.d !== 'string' || d.d.length > 45000) return;
     try { mpCh.send({ type: 'broadcast', event: 'd', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', d: d.d, adm: isAdmin() } }); } catch (e) { /* 무시 */ }
   }
+  let mpAvT = 0;
   function mpSend(d) {
     if (!mpCh || !user || !Array.isArray(d.p)) return;
-    try { mpCh.send({ type: 'broadcast', event: 's', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', p: d.p.slice(0, 4).map(v => Math.round(Number(v) * 20) / 20) } }); } catch (e) { /* 무시 */ }
+    const now2 = Date.now();
+    try { mpCh.send({ type: 'broadcast', event: 's', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', p: d.p.slice(0, 4).map(v => Math.round(Number(v) * 20) / 20), av: (now2 - mpAvT > 4000 ? (mpAvT = now2, avatar) : undefined) } }); } catch (e) { /* 무시 */ }
   }
   /* ---------- 게임 상세 화면: 초록 '플레이' 버튼을 눌러야 입장해요 ---------- */
   let friendsCache = [], detailGame = null, detailTab = 'about';
@@ -272,6 +276,7 @@
         const r = document.createElement('div'); r.className = 'gd-row';
         const t = document.createElement('span'); t.textContent = '🟢 ' + (u.display_name || u.username) + (u.room ? ' · ' + u.room : '');
         const b = document.createElement('button'); b.textContent = '함께하기'; b.onclick = () => joinFriend(u);
+        const th = u.config && avatarThumb(u.config); if (th) { const im = document.createElement('img'); im.src = th; im.alt = ''; im.style.cssText = 'width:40px;height:40px;border-radius:10px;margin-right:8px;object-fit:cover;object-position:50% 20%;background:rgba(255,255,255,.1)'; r.appendChild(im); t.style.flex = '1'; }
         r.appendChild(t); r.appendChild(b); box.appendChild(r);
       });
     }
@@ -723,6 +728,32 @@
     pv.renderer.render(pv.scene, pv.camera);
     pv.raf = requestAnimationFrame(previewLoop);
   }
+  /* 친구의 실제 아바타를 작은 그림으로 만들어 둬요 (같은 모습은 다시 안 그려요) */
+  const thumbCache = {};
+  let thumbR = null;
+  function avatarThumb(cfg) {
+    if (!cfg || !window.THREE) return null;
+    let key; try { key = JSON.stringify(cfg); } catch (e) { return null; }
+    if (thumbCache[key]) return thumbCache[key];
+    try {
+      if (!thumbR) {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+        const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+        renderer.setSize(128, 128, false);
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+        camera.position.set(0, 2.5, 8.6); camera.lookAt(0, 2.15, 0);
+        scene.add(new THREE.HemisphereLight(0xdfeaff, 0x3a3f66, 0.85));
+        const sun = new THREE.DirectionalLight(0xffffff, 0.95); sun.position.set(3, 6, 5); scene.add(sun);
+        const fig = AV.makeFigure(THREE); scene.add(fig.root);
+        thumbR = { renderer, scene, camera, fig };
+      }
+      AV.apply(THREE, thumbR.fig.rig, AV.normalize(cfg));
+      thumbR.renderer.render(thumbR.scene, thumbR.camera);
+      return (thumbCache[key] = thumbR.renderer.domElement.toDataURL('image/png'));
+    } catch (e) { return null; }
+  }
+  const faceOf = u => { const t = u.config && avatarThumb(u.config); return t ? `<img src="${t}" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 22%;transform:scale(1.5);transform-origin:50% 26%;border-radius:50%">` : faceSvg(u.skin, u.hair); };
   function openAvatar() {
     show('avatar');
     setRobux();
@@ -858,11 +889,12 @@
   const gameTitle = k => (GAMES.find(g => g.key === k) || {}).title || k;
   let frTimer = null, frSearchT = null;
   function frBtn(label, fn, cls) { const b = document.createElement('button'); b.type = 'button'; b.className = cls || 'ghost'; b.textContent = label; b.style.padding = '4px 10px'; b.onclick = fn; return b; }
-  function frRow(title, sub) {
+  function frRow(title, sub, u) {
     const r = document.createElement('div');
     r.style.cssText = 'display:flex;align-items:center;gap:8px;justify-content:space-between;background:rgba(255,255,255,.08);border-radius:10px;padding:8px 10px';
-    const t = document.createElement('div'); t.style.cssText = 'min-width:0;font-size:13px';
+    const t = document.createElement('div'); t.style.cssText = 'min-width:0;font-size:13px;flex:1';
     const b = document.createElement('b'); b.textContent = title; t.appendChild(b);
+    if (u && u.config) { const th = avatarThumb(u.config); if (th) { const im = document.createElement('img'); im.src = th; im.alt = ''; im.style.cssText = 'width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.12);flex:0 0 auto;object-fit:cover;object-position:50% 20%'; r.appendChild(im); } }
     if (sub) { const s2 = document.createElement('div'); s2.style.cssText = 'font-size:11px;opacity:.8'; s2.textContent = sub; t.appendChild(s2); }
     const act = document.createElement('div'); act.style.cssText = 'display:flex;gap:6px;flex:0 0 auto';
     r.appendChild(t); r.appendChild(act); r.act = act; return r;
@@ -884,7 +916,7 @@
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'fr-item' + (u.online ? '' : ' off');
       b.title = u.online && u.game ? `${gameTitle(u.game)} 하는 중` : '오프라인';
-      b.innerHTML = `<span class="fr-face">${faceSvg(u.skin, u.hair)}${u.online ? '<i></i>' : ''}</span><small></small>`;
+      b.innerHTML = `<span class="fr-face" style="overflow:hidden">${faceOf(u)}${u.online ? '<i></i>' : ''}</span><small></small>`;
       b.querySelector('small').textContent = u.display_name || u.username;
       b.onclick = () => {
         const nm = u.display_name || u.username;
@@ -911,7 +943,7 @@
     });
     if (!fr.length && !out.length) cl.innerHTML = '<small style="opacity:.6">아직 친구가 없어요. 위에서 검색해 보세요.</small>';
     fr.forEach(u => {
-      const r = frRow((u.online ? '🟢 ' : '⚪ ') + (u.display_name || u.username), u.online ? `${gameTitle(u.game)} 하는 중${u.room ? ' · ' + u.room : ''}` : '오프라인');
+      const r = frRow((u.online ? '🟢 ' : '⚪ ') + (u.display_name || u.username), u.online ? `${gameTitle(u.game)} 하는 중${u.room ? ' · ' + u.room : ''}` : '오프라인', u);
       if (u.online && u.game) r.act.appendChild(frBtn('함께하기', () => joinFriend(u), 'primary'));
       if (String(u.username).toLowerCase() !== ADMIN_USER) r.act.appendChild(frBtn('삭제', () => { if (confirm((u.display_name || u.username) + ' 님을 친구에서 삭제할까요?')) frMsgAct(sb.rpc('friend_remove', { p_username: u.username })); }));
       cl.appendChild(r);

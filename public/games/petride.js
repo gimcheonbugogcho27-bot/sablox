@@ -844,6 +844,63 @@ function updatePets(dt) {
   };
   follow(mainPet, 0, 0, 0);
   follow(sidePet, 1.2, 0, 1);
+  try { updateRemotePets(dt); } catch (e) { /* 무시 */ }
+}
+
+/* ---------------- 다른 사람의 펫 보이기 (멀티플레이) ---------------- */
+const RPETS = {};
+window.__prd = { S, P, givePet, refreshPets, mount, RPETS, scene, PET };   // 사람 id -> { k, neon, age, rd, g, x, z, y, face, sig }
+let rpetSent = '', rpetT = 0;
+function sendMyPet() {
+  const o = mainPet;
+  const ev = o ? { k: 'pet', pk: o.p.k, n: o.p.neon || 0, a: o.p.age || 0, rd: P.ride ? 1 : 0, fl: o.p.fly ? 1 : 0 } : { k: 'pet', pk: '', n: 0, a: 0, rd: 0, fl: 0 };
+  const sig = JSON.stringify(ev), now = performance.now();
+  if (sig === rpetSent && now - rpetT < 3000) return;
+  rpetSent = sig; rpetT = now;
+  try { parent.postMessage({ type: 'sablox-mp-event', game: 'petride', ev }, '*'); } catch (e) { /* 무시 */ }
+}
+setInterval(() => { try { sendMyPet(); } catch (e) { /* 무시 */ } }, 700);
+window.addEventListener('message', e => {
+  if (e.source !== parent) return;
+  const d = e.data || {};
+  if (d.type !== 'sablox-mp-event' || !d.ev || d.ev.k !== 'pet' || !d.from) return;
+  const ev = d.ev, id = d.from;
+  let r = RPETS[id];
+  const sig = ev.pk + '|' + ev.n + '|' + Math.min(5, ev.a | 0);
+  if (!ev.pk || !PET[ev.pk]) { if (r) { petDispose(r.g); delete RPETS[id]; } return; }
+  if (!r || r.sig !== sig) {
+    const old = r; if (old) petDispose(old.g);
+    const g = buildPet(PET[ev.pk], { neon: ev.n | 0, scale: .58 + Math.min(5, ev.a | 0) * .085 });
+    scene.add(g);
+    r = RPETS[id] = { g, sig, x: old ? old.x : null, z: old ? old.z : null, y: 0, face: old ? old.face : 0, fly: 0 };
+  }
+  r.rd = ev.rd ? 1 : 0; r.fly = ev.fl ? 1 : 0; r.seen = performance.now();
+});
+function updateRemotePets(dt) {
+  if (typeof __sbxPeerPos !== 'function') return;
+  const ids = window.__sbxPeerIds ? window.__sbxPeerIds() : [];
+  for (const id in RPETS) {
+    const r = RPETS[id], pos = ids.indexOf(id) >= 0 ? window.__sbxPeerPos(id) : null;
+    if (!pos || performance.now() - r.seen > 12000) { petDispose(r.g); delete RPETS[id]; continue; }
+    const g = r.g, pu = g.userData, face = pos.ry - Math.PI;
+    let tx, tz, ty;
+    if (r.rd) { tx = pos.x; tz = pos.z; ty = pos.y - (pu.seat * pu.baseScale - .55); }
+    else { tx = pos.x - Math.sin(face) * 3.4; tz = pos.z - Math.cos(face) * 3.4; ty = pos.y; }
+    if (r.x == null) { r.x = tx; r.z = tz; r.y = ty; r.face = face; }
+    const dd = Math.hypot(tx - r.x, tz - r.z);
+    let moving = false;
+    if (r.rd || dd > 40) { r.x = tx; r.z = tz; r.face = face; moving = dd > .05; }
+    else if (dd > .6) {
+      const a = Math.atan2(tx - r.x, tz - r.z), sp = Math.min(dd * 3, 30);
+      r.x += Math.sin(a) * sp * dt; r.z += Math.cos(a) * sp * dt;
+      r.face += angDiff(r.face, a) * Math.min(1, dt * 8); moving = true;
+    } else r.face += angDiff(r.face, face) * Math.min(1, dt * 3);
+    r.y += (ty - r.y) * Math.min(1, dt * 8);
+    const sw = moving ? Math.sin(P.t * 11) * .7 : 0;
+    pu.legs.forEach((l, j) => { l.rotation.x = (j % 2 ? sw : -sw) * (j < 2 ? 1 : -1); });
+    pu.wings.forEach((w, j) => { const f = Math.sin(P.t * 2) * .08; w.rotation.z = j ? -f : f; });
+    g.position.set(r.x, r.y, r.z); g.rotation.y = r.face + Math.PI;
+  }
 }
 
 /* ---------------- 펫 할 일 ---------------- */
