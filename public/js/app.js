@@ -179,7 +179,11 @@
   let mpSuffix = 'm3', joinRoom = null, mpInst = 1, mpWant = 1;
   const curRoom = () => (curGame === 'egg' ? eggRoom() : curGame === 'speeddraw' ? mpSuffix : '');
   let presT = null;
-  function pingPresence() { if (user && curGame) sb.rpc('set_presence', { p_game: curGame, p_room: curRoom() + (curGame === 'speeddraw' && mpInst > 1 ? '~' + mpInst : '') }).then(() => {}, () => {}); }
+  async function sdBanCheck() {
+    try { const { data } = await sb.rpc('sd_ban_status'); if (data > 0) { toast('🚫 관리자에 의해 스피드 드로우 이용이 정지됐어요 (' + data + '분 남음)'); if (curGame === 'speeddraw') leaveGame(); return true; } } catch (e) { /* 무시 */ }
+    return false;
+  }
+  function pingPresence() { if (curGame === 'speeddraw') sdBanCheck(); if (user && curGame) sb.rpc('set_presence', { p_game: curGame, p_room: curRoom() + (curGame === 'speeddraw' && mpInst > 1 ? '~' + mpInst : '') }).then(() => {}, () => {}); }
   function startPresence() { clearInterval(presT); pingPresence(); presT = setInterval(pingPresence, 20000); }
   function stopPresence() { mpStop(); clearInterval(presT); presT = null; if (user) sb.rpc('set_presence', { p_game: null, p_room: '' }).then(() => {}, () => {}); }
 
@@ -371,7 +375,8 @@
       row.appendChild(tx); row.appendChild(btn); box.appendChild(row);
     });
   }
-  function launch(g, room) {
+  async function launch(g, room) {
+    if (g.key === 'speeddraw' && user) { try { const { data } = await sb.rpc('sd_ban_status'); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
     joinRoom = null;
@@ -450,6 +455,14 @@
     else if (d.type === 'sablox-mp-event') mpEvent(d);
     else if (d.type === 'sablox-mp-data') mpData(d);
     else if (d.type === 'sablox-mp-gdata') gSend(d);
+    else if (d.type === 'sablox-sd-ban' && curGame === 'speeddraw' && user && isAdmin()) {
+      let ok = false, err = '';
+      try { const r = await sb.rpc('sd_ban', { p_user: String(d.id || ''), p_minutes: Math.floor(Number(d.min) || 10), p_name: String(d.name || '').slice(0, 20) }); ok = !r.error; err = r.error ? r.error.message : ''; } catch (x) { err = String(x); }
+      try { e.source.postMessage({ type: 'sablox-sd-ban-done', id: d.id, ok, err }, '*'); } catch (x) { /* 무시 */ }
+    }
+    else if (d.type === 'sablox-sd-unban' && curGame === 'speeddraw' && user && isAdmin()) { await sb.rpc('sd_unban', { p_user: String(d.id || '') }); const r = await sb.rpc('sd_ban_list'); try { e.source.postMessage({ type: 'sablox-sd-banlist', rows: r.data || [] }, '*'); } catch (x) { /* 무시 */ } }
+    else if (d.type === 'sablox-sd-banlist-get' && curGame === 'speeddraw' && user && isAdmin()) { const r = await sb.rpc('sd_ban_list'); try { e.source.postMessage({ type: 'sablox-sd-banlist', rows: r.data || [] }, '*'); } catch (x) { /* 무시 */ } }
+    else if (d.type === 'sablox-sd-ban-check' && curGame === 'speeddraw' && user) sdBanCheck();
     else if (d.type === 'sablox-sd-theme-set' && curGame === 'speeddraw' && user) sb.rpc('sd_theme_set', { p_slot: Math.floor(Number(d.s)), p_theme: String(d.t || '').slice(0, 20), p_kind: d.kind === 'a' ? 'a' : 'c' }).then(() => {}, () => {});
     else if (d.type === 'sablox-sd-theme-get' && curGame === 'speeddraw' && user) {
       const r = await sb.rpc('sd_theme_get', { p_from: Math.floor(Number(d.s)) });

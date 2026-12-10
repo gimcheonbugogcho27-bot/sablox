@@ -283,6 +283,8 @@ addEventListener('message',e=>{
     announceRoom();buildPal();syncTools();admInit();window.__sdReady=1;
   }else if(d.type==='sablox-mp-peers'){peers=d.peers||[];$('pc').textContent='👥 '+(peers.length+1);admPeersChanged()}
   else if(d.type==='sablox-sd-themes')onThemeRows(d.rows);
+  else if(d.type==='sablox-sd-ban-done'){if(pendBan&&pendBan.id===d.id){if(d.ok){send({k:'ban',to:d.id,r:cur.r});toast('🚫 '+pendBan.name+' 님을 벤했어요','#f87171');post({type:'sablox-sd-banlist-get'})}else toast('벤 실패: '+(d.err||'오류'),'#f87171');pendBan=null}}
+  else if(d.type==='sablox-sd-banlist'){onBanList(d.rows)}
   else if(d.type==='sablox-mp-data'&&typeof d.d==='string'){let m;try{m=JSON.parse(d.d)}catch(x){return}onNet(d.from,d.name,m,!!d.adm)}
   else if(d.type==='sablox-avatar'){setAvatar(d.avatar)}
   else if(d.type==='sablox-grant'){grant(d.item)}
@@ -319,7 +321,7 @@ function applyTheme(r,t){const sl=SL(r);custom[sl]=custom[sl]||{};custom[sl][ME.
 function onNet(from,name,m,adm){
   if(m&&typeof m==='object'&&m.g){gNet(from,m,adm);return}
   if(!m||typeof m!=='object'||!Number.isInteger(m.r))return;
-  if(m.k==='ext'){if(Number.isFinite(m.X)&&Number.isFinite(m.E)&&m.E>0&&m.E<=EXT_MAX){if(applyExt(m.X,m.E)&&cur.ph==='draw')toast('⏱️ 누군가 시간을 늘렸어요!','#4ade80')}return}
+  if(m.k==='ext'){if(Number.isFinite(m.X)&&Number.isFinite(m.E)&&m.E>0&&m.E<=EXT_MAX){if(applyExt(m.X,m.E)){if(cur.ph==='draw')toast('⏱️ '+String(name||'누군가').slice(0,10)+' 님이 시간을 늘렸어요!','#4ade80');logExt(from,name,Math.round(m.E/60000))}}return}
   if(m.k==='sk'){if(Array.isArray(m.ins))m.ins.slice(0,100).forEach(q=>{if(Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[1]>0&&q[1]<=EXT_MAX)applyExt(q[0],q[1])});return}
   if(adminNet(from,m,adm))return;
   if(m.r<cur.r-1||m.r>cur.r+1)return;if(m.k!=='theme')mkR(m.r);
@@ -449,13 +451,15 @@ function addTime(){
   if(ME.admin||!inFrame){doAddTime(cur.r);return}
   const id='x'+Date.now()+Math.random();pendBuy={id,k:'time',r:cur.r};post({type:'sablox-spend',game:'speeddraw',item:'time',amount:15,reqId:id});
 }
+const extLog=[];
+function logExt(id,name,n){if(!ME.admin)return;extLog.unshift({t:Date.now(),id,name:String(name||'?').slice(0,14),n});if(extLog.length>30)extLog.length=30;toast('🛡️ '+String(name||'?').slice(0,10)+' 님이 시간을 추가했어요','#fbbf24');if(admOpen)renderAdm()}
 function doAddTime(r){
   const c=clock();
   if(r!==c.r||c.ph!=='draw'){toast('그리기 시간이 끝나서 적용되지 않았어요','#f87171');return}
   let X,E;
   if(c.w){X=c.w.X;E=c.w.E+60000}else{X=Math.round(c.nowR+c.left*1000);E=60000}
   if(E>EXT_MAX){toast('이번 판에는 더 늘릴 수 없어요 (최대 3분)','#f87171');return}
-  applyExt(X,E);send({k:'ext',r:c.r,X,E});toast('⏱️ 시간 +1분! 서버 모두의 그리기 시간이 늘어났어요','#4ade80');tick();
+  applyExt(X,E);send({k:'ext',r:c.r,X,E});logExt(ME.id,'나',Math.round(E/60000));toast('⏱️ 시간 +1분! 서버 모두의 그리기 시간이 늘어났어요','#4ade80');tick();
 }
 setInterval(()=>{if(INS.length)send({k:'sk',r:cur.r,ins:INS.slice(-100).map(q=>[q.X,q.E])})},4000);
 $('btnTime').onclick=addTime;
@@ -671,7 +675,8 @@ function adminNet(from,m,adm){
   if(m.k==='spec'&&adm&&m.to===ME.id){specUntil=Date.now()+6000;specBy=from;return true}
   if(m.k==='aedit'&&adm&&m.to===ME.id&&Array.isArray(m.ops)){if(cur.ph==='draw')applyOps(m.ops.slice(0,60));return true}
   if(m.k==='live'&&m.to===ME.id&&ME.admin&&from===specTarget&&typeof m.img==='string'&&m.img.indexOf('data:image/jpeg')===0){const im=$('specImg');if(im){im.src=m.img;const l=$('specInfo');if(l)l.textContent='단계: '+({lob:'로비',rev:'주제 공개',draw:'그리는 중',up:'제출',vote:'투표',res:'결과'}[m.ph]||m.ph)+' · 갱신 '+new Date().toLocaleTimeString('ko-KR')}return true}
-  if(m.k==='spec'||m.k==='aedit'||m.k==='atheme'||m.k==='live')return true;   // 관리자가 아닌 사람이 보낸 명령은 무시
+  if(m.k==='ban'&&adm&&m.to===ME.id){post({type:'sablox-sd-ban-check'});return true}
+  if(m.k==='spec'||m.k==='aedit'||m.k==='atheme'||m.k==='live'||m.k==='ban')return true;   // 관리자가 아닌 사람이 보낸 명령은 무시
   return false;
 }
 setInterval(()=>{if(Date.now()<specUntil&&specBy){const t=document.createElement('canvas');t.width=320;t.height=240;t.getContext('2d').drawImage(cv,0,0,320,240);const img=t.toDataURL('image/jpeg',.5);if(img.length<30000)send({k:'live',r:cur.r,to:specBy,img,ph:cur.ph})}},1200);
@@ -687,6 +692,9 @@ function applyOps(ops){
   if(n){inked=true;if(Date.now()-lastEditToast>6000){lastEditToast=Date.now();toast('🛡️ 관리자가 그림을 고쳤어요','#fbbf24')}}
 }
 function admPeersChanged(){const k=peers.map(p=>p.id).sort().join(',');if(k===peerKey)return;peerKey=k;if(admOpen&&!specTarget)renderAdm()}
+function banPlayer(id,name,min){if(!inFrame||!id||id===ME.id)return;pendBan={id,name,min};post({type:'sablox-sd-ban',id,name,min})}
+let pendBan=null;
+function onBanList(rows){const b=$('bnBox');if(!b)return;b.innerHTML=(rows&&rows.length?rows.map(q=>'<div class="row"><span>🚫 '+String(q.name||'?').replace(/[<>&]/g,'')+' · '+q.mins+'분 남음</span><button class="btn g" data-ub="'+String(q.user_id).replace(/[^0-9a-f-]/g,'')+'" style="margin:0">해제</button></div>').join(''):'<div class="sub" style="text-align:left">벤된 사람이 없어요</div>');b.querySelectorAll('button[data-ub]').forEach(x=>x.onclick=()=>post({type:'sablox-sd-unban',id:x.dataset.ub}))}
 function openAdm(){if(!ME.admin)return;admOpen=true;let o=$('oAdm');if(!o){o=document.createElement('div');o.id='oAdm';o.className='ovl';o.style.zIndex=60;document.body.appendChild(o)}o.classList.add('on');renderAdm()}
 function closeAdm(){admOpen=false;stopSpec();const o=$('oAdm');if(o)o.classList.remove('on')}
 function stopSpec(){specTarget=null;clearInterval(specTimer);specTimer=null}
@@ -696,8 +704,10 @@ function renderAdm(){
   const nm=id=>{const p=peers.find(x=>x.id===id);return p?String(p.name||'?').replace(/[<>&]/g,''):'?'};
   let h='<h2 style="margin:4px 0">🛡️ 관리자 패널</h2><div class="sub">'+modeOf(S.mode).n+' · 접속 '+(peers.length+1)+'명 · 관리자만 보여요</div>';
   h+='<div class="panel"><b>✍️ 주제 바꾸기 (진행 중에도 바로 적용)</b><div style="display:flex;gap:6px;margin-top:6px"><input id="atIn" maxlength="20" placeholder="새 주제" style="flex:1;padding:10px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff"><button class="btn y" id="atNow" style="margin:0">지금 라운드</button><button class="btn" id="atNext" style="margin:0">다음 라운드</button></div><div class="sub" style="text-align:left;margin-top:4px">지금 라운드 주제: <b>'+themeOf(cur.r).replace(/[<>&]/g,'')+'</b></div></div>';
+  h+='<div class="panel"><b>⏱️ 시간 추가 기록</b>'+(extLog.length?extLog.slice(0,8).map(q=>'<div class="row"><span>'+new Date(q.t).toTimeString().slice(0,8)+' · '+q.name.replace(/[<>&]/g,'')+' 님 +'+q.n+'분</span>'+(q.id!==ME.id?'<button class="btn x" data-bn="'+q.id+'" data-nm="'+q.name.replace(/[<>&"]/g,'')+'" style="margin:0">🚫 벤</button>':'')+'</div>').join(''):'<div class="sub" style="text-align:left">아직 없어요 (누가 시간을 늘리면 여기에 떠요)</div>')+
+    '<div style="margin-top:6px;font-size:12px">벤 시간: <select id="bnMin" style="padding:6px;border-radius:8px"><option value="10">10분</option><option value="60">1시간</option><option value="1440">1일</option><option value="10080">7일</option></select> <button class="btn g" id="bnList" style="margin:0 0 0 6px;padding:6px 10px">벤 목록</button></div><div id="bnBox"></div></div>';
   if(!specTarget){
-    h+='<div class="panel"><b>👁️ 플레이어 관전·고치기</b>'+(peers.length?peers.map(p=>'<div class="row"><span>👤 '+String(p.name||'?').replace(/[<>&]/g,'')+'</span><button class="btn g" data-sp="'+p.id+'" style="margin:0">관전</button></div>').join(''):'<div class="sub">같은 서버에 다른 플레이어가 없어요.</div>')+'</div>';
+    h+='<div class="panel"><b>👁️ 플레이어 관전·고치기</b>'+(peers.length?peers.map(p=>'<div class="row"><span>👤 '+String(p.name||'?').replace(/[<>&]/g,'')+'</span><button class="btn g" data-sp="'+p.id+'" style="margin:0">관전</button> <button class="btn x" data-bn="'+p.id+'" data-nm="'+String(p.name||'?').replace(/[<>&"]/g,'')+'" style="margin:0">🚫 벤</button></div>').join(''):'<div class="sub">같은 서버에 다른 플레이어가 없어요.</div>')+'</div>';
   }else{
     h+='<div class="panel"><b>👁️ '+nm(specTarget)+' 님 화면</b> <button class="btn x" id="spStop" style="margin:0 0 0 8px;padding:6px 12px">관전 끝내기</button><div class="sub" id="specInfo" style="text-align:left">연결 중…</div>'+
       '<div id="specBox" style="position:relative;width:min(100%,640px);margin:8px auto;background:#fff"><img id="specImg" alt="" style="width:100%;display:block;aspect-ratio:4/3"><canvas id="specOv" width="800" height="600" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair"></canvas></div>'+
@@ -709,6 +719,8 @@ function renderAdm(){
   $('atNow').onclick=()=>sendT(cur.r);$('atNext').onclick=()=>sendT(cur.r+1);
   $('adClose').onclick=closeAdm;
   o.querySelectorAll('button[data-sp]').forEach(b=>b.onclick=()=>startSpec(b.dataset.sp));
+  o.querySelectorAll('button[data-bn]').forEach(b=>{let arm=0;b.onclick=()=>{if(!arm){arm=1;b.textContent='정말 벤? 한 번 더';setTimeout(()=>{arm=0;b.textContent='🚫 벤'},2500);return}arm=0;banPlayer(b.dataset.bn,b.dataset.nm,+($('bnMin')||{value:10}).value)}});
+  $('bnList').onclick=()=>post({type:'sablox-sd-banlist-get'});
   if(specTarget){
     $('spStop').onclick=()=>{stopSpec();renderAdm()};
     const ov=$('specOv'),g=ov.getContext('2d');let er=false,down=null,buf=[],ft=0;
@@ -747,7 +759,7 @@ function boot(){
 }
 addEventListener('resize',fitView);
 boot();
-window.__sd={addTime,INS,themeOf,SL,custom,adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
+window.__sd={addTime,banPlayer,extLog,INS,themeOf,SL,custom,adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
 
 /* ===== 광고 보상 + IB 이야기 ===== */
 if(window.SBXAD)SBXAD.mount({game:'speeddraw',text:()=>'🪙 코인 150개',give:()=>{S.coins+=150;save();return '🪙 코인 150개!'},
