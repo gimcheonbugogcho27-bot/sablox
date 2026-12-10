@@ -106,9 +106,9 @@ const BAD=['씨발','시발','개새','병신','좆','지랄','fuck','shit','섹
 function cleanTheme(t){t=String(t||'').replace(/[<>&"'`]/g,'').replace(/\s+/g,' ').trim().slice(0,20);const n=t.toLowerCase().replace(/[\s.\-_*]/g,'');if(!t||BAD.some(b=>n.indexOf(b)>=0))return '';return t}
 const QP=new URLSearchParams(location.search),SKEW=+(QP.get('skew')||0),DUR=+(QP.get('dur')||0);
 const INS=[]; // 시간 추가: 그리기가 끝날 시각 X에서 E밀리초를 끼워 넣어요 (서버 사람들이 모두 같은 목록을 가져요)
-function vmap(n){let sub=0;for(const w of INS){if(n>=w.X+w.E)sub+=w.E;else if(n>=w.X)return{v:w.X-sub-1,extra:(w.X+w.E-n)/1000,w};else break}return{v:n-sub}}
+function vmap(n){let sub=0;for(const w of INS){if(w.E<=0){if(n>=w.X)sub+=w.E;else break}else if(n>=w.X+w.E)sub+=w.E;else if(n>=w.X)return{v:w.X-sub-1,extra:(w.X+w.E-n)/1000,w};else break}return{v:n-sub}}
 function realOf(v){let sub=0;for(const w of INS){if(v>w.X-sub)sub+=w.E;else break}return v+sub}
-function applyExt(X,E){let w=INS.find(q=>Math.abs(q.X-X)<3000);if(w){if(E>w.E){w.E=E;return true}return false}INS.push({X,E});INS.sort((a,b)=>a.X-b.X);if(INS.length>100)INS.shift();return true}
+function applyExt(X,E,u){u=Number(u)||0;let w=INS.find(q=>Math.abs(q.X-X)<3000);if(w){if(u>(w.u||0)||(u===(w.u||0)&&E>w.E)){w.E=E;w.u=u;return true}return false}INS.push({X,E,u});INS.sort((a,b)=>a.X-b.X);if(INS.length>100)INS.shift();return true}
 function clock(){
   const m0=modeOf(S.mode),m=DUR?Object.assign({},m0,{d:DUR}):m0,nowR=Date.now()+SKEW,mp=vmap(nowR),now=mp.v,cyc=(LOB+REV+m.d+UP+VOTE+RES)*1000;
   const r=Math.floor(now/cyc),t0=(now%cyc)/1000;let ph,left;
@@ -116,7 +116,7 @@ function clock(){
   if(t<REV){ph='rev';left=REV-t}else if(t<REV+m.d){ph='draw';left=REV+m.d-t}else if(t<REV+m.d+UP){ph='up';left=REV+m.d+UP-t}
   else if(t<REV+m.d+UP+VOTE){ph='vote';left=REV+m.d+UP+VOTE-t}else{ph='res';left=cyc/1000-t0}}
   if(mp.extra!==undefined){ph='draw';left=mp.extra}
-  else if(ph==='draw'){for(const w of INS)if(w.X>nowR)left+=w.E/1000}
+  else if(ph==='draw'){for(const w of INS)if(w.X>nowR&&w.E>0)left+=w.E/1000}
   return {r,ph,left,m,nowR,w:mp.w};
 }
 
@@ -321,8 +321,9 @@ function applyTheme(r,t){const sl=SL(r);custom[sl]=custom[sl]||{};custom[sl][ME.
 function onNet(from,name,m,adm){
   if(m&&typeof m==='object'&&m.g){gNet(from,m,adm);return}
   if(!m||typeof m!=='object'||!Number.isInteger(m.r))return;
-  if(m.k==='ext'){if(Number.isFinite(m.X)&&Number.isFinite(m.E)&&m.E>0&&m.E<=EXT_MAX){if(applyExt(m.X,m.E)){if(cur.ph==='draw')toast('⏱️ '+String(name||'누군가').slice(0,10)+' 님이 시간을 늘렸어요!','#4ade80');logExt(from,name,Math.round(m.E/60000))}}return}
-  if(m.k==='sk'){if(Array.isArray(m.ins))m.ins.slice(0,100).forEach(q=>{if(Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[1]>0&&q[1]<=EXT_MAX)applyExt(q[0],q[1])});return}
+  if(m.k==='ext'){if(Number.isFinite(m.X)&&Number.isFinite(m.E)&&m.E>0&&m.E<=EXT_MAX){if(applyExt(m.X,m.E,m.u)){if(cur.ph==='draw')toast('⏱️ '+String(name||'누군가').slice(0,10)+' 님이 시간을 늘렸어요!','#4ade80');logExt(from,name,Math.round(m.E/60000))}}return}
+  if(m.k==='skip'){if(adm&&Number.isFinite(m.X)&&Number.isFinite(m.E)&&m.E>=-1200000&&m.E<=EXT_MAX&&Number.isFinite(m.u)){applyExt(m.X,m.E,m.u);toast('🛡️ 관리자가 지금 단계를 끝냈어요','#fbbf24');tick()}return}
+  if(m.k==='sk'){if(Array.isArray(m.ins))m.ins.slice(0,100).forEach(q=>{if(Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[1]>=-1200000&&q[1]<=EXT_MAX)applyExt(q[0],q[1],q[2])});return}
   if(adminNet(from,m,adm))return;
   if(m.r<cur.r-1||m.r>cur.r+1)return;if(m.k!=='theme')mkR(m.r);
   if(m.k==='art'&&typeof m.img==='string'&&m.img.indexOf('data:image/jpeg')===0&&m.img.length<42000){
@@ -454,6 +455,17 @@ function addTime(){
   if(ME.admin||!inFrame){doAddTime(cur.r);return}
   const id='x'+Date.now()+Math.random();pendBuy={id,k:'time',r:cur.r,t:Date.now()};post({type:'sablox-spend',game:'speeddraw',item:'time',amount:15,reqId:id});
 }
+function endNow(){
+  if(!ME.admin)return;
+  const u=Date.now();let c=clock();
+  if(c.w){const E=Math.max(0,Math.round(c.nowR-c.w.X));applyExt(c.w.X,E,u);send({k:'skip',r:c.r,X:c.w.X,E,u});}
+  else{
+    INS.filter(q=>q.X>c.nowR&&q.E>0).forEach(q=>{applyExt(q.X,0,u);send({k:'skip',r:c.r,X:q.X,E:0,u})});
+    c=clock();const X=Math.round(c.nowR),E=-Math.round(c.left*1000);
+    if(E<-1000){applyExt(X,E,u);send({k:'skip',r:c.r,X,E,u})}
+  }
+  toast('⏹️ 지금 단계를 끝냈어요','#fbbf24');tick();if(admOpen)renderAdm();
+}
 const extLog=[];
 function logExt(id,name,n){if(!ME.admin)return;extLog.unshift({t:Date.now(),id,name:String(name||'?').slice(0,14),n});if(extLog.length>30)extLog.length=30;toast('🛡️ '+String(name||'?').slice(0,10)+' 님이 시간을 추가했어요','#fbbf24');if(admOpen)renderAdm()}
 function doAddTime(r){
@@ -463,9 +475,9 @@ function doAddTime(r){
   const w=c.w||INS.find(q=>q.X>c.nowR);
   if(w){X=w.X;E=w.E+60000}else{X=Math.round(c.nowR+c.left*1000);E=60000}
   if(E>EXT_MAX){toast('이번 판에는 더 늘릴 수 없어요 (최대 3분)','#f87171');return}
-  applyExt(X,E);send({k:'ext',r:c.r,X,E});logExt(ME.id,'나',Math.round(E/60000));toast('⏱️ 시간 +1분! 서버 모두의 그리기 시간이 늘어났어요','#4ade80');tick();
+  const u=Date.now();applyExt(X,E,u);send({k:'ext',r:c.r,X,E,u});logExt(ME.id,'나',Math.round(E/60000));toast('⏱️ 시간 +1분! 서버 모두의 그리기 시간이 늘어났어요','#4ade80');tick();
 }
-setInterval(()=>{if(INS.length)send({k:'sk',r:cur.r,ins:INS.slice(-100).map(q=>[q.X,q.E])})},4000);
+setInterval(()=>{if(INS.length)send({k:'sk',r:cur.r,ins:INS.slice(-100).map(q=>[q.X,q.E,q.u||0])})},4000);
 $('btnTime').onclick=addTime;
 function rbBuy(k){if(!SHOP[k]||!inFrame)return;const id='r'+Date.now()+Math.random();pendBuy={id,k};post({type:'sablox-spend',game:'speeddraw',item:k,amount:SHOP[k][2],reqId:id})}
 function onSpend(d){if(!pendBuy||d.reqId!==pendBuy.id)return;const pb=pendBuy,k=pb.k;pendBuy=null;
@@ -708,7 +720,8 @@ function renderAdm(){
   const nm=id=>{const p=peers.find(x=>x.id===id);return p?String(p.name||'?').replace(/[<>&]/g,''):'?'};
   let h='<h2 style="margin:4px 0">🛡️ 관리자 패널</h2><div class="sub">'+modeOf(S.mode).n+' · 접속 '+(peers.length+1)+'명 · 관리자만 보여요</div>';
   h+='<div class="panel"><b>✍️ 주제 바꾸기 (진행 중에도 바로 적용)</b><div style="display:flex;gap:6px;margin-top:6px"><input id="atIn" maxlength="20" placeholder="새 주제" style="flex:1;padding:10px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff"><button class="btn y" id="atNow" style="margin:0">지금 라운드</button><button class="btn" id="atNext" style="margin:0">다음 라운드</button></div><div class="sub" style="text-align:left;margin-top:4px">지금 라운드 주제: <b>'+themeOf(cur.r).replace(/[<>&]/g,'')+'</b></div></div>';
-  h+='<div class="panel"><b>⏱️ 시간 추가 기록</b>'+(extLog.length?extLog.slice(0,8).map(q=>'<div class="row"><span>'+new Date(q.t).toTimeString().slice(0,8)+' · '+q.name.replace(/[<>&]/g,'')+' 님 +'+q.n+'분</span>'+(q.id!==ME.id?'<button class="btn x" data-bn="'+q.id+'" data-nm="'+q.name.replace(/[<>&"]/g,'')+'" style="margin:0">🚫 벤</button>':'')+'</div>').join(''):'<div class="sub" style="text-align:left">아직 없어요 (누가 시간을 늘리면 여기에 떠요)</div>')+
+  h+='<div class="panel"><b>⏹️ 지금 당장 끝내기</b><div class="sub" style="text-align:left">지금은 <b>'+({lob:"로비",rev:"주제 공개",draw:"그리기",up:"작품 올리기",vote:"투표",res:"결과"}[cur.ph]||cur.ph)+'</b> 단계예요. 누르면 이 단계를 바로 끝내고 다음으로 넘어가요 (서버 모두에게 적용)</div><button class="btn y" id="endNow" style="margin:6px 0 0">⏹️ 지금 단계 끝내기</button></div>'+
+    '<div class="panel"><b>⏱️ 시간 추가 기록</b>'+(extLog.length?extLog.slice(0,8).map(q=>'<div class="row"><span>'+new Date(q.t).toTimeString().slice(0,8)+' · '+q.name.replace(/[<>&]/g,'')+' 님 +'+q.n+'분</span>'+(q.id!==ME.id?'<button class="btn x" data-bn="'+q.id+'" data-nm="'+q.name.replace(/[<>&"]/g,'')+'" style="margin:0">🚫 벤</button>':'')+'</div>').join(''):'<div class="sub" style="text-align:left">아직 없어요 (누가 시간을 늘리면 여기에 떠요)</div>')+
     '<div style="margin-top:6px;font-size:12px">벤 시간: <select id="bnMin" style="padding:6px;border-radius:8px"><option value="10">10분</option><option value="60">1시간</option><option value="1440">1일</option><option value="10080">7일</option></select> <button class="btn g" id="bnList" style="margin:0 0 0 6px;padding:6px 10px">벤 목록</button></div><div id="bnBox"></div></div>';
   if(!specTarget){
     h+='<div class="panel"><b>👁️ 플레이어 관전·고치기</b>'+(peers.length?peers.map(p=>'<div class="row"><span>👤 '+String(p.name||'?').replace(/[<>&]/g,'')+'</span><button class="btn g" data-sp="'+p.id+'" style="margin:0">관전</button> <button class="btn x" data-bn="'+p.id+'" data-nm="'+String(p.name||'?').replace(/[<>&"]/g,'')+'" style="margin:0">🚫 벤</button></div>').join(''):'<div class="sub">같은 서버에 다른 플레이어가 없어요.</div>')+'</div>';
@@ -724,6 +737,7 @@ function renderAdm(){
   $('adClose').onclick=closeAdm;
   o.querySelectorAll('button[data-sp]').forEach(b=>b.onclick=()=>startSpec(b.dataset.sp));
   o.querySelectorAll('button[data-bn]').forEach(b=>{let arm=0;b.onclick=()=>{if(!arm){arm=1;b.textContent='정말 벤? 한 번 더';setTimeout(()=>{arm=0;b.textContent='🚫 벤'},2500);return}arm=0;banPlayer(b.dataset.bn,b.dataset.nm,+($('bnMin')||{value:10}).value)}});
+  {const en=$('endNow');let a=0;en.onclick=()=>{if(!a){a=1;en.textContent='정말 끝낼까요? 한 번 더';setTimeout(()=>{a=0;en.textContent='⏹️ 지금 단계 끝내기'},2500);return}a=0;endNow()}}
   $('bnList').onclick=()=>post({type:'sablox-sd-banlist-get'});
   if(specTarget){
     $('spStop').onclick=()=>{stopSpec();renderAdm()};
@@ -763,7 +777,7 @@ function boot(){
 }
 addEventListener('resize',fitView);
 boot();
-window.__sd={addTime,banPlayer,extLog,INS,themeOf,SL,custom,adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
+window.__sd={endNow,addTime,banPlayer,extLog,INS,themeOf,SL,custom,adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
 
 /* ===== 광고 보상 + IB 이야기 ===== */
 if(window.SBXAD)SBXAD.mount({game:'speeddraw',text:()=>'🪙 코인 150개',give:()=>{S.coins+=150;save();return '🪙 코인 150개!'},
