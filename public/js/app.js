@@ -209,7 +209,7 @@
     });
     ch.on('broadcast', { event: 'd' }, ({ payload }) => {
       if (!payload || payload.id === me || typeof payload.d !== 'string') return;
-      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-data', from: payload.id, name: String(payload.name || '').slice(0, 14), d: payload.d }, '*'); } catch (e) { /* 무시 */ }
+      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-data', from: payload.id, name: String(payload.name || '').slice(0, 14), d: payload.d, adm: !!payload.adm }, '*'); } catch (e) { /* 무시 */ }
     });
     ch.on('presence', { event: 'sync' }, () => {
       if (mpChecked || mpCh !== ch) return;
@@ -232,7 +232,7 @@
   }
   function mpData(d) {
     if (!mpCh || !user || typeof d.d !== 'string' || d.d.length > 45000) return;
-    try { mpCh.send({ type: 'broadcast', event: 'd', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', d: d.d } }); } catch (e) { /* 무시 */ }
+    try { mpCh.send({ type: 'broadcast', event: 'd', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', d: d.d, adm: isAdmin() } }); } catch (e) { /* 무시 */ }
   }
   function mpSend(d) {
     if (!mpCh || !user || !Array.isArray(d.p)) return;
@@ -481,11 +481,11 @@
       e.source.postMessage({ type: 'sablox-rank', game: 'fisch', rows }, '*');
     }
     else if ((d.type === 'sablox-rank-submit' || d.type === 'sablox-rank-request') && user && d.game === 'speeddraw' && curGame === 'speeddraw') {
-      const st = d.stats || {};
-      await rankUpsert('speeddraw', '', num(st.stars), num(st.wins), num(st.played), d.name);
+      const st = d.stats || {}, room = String(d.room || 'm3').replace(/[^a-z0-9]/g, '').slice(0, 12) || 'm3';
+      if (num(st.played) > 0) { try { await sb.rpc('sd_rank_submit', { p_room: room, p_name: String(d.name || (profile && profile.display_name) || '').slice(0, 20), p_stars: num(st.stars), p_wins: num(st.wins), p_played: num(st.played) }); } catch (err) { /* 다음에 다시 */ } }
       if (d.type === 'sablox-rank-request') {
-        const { data } = await sb.from('leaderboard').select('name,n1,n2,n3').eq('game_key', 'speeddraw').order('n1', { ascending: false }).limit(20);
-        e.source.postMessage({ type: 'sablox-rank', game: 'speeddraw', rows: (data || []).map(r => ({ name: r.name, stars: r.n1, wins: r.n2, played: r.n3 })) }, '*');
+        const { data } = await sb.from('speeddraw_rank').select('name,stars,wins,played').eq('room', room).order('stars', { ascending: false }).limit(20);
+        e.source.postMessage({ type: 'sablox-rank', game: 'speeddraw', room, rows: (data || []).map(r => ({ name: r.name, stars: r.stars, wins: r.wins, played: r.played })) }, '*');
       }
     }
     else if ((d.type === 'sablox-rank-submit' || d.type === 'sablox-rank-request') && user && d.game === curGame && (curGame === 'forest99' || curGame === 'petride' || curGame === 'feedthrow' || curGame === 'zombie' || curGame === 'toh')) {
