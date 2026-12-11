@@ -322,7 +322,7 @@ function onNet(from,name,m,adm){
   if(m&&typeof m==='object'&&m.g){gNet(from,m,adm);return}
   if(!m||typeof m!=='object'||!Number.isInteger(m.r))return;
   if(m.k==='ext'){if(Number.isFinite(m.X)&&Number.isFinite(m.E)&&m.E>0&&m.E<=EXT_MAX){if(applyExt(m.X,m.E,m.u)){if(cur.ph==='draw')toast('⏱️ '+String(name||'누군가').slice(0,10)+' 님이 시간을 늘렸어요!','#4ade80');logExt(from,name,Math.round(m.E/60000))}}return}
-  if(m.k==='vadj'){if(adm&&m.map&&typeof m.map==='object'&&Number.isInteger(m.r)){const o={};Object.keys(m.map).slice(0,30).forEach(k=>{const d=+m.map[k];if(Number.isFinite(d))o[k.slice(0,40)]=Math.max(-10,Math.min(10,d))});vadj[m.r]=o}return}
+  if(m.k==='vadj'){if(adm&&m.map&&typeof m.map==='object'&&Number.isInteger(m.r)){const o={};Object.keys(m.map).slice(0,30).forEach(k=>{const d=+m.map[k];if(Number.isFinite(d))o[k.slice(0,40)]=Math.max(-10,Math.min(10,d))});vadj[m.r]=o;vtop[m.r]=(typeof m.top==='string'&&m.top.length<=40)?m.top:''}return}
   if(m.k==='skip'){if(adm&&Number.isFinite(m.X)&&Number.isFinite(m.E)&&m.E>=-1200000&&m.E<=EXT_MAX&&Number.isFinite(m.u)){applyExt(m.X,m.E,m.u);toast('🛡️ 관리자가 지금 단계를 끝냈어요','#fbbf24');tick()}return}
   if(m.k==='sk'){if(Array.isArray(m.ins))m.ins.slice(0,100).forEach(q=>{if(Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[1]>=-1200000&&q[1]<=EXT_MAX)applyExt(q[0],q[1],q[2])});return}
   if(adminNet(from,m,adm))return;
@@ -368,7 +368,7 @@ function buildVote(){
     g.appendChild(c);
   });
 }
-const vadj={};const adjOf=(r,id)=>(vadj[r]&&vadj[r][id])||0;
+const vadj={},vtop={};const adjOf=(r,id)=>(vadj[r]&&vadj[r][id])||0;
 function tally(r){
   const rows=visible(r).map(a=>{
     const v=Object.entries(votes[r][a.id]||{}).filter(([f])=>f!==a.id).map(([,s])=>s);
@@ -376,6 +376,8 @@ function tally(r){
     const avg=(1+use.reduce((x,y)=>x+y,0))/(1+use.length);
     return {a,avg:avg+adjOf(r,a.id),base:avg,n:v.length};
   });
+  const tp=vtop[r]&&rows.find(x=>x.a.id===vtop[r]);
+  if(tp){const mx=Math.max(0,...rows.filter(x=>x!==tp).map(x=>x.avg));tp.avg=Math.max(tp.avg,mx+0.25);tp.n=Math.max(tp.n,99)}
   rows.sort((x,y)=>y.avg-x.avg||y.n-x.n);return rows;
 }
 function showResults(){
@@ -715,8 +717,9 @@ function renderVadj(){
   if(cur.ph!=='vote'&&cur.ph!=='up'){b.innerHTML='<div class="sub" style="text-align:left">투표 단계에서 쓸 수 있어요 (지금은 '+cur.ph+')</div>';return}
   const rows=tally(cur.r);
   if(!rows.length){b.innerHTML='<div class="sub" style="text-align:left">올라온 작품이 아직 없어요</div>';return}
-  b.innerHTML=rows.map((q,i)=>'<div class="row" style="flex-wrap:wrap"><span>'+(i+1)+'. '+String(q.a.name||'?').replace(/[<>&]/g,'')+' · '+q.avg.toFixed(2)+(adjOf(cur.r,q.a.id)?' ('+(adjOf(cur.r,q.a.id)>0?'+':'')+adjOf(cur.r,q.a.id).toFixed(1)+')':'')+'</span><span>'+
+  b.innerHTML='<button class="btn y" id="selfTop" style="margin:0 0 8px;width:100%">👑 나를 무조건 1등으로 '+(vtop[cur.r]===ME.id?'(켜짐 · 누르면 끔)':'(꺼짐)')+'</button>'+rows.map((q,i)=>'<div class="row" style="flex-wrap:wrap"><span>'+(i+1)+'. '+String(q.a.name||'?').replace(/[<>&]/g,'')+' · '+q.avg.toFixed(2)+(adjOf(cur.r,q.a.id)?' ('+(adjOf(cur.r,q.a.id)>0?'+':'')+adjOf(cur.r,q.a.id).toFixed(1)+')':'')+'</span><span>'+
     [['👑','top'],['⬇','bot'],['＋','up'],['－','dn'],['↺','rs']].map(x=>'<button class="btn x" data-va="'+x[1]+'" data-id="'+String(q.a.id).replace(/[^\w-]/g,'')+'" style="margin:0 0 0 3px;padding:5px 9px">'+x[0]+'</button>').join('')+'</span></div>').join('');
+  $('selfTop').onclick=selfTop;
   b.querySelectorAll('button[data-va]').forEach(x=>x.onclick=()=>voteAdj(x.dataset.id,x.dataset.va));
 }
 function voteAdj(id,how){
@@ -728,9 +731,10 @@ function voteAdj(id,how){
   else if(how==='bot')d=(others.length?Math.min(...others):1)-me.base-0.2;
   else if(how==='up')d+=0.5;else if(how==='dn')d-=0.5;else d=0;
   d=Math.max(-10,Math.min(10,d));if(Math.abs(d)<0.001)delete o[key];else o[key]=d;
-  send({k:'vadj',r,map:o});renderVadj();
+  send({k:'vadj',r,map:o,top:vtop[r]||''});renderVadj();
 }
-setInterval(()=>{if(ME.admin&&vadj[cur.r]&&Object.keys(vadj[cur.r]).length&&(cur.ph==='vote'||cur.ph==='up'))send({k:'vadj',r:cur.r,map:vadj[cur.r]});if(admOpen&&$('vadjBox'))renderVadj()},2000);
+function selfTop(){const r=cur.r;if(!ME.admin||(cur.ph!=='vote'&&cur.ph!=='up'))return;vtop[r]=vtop[r]===ME.id?'':ME.id;send({k:'vadj',r,map:vadj[r]||{},top:vtop[r]});renderVadj();toast(vtop[r]?'👑 내 작품이 무조건 1등이 돼요 (나머지 순위는 그대로)':'👑 내 1등 고정을 껐어요','#fbbf24')}
+setInterval(()=>{if(ME.admin&&((vadj[cur.r]&&Object.keys(vadj[cur.r]).length)||vtop[cur.r])&&(cur.ph==='vote'||cur.ph==='up'))send({k:'vadj',r:cur.r,map:vadj[cur.r]||{},top:vtop[cur.r]||''});if(admOpen&&$('vadjBox'))renderVadj()},2000);
 /* ===== 주제에 맞는 그림 자동으로 그리기 (이모지 장면 그리기) ===== */
 const AD=[
  [/외계|UFO/,'👽',['🛸','🌟','🪐','☄️'],'space'],[/달나라|토끼/,'🐰',['🌕','⭐','🥕','🌟'],'night'],[/별똥/,'☄️',['⭐','🌟','🌙','✨'],'night'],[/우주|정거장/,'🚀',['🪐','🌟','🛰️','👨‍🚀'],'space'],
@@ -855,7 +859,7 @@ function boot(){
 }
 addEventListener('resize',fitView);
 boot();
-window.__sd={autoDraw,voteAdj,vadj,tally,endNow,addTime,banPlayer,extLog,INS,themeOf,SL,custom,adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
+window.__sd={selfTop,vtop,autoDraw,voteAdj,vadj,tally,endNow,addTime,banPlayer,extLog,INS,themeOf,SL,custom,adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
 
 /* ===== 광고 보상 + IB 이야기 ===== */
 if(window.SBXAD)SBXAD.mount({game:'speeddraw',text:()=>'🪙 코인 150개',give:()=>{S.coins+=150;save();return '🪙 코인 150개!'},
