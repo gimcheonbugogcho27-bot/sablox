@@ -709,9 +709,9 @@ function applyOps(ops){
 }
 function admPeersChanged(){const k=peers.map(p=>p.id).sort().join(',');if(k===peerKey)return;peerKey=k;if(admOpen&&!specTarget)renderAdm()}
 function banPlayer(id,name,min){if(!inFrame||!id||id===ME.id)return;pendBan={id,name,min};post({type:'sablox-sd-ban',id,name,min})}
-let pendBan=null;
-function onBanList(rows){const b=$('bnBox');if(!b)return;b.innerHTML=(rows&&rows.length?rows.map(q=>'<div class="row"><span>🚫 '+String(q.name||'?').replace(/[<>&]/g,'')+' · '+q.mins+'분 남음</span><button class="btn g" data-ub="'+String(q.user_id).replace(/[^0-9a-f-]/g,'')+'" style="margin:0">해제</button></div>').join(''):'<div class="sub" style="text-align:left">벤된 사람이 없어요</div>');b.querySelectorAll('button[data-ub]').forEach(x=>x.onclick=()=>post({type:'sablox-sd-unban',id:x.dataset.ub}))}
-function openAdm(){if(!ME.admin)return;admOpen=true;let o=$('oAdm');if(!o){o=document.createElement('div');o.id='oAdm';o.className='ovl';o.style.zIndex=60;document.body.appendChild(o)}o.classList.add('on');renderAdm()}
+let pendBan=null,banRows=null;
+function onBanList(rows){if(rows!==banRows)banRows=rows;const b=$('bnBox');if(!b)return;b.innerHTML=(rows&&rows.length?rows.map(q=>'<div class="row"><span>🚫 '+String(q.name||'?').replace(/[<>&]/g,'')+' · '+q.mins+'분 남음</span><button class="btn y" data-ub="'+String(q.user_id).replace(/[^0-9a-f-]/g,'')+'" style="margin:0">🔓 벤 풀기</button></div>').join(''):'<div class="sub" style="text-align:left">지금 벤된 사람이 없어요</div>');b.querySelectorAll('button[data-ub]').forEach(x=>x.onclick=()=>post({type:'sablox-sd-unban',id:x.dataset.ub}))}
+function openAdm(){if(!ME.admin)return;post({type:'sablox-sd-banlist-get'});admOpen=true;let o=$('oAdm');if(!o){o=document.createElement('div');o.id='oAdm';o.className='ovl';o.style.zIndex=60;document.body.appendChild(o)}o.classList.add('on');renderAdm()}
 function closeAdm(){admOpen=false;stopSpec();const o=$('oAdm');if(o)o.classList.remove('on')}
 function stopSpec(){specTarget=null;clearInterval(specTimer);specTimer=null}
 function startSpec(id){specTarget=id;send({k:'spec',to:id,r:cur.r});clearInterval(specTimer);specTimer=setInterval(()=>send({k:'spec',to:specTarget,r:cur.r}),3000);renderAdm()}
@@ -722,7 +722,7 @@ function renderAdm(){
   h+='<div class="panel"><b>✍️ 주제 바꾸기 (진행 중에도 바로 적용)</b><div style="display:flex;gap:6px;margin-top:6px"><input id="atIn" maxlength="20" placeholder="새 주제" style="flex:1;padding:10px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff"><button class="btn y" id="atNow" style="margin:0">지금 라운드</button><button class="btn" id="atNext" style="margin:0">다음 라운드</button></div><div class="sub" style="text-align:left;margin-top:4px">지금 라운드 주제: <b>'+themeOf(cur.r).replace(/[<>&]/g,'')+'</b></div></div>';
   h+='<div class="panel"><b>⏹️ 지금 당장 끝내기</b><div class="sub" style="text-align:left">지금은 <b>'+({lob:"로비",rev:"주제 공개",draw:"그리기",up:"작품 올리기",vote:"투표",res:"결과"}[cur.ph]||cur.ph)+'</b> 단계예요. 누르면 이 단계를 바로 끝내고 다음으로 넘어가요 (서버 모두에게 적용)</div><button class="btn y" id="endNow" style="margin:6px 0 0">⏹️ 지금 단계 끝내기</button></div>'+
     '<div class="panel"><b>⏱️ 시간 추가 기록</b>'+(extLog.length?extLog.slice(0,8).map(q=>'<div class="row"><span>'+new Date(q.t).toTimeString().slice(0,8)+' · '+q.name.replace(/[<>&]/g,'')+' 님 +'+q.n+'분</span>'+(q.id!==ME.id?'<button class="btn x" data-bn="'+q.id+'" data-nm="'+q.name.replace(/[<>&"]/g,'')+'" style="margin:0">🚫 벤</button>':'')+'</div>').join(''):'<div class="sub" style="text-align:left">아직 없어요 (누가 시간을 늘리면 여기에 떠요)</div>')+
-    '<div style="margin-top:6px;font-size:12px">벤 시간: <select id="bnMin" style="padding:6px;border-radius:8px"><option value="10">10분</option><option value="60">1시간</option><option value="1440">1일</option><option value="10080">7일</option></select> <button class="btn g" id="bnList" style="margin:0 0 0 6px;padding:6px 10px">벤 목록</button></div><div id="bnBox"></div></div>';
+    '<div style="margin-top:6px;font-size:12px">벤 시간: <select id="bnMin" style="padding:6px;border-radius:8px"><option value="10">10분</option><option value="60">1시간</option><option value="1440">1일</option><option value="10080">7일</option></select> <button class="btn g" id="bnList" style="margin:0 0 0 6px;padding:6px 10px">🔄 벤 목록 새로고침</button></div><div id="bnBox"></div></div>';
   if(!specTarget){
     h+='<div class="panel"><b>👁️ 플레이어 관전·고치기</b>'+(peers.length?peers.map(p=>'<div class="row"><span>👤 '+String(p.name||'?').replace(/[<>&]/g,'')+'</span><button class="btn g" data-sp="'+p.id+'" style="margin:0">관전</button> <button class="btn x" data-bn="'+p.id+'" data-nm="'+String(p.name||'?').replace(/[<>&"]/g,'')+'" style="margin:0">🚫 벤</button></div>').join(''):'<div class="sub">같은 서버에 다른 플레이어가 없어요.</div>')+'</div>';
   }else{
@@ -739,6 +739,7 @@ function renderAdm(){
   o.querySelectorAll('button[data-bn]').forEach(b=>{let arm=0;b.onclick=()=>{if(!arm){arm=1;b.textContent='정말 벤? 한 번 더';setTimeout(()=>{arm=0;b.textContent='🚫 벤'},2500);return}arm=0;banPlayer(b.dataset.bn,b.dataset.nm,+($('bnMin')||{value:10}).value)}});
   {const en=$('endNow');let a=0;en.onclick=()=>{if(!a){a=1;en.textContent='정말 끝낼까요? 한 번 더';setTimeout(()=>{a=0;en.textContent='⏹️ 지금 단계 끝내기'},2500);return}a=0;endNow()}}
   $('bnList').onclick=()=>post({type:'sablox-sd-banlist-get'});
+  if(banRows)onBanList(banRows);
   if(specTarget){
     $('spStop').onclick=()=>{stopSpec();renderAdm()};
     const ov=$('specOv'),g=ov.getContext('2d');let er=false,down=null,buf=[],ft=0;
