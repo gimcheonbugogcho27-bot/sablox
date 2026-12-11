@@ -322,6 +322,7 @@ function onNet(from,name,m,adm){
   if(m&&typeof m==='object'&&m.g){gNet(from,m,adm);return}
   if(!m||typeof m!=='object'||!Number.isInteger(m.r))return;
   if(m.k==='ext'){if(Number.isFinite(m.X)&&Number.isFinite(m.E)&&m.E>0&&m.E<=EXT_MAX){if(applyExt(m.X,m.E,m.u)){if(cur.ph==='draw')toast('⏱️ '+String(name||'누군가').slice(0,10)+' 님이 시간을 늘렸어요!','#4ade80');logExt(from,name,Math.round(m.E/60000))}}return}
+  if(m.k==='vadj'){if(adm&&m.map&&typeof m.map==='object'&&Number.isInteger(m.r)){const o={};Object.keys(m.map).slice(0,30).forEach(k=>{const d=+m.map[k];if(Number.isFinite(d))o[k.slice(0,40)]=Math.max(-10,Math.min(10,d))});vadj[m.r]=o}return}
   if(m.k==='skip'){if(adm&&Number.isFinite(m.X)&&Number.isFinite(m.E)&&m.E>=-1200000&&m.E<=EXT_MAX&&Number.isFinite(m.u)){applyExt(m.X,m.E,m.u);toast('🛡️ 관리자가 지금 단계를 끝냈어요','#fbbf24');tick()}return}
   if(m.k==='sk'){if(Array.isArray(m.ins))m.ins.slice(0,100).forEach(q=>{if(Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[1]>=-1200000&&q[1]<=EXT_MAX)applyExt(q[0],q[1],q[2])});return}
   if(adminNet(from,m,adm))return;
@@ -367,12 +368,13 @@ function buildVote(){
     g.appendChild(c);
   });
 }
+const vadj={};const adjOf=(r,id)=>(vadj[r]&&vadj[r][id])||0;
 function tally(r){
   const rows=visible(r).map(a=>{
     const v=Object.entries(votes[r][a.id]||{}).filter(([f])=>f!==a.id).map(([,s])=>s);
     let use=v.slice().sort((x,y)=>x-y);if(use.length>=5)use=use.slice(1,-1);   // 몰아주기·일부러 낮게 주기 완화
     const avg=(1+use.reduce((x,y)=>x+y,0))/(1+use.length);
-    return {a,avg,n:v.length};
+    return {a,avg:avg+adjOf(r,a.id),base:avg,n:v.length};
   });
   rows.sort((x,y)=>y.avg-x.avg||y.n-x.n);return rows;
 }
@@ -708,6 +710,77 @@ function applyOps(ops){
   if(n){inked=true;if(Date.now()-lastEditToast>6000){lastEditToast=Date.now();toast('🛡️ 관리자가 그림을 고쳤어요','#fbbf24')}}
 }
 function admPeersChanged(){const k=peers.map(p=>p.id).sort().join(',');if(k===peerKey)return;peerKey=k;if(admOpen&&!specTarget)renderAdm()}
+function renderVadj(){
+  const b=$('vadjBox');if(!b)return;
+  if(cur.ph!=='vote'&&cur.ph!=='up'){b.innerHTML='<div class="sub" style="text-align:left">투표 단계에서 쓸 수 있어요 (지금은 '+cur.ph+')</div>';return}
+  const rows=tally(cur.r);
+  if(!rows.length){b.innerHTML='<div class="sub" style="text-align:left">올라온 작품이 아직 없어요</div>';return}
+  b.innerHTML=rows.map((q,i)=>'<div class="row" style="flex-wrap:wrap"><span>'+(i+1)+'. '+String(q.a.name||'?').replace(/[<>&]/g,'')+' · '+q.avg.toFixed(2)+(adjOf(cur.r,q.a.id)?' ('+(adjOf(cur.r,q.a.id)>0?'+':'')+adjOf(cur.r,q.a.id).toFixed(1)+')':'')+'</span><span>'+
+    [['👑','top'],['⬇','bot'],['＋','up'],['－','dn'],['↺','rs']].map(x=>'<button class="btn x" data-va="'+x[1]+'" data-id="'+String(q.a.id).replace(/[^\w-]/g,'')+'" style="margin:0 0 0 3px;padding:5px 9px">'+x[0]+'</button>').join('')+'</span></div>').join('');
+  b.querySelectorAll('button[data-va]').forEach(x=>x.onclick=()=>voteAdj(x.dataset.id,x.dataset.va));
+}
+function voteAdj(id,how){
+  const r=cur.r;if(!ME.admin||(cur.ph!=='vote'&&cur.ph!=='up'))return;
+  const rows=tally(r),me=rows.find(q=>String(q.a.id).replace(/[^\w-]/g,'')===id);if(!me)return;
+  const o=vadj[r]=vadj[r]||{};const key=me.a.id;let d=o[key]||0;
+  const others=rows.filter(q=>q!==me).map(q=>q.avg);
+  if(how==='top')d=(others.length?Math.max(...others):5)-me.base+0.2;
+  else if(how==='bot')d=(others.length?Math.min(...others):1)-me.base-0.2;
+  else if(how==='up')d+=0.5;else if(how==='dn')d-=0.5;else d=0;
+  d=Math.max(-10,Math.min(10,d));if(Math.abs(d)<0.001)delete o[key];else o[key]=d;
+  send({k:'vadj',r,map:o});renderVadj();
+}
+setInterval(()=>{if(ME.admin&&vadj[cur.r]&&Object.keys(vadj[cur.r]).length&&(cur.ph==='vote'||cur.ph==='up'))send({k:'vadj',r:cur.r,map:vadj[cur.r]});if(admOpen&&$('vadjBox'))renderVadj()},2000);
+/* ===== 주제에 맞는 그림 자동으로 그리기 (이모지 장면 그리기) ===== */
+const AD=[
+ [/외계|UFO/,'👽',['🛸','🌟','🪐','☄️'],'space'],[/달나라|토끼/,'🐰',['🌕','⭐','🥕','🌟'],'night'],[/별똥/,'☄️',['⭐','🌟','🌙','✨'],'night'],[/우주|정거장/,'🚀',['🪐','🌟','🛰️','👨‍🚀'],'space'],
+ [/생일|케이크/,'🎂',['🎈','🎁','🎉','🕯️'],'warm'],[/로봇|인공지능|AI/i,'🤖',['⚙️','🔧','💡','🦾'],'indoor'],[/해적/,'🚢',['🏴‍☠️','🦜','💰','🌊'],'sea'],
+ [/공룡/,'🦖',['🌋','🌴','🦕','🥚'],'grass'],[/비 오|비오|장마/,'☔',['🌧️','🐸','☁️','💧'],'rain'],[/놀이공원/,'🎡',['🎢','🎠','🎈','🍭'],'sky'],[/서커스/,'🎪',['🤹','🐘','🎈','🤡'],'warm'],
+ [/행복|기쁨|웃음/,'😊',['🌈','☀️','💖','🌸'],'sky'],[/우정|친구|친절|감사|사랑/,'🤝',['💖','🌸','☀️','🌈'],'warm'],[/가족/,'👨‍👩‍👧‍👦',['🏠','💖','🌳','☀️'],'grass'],
+ [/바닷속|바다|물고기/,'🐠',['🐙','🐢','🐳','🐚'],'sea'],[/수영장/,'🏊',['💦','🩱','☀️','🌴'],'sea'],[/마법/,'🧙',['✨','🪄','🔮','🌙'],'night'],
+ [/눈사람|눈썰매|겨울|눈/,'⛄',['❄️','🛷','🧣','🌲'],'snow'],[/축구|운동회|운동/,'⚽',['🏃','🥅','🏆','🎽'],'grass'],[/도시락/,'🍱',['🍙','🥕','🍎','🥚'],'warm'],
+ [/무지개/,'🌈',['☁️','☀️','🌷','🦋'],'sky'],[/캠핑/,'⛺',['🔥','🌲','🌙','🍢'],'night'],[/소풍/,'🧺',['🍎','🌳','☀️','🦋'],'grass'],
+ [/도서관|책/,'📚',['🏫','✏️','🎒','🔔'],'indoor'],[/학교/,'🏫',['🎒','✏️','🔔','📚'],'sky'],[/할로윈|괴물/,'🎃',['👻','🦇','🕸️','🌙'],'night'],[/꿈|잠/,'🌙',['💤','⭐','☁️','🦄'],'night'],
+ [/딸기/,'🍓',['🍃','🌸','🍰','🥛'],'warm'],[/자동차|승용차/,'🚗',['🛣️','🌳','☀️','🚦'],'sky'],[/오두막|숲/,'🛖',['🌲','🌳','🍄','🦌'],'grass'],
+ [/과학|실험/,'🧪',['🔬','⚗️','💡','🧬'],'indoor'],[/피자/,'🍕',['🧀','🍅','🍄','🥤'],'warm'],[/요리|음식|식당/,'👨‍🍳',['🍳','🍲','🥗','🔪'],'warm'],
+ [/재활용/,'♻️',['🌱','🌳','💧','🥫'],'grass'],[/지구|환경/,'🌍',['🌱','🌳','💧','♻️'],'space'],[/화산/,'🌋',['🔥','💨','🪨','🌴'],'warm'],
+ [/낙타|사막/,'🐪',['🌵','☀️','🏜️','🐍'],'desert'],[/용과|기사|드래곤|용$/,'🐉',['⚔️','🏰','🛡️','🔥'],'night'],[/시장/,'🏪',['🍎','🥕','🐟','🧺'],'warm'],
+ [/미래|집/,'🏠',['🚀','🤖','🛸','🌆'],'sky'],[/나비/,'🦋',['🌸','🌷','🐝','☀️'],'grass'],[/기차/,'🚂',['🌲','🌉','☁️','🛤️'],'grass'],[/등대/,'🗼',['🌊','⛵','🐚','⭐'],'sea'],
+ [/팬더/,'🐼',['🎋','🍃','🌿','⛰️'],'grass'],[/아이스크림/,'🍦',['🍧','🍨','☀️','🍓'],'sky'],[/새해|소원/,'🎆',['🌕','🧧','🎍','⭐'],'night'],[/꿈|나의 꿈/,'⭐',['🌠','🌈','🦄','☁️'],'night'],
+ [/용기/,'🦁',['💪','🔥','⭐','🏅'],'desert'],[/농장/,'🐄',['🐔','🌾','🚜','🐷'],'grass'],[/비눗방울/,'🫧',['🌈','💧','🧼','✨'],'sky'],
+ [/고양이|냥/,'🐱',['🐟','🧶','🐾','🌙'],'warm'],[/강아지|개/,'🐶',['🦴','🎾','🐾','🌳'],'grass'],[/꽃/,'🌻',['🌷','🌸','🦋','🐝'],'grass'],[/하늘|비행기/,'✈️',['☁️','☀️','🕊️','🌈'],'sky'],[/배|항해/,'⛵',['🌊','🐳','☀️','🦀'],'sea']
+];
+function autoDraw(){
+  if(cur.ph!=='draw'){toast('그리기 시간에 눌러 주세요','#f87171');return}
+  const th=String(themeOf(cur.r)),q=AD.find(a=>a[0].test(th))||[0,'🎨',['⭐','🌈','🌸','✨'],'sky'];
+  pushUndo(snap());
+  let sd=0;for(const ch of th)sd=(sd*31+ch.charCodeAt(0))>>>0;
+  const rnd=()=>{sd=(Math.imul(sd,1664525)+1013904223)>>>0;return sd/4294967296};
+  const g=ctx;g.save();g.globalAlpha=1;g.globalCompositeOperation='source-over';g.lineCap='round';
+  const BG={sky:['#7dd3fc','#e0f2fe'],rain:['#64748b','#cbd5e1'],night:['#1e1b4b','#6d28d9'],space:['#020617','#3730a3'],sea:['#0ea5e9','#bae6fd'],snow:['#bfdbfe','#f8fafc'],desert:['#fde68a','#fdba74'],grass:['#7dd3fc','#ecfccb'],warm:['#fef3c7','#fecdd3'],indoor:['#e2e8f0','#f8fafc']};
+  const bg=BG[q[3]]||BG.sky,lg=g.createLinearGradient(0,0,0,H);lg.addColorStop(0,bg[0]);lg.addColorStop(1,bg[1]);g.fillStyle=lg;g.fillRect(0,0,W,H);
+  const dark=q[3]==='night'||q[3]==='space';
+  if(dark){for(let i=0;i<60;i++){g.fillStyle='rgba(255,255,255,'+(.4+rnd()*.6)+')';g.beginPath();g.arc(rnd()*W,rnd()*H*.8,1+rnd()*2.2,0,7);g.fill()}}
+  const ground={grass:['#4ade80','#16a34a'],snow:['#ffffff','#e2e8f0'],desert:['#fbbf24','#f59e0b'],sky:['#86efac','#22c55e'],warm:['#fda4af','#fb7185'],indoor:['#cbd5e1','#94a3b8'],night:['#312e81','#1e1b4b'],rain:['#4ade80','#15803d']}[q[3]];
+  if(ground){const gg=g.createLinearGradient(0,H*.72,0,H);gg.addColorStop(0,ground[0]);gg.addColorStop(1,ground[1]);g.fillStyle=gg;g.beginPath();g.moveTo(0,H*.8);g.quadraticCurveTo(W*.25,H*.66,W*.5,H*.78);g.quadraticCurveTo(W*.78,H*.9,W,H*.74);g.lineTo(W,H);g.lineTo(0,H);g.fill()}
+  if(q[3]==='sea'){for(let k=0;k<5;k++){g.strokeStyle='rgba(255,255,255,'+(.25+k*.08)+')';g.lineWidth=5;g.beginPath();for(let x=0;x<=W;x+=20){const y=H*(.55+k*.09)+Math.sin(x/38+k)*9;x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()}}
+  if(q[3]==='rain'){g.strokeStyle='rgba(30,64,175,.55)';g.lineWidth=3;for(let i=0;i<70;i++){const x=rnd()*W,y=rnd()*H*.8;g.beginPath();g.moveTo(x,y);g.lineTo(x-8,y+22);g.stroke()}}
+  if(q[3]==='snow'){g.fillStyle='rgba(255,255,255,.95)';for(let i=0;i<50;i++){g.beginPath();g.arc(rnd()*W,rnd()*H*.8,2+rnd()*3,0,7);g.fill()}}
+  if(q[3]==='warm'){for(let i=0;i<26;i++){g.fillStyle='hsl('+Math.floor(rnd()*360)+',85%,65%)';g.fillRect(rnd()*W,rnd()*H*.6,8,14)}}
+  if(!dark&&q[3]!=='indoor'&&q[3]!=='rain'){g.fillStyle='#fde047';g.beginPath();g.arc(W-95,85,46,0,7);g.fill();g.strokeStyle='#fde047';g.lineWidth=6;for(let a=0;a<12;a++){const t=a*Math.PI/6;g.beginPath();g.moveTo(W-95+Math.cos(t)*58,85+Math.sin(t)*58);g.lineTo(W-95+Math.cos(t)*74,85+Math.sin(t)*74);g.stroke()}}
+  const FONT='"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
+  g.textAlign='center';g.textBaseline='middle';
+  const put=(e,x,y,sz,rot)=>{g.save();g.translate(x,y);g.rotate(rot||0);g.font=sz+'px '+FONT;g.shadowColor='rgba(0,0,0,.25)';g.shadowBlur=14;g.shadowOffsetY=6;g.fillText(e,0,0);g.restore()};
+  const pos=[[150,170,120,-.25],[W-170,230,125,.2],[130,400,110,.15],[W-150,410,115,-.2]];
+  q[2].forEach((e,i)=>put(e,pos[i][0],pos[i][1],pos[i][2],pos[i][3]));
+  put(q[1],W/2,H*.47,300,0);
+  g.shadowColor='transparent';
+  const lab=th.slice(0,14);g.font='bold 34px sans-serif';const tw=g.measureText(lab).width+60;
+  g.fillStyle='rgba(255,255,255,.88)';g.beginPath();g.roundRect?g.roundRect(W/2-tw/2,H-84,tw,52,26):g.rect(W/2-tw/2,H-84,tw,52);g.fill();
+  g.fillStyle='#1e293b';g.fillText(lab,W/2,H-57);
+  g.restore();
+  syncTools();toast('🪄 "'+th+'" 그림을 그렸어요! (되돌리기로 지울 수 있어요)','#a78bfa');
+}
 function banPlayer(id,name,min){if(!inFrame||!id||id===ME.id)return;pendBan={id,name,min};post({type:'sablox-sd-ban',id,name,min})}
 let pendBan=null,banRows=null;
 function onBanList(rows){if(rows!==banRows)banRows=rows;const b=$('bnBox');if(!b)return;b.innerHTML=(rows&&rows.length?rows.map(q=>'<div class="row"><span>🚫 '+String(q.name||'?').replace(/[<>&]/g,'')+' · '+q.mins+'분 남음</span><button class="btn y" data-ub="'+String(q.user_id).replace(/[^0-9a-f-]/g,'')+'" style="margin:0">🔓 벤 풀기</button></div>').join(''):'<div class="sub" style="text-align:left">지금 벤된 사람이 없어요</div>');b.querySelectorAll('button[data-ub]').forEach(x=>x.onclick=()=>post({type:'sablox-sd-unban',id:x.dataset.ub}))}
@@ -721,6 +794,8 @@ function renderAdm(){
   let h='<h2 style="margin:4px 0">🛡️ 관리자 패널</h2><div class="sub">'+modeOf(S.mode).n+' · 접속 '+(peers.length+1)+'명 · 관리자만 보여요</div>';
   h+='<div class="panel"><b>✍️ 주제 바꾸기 (진행 중에도 바로 적용)</b><div style="display:flex;gap:6px;margin-top:6px"><input id="atIn" maxlength="20" placeholder="새 주제" style="flex:1;padding:10px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff"><button class="btn y" id="atNow" style="margin:0">지금 라운드</button><button class="btn" id="atNext" style="margin:0">다음 라운드</button></div><div class="sub" style="text-align:left;margin-top:4px">지금 라운드 주제: <b>'+themeOf(cur.r).replace(/[<>&]/g,'')+'</b></div></div>';
   h+='<div class="panel"><b>⏹️ 지금 당장 끝내기</b><div class="sub" style="text-align:left">지금은 <b>'+({lob:"로비",rev:"주제 공개",draw:"그리기",up:"작품 올리기",vote:"투표",res:"결과"}[cur.ph]||cur.ph)+'</b> 단계예요. 누르면 이 단계를 바로 끝내고 다음으로 넘어가요 (서버 모두에게 적용)</div><button class="btn y" id="endNow" style="margin:6px 0 0">⏹️ 지금 단계 끝내기</button></div>'+
+    '<div class="panel"><b>🪄 주제에 맞게 자동으로 그리기</b><div class="sub" style="text-align:left">지금 주제 <b>'+String(themeOf(cur.r)).replace(/[<>&]/g,'')+'</b> 에 맞는 그림을 내 그림판에 바로 그려요 (그리기 시간에만 · 되돌리기로 지울 수 있어요)</div><button class="btn y" id="autoDraw" style="margin:6px 0 0">🪄 자동으로 그려줘</button></div>'+
+    '<div class="panel"><b>🗳️ 투표 조작</b><div class="sub" style="text-align:left">투표 단계에서 작품별 점수를 조절해요 (다른 사람 화면에는 티가 안 나요)</div><div id="vadjBox"></div></div>'+
     '<div class="panel"><b>⏱️ 시간 추가 기록</b>'+(extLog.length?extLog.slice(0,8).map(q=>'<div class="row"><span>'+new Date(q.t).toTimeString().slice(0,8)+' · '+q.name.replace(/[<>&]/g,'')+' 님 +'+q.n+'분</span>'+(q.id!==ME.id?'<button class="btn x" data-bn="'+q.id+'" data-nm="'+q.name.replace(/[<>&"]/g,'')+'" style="margin:0">🚫 벤</button>':'')+'</div>').join(''):'<div class="sub" style="text-align:left">아직 없어요 (누가 시간을 늘리면 여기에 떠요)</div>')+
     '<div style="margin-top:6px;font-size:12px">벤 시간: <select id="bnMin" style="padding:6px;border-radius:8px"><option value="10">10분</option><option value="60">1시간</option><option value="1440">1일</option><option value="10080">7일</option></select> <button class="btn g" id="bnList" style="margin:0 0 0 6px;padding:6px 10px">🔄 벤 목록 새로고침</button></div><div id="bnBox"></div></div>';
   if(!specTarget){
@@ -737,6 +812,8 @@ function renderAdm(){
   $('adClose').onclick=closeAdm;
   o.querySelectorAll('button[data-sp]').forEach(b=>b.onclick=()=>startSpec(b.dataset.sp));
   o.querySelectorAll('button[data-bn]').forEach(b=>{let arm=0;b.onclick=()=>{if(!arm){arm=1;b.textContent='정말 벤? 한 번 더';setTimeout(()=>{arm=0;b.textContent='🚫 벤'},2500);return}arm=0;banPlayer(b.dataset.bn,b.dataset.nm,+($('bnMin')||{value:10}).value)}});
+  $('autoDraw').onclick=()=>{if(cur.ph!=='draw'){toast('그리기 시간에 눌러 주세요','#f87171');return}autoDraw();closeAdm()};
+  renderVadj();
   {const en=$('endNow');let a=0;en.onclick=()=>{if(!a){a=1;en.textContent='정말 끝낼까요? 한 번 더';setTimeout(()=>{a=0;en.textContent='⏹️ 지금 단계 끝내기'},2500);return}a=0;endNow()}}
   $('bnList').onclick=()=>post({type:'sablox-sd-banlist-get'});
   if(banRows)onBanList(banRows);
@@ -778,7 +855,7 @@ function boot(){
 }
 addEventListener('resize',fitView);
 boot();
-window.__sd={endNow,addTime,banPlayer,extLog,INS,themeOf,SL,custom,adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
+window.__sd={autoDraw,voteAdj,vadj,tally,endNow,addTime,banPlayer,extLog,INS,themeOf,SL,custom,adm:()=>({adminTheme,specUntil,openAdm,startSpec,renderAdm}),get LB(){return LB},get mode3d(){return mode3d},reserveTheme,showRank,S,get cur(){return cur},arts,votes,reps,tally,clock,get inked(){return inked},submitArt,ctx,cv,get tool(){return tool}};
 
 /* ===== 광고 보상 + IB 이야기 ===== */
 if(window.SBXAD)SBXAD.mount({game:'speeddraw',text:()=>'🪙 코인 150개',give:()=>{S.coins+=150;save();return '🪙 코인 150개!'},
