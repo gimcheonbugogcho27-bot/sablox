@@ -14,6 +14,6 @@
     "files": ["main.js", "icon.png"],
     "directories": { "output": "dist" },
     "win": { "target": [{ "target": "portable", "arch": ["x64"] }], "icon": "icon.png" },
-    "portable": { "artifactName": "SABLOX.exe" }
+    "portable": { "artifactName": "SABLOX-Play.exe" }
   }
 }

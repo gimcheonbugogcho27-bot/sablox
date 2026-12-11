@@ -1,4 +1,4 @@
-name: Build SABLOX apps (exe + apk)
+name: Build SABLOX apps (play exe + relay exe + apk)
 
 on:
   workflow_dispatch:
@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'app-shell/**'
+      - 'relay/**'
       - '.github/workflows/build-apps.yml'
 
 permissions:
@@ -25,8 +26,26 @@ jobs:
           npx electron-builder --win portable --x64 --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: SABLOX-exe
-          path: app-shell/desktop/dist/SABLOX.exe
+          name: SABLOX-play-exe
+          path: app-shell/desktop/dist/SABLOX-Play.exe
+
+  relay:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Build relay exe (교실 중계 서버)
+        working-directory: relay
+        run: |
+          npm install
+          node --check relay.js
+          npx --yes @yao-pkg/pkg@6 . --targets node20-win-x64 --output SABLOX-Relay.exe
+          dir SABLOX-Relay.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SABLOX-relay-exe
+          path: relay/SABLOX-Relay.exe
 
   apk:
     runs-on: ubuntu-latest
@@ -59,7 +78,7 @@ jobs:
           path: app-shell/mobile/SABLOX.apk
 
   publish:
-    needs: [exe, apk]
+    needs: [exe, relay, apk]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,7 +87,8 @@ jobs:
       - name: Make download page
         run: |
           mkdir site
-          cp out/SABLOX-exe/SABLOX.exe site/
+          cp out/SABLOX-play-exe/SABLOX-Play.exe site/
+          cp out/SABLOX-relay-exe/SABLOX-Relay.exe site/
           cp out/SABLOX-apk/SABLOX.apk site/
           cp public/img/logo.svg site/logo.svg
           cat > site/index.html <<'HTML'
@@ -76,7 +96,8 @@ jobs:
           <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0f1e;color:#fff;font-family:system-ui,sans-serif;text-align:center}main{padding:24px;max-width:420px}img{width:84px}a.b{display:block;margin:12px 0;padding:16px;border-radius:14px;background:#6d5efc;color:#fff;text-decoration:none;font-weight:700}a.w{background:#1f2a52}small{opacity:.7}</style></head>
           <body><main><img src="logo.svg" alt=""><h1>SABLOX</h1>
           <a class="b" href="SABLOX.apk">안드로이드 앱 (APK) 받기</a>
-          <a class="b" href="SABLOX.exe">윈도우 앱 (EXE) 받기</a>
+          <a class="b" href="SABLOX-Play.exe">윈도우 플레이용 (EXE) 받기</a>
+          <a class="b w" href="SABLOX-Relay.exe">교실 중계 서버 (EXE) 받기 · 선생님용</a>
           <a class="b w" href="https://sablox.onrender.com">웹에서 바로 하기</a>
           <small>앱은 SABLOX 사이트를 그대로 열어요. 업데이트는 자동이에요.</small></main></body></html>
           HTML
@@ -97,5 +118,6 @@ jobs:
           tag_name: latest
           name: SABLOX apps (latest)
           files: |
-            site/SABLOX.exe
+            site/SABLOX-Play.exe
+            site/SABLOX-Relay.exe
             site/SABLOX.apk

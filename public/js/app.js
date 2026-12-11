@@ -1045,6 +1045,7 @@
       return msg('lg-msg', 'Render 환경변수 SUPABASE_URL과 SUPABASE_ANON_KEY를 설정해야 해요.');
     }
     sb = window.supabase.createClient(cfg.url, cfg.key);
+    if (cfg.relay && window.SABLOX_RELAY_API) window.SABLOX_RELAY_API.install(sb); // 교실 중계 서버로 접속한 경우 멀티플레이는 중계 서버를 사용
     bindEvents();
     start();
   }
