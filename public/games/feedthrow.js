@@ -147,6 +147,12 @@ function updateFloaters(dt) {
 // 발굴지 크기와 힘 (저장 기본값에서 쓰므로 여기에 둬요)
 const DIG_W = 7, DIG_H = 6;
 const DIG_MAX_E = 30, DIG_REGEN = 120;
+// 기지 팀·성격 효과 (수입 계산이 먼저 읽을 수 있게 여기에 둬요)
+const teamNow = { cash: 0, luck: 0, lucky: 0, coach: 0, finder: 0, boss: {}, active: {} };
+function defAim() {
+  return { style: 'normal', used: { normal: 1 }, seen: {}, stamps: {}, combo: 0, best: 0, hits: 0, fever: 0, hearts: 0, best3: 0, traits: 0, goal: 0, zonesOn: 1, bondOn: 1,
+    thread: 0, up: {}, wish: null, wishAt: 0, wishDone: 0, cup: { best: 0, played: 0, day: '', medals: {} }, log: [], byStyle: {}, areaBest: {} };
+}
 function defSave() {
   return {
     v: 1,
@@ -173,6 +179,7 @@ function defSave() {
     adv: defAdv(),
     wild: defWild(),
     town: defTown(),
+    aim: defAim(),
     set: { sound: 1, quality: 1, music: 1 }
   };
 }
@@ -187,6 +194,7 @@ function merge(d) {
     s.adv = mergeAdv(d.adv);
     s.wild = mergeWild(d.wild);
     s.town = mergeTown(d.town);
+    s.aim = mergeAim(d.aim);
     s.lab = Object.assign({ lv: {}, cur: null, done: 0 }, d.lab || {});
     s.lab.lv = Object.assign({}, (d.lab && d.lab.lv) || {});
     s.vis = Object.assign({ n: 0, streak: 0, best: 0, tips: 0 }, d.vis || {});
@@ -229,7 +237,7 @@ function animalDef(an) {
   return ANIMALS[an.a][an.r - 1];
 }
 function baseIncome(an) {
-  return U(an.a) * RANKS[an.r].m * SIZES[an.sz].m * MUTS[an.mu].m * (an.boost || 1) * lvMul(an);
+  return U(an.a) * RANKS[an.r].m * SIZES[an.sz].m * MUTS[an.mu].m * (an.boost || 1) * lvMul(an) * traitMul(an);
 }
 function globalMul() {
   let m = 1;
@@ -240,16 +248,17 @@ function globalMul() {
   m *= 1 + resBonus('cash');
   m *= 1 + advBonus('cash');
   if (potOn('cash')) m *= 1.5;
+  m *= 1 + teamNow.cash;
   if (evt.k === 'gold' && evt.t > 0) m *= 2;
   return m;
 }
-function animalIncome(an) { return baseIncome(an) * globalMul() * happyMul(an); }
+function animalIncome(an) { return baseIncome(an) * globalMul() * happyMul(an) * bossMul(an); }
 function incomePerSec() {
   let s = 0;
-  for (const an of S.animals) s += baseIncome(an) * happyMul(an);
+  for (const an of S.animals) s += baseIncome(an) * happyMul(an) * bossMul(an);
   return s * globalMul();
 }
-const sellValue = an => baseIncome(an) * 20 * (1 + S.reb * .5) * (1 + resBonus('sell') + advBonus('sell'));
+const sellValue = an => baseIncome(an) * 20 * (an.tr === 'trader' ? 1.8 : 1) * (1 + S.reb * .5) * (1 + resBonus('sell') + advBonus('sell'));
 function slotCap() { return 6 + S.slotUp * 2 + (S.perk.slots ? 10 : 0) + labLv('slots'); }
 const STORE_CAP = 60;
 function slotUpPrice() { return Math.round(200 * Math.pow(9, S.slotUp)); }
@@ -272,6 +281,7 @@ function luck() {
   l *= 1 + resBonus('luck');
   l *= 1 + advBonus('luck');
   if (potOn('luck')) l *= 2;
+  l *= 1 + teamNow.luck + teamNow.lucky + stampRows() * .03;
   return l;
 }
 
@@ -493,7 +503,7 @@ const barSpots = [];
 const barGroup = new THREE.Group();
 HUB.add(barGroup);
 function buildBars() {
-  while (barGroup.children.length) barGroup.remove(barGroup.children[0]);
+  while (barGroup.children.length) dropObj(barGroup.children[0]);
   barSpots.length = 0;
   const shown = 6;
   const start = Math.max(0, Math.min(S.bars - 1, BARS.length - 1) - shown + 1);
@@ -525,7 +535,7 @@ function padPos(i) {
 const padGroup = new THREE.Group();
 HUB.add(padGroup);
 function buildPads() {
-  while (padGroup.children.length) padGroup.remove(padGroup.children[0]);
+  while (padGroup.children.length) dropObj(padGroup.children[0]);
   PADS.length = 0;
   const cap = slotCap();
   const show = Math.min(50, Math.max(cap + 2, 10));
@@ -1313,9 +1323,10 @@ function animEat(u, t) {
   if (u.head) u.head.rotation.x = Math.abs(Math.sin(t * 10)) * .5;
   u.body.position.y = 0;
 }
+const rainbowCol = new THREE.Color();
 function updateRainbow(t) {
   if (!rainbowMats.size) return;
-  const c = new THREE.Color().setHSL((t * .25) % 1, 1, .5);
+  const c = rainbowCol.setHSL((t * .25) % 1, 1, .5);
   rainbowMats.forEach(m => { m.emissive.copy(c); });
 }
 
@@ -1469,7 +1480,7 @@ function updatePlayer(dt) {
 }
 
 /* ---------- 카메라 ---------- */
-const camTarget = new THREE.Vector3(), camLook = new THREE.Vector3();
+const camTarget = new THREE.Vector3(), camLook = new THREE.Vector3(), fogCol = new THREE.Color();
 function updateCamera(dt) {
   let tx, ty, tz, lx, ly, lz, k = Math.min(1, dt * 5);
   if (cam.mode === 'hub') {
@@ -1512,7 +1523,7 @@ function updateCamera(dt) {
   const ar = AREAS[a];
   skyCol.set(ar.sky);
   scene.background.lerp(skyCol, Math.min(1, dt * 2));
-  scene.fog.color.lerp(new THREE.Color(ar.fog), Math.min(1, dt * 2));
+  scene.fog.color.lerp(fogCol.set(ar.fog), Math.min(1, dt * 2));
   const deep = ar.deco === 'deep' || ar.deco === 'shadow' || ar.deco === 'hell';
   scene.fog.near = deep ? 40 : 90;
   scene.fog.far = deep ? 260 : 420;
@@ -1530,7 +1541,7 @@ const TH = { st: 'idle', t: 0, meter: 0, mv: 0, dist: 0, perfect: false, proj: n
 const METER_SPEED = 1.35;
 function meterVal(t) {
   // 0 → 20 → 0 을 오가요 (끝에서 살짝 느려져요)
-  const ph = (t * METER_SPEED) % 2;
+  const ph = (t * METER_SPEED * (CARN.on ? 1 : curStyle().meter)) % 2;
   const x = ph < 1 ? ph : 2 - ph;
   return 20 * (1 - Math.pow(1 - x, 1.6));
 }
@@ -1538,7 +1549,8 @@ function throwPress() {
   if (anyPanel()) return;
   if (CARN.on) { if (TH.st === 'meter') carnShoot(); return; }
   if (TH.st === 'tour') { endTour(); return; }
-  if (TH.st === 'idle') startMeter();
+  if (TH.st === 'bond') bondTap();
+  else if (TH.st === 'idle') startMeter();
   else if (TH.st === 'meter') releaseThrow();
   else if (TH.st === 'flight') { TH.fast = 3; }
   else if (TH.st === 'lure' || TH.st === 'eat') { TH.fast = 3; }
@@ -1557,6 +1569,8 @@ function startMeter() {
   cam.mode = 'aim';
   $('meter').style.display = 'block';
   $('throwBtn').innerHTML = '🎯<small>지금!</small>';
+  if (zonesAllowed() && !ZN.list.length) rollZones();
+  drawMeterMarks();
   toast(windText() + ' · ' + wxName(), 1500);
   sfx(500, .06);
 }
@@ -1566,7 +1580,8 @@ function releaseThrow(forced) {
   TH.perfect = m >= 19;
   const food = FOODS[S.food];
   TH.super = SUPER.active;
-  TH.dist = clamp(throwDist(m) * (TH.super ? 1.5 : 1), 6, LANE_END - 15);
+  aimOnRelease();
+  TH.dist = clamp(throwDist(m) * TH.style.dist * (TH.super ? 1.5 : 1), 6, LANE_END - 15);
   superAfterThrow();
   if (TH.super) { banner('⚡ 슈퍼 던지기!', '#facc15', 1500); cam.shake = .4; }
   TH.food = food;
@@ -1585,8 +1600,8 @@ function releaseThrow(forced) {
   const emo = label(food.em, '#fff', 3, 'rgba(0,0,0,0)');
   emo.position.y = 1.6;
   pm.add(emo);
-  const dur = .8 + Math.log10(TH.dist + 10) * 1.35;
-  TH.proj = { m: pm, x: 0, y: 3.5, z: STAGE.z - 1, t: 0, dur, h: Math.min(420, TH.dist * .32 + 10), trail: [] };
+  const dur = (.8 + Math.log10(TH.dist + 10) * 1.35) * TH.style.dur;
+  TH.proj = { m: pm, x: 0, y: 3.5, z: STAGE.z - 1, t: 0, dur, h: Math.min(420, TH.dist * .32 + 10) * TH.style.h, trail: [] };
   TH.vz = TH.dist / dur;
   TH.st = 'flight';
   TH.t = 0;
@@ -1606,6 +1621,7 @@ function updateThrow(dt) {
     el.querySelector('.needle').style.left = (v / 20 * 100) + '%';
     el.querySelector('.val').textContent = v.toFixed(1);
     el.querySelector('.val').style.color = v >= 19 ? '#fde047' : '#fff';
+    drawAimText(v);
     $('flDist').textContent = '';
     return;
   }
@@ -1625,14 +1641,15 @@ function updateThrow(dt) {
     skyFlight(sdt, p, k, prevK);
     const d = TH.dist * easeInOut(k * .85 + k * k * .15);
     p.z = STAGE.z - 1 - d;
-    p.y = 3.5 + 4 * p.h * k * (1 - k) * (1 - k * .15) + (k > .97 ? 0 : 0);
+    p.y = TH.style.hops ? 3.5 + Math.abs(Math.sin(k * Math.PI * TH.style.hops)) * p.h * (1 - k * .55) : 3.5 + 4 * p.h * k * (1 - k) * (1 - k * .15);
+    if (TH.style.hops) skipBounce(p, k);
     p.m.position.set(p.x, p.y, p.z);
     p.m.rotation.x += sdt * 9;
     p.m.rotation.z += sdt * 5;
     // 꼬리 효과
     if (Math.random() < .6) {
       const tr = mesh(SPH_LO, new THREE.MeshBasicMaterial({ color: trailColor(), transparent: true, opacity: .6 }), .5, .5, .5, p.x, p.y, p.z);
-      fx.push({ m: tr, t: 0, life: .6, shrink: 1 });
+      fx.push({ m: tr, t: 0, life: .6, shrink: 1, own: 1 });
     }
     const a = areaAt(d);
     $('flDist').textContent = fmtInt(d) + ' 스터드';
@@ -1694,8 +1711,10 @@ function updateThrow(dt) {
         r.m.rotation.y = r.face + Math.PI;
       }
     }
-    if (TH.t > 1.4) finishCatch();
+    if (TH.t > 1.4 && !bondStart()) finishCatch();
+    return;
   }
+  if (TH.st === 'bond') bondStep(dt);
 }
 function land() {
   const p = TH.proj;
@@ -1706,7 +1725,7 @@ function land() {
   const d = TH.dist;
   lastLand = d;
   TH.land = { x: p.x, z: p.z, d };
-  scene.remove(p.m);
+  dropObj(p.m);
   TH.food3d = foodMesh(TH.food, 1.4);
   TH.food3d.position.set(p.x, .5, p.z);
   scene.add(TH.food3d);
@@ -1726,15 +1745,17 @@ function land() {
     }
   }
   // 누가 먹으러 올까?
+  aimOnLand(d);
   const a = areaAt(d), frac = areaFrac(d);
   let food = TH.food;
   if (S.useHfood && S.hfood > 0) { S.hfood--; if (!S.hfood) S.useHfood = false; food = { a: 99, t: 2 }; feed('🍬 사탕 먹이를 썼어요!', '#fdba74'); }
-  const win = legendCheck(d) || rollCatch(a, frac, food);
+  const win = legendCheck(d) || wishLand(d, TH.food) || rollCatch(a, frac, food);
+  Object.assign(MOD, { luck: 1, size: 1, mut: 1, rank: 0 });
   duelRecord(d);
   advOnLand(d, food);
   mealTick();
   TH.catchAn = win;
-  TH.runners.forEach(r => scene.remove(r.m));
+  TH.runners.forEach(r => dropObj(r.m));
   TH.runners = [];
   const n = 3;
   const winIdx = ri(0, n - 1);
@@ -1756,8 +1777,8 @@ function rollCatch(a, frac, food) {
   if (food.a < a) center = 1.2;
   else if (food.a > a) center = 8;
   else center = [2, 5, 8][food.t];
-  const L = luck();
-  let c = center + (frac - .5) * 2.4 + Math.log2(L) * .45 + mastShift(a);
+  const L = luck() * MOD.luck;
+  let c = center + (frac - .5) * 2.4 + Math.log2(L) * .45 + mastShift(a) + MOD.rank;
   const w = [];
   let tot = 0;
   for (let r = 1; r <= 8; r++) {
@@ -1770,11 +1791,11 @@ function rollCatch(a, frac, food) {
   let x = Math.random() * tot, r = 1;
   for (let i = 0; i < 8; i++) { x -= w[i]; if (x <= 0) { r = i + 1; break; } }
   // 크기
-  let sw = SIZES.map((s, i) => s.w * (i >= 2 ? Math.pow(L, .6) : 1) * (i >= 2 && TH.perfect ? 1.3 : 1) * (TH.super && i < 2 ? 0 : 1) * (i >= 2 ? 1 + advBonus('size') : 1));
+  let sw = SIZES.map((s, i) => s.w * (i >= 2 ? Math.pow(L, .6) : 1) * (i >= 2 && TH.perfect ? 1.3 : 1) * (TH.super && i < 2 ? 0 : 1) * (i >= 2 ? (1 + advBonus('size')) * MOD.size : 1));
   let st = sw.reduce((p, q) => p + q, 0), sx = Math.random() * st, sz = 1;
   for (let i = 0; i < sw.length; i++) { sx -= sw[i]; if (sx <= 0) { sz = i; break; } }
   // 변이
-  const mw = MUTS.map((m, i) => m.w * (i > 0 ? L * (1 + helperBonus('mut')) : 1) * (i === 4 && WX.kind === 'storm' ? 2 : 1) * (i === 3 && nightNow() ? 2 : 1) * (i > 0 ? 1 + advBonus('mut') : 1));
+  const mw = MUTS.map((m, i) => m.w * (i > 0 ? L * (1 + helperBonus('mut')) : 1) * (i === 4 && WX.kind === 'storm' ? 2 : 1) * (i === 3 && nightNow() ? 2 : 1) * (i > 0 ? (1 + advBonus('mut')) * MOD.mut : 1));
   let mt = mw.reduce((p, q) => p + q, 0), mx = Math.random() * mt, mu = 0;
   for (let i = 0; i < mw.length; i++) { mx -= mw[i]; if (mx <= 0) { mu = i; break; } }
   if (evt.k === 'rainbow' && evt.t > 0 && Math.random() < .25) mu = Math.max(mu, 4);
@@ -1787,11 +1808,14 @@ function animalTitle(an) {
 function finishCatch() {
   const an = TH.catchAn;
   TH.st = 'done';
-  TH.runners.forEach(r => { if (!r.win) scene.remove(r.m); });
+  TH.runners.forEach(r => { if (!r.win) dropObj(r.m); });
+  TH.runners = TH.runners.filter(r => r.win);
   if (TH.food3d) { scene.remove(TH.food3d); TH.food3d = null; }
   registerCatch(an);
   // 자동 던지기면 바로 넣고 계속
   const placed = autoPlace(an);
+  const pal = friendCheck(an);
+  TH.extra = pal ? [pal] : [];
   if (TH.auto && S.perk.auto) {
     toast(placed.msg, 1500);
     endThrow();
@@ -1814,6 +1838,7 @@ function registerCatch(an) {
   S.dex[key] = (S.dex[key] || 0) + 1;
   if (an.mu) S.dexMut[MUTS[an.mu].id] = (S.dexMut[MUTS[an.mu].id] || 0) + 1;
   an.first = first;
+  traitGive(an);
   if (an.r >= 7 || an.sz >= 3 || an.mu >= 3) award(an.r === 8 || an.mu >= 4 ? 6 : 2);
   checkAch();
   if (first && areaDexDone(an.a)) setTimeout(() => { banner('📖 ' + AREAS[an.a].n + ' 도감 완성!', '#fde047', 2800); toast('모든 수입 +5% 영구 보너스!', 3000); }, 800);
@@ -1839,7 +1864,8 @@ function showCatchCard(an, placed) {
     <p style="margin:4px 0;font-size:18px;color:#fef08a;font-weight:900">💵 ${money(animalIncome(an))} / 초</p>
     <p style="margin:2px 0;font-size:13px;opacity:.85">📏 ${fmtInt(TH.land ? TH.land.d : 0)} 스터드${TH.perfect ? ' · 🎯 완벽!' : ''}${an.first ? ' · 🆕 도감 등록!' : ''}</p>
     <p style="margin:6px 0;font-size:13px;color:#bbf7d0">${placed.msg}</p>
-    <div style="display:flex;gap:6px">
+    ${catchExtraHtml(an)}
+    <div class="ccbtns">
       ${placed.k !== 'sold' ? `<button class="btn y" id="ccSell" style="flex:1">💵 팔기 ${money(sellValue(an))}</button>` : ''}
       <button class="btn g" id="ccOk" style="flex:1">좋아요! (다시 던지기)</button>
     </div>`;
@@ -1858,10 +1884,12 @@ function showCatchCard(an, placed) {
   };
 }
 function endThrow() {
-  TH.runners.forEach(r => scene.remove(r.m));
+  TH.runners.forEach(r => dropObj(r.m));
   TH.runners = [];
   TH.st = 'idle';
   TH.fast = 1;
+  TH.zones = [];
+  rollZones();
   cam.mode = 'hub';
   cam.yaw = 0;
   camera.position.set(P.x, 12, P.z + 16);
@@ -1870,6 +1898,7 @@ function endThrow() {
   $('throwBtn').innerHTML = FOODS[S.food].em + '<small>던지기</small>';
   updateHud(true);
   saveNow();
+  if (CUP.on && CUP.n >= CUP_N) cupFinish();
 }
 
 /* =====================================================================
@@ -1896,7 +1925,7 @@ function updateFx(dt) {
     const k = 1 - f.t / f.life;
     if (f.shrink) f.m.scale.setScalar(Math.max(.01, .5 * k));
     else f.m.scale.setScalar(.25 * Math.max(.1, k));
-    if (f.t >= f.life) { scene.remove(f.m); fx.splice(i, 1); }
+    if (f.t >= f.life) { scene.remove(f.m); if (f.own) f.m.material.dispose(); fx.splice(i, 1); }
   }
 }
 
@@ -1919,8 +1948,9 @@ function spawnPlotAnimal(an) {
   plotObjs.set(an.id, { m, an, tag, x: pad.x, z: pad.z, hx: pad.x, hz: pad.z, face: Math.PI, wt: rnd(1, 4), go: false, ph: rnd(0, 6), popT: rnd(0, 3) });
 }
 function rebuildPlot() {
-  plotObjs.forEach(o => scene.remove(o.m));
+  plotObjs.forEach(o => dropObj(o.m));
   plotObjs.clear();
+  teamRefresh();
   S.animals.forEach(spawnPlotAnimal);
 }
 function removePlotAnimal(id) {
@@ -2047,7 +2077,7 @@ function addXp(v) {
   return up;
 }
 function rep(bonus) {
-  const xp = BARS[S.bar].xp * (S.perk.x2train ? 2 : 1) * (1 + S.reb * .1) * (1 + helperBonus('xp')) * (1 + resBonus('xp')) * (1 + advBonus('xp')) * (potOn('xp') ? 2 : 1) * (evt.k === 'train' && evt.t > 0 ? 2 : 1) * (bonus ? 5 : 1);
+  const xp = BARS[S.bar].xp * (S.perk.x2train ? 2 : 1) * (1 + S.reb * .1) * (1 + helperBonus('xp') + teamNow.coach) * (1 + resBonus('xp')) * (1 + advBonus('xp')) * (potOn('xp') ? 2 : 1) * (evt.k === 'train' && evt.t > 0 ? 2 : 1) * (bonus ? 5 : 1);
   addXp(xp);
   S.reps++;
   repCount++;
@@ -2210,6 +2240,8 @@ function openPanel(n, arg) {
   if (n === 'Rb') renderRb();
   if (n === 'Adv') renderAdv();
   if (n === 'Town') renderTown();
+  if (n === 'Style') renderStyle();
+  if (n === 'Goal') renderGoal();
   sfx(700, .04);
 }
 function refreshOpen() {
@@ -2320,13 +2352,19 @@ let baseTab = 'base';
 function animalRow(an, where, i) {
   const d = animalDef(an), rk = RANKS[an.r], m = MUTS[an.mu];
   const mt = m.n ? (m.id === 'rainbow' ? '<span class="rainbowT">무지개</span> ' : `<span style="color:${m.c}">${m.n}</span> `) : '';
-  return `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${an.name ? '「' + esc(an.name) + '」 ' : ''}${mt}${esc((SIZES[an.sz].n ? SIZES[an.sz].n + ' ' : '') + d.n)}${(an.lv || 1) > 1 ? ' <span style="color:#fde047">Lv.' + an.lv + '</span>' : ''}</b><small><span style="color:${rk.c}">${rk.n}</span> · ${an.k === 'pumpkin' ? '🎃 특별' : AREAS[an.a].em + ' ' + AREAS[an.a].n} · 💵 ${money(animalIncome(an))}/초</small></div>
+  return `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${an.name ? '「' + esc(an.name) + '」 ' : ''}${mt}${esc((SIZES[an.sz].n ? SIZES[an.sz].n + ' ' : '') + d.n)}${(an.lv || 1) > 1 ? ' <span style="color:#fde047">Lv.' + an.lv + '</span>' : ''}${animalBadge(an)}</b><small><span style="color:${rk.c}">${rk.n}</span> · ${an.k === 'pumpkin' ? '🎃 특별' : AREAS[an.a].em + ' ' + AREAS[an.a].n} · 💵 ${money(animalIncome(an))}/초</small></div>
     ${where === 'store' ? `<button class="eq" data-take="${i}">기지로</button>` : `${(an.lv || 1) < ANIMAL_MAX_LV ? `<button data-lvu="${i}" title="레벨업">⬆️${money(lvPrice(an))}</button>` : ''}<button class="eq" data-nm="${i}" title="이름">🏷️</button><button class="eq" data-put="${i}">보관</button>`}<button class="red" data-sell="${where}:${i}">${money(sellValue(an))}</button></div>`;
 }
 function renderBase() {
-  const tabs = [['base', '🏡 기지 (' + S.animals.length + '/' + slotCap() + ')'], ['store', '📦 보관함 (' + S.store.length + '/' + STORE_CAP + ')'], ['fuse', '🧬 합성 (' + fuseGroups().length + ')']];
+  const tabs = [['base', '🏡 기지 (' + S.animals.length + '/' + slotCap() + ')'], ['store', '📦 보관함 (' + S.store.length + '/' + STORE_CAP + ')'], ['fuse', '🧬 합성 (' + fuseGroups().length + ')'], ['team', '🤝 팀 (' + Object.keys(teamNow.active).length + ')']];
   let h = `<div class="stats"><span>💵 ${money(S.money)}</span><span>📈 ${money(incomePerSec())}/초</span><span>✖️ 보너스 ×${globalMul().toFixed(2)}</span></div>`;
   h += `<div class="tabs">${tabs.map(([k, n]) => `<button data-bt="${k}" class="${baseTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  if (baseTab === 'team') {
+    $('baseBody').innerHTML = h + renderTeams();
+    $('baseBody').querySelectorAll('[data-bt]').forEach(b => { b.onclick = () => { baseTab = b.dataset.bt; renderBase(); }; });
+    $('baseBody').querySelectorAll('[data-team]:not(.dis)').forEach(b => { b.onclick = () => { if (teamFill(b.dataset.team)) renderBase(); }; });
+    return;
+  }
   if (baseTab === 'fuse') {
     h += renderFuse();
     $('baseBody').innerHTML = h;
@@ -2641,6 +2679,9 @@ function confirmReb() {
     S.adv.orders = [];
     S.adv.league = 0;
     townReborn();
+    Object.assign(S.aim, { wish: null, wishAt: S.throws, combo: 0, fever: 0 });
+    cupQuit();
+    rollZones();
     rebuildPlot();
     buildPads();
     buildBars();
@@ -2710,6 +2751,7 @@ const bots = [];
 const feedEl = (() => {
   const el = document.createElement('div');
   el.style.cssText = 'position:absolute;left:10px;bottom:calc(48px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:3px;pointer-events:none;max-width:min(330px,52vw)';
+  el.id = 'feed';
   document.body.appendChild(el);
   return el;
 })();
@@ -2954,7 +2996,7 @@ function bindHelpers(root) {
    ===================================================================== */
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
-function happyMul(an) { return an.happy && an.happy > Date.now() ? 2 : 1; }
+function happyMul(an) { return an.happy && an.happy > Date.now() ? (an.tr === 'cuddly' ? 2.5 : 2) : 1; }
 function tryPetAt(cx, cy) {
   if (cam.mode !== 'hub' || anyPanel()) return false;
   ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1);
@@ -3283,7 +3325,7 @@ function updateNameTag() {
   const key = (user && user.name || '나') + '|' + myTitle();
   if (key === tagKey) return;
   tagKey = key;
-  avatar.remove(nameTag);
+  dropObj(nameTag);
   const c = document.createElement('canvas');
   c.width = 512; c.height = 150;
   const x = c.getContext('2d');
@@ -3297,8 +3339,8 @@ function updateNameTag() {
   x.font = 'bold 54px sans-serif';
   x.fillText((user && user.name) || '나', 256, 115);
   nameTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
-  nameTag.scale.set(3, 3 * 150 / 512, 1);
-  nameTag.position.y = 2.85;
+  nameTag.scale.set(2.3, 2.3 * 150 / 512, 1);
+  nameTag.position.y = 2.75;
   avatar.add(nameTag);
 }
 const CODES = {
@@ -3489,7 +3531,7 @@ function previewInit() {
 function previewShow(an, host) {
   try {
     previewInit();
-    if (prevObj) prevS.remove(prevObj);
+    if (prevObj) dropObj(prevObj);
     prevObj = buildAnimal(animalDef(an), { size: an.sz, mu: an.mu, scale: 1 });
     scene.remove(prevObj);
     const box = new THREE.Box3().setFromObject(prevObj);
@@ -8132,6 +8174,1007 @@ function townReborn() {
 }
 
 /* =====================================================================
+   79. 착지 명당 — 공통 (저장 · 값 · 3D 표시)
+   ===================================================================== */
+const AIM = D.AIM;
+const byId = list => Object.fromEntries(list.map(x => [x.id, x]));
+const UP_MAP = byId(AIM.GLOVE);
+const ZONE_MAP = byId(AIM.ZONES), STYLE_MAP = byId(AIM.STYLES), TRAIT_MAP = byId(AIM.TRAITS);
+function mergeAim(d) {
+  const s = defAim();
+  if (!d || typeof d !== 'object') return s;
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  for (const k of ['combo', 'best', 'hits', 'fever', 'hearts', 'best3', 'traits', 'goal']) {
+    if (typeof d[k] === 'number' && isFinite(d[k])) s[k] = Math.max(0, Math.floor(d[k]));
+  }
+  s.style = STYLE_MAP[d.style] ? d.style : 'normal';
+  s.used = Object.assign(s.used, obj(d.used));
+  s.seen = Object.assign(s.seen, obj(d.seen));
+  s.stamps = Object.assign({}, obj(d.stamps));
+  if (d.zonesOn === 0) s.zonesOn = 0;
+  if (d.bondOn === 0) s.bondOn = 0;
+  return mergeAimMore(s, d);
+}
+const curStyle = () => STYLE_MAP[S.aim.style] || AIM.STYLES[0];
+// 이번 던지기에만 적용되는 뽑기 보정 (명당 · 기술)
+const MOD = { luck: 1, size: 1, mut: 1, rank: 0, twin: 0, heart: 0, note: '' };
+function modReset() { Object.assign(MOD, { luck: 1, size: 1, mut: 1, rank: 0, twin: 0, heart: 0, note: '' }); }
+const stampCount = () => Object.keys(S.aim.stamps).length;
+function stampRows() {
+  let n = 0;
+  for (let a = 0; a < NA; a++) if (AIM.ZONES.every(z => S.aim.stamps[a + '_' + z.id])) n++;
+  return n;
+}
+
+// 명당은 게이지 눈금(m)으로 기억해요. 바람·레벨이 바뀌어도 게이지의 같은 자리에 있어요
+const ZN = { list: [], objs: {} };
+function zonesAllowed() { return !!S.aim.zonesOn && !TRIAL.on && !CARN.on && S.throws >= 1; }
+function zoneDist(m) { return clamp((throwPower() + WX.wind + m) * curStyle().dist, 8, LANE_END - 18); }
+function zoneHalf(t) {
+  return ZONE_MAP[t].w * (curStyle().zone || 1) * (S.aim.fever > 0 ? 1.4 : 1) * (1 + upLv('wide') * .08);
+}
+function rollZones() {
+  ZN.list.length = 0;
+  const n = S.aim.fever > 0 || CUP.on || Math.random() < upLv('third') * .12 ? 3 : 2;
+  const types = AIM.ZONES.map(z => z.id).sort(() => Math.random() - .5);
+  for (let tries = 0; ZN.list.length < n && tries < 60; tries++) {
+    const m = Math.round(rnd(3, 18.4) * 10) / 10;
+    if (ZN.list.some(z => Math.abs(z.m - m) < 4.6)) continue;
+    ZN.list.push({ t: types[ZN.list.length], m });
+  }
+}
+const zonePlane = new THREE.PlaneGeometry(1, 1);
+function zoneObj(t) {
+  if (ZN.objs[t]) return ZN.objs[t];
+  const T = ZONE_MAP[t], g = new THREE.Group();
+  const col = new THREE.Color(T.c).getHex();
+  const floor = mesh(zonePlane, basic(col, { transparent: true, opacity: .55, depthWrite: false }), LANE_W, 1, 1, 0, .14, 0, g);
+  floor.rotation.x = -Math.PI / 2;
+  for (const sx of [-1, 1]) mesh(CYL_LO, basic(col, { transparent: true, opacity: .35, depthWrite: false }), 1.4, 26, 1.4, sx * LANE_W / 2, 13, 0, g);
+  const l = label(T.em + ' ' + T.n, '#ffffff', 9, 'rgba(0,0,0,.6)');
+  l.position.set(0, 6.5, 0);
+  g.add(l);
+  g.visible = false;
+  scene.add(g);
+  return (ZN.objs[t] = { g, floor });
+}
+function updateZones3d(t) {
+  const show = zonesAllowed() && cam.mode !== 'tour' && TH.st !== 'done' && TH.st !== 'bond';
+  for (const k in ZN.objs) ZN.objs[k].g.visible = false;
+  if (!show) return;
+  // 날아가는 동안에는 던질 때 정한 자리를 그대로 보여 줘요
+  const list = TH.st === 'idle' || TH.st === 'meter' ? ZN.list.map(z => ({ t: z.t, d: zoneDist(z.m), w: zoneHalf(z.t) })) : (TH.zones || []);
+  for (const z of list) {
+    const o = zoneObj(z.t);
+    o.g.visible = true;
+    o.g.position.z = STAGE.z - 1 - z.d;
+    o.floor.scale.y = z.w * 2 * (1 + Math.sin(t * 4) * .06);
+  }
+}
+
+/* =====================================================================
+   80. 게이지 위의 명당 띠 · 착지 판정 · 연속 보상
+   ===================================================================== */
+const meterMarks = (() => {
+  const box = $('meter');
+  const marks = [0, 1, 2, 3].map(() => {
+    const d = document.createElement('div');
+    d.className = 'zmark';
+    box.querySelector('.track').appendChild(d);
+    return d;
+  });
+  const txt = document.createElement('div');
+  txt.className = 'aimtxt';
+  box.appendChild(txt);
+  return { marks, txt, last: '' };
+})();
+function drawMeterMarks() {
+  const on = zonesAllowed();
+  // 슈퍼 던지기는 거리가 1.5배라 명당 자리가 게이지에서 달라져요
+  const sup = SUPER.active ? 1.5 : 1;
+  drawWishMark(sup);
+  meterMarks.marks.slice(0, 3).forEach((el, i) => {
+    const z = on ? ZN.list[i] : null;
+    if (!z) { el.style.display = 'none'; return; }
+    const d = zoneDist(z.m), half = zoneHalf(z.t) / (curStyle().dist * sup);
+    const mid = d / (curStyle().dist * sup) - throwPower() - WX.wind;
+    if (mid + half < 0 || mid - half > 20) { el.style.display = 'none'; return; }
+    const lo = clamp(mid - half, 0, 20), hi = clamp(mid + half, 0, 20);
+    el.style.display = 'flex';
+    el.style.left = (lo * 5) + '%';
+    el.style.width = ((hi - lo) * 5) + '%';
+    el.style.background = ZONE_MAP[z.t].c;
+    el.textContent = ZONE_MAP[z.t].em;
+  });
+  meterMarks.last = '';
+}
+// 부탁 자리는 점선 띠로 (다른 먹이를 들고 있으면 흐리게)
+function drawWishMark(sup) {
+  const el = meterMarks.marks[3], w = S.aim.wish;
+  if (!w || CUP.on || TRIAL.on || CARN.on || sup > 1) { el.style.display = 'none'; return; }
+  const half = wishHalf() / curStyle().dist;
+  el.classList.add('wish');
+  el.style.display = 'flex';
+  el.style.left = (clamp(w.m - half, 0, 20) * 5) + '%';
+  el.style.width = ((clamp(w.m + half, 0, 20) - clamp(w.m - half, 0, 20)) * 5) + '%';
+  el.style.opacity = S.food === w.f ? 1 : .45;
+  el.textContent = '💭';
+}
+function drawAimText(v) {
+  const d = Math.round(throwDist(v) * curStyle().dist * (SUPER.active ? 1.5 : 1));
+  const ar = AREAS[areaAt(d)];
+  let hit = null;
+  if (zonesAllowed()) hit = ZN.list.find(z => Math.abs(d - zoneDist(z.m)) <= zoneHalf(z.t));
+  const w = S.aim.wish;
+  const wished = !!w && !CUP.on && S.food === w.f && Math.abs(d - wishDist(w)) <= wishHalf();
+  const t = `${curStyle().em} ${fmtInt(d)} 스터드 · ${ar.em} ${ar.n}` + (wished ? ' · <b style="color:#f9a8d4">💭 부탁 자리!</b>' : '') + (hit ? ` · <b style="color:${ZONE_MAP[hit.t].c}">${ZONE_MAP[hit.t].em} ${ZONE_MAP[hit.t].n}! ${ZONE_MAP[hit.t].d}</b>` : '');
+  if (t === meterMarks.last) return;
+  meterMarks.last = t;
+  meterMarks.txt.innerHTML = t;
+}
+// 던지는 순간: 명당 자리를 고정하고 기술 보정을 정해요
+function aimOnRelease() {
+  TH.cupMeter = TH.meter;
+  TH.zones = zonesAllowed() ? ZN.list.map(z => ({ t: z.t, d: zoneDist(z.m), w: zoneHalf(z.t) })) : [];
+  TH.style = curStyle();
+  TH.heartZone = 0;
+  TH.hop = 0;
+  TH.extra = [];
+  S.aim.used[TH.style.id] = 1;
+}
+// 물수제비: 튕길 때마다 동전을 주워요
+function skipBounce(p, k) {
+  const n = TH.style.hops;
+  const i = Math.floor(k * n);
+  if (i <= TH.hop || i >= n) return;
+  TH.hop = i;
+  const g = Math.max(10, incomePerSec() * 2);
+  S.money += g;
+  S.earned += g;
+  burst(p.x, .5, p.z, 0xfacc15, 10, 4);
+  floatAt('🪙 +' + money(g), p.x, 3, p.z, '#fde047', 20);
+  sfx(900 + i * 200, .12, 'square', .04);
+}
+function comboMul() { return 1 + .15 * Math.min(10, Math.max(0, S.aim.combo - 1)); }
+function zoneHit(z, d) {
+  const T = ZONE_MAP[z.t], A = S.aim;
+  A.hits++;
+  A.combo++;
+  A.best = Math.max(A.best, A.combo);
+  MOD.luck *= (T.luck || 1) * (1 + Math.min(10, A.combo - 1) * .08);
+  MOD.size *= T.size || 1;
+  MOD.mut *= T.mut || 1;
+  MOD.rank += T.rank || 0;
+  if (T.heart) MOD.heart = 1;
+  const g = Math.max(T.cash ? 100 : 20, incomePerSec() * (T.cash || 3)) * comboMul() * (1 + teamNow.finder + upLv('purse') * .2);
+  threadGain(1 + (A.combo % 3 === 0 ? 1 : 0));
+  S.money += g;
+  S.earned += g;
+  MOD.note = `${T.em} ${T.n} 명중${A.combo > 1 ? ' · ' + A.combo + '연속' : ''} · +${money(g)}`;
+  const a = areaAt(d), key = a + '_' + z.t;
+  if (!A.stamps[key]) {
+    A.stamps[key] = 1;
+    feed(`📮 새 명당 도장: ${AREAS[a].em} ${AREAS[a].n} ${T.em}`, T.c);
+    if (AIM.ZONES.every(x => A.stamps[a + '_' + x.id])) {
+      toast(`📮 ${AREAS[a].n} 도장 줄 완성! 행운 +3% 영구`, 3200);
+      saveNow();
+      award(3);
+    }
+  }
+  banner(A.combo > 1 ? `${T.em} ${A.combo}연속!` : `${T.em} 명중!`, T.c, 1500);
+  burst(TH.proj.x, 1, TH.proj.z, new THREE.Color(T.c).getHex(), 24, 7);
+  starAdd(1);
+  jingle();
+  if (A.combo % 5 === 0) {
+    A.fever = 4 + upLv('fever');
+    bigJingle();
+    setTimeout(() => toast('🔥 명당 피버! 다음 ' + (3 + upLv('fever')) + '번은 명당이 셋이고 더 넓어요', 3000), 600);
+  }
+}
+function aimOnLand(d) {
+  modReset();
+  const st = TH.style || AIM.STYLES[0];
+  MOD.luck = st.luck || 1;
+  MOD.size = st.size || 1;
+  MOD.mut = st.mut || 1;
+  MOD.rank = st.rank || 0;
+  MOD.twin = st.twin || 0;
+  const list = TH.zones || [];
+  let hit = null;
+  for (const z of list) {
+    const off = Math.abs(d - z.d);
+    if (off <= z.w && (!hit || off < Math.abs(d - hit.d))) hit = z;
+  }
+  if (S.aim.fever > 0) S.aim.fever--;
+  logThrow(d, hit);
+  cupThrow(d, hit, TH.cupMeter);
+  if (hit) zoneHit(hit, d);
+  else if (list.length && !TH.auto) {
+    if (S.aim.combo > 1) feed('💨 명당 연속이 ' + S.aim.combo + '에서 끊겼어요', '#cbd5e1');
+    S.aim.combo = 0;
+    const near = list.reduce((a, z) => (Math.abs(d - z.d) - z.w < Math.abs(d - a.d) - a.w ? z : a), list[0]);
+    const gap = Math.abs(d - near.d) - near.w;
+    if (gap < 1.2) floatAt('😮 아깝다! ' + gap.toFixed(1) + ' 스터드', TH.proj.x, 4, TH.proj.z, '#fde68a', 20);
+  }
+  TH.heartZone = MOD.heart;
+}
+
+/* =====================================================================
+   81. 🤝 교감 타이밍 (먹는 동물을 쓰다듬어 친해져요)
+   ===================================================================== */
+const BOND = { el: null, ring: null, msg: null, dots: null, round: 0, t: 0, hearts: 0, tapped: false, wait: 0, any: false };
+function bondBuild() {
+  if (BOND.el) return;
+  const el = document.createElement('div');
+  el.id = 'bond';
+  el.innerHTML = '<div class="bbox"><b class="bmsg"></b><div class="bstage"><i class="btarget"></i><i class="bring"></i><span class="bface"></span></div><div class="bdots"></div><button class="bskip">그냥 데려가기</button></div>';
+  document.body.appendChild(el);
+  BOND.el = el;
+  BOND.ring = el.querySelector('.bring');
+  BOND.msg = el.querySelector('.bmsg');
+  BOND.dots = el.querySelector('.bdots');
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.target.classList.contains('bskip')) bondEnd();
+    else bondTap();
+  });
+}
+function bondWanted(an) {
+  if (!S.aim.bondOn || !an || an.k === 'pumpkin' || CARN.on || (TH.auto && S.perk.auto)) return false;
+  return !!TH.heartZone || an.r >= 3 || an.sz >= 2 || an.mu > 0 || !S.dex[an.a + '_' + an.r];
+}
+const bondScale = () => 2.3 - BOND.t * 1.35;
+const bondSlack = () => (TH.heartZone ? .42 : .3) + upLv('calm') * .03;
+function bondStart() {
+  const an = TH.catchAn;
+  if (!bondWanted(an)) return false;
+  bondBuild();
+  TH.st = 'bond';
+  TH.fast = 1;
+  Object.assign(BOND, { round: 0, t: 0, hearts: 0, tapped: false, wait: 0, any: false });
+  BOND.el.querySelector('.bface').textContent = animalDef(an).em;
+  BOND.msg.textContent = '🤝 분홍 원이 흰 원에 딱 맞을 때 눌러요!';
+  BOND.el.classList.add('on');
+  bondDots();
+  return true;
+}
+function bondDots() {
+  BOND.dots.textContent = [0, 1, 2].map(i => (i < BOND.hearts ? '❤️' : i < BOND.round ? '🖤' : '🤍')).join(' ');
+}
+function bondTap() {
+  if (TH.st !== 'bond' || BOND.tapped || BOND.wait > 0 || BOND.t < .25) return;
+  BOND.tapped = true;
+  BOND.any = true;
+  const off = Math.abs(bondScale() - 1);
+  if (off <= bondSlack()) {
+    BOND.hearts++;
+    BOND.msg.textContent = off < bondSlack() / 2 ? '💖 완벽해요!' : '💗 좋아요!';
+    sfx(880 + BOND.hearts * 220, .16, 'triangle', .07);
+  } else {
+    BOND.msg.textContent = bondScale() > 1 ? '조금 빨랐어요' : '조금 늦었어요';
+    sfx(220, .14, 'square', .04);
+  }
+  BOND.wait = .45;
+}
+function bondStep(dt) {
+  if (BOND.wait > 0) {
+    BOND.wait -= dt;
+    if (BOND.wait > 0) return;
+    BOND.round++;
+    bondDots();
+    // 한 번도 안 누르면 바로 넘어가요
+    if (BOND.round >= 3 || !BOND.any) return bondEnd();
+    BOND.t = 0;
+    BOND.tapped = false;
+    return;
+  }
+  BOND.t += dt;
+  const s = bondScale();
+  BOND.ring.style.transform = `scale(${Math.max(.2, s).toFixed(3)})`;
+  BOND.ring.style.borderColor = Math.abs(s - 1) <= bondSlack() ? '#fde047' : '#f472b6';
+  if (s < .35) {
+    if (!BOND.tapped) BOND.msg.textContent = '놓쳤어요';
+    BOND.wait = .3;
+  }
+}
+function bondEnd() {
+  if (TH.st !== 'bond') return;
+  BOND.el.classList.remove('on');
+  const an = TH.catchAn, h = BOND.hearts;
+  if (h > 0) {
+    an.bond = h;
+    S.aim.hearts += h;
+    if (h === 3) S.aim.best3++;
+    floatAt('❤️'.repeat(h) + ' 수입 +' + h * 8 + '%', TH.land.x, 5, TH.land.z, '#f9a8d4', 24);
+  }
+  finishCatch();
+}
+// 교감 3하트나 도시락 던지기는 친구 동물이 따라올 수 있어요
+function friendCheck(an) {
+  if (an.k === 'pumpkin') return null;
+  const chance = MOD.twin + (an.bond === 3 ? (TH.heartZone ? .4 : .2) + upLv('friend') * .06 : 0);
+  if (Math.random() >= chance) return null;
+  const f = { id: uid(), a: an.a, r: an.r, sz: Math.random() < .3 ? 0 : 1, mu: 0 };
+  S.caught++;
+  S.dex[f.a + '_' + f.r] = (S.dex[f.a + '_' + f.r] || 0) + 1;
+  traitGive(f);
+  const placed = autoPlace(f);
+  feed('👫 친구도 따라왔어요! ' + animalDef(f).em + ' ' + animalTitle(f), '#f9a8d4');
+  return { f, placed };
+}
+
+/* =====================================================================
+   82. 동물 성격
+   ===================================================================== */
+function traitGive(an) {
+  if (an.tr || an.k === 'pumpkin') return;
+  if (an.bond !== 3 && Math.random() > .65) return;
+  const tot = AIM.TRAITS.reduce((s, t) => s + t.w, 0);
+  let x = Math.random() * tot;
+  for (const t of AIM.TRAITS) {
+    x -= t.w;
+    if (x <= 0) { an.tr = t.id; break; }
+  }
+  if (an.tr) S.aim.traits++;
+}
+const traitMul = an => (an.tr === 'busy' ? 1.15 : 1) * (1 + .08 * clamp(an.bond | 0, 0, 3));
+function animalBadge(an) {
+  const t = TRAIT_MAP[an.tr];
+  const h = an.bond ? ' <span style="color:#f9a8d4">' + '♥'.repeat(clamp(an.bond | 0, 1, 3)) + '</span>' : '';
+  return (t ? ' <span title="' + t.d + '">' + t.em + '</span>' : '') + h;
+}
+function catchExtraHtml(an) {
+  const t = TRAIT_MAP[an.tr], out = [];
+  if (MOD.note) out.push(`<span style="color:#fde047">${MOD.note}</span>`);
+  if (t) out.push(`${t.em} <b>${t.n}</b> — ${t.d}`);
+  if (an.bond) out.push(`❤️ 교감 ${an.bond} · 수입 +${an.bond * 8}%`);
+  for (const x of TH.extra || []) out.push(`👫 친구 ${animalDef(x.f).em} ${esc(animalTitle(x.f))}도 왔어요`);
+  return out.length ? `<p style="margin:4px 0;font-size:13px;line-height:1.6">${out.join('<br>')}</p>` : '';
+}
+
+/* =====================================================================
+   83. 기지 팀 효과
+   ===================================================================== */
+const TEAM_KIND = {
+  bird: an => animalDef(an).t === 'bird',
+  sea: an => ['fish', 'octo', 'crab'].includes(animalDef(an).t),
+  dino: an => animalDef(an).t === 'dino',
+  hop: an => ['biped', 'hop', 'blob'].includes(animalDef(an).t),
+  shiny: an => an.mu > 0,
+  giants: an => an.sz >= 3,
+  tiny: an => an.sz === 0,
+  royal: an => an.r >= 7,
+  bff: an => an.bond === 3
+};
+// 묶어서 세는 팀: home 은 가장 많은 한 지역, trip·shapes 는 서로 다른 종류 수
+const TEAM_GROUP = { home: an => an.a, trip: an => an.a, shapes: an => animalDef(an).t };
+function teamCount(T, list) {
+  if (TEAM_KIND[T.by]) return list.filter(TEAM_KIND[T.by]).length;
+  const n = {};
+  for (const an of list) { const k = TEAM_GROUP[T.by](an); n[k] = (n[k] || 0) + 1; }
+  return T.by === 'home' ? Math.max(0, ...Object.values(n)) : Object.keys(n).length;
+}
+function teamRefresh() {
+  let cash = 0, lk = 0, lucky = 0, coach = 0, finder = 0;
+  const active = {}, boss = {};
+  for (const an of S.animals) {
+    if (an.tr === 'boss') boss[an.a] = 1;
+    else if (an.tr === 'lucky') lucky += .03;
+    else if (an.tr === 'coach') coach += .04;
+    else if (an.tr === 'finder') finder += .1;
+  }
+  for (const T of AIM.TEAMS) {
+    if (teamCount(T, S.animals) < T.need) continue;
+    active[T.id] = 1;
+    cash += T.cash || 0;
+    lk += T.luck || 0;
+  }
+  Object.assign(teamNow, { cash, luck: lk, lucky: Math.min(.15, lucky), coach: Math.min(.2, coach), finder: Math.min(.5, finder), boss, active });
+}
+const bossMul = an => (teamNow.boss[an.a] ? 1.05 : 1);
+const teamBonusText = T => [T.cash ? '수입 +' + Math.round(T.cash * 100) + '%' : '', T.luck ? '행운 +' + Math.round(T.luck * 100) + '%' : ''].filter(Boolean).join(' · ');
+// 팀을 이룰 동물을 기지와 보관함에서 골라요 (비싼 동물부터)
+function teamPickMembers(T) {
+  const all = S.animals.concat(S.store).sort((a, b) => baseIncome(b) - baseIncome(a));
+  if (TEAM_KIND[T.by]) return all.filter(TEAM_KIND[T.by]).slice(0, T.need);
+  if (T.by === 'home') {
+    const n = {};
+    for (const an of all) (n[an.a] = n[an.a] || []).push(an);
+    const best = Object.values(n).filter(l => l.length >= T.need).sort((a, b) => baseIncome(b[0]) - baseIncome(a[0]))[0];
+    return best ? best.slice(0, T.need) : [];
+  }
+  const seen = {}, out = [];
+  for (const an of all) {
+    const k = TEAM_GROUP[T.by](an);
+    if (seen[k] || out.length >= T.need) continue;
+    seen[k] = 1;
+    out.push(an);
+  }
+  return out;
+}
+function teamFill(id) {
+  const T = AIM.TEAMS.find(x => x.id === id);
+  if (!T) return false;
+  const want = teamPickMembers(T);
+  if (want.length < T.need) { toast('아직 동물이 모자라요. 더 잡아 봐요!'); return false; }
+  if (T.need > slotCap()) { toast('기지 칸이 ' + T.need + '개 필요해요'); return false; }
+  for (const an of want) {
+    if (S.animals.includes(an)) continue;
+    S.store.splice(S.store.indexOf(an), 1);
+    if (S.animals.length >= slotCap()) {
+      // 팀원이 아닌 가장 약한 동물이 보관함으로 가요
+      const out = S.animals.filter(x => !want.includes(x)).sort((a, b) => baseIncome(a) - baseIncome(b))[0];
+      S.animals.splice(S.animals.indexOf(out), 1);
+      S.store.push(out);
+    }
+    S.animals.push(an);
+  }
+  rebuildPlot();
+  saveNow();
+  jingle();
+  toast(T.em + ' ' + T.n + ' 완성! ' + teamBonusText(T), 2800);
+  return true;
+}
+function renderTeams() {
+  teamRefresh();
+  const all = S.animals.concat(S.store);
+  let h = `<div class="stats"><span>🤝 켜진 팀 ${Object.keys(teamNow.active).length}/${AIM.TEAMS.length}</span><span>💵 팀 수입 +${Math.round(teamNow.cash * 100)}%</span><span>🍀 팀 행운 +${Math.round((teamNow.luck + teamNow.lucky) * 100)}%</span></div>`;
+  h += '<p style="font-size:12px;opacity:.85;text-align:center;margin:2px 0">기지에 함께 있으면 보너스가 켜져요. 동물 하나가 여러 팀에 들 수 있어요</p>';
+  for (const T of AIM.TEAMS) {
+    const on = teamNow.active[T.id], now = Math.min(T.need, teamCount(T, S.animals));
+    const can = !on && T.need <= slotCap() && teamCount(T, all) >= T.need;
+    h += `<div class="row" style="${on ? 'box-shadow:inset 0 0 0 2px #4ade80' : ''}"><div class="em">${T.em}</div><div class="tx"><b>${T.n} <span style="color:#fde68a">${now}/${T.need}</span></b><small>${T.d} · ${teamBonusText(T)}</small></div>
+      <button class="${on ? 'dis' : can ? 'eq' : 'dis'}" data-team="${T.id}">${on ? '✅ 켜짐' : can ? '모으기' : '부족'}</button></div>`;
+  }
+  return h;
+}
+
+/* =====================================================================
+   84. 던지기 기술 · 명당 도장판 창
+   ===================================================================== */
+let styleTab = 'style';
+function statVal(k) {
+  const A = S.aim;
+  switch (k) {
+    case 'foods': return Object.keys(S.foods).length;
+    case 'area': return S.bestArea;
+    case 'dex': return Object.keys(S.dex).length;
+    case 'slots': return S.slotUp;
+    case 'styles': return Object.keys(A.used).length;
+    case 'stamps': return stampCount();
+    case 'rows': return stampRows();
+    case 'combo': return A.best;
+    case 'wishes': return A.wishDone;
+    case 'teams': return Object.keys(teamNow.active).length;
+    case 'hits': case 'hearts': case 'best3': case 'traits': return A[k];
+    default: return S[k] || 0;
+  }
+}
+const NEED_NAME = { throws: '던지기', perfects: '완벽한 던지기', hits: '명당 명중', combo: '명당 연속', caught: '잡은 동물' };
+const styleOpen = s => !s.need || !!S.aim.seen[s.id] || statVal(s.need.k) >= s.need.v;
+function pickStyle(id) {
+  const s = STYLE_MAP[id];
+  if (!s || !styleOpen(s) || TH.st !== 'idle') return false;
+  S.aim.style = id;
+  S.aim.used[id] = 1;
+  styleBtnText();
+  saveNow();
+  toast(s.em + ' ' + s.n + ' 준비!');
+  return true;
+}
+function renderStyle() {
+  const tabs = [['style', '🤾 던지기 기술'], ['stamp', '📮 도장판'], ['craft', '🧵 장갑'], ['cup', '🏆 대회'], ['log', '📈 기록'], ['opt', '⚙️ 설정']];
+  let h = `<div class="tabs">${tabs.map(([k, n]) => `<button data-yt="${k}" class="${styleTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  if (styleTab === 'style') {
+    for (const s of AIM.STYLES) {
+      const open = styleOpen(s), on = S.aim.style === s.id;
+      const lock = open ? '' : `<br>🔒 ${NEED_NAME[s.need.k]} ${Math.min(s.need.v, statVal(s.need.k))}/${s.need.v}`;
+      h += `<div class="row" style="${open ? '' : 'opacity:.6'}"><div class="em">${s.em}</div><div class="tx"><b>${s.n}</b><small>${s.d}${lock}</small></div><button data-style="${s.id}" class="${on || !open ? 'dis' : 'eq'}">${on ? '사용 중' : open ? '고르기' : '잠김'}</button></div>`;
+    }
+  } else if (styleTab === 'stamp') {
+    h += `<div class="stats"><span>📮 ${stampCount()}/${NA * AIM.ZONES.length}</span><span>🍀 완성 줄 ${stampRows()} · 행운 +${stampRows() * 3}%</span><span>🎯 명중 ${fmtInt(S.aim.hits)} · 최고 ${S.aim.best}연속</span></div>`;
+    h += AIM.ZONES.map(z => `<div style="font-size:12px;margin:2px 0">${z.em} <b style="color:${z.c}">${z.n}</b> · ${z.d}</div>`).join('');
+    for (let a = 0; a <= Math.min(NA - 1, S.bestArea + 1); a++) {
+      const full = AIM.ZONES.every(z => S.aim.stamps[a + '_' + z.id]);
+      h += `<div class="stamprow${full ? ' full' : ''}"><b>${AREAS[a].em} ${AREAS[a].n}</b>${AIM.ZONES.map(z => `<span class="${S.aim.stamps[a + '_' + z.id] ? 'got' : ''}">${z.em}</span>`).join('')}</div>`;
+    }
+  } else if (styleTab === 'craft') h += renderCraft();
+  else if (styleTab === 'cup') h += renderCup();
+  else if (styleTab === 'log') h += renderLog();
+  else {
+    h += `<div class="row"><div class="em">🎯</div><div class="tx"><b>착지 명당</b><small>게이지의 색 띠를 맞히면 보너스</small></div><button data-opt="zonesOn" class="eq">${S.aim.zonesOn ? '켜짐' : '꺼짐'}</button></div>`;
+    h += `<div class="row"><div class="em">🤝</div><div class="tx"><b>교감 타이밍</b><small>동물이 먹을 때 쓰다듬기 놀이</small></div><button data-opt="bondOn" class="eq">${S.aim.bondOn ? '켜짐' : '꺼짐'}</button></div>`;
+  }
+  const body = $('styleBody');
+  body.innerHTML = h;
+  body.querySelectorAll('[data-yt]').forEach(b => { b.onclick = () => { styleTab = b.dataset.yt; renderStyle(); }; });
+  body.querySelectorAll('[data-up]').forEach(b => { b.onclick = () => { if (buyUp(b.dataset.up)) renderStyle(); }; });
+  const go = $('cupGo');
+  if (go) go.onclick = () => { if (!CUP.on) cupStart(); else { cupQuit(); renderStyle(); } };
+  body.querySelectorAll('[data-style]').forEach(b => { b.onclick = () => { if (pickStyle(b.dataset.style)) closeAll(); }; });
+  body.querySelectorAll('[data-opt]').forEach(b => { b.onclick = () => { S.aim[b.dataset.opt] = S.aim[b.dataset.opt] ? 0 : 1; saveNow(); renderStyle(); }; });
+}
+const styleBtn = (() => {
+  const b = document.createElement('button');
+  b.id = 'styleBtn';
+  b.onclick = () => openPanel('Style');
+  const row = document.createElement('div');
+  row.id = 'throwRow';
+  row.appendChild(b);
+  row.appendChild(superBtn);
+  $('throwWrap').insertBefore(row, $('throwWrap').firstChild);
+  return b;
+})();
+function styleBtnText() { styleBtn.textContent = curStyle().em + ' 기술'; }
+function styleUnlockCheck() {
+  for (const s of AIM.STYLES) {
+    if (!s.need || S.aim.seen[s.id] || statVal(s.need.k) < s.need.v) continue;
+    S.aim.seen[s.id] = 1;
+    feed('🔓 새 던지기 기술: ' + s.em + ' ' + s.n + ' (기술 버튼)', '#fde047');
+    sfx(1400, .18);
+  }
+}
+
+/* =====================================================================
+   85. 🎯 목표 길잡이
+   ===================================================================== */
+const GOALS = AIM.GOALS.flatMap((ch, ci) => ch.list.map((g, i) => Object.assign({ ci, i }, g)));
+const curGoal = () => GOALS[S.aim.goal] || null;
+const goalDone = g => !!g && statVal(g.k) >= g.v;
+function goalReward(g) {
+  const ch = AIM.GOALS[g.ci];
+  return Math.max(ch.min, incomePerSec() * ch.sec);
+}
+function claimGoal() {
+  const g = curGoal();
+  if (!goalDone(g)) return false;
+  const pay = goalReward(g), ch = AIM.GOALS[g.ci], last = g.i === ch.list.length - 1;
+  S.aim.goal++;
+  S.money += pay;
+  S.earned += pay;
+  if (last) {
+    S.luckUntil = Math.max(Date.now(), S.luckUntil) + 600000;
+    S.luckMul = Math.max(S.luckMul, 2);
+  }
+  saveNow();
+  if (last) {
+    award(4);
+    banner(ch.em + ' ' + ch.n + ' 완료!', '#fde047', 2800);
+    toast('🍀 행운 2배 10분 · 💵 ' + money(pay), 3000);
+    bigJingle();
+  } else {
+    toast('🎯 목표 달성! 💵 ' + money(pay));
+    jingle();
+  }
+  return true;
+}
+function goalGo(go) {
+  closeAll();
+  if (TH.st !== 'idle') return;
+  if (go === 'throw') { if (P.onBar !== null) stopTrain(); P.x = STAGE.x; P.z = STAGE.z + 6; cam.yaw = 0; toast('🥕 오른쪽 아래 던지기 버튼을 눌러요'); }
+  else if (go === 'train') startTrain();
+  else if (go === 'shop') openPanel('Shop', 'food');
+  else if (go === 'plot') openPanel('Shop', 'plot');
+  else if (go === 'shop-bar') openPanel('Shop', 'bar');
+  else if (go === 'style' || go === 'stamp') { styleTab = go; openPanel('Style'); }
+  else if (go === 'team' || go === 'base') { baseTab = go; openPanel('Base'); }
+  else if (go === 'dex') openPanel('Dex');
+  else if (go === 'menu') openPanel('Menu');
+}
+function renderGoal() {
+  teamRefresh();
+  const g = curGoal();
+  const ci = g ? g.ci : AIM.GOALS.length - 1;
+  let h = `<div class="stats"><span>🎯 ${S.aim.goal}/${GOALS.length} 달성</span><span>📚 ${ci + 1}장 · ${AIM.GOALS[ci].em} ${AIM.GOALS[ci].n}</span></div>`;
+  if (!g) h += '<p style="text-align:center;font-size:16px">👑 모든 목표를 이뤘어요! 전설의 사육사예요.</p>';
+  for (const x of GOALS.filter(q => q.ci === ci)) {
+    const idx = GOALS.indexOf(x), done = idx < S.aim.goal, now = idx === S.aim.goal;
+    const val = Math.min(x.v, statVal(x.k));
+    const prog = x.k === 'area' ? (val >= x.v ? '도착' : '아직') : fmtInt(val) + '/' + fmtInt(x.v);
+    let btn = `<button class="dis">${done ? '✅' : '다음'}</button>`;
+    if (now) btn = goalDone(x) ? `<button id="goalGet">받기 ${money(goalReward(x))}</button>` : `<button class="eq" data-go="${x.go}">바로가기</button>`;
+    h += `<div class="row" style="${now ? 'box-shadow:inset 0 0 0 2px #fde047' : done ? 'opacity:.55' : 'opacity:.8'}"><div class="em">${done ? '✅' : now ? '🎯' : '🔒'}</div><div class="tx"><b>${x.t}</b><small>${now ? x.h + ' · ' : ''}${done ? '완료' : prog}</small></div>${btn}</div>`;
+  }
+  h += '<p style="font-size:12px;opacity:.8;text-align:center">한 장을 모두 끝내면 🍀 행운 2배 10분과 특별 보상!</p>';
+  $('goalBody').innerHTML = h;
+  const get = $('goalGet');
+  if (get) get.onclick = () => { if (claimGoal()) renderGoal(); };
+  $('goalBody').querySelectorAll('[data-go]').forEach(b => { b.onclick = () => goalGo(b.dataset.go); });
+}
+const goalHud = (() => {
+  const d = document.createElement('div');
+  d.className = 'chip';
+  d.id = 'goalChip';
+  d.onclick = () => openPanel('Goal');
+  $('hud').insertBefore(d, $('foodChip'));
+  return d;
+})();
+const comboHud = (() => {
+  const d = document.createElement('div');
+  d.className = 'chip';
+  d.id = 'comboChip';
+  d.onclick = () => { styleTab = 'stamp'; openPanel('Style'); };
+  $('hud').appendChild(d);
+  return d;
+})();
+function goalHudUpdate() {
+  const g = curGoal();
+  // 처음 안내가 끝난 뒤에 보여 줘요 (설명이 두 개면 헷갈려요)
+  const show = !!g && (S.tut || 0) >= TUT.length;
+  goalHud.style.display = show ? 'block' : 'none';
+  if (show) {
+    const done = goalDone(g);
+    const prog = g.k === 'area' ? '' : ' <span>' + fmtN(Math.min(g.v, statVal(g.k))) + '/' + fmtN(g.v) + '</span>';
+    const html = done ? '✅ <b>목표 달성!</b> 눌러서 보상 받기' : '🎯 ' + g.t + prog;
+    if (goalHud.innerHTML !== html) goalHud.innerHTML = html;
+    goalHud.classList.toggle('done', done);
+  }
+  const A = S.aim;
+  const text = A.fever > 0 ? `🔥 명당 피버 ${A.fever}번 · ${A.combo}연속` : A.combo > 1 ? `🎯 명당 ${A.combo}연속 · 보상 ×${comboMul().toFixed(2)}` : '';
+  comboHud.style.display = text ? 'block' : 'none';
+  if (comboHud.textContent !== text) comboHud.textContent = text;
+}
+
+/* =====================================================================
+   86. 명당 · 교감 · 목표 연결 (시작 · 매 프레임)
+   ===================================================================== */
+// 높은 화면에서는 왼쪽 빠른 버튼을 정보 칩 바로 아래로 내려요
+function placeSideBox() {
+  if (innerHeight < 520) return;
+  const top = Math.max(330, Math.round($('hud').getBoundingClientRect().bottom) + 8) + 'px';
+  if (sideBox.style.top !== top) sideBox.style.top = top;
+}
+let aimT = 0;
+function updateAim(dt, t) {
+  updateZones3d(t);
+  updateWish(t);
+  document.body.classList.toggle('throwing', TH.st !== 'idle');
+  document.body.classList.toggle('bonding', TH.st === 'bond');
+  aimT -= dt;
+  if (aimT > 0) return;
+  aimT = .4;
+  teamRefresh();
+  placeSideBox();
+  wishCheck();
+  wishModel();
+  wishHudUpdate();
+  styleUnlockCheck();
+  goalHudUpdate();
+  if (TH.st === 'idle' && zonesAllowed() && !ZN.list.length) rollZones();
+}
+function aimBoot() {
+  modReset();
+  teamRefresh();
+  // 예전 저장은 이미 채운 조건의 기술을 조용히 열어 둬요
+  for (const s of AIM.STYLES) if (s.need && statVal(s.need.k) >= s.need.v) S.aim.seen[s.id] = 1;
+  rollZones();
+  styleBtnText();
+  goalHudUpdate();
+}
+
+/* =====================================================================
+   87. 🧵 장갑 공방 (명당을 맞히고 얻은 실로 던지기 장갑을 꿰매요)
+   ===================================================================== */
+const upLv = id => clamp(S.aim.up[id] | 0, 0, UP_MAP[id].max);
+const upPrice = id => UP_MAP[id].cost * (upLv(id) + 1);
+function threadGain(n) {
+  S.aim.thread += n;
+  floatAt('🧵 +' + n, TH.proj.x + 4, 2.5, TH.proj.z, '#c4b5fd', 18);
+}
+function buyUp(id) {
+  const U2 = UP_MAP[id];
+  if (!U2 || upLv(id) >= U2.max) return false;
+  const price = upPrice(id);
+  if (S.aim.thread < price) { toast('🧵 실이 모자라요 (' + price + '개 필요). 명당을 맞혀 모아요'); sfx(160, .15, 'square'); return false; }
+  S.aim.thread -= price;
+  S.aim.up[id] = upLv(id) + 1;
+  saveNow();
+  jingle();
+  toast(U2.em + ' ' + U2.n + ' ' + upLv(id) + '단계!');
+  return true;
+}
+function renderCraft() {
+  let h = `<div class="stats"><span>🧵 실 ${fmtInt(S.aim.thread)}</span><span>명중 1번에 1개 · 연속 3번마다 +1</span></div>`;
+  for (const u of AIM.GLOVE) {
+    const lv = upLv(u.id), max = lv >= u.max;
+    h += `<div class="row"><div class="em">${u.em}</div><div class="tx"><b>${u.n} <span style="color:#fde68a">${'●'.repeat(lv)}${'○'.repeat(u.max - lv)}</span></b><small>${u.d}</small></div><button data-up="${u.id}" class="${max || S.aim.thread < upPrice(u.id) ? 'dis' : ''}">${max ? '완성' : '🧵 ' + upPrice(u.id)}</button></div>`;
+  }
+  return h;
+}
+
+/* =====================================================================
+   88. 🏆 명당 대회 (8번 던져 점수 겨루기 · 상은 하루 한 번)
+   ===================================================================== */
+const CUP = { on: false, n: 0, score: 0, combo: 0, hits: 0, marks: [] };
+const CUP_N = 8;
+// 오늘의 상대 점수는 날짜로 정해요 (같은 날에는 누구나 같아요)
+function cupRivals() {
+  let seed = 0;
+  for (const c of today()) seed = (seed * 31 + c.charCodeAt(0)) % 100003;
+  const next = () => (seed = (seed * 137 + 187) % 100003) / 100003;
+  return AIM.RIVALS.map(r => ({ name: r.n, em: r.em, score: Math.round((r.base + next() * r.spread) / 10) * 10 }));
+}
+const cupMedal = score => AIM.MEDALS.reduce((m, x) => (score >= x.v ? x : m), null);
+function cupStart() {
+  if (TH.st !== 'idle' || TRIAL.on || CARN.on) return false;
+  if (!S.aim.zonesOn) { S.aim.zonesOn = 1; toast('착지 명당을 다시 켰어요'); }
+  if (S.throws < 1) { toast('먼저 먹이를 한 번 던져 봐요!'); return false; }
+  closeAll();
+  if (P.onBar !== null) stopTrain();
+  TH.auto = false;
+  SUPER.active = false;
+  Object.assign(CUP, { on: true, n: 0, score: 0, combo: 0, hits: 0, marks: [] });
+  rollZones();
+  banner('🏆 명당 대회 시작!', '#fde047', 2000);
+  toast('8번 던져요. 띠 가운데일수록, 연속일수록 점수가 커요', 3200);
+  cupHudUpdate();
+  bigJingle();
+  return true;
+}
+function cupThrow(d, hit, meter) {
+  if (!CUP.on || TRIAL.on) return;
+  let pt = 0;
+  if (hit) {
+    CUP.combo++;
+    CUP.hits++;
+    const aim = 1 - clamp(Math.abs(d - hit.d) / hit.w, 0, 1);
+    pt = Math.round((100 + aim * 60) * (1 + (CUP.combo - 1) * .15));
+  } else CUP.combo = 0;
+  if (meter >= 19) pt += 20;
+  CUP.n++;
+  CUP.score += pt;
+  CUP.marks.push(hit ? ZONE_MAP[hit.t].em : '▫️');
+  floatAt('🏆 +' + pt, TH.proj.x - 4, 5, TH.proj.z, '#fde047', 26);
+  cupHudUpdate();
+}
+function cupFinish() {
+  CUP.on = false;
+  const c = S.aim.cup, score = CUP.score, medal = cupMedal(score);
+  const best = score > c.best;
+  c.best = Math.max(c.best, score);
+  c.played++;
+  const fresh = c.day !== today();
+  let reward = '';
+  if (medal) c.medals[medal.id] = (c.medals[medal.id] | 0) + 1;
+  if (fresh && medal) {
+    c.day = today();
+    const pay = Math.max(medal.min, incomePerSec() * medal.sec);
+    S.money += pay;
+    S.earned += pay;
+    S.aim.thread += medal.thread;
+    saveNow();
+    if (medal.rb) award(medal.rb);
+    reward = `💵 ${money(pay)} · 🧵 ${medal.thread}` + (medal.rb && inFrame ? ` · 💎 ${medal.rb}` : '');
+  }
+  saveNow();
+  cupHudUpdate();
+  const table = cupRivals().concat([{ name: (user && user.name) || '나', em: '⭐', score, me: true }]).sort((a, b) => b.score - a.score);
+  $('catchCard').innerHTML = `<div class="big">${medal ? medal.em : '🏆'}</div><h2>${score}점${best ? ' · 새 기록!' : ''}</h2>
+    <p style="margin:4px 0">${CUP.marks.join(' ')} · 명중 ${CUP.hits}/${CUP_N}</p>
+    ${table.map((r, i) => `<div class="row" style="${r.me ? 'box-shadow:inset 0 0 0 2px #fde047' : ''}"><div class="em">${['🥇', '🥈', '🥉'][i] || i + 1}</div><div class="tx"><b>${r.em} ${esc(r.name)}</b></div><b>${r.score}점</b></div>`).join('')}
+    <p style="font-size:13px">${reward ? '🎁 ' + reward : medal ? '오늘의 상은 이미 받았어요. 기록에 도전해요!' : AIM.MEDALS[0].v + '점부터 메달을 받아요'}</p>
+    <div class="ccbtns"><button class="btn g" id="cupOk">확인</button></div>`;
+  $('ovInfo').classList.add('on');
+  $('cupOk').onclick = () => $('ovInfo').classList.remove('on');
+  if (medal) bigJingle(); else jingle();
+}
+function cupQuit() {
+  if (!CUP.on) return;
+  CUP.on = false;
+  cupHudUpdate();
+  toast('대회를 그만뒀어요');
+}
+function renderCup() {
+  const c = S.aim.cup;
+  let h = `<div class="stats"><span>🏆 최고 ${c.best}점</span><span>참가 ${c.played}번</span>${AIM.MEDALS.map(m => `<span>${m.em} ${c.medals[m.id] | 0}</span>`).join('')}</div>`;
+  h += `<p style="font-size:13px;text-align:center;line-height:1.6">${CUP_N}번 던져요. 명당 명중 100~160점, 연속이면 한 번에 +15%, 완벽 +20점.<br>명당은 3개씩 나와요. 상은 하루에 한 번, 처음 메달을 딸 때 받아요.</p>`;
+  h += AIM.MEDALS.map(m => `<div class="row"><div class="em">${m.em}</div><div class="tx"><b>${m.n} · ${m.v}점</b><small>💵 수입 ${fmtTime(m.sec)}치 · 🧵 ${m.thread}${m.rb ? ' · 💎 R$ ' + m.rb : ''}</small></div></div>`).join('');
+  h += '<h3>오늘의 상대</h3>';
+  h += cupRivals().sort((a, b) => b.score - a.score).map(r => `<div class="row"><div class="em">${r.em}</div><div class="tx"><b>${r.name}</b></div><b>${r.score}점</b></div>`).join('');
+  h += `<button class="btn ${CUP.on ? 'r' : 'y'}" id="cupGo">${CUP.on ? '대회 그만하기' : c.day === today() ? '다시 도전 (오늘 상 받음)' : '대회 시작!'}</button>`;
+  return h;
+}
+const cupHud = (() => {
+  const d = document.createElement('div');
+  d.className = 'chip';
+  d.id = 'cupChip';
+  d.onclick = () => { styleTab = 'cup'; openPanel('Style'); };
+  $('hud').insertBefore(d, $('goalChip'));
+  return d;
+})();
+function cupHudUpdate() {
+  cupHud.style.display = CUP.on ? 'block' : 'none';
+  if (CUP.on) cupHud.textContent = `🏆 대회 ${Math.min(CUP_N, CUP.n + 1)}/${CUP_N} · ${CUP.score}점`;
+}
+
+/* =====================================================================
+   89. 📈 던지기 기록 (최근 던지기 · 지역 기록 · 기술별 명중률)
+   ===================================================================== */
+const LOG_N = 24;
+function logThrow(d, hit) {
+  const A = S.aim, id = (TH.style || AIM.STYLES[0]).id, a = areaAt(d);
+  A.log.push([Math.round(d), hit ? hit.t : '', id]);
+  while (A.log.length > LOG_N) A.log.shift();
+  const st = A.byStyle[id] || (A.byStyle[id] = [0, 0]);
+  st[0]++;
+  if (hit) st[1]++;
+  A.areaBest[a] = Math.max(A.areaBest[a] || 0, Math.round(d));
+}
+function renderLog() {
+  const A = S.aim;
+  if (!A.log.length) return '<p style="text-align:center;opacity:.85">아직 기록이 없어요. 먹이를 던져 봐요!</p>';
+  const top = Math.max(...A.log.map(x => x[0]));
+  const hits = A.log.filter(x => x[1]).length;
+  const avg = A.log.reduce((s, x) => s + x[0], 0) / A.log.length;
+  let h = `<div class="stats"><span>📏 최고 ${fmtInt(S.best)}</span><span>평균 ${fmtInt(avg)}</span><span>🎯 최근 ${A.log.length}번 중 ${hits}번 명중</span></div>`;
+  h += '<div class="logbars">' + A.log.map(([d, z]) => `<span title="${d}" style="height:${Math.max(6, d / top * 100)}%;background:${z ? ZONE_MAP[z].c : '#64748b'}">${z ? ZONE_MAP[z].em : ''}</span>`).join('') + '</div>';
+  h += '<p style="font-size:12px;opacity:.8;margin:2px 0;text-align:center">← 예전 · 색 막대는 명당 명중 · 최근 →</p><h3>기술별 명중률</h3>';
+  for (const s of AIM.STYLES) {
+    const st = A.byStyle[s.id];
+    if (!st) continue;
+    const pct = Math.round(st[1] / st[0] * 100);
+    h += `<div class="row"><div class="em">${s.em}</div><div class="tx"><b>${s.n}</b><div class="xp"><i style="width:${pct}%"></i></div><small>${fmtInt(st[0])}번 · 명중 ${fmtInt(st[1])}번 (${pct}%)</small></div></div>`;
+  }
+  h += '<h3>지역별 가장 먼 착지</h3><div class="stats">';
+  h += Object.keys(A.areaBest).filter(a => AREAS[a]).map(a => `<span>${AREAS[a].em} ${fmtInt(A.areaBest[a])}</span>`).join('');
+  return h + '</div>';
+}
+function mergeAimMore(s, d) {
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const num = v => (typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  s.thread = num(d.thread);
+  s.wishAt = num(d.wishAt);
+  s.wishDone = num(d.wishDone);
+  const w = d.wish;
+  if (w && typeof w === 'object' && ANIMALS[w.a] && ANIMALS[w.a][w.r - 1] && FOODS[w.f]) s.wish = { a: w.a | 0, r: w.r | 0, f: w.f | 0, m: clamp(num(w.m), 2, 18), left: clamp(num(w.left), 1, 9) };
+  for (const u of AIM.GLOVE) if (obj(d.up)[u.id]) s.up[u.id] = Math.min(u.max, num(d.up[u.id]));
+  const c = obj(d.cup);
+  s.cup = { best: num(c.best), played: num(c.played), day: typeof c.day === 'string' ? c.day : '', medals: Object.assign({}, obj(c.medals)) };
+  s.log = (Array.isArray(d.log) ? d.log : []).filter(x => Array.isArray(x) && x[0] > 0 && (!x[1] || ZONE_MAP[x[1]])).slice(-LOG_N);
+  for (const id in obj(d.byStyle)) if (STYLE_MAP[id] && Array.isArray(d.byStyle[id])) s.byStyle[id] = [num(d.byStyle[id][0]), num(d.byStyle[id][1])];
+  for (const a in obj(d.areaBest)) if (AREAS[a]) s.areaBest[a] = num(d.areaBest[a]);
+  return s;
+}
+
+/* =====================================================================
+   90. 💭 동물의 부탁 (먹고 싶은 먹이를 그 지역에 던져 주면 꼭 따라와요)
+   ===================================================================== */
+const WISH_TRIES = 4, WISH_WAIT = 5;
+const WISH = { m: null, key: '' };
+// 부탁 자리도 명당처럼 게이지 눈금(m)으로 기억해서 언제나 닿을 수 있어요
+const wishDist = w => zoneDist(w.m);
+const wishHalf = () => 2.8 * (1 + upLv('wide') * .08);
+function wishValid(w) {
+  return !!w && !!ANIMALS[w.a] && !!ANIMALS[w.a][w.r - 1] && !!FOODS[w.f] && !!S.foods[w.f] && w.left > 0 && w.m >= 0 && areaAt(wishDist(w) + 20) >= w.a && areaAt(wishDist(w)) - w.a <= 2;
+}
+function wishMake() {
+  const m = Math.round(rnd(3, 17));
+  const owned = Object.keys(S.foods).filter(id => S.foods[id] && FOODS[id]).map(Number);
+  const r = Math.random() < .15 ? ri(6, 7) : ri(2, 5);
+  return { a: areaAt(zoneDist(m)), r, f: pick(owned), m, left: WISH_TRIES };
+}
+const wishName = w => ANIMALS[w.a][w.r - 1].em + ' ' + ANIMALS[w.a][w.r - 1].n;
+// 던진 횟수가 차면 새 부탁이 생겨요 (처음 몇 번은 던지기에 익숙해지도록 쉬어요)
+function wishCheck() {
+  if (S.aim.wish && !wishValid(S.aim.wish)) S.aim.wish = null;
+  if (S.aim.wish || S.throws < 6 || S.throws - S.aim.wishAt < WISH_WAIT || TH.st !== 'idle' || CUP.on) return;
+  const w = (S.aim.wish = wishMake());
+  feed(`💭 ${wishName(w)}: "${FOODS[w.f].em} ${FOODS[w.f].n} 먹고 싶어!" (게이지 ${w.m} 근처)`, '#fbcfe8');
+  sfx(1100, .1);
+  setTimeout(() => sfx(1480, .14), 110);
+}
+// 착지했을 때: 부탁을 들어줬으면 그 동물이 와요
+function wishLand(d, food) {
+  const w = S.aim.wish;
+  if (!w || CUP.on) return null;
+  const gap = d - wishDist(w);
+  if (Math.abs(gap) > wishHalf() || food.id !== w.f) {
+    w.left--;
+    if (food.id === w.f) floatAt(gap < 0 ? '💭 조금 더 멀리!' : '💭 조금 더 가까이!', TH.land.x, 6, TH.land.z, '#fbcfe8', 22);
+    if (w.left <= 0) {
+      feed(`💨 ${wishName(w)}이(가) 기다리다 돌아갔어요`, '#cbd5e1');
+      S.aim.wish = null;
+      S.aim.wishAt = S.throws;
+    }
+    return null;
+  }
+  S.aim.wish = null;
+  S.aim.wishAt = S.throws;
+  S.aim.wishDone++;
+  const five = S.aim.wishDone % 5 === 0;
+  const pay = Math.max(100, incomePerSec() * 40);
+  S.money += pay;
+  S.earned += pay;
+  S.aim.thread += five ? 6 : 2;
+  banner('💞 부탁 성공!', '#f9a8d4', 2000);
+  toast(`💵 ${money(pay)} · 🧵 ${five ? 6 : 2} · 부탁 ${S.aim.wishDone}번 성공`, 3000);
+  bigJingle();
+  // 부탁한 동물은 교감 놀이가 꼭 나오고, 가끔 반짝이는 모습으로 와요
+  TH.heartZone = 1;
+  MOD.note = (MOD.note ? MOD.note + ' · ' : '') + '💞 부탁한 동물';
+  const sz = Math.random() < .2 ? 2 : 1;
+  const mu = Math.random() < .08 * (MOD.mut || 1) ? 1 : 0;
+  return { id: uid(), a: w.a, r: w.r, sz, mu };
+}
+function wishUse() {
+  const w = S.aim.wish;
+  if (!w || TH.st !== 'idle') return false;
+  S.food = w.f;
+  setHandFood();
+  updateHud(true);
+  toast(`${FOODS[w.f].em} ${FOODS[w.f].n}을(를) 들었어요 · 게이지의 💭 자리(${w.m})에서 멈춰요`, 3600);
+  return true;
+}
+const wishHud = (() => {
+  const d = document.createElement('div');
+  d.className = 'chip';
+  d.id = 'wishChip';
+  d.onclick = wishUse;
+  $('hud').insertBefore(d, $('comboChip'));
+  return d;
+})();
+// 부탁한 동물은 그 지역 길가에서 기다려요
+function wishModel() {
+  const w = S.aim.wish;
+  const key = w ? w.a + '_' + w.r + '_' + w.f : '';
+  // 레벨이나 바람이 바뀌면 기다리는 자리도 따라 옮겨요
+  if (WISH.m && w) WISH.m.position.z = -wishDist(w);
+  if (key === WISH.key) return;
+  WISH.key = key;
+  if (WISH.m) { dropObj(WISH.m); WISH.m = null; }
+  if (!w) return;
+  const m = buildAnimal(ANIMALS[w.a][w.r - 1], { scale: 1.2 });
+  const bubble = label('💭 ' + FOODS[w.f].em + ' 주세요!', '#831843', 7, 'rgba(252,231,243,.95)');
+  bubble.scale.multiplyScalar(1 / m.userData.scale);
+  bubble.position.y = (m.userData.top || 1.8) + 2.2 / m.userData.scale;
+  m.add(bubble);
+  m.position.set(-LANE_W / 2 - 2, 0, -wishDist(w));
+  m.rotation.y = -Math.PI / 2;
+  scene.add(m);
+  WISH.m = m;
+}
+function updateWish(t) {
+  if (!WISH.m) return;
+  WISH.m.visible = Math.abs(WISH.m.position.z - camera.position.z) < 420 && TH.st !== 'lure' && TH.st !== 'eat';
+  if (WISH.m.visible) {
+    animIdle(WISH.m.userData, t);
+    WISH.m.userData.body.position.y = Math.abs(Math.sin(t * 3)) * .25;
+  }
+}
+function wishHudUpdate() {
+  const w = S.aim.wish;
+  const show = !!w && !CUP.on;
+  wishHud.style.display = show ? 'block' : 'none';
+  if (!show) return;
+  const html = `💭 ${wishName(w)} · ${FOODS[w.f].em} 게이지 ${w.m} <span>(${w.left}번)</span>${S.food === w.f ? ' ✔' : ' · 눌러서 들기'}`;
+  if (wishHud.innerHTML !== html) wishHud.innerHTML = html;
+}
+
+/* =====================================================================
+   91. 메모리 정리 (지운 3D 물체의 글씨 그림과 재료를 돌려줘요)
+   ===================================================================== */
+let cachedMats = null;
+function freeObj(o) {
+  if (!cachedMats) cachedMats = new Set();
+  if (cachedMats.size !== Object.keys(matCache).length + 2) cachedMats = new Set([...Object.values(matCache), blackM, whiteM]);
+  o.traverse(x => {
+    if (x.isSprite) {
+      if (x.material.map) x.material.map.dispose();
+      x.material.dispose();
+    } else if (x.isMesh && !cachedMats.has(x.material)) {
+      rainbowMats.delete(x.material);
+      x.material.dispose();
+    }
+  });
+}
+function dropObj(o) {
+  if (!o) return;
+  if (o.parent) o.parent.remove(o);
+  freeObj(o);
+}
+
+/* =====================================================================
    31. 메인 루프
    ===================================================================== */
 let last = performance.now(), gt = 0, showT = 0;
@@ -8167,6 +9210,7 @@ function update(dt) {
   updateAdv(dt, gt);
   updateWildlife(dt);
   updateTown(dt);
+  updateAim(dt, gt);
   animShowcase(gt);
   showT -= dt;
   if (showT <= 0) { showT = 3; updateShowcase(); }
@@ -8211,6 +9255,7 @@ function boot() {
   ensureJobs();
   wildAchCheck();
   townBoot();
+  aimBoot();
   setHandFood();
   spawnBots();
   spawnHelpers();
@@ -8248,7 +9293,7 @@ if (inFrame) {
   boot();
 }
 requestAnimationFrame(loop);
-window.__ft = { town: { mergeTown, townOpen, townAct, slingStart, slingStep, digHit, zooAccrue, nestHatch }, wild: { mergeWild, SKY, skyStart, skyPlace, skyDash, skyClear, skyTouch, wingLv, BT, battleStart, battleAct, battleEnd, battleClose, battleTeam, fighter, buySnack, RAID, raidStart, raidStep, raidTap, raidStrike, raiderHit, raidAbort, raidGo, buyDefense, dailyJobs, ensureJobs, wildCount, claimJob, medalBuy, wildAchCheck, wildBonus, advAct, advOpen, WILD_ACTS, CHAMPS }, adv: { mergeAdv, defSave, merge, advBonus, advOpen, advAct, renderAdv, plantCrop, plantAll, waterPlot, harvestPlot, harvestAll, cookRecipe, mealTick, makeOrder, orderProgress, claimOrder, skipOrder, RACE, raceStart, raceStep, raceJump, raceCheer, raceTeam, summonGiant, giantLand, endGiant, updateGiant3d, fillChests, chestLand, chestObjs, updateChest3d, grantRelic, forgeRelic, refreshChests, TRIAL, startTrial, trialLand, endTrial, buyDeco, buildDecos, decoGroup, masteryGain, claimMastery, mastLv, advAchCheck, advOnLand, advOnCatch, rollCatch, registerCatch, saveNow, throwPower, globalMul, luck, sellValue, rebuildPlot, labFinish, slotCap, PADS, updateAdv, CROPS, RECIPES, DECOS }, chalCheck, chalOpen, CHAL, labStart, labFinish, labCost, labLv, labTotal, LAB, resBonus, VIS, visPick, visOwned, visShow, visOpen, statsOpen, labOpen, offerTrade, openWheel, doFuse, fuseGroups, levelUpAnimal, drinkPotion, startTour, claimPass, starAdd, S: () => S, P, cam, TH, step: update, throwPress, releaseThrow, startMeter, startTrain, stopTrain, rep, hitBonus, rollCatch, openPanel, rbApply, RBSHOP, startLegend, LEG, startCarnival, CARN, feedAll, redeem, claimGifts, GIFT, setMoney: v => { S.money = v; }, setLvl: v => { S.lvl = v; }, incomePerSec, renderShop: () => renderShop(), WX, endThrow };
+window.__ft = { aim: { WISH, wishMake, wishCheck, wishUse, wishLand, freeObj, CUP, cupStart, cupFinish, cupQuit, buyUp, mergeAim, rollZones, ZN, MOD, BOND, bondStart, bondTap, bondEnd, teamRefresh, teamNow, teamFill, claimGoal, goalGo, pickStyle, zoneDist, statVal, traitGive }, town: { mergeTown, townOpen, townAct, slingStart, slingStep, digHit, zooAccrue, nestHatch }, wild: { mergeWild, SKY, skyStart, skyPlace, skyDash, skyClear, skyTouch, wingLv, BT, battleStart, battleAct, battleEnd, battleClose, battleTeam, fighter, buySnack, RAID, raidStart, raidStep, raidTap, raidStrike, raiderHit, raidAbort, raidGo, buyDefense, dailyJobs, ensureJobs, wildCount, claimJob, medalBuy, wildAchCheck, wildBonus, advAct, advOpen, WILD_ACTS, CHAMPS }, adv: { mergeAdv, defSave, merge, advBonus, advOpen, advAct, renderAdv, plantCrop, plantAll, waterPlot, harvestPlot, harvestAll, cookRecipe, mealTick, makeOrder, orderProgress, claimOrder, skipOrder, RACE, raceStart, raceStep, raceJump, raceCheer, raceTeam, summonGiant, giantLand, endGiant, updateGiant3d, fillChests, chestLand, chestObjs, updateChest3d, grantRelic, forgeRelic, refreshChests, TRIAL, startTrial, trialLand, endTrial, buyDeco, buildDecos, decoGroup, masteryGain, claimMastery, mastLv, advAchCheck, advOnLand, advOnCatch, rollCatch, registerCatch, saveNow, throwPower, globalMul, luck, sellValue, rebuildPlot, labFinish, slotCap, PADS, updateAdv, CROPS, RECIPES, DECOS }, chalCheck, chalOpen, CHAL, labStart, labFinish, labCost, labLv, labTotal, LAB, resBonus, VIS, visPick, visOwned, visShow, visOpen, statsOpen, labOpen, offerTrade, openWheel, doFuse, fuseGroups, levelUpAnimal, drinkPotion, startTour, claimPass, starAdd, S: () => S, P, cam, TH, step: update, throwPress, releaseThrow, startMeter, startTrain, stopTrain, rep, hitBonus, rollCatch, openPanel, rbApply, RBSHOP, startLegend, LEG, startCarnival, CARN, feedAll, redeem, claimGifts, GIFT, setMoney: v => { S.money = v; }, setLvl: v => { S.lvl = v; }, incomePerSec, renderShop: () => renderShop(), WX, endThrow };
 
 {const _ib=finishCatch;finishCatch=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */

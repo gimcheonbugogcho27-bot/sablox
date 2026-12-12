@@ -756,5 +756,125 @@
   ];
   const TOWN = { CHAPTERS, SLINGPERK, SKELETONS, DIGSITES, DIGTOOLS, THEMES, ZOOFAC, ZOOSHOP, ZOORANK, GENES, CARES, TOWNACH };
 
-  window.FTD = { TOWN, WILD, ADV, RANKS, FRAR, SIZES, MUTS, AREAS, LANE_END, ANIMALS, FOODS, BARS, BARCOL, EGGS, RBEGGS, RBSHOP, QUESTS, ACHS };
+  /* ---------- 착지 명당 (이번 던지기에만 힘이 나는 곳) ---------- */
+  // w: 폭(±스터드). luck·size·mut: 뽑기 배수, rank: 순위 가산, cash: 수입 몇 초치, heart: 교감 놀이가 꼭 나옴
+  const ZONES = [
+    { id: 'clover', em: '🍀', n: '클로버 밭',   c: '#22c55e', d: '행운 ×2.2',            w: 1.4, luck: 2.2 },
+    { id: 'gold',   em: '💰', n: '돈 주머니',   c: '#facc15', d: '돈을 바로 받아요',      w: 1.5, cash: 25 },
+    { id: 'giant',  em: '📏', n: '거인의 발자국', c: '#fb923c', d: '큰 동물이 잘 나와요',   w: 1.3, size: 4 },
+    { id: 'prism',  em: '✨', n: '무지개 샘',   c: '#e879f9', d: '변이가 잘 나와요',      w: 1.1, mut: 5 },
+    { id: 'heart',  em: '💗', n: '교감 쉼터',   c: '#f472b6', d: '교감 놀이 + 순위 상승', w: 1.3, rank: .6, heart: 1 }
+  ];
+
+  /* ---------- 던지기 기술 ---------- */
+  // dist 거리, dur 날아가는 시간, h 높이, meter 게이지 속도, zone 명당 폭, hops 튕기는 횟수
+  const STYLES = [
+    { id: 'normal',  em: '🤾', n: '기본 던지기',  d: '익숙한 보통 던지기',                            dist: 1,    dur: 1,    h: 1,   meter: 1 },
+    { id: 'lob',     em: '🌈', n: '높이 던지기',  d: '오래 날아 조종하기 좋고 변이 ×1.35, 거리 -3%',   dist: .97,  dur: 1.35, h: 1.8, meter: 1,   mut: 1.35, need: { k: 'throws', v: 15 } },
+    { id: 'line',    em: '🚀', n: '낮게 쏘기',    d: '빠르게 날고 거리 +8%, 대신 행운 -15%',          dist: 1.08, dur: .6,   h: .3,  meter: 1.1, luck: .85, need: { k: 'perfects', v: 5 } },
+    { id: 'skip',    em: '🪨', n: '물수제비',     d: '세 번 튕기며 동전을 줍고 큰 동물 ×1.3',          dist: 1,    dur: 1.2,  h: .45, meter: 1,   size: 1.3, hops: 3, need: { k: 'hits', v: 8 } },
+    { id: 'precise', em: '🎯', n: '정밀 던지기',  d: '게이지가 느려지고 명당이 70% 넓어져요, 거리 -2%', dist: .98,  dur: 1,    h: 1,   meter: .6,  zone: 1.7, need: { k: 'combo', v: 3 } },
+    { id: 'picnic',  em: '🧺', n: '도시락 던지기', d: '25% 확률로 두 마리가 와요, 순위는 살짝 낮아요',   dist: 1,    dur: 1.1,  h: 1.1, meter: 1,   twin: .25, rank: -.4, need: { k: 'caught', v: 100 } }
+  ];
+
+  /* ---------- 동물 성격 (새로 잡는 동물에게 붙어요) ---------- */
+  const TRAITS = [
+    { id: 'busy',   em: '🐝', n: '부지런쟁이', d: '이 동물의 수입 +15%', w: 30 },
+    { id: 'trader', em: '💼', n: '장사꾼',     d: '팔 때 값이 1.8배', w: 18 },
+    { id: 'boss',   em: '📣', n: '대장',       d: '기지의 같은 지역 동물 수입 +5%', w: 14 },
+    { id: 'lucky',  em: '🍀', n: '복덩이',     d: '기지에 있으면 행운 +3% (최대 15%)', w: 14 },
+    { id: 'coach',  em: '🏋️', n: '운동 코치',  d: '기지에 있으면 철봉 경험치 +4% (최대 20%)', w: 14 },
+    { id: 'finder', em: '🔍', n: '명당 탐정',  d: '기지에 있으면 명당 돈 +10% (최대 50%)', w: 12 },
+    { id: 'cuddly', em: '🥰', n: '애교쟁이',   d: '쓰다듬거나 간식을 주면 수입 2.5배', w: 16 }
+  ];
+
+  /* ---------- 기지 팀 (기지에 함께 두면 보너스) ---------- */
+  // by: 셀 기준, need: 필요한 수, cash/luck: 보너스
+  const TEAMS = [
+    { id: 'birds',  em: '🐦', n: '새들의 합창',   d: '새 모양 동물 3마리',          by: 'bird',   need: 3, cash: .08 },
+    { id: 'sea',    em: '🌊', n: '바다 친구들',   d: '물고기·문어·게 3마리',        by: 'sea',    need: 3, cash: .08 },
+    { id: 'dino',   em: '🦕', n: '공룡 시대',     d: '공룡 3마리',                  by: 'dino',   need: 3, cash: .15 },
+    { id: 'hop',    em: '🤸', n: '재주꾼 극단',   d: '두 발·깡충·정령 동물 3마리',  by: 'hop',    need: 3, luck: .08 },
+    { id: 'home',   em: '🏘️', n: '고향 친구',     d: '같은 지역 동물 4마리',        by: 'home',   need: 4, cash: .1 },
+    { id: 'trip',   em: '🧳', n: '세계 여행단',   d: '서로 다른 지역 6곳의 동물',   by: 'trip',   need: 6, luck: .1 },
+    { id: 'shiny',  em: '💎', n: '반짝 무대',     d: '변이 동물 3마리',             by: 'shiny',  need: 3, cash: .12 },
+    { id: 'giants', em: '🗼', n: '거인 나라',     d: '거대·초거대 동물 3마리',      by: 'giants', need: 3, cash: .12 },
+    { id: 'tiny',   em: '🐣', n: '꼬마 모임',     d: '작은 동물 4마리',             by: 'tiny',   need: 4, luck: .1 },
+    { id: 'royal',  em: '👑', n: '전설의 궁전',   d: '전설·신화(7~8순위) 3마리',    by: 'royal',  need: 3, cash: .15 },
+    { id: 'bff',    em: '💞', n: '단짝 동아리',   d: '교감 하트 3개 동물 3마리',    by: 'bff',    need: 3, cash: .1, luck: .05 },
+    { id: 'shapes', em: '🎪', n: '모두의 운동장', d: '생김새가 다른 동물 6종류',    by: 'shapes', need: 6, cash: .1 }
+  ];
+
+  /* ---------- 목표 길잡이 (순서대로, 한 번씩 보상) ---------- */
+  // k: 세는 것(AIM_STAT), v: 목표 수, go: 바로가기, sec: 보상 = 수입 몇 초치 (min: 최소 금액)
+  const G = (t, h, k, v, go) => ({ t, h, k, v, go });
+  const CHAPTERS_GOAL = [
+    { n: '첫걸음', em: '🐣', min: 60, sec: 30, list: [
+      G('먹이를 3번 던지기', '오른쪽 아래 던지기 버튼을 두 번 눌러요 (시작 → 멈춤)', 'throws', 3, 'throw'),
+      G('동물 3마리 잡기', '떨어진 곳의 동물이 먹으러 와요', 'caught', 3, 'throw'),
+      G('명당에 1번 맞히기', '게이지의 색 띠에 바늘이 있을 때 멈춰요', 'hits', 1, 'throw'),
+      G('철봉 30번 하기', '운동하기를 누르면 저절로 해요. ⭐도 눌러요', 'reps', 30, 'train'),
+      G('레벨 5 되기', '레벨이 오르면 더 멀리 던져요', 'lvl', 5, 'train'),
+      G('먹이 2가지 갖기', '상점에서 새 먹이를 사요', 'foods', 2, 'shop') ] },
+    { n: '솜씨 쌓기', em: '🎯', min: 500, sec: 60, list: [
+      G('완벽한 던지기 5번', '게이지가 19 이상일 때 멈춰요', 'perfects', 5, 'throw'),
+      G('교감 하트 3개 모으기', '동물이 먹을 때 원이 딱 맞으면 눌러요', 'hearts', 3, 'throw'),
+      G('동물의 부탁 1번 들어주기', '💭 칩을 눌러 먹이를 들고 그 지역에 던져요', 'wishes', 1, 'throw'),
+      G('새 던지기 기술 써 보기', '던지기 버튼 위의 기술 버튼을 눌러요', 'styles', 2, 'style'),
+      G('명당 6번 맞히기', '기술과 명당을 함께 써 봐요', 'hits', 6, 'throw'),
+      G('사바나까지 던지기', '173 스터드! 레벨을 올려요', 'area', 1, 'train'),
+      G('도감 12종 모으기', '먹이마다 잘 오는 순위가 달라요', 'dex', 12, 'dex') ] },
+    { n: '동물 친구', em: '💞', min: 3000, sec: 90, list: [
+      G('명당 3번 연속 맞히기', '연속으로 맞히면 보상이 커져요', 'combo', 3, 'throw'),
+      G('팀 효과 1개 켜기', '기지 창의 팀 탭에서 확인해요', 'teams', 1, 'team'),
+      G('성격 있는 동물 5마리 잡기', '새로 잡은 동물에게 성격이 붙어요', 'traits', 5, 'throw'),
+      G('기지 1번 넓히기', '상점의 기지 확장에서 사요', 'slots', 1, 'plot'),
+      G('명당 도장 8개', '지역마다 다섯 가지 도장이 있어요', 'stamps', 8, 'stamp'),
+      G('사막까지 던지기', '341 스터드', 'area', 2, 'train') ] },
+    { n: '명당 사냥꾼', em: '🗺️', min: 2e4, sec: 120, list: [
+      G('동물 80마리 잡기', '자동 정리는 기지 창에서', 'caught', 80, 'base'),
+      G('명당 25번 맞히기', '정밀 던지기를 쓰면 쉬워요', 'hits', 25, 'throw'),
+      G('하트 3개 교감 3번', '원이 작아지는 순간을 잘 봐요', 'best3', 3, 'throw'),
+      G('팀 효과 3개 켜기', '기지 칸을 넓히면 유리해요', 'teams', 3, 'team'),
+      G('레벨 50 되기', '더 좋은 철봉을 사요', 'lvl', 50, 'shop-bar'),
+      G('바다까지 던지기', '677 스터드', 'area', 4, 'train') ] },
+    { n: '던지기 고수', em: '🏅', min: 2e5, sec: 180, list: [
+      G('명당 6번 연속 맞히기', '피버가 오면 명당이 셋!', 'combo', 6, 'throw'),
+      G('던지기 기술 5가지 써 보기', '기술마다 열리는 조건이 있어요', 'styles', 5, 'style'),
+      G('명당 도장 30개', '새 지역에 갈수록 새 도장이 생겨요', 'stamps', 30, 'stamp'),
+      G('도감 50종 모으기', '빈칸을 도감에서 찾아요', 'dex', 50, 'dex'),
+      G('교감 하트 60개', '작은 동물도 하트를 줘요', 'hearts', 60, 'throw'),
+      G('겨울 왕국까지 던지기', '1,300 스터드', 'area', 7, 'train') ] },
+    { n: '전설의 사육사', em: '👑', min: 5e6, sec: 240, list: [
+      G('명당 150번 맞히기', '꾸준함이 비결이에요', 'hits', 150, 'throw'),
+      G('명당 10번 연속 맞히기', '바람을 보고 천천히', 'combo', 10, 'throw'),
+      G('팀 효과 5개 켜기', '동물을 골고루 모아요', 'teams', 5, 'team'),
+      G('명당 도장 줄 3개 완성', '한 지역의 도장 다섯 개를 모두', 'rows', 3, 'stamp'),
+      G('환생 1번 하기', '메뉴에서 환생하면 영원히 강해져요', 'reb', 1, 'menu'),
+      G('도감 100종 모으기', '전설의 사육사에 도전!', 'dex', 100, 'dex') ] }
+  ];
+  /* ---------- 장갑 공방 (cost × 다음 단계 = 필요한 실) ---------- */
+  const GLOVE = [
+    { id: 'wide',   em: '🧤', n: '넓은 손바닥', d: '명당 폭 +8%',                  max: 5, cost: 4 },
+    { id: 'purse',  em: '👛', n: '돈주머니 실', d: '명당에서 받는 돈 +20%',         max: 5, cost: 3 },
+    { id: 'third',  em: '🔱', n: '세 갈래 실',  d: '명당이 셋 나올 확률 +12%',      max: 5, cost: 5 },
+    { id: 'fever',  em: '🔥', n: '불씨 매듭',   d: '명당 피버가 1번 더 이어져요',    max: 3, cost: 8 },
+    { id: 'calm',   em: '🫳', n: '포근한 안감', d: '교감 타이밍이 더 넉넉해져요',    max: 4, cost: 4 },
+    { id: 'friend', em: '🎀', n: '우정 리본',   d: '하트 3개 때 친구가 올 확률 +6%', max: 4, cost: 6 }
+  ];
+  /* ---------- 명당 대회 ---------- */
+  const MEDALS = [
+    { id: 'b', em: '🥉', n: '동메달', v: 350,  min: 300,  sec: 90,  thread: 2, rb: 0 },
+    { id: 's', em: '🥈', n: '은메달', v: 700,  min: 1500, sec: 180, thread: 5, rb: 2 },
+    { id: 'g', em: '🥇', n: '금메달', v: 1100, min: 8000, sec: 360, thread: 9, rb: 5 }
+  ];
+  const RIVALS = [
+    { n: '서연', em: '🐰', base: 220, spread: 260 },
+    { n: '지아', em: '🦊', base: 420, spread: 300 },
+    { n: '수아', em: '🐯', base: 650, spread: 330 },
+    { n: '하린', em: '🦄', base: 860, spread: 360 }
+  ];
+  const AIM = { ZONES, STYLES, TRAITS, TEAMS, GLOVE, MEDALS, RIVALS, GOALS: CHAPTERS_GOAL };
+
+  window.FTD = { AIM, TOWN, WILD, ADV, RANKS, FRAR, SIZES, MUTS, AREAS, LANE_END, ANIMALS, FOODS, BARS, BARCOL, EGGS, RBEGGS, RBSHOP, QUESTS, ACHS };
 })();
