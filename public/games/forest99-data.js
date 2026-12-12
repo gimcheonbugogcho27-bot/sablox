@@ -497,5 +497,93 @@
     { id: 'crown',  n: '숲 임금자리',  em: '👑', buff: 'might', dia: 12, stars: [[14, 76], [18, 28], [34, 54], [50, 14], [66, 54], [82, 28], [86, 76], [50, 80]] }
   ];
 
-  window.F99 = { STARS, FORAGE, DISHES, MEALS, BUGS, BUGSWAPS, TREASURES, ORES, UG_THEMES, UG_TRAITS, FORGE, UG_GOODS, RELICS, UG_STORY, UG_EVENTS, UG_ORDERS, UG_PERKS, WEATHER, FISH, CROPS, THROWS, GEAR, DEALS, REQS, SITES, IT, AXES, WEAPONS, LIGHTS, SACKS, MOB, KIDS, FIRE_GROW, FIRE_FOG, FIRE_MAX, BENCH_UP, RECIPES, CHESTS, CLASSES, RBSHOP };
+  /* ---------- 새벽 특기 카드 (이번 판에서만) ---------- */
+  // f: 계열(같은 계열 특기를 3종류 모으면 묶음 효과), r: 0 흔함 · 1 드묾 · 2 귀함, max: 겹치기 한도
+  const FAMILIES = {
+    fight:  { n: '전투', em: '⚔️', col: '#f87171', bonus: '필살 게이지가 25% 빨리 차요' },
+    life:   { n: '생존', em: '❤️', col: '#4ade80', bonus: '최대 체력 +20' },
+    gather: { n: '채집', em: '🌲', col: '#fbbf24', bonus: '아이템을 끌어오는 거리 +2m' },
+    camp:   { n: '캠프', em: '🔥', col: '#60a5fa', bonus: '모닥불이 15% 천천히 줄어요' }
+  };
+  const PERKS = [
+    { id: 'blade',   n: '날 선 도끼질',   em: '🪓', f: 'fight',  r: 0, max: 3, t: '모든 공격 피해 +12%' },
+    { id: 'crit',    n: '급소 노리기',    em: '🎯', f: 'fight',  r: 1, max: 3, t: '12% 확률로 두 배 피해' },
+    { id: 'leech',   n: '사냥의 기운',    em: '🩸', f: 'fight',  r: 1, max: 2, t: '몬스터를 쓰러뜨리면 체력 +7' },
+    { id: 'thorns',  n: '가시 외투',      em: '🌵', f: 'fight',  r: 0, max: 3, t: '맞으면 때린 적에게 18 피해' },
+    { id: 'rage',    n: '위기의 힘',      em: '😤', f: 'fight',  r: 2, max: 1, t: '체력 35% 아래에서 피해 +40% · 받는 피해 -20%' },
+    { id: 'charge',  n: '끓는 투지',      em: '✨', f: 'fight',  r: 0, max: 3, t: '필살 게이지가 30% 빨리 차요' },
+    { id: 'heart',   n: '튼튼한 심장',    em: '❤️', f: 'life',   r: 0, max: 4, t: '최대 체력 +15 · 그만큼 바로 회복' },
+    { id: 'skin',    n: '두꺼운 살갗',    em: '🛡️', f: 'life',   r: 1, max: 3, t: '받는 피해 -8%' },
+    { id: 'legs',    n: '바람 다리',      em: '🦵', f: 'life',   r: 0, max: 3, t: '이동 속도 +6%' },
+    { id: 'belly',   n: '아끼는 배',      em: '🍚', f: 'life',   r: 0, max: 3, t: '배고픔이 14% 천천히 줄어요' },
+    { id: 'breath',  n: '깊은 숨',        em: '🌬️', f: 'life',   r: 0, max: 2, t: '기력이 빨리 차요' },
+    { id: 'heal',    n: '자연 치유',      em: '🌿', f: 'life',   r: 1, max: 2, t: '체력이 1초에 0.5씩 회복' },
+    { id: 'second',  n: '끈질긴 목숨',    em: '🕊️', f: 'life',   r: 2, max: 1, t: '쓰러질 만큼 센 공격을 한 번 버텨요 (체력 40)' },
+    { id: 'lumber',  n: '알뜰한 벌목',    em: '🌲', f: 'gather', r: 0, max: 3, t: '나무를 벨 때마다 통나무 +1' },
+    { id: 'magnet',  n: '긴 팔',          em: '🧲', f: 'gather', r: 0, max: 3, t: '가까운 아이템을 저절로 주워요 (거리 +2.5m)' },
+    { id: 'pocket',  n: '속주머니',       em: '🎒', f: 'gather', r: 1, max: 3, t: '주머니 +3칸' },
+    { id: 'butcher', n: '솜씨 좋은 손질', em: '🥩', f: 'gather', r: 0, max: 2, t: '짐승이 35% 확률로 고기를 더 남겨요' },
+    { id: 'treasure', n: '보물 냄새',     em: '📦', f: 'gather', r: 1, max: 2, t: '상자를 열면 물건 두 개 더' },
+    { id: 'scrap',   n: '고물 눈썰미',    em: '⚙️', f: 'gather', r: 0, max: 3, t: '새벽마다 고철 점수 +8' },
+    { id: 'embers',  n: '오래가는 불씨',  em: '🔥', f: 'camp',   r: 0, max: 3, t: '모닥불이 12% 천천히 줄어요' },
+    { id: 'hearth',  n: '포근한 불가',    em: '🏕️', f: 'camp',   r: 0, max: 2, t: '안전지대 안에서 체력 회복 +1.2' },
+    { id: 'carpent', n: '목수의 손',      em: '🧱', f: 'camp',   r: 1, max: 2, t: '울타리 내구 +40% · 새벽에 모두 수리' },
+    { id: 'eyes',    n: '밤눈',           em: '🦉', f: 'camp',   r: 1, max: 2, t: '밤이 덜 어두워요' },
+    { id: 'dynamo',  n: '손발전기',       em: '🔋', f: 'camp',   r: 0, max: 2, t: '손전등 배터리가 30% 덜 닳아요' }
+  ];
+  /* ---------- 밤의 도전 ---------- */
+  // mode: count=밤 사이에 g번 채우기 · keep=새벽까지 어기지 않기. grow: 밤이 지날 때마다 늘어나는 목표
+  const NIGHT_CH = [
+    { id: 'hunt',   em: '⚔️', n: '밤 사냥',        mode: 'count', g: 3,  grow: .25, d: g => '밤 사이에 몬스터 ' + g + '마리 쓰러뜨리기' },
+    { id: 'chop',   em: '🌲', n: '야간 벌목',      mode: 'count', g: 3,  grow: .1,  d: g => '밤 사이에 나무 ' + g + '그루 베기' },
+    { id: 'eat',    em: '🍽️', n: '든든한 밤참',    mode: 'count', g: 2,  grow: 0,   d: g => '음식 ' + g + '번 먹기' },
+    { id: 'gather', em: '🎒', n: '부지런한 손',    mode: 'count', g: 6,  grow: .2,  d: g => '아이템 ' + g + '개 줍기' },
+    { id: 'skill',  em: '💥', n: '필살의 밤',      mode: 'count', g: 1,  grow: .05, d: g => '필살기 ' + g + '번 쓰기' },
+    { id: 'combo',  em: '🔗', n: '연속 타격',      mode: 'count', g: 3,  grow: .08, d: g => g + '연속 처치 만들기 (5초 안에 이어서)', min: 3 },
+    { id: 'brave',  em: '🌌', n: '어둠 산책',      mode: 'count', g: 25, grow: .5,  d: g => '불빛 밖에서 ' + g + '초 버티기' },
+    { id: 'fire',   em: '🔥', n: '불 지킴이',      mode: 'keep',  d: () => '모닥불 연료를 35% 아래로 떨어뜨리지 않기' },
+    { id: 'home',   em: '🏕️', n: '캠프 파수꾼',    mode: 'keep',  d: () => '모닥불 안전지대를 벗어나지 않기' },
+    { id: 'safe',   em: '💚', n: '무사한 밤',      mode: 'keep',  d: () => '받은 피해를 25 아래로 지키기' },
+    { id: 'dark',   em: '🕶️', n: '어둠에 익숙해지기', mode: 'keep', d: () => '손전등을 켜지 않기', min: 2 },
+    { id: 'wall',   em: '🧱', n: '방어선 사수',    mode: 'keep',  d: () => '새벽까지 울타리 2개 이상 지키기', walls: 2 }
+  ];
+  // 새벽 별(★)을 모으면 받는 계정 보상 (한 번씩)
+  const STAR_REW = [
+    { n: 3, dia: 4 }, { n: 10, dia: 8 }, { n: 25, dia: 12, totem: 1 }, { n: 50, dia: 20 },
+    { n: 90, dia: 30, totem: 1 }, { n: 150, dia: 45 }, { n: 240, dia: 60, totem: 2 }
+  ];
+  /* ---------- 울타리 (제작대에서 만들어 원하는 곳에 세워요) ---------- */
+  const WALLS = {
+    wfence: { n: '나무 울타리', em: '🪵', lv: 1, c: 5,  num: 2, hp: 170, col: '#8b5a2b', fix: 'log',  thorn: 0 },
+    wstone: { n: '돌담',        em: '🧱', lv: 2, c: 12, num: 2, hp: 430, col: '#8b8f98', fix: 'coal', thorn: 0 },
+    wthorn: { n: '가시 울타리', em: '🌵', lv: 3, c: 16, num: 2, hp: 280, col: '#4d7c0f', fix: 'log',  thorn: 14 },
+    wiron:  { n: '철판 방벽',   em: '🛡️', lv: 4, c: 26, num: 2, hp: 950, col: '#64748b', fix: 'bolt', thorn: 0 }
+  };
+  Object.keys(WALLS).forEach(id => {
+    const w = WALLS[id];
+    RECIPES.push({ id, n: w.n + ' ×' + w.num, em: w.em, lv: w.lv, c: w.c, k: 'wallkit', t: '몬스터와 화살을 막아요 (내구 ' + w.hp + ') · 🧱 버튼으로 세워요' });
+  });
+  /* ---------- 필살기 ---------- */
+  // need: 최고 기록이 이 밤 수 이상이면 열려요
+  const SKILLS = {
+    spin:  { n: '회전 베기',   em: '🌀', need: 0,  col: 0xfde68a, rad: 5,  t: '둘레의 적을 크게 베고 밀쳐요' },
+    roar:  { n: '숲의 함성',   em: '📣', need: 3,  col: 0x7dd3fc, rad: 11, t: '넓은 범위의 적을 3.5초 동안 멈춰요. 사슴 괴물도 놀라요' },
+    blaze: { n: '불꽃 파동',   em: '☄️', need: 7,  col: 0xff6a00, rad: 7,  t: '불길로 태우고 모닥불 연료를 조금 채워요' },
+    mend:  { n: '새벽의 숨결', em: '💖', need: 12, col: 0x86efac, rad: 3,  t: '체력 40 회복 · 6초 동안 계속 회복' }
+  };
+  /* ---------- 길잡이: 처음 하는 친구를 위한 순서 ---------- */
+  const GUIDE = [
+    { id: 'chop',  em: '🌲', n: '나무 베기',        d: '나무 가까이에서 🪓 버튼을 눌러요', dia: 1, to: 'tree' },
+    { id: 'fire',  em: '🔥', n: '모닥불에 연료',    d: '통나무를 줍고 모닥불 옆에서 「연료 넣기」', dia: 1, to: 'fuel' },
+    { id: 'scrap', em: '⚙️', n: '고철 모으기',      d: '볼트·철판을 주워 제작대에 「고철 넣기」', dia: 1, to: 'scrap' },
+    { id: 'craft', em: '🔨', n: '물건 만들기',      d: '제작대에서 지도나 침대를 만들어요', dia: 2, to: 'bench' },
+    { id: 'eat',   em: '🍎', n: '음식 먹기',        d: '🍖 버튼으로 주머니의 음식을 먹어요', dia: 1, to: 'food' },
+    { id: 'chest', em: '📦', n: '상자 열기',        d: '숲에 있는 상자를 찾아 열어요', dia: 2, to: 'chest' },
+    { id: 'wall',  em: '🧱', n: '울타리 세우기',    d: '제작대에서 울타리를 만들고 🧱 버튼으로 세워요', dia: 2, to: 'bench' },
+    { id: 'skill', em: '💥', n: '필살기 쓰기',      d: '싸워서 게이지를 채우고 🌀 버튼을 눌러요', dia: 2, to: 'mob' },
+    { id: 'night', em: '🌙', n: '첫 밤 버티기',     d: '모닥불 빛 안에서 새벽을 맞아요', dia: 3, to: 'camp' },
+    { id: 'kid',   em: '🧒', n: '아이 구하기',      d: '굴 앞 철창을 꾹 눌러 열고 캠프로 데려와요', dia: 4, to: 'kid' }
+  ];
+
+  window.F99 = { FAMILIES, PERKS, NIGHT_CH, STAR_REW, WALLS, SKILLS, GUIDE, STARS, FORAGE, DISHES, MEALS, BUGS, BUGSWAPS, TREASURES, ORES, UG_THEMES, UG_TRAITS, FORGE, UG_GOODS, RELICS, UG_STORY, UG_EVENTS, UG_ORDERS, UG_PERKS, WEATHER, FISH, CROPS, THROWS, GEAR, DEALS, REQS, SITES, IT, AXES, WEAPONS, LIGHTS, SACKS, MOB, KIDS, FIRE_GROW, FIRE_FOG, FIRE_MAX, BENCH_UP, RECIPES, CHESTS, CLASSES, RBSHOP };
 })();

@@ -119,6 +119,72 @@ body.inlobby #f9side,body.inlobby #fishBox,body.inlobby #bossBar{display:none!im
 body.inlobby #ugChip{display:none!important}
 @media (max-width:600px){#use{bottom:calc(250px + env(safe-area-inset-bottom))}}
 @media (max-height:480px){#mini{width:96px;height:96px}}
+#gdChip{pointer-events:auto;color:#fff;font:inherit;font-weight:800;font-size:13px;text-align:left;cursor:pointer;border-color:#fde04777;min-height:44px}
+#gdChip u{text-decoration:none;color:#fde047}
+#gdChip small{display:block;font-size:11px;opacity:.85;margin-top:2px}
+#gdChip small.ok{color:#86efac}
+#gdChip.hot{border-color:#f87171;background:#450a0acc}
+#f9side #cSkill.full{border-color:#fde047;box-shadow:0 0 14px #fbbf24}
+#mini{pointer-events:auto;cursor:pointer}
+.gdThreat{position:absolute;display:none;transform:translate(-50%,-50%);z-index:4;pointer-events:none;background:#450a0acc;border:1px solid #f87171;border-radius:999px;padding:3px 9px;font-weight:900;font-size:12px;white-space:nowrap}
+#gdMap{display:block;width:100%;max-width:min(100%,62vh);margin:0 auto;border-radius:14px;cursor:crosshair}
+#ovGuide .tx small{display:block}
+.gdNote{font-size:12px;opacity:.85;text-align:center;margin:6px 0}
+.gdStars{text-align:center;font-size:40px;line-height:1.1;color:#475569}
+.gdStars .on{color:#fde047;text-shadow:0 0 14px #f59e0b}
+.gdChecks{display:flex;flex-direction:column;gap:3px;align-items:center;font-size:13px;font-weight:700}
+.gdCards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gdCard{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border-radius:14px;border:2px solid #94a3b8;background:#0a110b;color:#fff;cursor:pointer;touch-action:manipulation}
+.gdCard.r1{border-color:#38bdf8;background:#0b1c2e}
+.gdCard.r2{border-color:#fbbf24;background:#2a1d05}
+.gdCard i{font-size:30px;font-style:normal}
+.gdCard b{font-size:14px}
+.gdCard small{font-size:12px;opacity:.9;line-height:1.35}
+.gdCard em{font-size:11px;font-style:normal;font-weight:800}
+.gdRow{display:flex;gap:8px}
+.gdRow .btn{font-size:13px;padding:11px 6px}
+.gdDex{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+.gdDex span{background:#0a110b;border-radius:10px;padding:7px;text-align:center;font-size:12px}
+.gdDex i{display:block;font-style:normal;font-size:22px}
+.gdDex b{display:block}
+.gdDex small{opacity:.75;font-size:11px}
+.gdDex .no{opacity:.45}
+body.inlobby #ovDawn,body.inlobby #ovGuide,body.inlobby .gdThreat{display:none!important}
+#ovDawn .card{max-width:600px}
+/* 왼쪽 아래 IB 버튼에 퀵슬롯이 가려지지 않게 */
+#hotbar{left:80px;max-width:calc(100vw - 320px)}
+/* 낮은 화면(휴대폰 가로): HUD·로비를 납작하게 */
+@media (max-height:480px){
+  #hud{left:6px;top:6px;gap:3px;width:min(210px,30vw)}
+  #hud .chip{padding:4px 8px;border-radius:9px}
+  #night{font-size:13px}
+  #night small{font-size:10px}
+  .bar{height:9px;margin-top:2px}
+  .bar b{font-size:9px;top:-2px}
+  #hand,#sack,#wxChip,#gdChip{font-size:11px}
+  #gdChip{min-height:36px}
+  #gdChip small{font-size:10px}
+  #toast{top:auto;bottom:64px;font-size:13px;max-width:52vw;padding:7px 12px}
+  #banner{top:24%}
+  #use{bottom:calc(62px + env(safe-area-inset-bottom))}
+  #use button{padding:10px 14px;font-size:14px;min-width:160px}
+  #ctrl button{width:56px;height:56px;font-size:22px}
+  #ctrl button.big{width:74px;height:74px;font-size:30px}
+  #f9side{bottom:calc(162px + env(safe-area-inset-bottom))}
+  #f9side button{width:50px;height:50px;font-size:21px}
+  .card{padding:10px 14px;max-height:96vh}
+  .card h2{font-size:19px;margin-bottom:6px}
+  #lobby .card{max-width:640px}
+  .logo{font-size:26px;margin:0}
+  .sub{display:none}
+  .stats{margin:4px 0}
+  .stats span{font-size:12px;padding:3px 8px}
+  #lobby .row{margin:4px 0;padding:6px 10px}
+  #lobby .btn{margin-top:6px;padding:11px}
+  .gdCard i{font-size:22px}
+  .gdCard small{font-size:11px}
+  .gdStars{font-size:28px}
+}
 </style>
 </head>
 <body>
@@ -172,8 +238,8 @@ body.inlobby #ugChip{display:none!important}
 <script src="/js/mp.js?v=4"></script>
 <script src="/js/room.js?v=2"></script>
 <script src="/js/avatar-items.js?v=5"></script>
-<script src="/games/forest99-data.js?v=4"></script>
+<script src="/games/forest99-data.js?v=5"></script>
 <script src="/games/adlib.js?v=6"></script>
-<script src="/games/forest99.js?v=19"></script>
+<script src="/games/forest99.js?v=20"></script>
 </body>
 </html>

@@ -280,6 +280,8 @@ function label(text, col, w) {
   x.font = 'bold 52px sans-serif';
   x.textAlign = 'center';
   x.textBaseline = 'middle';
+  const tw = x.measureText(text).width;
+  if (tw > 492) x.font = 'bold ' + Math.floor(52 * 492 / tw) + 'px sans-serif';
   x.fillText(text, 256, 50);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
   sp.scale.set(w || 3.2, (w || 3.2) * 96 / 512, 1);
@@ -2310,6 +2312,7 @@ function renderMenu() {
     🧒 숲 곳곳의 굴에 갇힌 아이 4명을 구하면 다이아와 최대 체력이 늘어요.<br>
     ⌨️ 이동 WASD · 공격 클릭 · 줍기 E · 손전등 F · 달리기 Shift · 점프 Space · 무기 바꾸기 Q · 먹기 R · 주머니 B · 제작 C · 던지기 G · 투척 바꾸기 H · 동료 명령 V · 폭약 T · 기름병 Y · 광산 수첩 U<br>
     🧭 위쪽 야영 버튼에서 의뢰 · 날씨 · 장비 · 상인을 봐요.<br>
+    👆 왼쪽 위 「지금 할 일」 칸을 누르면 지도 · 울타리(🧱 Z 키) · 필살기(🌀 X 키) · 새벽 특기를 볼 수 있어요.<br>
     ⛏️ 캠프 근처 갱도 입구로 내려가면 광석을 캐고 유물을 찾아요. 광석은 입구나 제작대에서 장비를 벼리는 데 써요.</p>
     <button class="btn y" id="mSave">💾 저장하고 로비로</button>
     <button class="btn r" id="mGiveUp">🏳️ 이번 판 포기하기</button>`;
@@ -8831,6 +8834,1063 @@ colReady = wdOnceAll(colReady, colData, COL_REW);
 clgReady = wdOnceAll(clgReady, clgData, CLG_REW);
 
 requestAnimationFrame(loop);
+/* =====================================================================
+   🧭 생존 확장 공통: 판 안 상태(R.gd) · 계정 기록(S.x.gd) · 특기 계산
+   - R.gd 는 이어하기에도 남고, 예전 저장에는 빈 값을 채워 넣어요
+   ===================================================================== */
+const { FAMILIES, PERKS, NIGHT_CH, STAR_REW, WALLS, SKILLS, GUIDE } = D;
+const SEEN_C = 25, SEEN_N = 24, WALL_MAX = 24, WALL_HALF = 1.6, GAUGE_MAX = 100;
+const obj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+function gdr() {
+  if (!obj(R.gd)) R.gd = {};
+  const o = R.gd;
+  if (!obj(o.kits)) o.kits = {};
+  if (!obj(o.perks)) o.perks = {};
+  if (!obj(o.seen)) o.seen = {};
+  if (!Array.isArray(o.offer)) o.offer = null;
+  if (!obj(o.ch)) o.ch = null;
+  if (!obj(o.pin)) o.pin = null;
+  if (!obj(o.report)) o.report = null;
+  o.picks = o.picks | 0;
+  o.gauge = +o.gauge || 0;
+  o.wallSel = WALLS[o.wallSel] ? o.wallSel : '';
+  return o;
+}
+function gdm() { return xs('gd', { done: {}, cards: {}, stars: 0, claim: {}, ch: 0, combo: 0, walls: 0, skills: 0, sel: 'spin', lastOpen: '' }); }
+const pk = id => (R && obj(R.gd) && obj(R.gd.perks) ? R.gd.perks[id] | 0 : 0);
+const famCount = f => PERKS.filter(p => p.f === f && pk(p.id) > 0).length;
+const famOn = f => famCount(f) >= 3;
+const onSurface = () => !UG;
+
+/* =====================================================================
+   🃏 새벽 특기: 첫 새벽부터 이틀에 한 번, 세 장 가운데 하나를 골라요
+   ===================================================================== */
+const PERK_WEIGHT = [62, 28, 10], PERK_RARE = ['흔함', '드묾', '귀함'];
+function perkOffer(salt) {
+  const rng = mulberry((R.seed ^ (R.night * 7919) ^ (salt * 104729)) >>> 0);
+  const pool = PERKS.filter(p => pk(p.id) < p.max), out = [];
+  while (out.length < 3 && pool.length) {
+    let x = rng() * pool.reduce((a, p) => a + PERK_WEIGHT[p.r], 0), i = 0;
+    while (i < pool.length - 1 && (x -= PERK_WEIGHT[pool[i].r]) > 0) i++;
+    out.push(pool.splice(i, 1)[0].id);
+  }
+  return out;
+}
+function perkTake(id) {
+  const p = PERKS.find(x => x.id === id), g = gdr();
+  if (!p || g.picks <= 0 || !g.offer || g.offer.indexOf(id) < 0 || pk(id) >= p.max) return false;
+  const lifeWas = famOn('life'), famWas = famOn(p.f);
+  g.perks[id] = pk(id) + 1;
+  g.picks--;
+  g.offer = null;
+  if (id === 'heart') { R.maxHp += 15; R.hp = Math.min(R.maxHp, R.hp + 15); }
+  if (!lifeWas && famOn('life')) { R.maxHp += 20; R.hp += 20; }
+  const m = gdm();
+  m.cards[id] = (m.cards[id] | 0) + 1;
+  sfx(660, .15); setTimeout(() => sfx(990, .2), 100);
+  toast(!famWas && famOn(p.f) ? FAMILIES[p.f].em + ' ' + FAMILIES[p.f].n + ' 묶음 효과! ' + FAMILIES[p.f].bonus : p.em + ' ' + p.n + ' 특기를 얻었어요', 2800);
+  syncWalls();
+  saveNow();
+  updateHud(true);
+  return true;
+}
+function perkReroll() {
+  const g = gdr();
+  if (g.rerolled || g.picks <= 0) return false;
+  g.rerolled = 1;
+  g.offer = perkOffer(1);
+  saveNow();
+  return true;
+}
+function perkSkip() {
+  const g = gdr();
+  if (g.picks <= 0) return false;
+  g.picks--;
+  g.offer = null;
+  R.bench.pts += 12;
+  toast('⚙️ 특기 대신 고철 점수 +12');
+  saveNow();
+  return true;
+}
+const _gdDmgMul = dmgMul;
+dmgMul = function () {
+  let k = 1 + pk('blade') * .12;
+  if (pk('rage') && R.hp < R.maxHp * .35) k *= 1.4;
+  return _gdDmgMul() * k;
+};
+const _gdCap = sackCap;
+sackCap = function () { return _gdCap() + pk('pocket') * 3; };
+const _gdHurt = hurtPlayer;
+hurtPlayer = function (dmg, src) {
+  if (!R || !R.alive || P.hurtT > 0) return _gdHurt(dmg, src);
+  let k = 1 - pk('skin') * .08;
+  if (pk('rage') && R.hp < R.maxHp * .35) k *= .8;
+  const c = gdr().ch;
+  if (c && isNight()) c.hurt += dmg * k;
+  if (pk('second') && !R.gd.secondUsed && R.hp - dmg * k <= 0) {
+    R.gd.secondUsed = 1;
+    R.hp = Math.max(40, R.hp);
+    P.hurtT = 2;
+    banner('🕊️ 끈질긴 목숨!', '#bbf7d0', 2200);
+    return;
+  }
+  gdShake = Math.min(.5, gdShake + .1 + dmg * .008);
+  _gdHurt(dmg * k, src);
+  if (!R || !R.alive || !pk('thorns') || !W) return;
+  const m = W.mobs.find(x => !x.dead && !x.special && !x.def.passive && dist2(x.x, x.z, P.x, P.z) < x.def.r + 2.2);
+  if (m) damageMob(m, 18 * pk('thorns'), true);
+};
+const _gdSurv = updateSurvival;
+updateSurvival = function (dt) {
+  const hunger = R.hunger, stam = R.stam, bat = R.bat;
+  _gdSurv(dt);
+  if (!R || !R.alive) return;
+  if (R.hunger < hunger) R.hunger = hunger - (hunger - R.hunger) * (1 - pk('belly') * .14);
+  if (R.stam > stam) R.stam = Math.min(cls() === 'ranger' ? 150 : 100, R.stam + pk('breath') * 8 * dt);
+  if (R.flash && R.bat < bat) R.bat = bat - (bat - R.bat) * (1 - pk('dynamo') * .3);
+  let regen = pk('heal') * .5 + (inSafe(P.x, P.z) ? pk('hearth') * 1.2 : 0);
+  if (mendT > 0) { mendT -= dt; regen += 5; }
+  if (regen) R.hp = Math.min(R.maxHp, R.hp + regen * dt);
+};
+const _gdFire = updateFire;
+updateFire = function (dt) {
+  const before = R.fire.fuel;
+  _gdFire(dt);
+  if (R.fire.fuel < before && R.fire.fuel > 0) {
+    const save = Math.min(.6, pk('embers') * .12 + (famOn('camp') ? .15 : 0));
+    R.fire.fuel += (before - R.fire.fuel) * save;
+  }
+};
+const _gdPlayer = updatePlayer;
+updatePlayer = function (dt) {
+  const x = P.x, z = P.z;
+  _gdPlayer(dt);
+  const bonus = pk('legs') * .06;
+  if (bonus && P.moving) { P.x += (P.x - x) * bonus; P.z += (P.z - z) * bonus; }
+  if (R && W && onSurface() && W.placed.length) wallCollide(P, .45, P.y > .7);
+};
+const _gdSky = updateSky;
+updateSky = function () {
+  _gdSky();
+  const e = pk('eyes');
+  if (e && isNight()) { hemi.intensity += e * .14; scene.fog.far += e * 9; }
+};
+XH.kill.push(m => {
+  if (!R || !R.alive) return;
+  if (pk('leech')) R.hp = Math.min(R.maxHp, R.hp + pk('leech') * 7);
+  if (m.def.quad && Math.random() < pk('butcher') * .35) addItem('morsel', m.x + rnd(-1, 1), m.z + rnd(-1, 1), null, true);
+});
+XH.chop.push(n => { for (let i = 0; R && i < pk('lumber') * n; i++) addItem('log', P.x + rnd(-2, 2), P.z + rnd(-2, 2), null, true); });
+XH.chest.push(c => {
+  const loot = CHESTS[c.tier].loot;
+  for (let i = 0; i < pk('treasure') * 2; i++) addItem(pick(loot), c.x + rnd(-1.8, 1.8), c.z + rnd(-1.8, 1.8), null, true);
+});
+let magT = 0;
+function magnetTick(dt) {
+  magT -= dt;
+  if (magT > 0) return;
+  magT = .25;
+  const reach = pk('magnet') * 2.5 + (famOn('gather') ? 2 : 0);
+  if (!reach) return;
+  const it = W.items.find(i => !i.k.startsWith('tool:') && (i.k === 'dia' || R.bag.length < sackCap()) && dist2(i.x, i.z, P.x, P.z) < reach);
+  if (it) pickup(it);
+}
+
+/* =====================================================================
+   🧱 울타리: 만들어 두었다가 바라보는 쪽에 세워요. 적과 화살을 막아요
+   ===================================================================== */
+const wallMaxHp = k => Math.round(WALLS[k].hp * (1 + pk('carpent') * .4));
+const wallList = () => (W ? W.placed.filter(o => WALLS[o.p.k]) : []);
+const wallStock = () => Object.keys(WALLS).reduce((a, k) => a + (gdr().kits[k] | 0), 0);
+function wallNext() {
+  const g = gdr();
+  if (g.wallSel && g.kits[g.wallSel] > 0) return g.wallSel;
+  return Object.keys(WALLS).find(k => g.kits[k] > 0) || '';
+}
+function buildWall(p, g) {
+  const d = WALLS[p.k], body = new THREE.Group();
+  if (!(p.a >= -10 && p.a <= 10)) p.a = +P.face.toFixed(3);
+  if (!(p.hp > 0)) p.hp = wallMaxHp(p.k);
+  g.rotation.y = p.a;
+  if (p.k === 'wfence' || p.k === 'wthorn') {
+    for (let i = -3; i <= 3; i++) {
+      mesh(BOX, mat(p.k === 'wthorn' ? '#5b3a1e' : d.col), .24, 1.5, .24, i * .48, .75, 0, body);
+      mesh(CON, mat(p.k === 'wthorn' ? d.col : '#c08457'), .34, .34, .34, i * .48, 1.65, 0, body);
+      if (p.k === 'wthorn') { const s = mesh(CON, mat('#d9f99d'), .14, .6, .14, i * .46, .7 + (i & 1) * .3, .28, body); s.rotation.x = Math.PI / 2; }
+    }
+    mesh(BOX, mat('#7c4a24'), 3.2, .16, .16, 0, .55, .14, body);
+    mesh(BOX, mat('#7c4a24'), 3.2, .16, .16, 0, 1.1, .14, body);
+  } else if (p.k === 'wstone') {
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 4; i++) {
+      mesh(BOX, mat((row + i) % 2 ? d.col : '#6b7078'), .76, .46, .6, -1.2 + i * .8 + (row % 2 ? .1 : -.1), .25 + row * .48, 0, body);
+    }
+  } else {
+    mesh(BOX, mat(d.col), 3.2, 1.7, .25, 0, .85, 0, body);
+    for (let i = -1; i <= 1; i++) mesh(BOX, mat('#334155'), .18, 1.9, .36, i * 1.45, .95, 0, body);
+    for (let i = -3; i <= 3; i += 2) mesh(SPH, mat('#e2e8f0'), .14, .14, .14, i * .45, 1.35, .15, body);
+  }
+  const bar = mesh(BOX, basic(0x22c55e), 2.4, .12, .12, 0, 2.15, 0, g);
+  g.add(body);
+  p.body = body; p.bar = bar;
+  wallLook(p);
+}
+function wallLook(p) {
+  if (!p.body) return;
+  const k = clamp(p.hp / wallMaxHp(p.k), 0, 1);
+  p.body.scale.y = .55 + k * .45;
+  p.bar.visible = k < .995;
+  p.bar.scale.x = 2.4 * Math.max(.05, k);
+  p.bar.material.color.setHex(k > .6 ? 0x22c55e : k > .3 ? 0xfacc15 : 0xef4444);
+}
+function syncWalls() { wallList().forEach(o => { o.p.hp = Math.min(o.p.hp, wallMaxHp(o.p.k)); wallLook(o.p); }); }
+Object.keys(WALLS).forEach(k => { PLACE_EXT[k] = { label: WALLS[k].n, build: buildWall }; });
+// 울타리는 이름표 대신 내구 막대만 보여요
+const _gdSpawnPlaced = spawnPlaced;
+spawnPlaced = function (p) {
+  _gdSpawnPlaced(p);
+  if (!WALLS[p.k]) return;
+  const g = W.placed[W.placed.length - 1].m;
+  const l = g.children.find(c => c.isSprite);
+  if (l) { g.remove(l); l.material.map.dispose(); l.material.dispose(); }
+};
+function dropWall(o) {
+  scene.remove(o.m);
+  if (o.p.bar) o.p.bar.material.dispose();
+  W.placed.splice(W.placed.indexOf(o), 1);
+  const i = R.placed.indexOf(o.p);
+  if (i >= 0) R.placed.splice(i, 1);
+}
+function placeWall() {
+  if (!R || !R.alive || !W || anyPanel()) return false;
+  if (!onSurface()) return toast('⛏️ 지하에는 울타리를 세울 수 없어요'), false;
+  const k = wallNext();
+  if (!k) return toast('🧱 먼저 제작대에서 울타리를 만들어요'), false;
+  if (wallList().length >= WALL_MAX) return toast('울타리는 ' + WALL_MAX + '개까지만 세울 수 있어요'), false;
+  const x = +(P.x + Math.sin(P.face) * 2.2).toFixed(2), z = +(P.z + Math.cos(P.face) * 2.2).toFixed(2);
+  if (Math.hypot(x, z) < 3.2 || dist2(x, z, BENCH.x, BENCH.z) < 2.6) return toast('모닥불이나 제작대에 너무 가까워요. 조금 떨어진 곳에 세워요'), false;
+  if (wallList().some(o => dist2(o.p.x, o.p.z, x, z) < 1.3)) return toast('이미 울타리가 있는 자리예요'), false;
+  const p = { k, x, z, a: +P.face.toFixed(3), t: 0, hp: wallMaxHp(k) };
+  gdr().kits[k]--;
+  R.placed.push(p);
+  spawnPlaced(p);
+  burst(x, .6, z, 0xa16207, 10, 3);
+  sfx(220, .12, 'square', .07); setTimeout(() => sfx(330, .14, 'square', .06), 90);
+  gdm().walls++;
+  guideDone('wall');
+  saveNow();
+  return true;
+}
+function removeWall(i) {
+  const o = wallList()[i];
+  if (!o) return false;
+  if (o.p.hp >= wallMaxHp(o.p.k) - 1) { const g = gdr(); g.kits[o.p.k] = (g.kits[o.p.k] | 0) + 1; toast('울타리를 거둬들였어요'); }
+  else toast('부서진 울타리를 치웠어요');
+  dropWall(o);
+  saveNow();
+  return true;
+}
+function repairWall(o) {
+  const d = WALLS[o.p.k];
+  if (!bagTake(d.fix)) return toast(IT[d.fix].em + ' ' + IT[d.fix].n + '이(가) 있어야 고칠 수 있어요'), false;
+  o.p.hp = Math.min(wallMaxHp(o.p.k), o.p.hp + wallMaxHp(o.p.k) * .6);
+  wallLook(o.p);
+  sfx(500, .1, 'square', .06);
+  updateHud(true);
+  return true;
+}
+// 벽 좌표(가로 lx · 두께 lz)로 바꿔서 겹치면 밀어내요
+function wallCollide(o, rad, over) {
+  if (over) return null;
+  let hit = null;
+  for (const w of W.placed) {
+    const p = w.p;
+    if (!WALLS[p.k] || Math.abs(o.x - p.x) > 4 || Math.abs(o.z - p.z) > 4) continue;
+    const s = Math.sin(p.a), c = Math.cos(p.a), dx = o.x - p.x, dz = o.z - p.z;
+    const lx = dx * c - dz * s, lz = dx * s + dz * c, th = .35 + rad;
+    if (Math.abs(lx) >= WALL_HALF + rad * .6 || Math.abs(lz) >= th) continue;
+    const push = (lz >= 0 ? th : -th) - lz;
+    o.x += s * push; o.z += c * push;
+    hit = w;
+  }
+  return hit;
+}
+function damageWall(o, dmg) {
+  o.p.hp -= dmg;
+  if (o.p.hp <= 0) {
+    burst(o.p.x, .8, o.p.z, 0x8b5a2b, 16, 4);
+    noise(.3, .07);
+    toast('💥 ' + WALLS[o.p.k].n + '가 부서졌어요!');
+    dropWall(o);
+  } else wallLook(o.p);
+}
+const _gdMobs = updateMobs;
+updateMobs = function (dt) {
+  _gdMobs(dt);
+  if (!R || !W || !onSurface()) return;
+  const any = W.placed.some(o => WALLS[o.p.k]);
+  for (const m of W.mobs) {
+    if (m.burn > 0 && !m.dead) { m.burn -= dt; damageMob(m, 20 * dt, true); }
+    if (!any || m.dead || m.special || m.def.ghost) continue;
+    const w = wallCollide(m, m.def.r * .6);
+    if (!w) continue;
+    m.m.position.set(m.x, m.m.position.y, m.z);
+    m.wcd = (m.wcd || 0) - dt;
+    if (m.def.passive || m.stun > 0 || m.wcd > 0 || (m.state !== 'chase' && !m.raid)) continue;
+    m.wcd = 1.2;
+    sfx(120, .08, 'square', .04);
+    if (m.m.userData.arm) m.m.userData.arm.rotation.x = -1.6;
+    if (WALLS[w.p.k].thorn) damageMob(m, WALLS[w.p.k].thorn, true);
+    damageWall(w, m.dmg * (m.def.big || m.def.boss ? 3 : 1));
+  }
+  if (any) for (let i = W.shots.length - 1; i >= 0; i--) {
+    const s = W.shots[i], w = wallCollide({ x: s.x, z: s.z }, .1);
+    if (!w) continue;
+    damageWall(w, s.dmg * .5);
+    scene.remove(s.m);
+    W.shots.splice(i, 1);
+  }
+};
+const _gdCraft = craft;
+craft = function (id) {
+  const r = RECIPES.find(x => x.id === id), before = R.bench.pts;
+  _gdCraft(id);
+  if (!r || R.bench.pts >= before) return;
+  guideDone('craft');
+  if (r.k === 'wallkit') {
+    const g = gdr();
+    g.kits[id] = (g.kits[id] | 0) + WALLS[id].num;
+    g.wallSel = id;
+    saveNow();
+  }
+};
+
+/* =====================================================================
+   💥 필살기 · 타격감: 때리면 게이지가 차고, 피해 숫자 · 흔들림 · 연속 처치가 보여요
+   ===================================================================== */
+let gdShake = 0, mendT = 0, combo = 0, comboT = 0, skillCd = 0;
+const skillOpen = id => S.best >= SKILLS[id].need;
+function skillSel() { const s = gdm().sel; return SKILLS[s] && skillOpen(s) ? s : 'spin'; }
+function skillPick(id) {
+  if (!SKILLS[id] || !skillOpen(id)) return false;
+  gdm().sel = id;
+  saveNow();
+  return true;
+}
+// 필살기마다 쓴 횟수가 쌓여 숙련 단계가 올라요 (단계마다 위력 +12%)
+const MASTERY = [0, 8, 24, 55, 110];
+const skillUses = id => { const d = gdm(); if (!obj(d.use)) d.use = {}; return d.use[id] | 0; };
+const skillLv = id => MASTERY.filter(n => skillUses(id) >= n).length;
+function skillPractice(id) {
+  const before = skillLv(id);
+  gdm().use[id] = skillUses(id) + 1;
+  if (skillLv(id) > before) setTimeout(() => toast(SKILLS[id].em + ' ' + SKILLS[id].n + ' 숙련 ' + skillLv(id) + '단계! 위력이 세졌어요'), 1000);
+}
+function gaugeAdd(n) {
+  const g = gdr(), was = g.gauge;
+  g.gauge = Math.min(GAUGE_MAX, was + n * (1 + pk('charge') * .3 + (famOn('fight') ? .25 : 0)));
+  if (was < GAUGE_MAX && g.gauge >= GAUGE_MAX) { toast(SKILLS[skillSel()].em + ' 필살기 준비 완료!'); sfx(1200, .12, 'triangle', .06); }
+}
+// 피해 숫자: 스프라이트를 돌려 써서 새로 만들지 않아요
+const NUMS = [];
+let numNext = 0;
+function numMake() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 64;
+  const tex = new THREE.CanvasTexture(c);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+  sp.visible = false;
+  scene.add(sp);
+  return { sp, ctx: c.getContext('2d'), tex, t: 1 };
+}
+function floatNum(x, y, z, text, col, big) {
+  if (NUMS.length < 16) NUMS.push(numMake());
+  const n = NUMS[numNext++ % NUMS.length];
+  n.ctx.clearRect(0, 0, 128, 64);
+  n.ctx.font = 'bold ' + (big ? 48 : 38) + 'px sans-serif';
+  n.ctx.textAlign = 'center'; n.ctx.textBaseline = 'middle';
+  n.ctx.lineWidth = 7; n.ctx.strokeStyle = '#000c';
+  n.ctx.strokeText(text, 64, 32);
+  n.ctx.fillStyle = col;
+  n.ctx.fillText(text, 64, 32);
+  n.tex.needsUpdate = true;
+  n.sp.position.set(x + rnd(-.4, .4), y, z);
+  n.sp.scale.set(big ? 2.4 : 1.8, big ? 1.2 : .9, 1);
+  n.sp.visible = true;
+  n.t = 0;
+}
+function numTick(dt) {
+  for (const n of NUMS) {
+    if (!n.sp.visible) continue;
+    n.t += dt;
+    n.sp.position.y += dt * 2.2;
+    n.sp.material.opacity = clamp(2 - n.t * 2.4, 0, 1);
+    if (n.t > .85) n.sp.visible = false;
+  }
+}
+const _gdDamage = damageMob;
+damageMob = function (m, dmg, noLife) {
+  if (!R || m.dead || m.special) return _gdDamage(m, dmg, noLife);
+  const crit = !noLife && Math.random() < pk('crit') * .12, hp = m.hp;
+  _gdDamage(m, crit ? dmg * 2 : dmg, noLife);
+  const done = Math.max(0, hp - Math.max(0, m.hp));
+  if (dist2(m.x, m.z, P.x, P.z) > 30) return;
+  if (!skillCd) gaugeAdd(Math.min(done, 90) * (noLife ? .03 : .16));
+  // 덫 · 가시처럼 조금씩 들어가는 피해는 모았다가 한 번에 보여 줘요
+  m.acc = (m.acc || 0) + done;
+  if (m.acc >= 1 && (!noLife || m.acc >= 15 || m.dead)) {
+    floatNum(m.x, m.def.quad ? 1.8 * (m.def.size || 1) + .4 : 3, m.z, (crit ? '💥' : '') + Math.round(m.acc), crit ? '#fde047' : noLife ? '#fdba74' : '#ffffff', crit);
+    m.acc = 0;
+  }
+  if (!noLife) gdShake = Math.min(.5, gdShake + (crit ? .22 : .08));
+};
+XH.kill.push(m => {
+  if (!R || !R.alive) return;
+  combo = comboT > 0 ? combo + 1 : 1;
+  comboT = 5;
+  if (!skillCd) gaugeAdd(10);
+  const d = gdm();
+  if (combo > d.combo) d.combo = combo;
+  if (combo >= 3) floatNum(P.x, 3.2, P.z, combo + '연속!', '#fb923c', true);
+  if (combo % 5 === 0) { R.bench.pts += 3; toast('🔗 ' + combo + '연속 처치! 고철 점수 +3'); }
+  chBump('combo', combo, true);
+  if (!m.def.passive) chBump('hunt', 1);
+});
+function ringFx(rad, col) {
+  const m = mesh(ringGeo, basic(col, { transparent: true, side: THREE.DoubleSide }), rad, 1, rad, P.x, .35, P.z);
+  W.fx.push({ m, t: 0, life: .45, fade: 1 });
+  for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28; burst(P.x + Math.cos(a) * rad * .7, .8, P.z + Math.sin(a) * rad * .7, col, 1, 2.5); }
+}
+function useSkill() {
+  if (!R || !R.alive || !W || anyPanel() || P.sleep > 0) return false;
+  const g = gdr(), id = skillSel(), s = SKILLS[id];
+  if (g.gauge < GAUGE_MAX) return toast('⏳ 게이지 ' + Math.floor(g.gauge) + '% · 몬스터를 때리면 차올라요'), false;
+  g.gauge = 0;
+  skillCd = 1;
+  const boost = 1 + (skillLv(id) - 1) * .12, power = AXES[R.axe].dmg * dmgMul();
+  const near = W.mobs.filter(m => !m.dead && !m.special && !m.def.passive && dist2(m.x, m.z, P.x, P.z) < s.rad + m.def.r);
+  ringFx(s.rad, s.col);
+  if (id === 'spin') {
+    P.swing = .25;
+    near.forEach(m => {
+      const a = Math.atan2(m.x - P.x, m.z - P.z);
+      damageMob(m, (45 + power * 2) * boost);
+      if (!m.def.boss) { m.x += Math.sin(a) * 3; m.z += Math.cos(a) * 3; }
+    });
+    noise(.3, .1);
+  } else if (id === 'roar') {
+    near.forEach(m => { m.stun = (m.def.boss ? 1.2 : 3.5) * boost; damageMob(m, 12 * boost, true); });
+    for (const st of [W.deer, W.owl]) if (st && dist2(st.x, st.z, P.x, P.z) < 18) { st.stun = 4; st.stagger = 1; }
+    sfx(90, .7, 'sawtooth', .12);
+  } else if (id === 'blaze') {
+    near.forEach(m => { damageMob(m, (60 + power) * boost); m.burn = 4 * boost; });
+    R.fire.fuel = Math.min(FIRE_MAX[R.fire.lv], R.fire.fuel + 12);
+    noise(.7, .11);
+  } else {
+    R.hp = Math.min(R.maxHp, R.hp + 40 * boost);
+    mendT = 6 * boost;
+    sfx(520, .3); setTimeout(() => sfx(780, .4), 130);
+  }
+  skillCd = 0;
+  gdShake = .45;
+  banner(s.em + ' ' + s.n + '!', '#fde68a', 900);
+  gdm().skills++;
+  skillPractice(id);
+  chBump('skill', 1);
+  guideDone('skill');
+  updateHud(true);
+  return true;
+}
+const _gdCamera = updateCamera;
+updateCamera = function () {
+  _gdCamera();
+  if (gdShake > .01) { camera.position.x += rnd(-1, 1) * gdShake * .4; camera.position.y += rnd(-1, 1) * gdShake * .3; }
+};
+// 카메라와 나 사이를 가리는 나뭇잎은 잠시 작게 줄여서 앞이 보이게 해요
+const faded = new Set();
+let fadeT = 0;
+function setLeaf(i, k) {
+  const t = W.trees[i];
+  tmpQ.set(0, 0, 0, 1);
+  tmpP.set(t.x, t.h / 2, t.z); tmpS.set(t.s * .3, t.h, t.s * .3);
+  tmpM.compose(tmpP, tmpQ, tmpS); trunkIM.setMatrixAt(i, tmpM);
+  tmpP.set(t.x, t.h + t.ch * .38, t.z); tmpS.set(t.cr * k, t.ch * k, t.cr * k);
+  tmpM.compose(tmpP, tmpQ, tmpS); leafIM.setMatrixAt(i, tmpM);
+  tmpP.set(t.x, t.h + t.ch * .85, t.z); tmpS.set(t.cr * .7 * k, t.ch * .75 * k, t.cr * .7 * k);
+  tmpM.compose(tmpP, tmpQ, tmpS); leaf2IM.setMatrixAt(i, tmpM);
+}
+function fadeTick(dt) {
+  fadeT -= dt;
+  if (fadeT > 0) return;
+  fadeT = .1;
+  const ax = camera.position.x, az = camera.position.z, bx = P.x - ax, bz = P.z - az, len = bx * bx + bz * bz || 1;
+  const now = new Set(), reach = Math.sqrt(len) + 6;
+  for (let gx = -reach; gx <= reach; gx += GRID) for (let gz = -reach; gz <= reach; gz += GRID) {
+    const list = W.grid.get(gkey(P.x + gx, P.z + gz));
+    if (!list) continue;
+    for (const id of list) {
+      const t = W.trees[id];
+      if (!t.alive) continue;
+      const s = clamp(((t.x - ax) * bx + (t.z - az) * bz) / len, 0, .93);
+      if (Math.hypot(ax + bx * s - t.x, az + bz * s - t.z) < t.cr * .95 + .3) now.add(id);
+    }
+  }
+  let dirty = false;
+  now.forEach(id => { if (!faded.has(id)) { faded.add(id); dirty = true; } setLeaf(id, .16); });
+  faded.forEach(id => {
+    if (now.has(id)) return;
+    faded.delete(id);
+    if (W.trees[id]) setTree(id);
+    dirty = true;
+  });
+  if (dirty || now.size) treesDirty();
+}
+
+/* =====================================================================
+   🌙 밤의 도전 · 새벽 성적표: 밤마다 목표 하나, 새벽에 별 1~3개
+   ===================================================================== */
+function chPick(night) {
+  const rng = mulberry((R.seed ^ (night * 2654435)) >>> 0);
+  const have = wallList().length;
+  const pool = NIGHT_CH.filter(c => (c.min || 1) <= night && (c.walls || 0) <= have);
+  const c = pool[Math.floor(rng() * pool.length)];
+  return { id: c.id, night, g: c.mode === 'count' ? Math.round(c.g + (c.grow || 0) * (night - 1)) : 1, p: 0, fail: 0, hurt: 0 };
+}
+const chDef = c => (c ? NIGHT_CH.find(x => x.id === c.id) : null);
+function chDone(c) {
+  const d = chDef(c);
+  return !!d && (d.mode === 'count' ? c.p >= c.g : !c.fail);
+}
+function chBump(id, n, asMax) {
+  if (!R || !R.alive || !isNight()) return;
+  const c = gdr().ch;
+  if (!c || c.id !== id || c.p >= c.g) return;
+  c.p = Math.min(c.g, asMax ? Math.max(c.p, n) : c.p + n);
+  if (c.p >= c.g) { toast('🌟 밤의 도전 성공!'); sfx(1000, .15); }
+}
+function chTick(dt) {
+  if (!isNight()) return;
+  const g = gdr();
+  if (!g.ch || g.ch.night !== R.night) {
+    g.ch = chPick(R.night);
+    const d = chDef(g.ch);
+    setTimeout(() => { if (R && R.alive && isNight()) toast('🌙 밤의 도전: ' + d.em + ' ' + d.d(g.ch.g), 3600); }, 3400);
+    return;
+  }
+  const c = g.ch;
+  if (c.id === 'brave' && onSurface() && !inSafe(P.x, P.z)) chBump('brave', dt);
+  if (c.fail) return;
+  let broke = false;
+  if (c.id === 'fire') broke = R.fire.fuel < FIRE_MAX[R.fire.lv] * .35 && R.pt > 8;
+  else if (c.id === 'home') broke = R.pt > 10 && (!onSurface() || !inSafe(P.x, P.z));
+  else if (c.id === 'safe') broke = c.hurt >= 25;
+  else if (c.id === 'dark') broke = R.flash;
+  else if (c.id === 'wall') broke = wallList().length < 2;
+  if (broke) { c.fail = 1; toast('🌘 이번 밤의 도전은 놓쳤어요. 새벽까지 버텨요!'); }
+}
+XH.eat.push(() => { chBump('eat', 1); guideDone('eat'); });
+XH.chop.push(n => { chBump('chop', n); guideDone('chop'); });
+const _gdPickup = pickup;
+pickup = function (it) {
+  const ok = _gdPickup(it);
+  if (ok) chBump('gather', 1);
+  return ok;
+};
+function dawnReport(night) {
+  const g = gdr(), c = g.ch && g.ch.night === night ? g.ch : null;
+  const done = chDone(c), calm = !!c && c.hurt < R.maxHp * .35;
+  const stars = 1 + (done ? 1 : 0) + (calm ? 1 : 0);
+  const pts = stars * 4 + (done ? Math.min(10, night) : 0);
+  const items = [];
+  if (done) items.push(pick(night >= 10 ? ['medkit', 'fuel', 'coal', 'csteak'] : ['bandage', 'coal', 'apple', 'battery']));
+  if (stars === 3) items.push(pick(['sheet', 'microwave', 'coal', 'carrot']));
+  R.bench.pts += pts;
+  items.forEach(k => f9put(k, 1));
+  const d = gdm();
+  d.stars += stars;
+  if (done) d.ch++;
+  if (pk('scrap')) R.bench.pts += pk('scrap') * 8;
+  if (pk('carpent')) wallList().forEach(o => { o.p.hp = wallMaxHp(o.p.k); wallLook(o.p); });
+  g.report = { night, stars, done, calm, pts, items, ch: c ? { id: c.id, g: c.g } : null };
+  if (night % 2 === 1) g.picks++;
+  g.ch = null;
+  dawnWait = 4.6;
+  guideDone('night');
+  saveNow();
+}
+XH.dawn.push(n => { if (R && R.alive) dawnReport(n); });
+
+function gdOverlay(id) {
+  const d = document.createElement('div');
+  d.className = 'ov';
+  d.id = id;
+  d.innerHTML = '<div class="card"></div>';
+  document.body.appendChild(d);
+  return d;
+}
+const ovDawn = gdOverlay('ovDawn');
+let dawnWait = 0;
+function renderDawn() {
+  const g = gdr(), r = g.report, el = ovDawn.firstChild;
+  let h = '<h2>🌅 새벽 보고</h2>';
+  if (r) {
+    const d = r.ch && chDef(r.ch);
+    h += `<div class="gdStars">${[1, 2, 3].map(i => `<span class="${i <= r.stars ? 'on' : ''}">★</span>`).join('')}</div>
+      <div class="gdChecks"><span>✅ ${r.night}번째 밤 생존</span>${d ? `<span>${r.done ? '✅' : '⬜'} ${d.em} ${d.d(r.ch.g)}</span>` : ''}<span>${r.calm ? '✅' : '⬜'} 큰 피해 없이 (체력의 35% 아래)</span></div>
+      <p class="gdNote">보상: ⚙️ 고철 점수 +${r.pts}${r.items.map(k => ' · ' + IT[k].em + ' ' + IT[k].n).join('')}</p>`;
+  }
+  if (g.picks > 0) {
+    if (!g.offer) g.offer = perkOffer(g.rerolled ? 1 : 0);
+    h += `<h3>🃏 새벽 특기: 하나를 골라요${g.picks > 1 ? ' (남은 선택 ' + g.picks + ')' : ''}</h3><div class="gdCards">` + g.offer.map(id => {
+      const p = PERKS.find(x => x.id === id), f = FAMILIES[p.f];
+      return `<button class="gdCard r${p.r}" data-pk="${id}"><i>${p.em}</i><b>${p.n}</b><small>${p.t}</small><em style="color:${f.col}">${f.em} ${f.n} ${famCount(p.f)}/3 · ${PERK_RARE[p.r]}${pk(id) ? ' · 지금 ' + pk(id) + '단계' : ''}</em></button>`;
+    }).join('') + '</div><div class="gdRow">' + (g.rerolled ? '' : '<button class="btn p" data-re="1">🎲 다시 뽑기 (판마다 1번)</button>') + '<button class="btn" data-skip="1">⚙️ 고철 +12 받기</button></div>';
+  } else h += '<button class="btn g" data-ok="1">☀️ 새 하루 시작</button>';
+  el.innerHTML = h;
+  const after = () => {
+    g.report = null;
+    if (g.picks > 0) renderDawn();
+    else ovDawn.classList.remove('on');
+  };
+  el.querySelectorAll('[data-pk]').forEach(b => { b.onclick = () => { if (perkTake(b.dataset.pk)) after(); }; });
+  el.querySelectorAll('[data-re]').forEach(b => { b.onclick = () => { if (perkReroll()) renderDawn(); }; });
+  el.querySelectorAll('[data-skip]').forEach(b => { b.onclick = () => { if (perkSkip()) after(); }; });
+  el.querySelectorAll('[data-ok]').forEach(b => { b.onclick = () => { g.report = null; ovDawn.classList.remove('on'); }; });
+}
+function dawnTick(dt) {
+  const g = gdr();
+  if (!g.report && g.picks <= 0) return;
+  dawnWait -= dt;
+  if (dawnWait > 0 || anyPanel()) return;
+  dawnWait = 1.5;
+  closeAll();
+  ovDawn.classList.add('on');
+  renderDawn();
+}
+
+/* =====================================================================
+   🧭 길잡이: 지금 할 일 · 방향 화살표 · 큰 지도
+   ===================================================================== */
+function guideDone(id) {
+  const step = GUIDE.find(x => x.id === id), d = gdm();
+  if (!step || d.done[id] || !R) return false;
+  d.done[id] = 1;
+  S.dia += step.dia;
+  saveNow();
+  setTimeout(() => { toast('✅ ' + step.em + ' ' + step.n + ' 해냈어요! 💎 +' + step.dia, 2200); sfx(880, .12); }, 500);
+  return true;
+}
+const _gdFeedFire = feedFire;
+feedFire = function () {
+  const had = R.bag.length;
+  _gdFeedFire();
+  if (R.bag.length < had) guideDone('fire');
+};
+const _gdScrap = feedScrap;
+feedScrap = function () {
+  const had = R.bag.length;
+  _gdScrap();
+  if (R.bag.length < had) guideDone('scrap');
+};
+XH.chest.push(() => guideDone('chest'));
+XH.kid.push(() => guideDone('kid'));
+const nearestOf = (list, ok, pos) => {
+  let best = null, bd = 1e9;
+  for (const x of list) {
+    if (ok && !ok(x)) continue;
+    const q = pos ? pos(x) : x, d = dist2(q.x, q.z, P.x, P.z);
+    if (d < bd && Math.hypot(q.x, q.z) < fogR) { bd = d; best = q; }
+  }
+  return best;
+};
+const CAMP_AT = { x: 0, z: 0 };
+function guideTarget(to) {
+  if (to === 'camp') return CAMP_AT;
+  if (to === 'bench') return BENCH;
+  if (to === 'tree') return nearestOf(W.trees, t => t.alive);
+  if (to === 'fuel') return R.bag.some(k => IT[k].fuel) ? CAMP_AT : nearestOf(W.items, i => IT[i.k] && IT[i.k].fuel) || nearestOf(W.trees, t => t.alive);
+  if (to === 'scrap') return R.bag.some(k => IT[k].scrap && !IT[k].fuel) ? BENCH : nearestOf(W.items, i => IT[i.k] && IT[i.k].scrap);
+  if (to === 'food') return R.bag.some(k => IT[k].food) ? null : nearestOf(W.items, i => IT[i.k] && IT[i.k].food) || nearestOf(W.bushes, b => bushReady(b));
+  if (to === 'chest') return nearestOf(W.chests, c => !c.open);
+  if (to === 'kid') return nearestOf(W.kids, k => !k.saved && !k.follow, k => ({ x: k.hx, z: k.hz }));
+  if (to === 'mob') return nearestOf(W.mobs, m => !m.dead && !m.def.passive);
+  return null;
+}
+// 급한 일 → 처음 배우는 순서 → 직접 꽂은 핀 → 다음 모험 순서로 알려 줘요
+function guideNow() {
+  if (!onSurface()) return { em: '⛏️', t: '지하 탐험 중 · 광석을 캐고 올라와요', at: null };
+  if (R.hp < R.maxHp * .3) return { em: '🩹', t: R.bag.some(k => IT[k].heal) ? '위험! 붕대나 약을 써요' : '위험! 모닥불 곁에서 쉬어요', at: R.bag.some(k => IT[k].heal) ? null : CAMP_AT, hot: 1 };
+  if (R.fire.fuel < FIRE_MAX[R.fire.lv] * .25) return { em: '🔥', t: '모닥불이 꺼져 가요! 연료를 넣어요', at: guideTarget('fuel'), hot: 1 };
+  if (R.hunger < 25) return { em: '🍖', t: '배고파요! 음식을 먹어요', at: guideTarget('food'), hot: 1 };
+  if (W.kids.some(k => k.follow)) return { em: '🧒', t: '아이를 캠프로 데려다줘요', at: CAMP_AT };
+  if (g9pin()) return { em: '📍', t: '내가 찍은 곳으로', at: g9pin() };
+  if (isNight() && !inSafe(P.x, P.z) && !R.flash) return { em: '🏕️', t: '밤이에요. 모닥불 빛으로 돌아가요', at: CAMP_AT };
+  const d = gdm().done, step = GUIDE.find(x => !d[x.id] && (x.id !== 'night' || isNight()) && (x.id !== 'skill' || gdr().gauge >= GAUGE_MAX) && (x.id !== 'wall' || wallStock() > 0 || R.bench.pts >= WALLS.wfence.c));
+  if (step) return { em: step.em, t: step.n, at: guideTarget(step.to), step };
+  if (R.bag.length >= sackCap()) return { em: '🎒', t: '주머니가 가득! 캠프에 가져가요', at: CAMP_AT };
+  const kid = guideTarget('kid');
+  if (kid) return { em: '🧒', t: '갇힌 아이를 구해요', at: kid };
+  if (R.fire.lv < 6 && R.kids.some(k => k === 0)) return { em: '🔥', t: '모닥불을 키워 안개를 걷어요', at: guideTarget('fuel') };
+  const ch = guideTarget('chest');
+  return ch ? { em: '📦', t: '상자를 찾아요', at: ch } : { em: '🌲', t: '밤을 대비해 장작을 모아요', at: guideTarget('tree') };
+}
+function g9pin() {
+  const p = R.gd && R.gd.pin;
+  if (p && dist2(p.x, p.z, P.x, P.z) < 5) { R.gd.pin = null; toast('📍 찍은 곳에 도착했어요'); return null; }
+  return p || null;
+}
+const gdChip = document.createElement('button');
+gdChip.id = 'gdChip';
+gdChip.className = 'chip';
+$('hud').insertBefore(gdChip, $('night').nextSibling);
+gdChip.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); openGuide(); });
+const arrow = new THREE.Mesh(new THREE.ConeGeometry(.42, 1.1, 4).rotateX(Math.PI / 2), basic(0xfde047, { transparent: true, opacity: .9, depthTest: false }));
+arrow.visible = false;
+arrow.renderOrder = 5;
+scene.add(arrow);
+let gdAt = null, gdT = 0, chipSig = '';
+function guideTick(dt) {
+  gdT -= dt;
+  if (gdT <= 0) {
+    gdT = .3;
+    const now = guideNow();
+    gdAt = now.at;
+    const dist = gdAt ? Math.round(dist2(gdAt.x, gdAt.z, P.x, P.z)) : 0;
+    const c = isNight() ? gdr().ch : null, cd = chDef(c);
+    const sub = cd ? `${cd.em} ${cd.n} ${cd.mode === 'count' ? Math.floor(c.p) + '/' + c.g : c.fail ? '실패' : '지키는 중'}` : '';
+    const sig = now.em + now.t + (dist > 4 ? dist : '') + sub + (now.hot || '');
+    if (sig !== chipSig) {
+      chipSig = sig;
+      gdChip.classList.toggle('hot', !!now.hot);
+      gdChip.innerHTML = `<span>${now.em} ${now.t}${dist > 4 ? ' <u>' + dist + 'm</u>' : ''} <u>▸</u></span>${sub ? `<small class="${c.p >= c.g && cd.mode === 'count' ? 'ok' : ''}">${sub}</small>` : ''}`;
+    }
+    explore();
+  }
+  const d = gdAt ? dist2(gdAt.x, gdAt.z, P.x, P.z) : 0;
+  arrow.visible = d > 5;
+  if (arrow.visible) {
+    const a = Math.atan2(gdAt.x - P.x, gdAt.z - P.z), r = 2.3 + Math.sin(P.t * 5) * .2;
+    arrow.position.set(P.x + Math.sin(a) * r, .35, P.z + Math.cos(a) * r);
+    arrow.rotation.y = a;
+  }
+}
+// 걸어 본 곳 둘레를 지도에 밝혀요
+function explore() {
+  const seen = gdr().seen, ci = Math.floor(P.x / SEEN_C) + SEEN_N / 2, cj = Math.floor(P.z / SEEN_C) + SEEN_N / 2;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) seen[(ci + i) * 100 + cj + j] = 1;
+}
+const isSeen = (x, z) => !!R.gd.seen[(Math.floor(x / SEEN_C) + SEEN_N / 2) * 100 + Math.floor(z / SEEN_C) + SEEN_N / 2];
+let mapSpan = 100;
+function drawBigMap(cvs) {
+  const c = cvs.getContext('2d'), W2 = cvs.width / 2;
+  mapSpan = fogR + 14;
+  const s = W2 / mapSpan, X = x => W2 + x * s;
+  c.clearRect(0, 0, cvs.width, cvs.width);
+  c.fillStyle = '#05100a'; c.fillRect(0, 0, cvs.width, cvs.width);
+  c.save();
+  c.beginPath(); c.arc(W2, W2, fogR * s, 0, 6.29); c.clip();
+  c.fillStyle = '#16291a'; c.fillRect(0, 0, cvs.width, cvs.width);
+  c.fillStyle = '#31572c';
+  for (const k in R.gd.seen) {
+    const i = Math.floor(k / 100) - SEEN_N / 2, j = (k % 100) - SEEN_N / 2;
+    c.fillRect(X(i * SEEN_C), X(j * SEEN_C), SEEN_C * s + 1, SEEN_C * s + 1);
+  }
+  c.restore();
+  c.strokeStyle = '#b91c1c'; c.lineWidth = 4;
+  c.beginPath(); c.arc(W2, W2, fogR * s, 0, 6.29); c.stroke();
+  c.strokeStyle = '#f97316aa'; c.setLineDash([8, 6]);
+  c.beginPath(); c.arc(W2, W2, safeR() * s, 0, 6.29); c.stroke();
+  c.setLineDash([]);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  const put = (x, z, em, size) => { c.font = (size || 24) + 'px sans-serif'; c.fillStyle = '#fff'; c.fillText(em, X(x), X(z)); };
+  const known = o => Math.hypot(o.x, o.z) < fogR && isSeen(o.x, o.z);
+  if (FX9) {
+    FX9.ponds.filter(known).forEach(p => put(p.x, p.z, '🎣'));
+    FX9.sites.filter(known).forEach(p => put(p.x, p.z, SITES[p.type].em));
+  }
+  W.chests.filter(o => !o.open && known(o)).forEach(o => put(o.x, o.z, '📦', 20));
+  W.kids.forEach(k => { if (!k.saved) put(k.hx, k.hz, KIDS[k.i].em, 30); });
+  wallList().forEach(o => {
+    const dx = Math.cos(o.p.a) * WALL_HALF, dz = -Math.sin(o.p.a) * WALL_HALF;
+    c.strokeStyle = '#fcd34d'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(X(o.p.x - dx), X(o.p.z - dz)); c.lineTo(X(o.p.x + dx), X(o.p.z + dz)); c.stroke();
+  });
+  put(0, 0, '🔥', 30);
+  if (ugEntrance) put(ugEntrance.x, ugEntrance.z, '⛏️', 22);
+  if (R.gd.pin) put(R.gd.pin.x, R.gd.pin.z, '📍', 32);
+  c.save();
+  c.translate(X(P.x), X(P.z)); c.rotate(-P.face + Math.PI);
+  c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(0, -14); c.lineTo(10, 10); c.lineTo(0, 4); c.lineTo(-10, 10); c.closePath(); c.fill(); c.stroke();
+  c.restore();
+}
+function setPin(x, z) {
+  const r = Math.hypot(x, z);
+  if (r > fogR - 3) { x *= (fogR - 3) / r; z *= (fogR - 3) / r; }
+  gdr().pin = { x: +x.toFixed(1), z: +z.toFixed(1) };
+  chipSig = ''; gdT = 0;
+  sfx(900, .08);
+}
+
+const ovGuide = gdOverlay('ovGuide');
+const GD_TABS = [['todo', '🧭 할 일'], ['map', '🗺️ 지도'], ['wall', '🧱 울타리'], ['skill', '💥 필살기'], ['perk', '🃏 특기']];
+let gdTab = 'todo';
+const GD_VIEW = {
+  todo() {
+    const now = guideNow(), done = gdm().done, c = R.gd.ch, cd = chDef(c);
+    let h = `<div class="row"><div class="em">${now.em}</div><div class="tx"><b>${now.t}</b><small>${now.step ? now.step.d : '노란 화살표를 따라가요'}</small></div></div>`;
+    h += cd ? `<div class="row"><div class="em">🌙</div><div class="tx"><b>오늘 밤의 도전: ${cd.n}</b><small>${cd.d(c.g)}${cd.mode === 'count' ? ' · ' + Math.floor(c.p) + '/' + c.g : c.fail ? ' · 실패' : ' · 지키는 중'}</small></div></div>` : '<p class="gdNote">🌙 밤이 되면 도전이 하나 생겨요. 새벽에 별(★)을 받아요.</p>';
+    h += `<h3>처음 배우기 ${GUIDE.filter(x => done[x.id]).length} / ${GUIDE.length}</h3>`;
+    GUIDE.forEach(x => { h += `<div class="row" style="opacity:${done[x.id] ? .5 : 1}"><div class="em">${done[x.id] ? '✅' : x.em}</div><div class="tx"><b>${x.n}</b><small>${x.d} · 💎 ${x.dia}</small></div></div>`; });
+    return h;
+  },
+  map() {
+    return `<canvas id="gdMap" width="600" height="600"></canvas><p class="gdNote">지도를 누르면 📍 핀이 꽂히고 화살표가 안내해요. 걸어 본 곳이 밝아져요.</p>${R.gd.pin ? '<button class="btn" data-unpin="1">📍 핀 지우기</button>' : ''}`;
+  },
+  wall() {
+    const g = R.gd, list = wallList();
+    let h = '<p class="gdNote">제작대에서 만들고, 원하는 곳을 바라보며 🧱 버튼(Z 키)을 눌러요. 점프하면 넘을 수 있어요.</p>';
+    Object.keys(WALLS).forEach(k => {
+      const w = WALLS[k], n = g.kits[k] | 0;
+      h += `<div class="row"><div class="em">${w.em}</div><div class="tx"><b>${w.n} · ${n}개</b><small>내구 ${wallMaxHp(k)} · 제작대 Lv.${w.lv} · 수리 ${IT[w.fix].em}${w.thorn ? ' · 때린 적도 다쳐요' : ''}</small></div><button class="${wallNext() === k ? 'eq' : n ? '' : 'dis'}" data-wsel="${k}">${wallNext() === k ? '선택됨' : '선택'}</button></div>`;
+    });
+    if (wallStock() > 0) h += '<button class="btn y" data-ring="1">⭕ 캠프 둘레에 한 번에 세우기 (' + wallStock() + '개 보유)</button>';
+    h += `<h3>세워 둔 울타리 ${list.length} / ${WALL_MAX}</h3>`;
+    list.forEach((o, i) => { h += `<div class="row"><div class="em">${WALLS[o.p.k].em}</div><div class="tx"><b>${Math.round(dist2(o.p.x, o.p.z, P.x, P.z))}m 거리</b><small>내구 ${Math.ceil(o.p.hp)} / ${wallMaxHp(o.p.k)}</small></div><button data-wrm="${i}">${o.p.hp >= wallMaxHp(o.p.k) - 1 ? '거두기' : '치우기'}</button></div>`; });
+    return h;
+  },
+  skill() {
+    let h = `<p class="gdNote">지금 게이지 ${Math.floor(R.gd.gauge)}% · 때리고 쓰러뜨리면 차올라요 (X 키) · 최고 연속 처치 ${gdm().combo}</p>`;
+    Object.keys(SKILLS).forEach(id => {
+      const s = SKILLS[id], open = skillOpen(id), sel = skillSel() === id;
+      h += `<div class="row" style="opacity:${open ? 1 : .55}"><div class="em">${open ? s.em : '🔒'}</div><div class="tx"><b>${s.n}</b><small>${open ? s.t : '최고 기록 ' + s.need + '밤을 넘기면 열려요'}</small>${open ? `<small>숙련 ${skillLv(id)}단계 · ${skillUses(id)}번 사용${skillLv(id) < MASTERY.length ? ' (다음 ' + MASTERY[skillLv(id)] + '번)' : ' (최고)'}</small>` : ''}</div>${open ? `<button class="${sel ? 'eq' : ''}" data-sk="${id}">${sel ? '사용 중' : '고르기'}</button>` : ''}</div>`;
+    });
+    return h;
+  },
+  perk() {
+    let h = '<div class="stats">' + Object.keys(FAMILIES).map(f => `<span style="color:${famOn(f) ? FAMILIES[f].col : '#fff8'}">${FAMILIES[f].em} ${famCount(f)}/3</span>`).join('') + '</div>';
+    Object.keys(FAMILIES).forEach(f => { if (famOn(f)) h += `<p class="gdNote">${FAMILIES[f].em} 묶음 효과: ${FAMILIES[f].bonus}</p>`; });
+    const own = PERKS.filter(p => pk(p.id) > 0);
+    if (R.gd.picks > 0) h += `<button class="btn y" data-pickopen="1">🃏 아직 고르지 않은 특기 ${R.gd.picks}개</button>`;
+    h += own.map(p => `<div class="row"><div class="em">${p.em}</div><div class="tx"><b>${p.n}${p.max > 1 ? ' ' + pk(p.id) + '/' + p.max : ''}</b><small>${p.t}</small></div></div>`).join('');
+    return h || '';
+  }
+};
+function renderGuide() {
+  gdr();
+  const el = ovGuide.firstChild, keep = el.scrollTop;
+  let body = GD_VIEW[gdTab]();
+  if (gdTab === 'perk' && !PERKS.some(p => pk(p.id))) body += '<p class="gdNote">아직 특기가 없어요. 밤을 버티면 새벽에 골라요 (1·3·5…번째 새벽).</p>';
+  el.innerHTML = '<div class="tabs">' + GD_TABS.map(t => `<button class="${t[0] === gdTab ? 'on' : ''}" data-tab="${t[0]}">${t[1]}</button>`).join('') + '</div>' + body + '<button class="btn" data-x="1">계속하기</button>';
+  el.scrollTop = keep;
+  const q = (sel, fn) => el.querySelectorAll(sel).forEach(b => { b.onclick = () => fn(b); });
+  q('[data-tab]', b => { gdTab = b.dataset.tab; el.scrollTop = 0; renderGuide(); });
+  q('[data-x]', () => ovGuide.classList.remove('on'));
+  q('[data-unpin]', () => { R.gd.pin = null; chipSig = ''; renderGuide(); });
+  q('[data-wsel]', b => { R.gd.wallSel = b.dataset.wsel; renderGuide(); });
+  q('[data-wrm]', b => { removeWall(+b.dataset.wrm); renderGuide(); });
+  q('[data-ring]', () => { ringWalls(); renderGuide(); });
+  q('[data-sk]', b => { skillPick(b.dataset.sk); renderGuide(); });
+  q('[data-pickopen]', () => { ovGuide.classList.remove('on'); dawnWait = 0; });
+  const map = el.querySelector('#gdMap');
+  if (map) {
+    drawBigMap(map);
+    map.onclick = e => {
+      const r = map.getBoundingClientRect();
+      setPin(((e.clientX - r.left) / r.width * 2 - 1) * mapSpan, ((e.clientY - r.top) / r.height * 2 - 1) * mapSpan);
+      renderGuide();
+    };
+  }
+}
+function openGuide(tab) {
+  if (!R || !R.alive) return;
+  closeAll();
+  if (tab) gdTab = tab;
+  ovGuide.classList.add('on');
+  renderGuide();
+}
+$('mini').addEventListener('pointerdown', e => { e.preventDefault(); openGuide('map'); });
+addEventListener('keydown', e => {
+  if (e.repeat || !R || !R.alive || anyPanel()) return;
+  if (e.code === 'KeyX') useSkill();
+  if (e.code === 'KeyZ') placeWall();
+  if (e.code === 'KeyM') openGuide('map');
+});
+
+// 보조 버튼: 필살기 · 울타리
+const skillBtn = f9button('cSkill', useSkill), wallBtn = f9button('cWall', placeWall);
+let btnSig = '';
+function btnTick() {
+  const s = SKILLS[skillSel()], pct = Math.floor(R.gd.gauge), k = onSurface() ? wallNext() : '';
+  const sig = s.em + pct + k + (k ? R.gd.kits[k] : '');
+  if (sig === btnSig) return;
+  btnSig = sig;
+  skillBtn.style.display = 'block';
+  skillBtn.textContent = s.em;
+  skillBtn.classList.toggle('full', pct >= GAUGE_MAX);
+  skillBtn.style.background = `conic-gradient(${pct >= GAUGE_MAX ? '#f59e0b' : '#38bdf8aa'} ${pct}%, #0b1226cc ${pct}%)`;
+  wallBtn.style.display = k ? 'block' : 'none';
+  if (k) wallBtn.innerHTML = WALLS[k].em + '<b>' + R.gd.kits[k] + '</b>';
+}
+// 근처의 다친 울타리는 고칠 수 있어요
+const _gdCtx = findCtx;
+findCtx = function () {
+  const L = _gdCtx();
+  if (!R || !R.alive || !W || !onSurface()) return L;
+  const o = wallList().find(x => x.p.hp < wallMaxHp(x.p.k) - 1 && dist2(x.p.x, x.p.z, P.x, P.z) < 2.6);
+  if (o && L.length < 3) L.push({ id: 'wfix' + Math.ceil(o.p.hp), t: '🔧 울타리 고치기 (' + IT[WALLS[o.p.k].fix].em + ' 1)', fn: () => repairWall(o), c: 'b2' });
+  return L;
+};
+const _gdBuild = buildWorld;
+buildWorld = function (seed) {
+  faded.clear();
+  gdr();
+  _gdBuild(seed);
+  combo = comboT = mendT = gdShake = 0;
+  gdT = 0; chipSig = btnSig = ''; gdAt = null; dawnWait = 2;
+  NUMS.forEach(n => { n.sp.visible = false; });
+};
+const _gdUpdate = update;
+update = function (dt) {
+  _gdUpdate(dt);
+  if (!R || !W || !R.alive) { arrow.visible = false; threatHide(); return; }
+  numTick(dt);
+  if (anyPanel()) return;
+  gdr();
+  if (comboT > 0) comboT -= dt;
+  gdShake = Math.max(0, gdShake - dt * 1.8);
+  chTick(dt);
+  magnetTick(dt);
+  guideTick(dt);
+  btnTick();
+  fadeTick(dt);
+  threatTick(dt);
+  dawnTick(dt);
+};
+
+/* =====================================================================
+   ⚠️ 위협 표시: 화면 밖에서 나를 노리는 적의 방향을 가장자리에 알려 줘요
+   ===================================================================== */
+const threats = [];
+for (let i = 0; i < 4; i++) {
+  const d = document.createElement('div');
+  d.className = 'gdThreat';
+  document.body.appendChild(d);
+  threats.push(d);
+}
+const projV = new THREE.Vector3();
+let threatT = 0;
+function threatHide() { threats.forEach(d => { d.style.display = 'none'; }); }
+function threatTick(dt) {
+  threatT -= dt;
+  if (threatT > 0) return;
+  threatT = .15;
+  const list = [];
+  for (const m of W.mobs) {
+    if (m.dead || m.special || m.def.passive || !(m.state === 'chase' || m.raid)) continue;
+    const d = dist2(m.x, m.z, P.x, P.z);
+    if (d < 24) list.push({ x: m.x, z: m.z, d, em: m.def.human ? '🔴' : '🐾' });
+  }
+  for (const [st, em] of [[W.deer, '🦌'], [W.owl, '🦉']]) if (st && onSurface() && isNight()) {
+    const d = dist2(st.x, st.z, P.x, P.z);
+    if (d < 30) list.push({ x: st.x, z: st.z, d, em });
+  }
+  list.sort((a, b) => a.d - b.d);
+  let used = 0;
+  for (const t of list) {
+    if (used >= threats.length) break;
+    projV.set(t.x, 1, t.z).applyMatrix4(camera.matrixWorldInverse);
+    const behind = projV.z > 0;
+    projV.applyMatrix4(camera.projectionMatrix);
+    if (!behind && Math.abs(projV.x) < .95 && Math.abs(projV.y) < .95) continue;
+    const a = Math.atan2(behind ? -Math.abs(projV.y) - .5 : projV.y, behind ? -projV.x : projV.x);
+    const el = threats[used++];
+    el.style.display = 'block';
+    el.style.left = (50 + Math.cos(a) * 34) + '%';
+    el.style.top = (48 - Math.sin(a) * 36) + '%';
+    el.textContent = t.em + ' ' + Math.round(t.d) + 'm';
+  }
+  for (let i = used; i < threats.length; i++) threats[i].style.display = 'none';
+}
+
+/* ---------- 캠프 둘레에 한 번에 세우기 · 판 끝 요약 ---------- */
+function ringWalls() {
+  if (!R || !R.alive || !W || !onSurface()) return 0;
+  const rad = clamp(safeR() || 10, 9, 16), slots = Math.floor(6.283 * rad / (WALL_HALF * 2 + .5));
+  let made = 0;
+  for (let i = 0; i < slots && wallList().length < WALL_MAX; i++) {
+    const k = wallNext(), t = i / slots * 6.283, x = +(Math.sin(t) * rad).toFixed(2), z = +(Math.cos(t) * rad).toFixed(2);
+    if (!k) break;
+    if (dist2(x, z, BENCH.x, BENCH.z) < 2.6 || wallList().some(o => dist2(o.p.x, o.p.z, x, z) < 2.6)) continue;
+    const p = { k, x, z, a: +t.toFixed(3), t: 0, hp: wallMaxHp(k) };
+    gdr().kits[k]--;
+    R.placed.push(p);
+    spawnPlaced(p);
+    made++;
+  }
+  if (made) {
+    gdm().walls += made;
+    guideDone('wall');
+    sfx(260, .2, 'square', .07);
+    saveNow();
+  }
+  toast(made ? '🧱 캠프 둘레에 ' + made + '개를 세웠어요' : '세울 울타리나 빈자리가 없어요');
+  return made;
+}
+const _gdEnd = endRun;
+endRun = function (won, src, bonus) {
+  const own = R && obj(R.gd) ? PERKS.filter(p => pk(p.id) > 0) : [];
+  _gdEnd(won, src, bonus);
+  threatHide();
+  arrow.visible = false;
+  const b = $('toLobby');
+  if (!b || !own.length) return;
+  const box = document.createElement('div');
+  box.className = 'stats';
+  box.innerHTML = own.map(p => `<span>${p.em} ${p.n}${pk(p.id) > 1 ? ' ×' + pk(p.id) : ''}</span>`).join('');
+  b.parentNode.insertBefore(box, b);
+};
+
+/* =====================================================================
+   📘 생존 기록 (로비) · 별 보상 · 업적
+   ===================================================================== */
+const starReady = i => gdm().stars >= STAR_REW[i].n && !gdm().claim[STAR_REW[i].n];
+const starAnyReady = () => STAR_REW.some((x, i) => starReady(i));
+function starClaim(i) {
+  const r = STAR_REW[i];
+  if (!r || !starReady(i)) return false;
+  gdm().claim[r.n] = 1;
+  xGive(r.dia, r.totem || 0);
+  toast('⭐ 별 ' + r.n + '개 보상! ' + xRewardText(r.dia, r.totem || 0));
+  return true;
+}
+MORE.unshift({
+  id: 'gd', em: '🌟', n: '생존 기록', d: '새벽 별 · 특기 도감',
+  badge: starAnyReady,
+  html() {
+    const d = gdm();
+    let h = `<div class="stats"><span>⭐ 모은 별 ${d.stars}</span><span>🌙 도전 성공 ${d.ch}</span><span>🔗 최고 연속 ${d.combo}</span><span>🧱 세운 울타리 ${d.walls}</span></div>`;
+    h += '<h3>⭐ 별 보상</h3><p class="gdNote">새벽마다 별 1~3개를 받아요. 도전을 이루고 큰 피해 없이 버티면 3개!</p>';
+    STAR_REW.forEach((r, i) => {
+      const got = d.claim[r.n];
+      h += `<div class="row" style="opacity:${got ? .55 : 1}"><div class="em">${got ? '✅' : '⭐'}</div><div class="tx"><b>별 ${r.n}개</b><small>${Math.min(d.stars, r.n)} / ${r.n} · 보상 ${xRewardText(r.dia, r.totem || 0)}</small></div>${starReady(i) ? `<button class="eq" data-star="${i}">받기</button>` : ''}</div>`;
+    });
+    h += `<h3>🃏 특기 도감 ${PERKS.filter(p => d.cards[p.id]).length} / ${PERKS.length}</h3>`;
+    Object.keys(FAMILIES).forEach(f => {
+      h += `<p class="gdNote" style="color:${FAMILIES[f].col}">${FAMILIES[f].em} ${FAMILIES[f].n} · 3종류 묶음: ${FAMILIES[f].bonus}</p><div class="gdDex">` + PERKS.filter(p => p.f === f).map(p => d.cards[p.id] ? `<span><i>${p.em}</i><b>${p.n}</b><small>${p.t}</small></span>` : '<span class="no"><i>❔</i><b>???</b><small>새벽에 만나 보세요</small></span>').join('') + '</div>';
+    });
+    return h;
+  },
+  bind(q) { q('[data-star]').forEach(b => { b.onclick = () => { starClaim(+b.dataset.star); renderLobby(); }; }); }
+});
+ACH_LIST.push(
+  { id: 'gdstar', em: '⭐', n: '별 수집가', d: '새벽 별 30개 모으기', g: 30, v: () => gdm().stars, dia: 10 },
+  { id: 'gdch', em: '🌙', n: '밤의 도전자', d: '밤의 도전 15번 성공', g: 15, v: () => gdm().ch, dia: 12 },
+  { id: 'gdcombo', em: '🔗', n: '멈추지 않는 손', d: '8연속 처치 만들기', g: 8, v: () => gdm().combo, dia: 10 },
+  { id: 'gdskill', em: '💥', n: '필살의 달인', d: '필살기 50번 쓰기', g: 50, v: () => gdm().skills, dia: 12 },
+  { id: 'gdwall', em: '🧱', n: '성벽 건축가', d: '울타리 40개 세우기', g: 40, v: () => gdm().walls, dia: 10 },
+  { id: 'gddex', em: '🃏', n: '특기 박사', d: '특기 20종류 만나 보기', g: 20, v: () => Object.keys(gdm().cards).length, dia: 20, totem: 1 }
+);
+
 window.__f99 = { ug: () => ({ UG: () => UG, ugr, ugm, ugEnter, ugDescend, ugClimb, ugLeave, ugPlan, ugDistances, ugForge, ugMake, ugUse, ugBoom, ugMine, ugBreakOre, ugNearestOre, ugGainOre, ugOffer, ugTakeRelic, ugOpenChest, ugDoEvent, ugOpen, ugStoryClaim, ugStoryReady, ugOrders, ugDeliver, ugBuyPerk, ugDepthClaim, ugSpawn, ugEntrance: () => ugEntrance, ugSolid, ugColOf, ugRowOf, snapshot: () => snapshot(), UG_EVENTS, UG_X, FORGE, RELICS }), f9: () => ({ f9r, f9m, wxId, weatherAt, setWx: v => { wxForce = v; }, FS, fishStart, fishBite, fishPull, plantSeed, reapCrop, waterCrop, smokerPut, smokerTake, drinkWater, throwItem, throwCycle, bossSpawn, bossAlive, petFeed, petCommand, useSite, siteReady, crateDrop, crateOpen, reqList, reqState, f9req, reqClaim, traderDeals, trade, openCamp, f9buff, giveBuff, inBeam, nearLamp, FX: () => FX9, hurtPlayer: (a, b) => hurtPlayer(a, b), IT, MOB, DEALS, ACH_LIST, achClaim, saveNow, showLobby, closeAll, harvest, useItem, mergeMeta, setS: v => { S = v; }, openPanel }), damageMob, ext: () => ({ EVENTS, evTrigger, dqToday, wkToday, QUIZ, MORE, XH, KITS, CURSES, RESEARCH, rsStart, rsTick, rsLv, DIFFS, BLESS, TALENTS, tRank, lvAddXp, lvInfo, wsBegin, atStamp, luOpen, scAnswer, scToday, evShow, buSet, tsMake, seClaim, cbkKinds }), LB, enterHub, updateLobby, teleportGo, S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
 
 {const _ib=endRun;endRun=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
