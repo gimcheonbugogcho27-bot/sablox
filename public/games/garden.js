@@ -289,9 +289,9 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-const hemi = new T.HemisphereLight(0xffffff, 0x6a9a4a, 0.95);
+const hemi = new T.HemisphereLight(0xffffff, 0x6a9a4a, 0.72);
 scene.add(hemi);
-const sun = new T.DirectionalLight(0xfff4d6, 0.8);
+const sun = new T.DirectionalLight(0xfff4d6, 0.45);
 sun.position.set(15, 30, 10);
 sun.castShadow = true;
 sun.shadow.camera.left = sun.shadow.camera.bottom = -25;
@@ -336,17 +336,23 @@ for (let i = 0; i < 60; i++) {
 }
 
 // ---------- 판매대 / 상점 간판 ----------
-const stand = new T.Mesh(new T.BoxGeometry(3.2, 1.4, 1.4), new T.MeshLambertMaterial({ color: 0xc58a3a }));
+const stand = new T.Mesh(new T.BoxGeometry(3.2, 1.4, 1.4), new T.MeshLambertMaterial({ color: 0xc58a3a, transparent: true }));
 stand.position.set(0, 0.7, 10.6); scene.add(stand);
-const roof = new T.Mesh(new T.BoxGeometry(3.8, 0.2, 2), new T.MeshLambertMaterial({ color: 0xe04a4a }));
+const roof = new T.Mesh(new T.BoxGeometry(3.8, 0.2, 2), new T.MeshLambertMaterial({ color: 0xe04a4a, transparent: true }));
 roof.position.set(0, 3, 10.6); scene.add(roof);
 [-1.6, 1.6].forEach(x => { const pl = new T.Mesh(new T.BoxGeometry(0.2, 3, 0.2), woodMat); pl.position.set(x, 1.5, 10.1); scene.add(pl); });
 
 // ---------- 밭 ----------
 const tileGeo = new T.BoxGeometry(2.1, 0.3, 2.1);
-const soil = new T.MeshLambertMaterial({ color: 0x6a4424 });
-const soilWet = new T.MeshLambertMaterial({ color: 0x3a2412 });
-const lockMat = new T.MeshLambertMaterial({ color: 0x555a60 });
+const furrowTex = (function () {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64);
+  for (let k = 0; k < 4; k++) { g.fillStyle = '#b9a89a'; g.fillRect(k * 16 + 4, 3, 7, 58); g.fillStyle = '#e9ded4'; g.fillRect(k * 16 + 11, 3, 2, 58); }
+  return new T.CanvasTexture(c);
+})();
+const soil = new T.MeshLambertMaterial({ color: 0x946238, map: furrowTex });
+const soilWet = new T.MeshLambertMaterial({ color: 0x5c3c20, map: furrowTex });
+const lockMat = new T.MeshLambertMaterial({ color: 0x5f7d44 });
 const tiles = [], plants = [], sprMesh = [];
 for (let i = 0; i < MAXPL; i++) {
   const col = i % COLS, row = Math.floor(i / COLS);
@@ -368,17 +374,128 @@ function tileNeighbors(i) {
 
 // ---------- 식물 메시 ----------
 const FLAG_COLOR = { wet: 0x3a8aff, frz: 0x8ae8ff, shock: 0xffee33, moon: 0xaa66ff, cele: 0xff55dd };
+// 모형 조각(geometry)과 색(material)은 만들어 두고 모든 작물이 함께 써요
+const PG = {}, PM = {};
+function pgeo(key, make) { return PG[key] || (PG[key] = make()); }
+function pmat(color, glow) {
+  const key = color + ':' + (glow || 0);
+  return PM[key] || (PM[key] = new T.MeshLambertMaterial({ color, emissive: glow || 0, emissiveIntensity: glow ? 0.45 : 0 }));
+}
+const gBall = () => pgeo('ball', () => new T.SphereGeometry(1, 9, 7));
+const gCone = () => pgeo('cone', () => new T.ConeGeometry(1, 1, 6));
+const gCyl = () => pgeo('cyl', () => new T.CylinderGeometry(1, 1.2, 1, 6));
+const gGem = () => pgeo('gem', () => new T.OctahedronGeometry(1, 0));
+function part(parent, geo, color, x, y, z, sx, sy, sz) {
+  const m = new T.Mesh(geo, pmat(color));
+  m.position.set(x, y, z); m.scale.set(sx, sy === undefined ? sx : sy, sz === undefined ? sx : sz);
+  parent.add(m);
+  return m;
+}
+const LEAF = 0x3fc04a, STEM = 0x2f9a3a, BARK = 0x7a5230;
+const around = (n, r, f) => { for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2 + 0.4; f(Math.cos(a) * r, Math.sin(a) * r, k, a); } };
+// 모양마다 base(줄기·잎)와 fruit(작물 색을 띠는 부분)를 채워요
+const PLANT_SHAPES = {
+  root(base, fr, c) {
+    around(3, 0.16, (x, z, k, a) => { const l = part(base, gCone(), LEAF, x, 0.62, z, 0.14, 0.7, 0.07); l.rotation.set(Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45); });
+    part(fr, gBall(), c, 0, 0.2, 0, 0.36, 0.32, 0.36);
+    part(fr, gCone(), c, 0, 0.45, 0, 0.2, 0.22, 0.2);
+  },
+  veg(base, fr, c) {
+    part(base, gCyl(), STEM, 0, 0.45, 0, 0.06, 0.9, 0.06);
+    part(base, gBall(), STEM, 0, 0.7, 0, 0.46, 0.36, 0.46);
+    around(3, 0.42, (x, z, k) => part(fr, gBall(), c, x, 0.62 + k * 0.16, z, 0.22, 0.24, 0.22));
+  },
+  leaf(base, fr, c) {
+    part(base, gCyl(), STEM, 0, 0.18, 0, 0.09, 0.3, 0.09);
+    around(5, 0.3, (x, z, k, a) => { const l = part(fr, gBall(), c, x, 0.42, z, 0.34, 0.1, 0.24); l.rotation.set(0, -a, 0.55); });
+    part(fr, gBall(), c, 0, 0.55, 0, 0.26, 0.3, 0.26);
+  },
+  berry(base, fr, c) {
+    part(base, gBall(), STEM, 0, 0.36, 0, 0.55, 0.34, 0.55);
+    around(5, 0.48, (x, z, k) => part(fr, gBall(), c, x, 0.42 + (k % 2) * 0.22, z, 0.17));
+    part(fr, gBall(), c, 0, 0.75, 0, 0.19);
+  },
+  fruit(base, fr, c) {
+    part(base, gCyl(), BARK, 0, 0.45, 0, 0.11, 0.9, 0.11);
+    part(base, gBall(), STEM, 0, 1.15, 0, 0.62, 0.55, 0.62);
+    around(4, 0.56, (x, z, k) => part(fr, gBall(), c, x, 1.0 + (k % 2) * 0.3, z, 0.18));
+    part(fr, gBall(), c, 0, 1.68, 0, 0.18);
+  },
+  flower(base, fr, c) {
+    part(base, gCyl(), STEM, 0, 0.5, 0, 0.05, 1, 0.05);
+    const l = part(base, gBall(), LEAF, 0.2, 0.4, 0, 0.25, 0.06, 0.13); l.rotation.z = 0.5;
+    around(6, 0.27, (x, z) => part(fr, gBall(), c, x, 1.08, z, 0.19, 0.09, 0.19));
+    part(fr, gBall(), 0xffe58a, 0, 1.14, 0, 0.15, 0.13, 0.15);
+  },
+  sun(base, fr, c) {
+    part(base, gCyl(), STEM, 0, 0.7, 0, 0.07, 1.4, 0.07);
+    around(2, 0.28, (x, z, k, a) => { const l = part(base, gBall(), LEAF, x, 0.6 + k * 0.25, z, 0.28, 0.06, 0.16); l.rotation.y = -a; });
+    around(9, 0.34, (x, y) => part(fr, gBall(), c, x, 1.45 + y, 0.02, 0.15, 0.15, 0.07));
+    part(fr, gBall(), 0x6a3a14, 0, 1.45, 0.08, 0.25, 0.25, 0.1);
+  },
+  lotus(base, fr, c) {
+    part(base, gCyl(), 0x3aa0c8, 0, 0.06, 0, 0.72, 0.06, 0.72);
+    part(base, gBall(), LEAF, -0.3, 0.14, 0.25, 0.3, 0.03, 0.3);
+    around(7, 0.24, (x, z, k, a) => { const p = part(fr, gCone(), c, x, 0.36, z, 0.13, 0.42, 0.08); p.rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7); });
+    part(fr, gBall(), 0xffe14a, 0, 0.34, 0, 0.13);
+  },
+  grain(base, fr, c) {
+    around(4, 0.24, (x, z, k) => {
+      part(base, gCyl(), 0x9aba4a, x, 0.5 + k * 0.05, z, 0.035, 1 + k * 0.1, 0.035);
+      part(fr, gBall(), c, x, 1.08 + k * 0.1, z, 0.12, 0.28, 0.12);
+    });
+    const l = part(base, gCone(), LEAF, 0, 0.45, 0, 0.1, 0.9, 0.05); l.rotation.z = 0.7;
+  },
+  gourd(base, fr, c) {
+    part(base, gBall(), LEAF, -0.45, 0.14, 0.2, 0.34, 0.07, 0.26);
+    part(base, gBall(), LEAF, 0.42, 0.14, -0.3, 0.3, 0.07, 0.24);
+    part(fr, gBall(), c, 0, 0.42, 0, 0.6, 0.45, 0.6);
+    around(3, 0.3, (x, z) => part(fr, gBall(), c, x, 0.42, z, 0.34, 0.47, 0.34));
+    part(base, gCyl(), BARK, 0, 0.92, 0, 0.06, 0.18, 0.06);
+  },
+  cactus(base, fr, c) {
+    part(base, gBall(), 0x2f8a52, 0, 0.6, 0, 0.26, 0.64, 0.26);
+    [-1, 1].forEach((s, k) => { part(base, gBall(), 0x2f8a52, s * 0.34, 0.62 + k * 0.18, 0, 0.13, 0.28, 0.13); part(base, gBall(), 0x2f8a52, s * 0.22, 0.48 + k * 0.18, 0, 0.18, 0.09, 0.09); });
+    part(fr, gBall(), c, 0, 1.26, 0, 0.16);
+    part(fr, gBall(), 0xff7ab8, 0.34, 0.92, 0, 0.1);
+  },
+  bamboo(base, fr, c) {
+    [[-0.3, 0.1, 1.5], [0.05, -0.22, 1.85], [0.3, 0.2, 1.25]].forEach(([x, z, h]) => {
+      part(fr, gCyl(), c, x, h / 2, z, 0.08, h, 0.08);
+      for (let y = 0.4; y < h; y += 0.45) part(base, gCyl(), 0x2a7a2a, x, y, z, 0.1, 0.04, 0.1);
+      const l = part(base, gCone(), LEAF, x + 0.14, h - 0.1, z, 0.08, 0.4, 0.04); l.rotation.z = -1.1;
+    });
+  },
+  mushroom(base, fr, c) {
+    [[0, 0, 1], [0.4, 0.3, 0.55], [-0.36, 0.28, 0.45]].forEach(([x, z, s]) => {
+      part(base, gCyl(), 0xf4ead8, x, 0.3 * s, z, 0.12 * s, 0.6 * s, 0.12 * s);
+      part(fr, gBall(), c, x, 0.65 * s, z, 0.42 * s, 0.28 * s, 0.42 * s);
+      part(fr, gBall(), 0xffffff, x + 0.14 * s, 0.9 * s, z + 0.1 * s, 0.08 * s);
+    });
+  },
+  gem(base, fr, c) {
+    part(base, gCone(), 0x5a6a8a, 0, 0.2, 0, 0.45, 0.4, 0.45);
+    part(fr, gGem(), c, 0, 1.0, 0, 0.36, 0.55, 0.36);
+    around(3, 0.45, (x, z, k) => part(fr, gGem(), c, x, 0.6 + k * 0.12, z, 0.14, 0.22, 0.14));
+  },
+  magic(base, fr, c) {
+    part(base, gCyl(), 0x4a6a5a, 0, 0.5, 0, 0.06, 1, 0.06);
+    around(3, 0.22, (x, z, k, a) => { const l = part(base, gBall(), 0x3aa88a, x, 0.35, z, 0.26, 0.05, 0.12); l.rotation.y = -a; });
+    part(fr, gBall(), c, 0, 1.18, 0, 0.32);
+    around(5, 0.5, (x, z, k) => part(fr, gGem(), c, x, 1.18 + Math.sin(k * 2.5) * 0.18, z, 0.08));
+  }
+};
 function buildPlant(crop) {
-  const g = new T.Group();
-  const stem = new T.Mesh(new T.CylinderGeometry(0.05, 0.08, 0.9, 5), new T.MeshLambertMaterial({ color: 0x2faa3a }));
-  stem.position.y = 0.55;
-  const fruit = new T.Mesh(new T.SphereGeometry(0.42, 12, 10), new T.MeshLambertMaterial({ color: crop.c }));
-  fruit.position.y = 1.15;
-  const leaf = new T.Mesh(new T.ConeGeometry(0.3, 0.5, 5), new T.MeshLambertMaterial({ color: 0x3fc04a }));
-  leaf.position.set(0.25, 0.7, 0); leaf.rotation.z = -1;
-  const leaf2 = leaf.clone(); leaf2.position.x = -0.25; leaf2.rotation.z = 1;
-  g.add(stem, fruit, leaf, leaf2);
-  g.userData.fruit = fruit;
+  const g = new T.Group(), sprout = new T.Group(), base = new T.Group(), fruit = new T.Group();
+  // 어릴 때는 떡잎, 자라면서 제 모양이 나타나요
+  part(sprout, gCyl(), STEM, 0, 0.18, 0, 0.05, 0.36, 0.05);
+  [-1, 1].forEach(s => { const l = part(sprout, gBall(), 0x7ae06a, s * 0.24, 0.42, 0, 0.28, 0.07, 0.17); l.rotation.z = s * 0.5; });
+  (PLANT_SHAPES[GARDEN_DATA.shapeOf(crop.id)] || PLANT_SHAPES.magic)(base, fruit, crop.c);
+  const fruitParts = fruit.children.filter(m => m.material === pmat(crop.c));
+  const star = new T.Mesh(gGem(), pmat(0xffe14a, 0xffc400));
+  star.position.y = 2.05; star.scale.set(0.13, 0.2, 0.13); star.visible = false;
+  g.add(sprout, base, fruit, star);
+  g.userData = { sprout, base, fruit, fruitParts, star, color: crop.c, glow: 0 };
   return g;
 }
 function addPlantMesh(i, pl) {
@@ -386,6 +503,8 @@ function addPlantMesh(i, pl) {
   if (!crop) return;
   const g = buildPlant(crop);
   g.position.set(tiles[i].position.x, 0.3, tiles[i].position.z);
+  g.rotation.y = i * 2.4;
+  g.userData.plot = i;
   scene.add(g);
   plants[i] = { g, pl };
 }
@@ -397,7 +516,7 @@ function rebuildPlants() {
   S.plots.forEach((pl, i) => { if (pl) addPlantMesh(i, pl); });
 }
 function rebuildSprinklers() {
-  sprMesh.forEach((m, i) => { if (m) { scene.remove(m); sprMesh[i] = null; } });
+  sprMesh.forEach((m, i) => { if (m) { scene.remove(m); m.children.forEach(c => { c.geometry.dispose(); c.material.dispose(); }); sprMesh[i] = null; } });
   S.sprinklers.forEach(i => {
     const g = new T.Group();
     const base = new T.Mesh(new T.CylinderGeometry(0.15, 0.2, 0.5, 8), new T.MeshLambertMaterial({ color: 0x4a90e2 }));
@@ -441,7 +560,7 @@ function emojiSprite(e) {
   return s;
 }
 function rebuildPets() {
-  petMeshes.forEach(p => scene.remove(p.s)); petMeshes.length = 0;
+  petMeshes.forEach(p => { scene.remove(p.s); p.s.material.map.dispose(); p.s.material.dispose(); }); petMeshes.length = 0;
   S.active.forEach((id, k) => {
     const d = PMAP[id]; if (!d) return;
     const s = emojiSprite(d.e); s.position.set(0, 1, 8); scene.add(s);
@@ -643,14 +762,14 @@ function updateScenery(dt) {
   const dusk = Math.max(0, 1 - Math.abs(f - 0.45) * 4) * (weather.t === 'clear' ? 0.5 : 0.2);
   _c1.lerp(SKY_NIGHT, 1 - f).lerp(SKY_DUSK, dusk);
   scene.background.copy(_c1); scene.fog.color.copy(_c1);
-  renderer.toneMappingExposure = 0.42 + 0.58 * f;
+  renderer.toneMappingExposure = 0.72 + 0.28 * f;
   // 해와 달
   const ang = p * Math.PI * 2;                           // p=0.25 → 정오(머리 위)
   const sx = Math.cos(ang) * 60, sy = Math.sin(ang) * 55;
   SCN.sunBall.position.set(sx, sy, -50); SCN.sunBall.visible = sy > 2;
   SCN.moon.position.set(-sx, -sy, -50); SCN.moon.visible = -sy > 2;
   sun.position.set(sx * 0.4, Math.max(8, Math.abs(sy)), 10);
-  sun.intensity = 0.15 + 0.65 * f;
+  sun.intensity = 0.2 + 0.26 * f;
   sun.color.setHex(f > 0.6 ? 0xfff4d6 : 0xffb070);
   SCN.stars.material.opacity = Math.max(0, 0.9 - f * 1.8);
   SCN.stars.visible = SCN.stars.material.opacity > 0.02;
@@ -820,7 +939,7 @@ function setWeather(t, ms) {
   scene.background.set(w.bg); scene.fog.color.set(w.bg);
   rainPts.visible = t === 'rain' || t === 'thunder' || t === 'frost';
   rainMat.color.setHex(t === 'frost' ? 0xffffff : 0xaad4ff);
-  hemi.intensity = t === 'moon' || t === 'meteor' ? 0.5 : t === 'thunder' ? 0.65 : 0.95;
+  hemi.intensity = t === 'moon' || t === 'meteor' ? 0.42 : t === 'thunder' ? 0.52 : 0.72;
   if (t !== 'clear') SBX.banner(w.n.split(' (')[0] + ' 이벤트!<br><small style="font-size:14px">' + (w.n.split(' (')[1] || '').replace(')', '') + '</small>', 2600);
   refreshWeatherUi();
   refreshTiles(t === 'rain' || t === 'thunder');
@@ -835,7 +954,7 @@ function updateWeather(dt) {
     weather.next = now + 80000 + Math.random() * 80000;
     weather.nextType = pickWeather();
   }
-  if (weather.t === 'thunder') { lightning -= dt; if (lightning <= 0) { lightning = rand(2, 6); hemi.intensity = 2.5; setTimeout(() => { hemi.intensity = 0.65; }, 120); } }
+  if (weather.t === 'thunder') { lightning -= dt; if (lightning <= 0) { lightning = rand(2, 6); hemi.intensity = 2.5; setTimeout(() => { hemi.intensity = 0.52; }, 120); } }
   if (weather.t === 'meteor') {
     meteors.forEach(m => {
       if (m.t <= 0 && Math.random() < dt * 0.6) { m.t = 1.2; m.x = rand(-15, 15); m.z = rand(-10, 8); m.m.visible = true; }
@@ -877,7 +996,7 @@ function updatePets(dt) {
     if (petTimer > 12) {
       petTimer = 0;
       for (let i = 0; i < S.unlocked; i++) {
-        if (S.plots[i] && prog(S.plots[i]) >= 1) { const r = harvest(i); if (r) { SBX.toast('🐰 토끼가 ' + r.c.n + ' 수확!', '#86efac'); persist(); refreshBar(); } break; }
+        if (S.plots[i] && prog(S.plots[i]) >= 1 && !fdGiantAt(i)) { const r = harvest(i); if (r) { SBX.toast('🐰 토끼가 ' + r.c.n + ' 수확!', '#86efac'); persist(); refreshBar(); } break; }
       }
     }
   }
@@ -907,14 +1026,16 @@ function updateGrowth(dt) {
       if (mul > 1) pl.t0 -= dt * 1000 * (mul - 1);
       if (mut) pl.f[mut.id] = 1;
     }
-    const sc = 0.25 + pr * 0.75;
-    p.g.scale.setScalar(sc);
-    const fr = p.g.userData.fruit;
-    if (pr >= 1) { fr.position.y = 1.15 + Math.sin(Date.now() / 250 + i) * 0.08; fr.scale.setScalar(1.15); }
-    else fr.scale.setScalar(1);
-    const fl = Object.keys(pl.f || {})[0];
-    fr.material.emissive.setHex(fl ? FLAG_COLOR[fl] || 0 : 0);
-    fr.material.emissiveIntensity = fl ? 0.35 : 0;
+    const u = p.g.userData, young = pr < 0.3;
+    u.sprout.visible = young; u.base.visible = !young; u.fruit.visible = pr >= 0.55;
+    p.g.scale.setScalar(young ? 0.7 + pr : 0.45 + pr * 0.55);
+    u.fruit.position.y = pr >= 1 ? Math.abs(Math.sin(Date.now() / 320 + i)) * 0.12 : 0;
+    u.star.visible = pr >= 1;
+    if (u.star.visible) u.star.rotation.y = Date.now() / 300 + i;
+    let fl = '';
+    for (const k in pl.f) { fl = k; break; }
+    const glow = FLAG_COLOR[fl] || 0;
+    if (glow !== u.glow) { u.glow = glow; const m = pmat(u.color, glow); u.fruitParts.forEach(x => { x.material = m; }); }
   });
 }
 /* ============================================================
@@ -1013,7 +1134,7 @@ function weatherFxOn(t) {
   WFX.rainbow.visible = t === 'rainbow';
   WFX.aurora.visible = t === 'aurora';
   scene.fog.near = t === 'fog' ? 6 : 40; scene.fog.far = t === 'fog' ? 38 : t === 'snow' ? 60 : 110;
-  hemi.intensity = t === 'heat' ? 1.25 : t === 'aurora' ? 0.55 : t === 'fog' ? 0.8 : t === 'snow' ? 0.9 : hemi.intensity;
+  hemi.intensity = t === 'heat' ? 0.9 : t === 'aurora' ? 0.45 : t === 'fog' ? 0.62 : t === 'snow' ? 0.68 : hemi.intensity;
   if (t === 'wind') Snd.tone(220, 0.6, 'sawtooth', 0.03, 160);
 }
 const _setWeather1 = setWeather;
@@ -3407,7 +3528,7 @@ function botTick(d, dt) {
     for (let k = 0; k < S.unlocked; k++) { if (!S.plots[k]) { idx = k; break; } }
     if (idx >= 0 && (S.seeds[S.sel] | 0) > 0) did = !!plantAt(idx, S.sel) || !!S.plots[idx];
   } else if (d.id === 'harvester') {
-    for (let k = 0; k < S.unlocked; k++) { const p = S.plots[k]; if (p && prog(p) >= 1) { harvest(k); did = true; break; } }
+    for (let k = 0; k < S.unlocked; k++) { const p = S.plots[k]; if (p && prog(p) >= 1 && !fdGiantAt(k)) { harvest(k); did = true; break; } }
   } else if (d.id === 'waterer') {
     for (let k = 0; k < S.unlocked; k++) { const p = S.plots[k]; if (p && prog(p) < 1 && !p.botw) { p.t0 -= (p.rg2 ? CMAP[p.s].rg : CMAP[p.s].dur) * 80; p.botw = true; did = true; break; } }
   } else if (d.id === 'cleaner') {
@@ -6496,12 +6617,12 @@ $('cv').addEventListener('pointerup', e => {
   v2.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(v2, cam);
   for (const f of TAP_HOOKS) { if (f(ray)) return; }
-  const targets = tiles.concat(plants.filter(Boolean).map(p => p.g.children).flat());
-  const hit = ray.intersectObjects(targets, false)[0];
-  if (!hit) return;
-  let i = hit.object.userData.i;
-  if (i === undefined) i = plants.findIndex(p => p && p.g.children.includes(hit.object));
-  if (i >= 0) tap(i);
+  const targets = tiles.concat(plants.filter(Boolean).map(p => p.g));
+  const hit = ray.intersectObjects(targets, true)[0];
+  if (!hit) return fdCloseCard();
+  let o = hit.object;
+  while (o && o.userData.i === undefined && o.userData.plot === undefined) o = o.parent;
+  if (o) tap(o.userData.i !== undefined ? o.userData.i : o.userData.plot);
 });
 
 SBX.controls([], $('cv'), { jump: false });
@@ -8560,7 +8681,955 @@ Object.assign(window.__gardenTest, {
   ldOpen, ldPlace, ldUndo, ldReset, ldSubmit, ldEvaluate, ldDailyJob, ldSetShow, ldBuildShow, openPanel
 });
 
-{const _ib=harvest;harvest=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
+/* ============================================================
+   🌾 밭 연구소 (1) 규칙: 이웃 궁합 · 돌려짓기 · 밭 등급
+   - 붙어 있는 작물의 갈래가 잘 맞으면 판매가와 성장이 올라요
+   - 지난번과 다른 갈래를 심으면 돌려짓기 보너스가 쌓여요
+   - 밭 한 칸씩 흙을 개량할 수 있어요 (환생하면 흙은 처음으로)
+   ============================================================ */
+const FD = {
+  comp: [], giants: [], wait: {}, frames: [], cutting: false, cardPlot: -1, cardKey: '', card: null,
+  sel: -1, tab: 'map', t: 0, mapT: 0, barHtml: null, panelOn: false, mapKey: '', sign: null, signFor: -1,
+  arrow: null, mark: null, money: 0, warned: 0
+};
+const FD_NONE = { sell: 0, grow: 0, keys: [] };
+const FD_BLANK = () => ({ last: {}, rotLv: {}, grade: {}, pairs: {}, giantKinds: {}, giants: 0, compH: 0, rotH: 0, upgrades: 0, planned: 0, claim: {}, plans: [null, null, null], day: null, streak: 0, lastFull: '', records: {}, bees: 0, coach: {} });
+extendDefault({ field: FD_BLANK() });
+SAVE_FIX.push(s => {
+  const b = FD_BLANK();
+  if (!s.field || typeof s.field !== 'object' || Array.isArray(s.field)) s.field = b;
+  ['last', 'rotLv', 'grade', 'pairs', 'giantKinds', 'claim', 'records', 'coach'].forEach(k => { if (!s.field[k] || typeof s.field[k] !== 'object' || Array.isArray(s.field[k])) s.field[k] = {}; });
+  ['giants', 'compH', 'rotH', 'upgrades', 'planned', 'streak', 'bees'].forEach(k => { s.field[k] = Math.max(0, s.field[k] | 0); });
+  if (!Array.isArray(s.field.plans)) s.field.plans = b.plans;
+  if (typeof s.field.lastFull !== 'string') s.field.lastFull = '';
+  const d = s.field.day;
+  if (!d || typeof d !== 'object' || typeof d.date !== 'string' || !d.base || !d.done) s.field.day = null;
+  s.field.plans = [0, 1, 2].map(k => (Array.isArray(s.field.plans[k]) ? s.field.plans[k].slice(0, MAXPL) : null));
+});
+const fdFam = id => GDATA.FAMILIES[GDATA.familyOf(id)];
+const fdGrade = i => Math.max(0, Math.min(GDATA.GRADES.length - 1, S.field.grade[i] | 0));
+const fdBoard = () => S.plots.map((p, i) => (p && i < S.unlocked && CMAP[p.s] ? p.s : null));
+const fdRot = i => (S.plots[i] ? Math.min(GDATA.ROT_MAX, S.plots[i].rot | 0) : 0);
+function fdRefresh() {
+  const board = fdBoard();
+  for (let i = 0; i < MAXPL; i++) FD.comp[i] = board[i] ? GDATA.companion(board, COLS, i) : FD_NONE;
+}
+// 이 칸에서 지금 수확하면 붙는 판매가 배수
+function fdSellMul(i) {
+  const c = FD.comp[i] || FD_NONE;
+  return (1 + c.sell) * (1 + GDATA.ROT_STEP * fdRot(i)) * (1 + GDATA.GRADES[fdGrade(i)].sell);
+}
+GROW_MULS.push(i => 1 + (FD.comp[i] || FD_NONE).grow + GDATA.GRADES[fdGrade(i)].grow);
+MUT_HOOKS.push((pl, list) => {
+  const i = S.plots.indexOf(pl);
+  if (i >= 0 && fdGrade(i) >= 3 && Math.random() < 0.02) list.push(GOLD_MUT);
+});
+PLANT_HOOKS.push((i, id) => {
+  const last = S.field.last[i], fam = GDATA.familyOf(id);
+  if (last) S.field.rotLv[i] = last !== fam ? Math.min(GDATA.ROT_MAX, (S.field.rotLv[i] | 0) + 1) : 0;
+  S.plots[i].rot = S.field.rotLv[i] | 0;
+  fdRefresh();
+  fdBurst(i, 0x8a5a2a, 5, 1.6);
+});
+HARVEST_HOOKS.push((i, c, m, v) => {
+  const comp = FD.comp[i] || FD_NONE, out = Math.floor(v * fdSellMul(i));
+  if (comp.keys.length) {
+    S.field.compH++;
+    comp.keys.forEach(k => {
+      if (S.field.pairs[k]) { S.field.pairs[k]++; return; }
+      S.field.pairs[k] = 1;
+      const p = GDATA.PAIR_MAP[k];
+      SBX.banner('🤝 새 궁합 발견: ' + p.n + '<br><small style="font-size:14px">' + GDATA.FAMILIES[p.a].e + ' + ' + GDATA.FAMILIES[p.b].e + ' · 판매 +' + Math.round(p.sell * 100) + '%</small>', 2600);
+      Snd.hatch();
+    });
+  }
+  if (fdRot(i)) S.field.rotH++;
+  S.field.last[i] = GDATA.familyOf(c.id);
+  fdBurst(i, c.c, m.k > 1 ? 14 : 8, 3.2);
+  fdFloat(i, (m.k > 1 ? '✨' : '+') + SBX.fmt(out), m.k > 1 ? '#fde047' : comp.keys.length ? '#86efac' : '#ffffff');
+  return out;
+});
+
+/* ---------- 수확 조각과 떠오르는 숫자 (미리 만들어 두고 돌려 써요) ---------- */
+const FDFX = { bits: [], texts: [], next: 0 };
+(function () {
+  const geo = new T.BoxGeometry(0.16, 0.16, 0.16);
+  for (let k = 0; k < 48; k++) {
+    const m = new T.Mesh(geo, pmat(0xffffff));
+    m.visible = false; scene.add(m);
+    FDFX.bits.push({ m, t: 0, vx: 0, vy: 0, vz: 0 });
+  }
+  for (let k = 0; k < 6; k++) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+    const tex = new T.CanvasTexture(c);
+    const s = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    s.scale.set(3.2, 0.8, 1); s.visible = false; s.renderOrder = 5; scene.add(s);
+    FDFX.texts.push({ s, c, tex, t: 0 });
+  }
+})();
+function fdBurst(i, color, n, power) {
+  const p = tiles[i].position, mat = pmat(color);
+  for (let k = 0; k < n; k++) {
+    const b = FDFX.bits[FDFX.next]; FDFX.next = (FDFX.next + 1) % FDFX.bits.length;
+    b.m.material = mat; b.m.visible = true; b.t = rand(0.5, 0.8);
+    b.m.position.set(p.x + rand(-0.4, 0.4), 0.9, p.z + rand(-0.4, 0.4));
+    b.vx = rand(-1, 1) * power * 0.7; b.vz = rand(-1, 1) * power * 0.7; b.vy = rand(1.2, 1.8) * power;
+  }
+}
+function fdFloat(i, text, color) {
+  const f = FDFX.texts.find(x => x.t <= 0);
+  if (!f) return;
+  const g = f.c.getContext('2d');
+  g.clearRect(0, 0, 256, 64);
+  g.font = '900 38px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 7; g.strokeStyle = '#0f172a'; g.strokeText(text, 128, 34);
+  g.fillStyle = color; g.fillText(text, 128, 34);
+  f.tex.needsUpdate = true; f.t = 1.1;
+  f.s.position.set(tiles[i].position.x, 2.1, tiles[i].position.z);
+  f.s.visible = true;
+}
+function fdFxStep(dt) {
+  FDFX.bits.forEach(b => {
+    if (b.t <= 0) return;
+    b.t -= dt; b.vy -= 12 * dt;
+    b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt;
+    b.m.rotation.x += dt * 8; b.m.rotation.y += dt * 6;
+    if (b.t <= 0 || b.m.position.y < 0.2) { b.m.visible = false; b.t = 0; }
+  });
+  FDFX.texts.forEach(f => {
+    if (f.t <= 0) return;
+    f.t -= dt; f.s.position.y += dt * 1.3;
+    f.s.material.opacity = Math.min(1, f.t * 2);
+    if (f.t <= 0) f.s.visible = false;
+  });
+}
+
+/* ============================================================
+   🌾 밭 연구소 (2) 거대 작물: 같은 작물 2×2 가 함께 익으면 하나로 합쳐져요
+   - 세 번 두드려 자르면 네 칸을 거두고, 네 칸 값만큼 덤을 한 번 더 받아요
+   ============================================================ */
+const fdGiantAt = i => FD.giants.find(g => g.cells.includes(i));
+const fdCrowAt = i => PEST.crows.some(c => c.i === i && c.state !== 'leave');
+const fdCanMerge = i => { const p = S.plots[i]; return p && i < S.unlocked && CMAP[p.s] && !p.bug && prog(p) >= 1 && !fdCrowAt(i); };
+function fdMakeGiant(id, cells) {
+  const mesh = buildPlant(CMAP[id]), a = tiles[cells[0]].position, b = tiles[cells[3]].position;
+  mesh.userData.sprout.visible = false;
+  mesh.position.set((a.x + b.x) / 2, 0.3, (a.z + b.z) / 2);
+  mesh.scale.setScalar(0.4);
+  scene.add(mesh);
+  const g = { id, cells, mesh, hits: 0, shake: 0, grow: 0 };
+  xpTappable(mesh, () => (tool === 'look' ? fdShowCard(cells[0]) : fdChop(g)));
+  cells.forEach(i => { if (plants[i]) plants[i].g.visible = false; });
+  FD.giants.push(g);
+  SBX.banner('👑 거대 ' + CMAP[id].n + ' 등장!<br><small style="font-size:14px">' + GDATA.GIANT_HITS + '번 두드려 자르면 값이 두 배</small>', 2600);
+  Snd.hatch();
+  cells.forEach(i => fdBurst(i, 0xfde047, 6, 3));
+  return g;
+}
+function fdDropGiant(g) {
+  const k = FD.giants.indexOf(g);
+  if (k < 0) return;
+  FD.giants.splice(k, 1);
+  xpUntap(g.mesh); scene.remove(g.mesh);
+  g.cells.forEach(i => { if (plants[i]) plants[i].g.visible = true; });
+}
+function fdUpdateGiants(dt) {
+  FD.giants.slice().forEach(g => { if (!g.cells.every(i => fdCanMerge(i) && S.plots[i].s === g.id)) fdDropGiant(g); });
+  const board = S.plots.map((p, i) => (!fdGiantAt(i) && fdCanMerge(i) ? p.s : null)), found = {};
+  GDATA.squares(board, COLS).forEach(q => {
+    const key = q.id + ':' + q.cells[0];
+    found[key] = (FD.wait[key] || 0) + dt;
+    if (found[key] >= 4) { fdMakeGiant(q.id, q.cells); delete found[key]; }
+  });
+  FD.wait = found;
+}
+function fdGiantStep(dt) {
+  FD.giants.forEach(g => {
+    g.grow = Math.min(1, g.grow + dt * 1.6);
+    g.shake = Math.max(0, g.shake - dt * 3);
+    g.mesh.scale.setScalar(0.6 + g.grow * 1.8 - g.hits * 0.08);
+    g.mesh.rotation.z = Math.sin(performance.now() / 30) * 0.18 * g.shake;
+    g.mesh.userData.fruit.position.y = Math.abs(Math.sin(performance.now() / 420)) * 0.08;
+  });
+}
+function fdChop(g) {
+  if (!FD.giants.includes(g)) return false;
+  const c = CMAP[g.id];
+  g.hits++; g.shake = 1;
+  g.cells.forEach(i => fdBurst(i, c.c, 4, 2.6));
+  Snd.tone(220 + g.hits * 90, 0.12, 'square', 0.07, -80);
+  if (g.hits < GDATA.GIANT_HITS) { SBX.toast('🪓 ' + c.e + ' 거대 ' + c.n + ' 자르는 중… ' + g.hits + '/' + GDATA.GIANT_HITS, '#fdba74'); return true; }
+  let total = 0, n = 0;
+  FD.cutting = true;
+  try { g.cells.forEach(i => { const r = harvest(i); if (r) { total += r.v; n++; } }); } finally { FD.cutting = false; }
+  fdDropGiant(g);
+  if (!n) return false;
+  S.bag.push({ n: '👑 거대 ' + c.n, e: c.e, v: total, id: c.id });
+  if (S.bag.length > 500) S.bag.shift();
+  S.field.giants++; S.field.giantKinds[c.id] = 1;
+  const w = fdWeigh(g, total);
+  fdFloat(g.cells[0], '👑 ' + w.kg.toFixed(1) + 'kg', '#fde047');
+  SBX.toast('👑 거대 ' + c.n + ' ' + w.kg.toFixed(1) + 'kg' + (w.fresh ? ' · 새 기록!' : ' (최고 ' + w.best.toFixed(1) + 'kg)') + ' · 덤 💰 ' + SBX.fmt(total) + (w.prize ? ' · 메달 상금 💰 ' + SBX.fmt(w.prize) : ''), '#fde047');
+  Snd.sell(); checkAch(); persist(); refreshBar();
+  return true;
+}
+// 거대 작물은 직접 잘라야 해요 (전체 수확·펫·로봇은 건너뛰어요)
+const _fdHarvest = harvest;
+harvest = function (i) {
+  if (!FD.cutting && fdGiantAt(i)) {
+    if (Date.now() - FD.warned > 20000) { FD.warned = Date.now(); setTimeout(() => SBX.toast('👑 거대 작물은 직접 눌러서 잘라요!', '#fde047'), 1200); }
+    return false;
+  }
+  return _fdHarvest(i);
+};
+const _fdProtected = protectedFromCrow;
+protectedFromCrow = function (i) { return !!fdGiantAt(i) || _fdProtected(i); };
+
+/* ============================================================
+   🌾 밭 연구소 (3) 밭 개량 · 밭 정보 카드 · 밭 넓히기
+   ============================================================ */
+const fdFrameGeo = new T.RingGeometry(1.34, 1.52, 4, 1);
+const fdFrameMats = GDATA.GRADES.map(g => new T.MeshBasicMaterial({ color: g.color || 0xffffff }));
+function fdFrame(mat, i, y) {
+  const m = new T.Mesh(fdFrameGeo, mat);
+  m.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
+  m.position.set(tiles[i].position.x, y, tiles[i].position.z);
+  scene.add(m);
+  return m;
+}
+function fdRefreshFrames() {
+  for (let i = 0; i < MAXPL; i++) {
+    const g = i < S.unlocked ? fdGrade(i) : 0;
+    if (!g) { if (FD.frames[i]) { scene.remove(FD.frames[i]); FD.frames[i] = null; } continue; }
+    if (!FD.frames[i]) FD.frames[i] = fdFrame(fdFrameMats[g], i, 0.315);
+    FD.frames[i].material = fdFrameMats[g];
+  }
+}
+function fdUpCost(i) {
+  const g = fdGrade(i) + 1;
+  if (g >= GDATA.GRADES.length) return 0;
+  let owned = 0;
+  for (let j = 0; j < S.unlocked; j++) if (fdGrade(j) >= g) owned++;
+  return GDATA.gradeCost(g, owned);
+}
+function fdUpgrade(i) {
+  const cost = fdUpCost(i);
+  if (!cost || i >= S.unlocked) return false;
+  if (S.money < cost) { SBX.toast('💰 ' + SBX.fmt(cost) + ' 골드가 필요해요'); Snd.no(); return false; }
+  S.money -= cost; S.field.grade[i] = fdGrade(i) + 1; S.field.upgrades++;
+  const g = GDATA.GRADES[fdGrade(i)];
+  SBX.toast(g.e + ' ' + g.n + '으로 개량했어요!', '#86efac');
+  Snd.hatch(); fdBurst(i, g.color, 14, 3); fdRefreshFrames(); persist(); refreshBar();
+  return true;
+}
+function fdBuyPlot() {
+  if (S.unlocked >= MAXPL) return false;
+  const c = plotCost(S.unlocked + 1);
+  if (S.money < c) { SBX.toast('밭을 넓히려면 💰 ' + SBX.fmt(c) + ' 골드가 필요해요'); Snd.no(); return false; }
+  S.money -= c; S.unlocked++;
+  refreshTiles(weather.t === 'rain' || weather.t === 'thunder');
+  fdBurst(S.unlocked - 1, 0x86efac, 14, 3);
+  SBX.toast('🟫 새 밭이 생겼어요! (' + S.unlocked + '칸)', '#86efac');
+  Snd.plant(); persist(); refreshBar();
+  return true;
+}
+const fdTimeLeft = pl => Math.max(0, Math.ceil((pl.rg2 ? CMAP[pl.s].rg : CMAP[pl.s].dur) * (1 - prog(pl))));
+const fdClockText = s => (s >= 3600 ? Math.floor(s / 3600) + '시간 ' + Math.floor(s % 3600 / 60) + '분' : s >= 60 ? Math.floor(s / 60) + '분 ' + (s % 60) + '초' : s + '초');
+// 카드와 밭 지도가 함께 쓰는 설명: body 는 내용이 바뀔 때만, time 은 매번 새로 써요
+function fdInfo(i) {
+  if (i >= S.unlocked) {
+    const next = i === S.unlocked, c = plotCost(S.unlocked + 1);
+    return { title: '🔒 잠긴 밭', time: '', body: '<small>' + (next ? '바로 다음에 넓힐 수 있는 밭이에요.' : '밭은 차례대로 넓어져요.') + '</small>', acts: [['buy', '밭 넓히기 💰' + SBX.fmt(c), S.money < c]] };
+  }
+  const pl = S.plots[i], g = GDATA.GRADES[fdGrade(i)], acts = [], lines = [];
+  let title = '🟫 빈 밭', time = '';
+  if (pl && CMAP[pl.s]) {
+    const c = CMAP[pl.s], fam = fdFam(c.id), comp = FD.comp[i] || FD_NONE, giant = fdGiantAt(i);
+    title = c.e + ' ' + (giant ? '거대 ' : '') + c.n + ' <small>' + fam.e + fam.n + '</small>';
+    time = prog(pl) >= 1 ? '✨ 다 자랐어요' : '⏱️ ' + fdClockText(fdTimeLeft(pl)) + ' 남음 (' + Math.floor(prog(pl) * 100) + '%)';
+    lines.push('💰 예상 값 ' + SBX.fmt(Math.floor(c.sell * fdSellMul(i))) + ' <small>(변이·크기 전)</small>');
+    comp.keys.forEach(k => { const p = GDATA.PAIR_MAP[k]; lines.push('🤝 ' + (S.field.pairs[k] ? p.n : '새 궁합!') + ' <small>판매 +' + Math.round(p.sell * 100) + '%' + (p.grow ? ' · 성장 +' + Math.round(p.grow * 100) + '%' : '') + '</small>'); });
+    if (!comp.keys.length) lines.push('<small>옆에 어울리는 갈래를 심으면 궁합 보너스가 생겨요</small>');
+    if (fdRot(i)) lines.push('🔁 돌려짓기 ' + fdRot(i) + '단계 <small>판매 +' + Math.round(GDATA.ROT_STEP * fdRot(i) * 100) + '%</small>');
+    lines.push(fdWeatherNote(c.id));
+    if (pl.bee) lines.push('🐝 꽃가루를 묻혀서 다음 수확 +25%');
+    if (pl.bug) lines.push('🐞 벌레가 있어요! 밭을 눌러 잡아요');
+    if (prog(pl) >= 1) acts.push(giant ? ['chop', '🪓 자르기 ' + giant.hits + '/' + GDATA.GIANT_HITS] : ['harv', '🧺 수확']);
+  } else {
+    const last = S.field.last[i], sel = CMAP[S.sel];
+    if (S.weeds[i]) { title = '🌿 잡초가 난 밭'; acts.push(['weed', '🌿 뽑기']); }
+    else if ((S.seeds[S.sel] | 0) > 0) acts.push(['plant', sel.e + ' 심기 (' + S.seeds[S.sel] + ')']);
+    else if (!sel.hybrid) acts.push(['seed', '🛒 ' + sel.e + ' 씨앗 5개 💰' + SBX.fmt(sel.price * 5), S.money < sel.price || stockOf(S.sel) < 1]);
+    if (last) lines.push('<small>지난 작물: ' + GDATA.FAMILIES[last].e + GDATA.FAMILIES[last].n + ' — 다른 갈래를 심으면 돌려짓기 +1</small>');
+  }
+  lines.push(g.e + ' ' + g.n + (g.grow ? ' <small>성장 +' + Math.round(g.grow * 100) + '%' + (g.sell ? ' · 판매 +' + Math.round(g.sell * 100) + '%' : '') + '</small>' : ''));
+  const cost = fdUpCost(i);
+  if (cost) acts.push(['up', '⬆️ ' + GDATA.GRADES[fdGrade(i) + 1].n + ' 💰' + SBX.fmt(cost), S.money < cost]);
+  return { title, time, body: lines.join('<br>'), acts };
+}
+function fdAct(i, a) {
+  if (a === 'buy') return fdBuyPlot();
+  if (a === 'up') return fdUpgrade(i);
+  if (a === 'chop') { const g = fdGiantAt(i); return g ? fdChop(g) : false; }
+  if (a === 'weed') return pestTap(i);
+  if (a === 'seed') return fdBuySeed(S.sel, 5);
+  if (a === 'harv') { const r = harvest(i); if (r) { SBX.toast(r.c.e + ' ' + r.c.n + ' 수확! 💰 ' + SBX.fmt(r.v), '#86efac'); persist(); refreshBar(); } return !!r; }
+  if (a === 'plant') { const ok = plantAt(i, S.sel); if (ok) { persist(); refreshBar(); } return ok; }
+  return false;
+}
+const fdActButtons = (info, attr) => info.acts.map(a => '<button class="btn ' + (a[0] === 'up' || a[0] === 'buy' ? 'o' : 'g') + '" data-' + attr + '="' + a[0] + '" ' + (a[2] ? 'disabled' : '') + '>' + a[1] + '</button>').join('');
+function fdShowCard(i) {
+  FD.cardPlot = i; FD.cardKey = '';
+  fdPaintCard();
+  document.body.classList.add('fdCardOn');
+}
+function fdCloseCard() {
+  FD.cardPlot = -1;
+  document.body.classList.remove('fdCardOn');
+  if (FD.card) FD.card.style.display = 'none';
+  if (FD.mark) FD.mark.visible = false;
+}
+function fdPaintCard() {
+  const i = FD.cardPlot;
+  if (!FD.card || i < 0) return;
+  const info = fdInfo(i), key = i + info.title + info.body + JSON.stringify(info.acts);
+  if (key !== FD.cardKey) {
+    FD.cardKey = key;
+    FD.card.innerHTML = '<div class="fdHead"><b>' + info.title + '</b><button class="btn r" data-fdx>✕</button></div><div class="fdTime"></div><div class="fdBody">' + info.body + '</div><div class="fdActs">' + fdActButtons(info, 'fda') + '</div>';
+    FD.card.querySelector('[data-fdx]').onclick = fdCloseCard;
+    FD.card.querySelectorAll('[data-fda]').forEach(b => b.onclick = () => { fdAct(FD.cardPlot, b.dataset.fda); fdPaintCard(); });
+  }
+  FD.card.querySelector('.fdTime').textContent = info.time;
+  FD.card.style.display = 'block';
+  if (!FD.mark) FD.mark = fdFrame(new T.MeshBasicMaterial({ color: 0xff4fd8 }), i, 0.33);
+  FD.mark.visible = true;
+  FD.mark.position.set(tiles[i].position.x, 0.33, tiles[i].position.z);
+}
+// 탭: 거대 작물 → 자르기, 돋보기·자라는 작물 → 정보 카드, 잠긴 밭 → 넓히기 안내
+const _fdTap = tap;
+tap = function (i) {
+  if (i >= S.unlocked) { fdShowCard(i); return; }
+  const pl = S.plots[i], giant = fdGiantAt(i);
+  if (tool === 'look') { fdShowCard(i); return; }
+  if (giant) { fdChop(giant); return; }
+  if (pl && tool === 'seed' && !S.gear.can && !pl.bug && prog(pl) < 1 && !fdCrowAt(i)) { fdShowCard(i); return; }
+  fdCloseCard();
+  _fdTap(i);
+};
+function fdToggleLook() {
+  tool = tool === 'look' ? 'seed' : 'look';
+  if (tool === 'look') SBX.toast('🔍 밭을 누르면 정보를 보여 줘요 (다시 누르면 끝)', '#7dd3fc');
+  else fdCloseCard();
+  if (UI.btnLook) UI.btnLook.classList.toggle('g', tool === 'look');
+  refreshBar();
+}
+// 다음에 넓힐 밭 위의 팻말
+function fdSignSync() {
+  const want = S.unlocked < MAXPL ? S.unlocked : -1;
+  if (want === FD.signFor) return;
+  FD.signFor = want;
+  if (want < 0) { if (FD.sign) FD.sign.visible = false; return; }
+  if (!FD.sign) {
+    const c = document.createElement('canvas'); c.width = 192; c.height = 80;
+    FD.sign = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true }));
+    FD.sign.scale.set(2.2, 0.92, 1); scene.add(FD.sign);
+  }
+  const tex = FD.sign.material.map, g = tex.image.getContext('2d');
+  g.clearRect(0, 0, 192, 80);
+  g.fillStyle = 'rgba(15,23,42,.85)'; g.fillRect(4, 8, 184, 64);
+  g.fillStyle = '#fde68a'; g.font = '900 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('🔒 ' + SBX.fmt(plotCost(want + 1)), 96, 42);
+  tex.needsUpdate = true;
+  FD.sign.position.set(tiles[want].position.x, 1.1, tiles[want].position.z);
+  FD.sign.visible = true;
+}
+
+/* ============================================================
+   🌾 밭 연구소 (4) 심기 도안 · 궁합 맞춰 심기
+   ============================================================ */
+function fdSavePlan(k) {
+  const ids = S.plots.slice(0, S.unlocked).map(p => (p ? p.s : null));
+  if (!ids.some(Boolean)) { SBX.toast('밭에 작물을 심은 다음에 저장해요'); return false; }
+  S.field.plans[k] = ids; persist();
+  SBX.toast('🗺️ 도안 ' + (k + 1) + '에 지금 밭 모양을 저장했어요', '#86efac'); Snd.plant();
+  return true;
+}
+const fdPlanSlots = k => (S.field.plans[k] || []).map((id, i) => ({ id, i })).filter(x => x.id && CMAP[x.id] && x.i < S.unlocked && !S.plots[x.i] && !S.weeds[x.i]);
+// 모자란 씨앗과 값: 상점 재고와 가진 돈 안에서만 살 수 있어요
+function fdPlanShort(k) {
+  const need = {};
+  fdPlanSlots(k).forEach(x => { need[x.id] = (need[x.id] || 0) + 1; });
+  const list = [];
+  let cost = 0, money = S.money;
+  Object.keys(need).forEach(id => {
+    const short = need[id] - (S.seeds[id] | 0), c = CMAP[id];
+    if (short <= 0) return;
+    const n = Math.max(0, Math.min(short, stockOf(id), Math.floor(money / c.price)));
+    money -= n * c.price; cost += n * c.price;
+    list.push({ id, short, n });
+  });
+  return { list, cost };
+}
+function fdApplyPlan(k, buy) {
+  if (buy) {
+    fdPlanShort(k).list.forEach(x => {
+      if (!x.n) return;
+      S.money -= x.n * CMAP[x.id].price; S.stock[x.id] -= x.n; S.seeds[x.id] = (S.seeds[x.id] | 0) + x.n;
+    });
+  }
+  let n = 0;
+  fdPlanSlots(k).forEach(x => { if ((S.seeds[x.id] | 0) > 0 && plantAt(x.i, x.id)) n++; });
+  S.field.planned += n;
+  if (n) { SBX.toast('🌱 도안대로 ' + n + '칸 심었어요', '#86efac'); checkAch(); }
+  else SBX.toast('심을 빈 밭이나 씨앗이 없어요');
+  persist(); refreshBar();
+  return n;
+}
+// 가진 씨앗 중에서 이 칸에 가장 잘 맞는 것을 골라요
+function fdBestSeed(board, i, ids) {
+  const near = tileNeighbors(i).filter(j => j !== i && board[j]);
+  const before = near.reduce((a, j) => a + GDATA.companion(board, COLS, j).sell, 0);
+  let best = null, top = -1;
+  ids.forEach(id => {
+    board[i] = id;
+    const me = GDATA.companion(board, COLS, i), after = near.reduce((a, j) => a + GDATA.companion(board, COLS, j).sell, 0);
+    const last = S.field.last[i];
+    const score = me.sell + me.grow + (after - before) + (last && last !== GDATA.familyOf(id) ? GDATA.ROT_STEP : 0) + (id === S.sel ? 0.001 : 0);
+    if (score > top) { top = score; best = id; }
+  });
+  board[i] = null;
+  return best;
+}
+function fdSmartPlant() {
+  const board = fdBoard();
+  let n = 0;
+  for (let i = 0; i < S.unlocked; i++) {
+    if (S.plots[i] || S.weeds[i]) continue;
+    const ids = Object.keys(S.seeds).filter(id => CMAP[id] && (S.seeds[id] | 0) > 0);
+    if (!ids.length) break;
+    const id = fdBestSeed(board, i, ids);
+    if (id && plantAt(i, id)) { board[i] = id; n++; }
+  }
+  SBX.toast(n ? '✨ 궁합을 맞춰 ' + n + '칸 심었어요' : '심을 씨앗이나 빈 밭이 없어요', n ? '#86efac' : undefined);
+  if (n) { persist(); refreshBar(); }
+  return n;
+}
+
+/* ============================================================
+   🌾 밭 연구소 (5) 화면: 밭 지도 · 도안 · 궁합 도감 · 연구 과제
+   ============================================================ */
+const FD_TABS = [['map', '🗺️ 지도'], ['day', '📅 오늘'], ['plan', '📐 도안'], ['pair', '🤝 궁합'], ['rec', '🏆 품평'], ['goal', '🔬 연구']];
+const fdFound = () => Object.keys(S.field.pairs).filter(k => GDATA.PAIR_MAP[k]).length;
+const fdValue = k => (k === 'pairs' ? fdFound() : k === 'giantKinds' ? Object.keys(S.field.giantKinds).length : S.field[k] | 0);
+const fdReady = q => !S.field.claim[q.id] && fdValue(q.k) >= q.n;
+function fdClaim(id) {
+  const q = GDATA.RESEARCH.find(x => x.id === id);
+  if (!q || !fdReady(q)) return false;
+  S.field.claim[id] = 1; S.money += q.r; if (q.sprout) S.sprouts += q.sprout;
+  persist(); refreshBar(); Snd.sell();
+  SBX.toast('🔬 ' + q.t + ' · 💰 ' + SBX.fmt(q.r) + (q.sprout ? ' · 🌱 +' + q.sprout : ''), '#fde047');
+  return true;
+}
+function fdCellHtml(i) {
+  if (i >= S.unlocked) return i === S.unlocked ? '🔒<small>+1</small>' : '🔒';
+  const pl = S.plots[i];
+  if (!pl || !CMAP[pl.s]) return S.weeds[i] ? '🌿' : '<small>빈 밭</small>';
+  const comp = FD.comp[i] || FD_NONE, state = pl.bug ? '🐞' : fdGiantAt(i) ? '👑' : prog(pl) >= 1 ? '✨' : Math.floor(prog(pl) * 100) + '%';
+  return CMAP[pl.s].e + '<small>' + state + (comp.keys.length ? ' 🤝' : '') + (fdRot(i) ? '🔁' : '') + '</small>';
+}
+function fdMapHtml() {
+  const n = Math.min(MAXPL, Math.ceil((S.unlocked + 1) / COLS) * COLS);
+  let ripe = 0, pairs = 0;
+  for (let i = 0; i < S.unlocked; i++) { const p = S.plots[i]; if (p && CMAP[p.s]) { if (prog(p) >= 1) ripe++; if ((FD.comp[i] || FD_NONE).keys.length) pairs++; } }
+  let h = xpNote('밭 ' + S.unlocked + '/' + MAXPL + '칸 · ✨ 다 자람 ' + ripe + ' · 🤝 궁합 ' + pairs + '칸. 칸을 눌러 살펴보세요.');
+  h += fdTipHtml() + '<div class="fdMap">';
+  for (let i = 0; i < n; i++) {
+    const g = GDATA.GRADES[fdGrade(i)];
+    h += '<button data-fdm="' + i + '" class="' + (i >= S.unlocked ? 'lock' : '') + (FD.sel === i ? ' sel' : '') + '"' + (g.color ? ' style="border-color:#' + g.color.toString(16).padStart(6, '0') + '"' : '') + '>' + fdCellHtml(i) + '</button>';
+  }
+  h += '</div>';
+  if (FD.sel >= 0) {
+    const info = fdInfo(FD.sel);
+    h += '<div class="fdDetail"><b>' + info.title + '</b> <span class="fdTime">' + info.time + '</span><div class="fdBody">' + info.body + '</div><div class="fdActs">' + fdActButtons(info, 'fdd') + '</div></div>';
+  }
+  return h + '<div class="fdActs"><button class="btn g" data-fds="1">✨ 가진 씨앗으로 궁합 맞춰 심기</button></div>';
+}
+function fdPlanHtml() {
+  let h = xpNote('지금 밭 모양을 저장해 두면, 빈 밭에 똑같이 다시 심을 수 있어요. 2×2 로 같은 작물을 두면 거대 작물 도안이 돼요.');
+  [0, 1, 2].forEach(k => {
+    const plan = S.field.plans[k];
+    let body = '<b>📐 도안 ' + (k + 1) + '</b><br>';
+    if (!plan) { h += xpRow(body + '<small>비어 있어요</small>', xpBtn('fdsave', k, '💾 지금 밭 저장', false, 'g')); return; }
+    const count = {};
+    plan.forEach(id => { if (id && CMAP[id]) count[id] = (count[id] || 0) + 1; });
+    body += '<small>' + Object.keys(count).map(id => CMAP[id].e + '×' + count[id]).join(' ') + '</small>';
+    const slots = fdPlanSlots(k).length, short = fdPlanShort(k);
+    if (short.list.length) body += '<br><small>모자람: ' + short.list.map(x => CMAP[x.id].e + x.short + (x.n < x.short ? '(살 수 있는 ' + x.n + ')' : '')).join(' ') + '</small>';
+    let btns = xpBtn('fdrun', k, '🌱 심기 ' + slots + '칸', !slots, 'g') + ' ';
+    if (short.cost) btns += xpBtn('fdbuy', k, '🛒 사서 심기 💰' + SBX.fmt(short.cost), false, 'o') + ' ';
+    h += xpRow(body, btns + xpBtn('fdsave', k, '💾 덮어쓰기', false));
+  });
+  return h;
+}
+function fdPairHtml() {
+  let h = xpNote('발견 ' + fdFound() + ' / ' + GDATA.PAIRS.length + '. 상하좌우로 붙여 심고 수확하면 발견해요. 보너스는 칸마다 판매 +24%, 성장 +20% 까지.');
+  h += GDATA.PAIRS.map(p => {
+    const a = GDATA.FAMILIES[p.a], b = GDATA.FAMILIES[p.b], n = S.field.pairs[p.key] | 0;
+    if (!n) return xpRow('❔ <b>???</b><br><small>' + a.e + a.n + ' + 무엇일까요? 힌트: ' + b.tip + '</small>', '<small>미발견</small>');
+    return xpRow(a.e + b.e + ' <b>' + p.n + '</b><br><small>' + a.n + ' + ' + b.n + ' · ' + p.why + '</small>', '<small>판매 +' + Math.round(p.sell * 100) + '%' + (p.grow ? '<br>성장 +' + Math.round(p.grow * 100) + '%' : '') + '<br>' + n + '번</small>');
+  }).join('');
+  h += '<div style="margin:10px 0 4px"><b>🌿 작물 갈래</b></div>';
+  h += Object.keys(GDATA.FAMILIES).map(f => {
+    const fam = GDATA.FAMILIES[f];
+    const list = GDATA.FAMILY_CROPS[f].filter(id => CMAP[id]).map(id => CMAP[id].e).join(' ');
+    return xpRow(fam.e + ' <b>' + fam.n + '</b><br><small>' + list + '</small>', '');
+  }).join('');
+  return h;
+}
+function fdGoalHtml() {
+  let h = xpNote('거대 작물 ' + S.field.giants + '개 · 궁합 수확 ' + S.field.compH + '개 · 돌려짓기 수확 ' + S.field.rotH + '개 · 밭 개량 ' + S.field.upgrades + '번');
+  const order = GDATA.RESEARCH.slice().sort((a, b) => (fdReady(b) - fdReady(a)) || ((S.field.claim[a.id] | 0) - (S.field.claim[b.id] | 0)));
+  return h + order.map(q => {
+    const v = Math.min(q.n, fdValue(q.k)), done = S.field.claim[q.id];
+    const left = q.e + ' ' + q.t + '<br><small>💰' + SBX.fmt(q.r) + (q.sprout ? ' · 🌱+' + q.sprout : '') + ' · ' + SBX.fmt(v) + '/' + SBX.fmt(q.n) + '</small>';
+    return xpRow(left, done ? '✅' : xpBtn('fdc', q.id, '받기', !fdReady(q), 'g'));
+  }).join('');
+}
+PANEL_EXT.field = function () {
+  let h = '<div class="fdTabs">' + FD_TABS.map(t => xpBtn('fdt', t[0], t[1], false, FD.tab === t[0] ? 'g' : '')).join('') + '</div>';
+  fdRefresh();
+  h += ({ map: fdMapHtml, day: fdTaskHtml, plan: fdPlanHtml, pair: fdPairHtml, rec: fdRecordHtml, goal: fdGoalHtml }[FD.tab] || fdMapHtml)();
+  xpPanel('field', '🌾 밭 연구소 <small style="opacity:.7">💰 ' + SBX.fmt(S.money) + '</small>', h);
+  xpOn('fdt', 'field', t => { FD.tab = t; UI.box.scrollTop = 0; });
+  xpOn('fdm', 'field', i => { FD.sel = +i; });
+  xpOn('fdd', 'field', a => { fdAct(FD.sel, a); fdRefresh(); });
+  xpOn('fds', 'field', fdSmartPlant);
+  xpOn('fdsave', 'field', k => fdSavePlan(+k));
+  xpOn('fdrun', 'field', k => fdApplyPlan(+k, false));
+  xpOn('fdbuy', 'field', k => fdApplyPlan(+k, true));
+  xpOn('fdc', 'field', fdClaim);
+  xpOn('fdq', 'field', fdTaskClaim);
+  xpOn('fdtip', 'field', k => fdUseTip(+k));
+};
+// 지도를 열어 둔 동안 글자만 새로 써요 (버튼을 다시 만들면 누르던 탭이 사라져요)
+function fdMapTick() {
+  UI.box.querySelectorAll('[data-fdm]').forEach(b => { const h = fdCellHtml(+b.dataset.fdm); if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; } });
+  const t = UI.box.querySelector('.fdDetail .fdTime');
+  if (t && FD.sel >= 0) t.textContent = fdInfo(FD.sel).time;
+}
+HUB.unshift(['field', '🌾', '밭 연구소', '지도·궁합·도안']);
+HUB_DOTS.field = () => GDATA.RESEARCH.some(fdReady);
+HELP2.unshift(['🌾 밭 연구소', '🗺️ 버튼을 누르면 밭 전체를 한눈에 볼 수 있어요. 어울리는 갈래를 붙여 심으면 궁합 보너스, 지난번과 다른 갈래를 심으면 돌려짓기 보너스가 붙어요.'],
+  ['🐝 꽃가루 벌', '궁합이 맞는 밭에는 가끔 벌이 찾아와요. 벌을 누르면 그 칸의 다음 수확이 25% 비싸지고 꽃가루를 얻어요.'],
+  ['💚 날씨 취향', '갈래마다 좋아하는 날씨가 있어요. 예보를 보고 맞춰 심으면 30% 빨리 자라요. 🔍 로 확인해요.'],
+  ['👑 거대 작물', '같은 작물 4개를 2×2 네모로 심어 함께 익히면 거대 작물이 돼요. 세 번 두드려 자르면 값이 두 배! 전체 수확으로는 거둬지지 않아요.']);
+ACHS.push(
+  { id: 'fdg1', t: '첫 거대 작물', test: s => !!(s.field && s.field.giants >= 1), r: 3000 },
+  { id: 'fdp6', t: '이웃 궁합 6가지 발견', test: s => !!(s.field && Object.keys(s.field.pairs || {}).length >= 6), r: 80000 },
+  { id: 'fdgold', t: '황금 밭 만들기', test: s => !!(s.field && Object.values(s.field.grade || {}).some(g => g >= 3)), r: 1000000 }
+);
+const _fdRebirth = doRebirth;
+doRebirth = function () {
+  const r = _fdRebirth();
+  if (r) {
+    S.field.grade = {}; S.field.rotLv = {}; S.field.last = {};
+    FD.giants.slice().forEach(fdDropGiant); FD.sel = -1; fdCloseCard(); fdRefresh(); fdRefreshFrames(); persist();
+  }
+  return r;
+};
+
+/* ============================================================
+   🌾 밭 연구소 (6) 화면 정리 · 처음 하는 사람 안내 · 매 프레임
+   - 왼쪽 알림은 한 줄로 묶고, 오른쪽 버튼은 두 칸씩, 아래 씨앗 줄은 조이스틱을 비켜요
+   ============================================================ */
+const FD_CSS = `
+#joy{width:116px;height:116px;left:18px;bottom:calc(52px + env(safe-area-inset-bottom))}#joy i{left:35px;top:35px}
+#fdLeft{position:absolute;left:8px;top:8px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:min(46vw,330px);pointer-events:none}
+#fdLeft>.chip,#fdLeft .fdRow>.chip{position:static}
+#fdLeft .fdSky{line-height:1.45;font-size:12px}#fdLeft .fdSky div:first-child{font-size:13px}
+.fdRow{display:flex;gap:4px;flex-wrap:wrap}.fdHide{display:none!important}
+#fdRight{position:absolute;right:8px;top:8px;z-index:7;display:grid;grid-template-columns:repeat(6,26px);gap:5px}
+#fdRight>.btn{grid-column:span 3;min-height:44px;padding:6px 2px;font-size:14px;white-space:nowrap}
+#fdRight>.btn.wide{grid-column:span 6}#fdRight>.btn.third{grid-column:span 2;font-size:18px}
+#fdBar{position:absolute;left:146px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:7;display:flex;gap:6px;overflow-x:auto;padding:4px;touch-action:pan-x}
+#fdBar::before,#fdBar::after{content:'';margin:auto}#fdBar>.btn{flex:0 0 auto;min-height:54px}
+body.fdPanel #toast{top:auto;bottom:4px}body.fdCardOn #toast{top:6px}body.fdPanel #banner{top:30px;font-size:19px}body.fdPanel #banner small{display:none}
+.fdGlow{animation:fdGlow .9s ease-in-out infinite alternate}@keyframes fdGlow{from{box-shadow:0 0 0 0 #fde047}to{box-shadow:0 0 0 6px #fde04788}}
+.fdPop{animation:fdPop .35s}@keyframes fdPop{40%{transform:scale(1.14);color:#fde047}}
+#fdCard{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));width:min(340px,52vw);max-height:56vh;overflow:auto;z-index:8;display:none;background:#111a33f2;border:2px solid #ffffff44;border-radius:14px;padding:9px 10px;font-size:13px;line-height:1.55;touch-action:pan-y}
+.fdHead{display:flex;justify-content:space-between;align-items:center;gap:6px}.fdHead .btn{min-width:44px;min-height:40px;padding:4px}
+.fdTime{color:#fde68a;font-weight:800}.fdActs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.fdActs .btn{flex:1 1 auto;min-height:44px;font-size:13px;padding:6px 8px}
+.fdTabs{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-bottom:8px}.fdTabs .btn{min-height:44px;padding:4px 0!important}
+.fdTip{display:block;width:100%;min-height:44px;margin:0 0 5px;padding:6px 10px;border:2px solid #38bdf866;border-radius:10px;background:#0c4a6e;color:#fff;font-weight:800;font-size:12px;text-align:left}
+.fdMap{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.fdMap button{min-height:48px;border:3px solid #ffffff22;border-radius:9px;background:#7a5030;color:#fff;font-size:20px;font-weight:800;padding:1px;line-height:1.15}
+.fdMap button small{display:block;font-size:10px}.fdMap button.lock{background:#334155}.fdMap button.sel{outline:3px solid #ff4fd8}
+.fdDetail{margin-top:8px;padding:8px 10px;border-radius:10px;background:#ffffff12;font-size:13px;line-height:1.6}
+#fdCoach{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));width:min(330px,50vw);z-index:8;display:none;background:#0c4a6ef2;border:2px solid #38bdf8;border-radius:14px;padding:9px 11px;font-size:13px;line-height:1.5}`;
+function fdLayoutHud() {
+  const hud = document.getElementById('hud');
+  const css = document.createElement('style'); css.textContent = FD_CSS; document.head.appendChild(css);
+  // 왼쪽: 돈·가방 / 하늘(날씨·계절·예보) / 축제 / 다음 목표
+  const left = el('div', { id: 'fdLeft' }), row = el('div', { className: 'fdRow' }), sky = el('div', { className: 'chip fdSky' });
+  [UI.money, UI.bag].forEach(c => { c.style.cssText = 'font-size:15px'; row.appendChild(c); });
+  [UI.weather, UI.season, UI.fore].forEach(c => { c.className = ''; c.style.cssText = ''; sky.appendChild(c); });
+  left.append(row, sky);
+  if (UI.fest) { UI.fest.style.cssText = 'font-size:12px;pointer-events:auto;cursor:pointer'; UI.fest.onclick = () => { if (!UI.cur) openPanel('fest'); }; left.appendChild(UI.fest); }
+  if (gdChip) { gdChip.style.cssText = 'font-size:11px;line-height:1.4;pointer-events:auto;cursor:pointer;display:none'; left.appendChild(gdChip); }
+  UI.stock.classList.add('fdHide'); UI.pets.classList.add('fdHide');
+  hud.appendChild(left);
+  // 오른쪽: 자주 쓰는 것만 두고 기록·설정은 메뉴 안으로
+  const col = UI.btnShop.parentElement, small = UI.btnQ.parentElement;
+  col.id = 'fdRight'; col.style.cssText = '';
+  UI.btnLook = el('button', { className: 'btn third', title: '밭 살펴보기' }, '🔍');
+  UI.btnMap = el('button', { className: 'btn third', title: '밭 지도' }, '🗺️');
+  UI.btnQ.className = 'btn third'; UI.btnQ.style.cssText = '';
+  [UI.btnShop, UI.btnMenu, UI.btnSell, UI.btnHA, UI.btnPA, UI.btnQ, UI.btnLook, UI.btnMap].forEach(b => { if (b) col.appendChild(b); });
+  [UI.btnShop, UI.btnMenu, UI.btnHA, UI.btnPA].forEach(b => { b.style.padding = ''; b.style.width = ''; });
+  UI.btnSell.classList.add('wide');
+  small.remove();
+  UI.btnLook.onclick = fdToggleLook;
+  UI.btnMap.onclick = () => { FD.tab = 'map'; FD.sel = -1; openPanel('field'); };
+  if (CH.chip) CH.chip.style.top = '214px';
+  if (CB.chip) CB.chip.style.top = '262px';
+  UI.bar.id = 'fdBar'; UI.bar.style.cssText = '';
+  FD.card = el('div', { id: 'fdCard' });
+  hud.appendChild(FD.card);
+}
+// 하단 바는 내용이 바뀔 때만 다시 그려요 (매초 새로 만들면 누르는 순간 버튼이 사라져요)
+const _fdBar = refreshBar;
+refreshBar = function () {
+  const real = UI.bar, tmp = document.createElement('div');
+  UI.bar = tmp;
+  try { _fdBar(); } finally { UI.bar = real; }
+  const html = tmp.innerHTML;
+  if (html === FD.barHtml) return;
+  FD.barHtml = html;
+  const x = real.scrollLeft;
+  real.replaceChildren(...tmp.childNodes);
+  real.scrollLeft = x;
+};
+// 처음 몇 번은 어느 밭을 누를지 화살표로 알려 줘요
+function fdArrowTarget() {
+  if (S.harvested >= 6 || S.rebirth || UI.cur || FD.cardPlot >= 0) return -1;
+  for (let i = 0; i < S.unlocked; i++) if (S.plots[i] && prog(S.plots[i]) >= 1) return i;
+  if ((S.seeds[S.sel] | 0) > 0) for (let i = 0; i < S.unlocked; i++) if (!S.plots[i]) return i;
+  return -1;
+}
+function fdGuide() {
+  if (!FD.arrow) {
+    FD.arrow = new T.Mesh(new T.ConeGeometry(0.45, 0.9, 8), new T.MeshBasicMaterial({ color: 0xffe14a }));
+    FD.arrow.rotation.x = Math.PI; scene.add(FD.arrow);
+  }
+  const i = fdArrowTarget();
+  FD.arrow.visible = i >= 0;
+  if (i >= 0) FD.arrow.position.set(tiles[i].position.x, 2.6 + Math.sin(performance.now() / 180) * 0.25, tiles[i].position.z);
+}
+function fdHints() {
+  const idle = !S.plots.some(Boolean) && !(S.seeds[S.sel] | 0);
+  UI.btnSell.classList.toggle('fdGlow', S.bag.length > 0 && S.harvested < 12);
+  UI.btnShop.classList.toggle('fdGlow', idle && !S.bag.length && S.money >= CROPS[0].price);
+  if (S.money > FD.money) { UI.money.classList.remove('fdPop'); void UI.money.offsetWidth; UI.money.classList.add('fdPop'); }
+  FD.money = S.money;
+}
+TICK_HOOKS.push(function (dt) {
+  fdFxStep(dt); fdGiantStep(dt); fdGuide(); fdBeeStep(dt);
+  const open = !!UI.cur;
+  if (open !== FD.panelOn) { FD.panelOn = open; document.body.classList.toggle('fdPanel', open); if (open) fdCloseCard(); }
+  const want = P.z > 0 && Math.abs(P.x) < 6 ? 0.25 : 1;
+  stand.material.opacity += (want - stand.material.opacity) * Math.min(1, dt * 6);
+  roof.material.opacity = stand.material.opacity;
+  FD.t += dt;
+  if (FD.t < 0.4) return;
+  const step = FD.t; FD.t = 0;
+  fdRefresh(); fdUpdateGiants(step); fdSignSync(); fdHints(); fdWeatherWatch(); fdPaintCard();
+  if (UI.cur === 'field' && FD.tab === 'map') fdMapTick();
+  // 수호전 아래 줄이 왼쪽 아래 IB 버튼에 가리지 않게 비켜요
+  if (TD.on && TDUI.bar && TDUI.bar.style.paddingLeft !== '92px') TDUI.bar.style.paddingLeft = '92px';
+});
+START_HOOKS.push(function () {
+  fdLayoutHud(); fdRefresh(); fdRefreshFrames(); fdSignSync();
+  FD.money = S.money;
+  // 처음 화면에서 내 밭이 잘 보이는 자리에 서요
+  P.z = Math.max(-6, Math.min(8, -10.25 + Math.ceil(S.unlocked / COLS) * 2.5 + 2));
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !UI.cur) fdToggleLook(); });
+});
+Object.assign(window.__gardenTest, { FD, fdInfo, fdAct, fdChop, fdUpgrade, fdBuyPlot, fdSavePlan, fdApplyPlan, fdSmartPlant, fdClaim, fdShowCard, fdCloseCard, fdToggleLook, fdRefresh, fdUpdateGiants, fdGiantAt, fdSellMul, fdPlanShort, buildPlant, PLANT_SHAPES, tap, harvest, harvestAll, plantAt, refreshBar, persist, doRebirth, P });
+
+/* ============================================================
+   🌾 밭 연구소 (7) 오늘의 밭 과제: 날마다 세 가지. 밭 모양을 바꿔 가며 풀어요
+   - 모양 과제는 조건을 갖춘 순간에, 횟수 과제는 오늘 한 만큼으로 판정해요
+   ============================================================ */
+function fdFacts() {
+  const board = fdBoard(), live = board.filter(Boolean);
+  let comp = 0;
+  board.forEach((id, i) => { if (id && (FD.comp[i] || FD_NONE).keys.length) comp++; });
+  return {
+    comp, full: live.length >= S.unlocked ? live.length : 0,
+    fams: new Set(live.map(GDATA.familyOf)).size, square: GDATA.squares(board, COLS).length,
+    flower: live.filter(id => GDATA.familyOf(id) === 'flower').length,
+    keys: new Set(board.reduce((a, id, i) => (id ? a.concat((FD.comp[i] || FD_NONE).keys) : a), [])).size
+  };
+}
+const fdTask = id => GDATA.TASKS.find(t => t.id === id);
+// 날짜를 씨앗값 삼아 서로 다른 갈래의 과제 세 개를 골라요
+function fdTaskIds(date) {
+  let seed = dayNum(date);
+  const rnd = n => { seed = (seed * 48271 + 13) % 2147483647; return seed % n; };
+  return ['shape', 'mix', 'count'].map(group => {
+    const list = GDATA.TASKS.filter(t => t.group === group);
+    return list[rnd(list.length)].id;
+  });
+}
+function fdDay() {
+  const d = today(), f = S.field;
+  if (!f.day || f.day.date !== d) f.day = { date: d, base: { rotH: f.rotH, compH: f.compH, giants: f.giants, planned: f.planned }, done: {}, bonus: false };
+  return f.day;
+}
+function fdTaskValue(t) {
+  if (t.group === 'count') return Math.max(0, (S.field[t.k] | 0) - (fdDay().base[t.k] | 0));
+  return fdFacts()[t.k] | 0;
+}
+const fdTaskReady = t => !fdDay().done[t.id] && fdTaskValue(t) >= t.n;
+function fdTaskClaim(id) {
+  const t = fdTask(id), day = fdDay();
+  if (!t || !fdTaskIds(day.date).includes(id) || !fdTaskReady(t)) return false;
+  day.done[id] = 1;
+  const v = dayMoney(t.r);
+  S.money += v;
+  let msg = '📅 ' + t.t + ' 완료! 💰 ' + SBX.fmt(v);
+  if (!day.bonus && fdTaskIds(day.date).every(x => day.done[x])) {
+    day.bonus = true;
+    const f = S.field;
+    f.streak = f.lastFull && dayNum(day.date) - dayNum(f.lastFull) === 1 ? f.streak + 1 : 1;
+    f.lastFull = day.date;
+    const extra = dayMoney(1500 + 300 * Math.min(7, f.streak));
+    S.money += extra; msg += ' · 세 개 모두! +' + SBX.fmt(extra);
+    if (f.streak % 7 === 0) { S.sprouts++; msg += ' · 🌱 +1'; }
+  }
+  persist(); refreshBar(); Snd.sell(); SBX.toast(msg, '#fde047');
+  return true;
+}
+function fdTaskHtml() {
+  const day = fdDay();
+  let h = xpNote('날마다 새 과제 3개. 세 개를 모두 하면 덤 · 7일 연속이면 🌱 새싹 (지금 연속 ' + (S.field.streak | 0) + '일)');
+  h += fdTaskIds(day.date).map(id => {
+    const t = fdTask(id), done = day.done[id], v = done ? t.n : Math.min(t.n, fdTaskValue(t));
+    return xpRow(t.e + ' ' + t.t + '<br><small>💰' + SBX.fmt(dayMoney(t.r)) + ' · ' + v + '/' + t.n + '</small>', done ? '✅' : xpBtn('fdq', id, '받기', !fdTaskReady(t), 'g'));
+  }).join('');
+  return h;
+}
+
+/* ============================================================
+   🌾 밭 연구소 (8) 거대 작물 품평회: 자를 때마다 무게를 재고 작물별 최고 기록을 남겨요
+   - 개량한 밭과 궁합이 좋을수록 무거워요. 메달 하나마다 판매가 +0.2%
+   ============================================================ */
+const fdMedals = kg => GDATA.MEDALS.filter(m => kg >= m.kg).length;
+const fdMedalTotal = () => Object.keys(S.field.records).reduce((a, id) => a + fdMedals(+S.field.records[id] || 0), 0);
+SELL_MULS.push(() => 1 + 0.002 * fdMedalTotal());
+function fdWeigh(g, total) {
+  let bonus = 0;
+  g.cells.forEach(i => { const c = FD.comp[i] || FD_NONE; bonus += fdGrade(i) * 1.2 + (c.keys.length ? 1.5 : 0) + fdRot(i) * 0.4; });
+  const kg = Math.round((6 + Math.random() * Math.random() * 40 + bonus) * 10) / 10;
+  const old = +S.field.records[g.id] || 0;
+  if (kg <= old) return { kg, best: old, fresh: false, prize: 0 };
+  S.field.records[g.id] = kg;
+  // 새 메달은 작물마다 한 번만 상금을 줘요
+  let prize = 0;
+  GDATA.MEDALS.slice(fdMedals(old), fdMedals(kg)).forEach(m => { prize += Math.floor(total * m.pay); });
+  S.money += prize;
+  return { kg, best: kg, fresh: true, prize };
+}
+function fdRecordHtml() {
+  const ids = Object.keys(S.field.records).filter(id => CMAP[id]).sort((a, b) => S.field.records[b] - S.field.records[a]);
+  let h = xpNote('메달 ' + fdMedalTotal() + '개 · 판매가 +' + (fdMedalTotal() * 0.2).toFixed(1) + '% · ' + GDATA.MEDALS.map(m => m.e + m.kg + 'kg').join(' '));
+  if (!ids.length) return h + xpRow('👑 아직 기록이 없어요<br><small>같은 작물 4개를 2×2 네모로 심고 다 자랄 때까지 기다려 보세요</small>', '');
+  return h + ids.map((id, rank) => {
+    const kg = +S.field.records[id], n = fdMedals(kg), next = GDATA.MEDALS[n];
+    return xpRow((rank + 1) + '위 ' + CMAP[id].e + ' <b>' + CMAP[id].n + '</b><br><small>' + (next ? '다음 ' + next.e + ' 까지 ' + (Math.round((next.kg - kg) * 10) / 10) + 'kg' : '모든 메달 획득!') + '</small>', '<b>' + kg.toFixed(1) + 'kg</b><br>' + (GDATA.MEDALS.slice(0, n).map(m => m.e).join('') || '—'));
+  }).join('');
+}
+
+/* ============================================================
+   🌾 밭 연구소 (9) 밭 조언: 지금 밭에서 바로 할 수 있는 일을 세 가지까지 알려 줘요
+   ============================================================ */
+function fdNearSquare(board) {
+  for (let i = 0; i + COLS + 1 < S.unlocked; i++) {
+    if (i % COLS === COLS - 1) continue;
+    const cells = [i, i + 1, i + COLS, i + COLS + 1];
+    const empty = cells.filter(j => !board[j] && !S.weeds[j]), ids = cells.filter(j => board[j]).map(j => board[j]);
+    if (empty.length === 1 && ids.length === 3 && ids.every(x => x === ids[0]) && (S.seeds[ids[0]] | 0) > 0) return { i: empty[0], id: ids[0] };
+  }
+  return null;
+}
+function fdTips() {
+  const board = fdBoard(), tips = [];
+  const bug = S.plots.findIndex((p, i) => p && i < S.unlocked && p.bug);
+  if (bug >= 0) tips.push({ i: bug, t: '🐞 벌레가 성장을 늦추고 있어요. 눌러서 살펴보세요' });
+  const weed = Object.keys(S.weeds).find(k => S.weeds[k] && +k < S.unlocked);
+  if (weed !== undefined) tips.push({ i: +weed, t: '🌿 잡초가 난 밭은 심을 수 없어요. 뽑아 주세요' });
+  const sq = fdNearSquare(board);
+  if (sq) tips.push({ i: sq.i, sel: sq.id, t: '👑 ' + CMAP[sq.id].e + CMAP[sq.id].n + ' 한 칸만 더 심으면 거대 작물 네모!' });
+  const seeds = Object.keys(S.seeds).filter(id => CMAP[id] && (S.seeds[id] | 0) > 0);
+  for (let i = 0; i < S.unlocked && seeds.length; i++) {
+    if (board[i] || S.weeds[i]) continue;
+    const id = fdBestSeed(board, i, seeds);
+    board[i] = id;
+    const c = GDATA.companion(board, COLS, i);
+    board[i] = null;
+    if (!c.keys.length) continue;
+    const p = GDATA.PAIR_MAP[c.keys[0]];
+    tips.push({ i, sel: id, t: '🤝 여기에 ' + CMAP[id].e + CMAP[id].n + '을(를) 심으면 ' + (S.field.pairs[p.key] ? p.n : '새 궁합') + '!' });
+    break;
+  }
+  let cheap = -1;
+  for (let i = 0; i < S.unlocked; i++) { const c = fdUpCost(i); if (c && c <= S.money * 0.3 && (cheap < 0 || c < fdUpCost(cheap))) cheap = i; }
+  if (cheap >= 0) tips.push({ i: cheap, t: '⬆️ 밭을 개량하면 계속 빨리 자라요 (💰' + SBX.fmt(fdUpCost(cheap)) + ')' });
+  if (tips.length < 3 && !seeds.length && board.some(x => !x)) tips.push({ i: -1, t: '🛒 씨앗이 떨어졌어요. 상점에서 사 오세요' });
+  return tips.slice(0, 3);
+}
+function fdTipHtml() {
+  FD.tips = fdTips();
+  return FD.tips.map((t, k) => '<button class="fdTip" data-fdtip="' + k + '">' + t.t + '</button>').join('');
+}
+function fdUseTip(k) {
+  const t = FD.tips && FD.tips[k];
+  if (!t) return false;
+  if (t.i < 0) { openPanel('shop'); return true; }
+  FD.sel = t.i;
+  if (t.sel && (S.seeds[t.sel] | 0) > 0) { S.sel = t.sel; tool = 'seed'; refreshBar(); }
+  return true;
+}
+HUB_DOTS.field = () => GDATA.RESEARCH.some(fdReady) || fdTaskIds(today()).some(id => fdTaskReady(fdTask(id)));
+ACHS.push(
+  { id: 'fdm10', t: '품평회 메달 10개', test: s => !!(s.field && Object.values(s.field.records || {}).reduce((a, kg) => a + fdMedals(+kg || 0), 0) >= 10), r: 500000 },
+  { id: 'fdd7', t: '밭 과제 7일 연속', test: s => !!(s.field && s.field.streak >= 7), r: 2000000 }
+);
+Object.assign(window.__gardenTest, { fdFacts, fdTaskIds, fdDay, fdTaskClaim, fdTaskValue, fdWeigh, fdMedalTotal, fdTips, fdUseTip });
+
+/* ============================================================
+   🌾 밭 연구소 (10) 갈래별 좋아하는 날씨: 날씨에 맞춰 심으면 더 빨리 자라요
+   ============================================================ */
+const fdLikes = (id, w) => (GDATA.LIKES[GDATA.familyOf(id)].w || []).includes(w);
+GROW_MULS.push((i, pl) => (pl && fdLikes(pl.s, weather.t) ? 1 + GDATA.LIKE_GROW : 1));
+function fdWeatherNote(id) {
+  const like = GDATA.LIKES[GDATA.familyOf(id)];
+  const names = like.w.map(w => WEATHERS[w].n.split(' (')[0]).join(' ');
+  return fdLikes(id, weather.t) ? '💚 지금 날씨를 좋아해요! <small>성장 +' + Math.round(GDATA.LIKE_GROW * 100) + '%</small>' : '<small>좋아하는 날씨: ' + names + ' — ' + like.why + '</small>';
+}
+// 날씨가 바뀌면 신나 하는 밭이 몇 칸인지 알려 줘요
+let fdLastWeather = 'clear';
+function fdWeatherWatch() {
+  if (weather.t === fdLastWeather) return;
+  fdLastWeather = weather.t;
+  const happy = S.plots.reduce((a, p, i) => (p && i < S.unlocked && prog(p) < 1 && fdLikes(p.s, weather.t) ? a.concat(i) : a), []);
+  if (!happy.length) return;
+  happy.forEach(i => fdBurst(i, 0x86efac, 3, 2));
+  setTimeout(() => SBX.toast('💚 지금 날씨를 좋아하는 작물 ' + happy.length + '칸이 더 빨리 자라요', '#86efac'), 2800);
+}
+
+/* ============================================================
+   🌾 밭 연구소 (11) 꽃가루 벌: 궁합 밭에 가끔 벌이 찾아와요
+   - 벌을 누르면 그 칸의 다음 수확이 +25%, 꽃가루도 하나 얻어요
+   ============================================================ */
+const BEE = { s: null, i: -1, t: 0, next: 35, plot: null };
+const fdBeeSpots = () => S.plots.reduce((a, p, i) => (p && i < S.unlocked && !p.bee && !fdGiantAt(i) && (FD.comp[i] || FD_NONE).keys.length ? a.concat(i) : a), []);
+function fdBeeSpawn() {
+  const spots = fdBeeSpots();
+  if (BEE.i >= 0 || !spots.length) return false;
+  if (!BEE.s) {
+    BEE.s = emojiSprite('🐝'); BEE.s.scale.set(1.3, 1.3, 1); scene.add(BEE.s);
+    xpTappable(BEE.s, fdBeeCatch);
+  }
+  BEE.i = pick(spots); BEE.plot = S.plots[BEE.i]; BEE.t = 14; BEE.s.visible = true;
+  return true;
+}
+function fdBeeLeave() {
+  BEE.i = -1; BEE.plot = null; BEE.next = rand(40, 75);
+  if (BEE.s) { BEE.s.visible = false; BEE.s.position.set(0, -20, 0); }
+}
+function fdBeeCatch() {
+  if (BEE.i < 0 || S.plots[BEE.i] !== BEE.plot) return false;
+  BEE.plot.bee = 1; S.field.bees++;
+  S.mats.pollen = (S.mats.pollen | 0) + 1;
+  fdBurst(BEE.i, 0xffe14a, 12, 3);
+  SBX.toast('🐝 꽃가루를 묻혔어요! 이 칸 다음 수확 +25% · 🌼 +1', '#fde047');
+  Snd.hatch(); fdBeeLeave(); persist();
+  return true;
+}
+function fdBeeStep(dt) {
+  if (BEE.i < 0) {
+    BEE.next -= dt;
+    if (BEE.next <= 0 && !fdBeeSpawn()) BEE.next = 15;
+    return;
+  }
+  BEE.t -= dt;
+  if (BEE.t <= 0 || S.plots[BEE.i] !== BEE.plot) { fdBeeLeave(); return; }
+  const p = tiles[BEE.i].position, a = performance.now() / 420;
+  BEE.s.position.set(p.x + Math.sin(a) * 0.9, 2.3 + Math.sin(a * 3) * 0.2, p.z + Math.cos(a) * 0.7);
+}
+HARVEST_HOOKS.push((i, c, m, v) => {
+  const pl = S.plots[i];
+  if (!pl || !pl.bee) return v;
+  pl.bee = 0;
+  return Math.floor(v * 1.25);
+});
+Object.assign(window.__gardenTest, { BEE, fdBeeSpawn, fdBeeCatch, fdLikes });
+
+/* ============================================================
+   🌾 밭 연구소 (12) 처음 배우기: 때가 되면 짧은 안내를 한 번씩만 보여 줘요
+   - "보러 가기"를 누르면 그 화면으로 바로 가요
+   ============================================================ */
+const FD_COACH = [
+  { id: 'look', e: '🔍', t: '밭 살펴보기', tip: '🔍 버튼을 켜고 밭을 누르면 남은 시간과 보너스를 볼 수 있어요.', when: () => S.planted >= 3, go: () => { if (tool !== 'look') fdToggleLook(); } },
+  { id: 'comp', e: '🤝', t: '이웃 궁합', tip: '당근 옆에 상추처럼, 어울리는 갈래를 붙여 심으면 더 비싸게 팔려요.', when: () => S.harvested >= 5 && !fdFound(), go: () => { FD.tab = 'pair'; openPanel('field'); } },
+  { id: 'day', e: '📅', t: '오늘의 밭 과제', tip: '날마다 새 과제 세 개가 생겨요. 풀면 골드를 받아요.', when: () => S.harvested >= 12, go: () => { FD.tab = 'day'; openPanel('field'); } },
+  { id: 'giant', e: '👑', t: '거대 작물', tip: '같은 작물 4개를 네모(2×2)로 심고 모두 익혀 보세요. 하나로 합쳐져요!', when: () => S.harvested >= 25 && S.unlocked >= 8 && !S.field.giants, go: () => { FD.tab = 'map'; openPanel('field'); } },
+  { id: 'up', e: '⬆️', t: '밭 개량', tip: '밭 지도에서 칸을 골라 퇴비 밭으로 바꾸면 그 칸은 계속 빨리 자라요.', when: () => S.money >= GDATA.GRADES[1].cost * 2 && !S.field.upgrades, go: () => { FD.tab = 'map'; FD.sel = 0; openPanel('field'); } }
+];
+const COACH = { box: null, cur: null, wait: 8 };
+function fdCoachNext() { return FD_COACH.find(c => !S.field.coach[c.id] && c.when()); }
+function fdCoachClose(go) {
+  const c = COACH.cur;
+  if (!c) return;
+  S.field.coach[c.id] = 1; COACH.cur = null; COACH.wait = 45;
+  COACH.box.style.display = 'none';
+  persist();
+  if (go) c.go();
+}
+function fdCoachShow(c) {
+  if (!COACH.box) {
+    COACH.box = el('div', { id: 'fdCoach' });
+    document.getElementById('hud').appendChild(COACH.box);
+  }
+  COACH.cur = c;
+  COACH.box.innerHTML = '<b>' + c.e + ' ' + c.t + '</b><br>' + c.tip + '<div class="fdActs"><button class="btn g" data-go>보러 가기</button><button class="btn" data-ok>알겠어요</button></div>';
+  COACH.box.querySelector('[data-go]').onclick = () => fdCoachClose(true);
+  COACH.box.querySelector('[data-ok]').onclick = () => fdCoachClose(false);
+  COACH.box.style.display = 'block';
+}
+TICK_HOOKS.push(function (dt) {
+  if (!FD.card) return;
+  if (COACH.cur) { COACH.box.style.display = UI.cur || FD.cardPlot >= 0 ? 'none' : 'block'; return; }
+  COACH.wait -= dt;
+  if (COACH.wait > 0 || UI.cur || FD.cardPlot >= 0) return;
+  COACH.wait = 3;
+  const c = fdCoachNext();
+  if (c) fdCoachShow(c);
+});
+// 씨앗이 없을 때 카드에서 바로 사요 (상점과 같은 값·재고)
+function fdBuySeed(id, n) {
+  const c = CMAP[id];
+  const can = Math.min(n, stockOf(id), Math.floor(S.money / c.price));
+  if (can < 1) { SBX.toast('씨앗을 살 수 없어요 (골드나 재고 확인)'); Snd.no(); return 0; }
+  S.money -= c.price * can; S.stock[id] -= can; S.seeds[id] = (S.seeds[id] | 0) + can;
+  SBX.toast('🛒 ' + c.e + ' ' + c.n + ' 씨앗 ' + can + '개를 샀어요', '#86efac');
+  Snd.plant(); persist(); refreshBar();
+  return can;
+}
+Object.assign(window.__gardenTest, { COACH, fdCoachShow, fdCoachNext, fdCoachClose, fdBuySeed });
+
+{const _ib=harvest;harvest=function(){const r=_ib.apply(this,arguments);try{r&&window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
 if (window.SBXAD) { const adR = () => Math.max(500, Math.round((S.earned || 0) * 0.01)); SBXAD.mount({ game: 'garden', ib:{gain:m=>{const r=Math.round(adR()*m);S.money+=r;persist();return '💰 +'+SBX.fmt(r)},lose:m=>{const r=Math.min(S.money,Math.round(adR()*m));S.money-=r;persist();return r?'💰 -'+SBX.fmt(r):''}}, text: () => '💰 ' + SBX.fmt(adR()), give: () => { const r = adR(); S.money += r; persist(); return '💰 ' + SBX.fmt(r) + ' 받았어요!'; } }); }
 

@@ -1,5 +1,5 @@
 /* ============================================================
-   🌱 정원 가꾸기 — 자료 모음: 뿌리 동굴 · 조경 의뢰
+   🌱 정원 가꾸기 — 자료 모음: 뿌리 동굴 · 조경 의뢰 · 밭 연구소
    garden.js 보다 먼저 불러와요. 여기에는 화면이나 저장을 건드리지 않는
    자료와 계산 규칙만 둬요.
    ============================================================ */
@@ -230,5 +230,148 @@ window.GARDEN_DATA = (function () {
     c01: [23, 27], c02: [28, 33], c03: [26, 31], c04: [30, 36], c05: [34, 40], c06: [45, 53], c07: [40, 48], c08: [46, 54], c09: [51, 61], c10: [46, 55], c11: [42, 51], c12: [47, 56], c13: [80, 95], c14: [53, 64], c15: [74, 89], c16: [68, 81], c17: [81, 96], c18: [88, 105], c19: [61, 73], c20: [99, 119]
   };
 
-  return { ZONES, FOES, GEARS, ITEMS, EVENTS, PIECES, CLIENTS, STARS, sides, diags, cellScore, boardScore, ruleOk, ruleText };
+  // ---------- 밭 연구소: 작물 갈래 ----------
+  const FAMILIES = {
+    root: { n: '뿌리채소', e: '🥕', tip: '흙 속을 풀어 줘요' },
+    veg: { n: '열매채소', e: '🍅', tip: '햇볕을 좋아해요' },
+    leaf: { n: '잎채소', e: '🥬', tip: '흙을 촉촉하게 덮어요' },
+    berry: { n: '베리·덩굴', e: '🍓', tip: '낮게 퍼지며 자라요' },
+    fruit: { n: '나무열매', e: '🍎', tip: '커다란 그늘을 만들어요' },
+    flower: { n: '꽃', e: '🌼', tip: '벌과 나비를 불러요' },
+    grain: { n: '곡식·콩', e: '🌽', tip: '바람을 막고 흙에 양분을 줘요' },
+    magic: { n: '신비 작물', e: '✨', tip: '이상한 기운이 감돌아요' }
+  };
+  const FAMILY_CROPS = {
+    root: ['carrot', 'potato', 'onion', 'garlic', 'ginger'],
+    veg: ['tomato', 'pump', 'cucumber', 'eggplant', 'pepper', 'melon'],
+    leaf: ['lettuce', 'broccoli', 'tea', 'bamboo', 'cactus', 'clover', 'maple'],
+    berry: ['straw', 'blue', 'grape', 'kiwi', 'cherry', 'dragon', 'pine'],
+    fruit: ['apple', 'peach', 'pear', 'lemon', 'orange', 'mango', 'coco', 'olive', 'chestnut', 'worldleaf'],
+    flower: ['daff', 'lotus', 'sakura', 'sunflow', 'sugar', 'ember', 'snowfl', 'moonf', 'aurorafl'],
+    grain: ['corn', 'peanut', 'pea', 'rice', 'coffee', 'cacao'],
+    magic: ['mush', 'crystal', 'starf', 'comet', 'timef', 'galaxy', 'voidf', 'godf']
+  };
+  const FAMILY_OF = {};
+  Object.keys(FAMILY_CROPS).forEach(f => FAMILY_CROPS[f].forEach(id => { FAMILY_OF[id] = f; }));
+  // 교배종처럼 목록에 없는 작물은 신비 작물로 봐요
+  const familyOf = id => FAMILY_OF[id] || 'magic';
+  // 밭에 서는 모양. 없으면 갈래와 같은 이름의 모양을 써요
+  const SHAPE_OF = { pump: 'gourd', melon: 'gourd', cactus: 'cactus', bamboo: 'bamboo', pine: 'gourd', mush: 'mushroom', crystal: 'gem', starf: 'gem', comet: 'gem', sunflow: 'sun', lotus: 'lotus', corn: 'grain' };
+  const shapeOf = id => SHAPE_OF[id] || familyOf(id);
+
+  // ---------- 밭 연구소: 이웃 궁합 ----------
+  // 상하좌우로 붙은 두 갈래가 맞으면 둘 다 보너스. sell: 판매가, grow: 성장 속도
+  const PAIRS = [
+    { a: 'root', b: 'leaf', n: '촉촉 덮개', sell: 0.04, grow: 0.08, why: '잎이 흙을 덮어 뿌리가 마르지 않아요.' },
+    { a: 'veg', b: 'flower', n: '벌 마중', sell: 0.10, grow: 0, why: '꽃에 온 벌이 열매도 맺어 줘요.' },
+    { a: 'berry', b: 'flower', n: '달콤 꽃길', sell: 0.09, grow: 0.02, why: '꽃향기를 머금은 베리는 더 달아요.' },
+    { a: 'grain', b: 'root', n: '흙 살림', sell: 0.03, grow: 0.10, why: '콩과 곡식이 흙에 양분을 남겨요.' },
+    { a: 'grain', b: 'veg', n: '바람막이', sell: 0.06, grow: 0.05, why: '키 큰 곡식이 센 바람을 막아 줘요.' },
+    { a: 'fruit', b: 'leaf', n: '나무 그늘 밭', sell: 0.07, grow: 0.04, why: '잎채소는 살짝 그늘진 곳을 좋아해요.' },
+    { a: 'fruit', b: 'flower', n: '과수원 꽃잔치', sell: 0.10, grow: 0.02, why: '꽃가루받이가 잘되어 열매가 커져요.' },
+    { a: 'berry', b: 'grain', n: '덩굴 지지대', sell: 0.05, grow: 0.07, why: '덩굴이 곧은 줄기를 타고 올라가요.' },
+    { a: 'leaf', b: 'veg', n: '사이좋은 텃밭', sell: 0.05, grow: 0.05, why: '뿌리 깊이가 달라 다투지 않아요.' },
+    { a: 'root', b: 'berry', n: '땅속 친구', sell: 0.06, grow: 0.04, why: '낮게 퍼진 덩굴 밑에서 뿌리가 쉬어요.' },
+    { a: 'magic', b: 'flower', n: '요정의 고리', sell: 0.12, grow: 0.03, why: '꽃 곁에서 신비한 빛이 더 밝아져요.' },
+    { a: 'magic', b: 'fruit', n: '전설의 과수원', sell: 0.10, grow: 0.06, why: '오래된 나무가 신비한 기운을 붙잡아요.' }
+  ];
+  const pairKey = (a, b) => (a < b ? a + '+' + b : b + '+' + a);
+  const PAIR_MAP = {};
+  PAIRS.forEach(p => { p.key = pairKey(p.a, p.b); PAIR_MAP[p.key] = p; });
+  const COMP_CAP = { sell: 0.24, grow: 0.2 };
+  // board[i] 는 작물 id 또는 null. 같은 궁합은 여러 번 붙어도 한 번만 세요
+  function companion(board, cols, i) {
+    const out = { sell: 0, grow: 0, keys: [] };
+    if (!board[i]) return out;
+    const x = i % cols, y = Math.floor(i / cols), mine = familyOf(board[i]);
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => {
+      const a = x + dx, b = y + dy, j = b * cols + a;
+      if (a < 0 || a >= cols || b < 0 || !board[j]) return;
+      const p = PAIR_MAP[pairKey(mine, familyOf(board[j]))];
+      if (!p || out.keys.includes(p.key)) return;
+      out.keys.push(p.key); out.sell += p.sell; out.grow += p.grow;
+    });
+    out.sell = Math.min(COMP_CAP.sell, out.sell); out.grow = Math.min(COMP_CAP.grow, out.grow);
+    return out;
+  }
+  // 같은 작물 2×2 네모를 찾아요 (왼쪽 위 칸부터, 겹치지 않게)
+  function squares(board, cols) {
+    const used = new Set(), out = [];
+    for (let i = 0; i + cols + 1 < board.length; i++) {
+      if (i % cols === cols - 1 || !board[i]) continue;
+      const cells = [i, i + 1, i + cols, i + cols + 1];
+      if (cells.every(j => board[j] === board[i] && !used.has(j))) { cells.forEach(j => used.add(j)); out.push({ id: board[i], cells }); }
+    }
+    return out;
+  }
+
+  // ---------- 밭 연구소: 밭 등급 ----------
+  // cost: 그 등급으로 올리는 기본 값. 같은 등급 밭이 늘수록 조금씩 비싸져요
+  const GRADES = [
+    { n: '보통 흙', e: '🟫', color: 0, grow: 0, sell: 0, cost: 0 },
+    { n: '퇴비 밭', e: '🟩', color: 0x4ade80, grow: 0.08, sell: 0, cost: 3000 },
+    { n: '기름진 밭', e: '🟦', color: 0x38bdf8, grow: 0.14, sell: 0.06, cost: 60000 },
+    { n: '황금 밭', e: '🟨', color: 0xfacc15, grow: 0.2, sell: 0.12, cost: 1500000 }
+  ];
+  const gradeCost = (g, owned) => Math.floor(GRADES[g].cost * (1 + 0.1 * owned));
+  const ROT_STEP = 0.05, ROT_MAX = 3, GIANT_HITS = 3;
+
+  // ---------- 밭 연구소: 연구 과제 (한 번씩만 받는 보상) ----------
+  // k: S.field 에서 세는 값의 이름, n: 목표, r: 골드, sprout: 환생 새싹
+  const RESEARCH = [
+    { id: 'p1', e: '🤝', t: '이웃 궁합 처음 발견하기', k: 'pairs', n: 1, r: 1500 },
+    { id: 'p4', e: '🤝', t: '이웃 궁합 4가지 발견', k: 'pairs', n: 4, r: 20000 },
+    { id: 'p8', e: '🤝', t: '이웃 궁합 8가지 발견', k: 'pairs', n: 8, r: 400000 },
+    { id: 'p12', e: '📚', t: '이웃 궁합 12가지 모두 발견', k: 'pairs', n: 12, r: 10000000, sprout: 1 },
+    { id: 'c30', e: '🌿', t: '궁합 작물 30개 수확', k: 'compH', n: 30, r: 10000 },
+    { id: 'c300', e: '🌿', t: '궁합 작물 300개 수확', k: 'compH', n: 300, r: 800000 },
+    { id: 'r10', e: '🔁', t: '돌려짓기 작물 10개 수확', k: 'rotH', n: 10, r: 2000 },
+    { id: 'r100', e: '🔁', t: '돌려짓기 작물 100개 수확', k: 'rotH', n: 100, r: 60000 },
+    { id: 'r1000', e: '🔁', t: '돌려짓기 작물 1,000개 수확', k: 'rotH', n: 1000, r: 5000000, sprout: 1 },
+    { id: 'g1', e: '👑', t: '거대 작물 처음 자르기', k: 'giants', n: 1, r: 5000 },
+    { id: 'g10', e: '👑', t: '거대 작물 10개', k: 'giants', n: 10, r: 150000 },
+    { id: 'g50', e: '👑', t: '거대 작물 50개', k: 'giants', n: 50, r: 6000000, sprout: 1 },
+    { id: 'gk5', e: '🎃', t: '서로 다른 거대 작물 5종', k: 'giantKinds', n: 5, r: 250000 },
+    { id: 'u1', e: '🛠️', t: '밭 처음 개량하기', k: 'upgrades', n: 1, r: 1000 },
+    { id: 'u12', e: '🛠️', t: '밭 개량 12번', k: 'upgrades', n: 12, r: 90000 },
+    { id: 'u48', e: '🏆', t: '밭 개량 48번', k: 'upgrades', n: 48, r: 3000000, sprout: 1 },
+    { id: 'b1', e: '🗺️', t: '심기 도안으로 12칸 심기', k: 'planned', n: 12, r: 3000 },
+    { id: 'b200', e: '🗺️', t: '심기 도안으로 200칸 심기', k: 'planned', n: 200, r: 120000 },
+    { id: 'bee1', e: '🐝', t: '꽃가루 벌 처음 만나기', k: 'bees', n: 1, r: 1000 },
+    { id: 'bee30', e: '🐝', t: '꽃가루 벌 30마리', k: 'bees', n: 30, r: 120000 }
+  ];
+
+  // ---------- 밭 연구소: 오늘의 과제 (날마다 group 마다 하나씩) ----------
+  // k: shape·mix 는 지금 밭에서 세는 값, count 는 오늘 늘어난 값
+  const TASKS = [
+    { id: 'sq1', group: 'shape', e: '🟩', t: '같은 작물 2×2 네모 만들기', k: 'square', n: 1, r: 800 },
+    { id: 'sq2', group: 'shape', e: '🟩', t: '2×2 네모 2개 만들기', k: 'square', n: 2, r: 2000 },
+    { id: 'full', group: 'shape', e: '🧱', t: '빈 밭 없이 모두 심기', k: 'full', n: 6, r: 900 },
+    { id: 'flw', group: 'shape', e: '🌸', t: '꽃 4포기 함께 키우기', k: 'flower', n: 4, r: 1200 },
+    { id: 'fam3', group: 'mix', e: '🎨', t: '서로 다른 갈래 3가지 함께 키우기', k: 'fams', n: 3, r: 700 },
+    { id: 'fam5', group: 'mix', e: '🎨', t: '서로 다른 갈래 5가지 함께 키우기', k: 'fams', n: 5, r: 2500 },
+    { id: 'cp4', group: 'mix', e: '🤝', t: '궁합 받는 칸 4곳 만들기', k: 'comp', n: 4, r: 900 },
+    { id: 'key3', group: 'mix', e: '🤝', t: '서로 다른 궁합 3가지 동시에', k: 'keys', n: 3, r: 2200 },
+    { id: 'drot', group: 'count', e: '🔁', t: '돌려짓기 작물 6개 수확', k: 'rotH', n: 6, r: 1200 },
+    { id: 'dcomp', group: 'count', e: '🌿', t: '궁합 작물 12개 수확', k: 'compH', n: 12, r: 1200 },
+    { id: 'dgiant', group: 'count', e: '👑', t: '거대 작물 1개 자르기', k: 'giants', n: 1, r: 2500 },
+    { id: 'dplan', group: 'count', e: '📐', t: '도안으로 6칸 심기', k: 'planned', n: 6, r: 900 }
+  ];
+  // ---------- 밭 연구소: 품평회 메달 (pay: 그 거대 작물 값에 대한 상금 비율) ----------
+  const MEDALS = [{ e: '🥉', kg: 15, pay: 0.2 }, { e: '🥈', kg: 28, pay: 0.4 }, { e: '🥇', kg: 42, pay: 0.8 }];
+
+  // ---------- 밭 연구소: 갈래별 좋아하는 날씨 ----------
+  const LIKE_GROW = 0.3;
+  const LIKES = {
+    root: { w: ['frost', 'snow'], why: '추운 날 뿌리에 단맛을 모아요' },
+    veg: { w: ['heat'], why: '뜨거운 햇볕이 열매를 키워요' },
+    leaf: { w: ['rain', 'fog'], why: '촉촉해야 잎이 커져요' },
+    berry: { w: ['fog', 'rain'], why: '이슬을 먹고 알이 굵어져요' },
+    fruit: { w: ['heat', 'rainbow'], why: '볕을 듬뿍 받으면 달아져요' },
+    flower: { w: ['rainbow', 'moon'], why: '고운 빛에 꽃잎을 활짝 펴요' },
+    grain: { w: ['wind', 'thunder'], why: '바람이 꽃가루를 옮기고 번개가 흙을 살려요' },
+    magic: { w: ['moon', 'meteor', 'aurora'], why: '밤하늘의 기운을 좋아해요' }
+  };
+
+  return { LIKES, LIKE_GROW, TASKS, MEDALS, FAMILIES, FAMILY_CROPS, familyOf, shapeOf, PAIRS, PAIR_MAP, pairKey, companion, squares, GRADES, gradeCost, ROT_STEP, ROT_MAX, GIANT_HITS, RESEARCH, ZONES, FOES, GEARS, ITEMS, EVENTS, PIECES, CLIENTS, STARS, sides, diags, cellScore, boardScore, ruleOk, ruleText };
 })();
