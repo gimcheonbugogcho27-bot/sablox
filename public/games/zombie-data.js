@@ -4,6 +4,7 @@
    매치 상점 · 매치 강화(퍼크) · 영구 강화 · 미션 · 업적 · 로벅스 상품
    증강 카드 · 투척 장비 · 무기 부품 · 생존 기지 · 현장 임무 · 경기장 장치
    돌연변이 좀비 · 작전 모드 · 전술 지원 · 작전 특전
+   원소 각인 · 원소 반응 · 정예 속성 · 웨이브 현상금 · 첫걸음 안내
    ===================================================================== */
 (function () {
   'use strict';
@@ -491,5 +492,113 @@
     MD('m_quest', '마을의 영웅', '🏘️', 'quests', 25, 80), MD('m_deli', '성실한 배달부', '📦', 'delivers', 20, 30)
   );
 
-  window.ZAD = { MATS, MAT_BIAS, RECIPES, TRAPS, TRAP_COMBOS, VILLAGERS, ORDERS, OP_CHAPTERS, OP_STAGES, SUPPORTS, OP_TALENTS, SYNERGIES, CARDS, CARD_RAR, GADGETS, SLOTS, PARTS, FACILITIES, EXPEDITIONS, OBJECTIVES, DEVICES, MEDALS, WEAPONS, WPRICE, WGEM, ZOMBIES, BOSSES, MAPS, CLASSES, SHOPITEMS, PERKS, POWERUPS, UPGRADES, MISSIONS, ACHS, RBSHOP };
+  /* ---------- 원소 각인 ---------- */
+  // 매치 상점에서 든 무기에 원소를 새겨요. 서로 다른 두 원소가 한 좀비에 겹치면 반응이 터져요
+  const EL = (id, n, em, col, d, lv) => ({ id, n, em, col, d, lv });
+  const ELEMENTS = [
+    EL('fire', '화염', '🔥', '#fb923c', '맞은 좀비가 불타요', ['약한 불', '센 불', '지옥불']),
+    EL('ice', '냉기', '❄️', '#7dd3fc', '맞은 좀비가 느려져요', ['서리', '한기', '가끔 꽁꽁 얼림']),
+    EL('volt', '번개', '⚡', '#fde047', '맞은 좀비가 잠깐 멈칫해요', ['감전', '옆 좀비에게 튐', '긴 감전']),
+    EL('venom', '맹독', '☠️', '#c084fc', '독이 퍼지고 더 아프게 맞아요', ['묽은 독', '진한 독', '맹독'])
+  ];
+  const ELEM_PRICE = [600, 1200, 2400];
+  // mult: 무기 한 발 피해의 몇 배
+  const RX = (id, a, b, n, em, col, mult, d) => ({ id, a, b, n, em, col, mult, d });
+  const REACTIONS = [
+    RX('steam', 'fire', 'ice', '증기 폭발', '♨️', '#e2e8f0', 2.2, '주변까지 뜨거운 김이 터져요'),
+    RX('toxfire', 'fire', 'venom', '맹독 폭발', '💥', '#f97316', 3, '독 가스에 불이 붙어 좁게 크게 터져요'),
+    RX('plasma', 'fire', 'volt', '플라즈마', '🌟', '#f0abfc', 4.5, '한 마리에게 아주 큰 피해'),
+    RX('shatter', 'ice', 'volt', '파쇄', '💎', '#a5f3fc', 3, '얼음이 깨지며 주변을 얼려요'),
+    RX('frostbite', 'ice', 'venom', '동상', '🥶', '#93c5fd', 1.5, '최대 체력의 일부를 깎아요 (보스에게도)'),
+    RX('surge', 'volt', 'venom', '감전 연쇄', '🌩️', '#a3e635', 1.3, '번개가 여러 좀비를 차례로 타고 가요')
+  ];
+  const RX_GOALS = [{ n: 1, gem: 10 }, { n: 25, gem: 20 }, { n: 150, gem: 50 }];
+
+  /* ---------- 좀비별 원소 상성 ---------- */
+  // weak: 약점(피해 1.3배) · res: 저항(피해 0.85배, 원소가 안 달라붙어요)
+  const ZE = (weak, res) => ({ weak, res });
+  const ZELEM = {
+    runner: ZE('ice'), crawler: ZE('fire'), brute: ZE('venom'), fire: ZE('ice', 'fire'), ice: ZE('fire', 'ice'),
+    toxic: ZE('fire', 'venom'), armored: ZE('volt'), ghost: ZE('volt', 'venom'), boomer: ZE('ice', 'fire'), leaper: ZE('ice'),
+    summoner: ZE('fire'), screamer: ZE('volt'), spitter: ZE('volt', 'venom'), charger: ZE('venom'), warden: ZE('volt'), sack: ZE('fire')
+  };
+  // 가장 많이 아프게 한 것에 맞춰 결과 화면에서 알려 줘요
+  const HURT_TIPS = {
+    walker: '일반 좀비는 뒷걸음치며 쏘면 한 대도 안 맞을 수 있어요.',
+    runner: '달리는 좀비는 ❄️ 냉기로 늦추면 쉬워요.',
+    brute: '덩치 좀비는 ☠️ 맹독이 약점이에요. 거리를 두고 쏴요.',
+    crawler: '기는 좀비는 발밑을 조심해요. 화살표와 지도를 자주 봐요.',
+    spitter: '침 뱉는 좀비는 먼저 잡아요. 옆으로 움직이면 침을 피해요.',
+    boomer: '폭탄 좀비는 멀리서 터뜨리면 다른 좀비까지 휩쓸려요.',
+    fire: '불 좀비는 ❄️ 냉기가 약점이에요.',
+    ice: '얼음 좀비는 🔥 화염이 약점이에요.',
+    toxic: '독 좀비가 남긴 웅덩이는 밟지 마세요.',
+    armored: '갑옷 좀비는 ⚡ 번개나 💣 폭발로 상대해요.',
+    leaper: '뛰는 좀비가 웅크리면 💨 대시로 피해요.',
+    charger: '돌진 좀비는 빨간 길이 보이면 옆으로 비켜요.',
+    boss: '보스 가슴의 푸른 약점이 빛날 때 몰아서 쏘면 멈춰요.',
+    thorn: '🌵 가시 정예는 멀리서 쏴요.',
+    blast: '빨간 원이 생기면 바로 벗어나요.',
+    lava: '용암 웅덩이 위에서는 싸우지 마세요.',
+    poison: '독에 걸리면 잠깐 물러나서 체력을 아껴요.'
+  };
+
+  /* ---------- 정예 좀비 속성 ---------- */
+  // weak: 이 원소가 걸려 있으면 속성이 약해져요
+  const AF = (id, n, em, col, weak, d, tip) => ({ id, n, em, col, weak, d, tip });
+  const AFFIXES = [
+    AF('shield', '보호막', '🛡️', '#60a5fa', 'volt', '보호막이 피해를 대신 받고 다시 차올라요', '⚡ 번개에 보호막이 3배로 깎여요'),
+    AF('vamp', '흡혈', '🩸', '#f43f5e', 'venom', '나를 때리면 체력을 되찾아요', '☠️ 중독되면 흡혈을 못 해요'),
+    AF('split', '분열', '🪞', '#34d399', 'ice', '쓰러지면 작은 좀비 셋으로 나뉘어요', '❄️ 얼어 있을 때 잡으면 안 나뉘어요'),
+    AF('haste', '가속', '💨', '#facc15', 'ice', '주변 좀비를 빠르게 만들어요', '❄️ 차가우면 가속이 꺼져요'),
+    AF('blast', '자폭', '💣', '#fb923c', 'ice', '쓰러진 자리가 잠시 뒤 터져요', '❄️ 얼려서 잡으면 안 터져요'),
+    AF('regen', '재생', '💚', '#4ade80', 'fire', '상처가 계속 아물어요', '🔥 불타는 동안은 재생이 멈춰요'),
+    AF('thorns', '가시', '🌵', '#a3e635', 'venom', '가까이에서 때리면 따끔해요', '멀리서 쏘거나 ☠️ 중독시켜요'),
+    AF('blink', '순간이동', '🌀', '#c084fc', 'volt', '보라색 표시가 뜨면 그 자리로 순간이동해요', '⚡ 감전 중에는 이동 못 해요'),
+    AF('frost', '냉기 오라', '🧊', '#7dd3fc', 'fire', '가까이 가면 내가 느려져요', '🔥 불붙이면 오라가 꺼져요'),
+    AF('chief', '두목', '👑', '#fde047', '', '아주 튼튼하지만 동전과 보급품을 잔뜩 줘요', '놓치지 말고 잡아요!')
+  ];
+  const AFFIX_GOALS = [{ n: 1, gem: 15 }, { n: 15, gem: 30 }, { n: 60, gem: 60 }];
+
+  /* ---------- 웨이브 현상금 ---------- */
+  // k: 세는 것 · base/per: 목표 = base + 웨이브 × per · r: 보상 · need: 뜨는 조건
+  const BN = (id, n, em, k, base, per, max, r, d, need) => ({ id, n, em, k, base, per, max, r, d, need });
+  const BOUNTIES = [
+    BN('kills_fast', '속전속결', '⏱️', 'quick', 45, 2, 100, 'coins', '{n}초 안에 웨이브 끝내기'),
+    BN('nohit', '그림자처럼', '🥷', 'nohit', 1, 0, 1, 'armor', '한 대도 맞지 않고 끝내기'),
+    BN('tough', '버티는 힘', '🧱', 'lowhurt', 30, 3, 90, 'heal', '받은 피해 {n} 이하로 끝내기'),
+    BN('crit', '급소 사냥', '🎯', 'crit', 3, .4, 14, 'coins', '치명타로 {n}번 맞히기'),
+    BN('melee', '주먹이 먼저', '🏏', 'melee', 2, .3, 10, 'heal', '근접 공격으로 {n}마리', 'melee'),
+    BN('gren', '폭파 전문가', '💣', 'gren', 2, .2, 7, 'gren', '투척 장비로 {n}마리'),
+    BN('combo', '멈추지 마', '🔥', 'combo', 6, .5, 25, 'coins', '{n} 연속 처치 만들기'),
+    BN('swap', '부무장 활약', '🔁', 'second', 4, .5, 18, 'coins', '두 번째 · 세 번째 무기로 {n}마리'),
+    BN('close', '코앞에서', '😤', 'close', 4, .4, 16, 'armor', '4걸음 안의 좀비 {n}마리'),
+    BN('far', '저격 연습', '🔭', 'far', 3, .4, 14, 'coins', '10걸음 넘게 먼 좀비 {n}마리'),
+    BN('nodash', '뚜벅뚜벅', '🚶', 'nodash', 1, 0, 1, 'coins', '대시 없이 끝내기'),
+    BN('nograb', '아껴 쓰기', '🎒', 'nogren', 1, 0, 1, 'gren', '투척 장비를 안 쓰고 끝내기'),
+    BN('react', '과학 실험', '⚗️', 'react', 2, .3, 10, 'elem', '원소 반응 {n}번 터뜨리기', 'elem'),
+    BN('elite', '정예 사냥꾼', '⭐', 'elite', 1, 0, 1, 'scrap', '정예 좀비 1마리 잡기', 'elite'),
+    BN('trap', '함정 놀이', '🪤', 'trap', 2, .3, 10, 'scrap', '함정으로 {n}마리', 'trap'),
+    BN('move', '부지런한 발', '👟', 'move', 40, 4, 120, 'coins', '{n}걸음 움직이면서 끝내기')
+  ];
+  const BOUNTY_REWARD = { coins: ['🪙', '동전 두둑이'], armor: ['🦺', '방탄 조각 +50'], heal: ['💊', '체력 가득'], gren: ['💣', '투척 장비 +2'], scrap: ['🔩', '고철 + 동전'], elem: ['⚗️', '각인 1단계 무료 상승'] };
+
+  /* ---------- 첫걸음 안내 ---------- */
+  const GUIDE_STEPS = [
+    { id: 'move', n: '움직여 보기', d: '왼쪽 아래를 끌어서 걸어요', pc: 'WASD 로 걸어요', goal: 12 },
+    { id: 'kill', n: '좀비 5마리 잡기', d: '오른쪽을 끌어 조준해요 · 자동 사격도 돼요', pc: '마우스로 조준하고 클릭!', goal: 5 },
+    { id: 'wave', n: '1웨이브 끝내기', d: '남은 좀비는 화살표를 따라가요', pc: '남은 좀비는 화살표를 따라가요', goal: 1 },
+    { id: 'shop', n: '상점에서 하나 사기', d: '🛒 버튼을 눌러요', pc: 'B 키로 상점을 열어요', goal: 1 },
+    { id: 'bounty', n: '현상금 고르기', d: '준비 시간에 위쪽 카드 하나를 눌러요', pc: '준비 시간에 위쪽 카드 하나를 눌러요', goal: 1 },
+    { id: 'elem', n: '원소 각인하기', d: '🛒 → ⚗️ 각인 에서 무기에 원소를 새겨요', pc: 'B → ⚗️ 각인', goal: 1 }
+  ];
+  const GUIDE_GEM = 60;
+
+  /* ---------- 새 업적 ---------- */
+  MEDALS.push(
+    MD('m_react', '원소 연구가', '⚗️', 'react', 100, 30), MD('m_react2', '연쇄 반응', '🌩️', 'react', 600, 80), MD('m_elite', '정예 사냥꾼', '⭐', 'elitek', 50, 40),
+    MD('m_bounty', '현상금 사냥꾼', '📋', 'bounty', 30, 35), MD('m_weak', '약점 간파', '💫', 'weak', 15, 40), MD('m_extract', '무사 귀환', '🚁', 'extract', 5, 50)
+  );
+
+  window.ZAD = { ZELEM, HURT_TIPS, ELEMENTS, ELEM_PRICE, REACTIONS, RX_GOALS, AFFIXES, AFFIX_GOALS, BOUNTIES, BOUNTY_REWARD, GUIDE_STEPS, GUIDE_GEM, MATS, MAT_BIAS, RECIPES, TRAPS, TRAP_COMBOS, VILLAGERS, ORDERS, OP_CHAPTERS, OP_STAGES, SUPPORTS, OP_TALENTS, SYNERGIES, CARDS, CARD_RAR, GADGETS, SLOTS, PARTS, FACILITIES, EXPEDITIONS, OBJECTIVES, DEVICES, MEDALS, WEAPONS, WPRICE, WGEM, ZOMBIES, BOSSES, MAPS, CLASSES, SHOPITEMS, PERKS, POWERUPS, UPGRADES, MISSIONS, ACHS, RBSHOP };
 })();

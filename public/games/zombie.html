@@ -72,7 +72,6 @@ body:not(.touch) #act button{width:56px;height:56px;font-size:21px}
 #rotBtns button{width:40px;height:40px;border-radius:50%;border:2px solid #fff8;background:#0f172ac0;color:#fff;font-size:18px;font-weight:900;cursor:pointer}
 body.touch #rotBtns{bottom:auto;top:40%;flex-direction:column;gap:4px}
 body.touch #rotBtns button{width:34px;height:34px;font-size:15px}
-@media (max-height:520px){body.touch #rotBtns{top:28%;flex-wrap:wrap;height:62%;width:76px}}
 .stick{position:absolute;width:130px;height:130px;border-radius:50%;background:#ffffff18;border:3px solid #ffffff55;z-index:9;display:none;pointer-events:none}
 .stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#ffffff88}
 #aimJoy{border-color:#fca5a5aa}
@@ -221,10 +220,88 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
 #itemBtns button.ok{opacity:1;border-color:#4ade80;background:#14532de0}
 .mapc.opc{background:linear-gradient(160deg,#334155,#0f172a)}
 .statline{display:flex;justify-content:space-between;font-size:13px;padding:3px 2px}
-@media (max-height:520px){body.touch #cardStrip,body.touch #objChip,body.touch #cardBtn,body.touch #supBox,body.touch #kitBox,body.touch #timers{margin-left:84px}}
 @media (max-height:520px) and (max-width:1000px){#wepBox{left:36%}}
 @media (max-height:520px){#useBtn{bottom:calc(132px + env(safe-area-inset-bottom))}.augc .e{font-size:26px}}
 @media (max-height:520px){#minimap{width:90px;height:90px}#feed{top:140px}#act{grid-template-columns:repeat(6,52px)}#act button{width:52px;height:52px;font-size:20px}}
+/* ---------- 카메라 버튼 (접어 두기) ---------- */
+#topBtns button{min-width:44px;min-height:44px}
+#camToggle.on{background:#0369a1}
+#rotBtns{display:none;background:#020617b0;border-radius:16px;padding:6px}
+#rotBtns.open{display:flex}
+body.touch #rotBtns{left:auto;right:10px;bottom:auto;top:184px;flex-direction:row;flex-wrap:wrap;width:148px;height:auto;gap:6px}
+body.touch #rotBtns button{width:40px;height:40px;font-size:17px}
+#feed{top:188px}
+/* ---------- 원소 · 현상금 · 탈출 · 안내 ---------- */
+#arrows{position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+.zarrow{display:none;position:absolute;left:0;top:0;width:0;height:0}
+.zarrow i{position:absolute;left:-14px;top:-18px;width:28px;text-align:center;font-style:normal;font-size:26px;color:#f87171;text-shadow:0 0 4px #000,0 0 8px #000}
+.zarrow span{position:absolute;left:-12px;top:6px;width:24px;text-align:center;font-size:16px;text-shadow:0 1px 3px #000}
+#bountyBox{display:none;position:absolute;left:50%;top:108px;transform:translateX(-50%);z-index:8;width:min(450px,56vw);text-align:center}
+.bnT{display:inline-block;background:#0f172ad9;border-radius:9px;padding:2px 9px;font-size:12px;font-weight:900;margin-bottom:4px}
+.bnRow{display:flex;gap:6px}
+.bnRow button{flex:1;min-width:0;min-height:62px;border:2px solid #fbbf24;border-radius:13px;background:#1e293bf0;color:#fff;font-family:inherit;padding:5px 3px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.bnRow b{font-size:13px}
+.bnRow small{font-size:11px;opacity:.9;line-height:1.25}
+.bnRow i{font-style:normal;font-size:11px;font-weight:900;color:#fde047}
+#bountyChip,#bagChip,#guideBox{display:none;align-self:flex-start;font-size:12px}
+#bountyChip{border-color:#fbbf24}
+#bountyChip b{color:#fde047;margin-left:3px}
+#bagChip{border-color:#38bdf8;color:#bae6fd}
+#guideBox{align-items:center;gap:8px;border-color:#86efac;pointer-events:auto;max-width:250px}
+#guideBox b{display:block;color:#bbf7d0}
+#guideBox small{display:block;font-size:11px;font-weight:700;opacity:.9}
+#guideBox button{flex:0 0 32px;height:32px;border:0;border-radius:8px;background:#334155;color:#fff;font-weight:900;cursor:pointer}
+#extBox{display:none;position:absolute;left:50%;top:212px;transform:translateX(-50%);z-index:7;background:#082f49e8;border:2px solid #38bdf8;border-radius:13px;padding:8px 14px;font-weight:900;font-size:13px;white-space:nowrap;overflow:hidden;pointer-events:none}
+#extBox b{position:absolute;left:0;bottom:0;height:4px;width:0;background:#7dd3fc}
+#weps button.el-fire{box-shadow:0 0 0 2px #fb923c inset}
+#weps button.el-ice{box-shadow:0 0 0 2px #7dd3fc inset}
+#weps button.el-volt{box-shadow:0 0 0 2px #fde047 inset}
+#weps button.el-venom{box-shadow:0 0 0 2px #c084fc inset}
+#weps button sup{font-size:11px;font-weight:900;margin-left:1px}
+.rxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.rxgrid div{background:#1e293b;border-radius:11px;padding:7px 8px;font-size:12px}
+.rxgrid small{display:block;opacity:.8;margin-top:2px}
+#peddlerBtn{top:250px}
+.report{display:flex;gap:10px;background:#1e293b;border-radius:14px;padding:10px;margin:8px 0;align-items:flex-start;text-align:left}
+.grade{flex:0 0 58px;height:58px;border:4px solid;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:900}
+.repbody{flex:1;min-width:0;font-size:12px}
+.repbody small{display:block;margin-top:4px;opacity:.85}
+.repbody p{margin:5px 0 0;color:#bbf7d0;font-weight:800;line-height:1.4}
+.repbar{display:flex;align-items:center;gap:6px;margin-top:3px}
+.repbar span{flex:0 0 38%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.repbar i{flex:1;height:7px;background:#334155;border-radius:4px;overflow:hidden}
+.repbar b{display:block;height:100%;background:linear-gradient(90deg,#84cc16,#fde047)}
+/* ---------- 로비 메뉴 묶음 ---------- */
+#lbGroups{display:flex;gap:4px;padding:8px 8px 0;flex:0 0 auto}
+#lbGroups button{position:relative;flex:1;min-width:0;min-height:46px;border:0;border-radius:11px;background:#1e293b;color:#fff;font-weight:900;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap}
+#lbGroups button span{display:block;font-size:17px;line-height:1.15}
+#lbGroups button.on{background:#3f6212;box-shadow:0 0 0 2px #a3e635 inset}
+#lbGroups button i{position:absolute;right:7px;top:5px;width:9px;height:9px;border-radius:50%;background:#ef4444}
+#lbTabs{padding:6px 8px;flex-wrap:wrap}
+#lbTabs button{padding:8px 9px;min-height:36px}
+#banner.mini{top:auto;bottom:54px;left:12px;transform:none;font-size:20px;white-space:normal;max-width:max(220px,calc(100vw - 480px));background:#0f172aee;border:2px solid #fde04788;border-radius:14px;padding:8px 12px;text-shadow:0 2px 3px #000}
+#banner.mini small{font-size:12px}
+@media (max-height:520px){
+#lbPanel{top:52px;bottom:6px}
+#lbGroups{padding:5px 6px 0}
+#lbGroups button{min-height:36px}
+#lbGroups button span{display:inline;font-size:13px;margin-right:3px}
+#lbTabs{flex-wrap:nowrap;padding:5px 6px}
+#banner{top:58%;font-size:28px}
+#banner small{font-size:13px}
+body.bannering #tip{display:none}
+#toast{top:60%;font-size:13px;padding:7px 12px}
+#feed{top:152px}
+body.touch #rotBtns{top:148px}
+#tip{bottom:calc(108px + env(safe-area-inset-bottom));font-size:12px;max-width:52vw}
+#hudL{gap:3px}
+#guideBox{max-width:210px;padding:4px 8px}
+#guideBox small{display:none}
+.card{max-height:96vh;padding:10px 14px}
+.card h2{font-size:18px;margin-bottom:4px}
+.row{padding:6px 10px;margin:4px 0}
+.hint{margin:2px 0 5px}
+}
 </style>
 </head>
 <body>
@@ -244,8 +321,14 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
     <button id="cardBtn">🃏 증강 카드 고르기 (N)</button>
     <div id="supBox"><div id="supBar"><b id="supFill"></b></div><div id="supBtns"></div></div>
     <div id="kitBox"><button id="trapKitToggle" title="함정 · 가방 접기">🧰</button><div id="kitRows"><div id="trapBtns"></div><div id="itemBtns"></div></div></div>
+    <div class="chip" id="bountyChip"></div>
+    <div class="chip" id="bagChip"></div>
+    <div class="chip" id="guideBox"><div></div><button id="guideSkip" title="안내 끄기">✕</button></div>
     <div id="timers"></div>
   </div>
+  <div id="arrows"></div>
+  <div id="bountyBox"></div>
+  <div id="extBox"><span></span><b></b></div>
   <div class="chip" id="waveTxt">🌊 <b>0</b>웨이브</div>
   <button id="readyBtn">⏩ 바로 시작 (F)</button>
   <div id="combo"></div>
@@ -253,11 +336,11 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
   <div id="bossBar"><div id="bossName"></div><div class="bar"><b id="bossFill"></b></div></div>
   <div id="topR">
     <canvas id="minimap" width="160" height="160"></canvas>
-    <div id="topBtns"><button id="gearBtn" title="투척 장비 바꾸기 (T)">💣</button><button id="viewBtn" title="시점 바꾸기 (V)">👁️</button><button id="pauseBtn">⏸️</button></div>
+    <div id="topBtns"><button id="gearBtn" title="투척 장비 바꾸기 (T)">💣</button><button id="viewBtn" title="시점 바꾸기 (V)">👁️</button><button id="camToggle" title="카메라 버튼 펼치기">🎥</button><button id="pauseBtn">⏸️</button></div>
   </div>
   <div id="feed"></div>
   <div id="wepBox"><div id="ammo"><span id="ammoT">0 / 0</span><i id="reloadBar"></i></div><div id="weps"></div></div>
-  <div id="rotBtns"><button id="rotL" title="왼쪽으로 돌리기">⟲</button><button id="rotR" title="오른쪽으로 돌리기">⟳</button><button id="tiltUp" title="위에서 보기">⤒</button><button id="tiltDn" title="옆에서 보기">⤓</button><button id="zoomIn" title="확대">＋</button><button id="zoomOut" title="축소">－</button><button id="camHome" title="처음 시점">🎥</button></div>
+  <div id="rotBtns"><button id="rotL" title="왼쪽으로 돌리기">⟲</button><button id="rotR" title="오른쪽으로 돌리기">⟳</button><button id="tiltUp" title="위에서 보기">⤒</button><button id="tiltDn" title="옆에서 보기">⤓</button><button id="zoomIn" title="확대">＋</button><button id="zoomOut" title="축소">－</button><button id="camHome" title="처음 시점">↺</button></div>
   <div id="act">
     <button id="reloadBtn">🔄<small>장전</small></button>
     <button id="swapBtn">🔁<small>무기</small></button>
@@ -276,7 +359,7 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
 
 <div id="lobby">
   <div id="lbTop"><span id="lbTitle">🧟 좀비 아레나</span><span class="chip" id="lbGems">💎 0</span><span class="chip" id="lbLvl">⭐ Lv.1</span><span class="chip" id="lbBest">🏆 최고 0웨이브</span><span id="lbRank"></span></div>
-  <div id="lbPanel"><div id="lbTabs"></div><div id="lbBody"></div></div>
+  <div id="lbPanel"><div id="lbGroups"></div><div id="lbTabs"></div><div id="lbBody"></div></div>
 </div>
 
 <div id="downBox"><h2>💀 쓰러졌어요!</h2><div id="downCnt">8</div><div id="downTxt"></div><button id="downRevive">😇 부활하기</button><button id="downGive">포기하기</button></div>
@@ -293,8 +376,8 @@ h3{margin:12px 0 5px;font-size:14px;color:#bef264}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/mp.js?v=4"></script>
 <script src="/js/avatar-items.js?v=5"></script>
-<script src="/games/zombie-data.js?v=5"></script>
+<script src="/games/zombie-data.js?v=6"></script>
 <script src="/games/adlib.js?v=6"></script>
-<script src="/games/zombie.js?v=10"></script>
+<script src="/games/zombie.js?v=11"></script>
 </body>
 </html>
