@@ -3862,7 +3862,7 @@ function tutStart(force) {
   TutState.moved = 0; TutState.jumped = false; TutState.turned = 0; TutState.menuOpened = false; TutState.roundSec = 0;
   TutState.ready = false;
   if (!TutState.box) {
-    TutState.box = el('div', { style: 'position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;width:min(92vw,430px);background:#0b1226f2;border:2px solid #fde047;border-radius:14px;padding:10px 12px;display:none;font-size:14px;line-height:1.55;pointer-events:auto' });
+    TutState.box = el('div', { id: 'tutCard', style: 'position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;width:min(92vw,430px);background:#0b1226f2;border:2px solid #fde047;border-radius:14px;padding:10px 12px;display:none;font-size:14px;line-height:1.55;pointer-events:auto' });
     document.body.appendChild(TutState.box);
   }
   renderTut();
@@ -4279,16 +4279,14 @@ LAYOUTS.hub = function (map, rs) {
     addTree(Math.cos(a) * r, Math.sin(a) * r, 0.9 + rs() * 0.5, 0x6b4a2a, i % 2 ? 0x3f7a3a : 0x5a9a4a);
   }
   for (let i = 0; i < 6; i++) {
-    const a = i / 6 * Math.PI * 2 + 0.5;
+    // 가운데 세로길(x=0)에는 가로등을 두지 않아요. 카메라와 내 캐릭터 사이를 가려요
+    const a = i / 6 * Math.PI * 2;
     addLamp(Math.cos(a) * 15, Math.sin(a) * 15, 0xfff0a0);
   }
   [[-5, 6], [5, 6], [-5, -6], [5, -6]].forEach(([x, z]) => addBlock(x, z, 2.6, 0.8, 0.6, 0x8a5a2a));
   // 입구 간판
   addBlock(0, -AR + 3, 10, 0.6, 3.6, 0x7c2d12);
-  const sign = makeLabel('🔪 MURDER MYSTERY', '#fde047');
-  sign.position.set(0, 5.2, -AR + 3);
-  sign.scale.set(8, 2, 1);
-  mapGroup.add(sign);
+  addHubSign(0, 4.8, -AR + 3.35);
 };
 
 // ---------- 로비 입장 / 퇴장 ----------
@@ -8335,6 +8333,7 @@ function ssPath(grid, doors, a, b) {
 }
 // 지금 서 있는 곳에서 목표까지의 길. 첫 걸음이 벽 모서리를 스치면 칸 가운데를 먼저 들러요
 function ssRoute(g, x, z) {
+  if (g.kind === 'drone') return [ssWorld(ssCell(x, z).x, ssCell(x, z).y)];
   const here = ssCell(g.x, g.z), path = ssPath(SS.grid, SS.doors, here, ssCell(x, z));
   const next = path[0];
   if (!next) return path;
@@ -8355,8 +8354,9 @@ function ssHash(text) {
   for (const c of String(text)) h = (h * 131 + c.charCodeAt(0)) % 2147483647;
   return h || 1;
 }
-function ssDailyMission(date) {
-  const rs = mapRand(ssHash('ss' + date));
+// 같은 날짜라도 번호(salt)를 바꾸면 다른 지도가 나와요. 0번이 원래 지도예요
+function ssDailyBuild(date, salt) {
+  const rs = mapRand(ssHash('ss' + date + (salt ? '#' + salt : '')));
   for (let i = 0; i < 4; i++) rs();
   const ri = n => Math.floor(rs() * n);
   const rule = SS_DAILY_RULES[ri(SS_DAILY_RULES.length)];
@@ -8496,7 +8496,9 @@ function ssBuildWorld(mission) {
       else if (t === 'h') {
         ssMesh(SS_GEO.pad, ssMat(0x7c3aed, 0.45), p.x, 0.07, p.z);
         ssMesh(SS_GEO.closet, ssMat(0x78350f), p.x, 1.1, p.z - 1.25);
-      } else if (t === 'n') for (let i = -1; i <= 1; i++) ssMesh(SS_GEO.plank, ssMat(0xb45309), p.x, 0.04, p.z + i * 0.9);
+      } else if (t === 'T') ssSteamMake(p, cx, cy);
+      else if (t === 'v') item('vent', ssVentMake(p));
+      else if (t === 'n') for (let i = -1; i <= 1; i++) ssMesh(SS_GEO.plank, ssMat(0xb45309), p.x, 0.04, p.z + i * 0.9);
       else if (t === 'z') {
         const g = new T.Group();
         const side = ssTile(SS.grid, cx - 1, cy) === '#' && ssTile(SS.grid, cx + 1, cy) === '#';
@@ -8532,7 +8534,8 @@ function ssGuardMake(spec) {
   const p = ssWorld(cell[0], cell[1]);
   const face = spec.t === 'camera' ? spec.a0 : spec.dirs ? spec.dirs[0] : spec.dir || 0;
   let mesh;
-  if (spec.t === 'camera') {
+  if (spec.t === 'drone') mesh = ssDroneMesh();
+  else if (spec.t === 'camera') {
     mesh = new T.Group();
     ssMesh(SS_GEO.pole, ssMat(0x94a3b8), 0, 1.2, -0.2, mesh);
     ssMesh(SS_GEO.lens, ssMat(0x1e293b), 0, 2.5, 0.2, mesh);
@@ -8575,6 +8578,7 @@ function ssMarkSet(g) {
 function ssBlockedAt(x, z) {
   const c = ssCell(x, z);
   if (ssSolid(SS.grid, SS.doors, c.x, c.y)) return true;
+  if (ssTile(SS.grid, c.x, c.y) === 'T' && ssSteamOn(c.x, c.y, SS.t)) return true;
   return SS.smokes.some(s => Math.hypot(s.x - x, s.z - z) < 3.2);
 }
 function ssClear(x0, z0, x1, z1) {
@@ -8591,6 +8595,8 @@ function ssSees(g) {
   if (d > g.range) return false;
   const bumped = d < 1.5 && !SS.sneak && g.kind !== 'camera';
   if (!bumped && ssAngleGap(Math.atan2(dx, dz), g.face) > g.def.half * Math.PI / 180) return false;
+  // 드론은 위에서 내려다봐서 벽이 가리지 못해요 (연막만 통해요)
+  if (g.kind === 'drone') return !SS.smokes.some(s => Math.hypot(s.x - me.x, s.z - me.z) < 3.2);
   return ssClear(g.x, g.z, me.x, me.z);
 }
 function ssDetectRate(g, d) {
@@ -8610,6 +8616,7 @@ function ssNoise(x, z, radius) {
 }
 function ssSend(g, pos, state) {
   g.state = state;
+  g.carry = 0;
   g.goal = { x: pos.x, z: pos.z };
   g.path = ssRoute(g, pos.x, pos.z);
   g.timer = 0;
@@ -8632,21 +8639,27 @@ function ssFaceTo(g, x, z, dt, rate) {
   const diff = Math.atan2(Math.sin(want - g.face), Math.cos(want - g.face));
   g.face += Math.max(-rate * dt, Math.min(rate * dt, diff));
 }
+// 남은 이동 거리는 다음 걸음으로 넘겨요. 느린 기기에서도 경비의 시간표가 똑같아요
 function ssStep(g, speed, dt) {
-  const next = g.path[0] || g.goal;
-  if (!next) return true;
-  const dx = next.x - g.x, dz = next.z - g.z, d = Math.hypot(dx, dz);
-  const move = speed * dt;
+  let move = speed * dt + (g.carry || 0);
+  g.carry = 0;
   g.spd = speed;
-  ssFaceTo(g, next.x, next.z, dt, 9);
-  if (d <= move + 0.05) {
+  for (let hop = 0; hop < 4; hop++) {
+    const next = g.path[0] || g.goal;
+    if (!next) return true;
+    const dx = next.x - g.x, dz = next.z - g.z, d = Math.hypot(dx, dz);
+    if (!hop) ssFaceTo(g, next.x, next.z, dt, 9);
+    if (d > move) {
+      g.x += dx / d * move;
+      g.z += dz / d * move;
+      return false;
+    }
     const c = ssCell(next.x, next.z);
-    if (!ssSolid(SS.grid, SS.doors, c.x, c.y)) { g.x = next.x; g.z = next.z; }
+    if (g.kind === 'drone' || !ssSolid(SS.grid, SS.doors, c.x, c.y)) { g.x = next.x; g.z = next.z; }
+    move -= d;
     if (g.path.length) g.path.shift(); else g.goal = null;
-    return !g.path.length;
+    if (!g.path.length) { g.carry = move; return true; }
   }
-  g.x += dx / d * move;
-  g.z += dz / d * move;
   return false;
 }
 function ssRoutine(g, dt) {
@@ -8662,7 +8675,7 @@ function ssRoutine(g, dt) {
     ssStep(g, g.walk, dt);
   } else if (spec.dirs) {
     g.hold -= dt;
-    if (g.hold <= 0) { g.turn = (g.turn + 1) % spec.dirs.length; g.hold = spec.hold; }
+    if (g.hold <= 0) { g.turn = (g.turn + 1) % spec.dirs.length; g.hold += spec.hold; }
     const a = spec.dirs[g.turn] * Math.PI / 180;
     ssFaceTo(g, g.x + Math.sin(a), g.z + Math.cos(a), dt, 4);
   } else {
@@ -8681,9 +8694,13 @@ function ssCameraUpdate(g, dt) {
     return;
   }
   g.meter = Math.max(0, g.meter - dt * 0.5);
+  ssSweep(g, dt, a0, span);
+}
+// 끝에서 넘친 만큼은 되돌아오게 해서 기기 속도와 상관없이 같은 박자로 돌아요
+function ssSweep(g, dt, a0, span) {
   g.timer += dt * g.sweep * g.spec.speed * Math.PI / 180;
-  if (g.timer >= span) { g.timer = span; g.sweep = -1; }
-  else if (g.timer <= 0) { g.timer = 0; g.sweep = 1; }
+  if (g.timer >= span) { g.timer = 2 * span - g.timer; g.sweep = -1; }
+  else if (g.timer <= 0) { g.timer = -g.timer; g.sweep = 1; }
   g.face = a0 + g.timer;
 }
 function ssGuardUpdate(g, dt) {
@@ -8767,7 +8784,7 @@ function ssGuardDraw(g, dt, cones) {
   for (let i = 0; i <= SS_RAYS; i++) {
     const a = g.face - half + (half * 2 * i) / SS_RAYS, sx = Math.sin(a), sz = Math.cos(a);
     let r = 0.5;
-    while (r < g.range && !ssBlockedAt(g.x + sx * r, g.z + sz * r)) r += 0.5;
+    while (r < g.range && (g.kind === 'drone' || !ssBlockedAt(g.x + sx * r, g.z + sz * r))) r += 0.5;
     r = Math.min(r, g.range);
     pos.setXYZ(i + 1, g.x + sx * r, 0.12, g.z + sz * r);
   }
@@ -8809,6 +8826,7 @@ function ssStart(id) {
     on: true, mission, grid: mission.map, doors: {}, guards: [], smokes: [], fx: [], own: [], sel: 0, sneak: false,
     t: 0, lives: 1 + ssTal('heart'), keys: 0, loot: 0, lootAll: 0, gems: 0, gemAll: 0, alerted: false, caught: 0,
     grace: 1.5, jamT: 0, boxT: 0, freezeT: 0, stepT: 0, alarmCd: 0, hidden: false, result: null, coneAcc: 1, hudAcc: 1,
+    guide: null, guided: false, guideAsk: 0, ventCd: 0, steam: [],
     boxMesh: null, lockMsg: 0
   });
   SS.bag = S.ss.bag.filter(g => ssGadgetOpen(ssGadget(g))).map(g => ({ id: g, n: rule.gadget || 2 + ssTal('pocket') }));
@@ -8957,7 +8975,8 @@ function ssTake(it) {
     SS.jamT = 12;
     Snd.tele();
     SBX.toast('🔘 카메라·레이저가 12초 동안 꺼졌어요', '#67e8f9');
-  } else if (it.type === 'exit' && ssExitReady()) ssWin();
+  } else if (it.type === 'vent') ssVentUse(it);
+  else if (it.type === 'exit' && ssExitReady()) ssWin();
 }
 function ssDoorCheck(it) {
   if (Math.abs(me.x - it.x) > 2.5 || Math.abs(me.z - it.z) > 2.5) return;
@@ -8981,6 +9000,7 @@ function ssItemsUpdate(dt) {
     if (it.taken) continue;
     if (it.type === 'gem' || it.type === 'loot' || it.type === 'key') it.mesh.rotation.y += dt * 1.8;
     if (it.type === 'door') ssDoorCheck(it);
+    else if (it.type === 'vent') ssVentCheck(it);
     else if (Math.hypot(me.x - it.x, me.z - it.z) < 1.3) ssTake(it);
   }
 }
@@ -9008,7 +9028,7 @@ function ssCaught(g) {
   });
 }
 // 성공했을 때 이번 판에서 만족한 별 (1 성공 · 2 무발각 · 4 보석 전부)
-function ssBitsNow() { return 1 | (SS.alerted ? 0 : 2) | (SS.gems >= SS.gemAll ? 4 : 0); }
+function ssBitsNow() { return 1 | (SS.alerted || SS.guided ? 0 : 2) | (SS.gems >= SS.gemAll ? 4 : 0); }
 function ssRewardFor(mission, bits, time) {
   const old = S.ss.stars[mission.id] | 0, fresh = bits & ~old;
   const half = Math.round(mission.coins * 0.4);
@@ -9030,7 +9050,7 @@ function ssWin() { ssFinish(true, ''); }
 function ssFinish(ok, why) {
   if (!SS.on) return null;
   const mission = SS.mission, time = Math.round(SS.t * 10) / 10;
-  const res = { ok, why, mission, time, bits: 0, fresh: 0, coins: 0, gems: SS.gems, gemAll: SS.gemAll, quit: why === 'quit', fast: false, note: '' };
+  const res = { ok, why, mission, time, bits: 0, fresh: 0, coins: 0, gems: SS.gems, gemAll: SS.gemAll, quit: why === 'quit', fast: false, note: '', guided: SS.guided };
   if (ok) {
     res.bits = ssBitsNow();
     S.ss.stat.clears++;
@@ -9355,7 +9375,7 @@ function renderSneak() {
 // 작전 지도: 벽 · 목표 · 경비의 순찰 길을 미리 보여 줘요
 function ssDrawPlan(canvas, mission) {
   const g = canvas.getContext('2d'), s = canvas.width / SS_COLS;
-  const paint = { '#': '#64748b', S: '#22d3ee', X: '#22c55e', L: '#f59e0b', g: '#38bdf8', K: '#fde047', D: '#a16207', h: '#7c3aed', z: '#ef4444', W: '#06b6d4', n: '#78350f', c: '#4ade80' };
+  const paint = { T: '#e2e8f0', v: '#f472b6', '#': '#64748b', S: '#22d3ee', X: '#22c55e', L: '#f59e0b', g: '#38bdf8', K: '#fde047', D: '#a16207', h: '#7c3aed', z: '#ef4444', W: '#06b6d4', n: '#78350f', c: '#4ade80' };
   const mid = (cx, cy) => [(cx + 0.5) * s, (cy + 0.5) * s];
   g.fillStyle = '#0f172a';
   g.fillRect(0, 0, canvas.width, canvas.height);
@@ -9422,7 +9442,7 @@ function renderSneakEnd() {
   let h = panelHead(r.ok ? '🏆 임무 성공!' : r.quit ? '🚪 철수' : '🚨 임무 실패');
   h += '<div style="font-size:14px;line-height:1.8">' + r.mission.e + ' ' + r.mission.n;
   if (r.ok) {
-    h += '<br><span style="font-size:22px">' + ssStarText(r.bits) + '</span><br>⏱️ ' + r.time + '초' + (r.record ? ' · 새 기록!' : '') + (r.fast ? ' · ⚡ 번개 메달' : '') + '<br>💎 보석 ' + r.gems + '/' + r.gemAll + ((r.bits & 2) ? ' · 👻 한 번도 안 들켰어요' : '') + '<br>🪙 <b>+' + r.coins + '</b>';
+    h += '<br><span style="font-size:22px">' + ssStarText(r.bits) + '</span><br>⏱️ ' + r.time + '초' + (r.record ? ' · 새 기록!' : '') + (r.fast ? ' · ⚡ 번개 메달' : '') + '<br>💎 보석 ' + r.gems + '/' + r.gemAll + ((r.bits & 2) ? ' · 👻 한 번도 안 들켰어요' : r.guided ? ' · 🧭 길잡이를 써서 👻 별은 없어요' : '') + '<br>🪙 <b>+' + r.coins + '</b>';
     if (r.note) h += '<br><small style="opacity:.8">' + r.note + '</small>';
     if (r.mission.id !== 'daily') h += '<br><small>' + r.mission.relic.e + ' ' + r.mission.relic.n + ' 을(를) 전시실에 돌려놓았어요</small>';
   } else if (!r.quit) h += '<br>' + r.why + '<br><span style="color:#fde047;font-size:13px">💡 ' + r.mission.tip + '</span>';
@@ -9468,8 +9488,8 @@ ACHIEVEMENTS.push(
   { id: 'a_ss_first', t: '첫 잠입 성공', test: s => s.ss.stat.clears >= 1, r: 50 },
   { id: 'a_ss_ghost', t: '무발각 성공 5번', test: s => s.ss.stat.ghost >= 5, r: 200 },
   { id: 'a_ss_half', t: '잠입 임무 7곳 성공', test: s => SS_MISSIONS.filter(m => s.ss.stars[m.id] & 1).length >= 7, r: 300 },
-  { id: 'a_ss_all', t: '괴도의 은신처까지 모두 성공', test: s => SS_MISSIONS.every(m => s.ss.stars[m.id] & 1), r: 900 },
-  { id: 'a_ss_star', t: '잠입 별 전부 모으기', test: s => ssStarTotal(s) >= SS_MISSIONS.length * 3, r: 2000 },
+  { id: 'a_ss_all', t: '괴도의 은신처까지 모두 성공', test: s => SS_CH1.every(m => s.ss.stars[m.id] & 1), r: 900 },
+  { id: 'a_ss_star', t: '잠입 별 전부 모으기', test: s => SS_CH1.every(m => ssBitCount(s.ss.stars[m.id] | 0) === 3), r: 2000 },
   { id: 'a_ss_gem', t: '잠입 보석 100개', test: s => s.ss.stat.gems >= 100, r: 250 },
   { id: 'a_ss_day', t: '오늘의 임무 7번 성공', test: s => s.ss.stat.daily >= 7, r: 350 },
   { id: 'a_ss_skill', t: '잠입 특기 하나 끝까지 배우기', test: s => SS_SKILLS.some(t => (s.ss.tal[t.id] | 0) >= t.max), r: 150 }
@@ -9484,6 +9504,1107 @@ TIPS.gen.push(
 );
 NEWS.unshift({ v: '3.3', d: '잠입 수사', t: '🕶️ 숨바꼭질 잠입 모드가 생겼어요',
   body: '경비의 시선을 피해 괴도가 숨긴 마을 물건을 되찾아요. 임무 14곳과 날마다 바뀌는 오늘의 임무, 경비 6종, 도구 6종, 특기 6종, 전시실이 있어요.' });
+
+/* ============================================================
+   🕳️ 잠입 2장 장치 — 김 배관 · 환풍구 · 정찰 드론
+   ============================================================ */
+const SS_STEAM_CYCLE = 4, SS_STEAM_ON = 2;
+function ssSteamOn(cx, cy, t) { return (t + ((cx + cy) % 2) * SS_STEAM_ON) % SS_STEAM_CYCLE < SS_STEAM_ON; }
+function ssSteamMake(p, cx, cy) {
+  ssMesh(SS_GEO.pad, ssMat(0x64748b), p.x, 0.05, p.z);
+  const cloud = ssMesh(SS_GEO.smoke, ssMat(0xf1f5f9, 0.42), p.x, 1, p.z);
+  cloud.scale.set(0.46, 0.5, 0.46);
+  SS.steam.push({ cx, cy, mesh: cloud });
+}
+function ssVentMake(p) {
+  const g = new T.Group();
+  g.position.set(p.x, 0, p.z);
+  ssMesh(SS_GEO.pad, ssMat(0xdb2777), 0, 0.05, 0, g);
+  [-0.5, 0, 0.5].forEach(z => ssMesh(SS_GEO.plank, ssMat(0x1e293b), 0, 0.13, z, g).scale.set(0.6, 1, 0.5));
+  SS.group.add(g);
+  ssLabel('🕳️ 환풍구', '#f9a8d4', 0, 2.2, 0, g);
+  return g;
+}
+function ssDroneMesh() {
+  const g = new T.Group();
+  ssMesh(SS_GEO.lens, ssMat(0x475569), 0, 3.1, 0, g).scale.set(1.8, 0.8, 1.1);
+  [[-0.8, -0.7], [0.8, -0.7], [-0.8, 0.7], [0.8, 0.7]].forEach(([x, z]) => ssMesh(SS_GEO.pad, ssMat(0x94a3b8), x, 3.35, z, g).scale.set(0.45, 0.6, 0.45));
+  ssMesh(SS_GEO.bite, ssMat(0xef4444), 0, 2.85, 0.35, g).scale.set(0.5, 0.5, 0.5);
+  return g;
+}
+// 지도에서 짝이 되는 환풍구 칸을 찾아요 (한 지도에 두 곳)
+function ssVentPair(grid, cx, cy) {
+  for (let y = 0; y < grid.length; y++) for (let x = 0; x < grid[y].length; x++) if (grid[y][x] === 'v' && (x !== cx || y !== cy)) return { x, y };
+  return null;
+}
+function ssVentUse(it) {
+  if (SS.ventCd > 0) return;
+  const c = ssCell(it.x, it.z), pair = ssVentPair(SS.grid, c.x, c.y);
+  if (!pair) return;
+  const to = ssWorld(pair.x, pair.y);
+  emit(me.x, 0.6, me.z, 0xf472b6, 10, 3, 0.5);
+  me.x = to.x;
+  me.z = to.z;
+  SS.ventCd = 1;
+  Snd.tele();
+}
+// 환풍구에서 한 번 벗어나야 다시 탈 수 있어요
+function ssVentCheck(it) {
+  const d = Math.hypot(me.x - it.x, me.z - it.z);
+  if (d < 0.9 && SS.ventCd <= 0) ssVentUse(it);
+  else if (d < 2) SS.ventCd = Math.max(SS.ventCd, 0.05);
+}
+
+/* ============================================================
+   🧠 잠입 풀이기 — 들키지 않고 깨는 길이 정말 있는지 계산해요
+   경비가 아무것도 눈치채지 못하면 움직임이 늘 같으므로, 시간을 한 칸씩 늘려 가며
+   살금살금 걷는 내가 갈 수 있는 모든 자리를 살펴봐요. 오늘의 임무와 🧭 길잡이가 써요.
+   ============================================================ */
+const SS_SOLVE = { dt: 1 / 60, frames: 62, subs: 8, steps: 170, daily: 130 };
+function ssSimGuard(spec, rule) {
+  const def = SS_GUARDS[spec.t], cell = spec.path ? spec.path[0] : [spec.x, spec.y], p = ssWorld(cell[0], cell[1]);
+  const face = spec.t === 'camera' ? spec.a0 : spec.dirs ? spec.dirs[0] : spec.dir || 0;
+  return {
+    kind: spec.t, def, spec, x: p.x, z: p.z, face: face * Math.PI / 180, range: def.range * (rule.range || 1),
+    walk: def.walk * (rule.walk || 1), wp: 1, hold: spec.hold || 0, turn: 0, sweep: 1, timer: 0, path: [], goal: null,
+    state: spec.t === 'sleeper' ? 'sleep' : 'idle'
+  };
+}
+// 조용할 때의 움직임만 흉내 내요 (실제 게임 함수와 같은 것을 써요)
+function ssSimStep(g, dt) {
+  if (g.state === 'sleep') return;
+  if (g.kind !== 'camera') { ssRoutine(g, dt); return; }
+  const a0 = g.spec.a0 * Math.PI / 180, span = ((g.spec.a1 - g.spec.a0 + 360) % 360) * Math.PI / 180;
+  ssSweep(g, dt, a0, span);
+}
+// 시야 검사는 아주 자주 불려서 객체를 만들지 않아요
+function ssSimBlocked(grid, open, x, z, t) {
+  const cx = Math.round(x / SS_CELL + (SS_COLS - 1) / 2), cy = Math.round(z / SS_CELL + (SS_ROWS - 1) / 2);
+  const row = grid[cy], ch = (row && row[cx]) || '#';
+  if (ch === '#') return true;
+  if (ch === 'D') return !open[cx + ',' + cy];
+  return ch === 'T' && ssSteamOn(cx, cy, t);
+}
+function ssSimSeen(grid, open, snap, guards, px, pz, t) {
+  for (let i = 0; i < guards.length; i++) {
+    const g = guards[i];
+    if (g.state === 'sleep') continue;
+    const gx = snap[i * 3], gz = snap[i * 3 + 1], dx = px - gx, dz = pz - gz, d = Math.hypot(dx, dz);
+    if (d > g.range + 0.6) continue;
+    if (ssAngleGap(Math.atan2(dx, dz), snap[i * 3 + 2]) > (g.def.half + 4) * Math.PI / 180) continue;
+    if (g.kind === 'drone') return true;
+    const n = Math.ceil(d / 0.5);
+    let clear = true;
+    for (let k = 1; k < n && clear; k++) if (ssSimBlocked(grid, open, gx + dx * k / n, gz + dz * k / n, t)) clear = false;
+    if (clear) return true;
+  }
+  return false;
+}
+// opt: guards(지금 경비들) · t0(지금 시각) · from(지금 칸) · taken(이미 주운 것) · open(이미 연 문)
+function ssSolve(mission, opt) {
+  opt = opt || {};
+  const grid = mission.map, rule = mission.rule || {}, open = Object.assign({}, opt.open);
+  const items = [], lasers = [], t0 = opt.t0 || 0;
+  let start = null, exit = -1;
+  grid.forEach((row, y) => {
+    for (let x = 0; x < SS_COLS; x++) {
+      const ch = row[x], c = y * SS_COLS + x, key = x + ',' + y;
+      if (ch === 'S') start = c;
+      else if (ch === 'X') exit = c;
+      else if (ch === 'L' || ch === 'K') items.push({ c, ch, key, x, y, bit: 1 << items.length });
+      else if (ch === 'D' && !open[key]) items.push({ c, ch, key, x, y, bit: 1 << items.length });
+      else if (ch === 'z') lasers.push({ x: ssWorld(x, y).x, z: ssWorld(x, y).z, phase: (x * 7 + y * 3) % 5 * 0.4 });
+    }
+  });
+  if (opt.from) start = opt.from.y * SS_COLS + opt.from.x;
+  let mask0 = 0, keysHeld = opt.keys || 0;
+  items.forEach(it => { if (opt.taken && opt.taken[it.key]) mask0 |= it.bit; });
+  const lootAll = items.reduce((a, it) => a | (it.ch === 'L' ? it.bit : 0), 0);
+  const popKeys = m => items.reduce((a, it) => a + ((m & it.bit) && it.ch === 'K' ? 1 : (m & it.bit) && it.ch === 'D' ? -1 : 0), 0);
+  const base = popKeys(mask0);
+  // 경비 흉내: 진짜 게임 함수가 SS.grid 를 읽으므로 잠깐 바꿔 끼워요
+  const keep = { grid: SS.grid, doors: SS.doors };
+  SS.grid = grid;
+  SS.doors = open;
+  try {
+    const guards = opt.guards || mission.guards.map(spec => ssSimGuard(spec, rule));
+    const frames = [];
+    const snapshot = () => {
+      const a = new Float32Array(guards.length * 3);
+      guards.forEach((g, i) => { a[i * 3] = g.x; a[i * 3 + 1] = g.z; a[i * 3 + 2] = g.face; });
+      return a;
+    };
+    let simmed = 0;
+    frames.push(snapshot());
+    const perSub = SS_SOLVE.frames / SS_SOLVE.subs;
+    const frameAt = k => {
+      while (frames.length <= k) {
+        const until = Math.round(frames.length * perSub);
+        while (simmed < until) { guards.forEach(g => ssSimStep(g, SS_SOLVE.dt)); simmed++; }
+        frames.push(snapshot());
+      }
+      return frames[k];
+    };
+    const tau = SS_SOLVE.frames * SS_SOLVE.dt;
+    // 한 걸음(a → b) 동안 여러 번 검사해요 (틈이 길면 그 사이에 경비가 눈치챌 수 있어요)
+    const safe = (step, a, b, mask, hiding) => {
+      const ax = a % SS_COLS, ay = (a / SS_COLS) | 0, bx = b % SS_COLS, by = (b / SS_COLS) | 0;
+      const p = ssWorld(ax, ay), q = ssWorld(bx, by), jump = Math.abs(ax - bx) + Math.abs(ay - by) > 1;
+      items.forEach(it => { if (it.ch === 'D') open[it.key] = (mask & it.bit) || (opt.open && opt.open[it.key]) ? 1 : 0; });
+      for (let s = 1; s <= SS_SOLVE.subs; s++) {
+        const f = s / SS_SOLVE.subs, x = jump ? q.x : p.x + (q.x - p.x) * f, z = jump ? q.z : p.z + (q.z - p.z) * f;
+        const k = step * SS_SOLVE.subs + s, t = t0 + step * tau + f * tau, snap = frameAt(k);
+        if (lasers.some(l => Math.abs(x - l.x) < 1 && Math.abs(z - l.z) < 1 && (t + l.phase) % 3.6 < 2)) return false;
+        if (hiding) continue;
+        if (ssSimSeen(grid, open, snap, guards, x, z, t)) return false;
+      }
+      return true;
+    };
+    // 도착하는 순간부터 보이는 칸은 어디서 오든 안 돼요. 먼저 걸러서 빨리 계산해요
+    const landing = (step, c, mask) => {
+      const q = ssWorld(c % SS_COLS, (c / SS_COLS) | 0), t = t0 + (step + 1) * tau;
+      items.forEach(it => { if (it.ch === 'D') open[it.key] = (mask & it.bit) || (opt.open && opt.open[it.key]) ? 1 : 0; });
+      return !ssSimSeen(grid, open, frameAt((step + 1) * SS_SOLVE.subs), guards, q.x, q.z, t);
+    };
+    const stateKey = (c, mask) => mask * 256 + c;
+    let layer = new Map([[stateKey(start, mask0), { c: start, mask: mask0, prev: null }]]);
+    for (let step = 0; step < (opt.steps || SS_SOLVE.steps); step++) {
+      const next = new Map(), ends = new Map();
+      for (const node of layer.values()) {
+        const cx = node.c % SS_COLS, cy = (node.c / SS_COLS) | 0, here = grid[cy][cx];
+        const moves = [[cx, cy], [cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]];
+        if (here === 'v') { const v = ssVentPair(grid, cx, cy); if (v) moves.push([v.x, v.y]); }
+        for (let m = 0; m < moves.length; m++) {
+          const nx = moves[m][0], ny = moves[m][1], ch = ssTile(grid, nx, ny), c = ny * SS_COLS + nx;
+          if (ch === '#') continue;
+          const door = ch === 'D' && !open[nx + ',' + ny] ? items.find(it => it.c === c) : null;
+          if (ch === 'D' && door && !(node.mask & door.bit) && !(opt.open && opt.open[door.key])) continue;
+          let mask = node.mask;
+          for (const it of items) {
+            if (mask & it.bit) continue;
+            if (it.c === c && it.ch !== 'D') mask |= it.bit;
+          }
+          for (const it of items) {
+            if (it.ch !== 'D' || (mask & it.bit) || Math.abs(it.x - nx) + Math.abs(it.y - ny) !== 1) continue;
+            if (keysHeld - base + popKeys(mask) > 0) mask |= it.bit;
+          }
+          const key = stateKey(c, mask);
+          if (next.has(key)) continue;
+          const hiding = m === 0 && ch === 'h';
+          if (!hiding) {
+            let ok = ends.get(key);
+            if (ok === undefined) { ok = landing(step, c, node.mask); ends.set(key, ok); }
+            if (!ok) continue;
+          }
+          if (!safe(step, node.c, c, node.mask, hiding)) continue;
+          const made = { c, mask, prev: node, wait: m === 0 };
+          if (c === exit && (mask & lootAll) === lootAll) {
+            const path = [];
+            for (let n = made; n; n = n.prev) path.push({ x: n.c % SS_COLS, y: (n.c / SS_COLS) | 0, wait: !!n.wait });
+            path.reverse();
+            return { path, steps: step + 1, time: (step + 1) * tau, tau };
+          }
+          next.set(key, made);
+        }
+      }
+      if (!next.size) return null;
+      layer = next;
+    }
+    return null;
+  } finally {
+    SS.grid = keep.grid;
+    SS.doors = keep.doors;
+  }
+}
+
+// ---------- 오늘의 임무: 풀 수 있는 지도만 내보내요 ----------
+const SS_DAY_CACHE = {};
+// 시작하자마자 몇 초 안에 들키는 자리는 안 돼요
+function ssStartClear(mission) {
+  let start = null;
+  mission.map.forEach((row, y) => { const x = row.indexOf('S'); if (x >= 0) start = ssWorld(x, y); });
+  const keep = { grid: SS.grid, doors: SS.doors };
+  SS.grid = mission.map;
+  SS.doors = {};
+  const guards = mission.guards.map(spec => ssSimGuard(spec, mission.rule || {}));
+  let clear = true;
+  for (let f = 1; f <= 240 && clear; f++) {
+    guards.forEach(g => ssSimStep(g, SS_SOLVE.dt));
+    if (f % 8) continue;
+    const snap = [];
+    guards.forEach(g => snap.push(g.x, g.z, g.face));
+    if (ssSimSeen(mission.map, {}, snap, guards, start.x, start.z, f * SS_SOLVE.dt)) clear = false;
+  }
+  SS.grid = keep.grid;
+  SS.doors = keep.doors;
+  return clear;
+}
+function ssDailyMission(date) {
+  if (SS_DAY_CACHE[date]) return SS_DAY_CACHE[date];
+  let mission = null;
+  for (let salt = 0; salt < 40 && !mission; salt++) {
+    const m = ssDailyBuild(date, salt);
+    // 계속 못 찾으면 순찰 대원을 한 명씩 빼서 쉽게 만들어요
+    for (let cut = salt < 14 ? 0 : salt < 26 ? 1 : 2; cut > 0; cut--) m.guards.splice(m.guards.findIndex(g => g.t === 'patrol'), 1);
+    if (ssStartClear(m) && ssSolve(m, { steps: SS_SOLVE.daily })) { mission = m; mission.salt = salt; }
+  }
+  if (!mission) {
+    mission = ssDailyBuild(date, 0);
+    mission.guards = mission.guards.filter(g => g.t === 'camera').slice(0, 1);
+    mission.salt = -1;
+  }
+  SS_DAY_CACHE[date] = mission;
+  return mission;
+}
+// 로비에서 한가할 때 오늘의 지도를 미리 만들어 두면 창이 바로 열려요
+setTimeout(() => { if (state === 'hub' && !UI.cur) ssDailyMission(today()); }, 9000);
+
+/* ============================================================
+   🧭 길잡이 — 지금 자리에서 안 들키고 가는 길을 파란 유령이 보여 줘요
+   대신 이번 판의 '한 번도 안 들키기' 별과 보너스는 받지 못해요
+   ============================================================ */
+const SS_GUIDE_GEO = new T.CircleGeometry(0.34, 12);
+function ssGuideStop() {
+  const G = SS.guide;
+  if (!G) return;
+  SS.group && SS.group.remove(G.ghost, ...G.dots);
+  SS.guide = null;
+}
+function ssGuideCalm() {
+  if (SS.freezeT > 0 || SS.jamT > 0 || SS.smokes.length) return '도구 효과가 끝난 뒤에 눌러 주세요';
+  if (SS.guards.some(g => g.kind !== 'camera' && g.state !== 'idle' && g.state !== 'sleep')) return '경비가 제자리로 돌아간 뒤에 눌러 주세요';
+  return '';
+}
+function ssGuidePlan() {
+  const guards = SS.guards.map(g => Object.assign(ssSimGuard(g.spec, SS.mission.rule || {}), {
+    x: g.x, z: g.z, face: g.face, wp: g.wp, hold: g.hold, turn: g.turn, sweep: g.sweep, timer: g.timer,
+    carry: g.carry, path: g.path.slice(), goal: g.goal && { x: g.goal.x, z: g.goal.z }, state: g.state
+  }));
+  const taken = {};
+  SS.items.forEach(it => { if (it.taken && it.type !== 'gem') taken[it.key] = 1; });
+  return ssSolve(SS.mission, { guards, t0: SS.t, from: ssCell(me.x, me.z), taken, open: SS.doors, keys: SS.keys });
+}
+function ssGuideAsk() {
+  if (!SS.on) return false;
+  if (!SS.guided && SS.guideAsk <= 0) {
+    SS.guideAsk = 4;
+    SBX.toast('🧭 길잡이를 쓰면 이번 판 👻 별은 못 받아요. 쓰려면 한 번 더!', '#fde047');
+    return false;
+  }
+  const why = ssGuideCalm();
+  if (why) { SBX.toast('🧭 ' + why); Snd.deny(); return false; }
+  ssGuideStop();
+  const plan = ssGuidePlan();
+  if (!plan) { SBX.toast('🧭 지금 자리에서는 길이 안 보여요. 벽 뒤나 옷장에서 다시 눌러 보세요'); Snd.deny(); return false; }
+  if (!SS.guided) { SS.guided = true; S.ss.stat.guides = (S.ss.stat.guides | 0) + 1; }
+  const ghost = new T.Group();
+  ssMesh(SS_GEO.lens, ssMat(0x22d3ee, 0.6), 0, 1.15, 0, ghost).scale.set(1.5, 2.3, 0.5);
+  ssMesh(SS_GEO.bite, ssMat(0x22d3ee, 0.6), 0, 2.05, 0, ghost);
+  SS.group.add(ghost);
+  const dots = [];
+  for (let i = 0; i < 7; i++) {
+    const d = ssMesh(SS_GUIDE_GEO, ssMat(0x22d3ee, 0.75), 0, 0.14, 0);
+    d.rotation.x = -Math.PI / 2;
+    d.scale.setScalar(1 - i * 0.09);
+    dots.push(d);
+  }
+  SS.guide = { plan, t0: SS.t, ghost, dots, says: '' };
+  SBX.toast('🧭 파란 유령을 살금살금 따라가요. 유령이 서면 같이 기다려요', '#67e8f9');
+  Snd.power();
+  return true;
+}
+function ssGuideUpdate() {
+  const G = SS.guide;
+  if (!G) return;
+  const path = G.plan.path, at = (SS.t - G.t0) / G.plan.tau, i = Math.floor(at);
+  if (i >= path.length - 1) { ssGuideStop(); return; }
+  const a = ssWorld(path[i].x, path[i].y), b = ssWorld(path[i + 1].x, path[i + 1].y);
+  const jump = Math.abs(path[i].x - path[i + 1].x) + Math.abs(path[i].y - path[i + 1].y) > 1, f = jump ? 1 : at - i;
+  G.ghost.position.set(a.x + (b.x - a.x) * f, 0, a.z + (b.z - a.z) * f);
+  if (b.x !== a.x || b.z !== a.z) G.ghost.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+  G.says = path[i + 1].wait ? '✋ 유령과 함께 기다려요' : '👣 파란 유령을 따라가요';
+  let n = i + 1, last = path[i];
+  G.dots.forEach(d => {
+    while (n < path.length && path[n].x === last.x && path[n].y === last.y) n++;
+    d.visible = n < path.length;
+    if (!d.visible) return;
+    const w = ssWorld(path[n].x, path[n].y);
+    d.position.set(w.x, 0.14, w.z);
+    last = path[n];
+  });
+}
+
+const _ssUpdateBase = ssUpdate;
+ssUpdate = function (dt) {
+  if (!SS.on || state !== 'sneak') return;
+  if (SS.ventCd > 0) SS.ventCd -= dt;
+  if (SS.guideAsk > 0) SS.guideAsk -= dt;
+  SS.steam.forEach(s => {
+    const on = ssSteamOn(s.cx, s.cy, SS.t);
+    s.mesh.visible = on;
+    if (on) s.mesh.rotation.y += dt * 1.5;
+  });
+  const alerted = SS.alerted;
+  _ssUpdateBase(dt);
+  if (!SS.on) return;
+  if (SS.alerted && !alerted && SS.guide) { ssGuideStop(); SBX.toast('🧭 들켜서 길이 달라졌어요. 잠잠해지면 다시 눌러요'); }
+  ssGuideUpdate();
+};
+const _ssCleanupBase = ssCleanup;
+ssCleanup = function () {
+  ssGuideStop();
+  SS.steam = [];
+  _ssCleanupBase();
+};
+const _ssBuildHudBase = ssBuildHud;
+ssBuildHud = function () {
+  const had = !!SsUI.box;
+  _ssBuildHudBase();
+  if (had || !SsUI.box) return;
+  SsUI.guide = el('button', { className: 'btn', style: 'min-height:44px;font-size:13px;white-space:nowrap;background:#0e7490' }, '🧭 길잡이');
+  SsUI.side.insertBefore(SsUI.guide, SsUI.quit);
+  SsUI.guide.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!UI.cur) ssGuideAsk(); });
+  SsUI.hint = el('div', { className: 'chip', style: 'left:50%;top:84px;transform:translateX(-50%);display:none;background:#155e75e6;white-space:nowrap' }, '');
+  SsUI.box.appendChild(SsUI.hint);
+};
+const _ssHudRefreshBase = ssHudRefresh;
+ssHudRefresh = function () {
+  _ssHudRefreshBase();
+  if (!SS.on || !SsUI.hint) return;
+  const text = SS.guide ? SS.guide.says : '';
+  SsUI.hint.style.display = text ? 'block' : 'none';
+  if (SsUI.hint.textContent !== text) SsUI.hint.textContent = text;
+};
+
+// ---------- 2장 안내 (임무 목록 머리말) ----------
+const _ssMissionsHtmlBase = ssMissionsHtml;
+ssMissionsHtml = function () {
+  const done = SS_MISSIONS.length - SS_CH1.length;
+  const got = SS_MISSIONS.slice(SS_CH1.length).filter(m => S.ss.stars[m.id] & 1).length;
+  const note = ssMissionOpen(SS_CH1.length) ? '🏰 2장 괴도의 별장 ' + got + '/' + done + ' · 목록 아래쪽' : '🏰 14번 임무를 성공하면 2장(김 배관·환풍구·드론)이 열려요';
+  return nwBox('<div style="font-size:12px">' + note + '<br>🧭 막히면 임무 중에 <b>길잡이</b>를 눌러 보세요.</div>', 'background:#312e81') + _ssMissionsHtmlBase();
+};
+const _ssNormalizeBase = ssNormalize;
+ssNormalize = function (raw) {
+  const d = _ssNormalizeBase(raw);
+  d.stat.guides = Math.max(0, (raw && raw.stat && raw.stat.guides) | 0);
+  return d;
+};
+ACHIEVEMENTS.push(
+  { id: 'a_ss_villa', t: '괴도의 별장 임무 모두 성공', test: s => SS_MISSIONS.every(m => s.ss.stars[m.id] & 1), r: 700 },
+  { id: 'a_ss_drone', t: '천창 전망대 무발각 성공', test: s => ((s.ss.stars.skylight | 0) & 2) === 2, r: 150 }
+);
+TITLES.push({ n: '별장의 그림자', cond: '2장 모든 임무 성공', test: s => SS_MISSIONS.every(m => s.ss.stars[m.id] & 1) });
+
+/* ============================================================
+   🗣️ 추리 회의 — 쓰러진 사람을 발견하면 모여서 말하고, 투표로 살인자를 찾아요
+   연습 경기 전용 모드. 봇은 실제로 본 것만 기억하고(살인자는 거짓말), 내 말도 투표에 영향을 줘요
+   ============================================================ */
+MODES.push({ id: 'meet', n: '🗣️ 추리 회의', w: 9, mu: 1, sh: 1, time: 210, spd: 1, desc: '쓰러진 사람을 발견하면 회의! 말을 듣고 투표로 살인자를 찾아요', rules: { meeting: true }, special: true });
+const MEET_SIGHT = 14, MEET_COIN = 40;
+const Meet = {
+  force: false, open: false, t: 0, bodies: [], deaths: 0, acc: 0, cd: 0, bell: true, box: null,
+  lines: [], shown: 0, lineT: 0, step: '', notes: [], notesOpen: false, truth: [], reporter: null, body: null, said: null, result: null, count: 0
+};
+function meetDefaults() { return { rounds: 0, meetings: 0, reports: 0, right: 0, wrong: 0, caught: 0, streak: 0, best: 0, framed: 0 }; }
+function meetNormalize(raw) {
+  const d = meetDefaults();
+  if (raw && typeof raw === 'object') Object.keys(d).forEach(k => { d[k] = Math.max(0, Math.min(1e9, raw[k] | 0)); });
+  return d;
+}
+Object.assign(S, { meet: meetDefaults() });
+const _mergeSaveMeet = mergeSave;
+mergeSave = function (save) {
+  _mergeSaveMeet(save);
+  S.meet = meetNormalize(save && save.meet);
+};
+function meetOn() { return rule('meeting') && state === 'play' && !netRound; }
+function meetZone(x, z) {
+  const t = AR / 3, ns = z < -t ? '북' : z > t ? '남' : '', ew = x < -t ? '서' : x > t ? '동' : '';
+  return ns || ew ? ns + ew + '쪽' : '가운데';
+}
+// 두 점 사이에 벽이 없는지
+function meetClear(a, b) {
+  const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / 0.8);
+  for (let i = 1; i < n; i++) {
+    const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n;
+    if (walls.some(w => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1)) return false;
+  }
+  return true;
+}
+function meetSees(p, o, range) { return Math.hypot(o.x - p.x, o.z - p.z) < range * (rule('dark') ? 0.5 : 1) && meetClear(p, o); }
+
+// ---------- 기억: 봇은 본 사람을 시간과 함께 적어 둬요 ----------
+function meetRemember() {
+  const alive = alivePlayers();
+  alive.forEach(p => {
+    if (!p.mem) return;
+    alive.forEach(o => {
+      if (o === p || o.hidden || o.ghostT > 0 || !meetSees(p, o, MEET_SIGHT)) return;
+      p.mem.push({ t: Meet.t, o, x: o.x, z: o.z });
+    });
+    if (p.mem.length > 160) p.mem.splice(0, p.mem.length - 160);
+  });
+}
+function meetBegin() {
+  Object.assign(Meet, { open: false, t: 0, bodies: [], deaths: 0, acc: 0, cd: 6, bell: true, said: null, result: null, count: 0, truth: [] });
+  players.forEach(p => { p.mem = []; p.sawKiller = null; p.iSaid = null; });
+  S.meet.rounds++;
+  SBX.toast('🗣️ 쓰러진 사람 근처에서 📢 신고를 누르면 회의가 열려요', '#fde047');
+}
+function meetEnd() {
+  Meet.open = false;
+  Meet.bodies = [];
+  if (Meet.box) Meet.box.style.display = 'none';
+}
+const _newRoundMeet = newRound;
+newRound = function () {
+  meetEnd();
+  _newRoundMeet();
+  spawnGrace();
+  if (meetOn()) meetBegin();
+};
+// 시작하자마자 2초 만에 끝나지 않게, 봇은 잠깐 기다렸다가 공격해요
+function spawnGrace() {
+  if (state !== 'play') return;
+  players.forEach(p => {
+    if (p.isMe || rule('bomb')) return;
+    if (isMurderer(p)) { p.cd = rand(6, 9); p.cd2 = rand(9, 14); p.cd3 = rand(8, 12); }
+    else if (hasGun(p)) p.cd = rand(9, 12);
+  });
+}
+const _clearRoundMeet = clearRound;
+clearRound = function () {
+  meetEnd();
+  _clearRoundMeet();
+};
+const _detPickModeMeet = detPickMode;
+detPickMode = function (rolled) {
+  const forced = Meet.force;
+  Meet.force = false;
+  return forced ? MODES.find(m => m.id === 'meet') : _detPickModeMeet(rolled);
+};
+const _killMeet = kill;
+kill = function (victim, by, how) {
+  const was = victim.alive;
+  _killMeet(victim, by, how);
+  if (!meetOn() || !was || victim.alive) return;
+  Meet.deaths++;
+  Meet.bodies.push({ v: victim, x: victim.x, z: victim.z, t: Meet.t, killer: by || null, found: false });
+  Meet.truth.push({ v: victim.name, k: by ? by.name : '', z: meetZone(victim.x, victim.z), t: Math.round(Meet.t) });
+  if (!by) return;
+  alivePlayers().forEach(p => {
+    if (p.isMe || p === by || !meetSees(p, victim, MEET_SIGHT)) return;
+    if (Math.random() < 0.55) p.sawKiller = { who: by, victim };
+  });
+};
+
+// ---------- 회의 모드의 봇: 목격자 앞에서는 참고, 보안관은 본 사람만 쏴요 ----------
+const _botAIMeet = botAI;
+botAI = function (p, dt) {
+  if (!meetOn()) { _botAIMeet(p, dt); return; }
+  if (Meet.open) { p.spd = 0; return; }
+  if (isMurderer(p)) {
+    const prey = nearestOf(p, alivePlayers().filter(o => o !== p && !o.hidden));
+    const watched = prey.o && alivePlayers().some(o => o !== p && o !== prey.o && meetSees(o, prey.o, 10));
+    if ((watched || Meet.cd > 0) && stTime > 60) { botInnocent(p, dt); return; }
+  } else if (hasGun(p)) {
+    const seen = p.sawKiller && p.sawKiller.who;
+    if (seen && seen.alive && meetSees(p, seen, 16)) botGunner(p, dt);
+    else botInnocent(p, dt);
+    return;
+  }
+  _botAIMeet(p, dt);
+};
+
+// ---------- 발견 / 신고 / 긴급 회의 ----------
+function meetNearBody() { return Meet.bodies.find(b => !b.found && Math.hypot(b.x - me.x, b.z - me.z) < 5); }
+function meetWatch(dt) {
+  Meet.t += dt;
+  if (Meet.cd > 0) Meet.cd -= dt;
+  Meet.acc += dt;
+  if (Meet.acc < 0.5) return;
+  Meet.acc = 0;
+  meetRemember();
+  if (Meet.cd > 0) return;
+  for (const b of Meet.bodies) {
+    if (b.found || Meet.t - b.t < 2.5) continue;
+    const who = alivePlayers().find(p => !p.isMe && !isMurderer(p) && meetSees(p, b, 6));
+    if (who) { meetStart(who, b); return; }
+  }
+}
+function meetReport() {
+  const b = meetNearBody();
+  if (!meetOn() || !me.alive || !b) return false;
+  S.meet.reports++;
+  meetStart(me, b);
+  return true;
+}
+function meetBell() {
+  if (!meetOn() || !me.alive || !Meet.bell) return false;
+  if (Meet.cd > 0) { SBX.toast('🔔 잠시 뒤에 누를 수 있어요 (' + Math.ceil(Meet.cd) + '초)'); return false; }
+  Meet.bell = false;
+  meetStart(me, null);
+  return true;
+}
+function meetFill(key, data) { return pick(MEET_LINES[key]).replace(/\{(\w)\}/g, (_, c) => data[c] ? data[c].name || data[c] : ''); }
+// 시체가 생기기 앞뒤로 그 근처에서 본 사람
+function meetNearSeen(p, body) {
+  if (!body) return null;
+  const hit = p.mem.filter(m => m.o !== body.v && m.o.alive && Math.abs(m.t - body.t) < 6 && Math.hypot(m.x - body.x, m.z - body.z) < 9);
+  if (!hit.length) return null;
+  hit.sort((a, b) => Math.abs(a.t - body.t) - Math.abs(b.t - body.t));
+  return hit[0];
+}
+// 가장 오래 곁에서 본 사람 (알리바이)
+function meetCompanion(p) {
+  const count = new Map();
+  p.mem.filter(m => Meet.t - m.t < 25 && m.o.alive && Math.hypot(m.x - p.x, m.z - p.z) < 9).forEach(m => count.set(m.o, (count.get(m.o) || 0) + 1));
+  let best = null, n = 5;
+  count.forEach((v, o) => { if (v > n) { n = v; best = o; } });
+  return best;
+}
+// 한 사람의 발언: { p, text, sus(의심 대상), clear(감싸는 대상), w(무게) }
+function meetStatement(p, body) {
+  const v = body ? body.v : { name: '누군가' };
+  const zone = meetZone(p.x, p.z);
+  if (isMurderer(p)) {
+    const others = alivePlayers().filter(o => o !== p);
+    if (Math.random() < 0.55 && others.length) {
+      // 거짓말: 시체 근처에 있던 사람이나 아무나를 몰아가요
+      const near = meetNearSeen(p, body), k = near && Math.random() < 0.6 ? near.o : pick(others);
+      const key = near && near.o === k ? 'near' : 'guess';
+      return { p, sus: k, w: key === 'near' ? 2 : 1, text: meetFill(key, { k, v, z: body ? meetZone(body.x, body.z) : zone }) };
+    }
+    const friend = pick(others) || p;
+    return { p, clear: friend, w: 1, text: meetFill('with', { f: friend, z: zone }) };
+  }
+  if (p.sawKiller && p.sawKiller.who.alive) {
+    const k = p.sawKiller.who;
+    return { p, sus: k, w: 5, text: meetFill('saw', { k, v: p.sawKiller.victim, z: meetZone(k.x, k.z) }) };
+  }
+  const near = meetNearSeen(p, body);
+  if (near && Math.random() < 0.8) return { p, sus: near.o, w: 2, text: meetFill('near', { k: near.o, v, z: meetZone(near.x, near.z) }) };
+  const friend = meetCompanion(p);
+  if (friend) return { p, clear: friend, w: 1.5, text: meetFill('with', { f: friend, z: zone }) };
+  if (p.persona && p.persona.id === 'chaotic') {
+    const k = pick(alivePlayers().filter(o => o !== p));
+    if (k) return { p, sus: k, w: 0.6, text: meetFill('guess', { k }) };
+  }
+  return { p, w: 0, text: meetFill('alone', { z: zone }) };
+}
+function meetStart(reporter, body) {
+  if (Meet.open) return;
+  Meet.open = true;
+  Meet.count++;
+  S.meet.meetings++;
+  if (body) Meet.bodies.forEach(b => { b.found = true; });
+  projectiles.forEach(p => scene.remove(p.m));
+  projectiles.length = 0;
+  Meet.reporter = reporter;
+  Meet.body = body;
+  Meet.notes = me.alive ? meetNotes(body) : [];
+  Meet.notesOpen = false;
+  const talkers = alivePlayers().filter(p => !p.isMe).sort(() => Math.random() - 0.5);
+  Meet.lines = talkers.map(p => meetStatement(p, body));
+  Object.assign(Meet, { shown: 0, lineT: 0.3, step: 'talk', said: null, result: null });
+  Snd.warn();
+  meetRender();
+}
+
+// ---------- 투표 ----------
+// 발언을 모아 용의자 점수를 만들어요. voter 가 직접 본 것은 훨씬 크게 쳐요
+function meetScores(voter) {
+  const score = new Map();
+  alivePlayers().forEach(p => { if (p !== voter) score.set(p, Math.random() * 0.8); });
+  const add = (who, w) => { if (who && score.has(who)) score.set(who, score.get(who) + w); };
+  Meet.lines.forEach(l => {
+    if (l.p === voter) return;
+    add(l.sus, l.w);
+    add(l.clear, -l.w);
+  });
+  if (Meet.said) {
+    const trust = me.iSaid === 'wrong' ? 0.5 : 1;
+    add(Meet.said.sus, 2 * trust);
+    add(Meet.said.clear, -1.5 * trust);
+  }
+  if (voter.sawKiller) add(voter.sawKiller.who, 10);
+  const mine = meetNearSeen(voter, Meet.body);
+  if (mine) add(mine.o, 1);
+  return score;
+}
+function meetBotVote(p) {
+  const list = [...meetScores(p).entries()].sort((a, b) => b[1] - a[1]);
+  if (!list.length) return null;
+  if (isMurderer(p)) return list[0][1] > 1 ? list[0][0] : pick(alivePlayers().filter(o => o !== p));
+  const hard = diffDef().aim;
+  if (Math.random() > 0.55 + hard * 0.5) return Math.random() < 0.5 ? null : pick(list)[0];
+  return list[0][1] >= 1.6 ? list[0][0] : null;
+}
+function meetVote(target) {
+  if (!Meet.open || Meet.step !== 'vote') return false;
+  const votes = new Map();
+  const cast = (voter, who) => {
+    if (!votes.has(who)) votes.set(who, []);
+    votes.get(who).push(voter);
+  };
+  alivePlayers().forEach(p => { if (!p.isMe) cast(p, meetBotVote(p)); });
+  if (me.alive) cast(me, target || null);
+  let top = null, best = 0, tie = false;
+  votes.forEach((list, who) => {
+    if (list.length > best) { best = list.length; top = who; tie = false; }
+    else if (list.length === best) tie = true;
+  });
+  if (tie) top = null;
+  const right = me.alive && target && isMurderer(target);
+  if (me.alive && target && !isMurderer(me)) {
+    if (right) {
+      S.meet.right++;
+      S.meet.streak++;
+      S.meet.best = Math.max(S.meet.best, S.meet.streak);
+    } else { S.meet.wrong++; S.meet.streak = 0; }
+  }
+  Meet.result = { votes: [...votes.entries()].sort((a, b) => b[1].length - a[1].length), out: top, mu: !!(top && isMurderer(top)), mine: target || null };
+  Meet.step = 'result';
+  if (top) Snd.lose(); else Snd.tick();
+  meetRender();
+  return true;
+}
+// 결과를 확인하면 추방하고 다시 흩어져요
+function meetResume() {
+  if (!Meet.open || !Meet.result) return false;
+  const r = Meet.result, out = r.out;
+  Meet.open = false;
+  Meet.box.style.display = 'none';
+  Meet.bodies.forEach(b => { if (b.v !== me) b.v.mesh.visible = false; });
+  Meet.bodies = [];
+  Meet.cd = 14;
+  alertFlag = false;
+  players.forEach(p => {
+    p.sawKiller = null;
+    p.mem = [];
+    p.tgt = null;
+    if (!p.alive) return;
+    const q = randPos();
+    p.x = q.x; p.z = q.z; p.y = 0; p.vy = 0; p.ivx = p.ivz = 0;
+    p.cd = Math.max(p.cd, 5);
+    p.cd2 = Math.max(p.cd2, 5);
+  });
+  if (out) meetEject(out, r);
+  return true;
+}
+function meetEject(out, r) {
+  out.alive = false;
+  out.mesh.visible = false;
+  out.lb.visible = false;
+  emit(out.x, 1.4, out.z, r.mu ? 0x4ade80 : 0x94a3b8, 24, 7, 0.9);
+  addFeed('🗳️ ' + out.name + ' 추방');
+  logEvent('accuse', out.name + ' 추방');
+  if (hasGun(out) && !isMurderer(out)) {
+    const m = new T.Mesh(new T.BoxGeometry(0.7, 0.25, 0.25), new T.MeshLambertMaterial({ color: GUNS[S.gun].c, emissive: 0x113355 }));
+    m.position.set(out.x, 0.4, out.z);
+    scene.add(m);
+    if (gunDrop) scene.remove(gunDrop.m);
+    gunDrop = { m, x: out.x, z: out.z };
+  }
+  if (r.mu) {
+    // 한 판에 한 번만: 살인자가 추방되면 경기가 바로 끝나요
+    S.meet.caught++;
+    if (r.mine === out && !isMurderer(me)) {
+      S.coins += MEET_COIN;
+      SBX.toast('🕵️ 정확한 한 표! 🪙 +' + MEET_COIN, '#4ade80');
+    }
+  } else if (isMurderer(me) && Meet.said && Meet.said.sus === out) S.meet.framed++;
+  if (out.isMe) SBX.banner('🗳️ 투표로 추방됐어요<br><small style="font-size:14px">탭해서 관전 대상 바꾸기</small>', 2600);
+  checkAchievements();
+  persist();
+  checkWin();
+}
+
+// ---------- 회의 화면 ----------
+function meetBuild() {
+  const css = document.createElement('style');
+  css.textContent = '#meetBox{position:fixed;inset:0;z-index:23;background:#020617ee;display:none;align-items:center;justify-content:center;color:#fff;font-weight:700}' +
+    '#meetBox>div{width:min(96vw,780px);height:min(94vh,540px);display:flex;flex-direction:column;gap:8px;background:#111a33;border:3px solid #38bdf8;border-radius:18px;padding:12px}' +
+    '#meetBox .mt{display:flex;gap:10px;flex:1;min-height:0}#meetBox .mc{flex:1;min-width:0;overflow:auto;-webkit-overflow-scrolling:touch}' +
+    '#meetBox .ml{background:#1e293b;border-radius:10px;padding:6px 9px;margin-bottom:5px;font-size:13px;line-height:1.45}' +
+    '#meetBox .mg{display:grid;grid-template-columns:1fr 1fr;gap:6px}#meetBox .mg .btn{min-height:46px;font-size:13px;padding:6px}' +
+    '@media(max-height:520px){#meetBox>div{height:97vh;padding:8px}#meetBox .ml{font-size:12px;padding:4px 8px}}';
+  document.head.appendChild(css);
+  Meet.box = el('div', { id: 'meetBox' });
+  document.body.appendChild(Meet.box);
+}
+function meetName(p) { return escapeHtml(p.name) + (p.isMe && p.name !== '나' ? ' (나)' : ''); }
+// 📓 내가 직접 본 것: 마지막으로 본 곳과 시간, 쓰러진 곳 근처에 있었는지
+function meetNotes(body) {
+  if (!me.mem) return [];
+  return alivePlayers().filter(p => p !== me).map(p => {
+    const seen = me.mem.filter(m => m.o === p);
+    const last = seen[seen.length - 1];
+    const near = body && seen.find(m => Math.abs(m.t - body.t) < 6 && Math.hypot(m.x - body.x, m.z - body.z) < 9);
+    return { p, near: !!near, ago: last ? Math.max(0, Math.round(Meet.t - last.t)) : -1, zone: last ? meetZone(last.x, last.z) : '' };
+  }).sort((a, b) => (b.near - a.near) || ((a.ago < 0 ? 999 : a.ago) - (b.ago < 0 ? 999 : b.ago)));
+}
+function meetNotesHtml() {
+  const rows = Meet.notes.map(n => '<div style="' + (n.near ? 'color:#fca5a5' : n.ago < 0 ? 'opacity:.55' : '') + '">' + meetName(n.p) + ' · ' +
+    (n.near ? '⚠️ 쓰러진 곳 근처에 있었어요' : n.ago < 0 ? '못 봤어요' : n.ago + '초 전 ' + n.zone) + '</div>').join('');
+  return '<details class="ml" id="mtNotes" style="background:#312e81"' + (Meet.notesOpen ? ' open' : '') + '><summary>📓 내가 직접 본 것 (눌러서 보기)</summary>' + rows + '</details>';
+}
+function meetRender() {
+  if (!Meet.box) meetBuild();
+  const b = Meet.body, r = Meet.result;
+  const title = b ? '📢 ' + meetName(Meet.reporter) + ' 님이 ' + meetName(b.v) + ' 님을 발견했어요 <small style="opacity:.7">' + meetZone(b.x, b.z) + '</small>' : '🔔 ' + meetName(Meet.reporter) + ' 님의 긴급 회의';
+  let left = (me.alive ? meetNotesHtml() : '') + Meet.lines.slice(0, Meet.shown).map(l => '<div class="ml"><b style="color:#7dd3fc">' + meetName(l.p) + '</b> ' + escapeHtml(l.text) + '</div>').join('');
+  if (Meet.said) left += '<div class="ml" style="background:#14532d"><b>나</b> ' + escapeHtml(Meet.said.text) + '</div>';
+  const others = alivePlayers().filter(p => !p.isMe);
+  let right = '';
+  if (r) {
+    right = r.votes.map(([who, list]) => '<div class="ml"><b>' + (who ? meetName(who) : '⏭️ 건너뛰기') + '</b> ' + '🗳️'.repeat(list.length) + '<div style="font-size:11px;opacity:.7">' + list.map(meetName).join(', ') + '</div></div>').join('');
+    right += '<div class="ml" style="background:' + (r.mu ? '#166534' : '#7f1d1d') + ';font-size:15px">' + (r.out ? meetName(r.out) + ' 님을 추방했어요. ' + (r.mu ? '🎉 살인자였어요!' : '😢 살인자가 아니었어요…') : '🤝 의견이 갈려 아무도 추방하지 않았어요') + '</div>' +
+      '<button class="btn g" id="mtGo" style="width:100%;min-height:48px">▶ 계속하기</button>';
+  } else if (!me.alive) {
+    right = '<p style="font-size:13px">쓰러진 사람은 말도 투표도 할 수 없어요. 지켜봐 주세요.</p><button class="btn g" id="mtGo" style="width:100%" ' + (Meet.shown < Meet.lines.length ? 'disabled' : '') + '>투표 결과 보기</button>';
+  } else if (Meet.step === 'talk') {
+    right = '<p style="font-size:13px">친구들의 말을 듣고 있어요… 서로 말이 맞는지 살펴보세요.</p><button class="btn" id="mtSkipTalk" style="width:100%">⏩ 모두 듣기</button>';
+  } else if (Meet.step === 'say') {
+    right = '<div style="font-size:13px;margin-bottom:5px">💬 나는 뭐라고 말할까요?</div><div class="mg">' + others.map(p => '<button class="btn r" data-say="' + players.indexOf(p) + '">🤨 ' + escapeHtml(p.name) + ' 수상해</button>' +
+      '<button class="btn g" data-back="' + players.indexOf(p) + '">🤝 ' + escapeHtml(p.name) + ' 같이 있었어</button>').join('') + '</div><button class="btn" id="mtQuiet" style="width:100%;margin-top:6px">🤐 듣기만 할게요</button>';
+  } else {
+    right = '<div style="font-size:13px;margin-bottom:5px">🗳️ 누가 살인자일까요? <small>가장 많은 표를 받으면 추방돼요</small></div><div class="mg">' + others.map(p => {
+      const said = Meet.lines.filter(l => l.sus === p).length;
+      return '<button class="btn o" data-vote="' + players.indexOf(p) + '">' + escapeHtml(p.name) + (said ? ' <small>· 지목 ' + said + '</small>' : '') + '</button>';
+    }).join('') + '</div><button class="btn" id="mtPass" style="width:100%;margin-top:6px;min-height:44px">⏭️ 건너뛰기 (확실하지 않아요)</button>';
+  }
+  Meet.box.innerHTML = '<div><div style="font-size:16px;font-weight:900">' + title + '</div><div class="mt"><div class="mc" id="mtTalk">' + left + '</div><div class="mc">' + right + '</div></div></div>';
+  Meet.box.style.display = 'flex';
+  const talk = $('mtTalk');
+  if (!Meet.notesOpen) talk.scrollTop = talk.scrollHeight;
+  const notes = $('mtNotes');
+  if (notes) notes.ontoggle = () => { Meet.notesOpen = notes.open; };
+  const on = (sel, fn) => Meet.box.querySelectorAll(sel).forEach(n => n.onclick = () => { Snd.click(); fn(n.dataset); });
+  on('#mtSkipTalk', () => { Meet.shown = Meet.lines.length; Meet.step = 'say'; meetRender(); });
+  on('[data-say]', d => meetSay(players[+d.say], null));
+  on('[data-back]', d => meetSay(null, players[+d.back]));
+  on('#mtQuiet', () => meetSay(null, null));
+  on('[data-vote]', d => meetVote(players[+d.vote]));
+  on('#mtPass', () => meetVote(null));
+  on('#mtGo', () => {
+    if (!Meet.result) { Meet.step = 'vote'; meetVote(null); return; }
+    meetResume();
+  });
+}
+function meetSay(sus, friend) {
+  if (!Meet.open || Meet.step !== 'say') return false;
+  if (sus) {
+    Meet.said = { sus, text: sus.name + ' 님이 수상해요!' };
+    me.iSaid = isMurderer(sus) ? 'right' : 'wrong';
+  } else if (friend) Meet.said = { clear: friend, text: friend.name + ' 님은 저랑 같이 있었어요.' };
+  else Meet.said = null;
+  Meet.step = 'vote';
+  meetRender();
+  return true;
+}
+function meetTick(dt) {
+  if (!Meet.open) return;
+  if (Meet.step !== 'talk') return;
+  Meet.lineT -= dt;
+  if (Meet.lineT > 0) return;
+  Meet.lineT = 0.9;
+  if (Meet.shown < Meet.lines.length) { Meet.shown++; Snd.tick(); }
+  else if (me.alive) Meet.step = 'say';
+  meetRender();
+  if (Meet.shown >= Meet.lines.length && !me.alive) Meet.lineT = 1e9;
+}
+
+// ---------- 회의 중에는 시계와 세상이 멈춰요 ----------
+const _updateTimersMeet = updateTimers;
+updateTimers = function (dt) {
+  if (Meet.open && state === 'play') {
+    stTime += dt;
+    meetTick(dt);
+    return;
+  }
+  _updateTimersMeet(dt);
+  if (meetOn()) meetWatch(dt);
+};
+['updateEvents', 'updateProjectiles', 'updatePickups', 'updateZones', 'updateBomb', 'updateSkills', 'detUpdate'].forEach(name => {
+  const base = window[name];
+  window[name] = function (dt) { if (!Meet.open) base(dt); };
+});
+const _updateMeMeet = updateMe;
+updateMe = function (dt) {
+  if (Meet.open) {
+    SBX.in.a1 = SBX.in.a2 = SBX.in.a3 = false;
+    me.spd = 0;
+    return;
+  }
+  // 살인자가 아니면 두 번째 버튼은 신고, 세 번째는 긴급 회의
+  if (meetOn() && me.alive && !isMurderer(me)) {
+    if (SBX.eat('a2')) meetReport();
+    if (SBX.eat('a3')) meetBell();
+  }
+  _updateMeMeet(dt);
+};
+function meetButtons() {
+  if (!meetOn() || !me.alive || isMurderer(me)) return;
+  const b2 = document.getElementById('btnA2'), b3 = document.getElementById('btnA3');
+  const a = meetNearBody() ? '📢<br>신고' : '—', b = Meet.bell ? '🔔<br>회의' : '—';
+  if (b2 && b2.innerHTML !== a) b2.innerHTML = a;
+  if (b3 && b3.innerHTML !== b) b3.innerHTML = b;
+}
+addEventListener('keydown', e => {
+  if (e.code !== 'KeyV' || !meetOn() || UI.cur) return;
+  if (!meetReport()) meetBell();
+});
+
+// ---------- 메뉴 · 로비 발판 ----------
+function meetStartRound() {
+  if (state !== 'hub') { SBX.toast('마을(로비)에서 시작할 수 있어요'); return false; }
+  if (typeof SBXNet !== 'undefined' && SBXNet.room) { SBX.toast('방에 있는 동안엔 연습 경기를 할 수 없어요'); return false; }
+  closePanel();
+  Meet.force = true;
+  startSolo();
+  return true;
+}
+function renderMeet() {
+  const s = S.meet;
+  let h = panelHead('🗣️ 추리 회의');
+  h += '<div style="font-size:13px;line-height:1.7">① 돌아다니며 <b>누가 어디에 있는지</b> 봐 둬요<br>② 쓰러진 사람 곁에서 <b>📢 신고</b> (또는 한 판에 한 번 <b>🔔 회의</b>)<br>③ 모두의 말을 듣고 앞뒤가 맞는지 따져요<br>④ 투표! 살인자를 추방하면 시민 승리, 정확한 표는 🪙 ' + MEET_COIN + '<br><span style="color:#fde047">살인자는 거짓말을 해요. 직접 본 것인지 느낌인지 구별해 보세요.</span></div>';
+  h += '<button class="btn g" id="mtStart" style="width:100%;margin:10px 0;min-height:48px;font-size:16px">▶ 회의 경기 시작</button>';
+  const rows = [['참가한 판', s.rounds], ['열린 회의', s.meetings], ['내가 신고', s.reports], ['정확한 표 / 틀린 표', s.right + ' / ' + s.wrong], ['연속 정답 (최고)', s.streak + ' (' + s.best + ')'], ['살인자 추방', s.caught], ['누명 씌우기 성공', s.framed]];
+  h += '<table style="width:100%;font-size:13px">' + rows.map(r => '<tr><td style="opacity:.75">' + r[0] + '</td><td style="text-align:right"><b>' + r[1] + '</b></td></tr>').join('') + '</table>';
+  UI.panelBox.innerHTML = h;
+  bindClose();
+  $('mtStart').onclick = meetStartRound;
+}
+// 경기가 끝나면 실제로 무슨 일이 있었는지 알려 줘요. 내 추리와 비교해 보세요
+function meetTruthHtml() {
+  if (!rule('meeting') || netRound || !Meet.truth.length) return '';
+  const who = players.filter(p => p.startRole === 'mu').map(meetName).join(', ');
+  return '<hr style="opacity:.2"><b style="font-size:13px">🔍 사건의 진실 · 살인자는 ' + who + '</b>' +
+    Meet.truth.map(d => '<div style="font-size:12px;margin:2px 0">' + d.t + '초 · ' + d.z + ' · ' + escapeHtml(d.v) + (d.k ? ' ← ' + escapeHtml(d.k) : '') + '</div>').join('') +
+    '<div style="font-size:12px;opacity:.75">회의 ' + Meet.count + '번 열었어요</div>';
+}
+const _summaryHtmlMeet = summaryHtml;
+summaryHtml = function (result) { return meetTruthHtml() + _summaryHtmlMeet(result); };
+MENU_ITEMS.splice(1, 0, ['meet', '🗣️', '추리 회의']);
+PANEL_EXT.meet = renderMeet;
+HUB_PADS.push({ id: 'meet', x: -20, z: 1, r: 2.6, color: 0xf87171, label: '🗣️ 추리 회의' });
+const _onPadMeet = onPad;
+onPad = function (id) {
+  if (id !== 'meet') { _onPadMeet(id); return; }
+  Snd.click();
+  openPanel('meet');
+};
+ACHIEVEMENTS.push(
+  { id: 'a_meet1', t: '첫 회의에서 정확한 표', test: s => s.meet.right >= 1, r: 80 },
+  { id: 'a_meet10', t: '정확한 표 10번', test: s => s.meet.right >= 10, r: 350 },
+  { id: 'a_meet_row', t: '연속 정답 5번', test: s => s.meet.best >= 5, r: 400 },
+  { id: 'a_meet_frame', t: '살인자로서 누명 씌우기 3번', test: s => s.meet.framed >= 3, r: 200 }
+);
+TITLES.push({ n: '회의의 달인', cond: '회의에서 정확한 표 15번', test: s => s.meet.right >= 15 });
+TIPS.gen.push('🗣️ 추리 회의 모드에서는 "봤어요"와 "느낌인데"를 구별하세요.', '🗣️ 살인자도 말을 해요. 알리바이가 서로 맞는지 살펴봐요.');
+NEWS.unshift({ v: '3.4', d: '추리 회의 · 별장', t: '🗣️ 추리 회의와 🏰 괴도의 별장',
+  body: '쓰러진 사람을 신고하고 투표로 살인자를 찾는 추리 회의, 잠입 2장 6곳(김 배관·환풍구·드론), 막힐 때 쓰는 🧭 길잡이가 생겼어요.' });
+
+/* ============================================================
+   🧹 화면 정리 — 로비 간판 · 버튼 · 낮은 화면 배치 · 시야를 가리는 물건 · 메뉴 묶음
+   ============================================================ */
+function addHubSign(x, y, z) {
+  const c = document.createElement('canvas');
+  c.width = 768; c.height = 192;
+  const g = c.getContext('2d');
+  g.fillStyle = '#7c2d12';
+  g.fillRect(0, 0, 768, 192);
+  g.strokeStyle = '#fde047';
+  g.lineWidth = 8;
+  g.strokeRect(12, 12, 744, 168);
+  g.textAlign = 'center';
+  g.fillStyle = '#fde047';
+  g.font = 'bold 66px sans-serif';
+  g.fillText('🔪 머더 미스터리', 384, 92);
+  g.fillStyle = '#fff';
+  g.font = 'bold 36px sans-serif';
+  g.fillText('MURDER MYSTERY', 384, 152);
+  const m = new T.Mesh(new T.PlaneGeometry(9.4, 2.35), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c) }));
+  m.position.set(x, y, z);
+  mapGroup.add(m);
+}
+
+// 카메라와 나 사이에 선 물건은 반투명하게
+const Occ = { list: [], acc: 0 };
+const _addPropBase = addProp;
+addProp = function (mesh, x, z, y) {
+  Occ.list.push({ mesh, x, z, faded: false });
+  return _addPropBase(mesh, x, z, y);
+};
+const _buildMapBase = buildMap;
+buildMap = function (map) {
+  Occ.list.length = 0;
+  _buildMapBase(map);
+};
+function occFade(o, on) {
+  o.faded = on;
+  o.mesh.traverse(n => {
+    if (!n.isMesh) return;
+    if (n.userData.baseOpacity === undefined) n.userData.baseOpacity = n.material.transparent ? n.material.opacity : 1;
+    n.material.transparent = on || n.userData.baseOpacity < 1;
+    n.material.opacity = on ? 0.22 : n.userData.baseOpacity;
+    n.material.depthWrite = !on;
+    n.material.needsUpdate = true;
+  });
+}
+function occUpdate() {
+  if (!me || state === 'sneak') return;
+  const ax = cam.position.x, az = cam.position.z, dx = me.x - ax, dz = me.z - az, len = dx * dx + dz * dz || 1;
+  for (const o of Occ.list) {
+    const t = ((o.x - ax) * dx + (o.z - az) * dz) / len;
+    const on = t > 0.1 && t < 0.97 && Math.hypot(ax + dx * t - o.x, az + dz * t - o.z) < 1.6;
+    if (on !== o.faded) occFade(o, on);
+  }
+}
+
+(function () {
+  const css = document.createElement('style');
+  css.textContent = '@media (max-height:520px){#banner{top:48%;font-size:21px}#banner small{font-size:12px!important}#toast{top:92px;font-size:13px;max-width:60vw}#tutCard{bottom:8px!important;width:min(46vw,400px)!important;font-size:12px!important;padding:7px 10px!important}}';
+  document.head.appendChild(css);
+})();
+const Tidy = { acc: 0, mode: '' };
+// 화면 크기와 상태에 맞춰 겹치지 않게 자리를 잡아요
+function tidyHud() {
+  if (!UI.mini || !UI.emoteBtn) return;
+  const short = innerHeight < 520, hub = state === 'hub';
+  const sig = (short ? 's' : 't') + (hub ? 'h' : state);
+  if (sig !== Tidy.mode) {
+    Tidy.mode = sig;
+    Object.assign(UI.mini.style, short ? { right: '104px', top: '8px', width: '96px', height: '96px' } : { right: '8px', top: '178px', width: '', height: '' });
+    if (short && state === 'sneak') UI.mini.style.right = '224px';
+    if (short && state === 'watch') Object.assign(UI.mini.style, { right: '96px', top: '100px' });
+    if (DetUI.note) Object.assign(DetUI.note.style, short ? { right: '96px', top: '112px' } : { right: '8px', top: '92px' });
+    Object.assign(UI.emoteBtn.style, short ? { left: '166px', bottom: 'calc(18px + env(safe-area-inset-bottom))' } : { left: '10px', bottom: 'calc(240px + env(safe-area-inset-bottom))' });
+    UI.time.style.display = hub ? 'none' : '';
+    UI.alive.style.top = hub ? '10px' : '50px';
+    UI.coin.style.display = '';
+  }
+  // 쓸 수 없는 동그란 버튼은 숨겨요
+  for (let i = 1; i <= 3; i++) {
+    const b = document.getElementById('btnA' + i);
+    if (!b) continue;
+    const want = b.textContent === '—' ? 'none' : '';
+    if (b.style.display !== want) b.style.display = want;
+  }
+  // 창이 열려 있으면 큰 안내 글씨가 그 위를 덮지 않게
+  const banner = $('banner'), vis = UI.cur || Meet.open ? 'hidden' : '';
+  if (banner && banner.style.visibility !== vis) banner.style.visibility = vis;
+  if (UI.tip && short) Object.assign(UI.tip.style, { bottom: 'auto', top: '120px' });
+}
+const _updateCosmeticsTidy = updateCosmetics;
+updateCosmetics = function (dt) {
+  _updateCosmeticsTidy(dt);
+  Tidy.acc += dt;
+  if (Tidy.acc < 0.12) return;
+  Tidy.acc = 0;
+  meetButtons();
+  tidyHud();
+  occUpdate();
+};
+
+// ---------- 메뉴: 30개가 넘는 버튼을 쓰임새별로 묶어요 ----------
+const MENU_GROUPS = [
+  ['🎮 놀기', ['room', 'meet', 'det', 'sneak', 'night', 'challenge']],
+  ['💪 성장', ['daily', 'quest', 'perk', 'season', 'week', 'rank', 'loadout', 'rolem', 'petab', 'wish']],
+  ['🎒 꾸미기 · 상점', ['shop', 'collect', 'presets', 'sets', 'spin']],
+  ['📚 기록 · 도움', ['stats', 'records', 'history', 'insight', 'codex', 'month', 'news', 'help', 'set']]
+];
+const _renderMenuGroups = renderMenu;
+renderMenu = function () {
+  _renderMenuGroups();
+  const first = UI.panelBox.querySelector('[data-m]');
+  if (!first) return;
+  const grid = first.parentNode, left = new Map([...grid.querySelectorAll('[data-m]')].map(b => [b.dataset.m, b]));
+  const groups = MENU_GROUPS.map(([title, keys]) => [title, keys.map(k => { const b = left.get(k); left.delete(k); return b; }).filter(Boolean)]);
+  if (left.size) groups.push(['🧩 그 밖에', [...left.values()]]);
+  grid.style.display = 'block';
+  groups.forEach(([title, buttons]) => {
+    if (!buttons.length) return;
+    const box = el('div', { style: 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px' });
+    buttons.forEach(b => { b.style.padding = '10px 4px'; b.style.fontSize = '13px'; b.style.minHeight = '46px'; box.appendChild(b); });
+    grid.append(el('div', { style: 'font-size:13px;font-weight:900;color:#fde047;margin:9px 0 4px' }, title), box);
+  });
+};
+/* ============================================================
+   ▶ 순찰 미리보기 — 작전 지도 위에서 경비가 움직이는 박자를 미리 살펴봐요
+   ============================================================ */
+const SsPreview = { timer: 0, t: 0, guards: [], mission: null };
+function ssPreviewStop() {
+  clearInterval(SsPreview.timer);
+  SsPreview.timer = 0;
+}
+// 시야 부채꼴을 벽에 막히는 데까지 그려요
+function ssPreviewCone(g2, mission, guard, s) {
+  const toPlan = (x, z) => [(x / SS_CELL + SS_COLS / 2) * s, (z / SS_CELL + SS_ROWS / 2) * s];
+  const half = guard.def.half * Math.PI / 180;
+  g2.beginPath();
+  g2.moveTo(...toPlan(guard.x, guard.z));
+  for (let i = 0; i <= SS_RAYS; i++) {
+    const a = guard.face - half + half * 2 * i / SS_RAYS, sx = Math.sin(a), sz = Math.cos(a);
+    let r = 0.5;
+    while (r < guard.range && (guard.kind === 'drone' || !ssSimBlocked(mission.map, {}, guard.x + sx * r, guard.z + sz * r, SsPreview.t))) r += 0.5;
+    g2.lineTo(...toPlan(guard.x + sx * r, guard.z + sz * r));
+  }
+  g2.closePath();
+  g2.fillStyle = '#fde04755';
+  g2.fill();
+}
+function ssPreviewFrame() {
+  const canvas = $('ssPlan'), mission = SsPreview.mission;
+  if (!canvas || UI.cur !== 'sneakbrief' || SS.on) { ssPreviewStop(); return; }
+  const keep = { grid: SS.grid, doors: SS.doors };
+  SS.grid = mission.map;
+  SS.doors = {};
+  for (let i = 0; i < 6; i++) SsPreview.guards.forEach(g => ssSimStep(g, SS_SOLVE.dt));
+  SS.grid = keep.grid;
+  SS.doors = keep.doors;
+  SsPreview.t += 6 * SS_SOLVE.dt;
+  // 배경은 평소 작전 지도와 같고, 경비만 지금 자리에 다시 그려요
+  ssDrawPlan(canvas, Object.assign({}, mission, { guards: [] }));
+  const g2 = canvas.getContext('2d'), s = canvas.width / SS_COLS;
+  mission.map.forEach((row, cy) => {
+    for (let cx = 0; cx < SS_COLS; cx++) {
+      if (row[cx] !== 'T' || !ssSteamOn(cx, cy, SsPreview.t)) continue;
+      g2.fillStyle = '#f8fafccc';
+      g2.fillRect(cx * s, cy * s, s, s);
+    }
+  });
+  SsPreview.guards.forEach(g => {
+    if (g.state !== 'sleep') ssPreviewCone(g2, mission, g, s);
+    g2.font = Math.floor(s * 0.9) + 'px sans-serif';
+    g2.textAlign = 'center';
+    g2.textBaseline = 'middle';
+    g2.fillText(g.def.e, (g.x / SS_CELL + SS_COLS / 2) * s, (g.z / SS_CELL + SS_ROWS / 2) * s);
+  });
+}
+function ssPreviewStart(mission) {
+  ssPreviewStop();
+  Object.assign(SsPreview, { mission, t: 0, guards: mission.guards.map(spec => ssSimGuard(spec, mission.rule || {})) });
+  SsPreview.timer = setInterval(ssPreviewFrame, 100);
+}
+const _renderSneakBriefBase = renderSneakBrief;
+renderSneakBrief = function () {
+  ssPreviewStop();
+  _renderSneakBriefBase();
+  const mission = ssMissionById(ssPick), canvas = $('ssPlan');
+  if (!mission || !canvas) return;
+  const btn = el('button', { className: 'btn', id: 'ssWatch', style: 'display:block;margin:0 auto 6px;min-height:44px;font-size:13px;background:#0e7490' }, '▶ 순찰 미리보기');
+  btn.onclick = () => {
+    if (SsPreview.timer) { ssPreviewStop(); btn.textContent = '▶ 순찰 미리보기'; return; }
+    ssPreviewStart(mission);
+    btn.textContent = '⏸ 멈추기';
+    Snd.click();
+  };
+  canvas.after(btn);
+};
+PANEL_EXT.sneakbrief = renderSneakBrief;
 
 {const _ib=endRound;endRound=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
