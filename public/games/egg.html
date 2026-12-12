@@ -294,6 +294,49 @@ h4.sub { margin: 12px 0 6px; color: var(--gold); }
 #btnAdmin { position: fixed; right: 8px; bottom: 8px; z-index: 50; opacity: .35; font-size: 11px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--edge); background: var(--panel); color: var(--mint); cursor: pointer; }
 #btnAdmin:hover { opacity: 1; }
 
+#toasts { width: min(92vw, 470px); }
+#bag.tut-hl { position: fixed; }
+.buy.arm, .sb.arm { background: linear-gradient(#ff8a8a, #e11d48) !important; color: #fff; }
+
+/* 휴대폰 가로(낮은 화면): 버튼·가방·안내가 서로 겹치지 않게 다시 배치 */
+@media (max-height: 500px) {
+  #side { top: 122px; transform: none; gap: 8px; }
+  #side .sb { width: 62px; min-height: 54px; font-size: 13px; }
+  #rside { top: 62px; transform: none; gap: 6px; max-height: none; }
+  #rside .sb { width: 64px; min-height: 54px; font-size: 13px; }
+  #rside .sb em { font-size: 10px; }
+  #rside .sb { gap: 0; line-height: 1.15; border-radius: 14px; } #rside .sb i { width: 18px; height: 15px; }
+  #btnPen i { display: none; }
+  #btnJump { bottom: 22px; } #joy { left: 24px; bottom: 18px; } .joyhint { bottom: 2px; left: 24px; }
+  #bag { left: 176px; transform: none; width: min(400px, calc(100vw - 440px)); min-width: 180px; z-index: 8; }
+  #bag .bh small { display: none; }
+  #bag.empty { display: none; }
+  #carry { bottom: 92px; font-size: 14px; }
+  #tut { top: 126px; left: 82px; width: 280px; padding: 6px 10px; }
+  #tut .tt { font-size: 15px; padding-right: 0; } #tut .ts { font-size: 12px; } #tut .tn { font-size: 12px; }
+  #tut { padding-right: 10px; } #tut .tn { min-height: 26px; } #tut button { top: 4px; right: 6px; }
+  #toasts { top: 62px; left: auto; right: 82px; transform: none; width: min(320px, 38vw); align-items: flex-end; }
+  .toast { font-size: 13px; padding: 5px 10px; border-width: 2px 2px 2px 6px; }
+  .toast:nth-child(n+3) { display: none; }
+  #bossBar { top: 62px; right: 82px; width: 230px; padding: 5px 10px; }
+  body.boss #toasts { top: 140px; }
+  #modalBg { padding: 6px; }
+  .modal { max-height: 96vh; }
+  .modal header { padding: 4px 10px; } .modal h2 { font-size: 20px; }
+  #popup { padding: 10px 20px; } #popup img { width: 90px; height: 90px; }
+  #hatchFx .reveal img { width: 42vh; height: 42vh; }
+}
+@media (max-height: 500px) and (max-width: 740px) { #tut { width: 232px; } #track { width: 40vw; } }
+@media (max-height: 520px) {
+  #title { place-items: start center; overflow-y: auto; touch-action: pan-y; padding: 8px 14px; }
+  #title .eggs { display: none; }
+  h1 { font-size: 34px; margin: 2px 0; } h1 small { display: inline; margin-left: 10px; }
+  .tbox p { font-size: 14px; margin: 4px 0; }
+  #nickIn, #roomIn0 { font-size: 16px; padding: 6px 12px; margin: 3px 0; }
+  .roomhint { font-size: 12px; margin-bottom: 2px; }
+  #play { font-size: 22px; padding: 7px 44px; margin: 4px auto; }
+}
+
 .flyb { position: fixed; pointer-events: auto; width: 64px; height: 64px; border-radius: 50%; border: 4px solid #000; background: #7dd3fc; color: #000; font-weight: 800; font-size: 13px; line-height: 1.1; display: none; place-items: center; touch-action: none; z-index: 40; box-shadow: 0 5px 0 rgba(0,0,0,.5); }
 #btnUp { right: max(26px, env(safe-area-inset-right)); bottom: 34px; width: 96px; height: 96px; font-size: 16px; background: radial-gradient(circle at 40% 30%, #7dd3fc, #0284c7); color: #fff; }
 #btnDown { right: max(26px, env(safe-area-inset-right)); bottom: 146px; width: 76px; height: 76px; font-size: 13px; background: radial-gradient(circle at 40% 30%, #a5f3fc, #0891b2); color: #fff; }
@@ -335,7 +378,7 @@ body.flying #btnLock { display: none; }
   <button id="btnIndex" class="sb idx"><i class="ic-book"></i>인덱스</button>
 </div>
 <div id="rside" class="hide">
-  <button id="btnEgg" class="sb egg"><i class="ic-egg"></i>알<small></small></button>
+  <button id="btnEgg" class="sb egg"><i class="ic-egg"></i>알<small></small><em></em></button>
   <button id="btnPet" class="sb pet"><i class="ic-paw"></i>펫<small></small></button>
   <button id="btnPen" class="sb pen"><i class="ic-plus"></i>우리<small></small><em></em></button>
 </div>
@@ -749,6 +792,17 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   M.shade = shade;
 
   // ---------- 글자 스프라이트 ----------
+  // 지워지는 물체가 혼자 쓰던 GPU 자원만 해제 (공유 지오메트리·재질·알 무늬는 남겨 둠)
+  // userData.own: 'label' 글자(재질+그림), 'mat' 재질, 'geo' 모양, 'mesh' 모양+재질
+  M.free = obj => {
+    if (!obj) return;
+    obj.traverse(c => {
+      const k = c.userData.own; if (!k) return;
+      if (k === 'label' && c.material.map) c.material.map.dispose();
+      if (k === 'geo' || k === 'mesh') c.geometry.dispose();
+      if (k !== 'geo') c.material.dispose();
+    });
+  };
   M.label = (lines, opt = {}) => {
     const fs = opt.fs || 44, pad = 16;
     const c = document.createElement('canvas'), g = c.getContext('2d');
@@ -768,7 +822,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
     const sc = (opt.s || 1) / 100;
     sp.scale.set(c.width * sc, c.height * sc, 1);
-    sp.renderOrder = 10;
+    sp.renderOrder = 10; sp.userData.own = 'label';
     return sp;
   };
   function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
@@ -821,14 +875,14 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       emissive: new T.Color(R.c), emissiveIntensity: r >= 3 ? 0.18 + r * 0.04 : 0.02
     });
     const egg = new T.Mesh(M.geo.egg, mat);
-    egg.castShadow = true;
+    egg.castShadow = true; egg.userData.own = 'mat';
     egg.position.y = 0.82;
     grp.add(egg);
     grp.userData.egg = egg;
     grp.userData.mat = mat;
     if (r >= 3) {
       const halo = new T.Sprite(new T.SpriteMaterial({ map: M.glowTex, color: R.c, transparent: true, opacity: 0.55, blending: T.AdditiveBlending, depthWrite: false }));
-      halo.scale.set(3.2, 3.2, 1); halo.position.y = 0.82; grp.add(halo);
+      halo.scale.set(3.2, 3.2, 1); halo.position.y = 0.82; halo.userData.own = 'mat'; grp.add(halo);
       grp.userData.halo = halo;
     }
     if (opt.nest) { // 지푸라기 둥지
@@ -909,7 +963,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       const aura = new T.Mesh(M.geo.ring, M.glowMat(R.c, 0.75)); aura.rotation.x = -Math.PI / 2; aura.scale.setScalar(2.6); aura.position.y = 0.04; g.add(aura);
       g.userData.aura = aura;
       const sp = new T.Sprite(new T.SpriteMaterial({ map: M.glowTex, color: R.c, transparent: true, opacity: 0.35, blending: T.AdditiveBlending, depthWrite: false }));
-      sp.scale.set(4, 4, 1); sp.position.y = 1.2; g.add(sp);
+      sp.scale.set(4, 4, 1); sp.position.y = 1.2; sp.userData.own = 'mat'; g.add(sp);
     }
     const s = 0.62 + r * 0.07; inner.scale.setScalar(s);
     g.userData.inner = inner; g.userData.type = type;
@@ -1318,10 +1372,10 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     if (r === 7) for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; P(g, 'c', mGold, [Math.cos(a) * 0.32, 3.0, 0.2 + Math.sin(a) * 0.32], [0.14, 0.32, 0.14]); }
     if (r >= 3) {
       const aura = new T.Mesh(M.geo.ring, M.glowMat(R.c, 0.75)); aura.rotation.x = -Math.PI / 2; aura.scale.setScalar(2.8); aura.position.y = 0.04; g.add(aura); g.userData.aura = aura;
-      const sp = new T.Sprite(new T.SpriteMaterial({ map: M.glowTex, color: R.c, transparent: true, opacity: 0.3, blending: T.AdditiveBlending, depthWrite: false })); sp.scale.set(4.2, 4.2, 1); sp.position.y = 1.3; g.add(sp);
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: M.glowTex, color: R.c, transparent: true, opacity: 0.3, blending: T.AdditiveBlending, depthWrite: false })); sp.scale.set(4.2, 4.2, 1); sp.position.y = 1.3; sp.userData.own = 'mat'; g.add(sp);
     }
     // 바닥 그림자
-    const sh = new T.Mesh(new T.CircleGeometry(1.1, 24), new T.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.22, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; g.add(sh);
+    const sh = new T.Mesh(new T.CircleGeometry(1.1, 24), new T.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.22, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; sh.userData.own = 'mesh'; g.add(sh);
     const s = 0.7 + r * 0.06; inner.scale.multiplyScalar(s);
     g.userData.inner = inner; g.userData.anim = anim; g.userData.kind = k; g.userData.baseY = inner.position.y;
     return g;
@@ -1554,7 +1608,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     });
   }
   W.setMillLabel = (m, owned) => {
-    if (m.label) m.g.remove(m.label);
+    if (m.label) { m.g.remove(m.label); M.free(m.label); }
     const lines = [{ t: 'Lv.' + (m.i + 1), c: G.MILL_COLORS[m.i] }, { t: '+' + G.fmt(G.MILLS[m.i].g) + ' 속도/초', c: '#ffffff' }];
     if (!owned) lines.push({ t: '$' + G.fmt(G.MILLS[m.i].cost), c: '#ffd84a' });
     m.label = M.label(lines, { s: 0.9, fs: 40 }); m.label.position.set(0, owned ? 4.2 : 4.6, -2.6); m.g.add(m.label);
@@ -1752,11 +1806,11 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     ped.label.position.y = 3.6 + sz * 1.0; ped.grp.add(ped.label);
     if (r >= 3) {
       ped.beam = new T.Mesh(new T.CylinderGeometry(ped.special ? 1.4 : 0.9, ped.special ? 2.2 : 1.3, ped.special ? 160 : 60, 16, 1, true), M.glowMat(R.c, ped.special ? 0.3 : 0.18));
-      ped.beam.position.y = 30; ped.grp.add(ped.beam);
+      ped.beam.position.y = 30; ped.beam.userData.own = 'geo'; ped.grp.add(ped.beam);
     }
   };
   W.clearPed = (ped) => {
-    ['obj', 'label', 'beam'].forEach(k => { if (ped[k]) { ped.grp.remove(ped[k]); ped[k] = null; } });
+    ['obj', 'label', 'beam'].forEach(k => { if (ped[k]) { ped.grp.remove(ped[k]); M.free(ped[k]); ped[k] = null; } });
     ped.item = null; ped.special = false;
   };
 
@@ -2209,7 +2263,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     return o;
   }
   function setTag(o) {
-    if (o.tag) { o.av.remove(o.tag); o.tag.material.map.dispose(); }
+    if (o.tag) { o.av.remove(o.tag); M.free(o.tag); }
     o.tag = M.label([{ t: o.name, c: '#ffffff' }], { s: 0.9 }); o.tag.position.y = 5.3; o.av.add(o.tag);
   }
   function removeOther(k) {
@@ -2364,7 +2418,13 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     $('#btnIndex').onclick = () => UI.openIndex(Math.max(0, G.P.zone));
     $('#btnEgg').onclick = () => UI.openEggs();
     $('#btnPet').onclick = () => UI.openPets();
-    $('#btnPen').onclick = () => { if (G.expandPen()) { UI.toast('펫 우리가 넓어졌어요! +4칸', '#7dffb0'); } else UI.toast(`우리 넓히기에 $${G.fmt(G.penCost())}이 필요해요`, '#ff5a6a'); };
+    // 게임 화면의 우리 버튼은 실수로 돈이 나가지 않게 두 번 눌러야 넓혀요
+    $('#btnPen').onclick = () => {
+      const cost = G.penCost(), now = performance.now();
+      if (G.S().money < cost) { G.sfx('no'); UI.toast(`우리 +4칸에는 $${G.fmt(cost)}이 필요해요`, '#ff5a6a'); return; }
+      if (now >= penArm) { penArm = now + 4000; G.sfx('pop'); UI.toast(`한 번 더 누르면 $${G.fmt(cost)}로 우리를 4칸 넓혀요`, '#ffd84a'); return; }
+      penArm = 0; if (G.expandPen()) UI.toast('펫 우리가 넓어졌어요! +4칸', '#7dffb0');
+    };
     $('#btnRank').onclick = () => UI.openRank();
     $('#btnChat').onclick = () => UI.openChat();
     $('#btnSet').onclick = () => UI.openSettings();
@@ -2377,7 +2437,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     UI.zone(-1);
     UI.bag();
   };
-  let lastFrame = 0;
+  let lastFrame = 0, penArm = 0;
   UI.frame = (inc) => {
     const now = performance.now(); if (now - lastFrame < 120) return; lastFrame = now;
     S = G.S();
@@ -2391,7 +2451,10 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     { const n = Date.now(), ph = n % G.NIGHT.cycle, el = $('#night');
       if (ph < G.NIGHT.len) { el.className = 'on'; el.textContent = `밤 · 부화 30배 ${Math.ceil((G.NIGHT.len - ph) / 1000)}초`; }
       else { const left = Math.ceil((G.NIGHT.cycle - ph) / 1000); el.className = ''; el.textContent = `밤까지 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; } }
+    const left = G.hatchLeft();
     $('#btnEgg').querySelector('small').textContent = `${S.slots.filter(Boolean).length}/${G.SLOTS}`;
+    $('#btnEgg').querySelector('em').textContent = left === null ? '' : `⏳${left >= 60 ? Math.ceil(left / 60) + '분' : left + '초'}`;
+    $('#btnPen').classList.toggle('arm', now < penArm);
     $('#btnPet').querySelector('small').textContent = `${G.eqCount()}/${G.EQUIP_MAX} 장착`;
     $('#btnPen').querySelector('small').textContent = `${S.pets.length}/${S.penCap}`;
     $('#btnPen').querySelector('em').textContent = `+4 $${G.fmt(G.penCost())}`;
@@ -2399,9 +2462,9 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     const B = G.Boss.active, bb = $('#bossBar');
     if (B && (B.state === 'chase' || B.state === 'roar')) {
       const d = Math.hypot(P.x - B.x, P.z - B.zz);
-      bb.classList.remove('hide'); bb.style.setProperty('--c', B.def.e);
+      bb.classList.remove('hide'); document.body.classList.add('boss'); bb.style.setProperty('--c', B.def.e);
       bb.innerHTML = `<b>보스 ${esc(B.def.n)}</b> 추격 중 · ${Math.round(d)}m<div class="g"><div style="width:${Math.max(4, Math.min(100, 100 - d * 2))}%"></div></div><small>보스 ${Math.round(B.spd)} vs 나 ${G.moveSpeed().toFixed(0)}</small>`;
-    } else bb.classList.add('hide');
+    } else { bb.classList.add('hide'); document.body.classList.remove('boss'); }
     if (G.ui.liveRefresh) G.ui.liveRefresh();
   };
   UI.net = st => { UI.netState = st; };
@@ -2655,7 +2718,17 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       S.pets.forEach(p => { h += itemRow(p, 0, `<button class="buy" data-p="${p.id}">$${G.fmt(G.sellOf(p))}</button>`); });
       if (any) h += `<button class="ghost" id="sellLow">일반·드문 전부 판매 (장착 펫 제외)</button>`;
       body().innerHTML = h;
-      body().querySelectorAll('.buy').forEach(b => b.onclick = () => { const v = b.dataset.g !== undefined ? G.sellBag(+b.dataset.g) : b.dataset.p ? G.sellPet(b.dataset.p) : G.sellSlot(+b.dataset.k); UI.toast(`$${G.fmt(v)} 획득!`, '#ffd84a'); render(); });
+      // 전설 이상은 실수로 팔지 않게 한 번 더 확인
+      let armed = null;
+      body().querySelectorAll('.buy').forEach(b => b.onclick = () => {
+        const it = b.dataset.g !== undefined ? S.bag[+b.dataset.g] : b.dataset.p ? S.pets.find(q => q.id === b.dataset.p) : S.slots[+b.dataset.k];
+        if (it && it.r >= 3 && armed !== b) {
+          if (armed) { armed.classList.remove('arm'); armed.textContent = armed.dataset.price; }
+          armed = b; b.dataset.price = b.textContent; b.textContent = '정말 팔까요?'; b.classList.add('arm'); G.sfx('pop');
+          UI.toast(`${G.RAR[it.r].n} ${G.itemName(it)} — 한 번 더 누르면 $${G.fmt(G.sellOf(it))}에 팔려요`, G.RAR[it.r].c); return;
+        }
+        const v = b.dataset.g !== undefined ? G.sellBag(+b.dataset.g) : b.dataset.p ? G.sellPet(b.dataset.p) : G.sellSlot(+b.dataset.k); UI.toast(`$${G.fmt(v)} 획득!`, '#ffd84a'); render();
+      });
       const sl = body().querySelector('#sellLow');
       if (sl) sl.onclick = () => { let v = 0; S.slots.forEach((it, k) => { if (it && it.r <= 1) v += G.sellSlot(k); }); for (let i = S.bag.length - 1; i >= 0; i--) if (S.bag[i].r <= 1) v += G.sellBag(i); S.pets.filter(p => p.r <= 1 && !p.eq).forEach(p => v += G.sellPet(p.id)); UI.toast(`$${G.fmt(v)} 획득!`, '#ffd84a'); render(); };
     };
@@ -2792,6 +2865,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     if (st) {
       if (S.tut === 2 && !G.P.carry && !(S.bag.length > 0 || S.slots.some(Boolean) || S.pets.length > 0) && hadCarry) { S.tut = 1; G.ui.toast('잡혔어요! 다시 알을 훔쳐 보세요', '#ffb020'); hadCarry = false; render(); return; }
       hadCarry = !!G.P.carry;
+      if (S.tut === 4) { const left = G.hatchLeft(), tx = left === null ? st.sub : `부화까지 ${G.timeText(left)} · 밤에는 30배 빨라요`, ts = el.querySelector('.ts'); if (ts.textContent !== tx) ts.textContent = tx; }
       if (st.done(S)) {
         S.tut++; G.sfx('buy');
         if (S.tut >= STEPS.length) { S.tut = 99; S.money += 500; G.ui.popup('튜토리얼 완료!', '보상 $500을 받았어요. 이제 더 먼 지역의 희귀한 알에 도전해 보세요!', '#ffd84a'); }
@@ -3203,8 +3277,9 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
       const key = it ? it.id + (it.tr || []).join(',') + (it.ready ? 'r' : '') : '';
       if (sl.key === key) return;
       sl.key = key;
-      if (sl.obj) { base.grp.remove(sl.obj); sl.obj = null; }
-      if (sl.label) { base.grp.remove(sl.label); sl.label = null; }
+      if (sl.obj) { base.grp.remove(sl.obj); M.free(sl.obj); sl.obj = null; }
+      if (sl.label) { base.grp.remove(sl.label); M.free(sl.label); sl.label = null; }
+      if (sl.bar) { base.grp.remove(sl.bar); M.free(sl.bar); sl.bar = null; }
       sl.it = it;
       if (!it) return;
       const sz = it.sz || 1;
@@ -3218,7 +3293,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     // 펫: 장착한 펫이 기지 안을 돌아다님
     base.petObjs = base.petObjs || new Map();
     const want = new Map(pets.map(p => [p.id + '|' + (p.tr || []).join(',') + '|' + (p.sz || 1), p]));
-    for (const [k, v] of base.petObjs) if (!want.has(k)) { base.grp.remove(v.obj); base.grp.remove(v.label); base.petObjs.delete(k); }
+    for (const [k, v] of base.petObjs) if (!want.has(k)) { base.grp.remove(v.obj); base.grp.remove(v.label); M.free(v.obj); M.free(v.label); base.petObjs.delete(k); }
     for (const [k, p] of want) {
       if (base.petObjs.has(k)) continue;
       const sz = p.sz || 1, o = M.makePet(p.z, p.r); o.scale.setScalar(sz);
@@ -3233,13 +3308,36 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     }
     W.setBaseIncome(base, pets.reduce((a, p) => a + G.fullIncome(p), 0));
   }
+  // 부화 속도 배수 (밤 30배 · 영구 혜택 · 부스트)
+  const hatchMult = now => (G.isNight(now) ? G.NIGHT.boost : 1) * ((S.rb && S.rb.hatch) ? 2 : 1) * (boostOn() ? 2 : 1);
+  // 가장 먼저 부화할 알까지 남은 초 (없으면 null)
+  G.hatchLeft = () => {
+    let best = null; const m = hatchMult(Date.now());
+    for (const it of S.slots) if (it && !it.ready) { const v = Math.max(0, Math.ceil((G.hatchTime(it) - (it.p || 0)) / m)); if (best === null || v < best) best = v; }
+    return best;
+  };
+  G.timeText = s => s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`;
+  // 내 둥지 알 위의 부화 진행 막대 (왼쪽부터 차오름, 글자 텍스처를 다시 만들지 않음)
+  const BAR_W = 1.9, BAR_H = 0.22;
+  function hatchBar(base, sl) {
+    const it = sl.it, k = Math.max(0.03, Math.min(1, (it.p || 0) / G.hatchTime(it)));
+    if (!sl.bar) {
+      const g = new T.Group();
+      const mk = (color, w, h, order) => { const sp = new T.Sprite(new T.SpriteMaterial({ color, depthWrite: false, transparent: true })); sp.scale.set(w, h, 1); sp.renderOrder = order; sp.userData.own = 'mat'; g.add(sp); return sp; };
+      mk('#10163a', BAR_W + 0.14, BAR_H + 0.14, 11); g.userData.fill = mk('#7dffb0', BAR_W, BAR_H, 12);
+      g.position.set(sl.x, 2.4 * (it.sz || 1) + 1.55, sl.z); base.grp.add(g); sl.bar = g;
+    }
+    const f = sl.bar.userData.fill;
+    f.scale.x = BAR_W * k; f.center.x = 0.5 / k;
+    f.material.color.set(it.ready ? '#ff5a6a' : G.isNight(Date.now()) ? '#8fa8ff' : '#7dffb0');
+  }
   G.refreshMyBase = () => refreshBase(myBase(), S.slots, S.pets.filter(p => p.eq));
   G.refreshBase = refreshBase;
   const syncBase = () => { G.refreshMyBase(); if (G.MP) G.MP.sendBase(); };
 
   // ---------- 운반 ----------
   function setCarry(c) {
-    if (P.carry && P.carry.obj) avatar.userData.hold.remove(P.carry.obj);
+    if (P.carry && P.carry.obj) { avatar.userData.hold.remove(P.carry.obj); M.free(P.carry.obj); }
     P.carry = c;
     if (c) { c.obj = c.item.h ? M.makePet(c.item.z, c.item.r) : M.makeEgg(c.item.z, c.item.r, { traits: c.item.tr }); c.obj.scale.setScalar(0.75 * Math.min(c.item.sz || 1, 1.6)); c.obj.position.y = -0.2; avatar.userData.hold.add(c.obj); }
     G.ui.carry(c ? c.item : null);
@@ -3440,7 +3538,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     if (t - lastHatch > 0.5) {
       lastHatch = t;
       const hdt = Math.min(5, (now - (G.lastHatchNow || now)) / 1000); G.lastHatchNow = now;
-      const mult = (G.isNight(now) ? G.NIGHT.boost : 1) * ((S.rb && S.rb.hatch) ? 2 : 1) * (boostOn() ? 2 : 1);
+      const mult = hatchMult(now);
       let changed = false;
       S.slots.forEach((it, k) => {
         if (!it) return;
@@ -3479,6 +3577,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
         const it = sl.it, u = sl.obj.userData;
         if (it) { const prog = Math.min(1, (it.p || 0) / G.hatchTime(it)); const sh = prog > 0.8 ? Math.sin(t * 30) * 0.08 * (prog - 0.8) * 5 : 0; u.egg.rotation.z = sh + Math.sin(t * 2 + sl.x) * 0.04; if (it.r === 7) u.mat.emissive.setHSL((t * 0.2) % 1, 1, 0.5); }
         if (u.tfx) u.tfx.children.forEach(r => r.rotation.z += dt * r.userData.spin);
+        if (it && base === myBase()) hatchBar(base, sl);
       });
       if (base.petObjs) for (const v of base.petObjs.values()) {
         const wd = v.wd, o = v.obj, sz = v.it.sz || 1;
@@ -3510,10 +3609,10 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   // ---------- 채팅 · 이모트 ----------
   G.bubble = (av, text) => {
     if (!av) return;
-    if (av.userData.bubble) { av.remove(av.userData.bubble); clearTimeout(av.userData.bubbleT); }
+    if (av.userData.bubble) { av.remove(av.userData.bubble); M.free(av.userData.bubble); clearTimeout(av.userData.bubbleT); }
     const b = M.label([{ t: text, c: '#1a1a2a' }], { s: 1.0, fs: 46, bg: 'rgba(255,255,255,0.95)' });
     b.position.y = 6.3; av.add(b); av.userData.bubble = b;
-    av.userData.bubbleT = setTimeout(() => { av.remove(b); if (av.userData.bubble === b) av.userData.bubble = null; }, 4500);
+    av.userData.bubbleT = setTimeout(() => { av.remove(b); M.free(b); if (av.userData.bubble === b) av.userData.bubble = null; }, 4500);
   };
   G.chat = i => { const txt = G.CHAT[i]; if (!txt) return; G.bubble(avatar, txt); if (G.MP) G.MP.send('chat', { i }); G.sfx('pop'); };
 
@@ -3602,7 +3701,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     const ring = new T.Mesh(M.geo.ring, M.glowMat(G.RAR[item.r].c, 0.8)); ring.rotation.x = -Math.PI / 2; ring.scale.setScalar(3); ring.position.set(x, 0.06, z); scene.add(ring);
     drops.set(id, { id, x, z, item, obj, label, ring, until: Date.now() + 3.6e6 });
   }
-  function removeDrop(id) { const d = drops.get(id); if (!d) return; scene.remove(d.obj); scene.remove(d.label); scene.remove(d.ring); drops.delete(id); }
+  function removeDrop(id) { const d = drops.get(id); if (!d) return; scene.remove(d.obj); scene.remove(d.label); scene.remove(d.ring); M.free(d.obj); M.free(d.label); drops.delete(id); }
   function cancelSteal(msg) { if (!P.steal) return; if (P.steal.c.kind === 'ped' && P.steal.c.ped.obj) P.steal.c.ped.obj.position.y = 1; P.steal = null; G.ui.toast(msg, '#ffb020'); G.sfx('no'); }
   const earlier = (t, s2, myT) => t < myT || (t === myT && s2 < G.MP.sid);
   G.onNet = (e, p, other) => {
@@ -3783,16 +3882,16 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     refs.filter(r => r[0] === 'b').forEach(r => S.slots[+r.slice(1)] = null);
     S.bag = S.bag.filter(it => !its.includes(it));
     S.pets = S.pets.filter(it => !its.includes(it));
-    syncBase(); G.ui.bag();
+    const z = Math.max(...its.map(i => i.z)), r = its[0].r + 1;
+    const tr = [...new Set(its.flatMap(i => i.tr || []))].slice(0, 3);
+    let sz = Math.max(...its.map(i => i.sz || 1)), lucky = false;
+    if (Math.random() < 0.3) { sz = Math.min(Math.max(sz, 3), Math.round(sz * (1.15 + Math.random() * 0.35) * 10) / 10); lucky = sz > Math.max(...its.map(i => i.sz || 1)); }
+    const it = { id: G.uid(), z, r, tr, sz, h: false, t: 0 };
+    S.bag.push(it); syncBase(); saveLocal(); acctSave(true);
     W.fuseBusy = true; G.sfx('fuse');
     setTimeout(() => {
-      W.fuseBusy = false;
-      const z = Math.max(...its.map(i => i.z)), r = its[0].r + 1;
-      const tr = [...new Set(its.flatMap(i => i.tr || []))].slice(0, 3);
-      let sz = Math.max(...its.map(i => i.sz || 1));
-      if (Math.random() < 0.3) { sz = Math.min(Math.max(sz, 3), Math.round(sz * (1.15 + Math.random() * 0.35) * 10) / 10); if (sz > Math.max(...its.map(i => i.sz || 1))) G.ui.toast('🍀 행운! 알이 더 크게 나왔어요', '#7dffb0'); }
-      const it = { id: G.uid(), z, r, tr, sz, h: false, t: 0 };
-      S.bag.push(it); G.ui.bag(); saveLocal();
+      W.fuseBusy = false; G.ui.bag();
+      if (lucky) G.ui.toast('🍀 행운! 알이 더 크게 나왔어요', '#7dffb0');
       W.emit(-15, 4, -30, G.RAR[r].c, 80, 12); G.sfx('discover');
       res(it);
     }, 2600);
