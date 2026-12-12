@@ -985,6 +985,7 @@ function buildRoom(i) {
   const z0 = i * RL, z1 = z0 + RL, g = new T.Group();
   scene.add(g);
   const R = { i, g, z0, z1, boxes: [], inter: [], theme: themeOf(i), locked: roomLocked(i), door: null, open: false, cs: 1, lampColor: th.lamp };
+  R.dupe = isDupeRoom(i); R.chase = chaseZoneOf(i) >= 0; R.special = specialOf(i); R.gx = R.dupe ? DOORS_DATA.dupe.slots[roomHash(i, 981) % 3] : 0;
   const B = (x0, x1, za, zb) => R.boxes.push({ x0, x1, z0: za, z1: zb });
 
   bx(g, mat(th.floor), 0, -0.1, z0 + RL / 2, RW, 0.2, RL);
@@ -996,19 +997,20 @@ function buildRoom(i) {
   bx(g, mat(th.carpet), 0, 0.02, z0 + RL / 2, 4, 0.04, RL - 2);
 
   // 끝 벽 + 문
-  const gw = 4;
-  [-1, 1].forEach(s => {
-    const w = (RW - gw) / 2;
-    bx(g, mat(th.wall), s * (gw / 2 + w / 2), RH / 2, z1, w, RH, 0.5);
-    B(s > 0 ? gw / 2 : -RW / 2, s > 0 ? RW / 2 : -gw / 2, z1 - 0.3, z1 + 0.3);
+  const gw = R.dupe ? DOORS_DATA.dupe.width : 4, gx = R.gx;
+  [[-RW / 2, gx - gw / 2], [gx + gw / 2, RW / 2]].forEach(([a, b]) => {
+    bx(g, mat(th.wall), (a + b) / 2, RH / 2, z1, b - a, RH, 0.5);
+    B(a, b, z1 - 0.3, z1 + 0.3);
   });
-  bx(g, mat(th.wall), 0, RH - 0.5, z1, gw, 1, 0.5);
-  const dm = bx(g, R.locked ? mat(0x5a2a2a) : mat(0x8a5a2a), 0, 1.9, z1, gw, 3.8, 0.4);
-  R.door = { m: dm, box: { x0: -gw / 2, x1: gw / 2, z0: z1 - 0.3, z1: z1 + 0.3 } };
+  bx(g, mat(th.wall), gx, RH - 0.5, z1, gw, 1, 0.5);
+  const dm = bx(g, R.locked ? mat(0x5a2a2a) : mat(0x8a5a2a), gx, 1.9, z1, gw, 3.8, 0.4);
+  R.door = { m: dm, box: { x0: gx - gw / 2, x1: gx + gw / 2, z0: z1 - 0.3, z1: z1 + 0.3 } };
   R.boxes.push(R.door.box);
   const pl = plate(String(i + 2), 1.4, 0.7);
-  pl.position.set(0, 3.4, z1 - 0.25); pl.rotation.y = Math.PI; g.add(pl);
-  if (R.locked) bx(g, KEYM, 0, 1.6, z1 - 0.25, 0.4, 0.4, 0.1);
+  pl.position.set(gx, 3.4, z1 - 0.25); pl.rotation.y = Math.PI; g.add(pl);
+  if (R.locked) bx(g, KEYM, gx, 1.6, z1 - 0.25, 0.4, 0.4, 0.1);
+  if (R.dupe) buildDupeDoors(R, g);
+  if (R.chase || R.special) { if (R.chase) buildChaseRoom(R, g, B); else buildSpecialRoom(R, g, B); rooms[i] = R; rebuildLists(); return R; }
 
   // 테마별 오브젝트
   const nC = 1 + (rnd() < 0.5 ? 1 : 0);
@@ -1049,6 +1051,7 @@ function dropRoom(i) {
   const r = rooms[i];
   if (!r) return;
   scene.remove(r.g);
+  freeObject(r.g);
   delete rooms[i];
   rebuildLists();
 }
@@ -1994,7 +1997,7 @@ const RELIC_MILESTONES = [
 ];
 function relicCount() { return Object.keys(S.relics).length; }
 
-ROOM_HOOKS.push(function (R, g, B) {
+function addRelic(R, g) {
   const i = R.i;
   if (i < 3 || bossKind(i) || isMerchantRoom(i)) return;
   if (roomHash(i, 200) % 100 >= 10) return;
@@ -2006,7 +2009,8 @@ ROOM_HOOKS.push(function (R, g, B) {
   gem.rotation.set(0.6, 0.6, 0);
   const l = new T.PointLight(0xc88aff, 0.8, 9); l.position.set(x, 1.6, z); g.add(l);
   R.inter.push({ type: 'relic', x, z, m: gem, relic: rl, used: false, r: 2.4, room: i });
-});
+}
+ROOM_HOOKS.push(addRelic);
 PROMPT_EXT.relic = '🏺 E: 유물 줍기';
 INTER_EXT.relic = function (o) {
   if (o.used) return;
@@ -3932,9 +3936,9 @@ function buildHud() {
   UI.prompt = el('div', { className: 'chip', style: 'left:50%;bottom:calc(200px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;font-size:15px' });
   UI.hide = el('div', { style: 'position:absolute;inset:0;background:#000;z-index:10;display:none;align-items:center;justify-content:center;font-weight:900;text-align:center;opacity:.93' }, '🚪 숨는 중…<br><small>E로 나가기</small>');
   UI.inv = el('div', { style: 'position:absolute;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:7;display:flex;gap:6px' });
-  const bar = el('div', { style: 'position:absolute;right:8px;top:8px;z-index:7;display:flex;flex-direction:column;gap:5px' });
+  const bar = el('div', { id: 'sideBar', style: 'position:absolute;right:8px;top:8px;z-index:7;display:grid;grid-template-columns:44px 44px;gap:5px' });
   [['⏸️', 'pause'], ['🛒', 'shop'], ['📊', 'stats'], ['📖', 'codex'], ['⚙️', 'set']].forEach(([ic, key]) => {
-    const b = el('button', { className: 'btn', style: 'padding:6px 10px;font-size:16px' }, ic);
+    const b = el('button', { className: 'btn', style: 'width:44px;height:44px;padding:0;font-size:17px' }, ic);
     b.onclick = () => openPanel(key);
     bar.appendChild(b);
   });
@@ -4194,9 +4198,9 @@ function camFx() {
 function buildHudExt() {
   const hud = document.getElementById('hud');
   UI.prog = el('div', { style: 'position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;width:min(46vw,230px);pointer-events:none;text-shadow:0 1px 2px #000;font-size:11px;font-weight:800;text-align:center' });
-  UI.boss = el('div', { className: 'chip', style: 'left:50%;top:50px;transform:translateX(-50%);display:none;font-size:13px;background:#450a0acc;border-color:#ef4444' });
-  UI.radar = el('div', { className: 'chip', style: 'right:10px;top:150px;display:none;font-size:12px;text-align:right;line-height:1.5' });
-  UI.compass = el('div', { style: 'position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:6;font-size:26px;display:none;pointer-events:none;text-shadow:0 0 6px #000' }, '🔑');
+  UI.boss = el('div', { className: 'chip', style: 'left:50%;top:80px;transform:translateX(-50%);display:none;font-size:13px;background:#450a0acc;border-color:#ef4444' });
+  UI.radar = el('div', { className: 'chip', style: 'right:10px;top:162px;display:none;font-size:12px;text-align:right;line-height:1.5' });
+  UI.compass = el('div', { style: 'position:absolute;left:50%;top:112px;transform:translateX(-50%);z-index:6;font-size:26px;display:none;pointer-events:none;text-shadow:0 0 6px #000' }, '🔑');
   UI.dir = el('div', { style: 'position:absolute;left:50%;top:44%;z-index:11;font-size:40px;opacity:0;transition:opacity .3s;pointer-events:none;transform:translateX(-50%)' });
   hud.append(UI.prog, UI.boss, UI.radar, UI.compass, UI.dir);
 }
@@ -4248,7 +4252,7 @@ function updateCompass() {
   const world = Math.atan2(dx, dz);                      // 월드 기준 방향
   const rel = world - (SBX.yaw + Math.PI);                  // 카메라 앞쪽이 위가 되도록
   UI.compass.style.display = 'block';
-  UI.compass.innerHTML = '<div style="transform:rotate(' + (rel * 180 / Math.PI).toFixed(0) + 'deg);display:inline-block">⬆️</div><div style="font-size:11px;font-weight:800">🔑 ' + d.toFixed(0) + 'm</div>';
+  UI.compass.innerHTML = '<div style="transform:rotate(' + (-rel * 180 / Math.PI).toFixed(0) + 'deg);display:inline-block">⬆️</div><div style="font-size:11px;font-weight:800">🔑 ' + d.toFixed(0) + 'm</div>';
 }
 
 // ---------- 보스 이름 ----------
@@ -4724,6 +4728,7 @@ PANEL_EXT.journal = function () {
 const _showLobby0 = showLobby;
 showLobby = function () {
   _showLobby0();
+  if (UI.cur !== 'lobby') return;
   const box = UI.box.firstElementChild || UI.box;
   const b = document.createElement('button');
   b.className = 'btn'; b.id = 'bJr'; b.textContent = '🧭 탐험 일지'; b.style.cssText = 'font-size:12px;margin-top:6px;width:100%';
@@ -4917,7 +4922,7 @@ function readOldMap() {
   const dx = k.x - P.x, dz = k.z - P.z, d = Math.round(Math.hypot(dx, dz));
   const rel = Math.atan2(dx, dz) - (SBX.yaw + Math.PI);
   const a = ((rel % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
-  const dir = Math.abs(a) < Math.PI / 4 ? '앞쪽' : Math.abs(a) > Math.PI * 3 / 4 ? '뒤쪽' : a > 0 ? '오른쪽' : '왼쪽';
+  const dir = Math.abs(a) < Math.PI / 4 ? '앞쪽' : Math.abs(a) > Math.PI * 3 / 4 ? '뒤쪽' : a > 0 ? '왼쪽' : '오른쪽';
   SBX.banner('🗺️ 열쇠는 ' + dir + ' 약 ' + d + 'm<br><small style="font-size:15px">지도에 별이 표시돼요</small>', 2800);
   return true;
 }
@@ -5318,9 +5323,9 @@ const _buildHudExtHub = buildHudExt;
 buildHudExt = function () {
   _buildHudExtHub();
   const hud = document.getElementById('hud');
-  const bar = Array.from(hud.children).find(c => /right:\s*8px/.test(c.style.cssText) && /top:\s*8px/.test(c.style.cssText) && /column/.test(c.style.cssText));
+  const bar = document.getElementById('sideBar');
   if (!bar || document.getElementById('hubBtn')) return;
-  const b = el('button', { className: 'btn', id: 'hubBtn', style: 'padding:6px 10px;font-size:16px;position:relative' }, '🏅');
+  const b = el('button', { className: 'btn', id: 'hubBtn', style: 'width:44px;height:44px;padding:0;font-size:17px;position:relative' }, '🏅');
   b.onclick = () => openPanel('hub');
   bar.appendChild(b);
 };
@@ -6850,8 +6855,8 @@ const _buildHudExtWsh = buildHudExt;
 buildHudExt = function () {
   _buildHudExtWsh();
   const hud = document.getElementById('hud');
-  wshBtn = el('button', { className: 'btn', id: 'wshBtn', style: 'position:absolute;right:62px;top:8px;z-index:7;padding:8px 12px;font-size:18px' }, '🔨');
-  gadBtn = el('button', { className: 'btn o', id: 'gadBtn', style: 'position:absolute;right:62px;top:58px;z-index:7;padding:9px 10px;font-size:22px;min-width:54px;display:none' });
+  wshBtn = el('button', { className: 'btn', id: 'wshBtn', style: 'position:absolute;right:108px;top:58px;z-index:7;width:54px;height:44px;padding:0;font-size:18px' }, '🔨');
+  gadBtn = el('button', { className: 'btn o', id: 'gadBtn', style: 'position:absolute;right:108px;top:108px;z-index:7;padding:9px 10px;font-size:22px;min-width:54px;display:none' });
   reqChip = el('div', { className: 'chip', id: 'reqChip', style: 'left:10px;top:204px;display:none;font-size:11px;max-width:210px;cursor:pointer;pointer-events:auto' });
   wshBtn.onclick = () => openPanel('craft');
   gadBtn.onclick = useQuick;
@@ -9294,7 +9299,7 @@ buildHudExt = function () {
   _buildHudExtSnap();
   const hud = document.getElementById('hud');
   if (!hud || document.getElementById('snapBtn')) return;
-  const b = el('button', { className: 'btn', id: 'snapBtn', style: 'position:absolute;right:62px;top:8px;z-index:7;padding:10px 12px;font-size:17px;background:#0e7490;touch-action:manipulation' }, '📷 ' + SNAP_FILM);
+  const b = el('button', { className: 'btn', id: 'snapBtn', style: 'position:absolute;right:108px;top:8px;z-index:7;padding:10px 12px;font-size:17px;background:#0e7490;touch-action:manipulation' }, '📷 ' + SNAP_FILM);
   b.onclick = () => snapTake();
   hud.appendChild(b);
 };
@@ -9757,8 +9762,7 @@ function doInteract(o) {
     if (o.type === 'closet' && jackCheck(o)) return;
     P.hide = { x: o.x, z: o.z, side: o.side, type: o.type };
     P.x = o.x; P.z = o.z; S.hides++;
-    UI.hide.innerHTML = (o.label || (o.type === 'bed' ? '🛏️ 침대 밑에 숨는 중…' : '🚪 옷장에 숨는 중…')) + '<br><small>E로 나가기</small>';
-    UI.hide.style.display = 'flex';
+    showHideUI(o.label || (o.type === 'bed' ? '🛏️ 침대 밑에 숨는 중…' : '🚪 옷장에 숨는 중…'));
   } else if (o.type === 'drawer') {
     o.used = true; o.m.position.x += (o.x > 0 ? -0.5 : 0.5);
     const g = 1 + Math.floor(Math.random() * 12 + P.cur * 0.4);
@@ -9789,6 +9793,7 @@ const PROMPT = { closet: '🚪 E: 옷장에 숨기', bed: '🛏️ E: 침대 밑
 function updatePlayer(dt) {
   if (P.dead) return;
   if (P.hide) {
+    if (screech && SBX.eat('a2')) P.lookT = 1;
     if (SBX.eat('a1')) {
       const h = P.hide; P.hide = null;
       P.x = h.x - h.side * 1.7; P.z = h.z;
@@ -9802,7 +9807,7 @@ function updatePlayer(dt) {
   P.x += mv.x * sp * dt; P.z += mv.z * sp * dt;
   const pp = { x: P.x, z: P.z };
   SBX.collide(pp, boxes, 0.5);
-  P.x = pp.x; P.z = pp.z;
+  P.x = pp.x; P.z = Math.max(pp.z, Math.max(0, P.cur - 1) * RL + 0.6);
   haltCheck(mv, dt);
   if (mv.mag > 0.1 && !P.crouch) { P.stepT -= dt; if (P.stepT <= 0) { P.stepT = 0.42; Snd.step(); } }
 
@@ -9819,7 +9824,7 @@ function updatePlayer(dt) {
   if (SBX.eat('a1') && pr) doInteract(pr);
 
   // 문
-  if (R && !R.open && Math.abs(P.z - R.z1) < 3.2) {
+  if (R && !R.open && (!R.dupe || R.dupeOk) && Math.abs(P.z - R.z1) < 3.2) {
     if (!R.locked || P.key) {
       R.open = true; Snd.door();
       if (R.locked) { P.key = false; refreshHud(); }
@@ -9896,6 +9901,1106 @@ SBX.start('doors', save => {
   });
 });
 
+/* ============================================================
+   공통: 새 기능의 저장 값 · 자원 해제 · 방향 화살표
+   ============================================================ */
+function fixDeepSave() {
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  S.sec = Object.assign({}, obj(S.sec));
+  S.routeUse = Object.assign({}, obj(S.routeUse));
+  ['dupeOk', 'dupeBit', 'chaseEsc', 'chaseClean', 'calmBonus', 'hidePush', 'routeDone', 'tilesOk', 'tilesPerfect', 'sneakOk'].forEach(k => { S[k] = Math.max(0, S[k] | 0); });
+}
+fixDeepSave();
+const _mergeSaveDeep = mergeSave;
+mergeSave = function (save) { _mergeSaveDeep(save); fixDeepSave(); };
+
+// 지워지는 방·괴물의 GPU 자원을 풀어 줘요 (공용 상자/원통 모양은 남겨요)
+function freeObject(root) {
+  root.traverse(o => {
+    if (o.geometry && o.geometry !== BOX && o.geometry !== CYL) o.geometry.dispose();
+    if (o.isMesh && o.material && o.material.map) { o.material.map.dispose(); o.material.dispose(); }
+  });
+}
+// 내가 보는 방향을 기준으로 목표가 어느 쪽인지 화살표로 알려줘요
+const DIR_ARROWS = ['⬆️', '↗️', '➡️', '↘️', '⬇️', '↙️', '⬅️', '↖️'];
+function arrowTo(x, z) {
+  const rel = Math.atan2(x - P.x, z - P.z) - (SBX.yaw + Math.PI);
+  const step = Math.round(-rel / (Math.PI / 4));
+  return DIR_ARROWS[((step % 8) + 8) % 8];
+}
+// 일반·무한 도전에서만 새 구간 규칙이 적용돼요 (연습장·갱도 제외)
+function deepRun() { return !MN && !P.dead && !P.mods.practice; }
+
+/* ============================================================
+   🚪 가짜 문 (Dupe): 세 개의 문 중 다음 번호가 적힌 문만 진짜예요
+   ============================================================ */
+function chaseZoneOf(i) {
+  if (P.mods.practice) return -1;
+  const C = DOORS_DATA.chase;
+  const z = C.zones.find(s => i >= s && i < s + C.len);
+  return z === undefined ? -1 : z;
+}
+// 추격전 방은 잠금·퍼즐·상인 없이 달리기에만 집중해요
+const _roomLockedDeep = roomLocked;
+roomLocked = function (i) { return chaseZoneOf(i) >= 0 ? false : _roomLockedDeep(i); };
+const _puzzleOfDeep = puzzleOf;
+puzzleOf = function (i) { return chaseZoneOf(i) >= 0 ? null : _puzzleOfDeep(i); };
+function isDupeRoom(i) {
+  const D = DOORS_DATA.dupe;
+  if (P.mods.practice || i < D.first || chaseZoneOf(i) >= 0 || bossKind(i) || isMerchantRoom(i) || roomLocked(i) || puzzleOf(i)) return false;
+  return roomHash(i, 980) % 100 < D.chance;
+}
+function dupeNumbers(i) {
+  const n = i + 2, swapped = +String(n).split('').reverse().join('');
+  const out = [];
+  [n - 1, swapped, n + 1, n + 10, n - 10, n + 2].forEach(v => { if (v > 0 && v >= n - 10 && v !== n && out.indexOf(v) < 0) out.push(v); });
+  const k = roomHash(i, 982) % out.length;
+  return [out[k], out[(k + 1) % out.length]];
+}
+function buildDupeDoors(R, g) {
+  const D = DOORS_DATA.dupe, nums = dupeNumbers(R.i);
+  let used = 0;
+  D.slots.forEach(x => {
+    const real = x === R.gx;
+    const num = real ? R.i + 2 : nums[used++];
+    let door = null;
+    if (!real) {
+      door = bx(g, mat(0x8a5a2a), x, 1.9, R.z1 - 0.32, D.width, 3.8, 0.14);
+      const pl = plate(String(num), 1.4, 0.7);
+      pl.position.set(x, 3.4, R.z1 - 0.42); pl.rotation.y = Math.PI; g.add(pl);
+    }
+    bx(g, DARK, x - D.width / 2 - 0.09, 1.95, R.z1 - 0.3, 0.18, 3.9, 0.14);
+    bx(g, DARK, x + D.width / 2 + 0.09, 1.95, R.z1 - 0.3, 0.18, 3.9, 0.14);
+    bx(g, GOLD, x + D.width / 2 - 0.45, 1.7, R.z1 - 0.44, 0.14, 0.14, 0.14);
+    R.inter.push({ type: 'dupe', x, z: R.z1 - 1.1, m: door, real, num, used: false, r: 1.9, room: R.i, prompt: '🚪 E: ' + num + '번 문 열기' });
+  });
+}
+INTER_EXT.dupe = function (o) {
+  const R = rooms[o.room];
+  if (o.used || !R) return;
+  const D = DOORS_DATA.dupe;
+  codexSee('dupe');
+  o.used = true;
+  if (o.real) {
+    R.dupeOk = true;
+    if (!R.dupeMiss) {
+      S.dupeOk++;
+      gainGold(D.reward);
+      SBX.toast('✅ 정답! ' + o.num + '번 문이 진짜예요', '#86efac');
+    }
+    checkAch(); persist();
+    return;
+  }
+  R.dupeMiss = true;
+  S.dupeBit++;
+  if (o.m) {
+    o.m.material = mat(0x240606);
+    [-0.45, 0.45].forEach(dx => bx(R.g, mat(0xff2020, { emissive: 0xff0000 }), o.x + dx, 2.3, R.z1 - 0.43, 0.3, 0.18, 0.05));
+    for (let k = 0; k < 5; k++) bx(R.g, mat(0xf4f4f0), o.x - 0.8 + k * 0.4, 1.3 + (k % 2) * 0.25, R.z1 - 0.43, 0.16, 0.4, 0.05);
+  }
+  P.z = R.z1 - 3.4; P.killedBy = 'dupe';
+  Snd.scare();
+  SBX.banner('🚪 가짜 문이었어요!<br><small style="font-size:15px">지금 ' + (o.room + 1) + '번 방 다음은 몇 번일까요?</small>', 2200);
+  hurt(D.bite, '🚪 Dupe에게 물려 쓰러졌어요!');
+  persist();
+};
+ENTER_HOOKS.push(function (i) {
+  const R = rooms[i];
+  if (!R || !R.dupe || MN) return;
+  const lines = DOORS_DATA.dupe.lines;
+  SBX.banner('🚪🚪🚪 문이 세 개예요<br><small style="font-size:15px">' + lines[roomHash(i, 983) % lines.length] + '</small>', 2800);
+  Snd.tone(420, 0.25, 'triangle', 0.05, -180);
+});
+
+/* ============================================================
+   🏃 추격전: 방 3개에 걸친 장애물 코스를 그림자에게 쫓기며 달려요
+   ============================================================ */
+const CH = { zone: -1, on: false, g: null, arms: [], z: 0, grace: 0, cd: 0, hits: 0, beat: 0, done: {}, lastZ: 0, warnT: 0 };
+function chaseBlock(R, g, B, o) {
+  const x0 = Math.max(-RW / 2, o.x0), x1 = Math.min(RW / 2, o.x1), w = x1 - x0, cx = (x0 + x1) / 2, z = R.z0 + o.z;
+  bx(g, mat(0x6a3c1c), cx, 1.15, z, w, 2.3, 1.1);
+  bx(g, mat(0x8a5428), cx, 2.36, z, w + 0.1, 0.12, 1.2);
+  for (let k = x0 + 0.9; k < x1 - 0.4; k += 1.8) {
+    bx(g, mat(0x4a2a12), k, 1.15, z - 0.57, 1.5, 1.8, 0.05);
+    bx(g, GOLD, k + 0.5, 1.2, z - 0.62, 0.1, 0.28, 0.06);
+  }
+  B(x0, x1, z - 0.55, z + 0.55);
+}
+function chaseObstacle(R, g, B, o) {
+  const z = R.z0 + o.z;
+  if (o.t === 'block') return chaseBlock(R, g, B, o);
+  if (o.t === 'beam') {
+    bx(g, mat(0x3a2612), 0, 1.78, z, RW, 0.6, 0.5);
+    for (let x = -RW / 2 + 0.8; x < RW / 2; x += 1.6) bx(g, mat(0xffc400, { emissive: 0x664400 }), x, 1.78, z - 0.27, 0.6, 0.42, 0.03);
+    [-RW / 2 + 0.2, RW / 2 - 0.2].forEach(x => bx(g, DARK, x, RH / 2, z, 0.3, RH, 0.3));
+    R.obs.push({ t: 'beam', z });
+    return;
+  }
+  if (o.t === 'swing' || o.t === 'drop') return chaseMover(R, g, o, z);
+  if (o.t === 'fire') {
+    const hot = mat(0xff7a18, { emissive: 0xff4400 }), tip = mat(0xffd23a, { emissive: 0xffaa00 });
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.4, d = o.r * 0.8 * ((k % 3) / 3 + 0.2);
+      const h = 0.35 + (k % 4) * 0.18;
+      bx(g, k % 3 ? hot : tip, o.x + Math.cos(a) * d, h / 2, z + Math.sin(a) * d, 0.34, h, 0.34);
+    }
+    cyl(g, mat(0x2a1008), o.x, 0.07, z, o.r, 0.05);
+  } else {
+    cyl(g, mat(0x3f9a3a, { emissive: 0x123a10, transparent: true, opacity: 0.85 }), o.x, 0.08, z, o.r, 0.06);
+    for (let k = 0; k < 4; k++) cyl(g, mat(0x6fd060, { emissive: 0x204a18 }), o.x + Math.cos(k * 1.7) * o.r * 0.5, 0.14, z + Math.sin(k * 1.7) * o.r * 0.5, 0.2, 0.12);
+  }
+  R.obs.push({ t: o.t, x: o.x, z, r: o.r, tick: 0 });
+}
+function chaseMover(R, g, o, z) {
+  if (o.t === 'swing') {
+    const m = new T.Group();
+    const log = cyl(m, mat(0x7a4a20), 0, 0, 0, 0.55, 3.4);
+    log.rotation.z = Math.PI / 2;
+    [-1.75, 1.75].forEach(x => { cyl(m, mat(0x8a8a92), x, 0, 0, 0.62, 0.25).rotation.z = Math.PI / 2; });
+    [-1.2, 1.2].forEach(x => bx(m, DARK, x, 2.2, 0, 0.08, 3.6, 0.08));
+    m.position.set(0, 0.95, z);
+    g.add(m);
+    R.obs.push({ t: 'swing', z, m, x: 0, phase: o.phase || 0, hitT: 0 });
+    return;
+  }
+  const m = new T.Group();
+  cyl(m, mat(0xc9a14a, { emissive: 0x443300 }), 0, 0, 0, 1.1, 0.18);
+  cyl(m, DARK, 0, 0.7, 0, 0.08, 1.4);
+  for (let k = 0; k < 6; k++) bx(m, mat(0xffe9a0, { emissive: 0xffc040 }), Math.cos(k * 1.05), 0.25, Math.sin(k * 1.05), 0.14, 0.34, 0.14);
+  m.position.set(o.x, RH - 0.9, z);
+  g.add(m);
+  const mark = cyl(g, mat(0xff2a2a, { emissive: 0xaa0000, transparent: true, opacity: 0.55 }), o.x, 0.09, z, 1.3, 0.04);
+  mark.visible = false;
+  R.obs.push({ t: 'drop', x: o.x, z, m, mark, state: 0, fall: 0 });
+}
+function chaseMoverTick(o, dt) {
+  if (o.t === 'swing') {
+    o.phase += dt * 1.9;
+    o.x = Math.sin(o.phase) * 4.6;
+    o.m.position.x = o.x;
+    o.hitT -= dt;
+    if (o.hitT <= 0 && Math.abs(P.z - o.z) < 0.9 && Math.abs(P.x - o.x) < 2) {
+      o.hitT = 1.2; P.z = o.z - 1.8; P.killedBy = 'chaser';
+      hurt(12, '🪵 흔들리는 통나무에 부딪혔어요!');
+    }
+    return;
+  }
+  if (o.state === 0) {
+    if (o.z - P.z < 7 && o.z - P.z > -1) { o.state = 1; o.fall = 0.9; o.mark.visible = true; Snd.creak(); }
+  } else if (o.state === 1) {
+    o.fall -= dt;
+    o.m.position.y = o.fall > 0.3 ? RH - 0.9 + Math.sin(o.fall * 60) * 0.06 : 0.25 + Math.max(0, o.fall / 0.3) * (RH - 1.15);
+    if (o.fall <= 0) {
+      o.state = 2; o.mark.visible = false; o.m.position.y = 0.25;
+      Snd.tone(90, 0.35, 'square', 0.12, -50);
+      if (Math.hypot(P.x - o.x, P.z - o.z) < 1.4) { P.killedBy = 'chaser'; hurt(18, '💥 떨어지는 샹들리에에 맞았어요!'); }
+    }
+  }
+}
+function buildChaseRoom(R, g, B) {
+  const L = DOORS_DATA.chase.layouts;
+  const n = R.i === DOORS_DATA.chase.zones[0] ? 0 : roomHash(R.i, 985) % L.length;
+  R.obs = [];
+  L[n].forEach(o => chaseObstacle(R, g, B, o));
+  addRelic(R, g);
+  const paint = mat(0xffd54a, { emissive: 0x554400 });
+  [2.5, 10, 22].forEach(z => [-1, 1].forEach(s => {
+    const m = bx(g, paint, s * 0.45, 0.07, R.z0 + z, 1.2, 0.03, 0.28);
+    m.rotation.y = s * 0.7;
+  }));
+  [4, 12, 20].forEach(z => [-1, 1].forEach(s => addSconce(g, s, R.z0 + z, 0xff5030)));
+}
+function chaseBuildShadow() {
+  const g = new T.Group();
+  const dark = new T.MeshBasicMaterial({ color: 0x08000f });
+  g.add(new T.Mesh(new T.SphereGeometry(1.6, 14, 12), dark));
+  const eye = new T.MeshBasicMaterial({ color: 0xff3048 });
+  [[-0.6, 0.5], [0.6, 0.5], [0, 1.0], [-0.3, -0.1], [0.35, 0]].forEach(([x, y]) => {
+    const m = new T.Mesh(new T.SphereGeometry(0.17, 8, 8), eye);
+    m.position.set(x, y, 1.52); g.add(m);
+  });
+  CH.arms = [-1, 1, -1, 1].map((s, k) => {
+    const a = new T.Mesh(new T.BoxGeometry(0.28, 0.28, 2.6), dark);
+    a.position.set(s * (1.5 + k * 0.2), k < 2 ? 0.5 : -0.7, 0.9);
+    g.add(a);
+    return a;
+  });
+  g.add(new T.PointLight(0xb01050, 2.2, 16));
+  return g;
+}
+function chaseClearEvents() {
+  eventTimer = -1; eventType = null; flick = 0;
+  ents.forEach(e => scene.remove(e.g)); ents.length = 0;
+  if (screech) { scene.remove(screech.g); screech = null; }
+}
+function chaseStart(zone) {
+  chaseStop();
+  chaseClearEvents();
+  Object.assign(CH, { zone, on: true, z: zone * RL - 6, grace: 2.2, cd: 0, hits: 0, beat: 0, lastZ: P.z, warnT: 0 });
+  CH.g = chaseBuildShadow();
+  CH.g.position.set(0, 1.6, CH.z);
+  scene.add(CH.g);
+  codexSee('chaser');
+  Snd.scare();
+  SBX.banner('🏃 추격전! 앞으로 달려요!<br><small style="font-size:15px">가구는 돌아가고, 노란 들보는 🙈 웅크려서 통과!</small>', 3200);
+}
+function chaseStop() {
+  CH.on = false;
+  if (CH.g) { scene.remove(CH.g); freeObject(CH.g); CH.g = null; }
+  if (UI.chase) UI.chase.style.display = 'none';
+}
+function chaseEscape() {
+  const clean = CH.hits === 0, zone = CH.zone;
+  CH.done[zone] = 1;
+  chaseStop();
+  S.chaseEsc++;
+  if (clean) S.chaseClean++;
+  const reward = Math.round((DOORS_DATA.chase.reward + zone) * (clean ? 2 : 1));
+  gainGold(reward);
+  Snd.win(); emitFlash('#fde047');
+  SBX.banner('🎉 추격을 따돌렸어요!<br><small style="font-size:15px">' + (clean ? '한 번도 안 잡혔어요 · 보상 2배' : '잘 도망쳤어요') + '</small>', 2600);
+  checkAch(); persist();
+}
+ENTER_HOOKS.push(function (i) {
+  if (MN) return;
+  if (CH.on && i >= CH.zone + DOORS_DATA.chase.len) chaseEscape();
+  const zone = chaseZoneOf(i);
+  if (zone === i && !CH.done[zone]) chaseStart(zone);
+});
+START_HOOKS.push(function () { chaseStop(); CH.done = {}; });
+function chaseObstacleTick(dt) {
+  const R = rooms[P.cur];
+  if (!R || !R.obs) return;
+  CH.warnT -= dt;
+  R.obs.forEach(o => {
+    if (o.t === 'swing' || o.t === 'drop') return chaseMoverTick(o, dt);
+    if (o.t === 'beam') {
+      // 서 있으면 들보에 막혀요. 어느 쪽에서 왔는지에 따라 되돌려요
+      if (P.crouch || Math.abs(P.z - o.z) >= 0.6) return;
+      P.z = CH.lastZ <= o.z ? o.z - 0.6 : o.z + 0.6;
+      if (CH.warnT <= 0) { CH.warnT = 1.6; SBX.toast('🙈 웅크리면 들보 밑으로 지나가요!', '#fde047'); Snd.warn(); }
+    } else if (Math.hypot(P.x - o.x, P.z - o.z) < o.r) {
+      if (o.t === 'slime') { P.slowT = Math.max(P.slowT, 0.3); return; }
+      o.tick -= dt;
+      if (o.tick <= 0) { o.tick = 0.6; P.killedBy = 'fire'; hurt(7, '🔥 불길에 쓰러졌어요!'); }
+    } else o.tick = 0;
+  });
+}
+UPDATE_HOOKS.push(function (dt) {
+  if (MN || P.dead) return;
+  chaseObstacleTick(dt);
+  CH.lastZ = P.z;
+  if (!CH.on) return;
+  const C = DOORS_DATA.chase;
+  const gap = P.z - CH.z;
+  CH.beat -= dt;
+  CH.arms.forEach((a, k) => { a.rotation.y = Math.sin(performance.now() / 140 + k * 1.7) * 0.35; });
+  CH.g.position.set(P.x * 0.6, 1.6 + Math.sin(performance.now() / 200) * 0.15, CH.z);
+  if (CH.grace > 0) { CH.grace -= dt; return; }
+  CH.z += (C.speed * diff().spd + (gap > 15 ? 1.4 : 0)) * dt;
+  CH.cd -= dt;
+  if (CH.beat <= 0) { CH.beat = Math.max(0.25, Math.min(0.8, gap / 18)); Snd.tone(62, 0.09, 'sawtooth', gap < 6 ? 0.11 : 0.06); }
+  if (gap < 1.7 && CH.cd <= 0) {
+    CH.cd = 1.2; CH.hits++;
+    CH.z = P.z - 9;
+    P.killedBy = 'chaser';
+    hurt(C.catchDmg, '🌘 그림자 추격자에게 붙잡혔어요!');
+  }
+});
+const _reviveDeep = revive;
+revive = function () {
+  _reviveDeep();
+  if (!MN && CH.on) { CH.z = P.z - 12; CH.grace = 2; CH.lastZ = P.z; }
+};
+// 추격 중에는 웅크려 걷기가 조금 빨라지고, 그림자가 가까우면 화면이 흔들려요
+const _speedMulDeep = speedMul;
+speedMul = function () { return _speedMulDeep() * (CH.on && P.crouch ? 1.5 : 1); };
+const _camFxDeep = camFx;
+camFx = function () {
+  const v = _camFxDeep();
+  if (CH.on && !P.dead && !UI.cur && P.z - CH.z < 6) {
+    v.x += (Math.random() - 0.5) * 0.05;
+    v.y += (Math.random() - 0.5) * 0.05;
+  }
+  return v;
+};
+
+/* ============================================================
+   💓 숨기: 심장 박동을 맞춰 진정하고, 너무 오래 숨으면 Hide가 쫓아내요
+   ============================================================ */
+const HB = { el: null, phase: 0, tapped: false, calm: 0, idle: 0, threat: false, warned: false };
+function hbBuild() {
+  const box = UI.hide;
+  box.innerHTML = '';
+  box.style.flexDirection = 'column';
+  box.style.gap = '6px';
+  box.style.opacity = '0.95';
+  box.style.background = 'radial-gradient(ellipse at center,#1a0b14 0%,#000 75%)';
+  const title = el('div', { style: 'font-size:18px;text-align:center' });
+  const stage = el('div', { style: 'position:relative;width:156px;height:156px' });
+  const target = el('div', { style: 'position:absolute;left:38px;top:38px;width:80px;height:80px;border-radius:50%;border:5px dashed #86efac;box-sizing:border-box' });
+  const ring = el('div', { style: 'position:absolute;left:38px;top:38px;width:80px;height:80px;border-radius:50%;border:4px solid #f472b6;box-sizing:border-box;will-change:transform' });
+  const heart = el('div', { style: 'position:absolute;left:38px;top:58px;width:80px;text-align:center;font-size:32px' }, '💓');
+  stage.append(target, ring, heart);
+  const msg = el('div', { style: 'font-size:14px;min-height:20px;text-align:center;padding:0 10px' });
+  const meter = el('div', { style: 'font-size:16px;letter-spacing:3px' });
+  const row = el('div', { style: 'display:flex;gap:10px;margin-top:4px' });
+  const beat = el('button', { className: 'btn g', id: 'hbBeat', style: 'min-width:130px;height:54px;font-size:17px;touch-action:manipulation' }, '💓 진정하기');
+  const out = el('button', { className: 'btn r', id: 'hbOut', style: 'min-width:110px;height:54px;font-size:17px;touch-action:manipulation' }, '🚪 나가기');
+  const look = el('button', { className: 'btn o', id: 'hbLook', style: 'min-width:110px;height:54px;font-size:17px;display:none;touch-action:manipulation' }, '🙈 쳐다보기');
+  beat.addEventListener('pointerdown', e => { e.stopPropagation(); hbTap(); });
+  out.onclick = () => { SBX.in.a1 = true; };
+  look.addEventListener('pointerdown', e => { e.stopPropagation(); P.lookT = 1; });
+  row.append(beat, out, look);
+  box.append(title, stage, msg, meter, row);
+  HB.el = { title, ring, msg, meter, look };
+}
+function hbMeter() {
+  const max = DOORS_DATA.hide.calmMax;
+  HB.el.meter.textContent = '💗'.repeat(HB.calm) + '🤍'.repeat(max - HB.calm);
+}
+function hbSay(t, color) { HB.el.msg.textContent = t; HB.el.msg.style.color = color || '#e2e8f0'; }
+function showHideUI(label) {
+  if (!HB.el) hbBuild();
+  Object.assign(HB, { phase: 0, tapped: false, calm: 0, idle: 0, threat: false, warned: false });
+  HB.el.title.textContent = label;
+  HB.el.look.style.display = 'none';
+  hbMeter();
+  hbSay('분홍 고리가 초록 점선에 겹칠 때 눌러요');
+  UI.hide.style.display = 'flex';
+}
+function hbScale() { return 1.9 - 1.5 * HB.phase; }
+function hbTap() {
+  if (!P.hide || HB.tapped) return;
+  HB.tapped = true;
+  const s = hbScale(), H = DOORS_DATA.hide;
+  if (Math.abs(s - 1) <= 0.22) {
+    HB.calm = Math.min(H.calmMax, HB.calm + 1);
+    hbSay(HB.calm >= H.calmNeed ? '😌 마음이 차분해요 (위협을 넘기면 보너스)' : '좋아요, 그 박자예요!', '#86efac');
+    Snd.tone(520 + HB.calm * 40, 0.1, 'sine', 0.06);
+  } else {
+    HB.calm = Math.max(0, HB.calm - 1);
+    hbSay(s > 1 ? '조금 빨랐어요' : '조금 늦었어요', '#fca5a5');
+  }
+  hbMeter();
+}
+function leaveHide() {
+  const h = P.hide;
+  if (!h) return;
+  P.hide = null;
+  P.x = h.x - h.side * 1.7; P.z = h.z;
+  UI.hide.style.display = 'none';
+}
+addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat && P.hide && !UI.cur) hbTap(); });
+UPDATE_HOOKS.push(function (dt) {
+  if (!P.hide || P.dead || MN || !HB.el) return;
+  const H = DOORS_DATA.hide;
+  const threat = eventTimer > 0 || ents.length > 0 || !!screech || P.haltT > 0;
+  HB.phase += dt / (threat ? 0.85 : 1.15);
+  if (HB.phase >= 1) {
+    HB.phase -= 1; HB.tapped = false;
+    Snd.tone(58, 0.1, 'sine', threat ? 0.11 : 0.06);
+  }
+  HB.el.ring.style.transform = 'scale(' + hbScale().toFixed(3) + ')';
+  const lookShow = screech ? 'inline-block' : 'none';
+  if (HB.el.look.style.display !== lookShow) HB.el.look.style.display = lookShow;
+  if (threat) {
+    HB.threat = true; HB.idle = 0; HB.warned = false;
+    return;
+  }
+  if (HB.threat) {
+    HB.threat = false;
+    if (HB.calm >= H.calmNeed && !P.mods.practice) {
+      S.calmBonus++;
+      gainGold(10 + Math.floor(P.cur / 2));
+      hbSay('😮‍💨 침착하게 넘겼어요! 보너스 골드', '#fde047');
+      HB.calm = 0; hbMeter(); checkAch(); persist();
+    } else hbSay('지나갔어요. 이제 나가도 돼요', '#86efac');
+  }
+  if (P.mods.practice) return;
+  HB.idle += dt;
+  const limit = H.pushAt + (HB.calm >= H.calmNeed ? H.calmExtra : 0);
+  if (!HB.warned && HB.idle >= H.warnAt) {
+    HB.warned = true;
+    hbSay('🫣 …옆에 누가 있어요. 얼른 나가요!', '#f87171');
+    Snd.creak();
+  }
+  if (HB.idle >= limit) {
+    leaveHide();
+    codexSee('hide');
+    S.hidePush++; P.killedBy = 'hide';
+    Snd.scare(); persist();
+    SBX.banner('🫣 Hide가 밀어냈어요!<br><small style="font-size:15px">위협이 없을 땐 오래 숨지 마세요</small>', 2400);
+    hurt(H.pushDmg, '🫣 Hide에게 밀려나 쓰러졌어요!');
+  }
+});
+
+/* ============================================================
+   ⭐ 구간 성적표: 방 10개마다 별 (통과 · 무피해 · 제한 시간)
+   ============================================================ */
+const SEC = { t: 0, dmg: 0, hp: 100, on: false, card: null, cardT: 0 };
+function secReset() { SEC.t = 0; SEC.dmg = 0; SEC.hp = P.hp; }
+START_HOOKS.push(function () {
+  SEC.on = !P.mods.practice && !P.mods.endless;
+  secReset();
+  if (SEC.card) SEC.card.style.display = 'none';
+});
+function secGold(k) { return 15 + k * 6; }
+function secStars() { return DOORS_DATA.sector.names.reduce((a, _, k) => a + Math.min(3, S.sec[k] | 0), 0); }
+function finishSector(k) {
+  if (!SEC.on || k < 0 || k >= DOORS_DATA.sector.names.length) return;
+  const par = DOORS_DATA.sector.par[k];
+  const clean = SEC.dmg < 1, fast = SEC.t <= par;
+  const stars = 1 + (clean ? 1 : 0) + (fast ? 1 : 0);
+  const best = Math.min(3, S.sec[k] | 0);
+  let gold = 0;
+  if (stars > best) {
+    gold = (stars - best) * secGold(k);
+    S.sec[k] = stars;
+    S.gold += gold; S.totalGold += gold;
+  }
+  checkAch(); persist(); refreshHud();
+  secCard('<b>' + DOORS_DATA.sector.names[k] + ' 통과</b> <span style="font-size:20px">' + '⭐'.repeat(stars) + '☆'.repeat(3 - stars) + '</span><br>' +
+    (clean ? '✅' : '✖️') + ' 무피해 · ' + (fast ? '✅' : '✖️') + ' ' + fmtTime(SEC.t) + ' / ' + fmtTime(par) + (gold ? ' · 💰 +' + gold : ''));
+  secReset();
+}
+function secCard(html) {
+  if (!SEC.card) {
+    SEC.card = el('div', { id: 'secCard', className: 'chip', style: 'left:50%;bottom:92px;transform:translateX(-50%);text-align:center;font-size:12px;line-height:1.6;white-space:nowrap;border-color:#fde047;display:none;z-index:9' });
+    document.getElementById('hud').appendChild(SEC.card);
+  }
+  SEC.card.innerHTML = html;
+  SEC.card.style.display = 'block';
+  SEC.cardT = 4.5;
+}
+UPDATE_HOOKS.push(function (dt) {
+  if (SEC.cardT > 0) { SEC.cardT -= dt; if (SEC.cardT <= 0 && SEC.card) SEC.card.style.display = 'none'; }
+  if (!SEC.on || !deepRun()) return;
+  SEC.t += dt;
+  if (P.hp < SEC.hp) SEC.dmg += SEC.hp - P.hp;
+  SEC.hp = P.hp;
+});
+ENTER_HOOKS.push(function (i) { if (!MN && i > 0 && i % 10 === 0) finishSector(i / 10 - 1); });
+const _onWinDeep = onWin;
+onWin = function () {
+  if (P.hp < SEC.hp) SEC.dmg += SEC.hp - P.hp;
+  finishSector(9);
+  return _onWinDeep.apply(this, arguments);
+};
+PANEL_EXT.sectors = function () {
+  UI.cur = 'sectors'; UI.panel.style.display = 'flex';
+  const D = DOORS_DATA.sector;
+  let h = head('⭐ 구간 기록 <small style="opacity:.7">' + secStars() + ' / ' + D.names.length * 3 + '</small>');
+  h += '<div style="font-size:12px;opacity:.8;margin-bottom:6px">일반 도전에서 방 10개를 지날 때마다 평가해요. 별 = 통과 · 무피해 · 제한 시간. 새로 딴 별만 골드를 줘요.</div>';
+  h += D.names.map((n, k) => {
+    const st = Math.min(3, S.sec[k] | 0);
+    return wshRow('<b>' + (k * 10 + 1) + '~' + (k * 10 + 10) + ' · ' + n + '</b><br><small style="opacity:.75">제한 ' + fmtTime(D.par[k]) + ' · 별 하나당 💰 ' + secGold(k) + '</small>',
+      '<span style="font-size:18px">' + '⭐'.repeat(st) + '☆'.repeat(3 - st) + '</span>', st === 3);
+  }).join('');
+  h += '<div style="font-size:12px;line-height:1.8;margin-top:8px;opacity:.85">✅ 가짜 문 정답 ' + S.dupeOk + '번 · 물림 ' + S.dupeBit + '번<br>🏃 추격 탈출 ' + S.chaseEsc + '번 (무피해 ' + S.chaseClean + '번)<br>' +
+    '💓 침착 보너스 ' + S.calmBonus + '번 · 🫣 Hide에게 밀림 ' + S.hidePush + '번<br>🔀 끝까지 간 갈림길 ' + S.routeDone + '번</div>';
+  UI.box.innerHTML = h; bindX();
+};
+HUB_ITEMS.push(['sectors', '⭐', '구간 기록', () => false]);
+
+/* ============================================================
+   🔀 갈림길: 정해진 방에서 다음 구간의 규칙을 골라요
+   ============================================================ */
+const RT = { id: '', left: 0, asked: {}, options: [] };
+function routeDef() { return RT.id ? DOORS_DATA.routes.list[RT.id] : null; }
+START_HOOKS.push(function () { RT.id = ''; RT.left = 0; RT.asked = {}; drawRouteChip(); });
+function drawRouteChip() {
+  if (!UI.route) {
+    UI.route = el('div', { className: 'chip', id: 'routeChip', style: 'left:10px;top:240px;display:none;font-size:12px' });
+    document.getElementById('hud').appendChild(UI.route);
+  }
+  const d = routeDef();
+  UI.route.style.display = d && !P.dead ? 'block' : 'none';
+  if (d) UI.route.textContent = d.e + ' ' + d.n + ' · ' + (RT.left ? RT.left + '방 남음' : '마지막 방');
+}
+function offerRoute(i) {
+  const ids = Object.keys(DOORS_DATA.routes.list);
+  RT.options = [];
+  while (RT.options.length < 3 && ids.length) RT.options.push(ids.splice(Math.floor(Math.random() * ids.length), 1)[0]);
+  PANEL_EXT.route(i);
+}
+PANEL_EXT.route = function () {
+  UI.cur = 'route'; UI.panel.style.display = 'flex';
+  let h = '<div style="text-align:center"><h3 style="margin:0 0 4px">🔀 갈림길</h3><div style="font-size:12px;opacity:.8;margin-bottom:8px">다음 ' + DOORS_DATA.routes.len + '개 방에 적용돼요. 길을 하나 골라요.</div>';
+  h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + RT.options.map(id => {
+    const d = DOORS_DATA.routes.list[id];
+    return '<button class="btn" data-route="' + id + '" style="padding:10px 6px;background:#1e2a55;border:2px solid #ffffff33;font-size:14px;line-height:1.5"><span style="font-size:28px">' + d.e + '</span><br>' + d.n +
+      '<br><small style="color:#86efac">＋ ' + d.good + '</small><br><small style="color:#fca5a5">－ ' + d.bad + '</small></button>';
+  }).join('') + '</div></div>';
+  UI.box.innerHTML = h;
+  wshClick('data-route', pickRoute);
+};
+function pickRoute(id) {
+  if (!DOORS_DATA.routes.list[id]) return;
+  RT.id = id; RT.left = DOORS_DATA.routes.len;
+  S.routeUse[id] = (S.routeUse[id] | 0) + 1;
+  persist();
+  closePanel();
+  drawRouteChip();
+  Snd.door();
+  SBX.banner(routeDef().e + ' ' + routeDef().n + '(으)로 들어가요', 1800);
+}
+function routeRoom(i) {
+  const R = rooms[i];
+  if (!R) return;
+  if (RT.id === 'dark') R.lampMul = Math.min(R.lampMul === undefined ? 1 : R.lampMul, 0.3);
+  else if (RT.id === 'nurse') { P.hp = Math.min(P.maxHp, P.hp + 8); refreshHud(); }
+  else if (RT.id === 'treasure') {
+    const N = rooms[i + 1];
+    if (N && !N.chase && !N.dupe && !N.special && !N.extraChest && !bossKind(N.i)) {
+      addChest(N, N.g, (x0, x1, za, zb) => N.boxes.push({ x0, x1, z0: za, z1: zb }));
+      N.extraChest = true;
+      rebuildLists();
+    }
+  }
+}
+function finishRoute() {
+  const d = routeDef();
+  RT.id = '';
+  S.routeDone++;
+  if (d.end) { gainGold(d.end); SBX.banner(d.e + ' ' + d.n + ' 통과!<br><small style="font-size:15px">갈림길 보너스를 받았어요</small>', 2200); }
+  else SBX.toast(d.e + ' ' + d.n + ' 통과!', '#a7f3d0');
+  checkAch(); persist();
+}
+ENTER_HOOKS.push(function (i) {
+  if (MN || P.mods.practice) return;
+  if (RT.id) {
+    if (RT.left > 0) { RT.left--; routeRoom(i); }
+    else finishRoute();
+  }
+  const at = DOORS_DATA.routes.at;
+  if (at.indexOf(i) >= 0 && !RT.asked[i] && !P.dead) { RT.asked[i] = 1; offerRoute(i); }
+  drawRouteChip();
+});
+const _goldMulDeep = goldMul;
+goldMul = function () { const d = routeDef(); return _goldMulDeep() * (d ? d.gold : 1); };
+const _startEventDeep = startEvent;
+startEvent = function () {
+  const R = rooms[P.cur];
+  if (CH.on || chaseZoneOf(P.cur) >= 0 || (R && (R.dupe || R.special))) return;
+  if (RT.id === 'quiet' && Math.random() < 0.5) return;
+  _startEventDeep();
+  // 소란스러운 홀: 조용히 지나갈 뻔하면 한 번 더 굴려요
+  if (RT.id === 'loud' && eventTimer <= 0 && !ents.length && !screech && !THR.length) _startEventDeep();
+};
+
+/* ============================================================
+   🎯 지금 할 일: 화면 위에 목표와 방향을 한 줄로 보여줘요
+   ============================================================ */
+let guideTick = 0, guideLast = '';
+function guideText() {
+  const R = rooms[P.cur];
+  if (!R) return null;
+  const rushLike = (eventTimer > 0 && (eventType === 'rush' || eventType === 'ambush' || eventType === 'haste')) || ents.some(e => e.type !== 'seek');
+  if (rushLike) {
+    const spot = P.mods.noHide ? null : nearestOf(['closet', 'bed']);
+    return { bad: true, t: spot ? '⚠️ 숨어요! ' + arrowTo(spot.o.x, spot.o.z) + ' 숨을 곳 ' + spot.d.toFixed(0) + 'm' : '⚠️ 근처에 숨을 곳이 없어요! 앞 방으로!' };
+  }
+  if (P.haltT > 0) return { bad: true, t: '⛔ 멈춰요! 손을 떼세요' };
+  if (R.special) return specialGuide(R);
+  if (screech) return { bad: true, t: '👀 지금 🙈 버튼!' };
+  if (CH.on) return { bad: P.z - CH.z < 6, t: '🏃 앞으로! 그림자 ' + Math.max(0, P.z - CH.z).toFixed(0) + 'm 뒤 ' + arrowTo(R.gx, R.z1) };
+  if (ents.length) return { bad: true, t: '👁️ 쫓아와요! 멈추지 말고 ' + arrowTo(R.gx, R.z1) };
+  if (R.dupe && !R.dupeOk) return { t: '🚪 지금 ' + (P.cur + 1) + '번 방 · 다음 번호 문에서 🖐️' };
+  if (bossKind(P.cur) === 'figure' && !R.open) return { t: (P.key ? '🔓 살금살금 문으로 ' : '🔑 웅크리고 열쇠 찾기 ') + arrowTo(R.gx, R.z1) };
+  if (R.locked && !R.open) {
+    const key = P.key ? null : R.inter.find(o => o.type === 'key' && !o.used);
+    if (key) return { t: '🔑 열쇠 찾기 ' + arrowTo(key.x, key.z) + ' ' + Math.hypot(key.x - P.x, key.z - P.z).toFixed(0) + 'm' };
+    return { t: (P.key ? '🔓 문으로 ' : '🔒 문을 여는 방법 찾기 ') + arrowTo(R.gx, R.z1) };
+  }
+  if (P.z > R.z1 - 0.5) return { t: '🚪 앞으로 계속 ⬆️' };
+  return { t: '🚪 ' + (P.cur + 2) + '번 문 ' + arrowTo(R.gx, R.z1) + ' ' + Math.max(0, R.z1 - P.z).toFixed(0) + 'm' };
+}
+function drawGuide() {
+  if (!UI.guide) {
+    UI.guide = el('div', { className: 'chip', id: 'guideChip', style: 'left:50%;top:46px;transform:translateX(-50%);white-space:nowrap;font-size:13px;display:none' });
+    document.getElementById('hud').appendChild(UI.guide);
+  }
+  const g = !P.dead && !P.hide && !MN && !UI.cur && !P.mods.practice && S.set.guide !== false ? guideText() : null;
+  const key = g ? (g.bad ? '!' : '') + g.t : '';
+  if (key === guideLast) return;
+  guideLast = key;
+  UI.guide.style.display = g ? 'block' : 'none';
+  if (!g) return;
+  UI.guide.textContent = g.t;
+  UI.guide.style.background = g.bad ? '#991b1be8' : '#0f172ac0';
+  UI.guide.style.borderColor = g.bad ? '#fca5a5' : '#ffffff2a';
+}
+const _updateLightsDeep = updateLights;
+updateLights = function (dt) {
+  _updateLightsDeep(dt);
+  guideTick += dt;
+  if (guideTick >= 0.15) { guideTick = 0; drawGuide(); stackLeft(); drawChaseBar(); drawNoiseBar(); }
+};
+function drawChaseBar() {
+  if (!CH.on || P.dead || UI.cur) { if (UI.chase) UI.chase.style.display = 'none'; return; }
+  if (!UI.chase) {
+    UI.chase = el('div', { id: 'chaseBar', style: 'position:absolute;left:50%;top:82px;transform:translateX(-50%);z-index:6;width:200px;height:12px;border-radius:8px;background:#000a;border:2px solid #fca5a5;overflow:hidden;pointer-events:none' }, '<div style="height:100%;background:linear-gradient(90deg,#7f1d1d,#f43f5e)"></div>');
+    document.getElementById('hud').appendChild(UI.chase);
+  }
+  UI.chase.style.display = 'block';
+  UI.chase.firstChild.style.width = Math.max(4, Math.min(100, 100 - (P.z - CH.z - 1.7) * 7)) + '%';
+}
+// 왼쪽 안내 칩들을 한 줄로 차곡차곡 (서로 겹치거나 조이스틱을 가리지 않게)
+function stackLeft() {
+  if (!UI.left) {
+    UI.left = el('div', { id: 'leftStack' });
+    document.getElementById('hud').appendChild(UI.left);
+    if (qChip) { qChip.style.pointerEvents = 'auto'; }
+  }
+  [UI.key, UI.stat, UI.route, UI.perkChip, reqChip, qChip].forEach(c => {
+    if (!c || c.parentNode === UI.left) return;
+    UI.left.appendChild(c);
+    if (c === qChip) c.style.pointerEvents = 'auto';
+  });
+}
+const _drawQuestChipDeep = drawQuestChip;
+drawQuestChip = function () {
+  _drawQuestChipDeep();
+  if (qChip && innerHeight < 520 && QST.list.length) qChip.textContent = '📋 임무 ' + QST.list.filter(q => q.done).length + ' / ' + QST.list.length;
+};
+const _renderSetDeep = renderSet;
+renderSet = function () {
+  _renderSetDeep();
+  const row = el('div', { style: 'margin:10px 0;display:flex;justify-content:space-between;align-items:center' }, '<span>🎯 지금 할 일 안내</span><input type="checkbox" id="sGuide">');
+  const hr = UI.box.querySelector('hr');
+  UI.box.insertBefore(row, hr);
+  const c = row.querySelector('input');
+  c.checked = S.set.guide !== false;
+  c.onchange = () => { S.set.guide = c.checked; persist(); };
+};
+
+/* ============================================================
+   로비 정리 · 화면 손질
+   ============================================================ */
+const deepStyle = document.createElement('style');
+deepStyle.textContent =
+  '#leftStack{position:absolute;left:10px;top:128px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none}' +
+  '#leftStack>*{position:static!important;margin:0!important}' +
+  '.panel>div.lobbyBox{width:min(96vw,760px);max-height:96vh;padding:12px 14px}' +
+  '.lbCols{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}' +
+  '.lbCols .btn{margin:0;min-height:44px;padding:6px 4px;font-size:13px}' +
+  '.lbRow{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}' +
+  '.lbRow.four{grid-template-columns:repeat(4,1fr)}.lbRow.five{grid-template-columns:repeat(5,1fr)}' +
+  '#toast{top:auto;bottom:150px}' +
+  '.lbSec{font-size:12px;font-weight:900;opacity:.75;text-align:left;margin:2px 0 4px}' +
+  '.lbNote{font-size:11px;opacity:.72;margin:0 0 6px}' +
+  '@media (max-width:620px){.lbCols{grid-template-columns:1fr}}' +
+  '@media (max-height:520px){#leftStack{top:124px;gap:3px}#leftStack>*{font-size:11px!important;padding:2px 8px!important;line-height:1.35!important}}';
+document.head.appendChild(deepStyle);
+let lobbyModsOpen = false;
+function lobbyGoal() {
+  if (!S.runs) return '처음이라면 🎓 연습부터 해 보세요';
+  if (!S.wins) {
+    const next = [10, 15, 25, 37, 50, 75, 100].find(n => n > S.best) || 100;
+    return '다음 목표: 방 ' + next + (next === 15 ? ' (첫 추격전!)' : next === 25 || next === 50 || next === 75 ? ' (보스)' : '');
+  }
+  return '다음 목표: 구간 별 ' + secStars() + ' / ' + DOORS_DATA.sector.names.length * 3;
+}
+function arrangeLobby() {
+  const box = UI.box, main = box.firstElementChild;
+  if (!main || !document.getElementById('bGo')) return;
+  const q = s => box.querySelector(s), all = s => Array.from(box.querySelectorAll(s));
+  const div = (cls, kids, html) => { const d = el('div', { className: cls }, html); (kids || []).forEach(k => { if (k) d.appendChild(k); }); return d; };
+  const head_ = div('', [], '<div style="display:flex;align-items:baseline;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:8px"><span style="font-size:22px;font-weight:900">🚪 도어즈</span>' +
+    '<span style="font-size:12px;opacity:.8">' + curTitle() + ' · 최고 방 ' + S.best + ' · 💰 ' + SBX.fmt(S.gold) + '</span><span style="font-size:12px;color:#fde047">' + lobbyGoal() + '</span></div>');
+  const go = q('#bGo');
+  go.style.cssText = 'width:100%;font-size:19px;min-height:50px;margin-bottom:6px';
+  const modsOn = Object.keys(RUN.mods).filter(k => RUN.mods[k] && MODS[k]).length;
+  const modBtn = el('button', { className: 'btn', id: 'bMods', style: 'width:100%;background:#334155' }, '⚔️ 도전 과제 ' + (modsOn ? modsOn + '개 켜짐' : '(골드 더 받기)') + ' · 💰 ×' + previewMul() + ' ' + (lobbyModsOpen ? '▲' : '▼'));
+  const mods = div('lbRow', all('[data-mod]'));
+  mods.style.cssText = 'margin-top:6px;display:' + (lobbyModsOpen ? 'grid' : 'none');
+  modBtn.onclick = () => { lobbyModsOpen = !lobbyModsOpen; mods.style.display = lobbyModsOpen ? 'grid' : 'none'; modBtn.textContent = modBtn.textContent.slice(0, -1) + (lobbyModsOpen ? '▲' : '▼'); };
+  const left = div('', [
+    div('lbRow', all('[data-mode]')),
+    div('lbRow four', all('[data-diff]')),
+    div('lbNote', [], MODES[RUN.mode].desc + ' · ' + diff().desc),
+    go, modBtn, mods
+  ]);
+  const rename = (id, text) => { const b = q('#' + id); if (b) b.textContent = text; return b; };
+  const extra = n => q('[data-extra="' + n + '"]');
+  const sectorBtn = el('button', { className: 'btn', id: 'bSec' }, '⭐ 구간 기록');
+  sectorBtn.onclick = () => { PANEL_EXT.sectors(); const x = document.getElementById('pX'); if (x) x.onclick = showLobby; };
+  const play = [extra('night'), extra('snapbook'), extra('fix'), rename('bMine', '⛏️ 갱도 원정'), rename('bDy', '📅 도전'), rename('bPr', '🎓 연습'), rename('bWsh', '🔨 공방')];
+  const info = [q('#bSh'), q('#bCx'), q('#bSt'), sectorBtn, q('#bTi'), q('#bTo'), rename('bRl', '🏺 유물'), rename('bJr', '🧭 일지'), q('#bHp'), q('#bSe')];
+  rename('bSh', '🛒 상점'); sectorBtn.textContent = '⭐ 별';
+  play.concat(info).forEach(b => { if (b) { b.classList.remove('o', 'g'); b.style.cssText = 'font-size:12px'; } });
+  play.slice(0, 4).forEach(b => { if (b) b.classList.add('o'); });
+  const right = div('', [
+    div('lbSec', [], '🎲 다른 놀이'), div('lbRow four', play.filter(Boolean)),
+    div('lbSec', [], '🎒 내 호텔'), div('lbRow five', info.filter(Boolean))
+  ]);
+  const tip = div('lbNote', [], '💡 ' + pick(TIPS));
+  tip.style.cssText = 'text-align:center;margin:8px 0 0';
+  box.innerHTML = '';
+  box.append(head_, div('lbCols', [left, right]), tip);
+}
+const _showLobbyDeep = showLobby;
+showLobby = function () {
+  chaseStop();
+  // 연습장에서 나오면 일반 도전 설정으로 되돌려요
+  if (!MODES[RUN.mode]) { RUN.mode = 'normal'; P.mods = {}; P.dead = true; }
+  _showLobbyDeep();
+  if (UI.cur === 'lobby') arrangeLobby();
+};
+// 연습 중에 '포기'를 누르면 로비로 나가요 (예전에는 연습장을 끝내야만 나올 수 있었어요)
+const _dieDeep = die;
+die = function (msg) {
+  if (P.mods && P.mods.practice && String(msg).indexOf('🏳️') === 0) { clearEntities(); closePanel(); P.dead = true; showLobby(); return; }
+  _dieDeep(msg);
+};
+// 다른 창으로 바꾸면 맨 위부터 보여주고, 창이 열릴 때 큰 안내 글씨는 치워요
+let panelWatch = null, panelKey = null;
+const _applySettingsDeep = applySettings;
+applySettings = function () {
+  _applySettingsDeep();
+  if (panelWatch || !UI.panel) return;
+  panelWatch = new MutationObserver(() => {
+    if (UI.panel.style.display !== 'flex') { panelKey = null; return; }
+    if (UI.cur === panelKey) return;
+    panelKey = UI.cur;
+    const bn = $('banner'); if (bn) bn.style.opacity = 0;
+    UI.box.scrollTop = 0;
+    UI.box.classList.toggle('lobbyBox', UI.cur === 'lobby');
+  });
+  panelWatch.observe(UI.box, { childList: true });
+  panelWatch.observe(UI.panel, { attributes: true, attributeFilter: ['style'] });
+};
+
+/* ============================================================
+   도감 · 업적 · 칭호 · 도움말
+   ============================================================ */
+Object.assign(ENT_INFO, {
+  dupe:   { e: '🚪', n: 'Dupe',       since: 7,  desc: '가짜 문을 만들어 번호를 속여요. 잘못 열면 물어요.', tip: '지금 방 번호보다 1 큰 문을 여세요.' },
+  chaser: { e: '🌘', n: '그림자 추격자', since: 15, desc: '방 세 개를 쫓아오는 커다란 그림자. 잡히면 크게 다쳐요.', tip: '멈추지 말고, 들보 앞에서는 웅크려요.' },
+  hide:   { e: '🫣', n: 'Hide',       since: 2,  desc: '위협이 없는데 오래 숨어 있으면 밖으로 밀어내요.', tip: '지나가면 바로 나오세요.' }
+});
+Object.assign(DEATH_HINTS, {
+  dupe: '문 위의 번호를 읽어요. 지금 방 번호에 1을 더한 문이 진짜예요.',
+  chaser: '장애물이 보이면 미리 빈틈 쪽으로 움직여요. 노란 들보는 🙈로 통과해요.',
+  hide: '위협이 지나갔으면 바로 🚪 나가기를 누르세요.'
+});
+Object.assign(KILLER_NAMES, { dupe: '🚪 Dupe', chaser: '🌘 그림자 추격자', hide: '🫣 Hide' });
+ACH.push(
+  { id: 'dupe1', t: '가짜 문 속임수 간파', test: s => (s.dupeOk | 0) >= 1, r: 60 },
+  { id: 'dupe20', t: '진짜 문 20번 찾기', test: s => (s.dupeOk | 0) >= 20, r: 500 },
+  { id: 'chase1', t: '첫 추격전 탈출', test: s => (s.chaseEsc | 0) >= 1, r: 150 },
+  { id: 'chaseC', t: '추격전 무피해 5번', test: s => (s.chaseClean | 0) >= 5, r: 600 },
+  { id: 'calm10', t: '숨어서 침착 보너스 10번', test: s => (s.calmBonus | 0) >= 10, r: 250 },
+  { id: 'star15', t: '구간 별 15개', test: s => Object.values(s.sec || {}).reduce((a, b) => a + (b | 0), 0) >= 15, r: 400 },
+  { id: 'star30', t: '구간 별 30개 모두', test: s => Object.values(s.sec || {}).reduce((a, b) => a + (b | 0), 0) >= 30, r: 2000 },
+  { id: 'route5', t: '갈림길 5번 끝까지', test: s => (s.routeDone | 0) >= 5, r: 300 }
+);
+D_TITLES.push(
+  { n: '문 감별사', cond: '진짜 문 20번 찾기', test: s => (s.dupeOk | 0) >= 20 },
+  { n: '바람보다 빠른', cond: '추격전 10번 탈출', test: s => (s.chaseEsc | 0) >= 10 },
+  { n: '별 수집가', cond: '구간 별 30개', test: s => Object.values(s.sec || {}).reduce((a, b) => a + (b | 0), 0) >= 30 }
+);
+HELP_PAGES.push({ t: '🏃 가짜 문 · 추격전 · 갈림길', b: '• 문이 <b>세 개</b>면 지금 방 번호 다음 번호를 골라 🖐️<br>• <b>추격전</b>(15·37·67·85번 방부터): 가구를 돌아가고 노란 들보는 🙈<br>• 숨으면 <b>심장 박동</b>에 맞춰 눌러 진정해요. 오래 숨으면 Hide!<br>• <b>갈림길</b>(21·46·71번 방): 위험한 길일수록 골드↑<br>• 방 10개마다 <b>⭐ 구간 평가</b>(무피해·시간)' });
+HELP_PAGES.push({ t: '⚡ 특별한 방', b: '• <b>번개 타일</b>: 처음에 보이는 초록 길을 외워서 건너요<br>• <b>잠든 거인</b>: 🙈 웅크리고, 삐걱 마루를 피하고, 소음이 차면 멈춰요<br>• 추격전의 통나무는 지나간 쪽으로, 빨간 원은 샹들리에가 떨어질 자리!<br>• 결과 화면의 <b>📋 되돌아보기</b>에서 다음 판 작전을 확인해요' });
+DOOR_NEWS.unshift(
+  { t: '🚪 가짜 문과 추격전', b: '문 번호를 잘 보고, 그림자에게 쫓길 땐 장애물을 피해 달려요.' },
+  { t: '⭐ 구간 성적표 · 🔀 갈림길', b: '방 10개마다 별을 모으고, 갈림길에서 내 길을 골라요.' }
+);
+/* ============================================================
+   🧩 특별한 방: 번개 타일 길 / 잠든 거인
+   ============================================================ */
+function specialOf(i) {
+  const D = DOORS_DATA.special;
+  if (P.mods.practice || i < D.first || chaseZoneOf(i) >= 0 || bossKind(i) || isMerchantRoom(i) || roomLocked(i) || puzzleOf(i) || isDupeRoom(i)) return '';
+  // 공방 금고·상인 방(9, 10번째)과 유물이 놓이는 방은 그대로 둬요
+  if (i <= 9 || DOORS_DATA.routes.at.indexOf(i) >= 0 || roomHash(i, 200) % 100 < 10 || roomHash(i, 970) % 100 >= D.chance) return '';
+  return D.types[roomHash(i, 971) % D.types.length];
+}
+function buildSpecialRoom(R, g, B) {
+  if (R.special === 'tiles') buildTiles(R, g);
+  else buildSleeper(R, g, B);
+}
+// 시작 줄부터 끝 줄까지 이어지는 안전한 칸을 방 번호로 정해요 (같은 방은 항상 같은 길)
+function tilePath(i) {
+  const D = DOORS_DATA.tiles, safe = {};
+  let col = roomHash(i, 972) % D.cols;
+  for (let r = 0; r < D.rows; r++) {
+    safe[r + ':' + col] = true;
+    if (r === D.rows - 1) break;
+    const next = Math.max(0, Math.min(D.cols - 1, col + (roomHash(i, 973 + r) % 3) - 1 + (roomHash(i, 989 + r) % 2 ? 1 : -1)));
+    for (let c = Math.min(col, next); c <= Math.max(col, next); c++) safe[r + ':' + c] = true;
+    col = next;
+  }
+  return safe;
+}
+function tileMats() {
+  return {
+    off: mat(0x2b3150), show: mat(0x2dd4bf, { emissive: 0x0f766e }), step: mat(0x60a5fa, { emissive: 0x1d4ed8 }),
+    zap: mat(0xfacc15, { emissive: 0xca8a04 }), goal: mat(0x22c55e, { emissive: 0x15803d })
+  };
+}
+function buildTiles(R, g) {
+  const D = DOORS_DATA.tiles, M = tileMats(), w = RW / D.cols;
+  const T_ = { safe: tilePath(R.i), list: [], show: 0, fails: 0, done: false, zapT: 0, start: R.z0 + D.z0, end: R.z0 + D.z0 + D.rows * D.depth };
+  for (let r = 0; r < D.rows; r++) for (let c = 0; c < D.cols; c++) {
+    const x = -RW / 2 + w * (c + 0.5), z = T_.start + D.depth * (r + 0.5);
+    T_.list.push({ key: r + ':' + c, m: bx(g, M.off, x, 0.07, z, w - 0.16, 0.08, D.depth - 0.16), stepped: false, c, r });
+  }
+  bx(g, mat(0xfde047, { emissive: 0x665500 }), 0, 0.08, T_.start - 0.2, RW, 0.05, 0.14);
+  bx(g, M.goal, 0, 0.08, T_.end + 0.2, RW, 0.05, 0.14);
+  [-1, 1].forEach(s => [0, 1, 2].forEach(k => addSconce(g, s, T_.start + 1 + k * 5, 0x60c0ff)));
+  const pl = plate('⚡', 1, 0.5, '#1e293b', '#fde047');
+  pl.position.set(-4.5, 3, R.z1 - 0.3); pl.rotation.y = Math.PI; g.add(pl);
+  R.tiles = T_;
+}
+function paintTiles(R) {
+  const t = R.tiles, M = tileMats(), show = t.show > 0 || t.fails >= 3;
+  t.list.forEach(o => {
+    const safe = t.safe[o.key];
+    const m = t.done && safe ? M.goal : o.stepped ? M.step : show && safe ? M.show : M.off;
+    if (o.m.material !== m) o.m.material = m;
+  });
+}
+function tileAt(R) {
+  const D = DOORS_DATA.tiles, t = R.tiles;
+  if (P.z < t.start || P.z >= t.end) return null;
+  const c = Math.max(0, Math.min(D.cols - 1, Math.floor((P.x + RW / 2) / (RW / D.cols))));
+  const r = Math.min(D.rows - 1, Math.floor((P.z - t.start) / D.depth));
+  return t.list[r * D.cols + c];
+}
+function tilesTick(R, dt) {
+  const D = DOORS_DATA.tiles, t = R.tiles;
+  if (t.show > 0) { t.show -= dt; if (t.show <= 0) SBX.toast('이제 기억한 길로 건너요!', '#7dd3fc'); }
+  if (t.zapT > 0) { t.zapT -= dt; if (t.zapT > 0) return; t.list.forEach(o => { o.stepped = false; }); }
+  if (!t.done && P.z >= t.end) tilesClear(R);
+  const o = t.done ? null : tileAt(R);
+  if (o && t.safe[o.key]) {
+    if (!o.stepped) { o.stepped = true; Snd.tone(420 + o.r * 70, 0.08, 'sine', 0.06); }
+  } else if (o) {
+    t.fails++; t.zapT = 0.7;
+    o.m.material = tileMats().zap;
+    P.z = t.start - 1; P.killedBy = 'tiles';
+    t.show = 2.2;
+    emitFlash('#facc15');
+    Snd.tone(1400, 0.2, 'sawtooth', 0.1, -1100);
+    SBX.toast(t.fails >= 3 ? '💡 길을 계속 켜 둘게요. 따라가세요!' : '⚡ 찌릿! 길이 잠깐 다시 보여요', '#fde047');
+    hurt(D.zap, '⚡ 번개 타일에 쓰러졌어요!');
+    return;
+  }
+  paintTiles(R);
+}
+function tilesClear(R) {
+  const D = DOORS_DATA.tiles, t = R.tiles;
+  t.done = true;
+  const perfect = t.fails === 0;
+  S.tilesOk++;
+  if (perfect) S.tilesPerfect++;
+  gainGold((D.reward + R.i) * (perfect ? 2 : 1));
+  if (perfect && Math.random() < D.itemChance) {
+    const id = pick(D.items);
+    addItem(id);
+    SBX.toast('🎁 완벽 통과 선물: ' + ITEMS[id].e + ' ' + ITEMS[id].n, '#7dd3fc');
+  }
+  Snd.win();
+  SBX.banner(perfect ? '✨ 한 번에 통과! 보상 2배' : '✅ 타일 길 통과!', 1800);
+  checkAch(); persist();
+}
+function buildSleeper(R, g, B) {
+  const D = DOORS_DATA.sleeper;
+  const L = D.layouts[roomHash(R.i, 995) % D.layouts.length];
+  const x = L.side * 4.4, z = R.z0 + 13;
+  const skin = mat(0x6b5b8a), dark = mat(0x3d3354);
+  const body = new T.Group();
+  const belly = new T.Mesh(new T.SphereGeometry(1.8, 14, 10), skin);
+  belly.scale.set(1, 0.8, 1.5); belly.position.y = 1.1; body.add(belly);
+  const head = new T.Mesh(new T.SphereGeometry(0.95, 12, 10), skin);
+  head.position.set(-L.side * 0.5, 0.95, -2.9); body.add(head);
+  const eyes = [-0.34, 0.34].map(dx => bx(body, dark, -L.side * 1.28, 1.15, -2.9 + dx, 0.14, 0.09, 0.34));
+  [-1.4, 1.2].forEach(dz => bx(body, dark, -L.side * 1.5, 0.35, dz, 1.3, 0.6, 0.6));
+  [-0.45, 0.45].forEach(dx => bx(body, dark, -L.side * 0.5 + dx, 1.85, -2.9, 0.22, 0.5, 0.22));
+  body.position.set(x, 0, z);
+  g.add(body);
+  B(x - 1.8, x + 1.8, z - 3.6, z + 2.6);
+  const zzz = plate('Zzz', 1.4, 0.7, '#312e81', '#e0e7ff');
+  zzz.position.set(x - L.side * 1.2, 3.1, z - 2.6); zzz.rotation.y = Math.PI; g.add(zzz);
+  const boards = L.boards.map(([bxp, bz]) => {
+    bx(g, mat(0x8a6234), bxp, 0.06, R.z0 + bz, 1.9, 0.07, 1.1);
+    [-0.28, 0.28].forEach(d => bx(g, mat(0x2a1a0a), bxp, 0.1, R.z0 + bz + d, 1.9, 0.02, 0.07));
+    return { x: bxp, z: R.z0 + bz, on: false };
+  });
+  addChest(R, g, B);
+  R.sleeper = { x, z, body, belly, zzz, eyes, boards, noise: 0, woke: 0, awakeT: 0, t: 0, done: false };
+}
+function sleeperWake(R) {
+  const D = DOORS_DATA.sleeper, s = R.sleeper;
+  s.woke++; s.awakeT = 2.2; s.noise = 0;
+  s.eyes.forEach(e => { e.material = mat(0xff3030, { emissive: 0xdd0000 }); e.scale.y = 0.3; });
+  s.zzz.visible = false;
+  Snd.tone(75, 0.9, 'sawtooth', 0.16, -30);
+  emitFlash('#7f1d1d');
+  SBX.banner('😡 거인이 깼어요!<br><small style="font-size:15px">조용히 다시 지나가요. 🙈 웅크리기!</small>', 2200);
+  P.z = R.z0 + 2; P.x = 0; P.killedBy = 'sleeper';
+  hurt(D.bite, '😡 잠에서 깬 거인에게 혼났어요!');
+}
+function sleeperTick(R, dt) {
+  const D = DOORS_DATA.sleeper, s = R.sleeper;
+  s.t += dt;
+  s.belly.scale.y = 0.8 + Math.sin(s.t * (s.awakeT > 0 ? 9 : 1.6)) * 0.07;
+  if (s.awakeT > 0) {
+    s.awakeT -= dt;
+    if (s.awakeT <= 0) {
+      s.eyes.forEach(e => { e.material = mat(0x3d3354); e.scale.y = 0.09; });
+      s.zzz.visible = true;
+    }
+    return;
+  }
+  const mv = SBX.move(), moving = mv.mag > 0.1;
+  const near = Math.hypot(P.x - s.x, P.z - s.z) < D.radius;
+  let add = 0;
+  if (moving && near) add += (P.crouch ? D.sneak : D.walk) * (quietMul() * 0.5 + 0.5) * dt;
+  s.boards.forEach(b => {
+    const on = Math.abs(P.x - b.x) < 0.95 && Math.abs(P.z - b.z) < 0.55;
+    if (on && !b.on) {
+      add += P.crouch ? D.boardSneak : D.board;
+      Snd.creak();
+    }
+    b.on = on;
+  });
+  if (!moving) add -= D.calm * dt;
+  else if (P.crouch) add -= D.calm * 0.25 * dt;
+  s.noise = Math.max(0, Math.min(D.wake, s.noise + add));
+  if (s.noise >= D.wake) sleeperWake(R);
+}
+function sleeperClear(R) {
+  const D = DOORS_DATA.sleeper, s = R.sleeper;
+  if (s.done) return;
+  s.done = true;
+  if (s.woke) return;
+  S.sneakOk++;
+  gainGold(D.reward + R.i);
+  SBX.banner('🤫 거인을 안 깨우고 지나왔어요!', 1800);
+  checkAch(); persist();
+}
+function specialGuide(R) {
+  if (R.special === 'tiles' && !R.tiles.done && P.z < R.tiles.end) {
+    return { t: R.tiles.show > 0 ? '👀 초록 길을 외워요! ' + Math.ceil(R.tiles.show) : '⚡ 안전한 타일만 밟고 건너요' };
+  }
+  if (R.special === 'sleeper' && !R.sleeper.done) return { bad: R.sleeper.noise > 70, t: R.sleeper.awakeT > 0 ? '🤫 거인이 다시 잠들 때까지 기다려요' : '🤫 🙈 웅크려서 살금살금 · 마룻바닥 조심' };
+  return { t: '🚪 ' + (P.cur + 2) + '번 문 ' + arrowTo(R.gx, R.z1) };
+}
+function drawNoiseBar() {
+  const R = rooms[P.cur], s = R && R.sleeper;
+  if (!s || s.done || P.dead || UI.cur) { if (UI.noise) UI.noise.style.display = 'none'; return; }
+  if (!UI.noise) {
+    UI.noise = el('div', { id: 'noiseBar', className: 'chip', style: 'left:50%;top:80px;transform:translateX(-50%);width:220px;font-size:11px;text-align:center' }, '🔊 소음<div style="height:10px;background:#0008;border-radius:6px;overflow:hidden"><div style="height:100%;width:0%"></div></div>');
+    document.getElementById('hud').appendChild(UI.noise);
+  }
+  UI.noise.style.display = 'block';
+  const bar = UI.noise.lastChild.firstChild, pct = Math.round(s.noise / DOORS_DATA.sleeper.wake * 100);
+  bar.style.width = pct + '%';
+  bar.style.background = pct > 70 ? '#ef4444' : pct > 40 ? '#f59e0b' : '#22c55e';
+}
+ENTER_HOOKS.push(function (i) {
+  if (MN) return;
+  const prev = rooms[i - 1];
+  if (prev && prev.sleeper) sleeperClear(prev);
+  const R = rooms[i];
+  if (!R || !R.special) return;
+  chaseClearEvents();
+  codexSee(R.special);
+  if (R.tiles && !R.tiles.done) {
+    R.tiles.show = DOORS_DATA.tiles.showFor;
+    paintTiles(R);
+    SBX.banner('⚡ 번개 타일 길<br><small style="font-size:15px">초록빛 길을 외웠다가 그대로 건너요</small>', 2600);
+  } else if (R.sleeper) {
+    SBX.banner('💤 쉿… 거인이 자고 있어요<br><small style="font-size:15px">🙈 웅크려 걷고, 삐걱대는 마루를 피해요</small>', 2800);
+  }
+});
+UPDATE_HOOKS.push(function (dt) {
+  if (MN || P.dead) return;
+  const R = rooms[P.cur];
+  if (!R) return;
+  if (R.tiles) tilesTick(R, dt);
+  else if (R.sleeper) sleeperTick(R, dt);
+});
+
+/* ============================================================
+   📋 판 되돌아보기: 어디서 무엇에게 다쳤는지와 다음 판 조언
+   ============================================================ */
+const RECAP = { hits: [], base: {}, last: null };
+const RECAP_EXTRA = { tiles: '⚡ 번개 타일', sleeper: '😡 잠든 거인', chaser: '🌘 추격전', fire: '🔥 불길', halt: '⛔ Halt', poison: '☠️ 독', other: '❔ 그 밖에' };
+const RECAP_STATS = [['dupeOk', '🚪 진짜 문 찾기'], ['chaseEsc', '🏃 추격 탈출'], ['calmBonus', '💓 침착 보너스'], ['tilesOk', '⚡ 타일 길 통과'], ['sneakOk', '🤫 거인 몰래 통과'], ['puzzles', '🧩 퍼즐 해결'], ['routeDone', '🔀 갈림길 완주']];
+function recapSource(msg) {
+  const key = deathKey(String(msg || ''));
+  if (ENT_INFO[key]) return key;
+  return RECAP_EXTRA[P.killedBy] ? P.killedBy : 'other';
+}
+function recapName(k) { return ENT_INFO[k] ? ENT_INFO[k].e + ' ' + ENT_INFO[k].n : RECAP_EXTRA[k] || RECAP_EXTRA.other; }
+const _hurtRecap = hurt;
+hurt = function (n, msg, lethalType) {
+  const before = P.hp, src = recapSource(msg), room = P.cur;
+  _hurtRecap(n, msg, lethalType);
+  const lost = Math.round(before - P.hp);
+  if (lost > 0 && !MN) RECAP.hits.push({ src, room: room + 1, n: lost });
+  if (RECAP.hits.length > 60) RECAP.hits.shift();
+};
+START_HOOKS.push(function () {
+  RECAP.hits = []; RECAP.base = {};
+  RECAP_STATS.forEach(([k]) => { RECAP.base[k] = S[k] | 0; });
+});
+function recapData() {
+  const by = {};
+  RECAP.hits.forEach(h => {
+    const o = by[h.src] || (by[h.src] = { n: 0, dmg: 0, rooms: [] });
+    o.n++; o.dmg += h.n;
+    if (o.rooms.indexOf(h.room) < 0) o.rooms.push(h.room);
+  });
+  const list = Object.keys(by).map(k => Object.assign({ k }, by[k])).sort((a, b) => b.dmg - a.dmg);
+  const did = RECAP_STATS.map(([k, n]) => ({ n, v: (S[k] | 0) - (RECAP.base[k] | 0) })).filter(x => x.v > 0);
+  return { list, did };
+}
+PANEL_EXT.recap = function () {
+  UI.cur = 'recap'; UI.panel.style.display = 'flex';
+  const d = recapData(), total = d.list.reduce((a, x) => a + x.dmg, 0);
+  let h = head('📋 이번 판 되돌아보기');
+  h += '<div class="lbSec">💔 다친 기록 (모두 ' + total + ')</div>';
+  if (!d.list.length) h += '<div style="font-size:13px;margin-bottom:8px">한 번도 안 다쳤어요. 대단해요!</div>';
+  h += d.list.slice(0, 5).map(x => wshRow('<b>' + recapName(x.k) + '</b> · ' + x.n + '번<br><small style="opacity:.75">방 ' + x.rooms.slice(-6).join(', ') + '</small>' +
+    '<div style="height:6px;background:#0006;border-radius:4px;margin-top:4px;width:200px"><div style="height:100%;border-radius:4px;background:#f43f5e;width:' + Math.round(x.dmg / total * 100) + '%"></div></div>', '<b>-' + x.dmg + '</b>')).join('');
+  if (d.list.length) {
+    const top = d.list[0].k;
+    h += '<div style="margin:8px 0;padding:8px 10px;border-radius:10px;background:#f59e0b22;font-size:13px;line-height:1.6">💡 다음 판 작전: ' + (DEATH_HINTS[top] || (ENT_INFO[top] || {}).tip || DEATH_HINTS.generic) + '</div>';
+  }
+  if (d.did.length) h += '<div class="lbSec">🌟 잘한 일</div>' + d.did.map(x => '<div style="display:flex;justify-content:space-between;font-size:13px;line-height:1.8"><span>' + x.n + '</span><b>' + x.v + '번</b></div>').join('');
+  UI.box.innerHTML = h; bindX();
+  const back = document.getElementById('pX');
+  if (back && RECAP.last) back.onclick = () => showResult.apply(null, RECAP.last);
+};
+const _showResultDeep = showResult;
+showResult = function (win, msg, info) {
+  _showResultDeep(win, msg, info);
+  RECAP.last = [win, msg, info];
+  if (UI.chase) UI.chase.style.display = 'none';
+  if (MN || P.mods.practice) return;
+  const b = el('button', { className: 'btn', id: 'bRecap', style: 'width:100%;margin-top:8px;background:#334155' }, '📋 왜 그랬는지 되돌아보기');
+  b.onclick = () => PANEL_EXT.recap();
+  UI.box.firstElementChild.appendChild(b);
+};
+
+Object.assign(ENT_INFO, {
+  tiles:   { e: '⚡', n: '번개 타일', since: 9, desc: '바닥 대부분에 전기가 흘러요. 처음에 잠깐 안전한 길이 보여요.', tip: '길을 외워서 건너요. 세 번 틀리면 길이 계속 보여요.' },
+  sleeper: { e: '💤', n: '잠든 거인',  since: 9, desc: '방 한쪽에서 코를 골아요. 시끄러우면 벌떡 일어나요.', tip: '웅크려 걷고 마루를 피하고, 소음이 차면 잠깐 멈춰요.' }
+});
+Object.assign(DEATH_HINTS, {
+  tiles: '타일 방에 들어가면 걷기 전에 초록 길부터 끝까지 눈으로 따라가요.',
+  sleeper: '소음 막대가 노란색이 되면 멈춰서 줄어들기를 기다려요.'
+});
+Object.assign(KILLER_NAMES, { tiles: '⚡ 번개 타일', sleeper: '😡 잠든 거인' });
+ACH.push(
+  { id: 'tile5', t: '타일 길 5번 완벽 통과', test: s => (s.tilesPerfect | 0) >= 5, r: 250 },
+  { id: 'sneak5', t: '거인을 5번 몰래 지나가기', test: s => (s.sneakOk | 0) >= 5, r: 250 }
+);
 {const _ib=onWin;onWin=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
 if (window.SBXAD) { const adR = () => 120 + Math.floor((S.best || 0) * 4); SBXAD.mount({ game: 'doors', ib:{gain:m=>{const r=Math.round(adR()*m);S.gold+=r;S.totalGold=(S.totalGold||0)+r;persist();return '🪙 +'+r},lose:m=>{const r=Math.min(S.gold,Math.round(adR()*m));S.gold-=r;persist();return r?'🪙 -'+r:''}}, text: () => '🪙 골드 ' + adR(), give: () => { const r = adR(); S.gold += r; S.totalGold = (S.totalGold || 0) + r; persist(); return '🪙 골드 ' + r + '!'; } }); }
