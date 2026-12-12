@@ -2,8 +2,8 @@
    지옥의 탑 (Tower of Hell) — SABLOX
    - 매 라운드 새로 만들어지는 탑을 시간 안에 꼭대기까지!
    - 체크포인트 없음 · 떨어지면 처음부터 (연습 모드는 구간마다 저장)
-   - 구간 26종 · 탑 4종 + 훈련장 · 부적 · 펫 · 돌발 이벤트 · 도감 · 주간 도전
-   - 장비 6종 · 변덕 5종 · 봇 경쟁 · 상점 · 미션 · 업적
+   - 구간 32종 · 탑 4종 + 훈련장 · 용암 추격 · 쉼터 제단 · 흐름 · 부적 · 펫 · 돌발 이벤트 · 도감 · 주간 도전
+   - 장비 9종 · 변덕 5종 · 봇 경쟁 · 상점 · 미션 · 업적
    - 모험: 원정 20단계 · 무한 탑(유물) · 수호자 4종 · 특기 · 제작 공방
    ===================================================================== */
 (() => {
@@ -113,10 +113,11 @@ function defSave() {
     own: { trail: { none: 1 }, title: { '': 1 }, startGear: {}, charm: {}, pet: {} },
     trail: 'none', title: '', equip: [], upg: {}, rbp: {}, tokens: 0,
     mode: 'normal', miss: null, ach: {}, daily: '', streak: 0, tut: 0,
-    set: { sound: 1, quality: 1, view: 'tp', shake: 1, sens: 1, events: 1, split: 1 },
+    set: { sound: 1, quality: 1, view: 'tp', shake: 1, sens: 1, events: 1, split: 1, autocam: 1 },
     sec: {}, medal: {}, tbest: {}, charm: '', pet: '', petXp: {}, hist: [], week: null, deaths: {},
     st: { combo: 0, stars: 0, gems: 0, events: 0, dailyWins: 0, proWins: 0, easyWins: 0, trains: 0, portals: 0 },
-    dly: { day: '', best: 0, done: 0 }, ghost: null, cards: {}, road: {}, adv: defAdv(), hb: hbDefault()
+    dly: { day: '', best: 0, done: 0 }, ghost: null, cards: {}, road: {}, adv: defAdv(), hb: hbDefault(),
+    rush: { best: 0, high: 0, runs: 0, got: {}, day: '' }, rbDay: { day: '', got: {} }, sky: 'auto', skyOwn: {}, flowBest: 0, blessN: 0, chestN: 0
   };
 }
 let S = defSave();
@@ -131,6 +132,7 @@ function merge(d) {
     const own = d.own || {};
     s.own = { charm: Object.assign({}, own.charm), pet: Object.assign({}, own.pet), trail: Object.assign({ none: 1 }, d.own && d.own.trail), title: Object.assign({ '': 1 }, d.own && d.own.title), startGear: Object.assign({}, d.own && d.own.startGear) };
     mergeExtra(s, d);
+    mergePlus(s, d);
     if (!isFinite(s.coins)) s.coins = 0;
     if (!Array.isArray(s.equip)) s.equip = [];
     s.equip = s.equip.filter(g => GMAP[g] && s.own.startGear[g]).slice(0, 3);
@@ -257,15 +259,16 @@ function applyAvatar(a) {
 }
 let nameTag = null;
 function setNameTag() {
-  if (nameTag) avatar.remove(nameTag);
+  if (nameTag) { avatar.remove(nameTag); nameTag.material.map.dispose(); nameTag.material.dispose(); }
   nameTag = label((S.title ? S.title + ' ' : '') + (user && user.name || '나'), '#fff', .6);
   nameTag.position.y = 2.7;
   avatar.add(nameTag);
 }
-function animAvatar(dt, speed, air, t) {
+function animAvatar(dt, speed, air, t, g) {
+  const limbs = g ? g.userData : avP;
   const sw = air ? 0 : Math.sin(t * 11) * clamp(speed / 8, 0, 1) * .9;
-  avP.legL.rotation.x = air ? -.5 : sw; avP.legR.rotation.x = air ? .5 : -sw;
-  avP.armL.rotation.x = air ? -2.6 : -sw; avP.armR.rotation.x = air ? -2.6 : sw;
+  limbs.legL.rotation.x = air ? -.5 : sw; limbs.legR.rotation.x = air ? .5 : -sw;
+  limbs.armL.rotation.x = air ? -2.6 : -sw; limbs.armR.rotation.x = air ? -2.6 : sw;
 }
 
 /* ---------- 입자 ---------- */
@@ -317,9 +320,10 @@ const KCOL = { solid: null, kill: '#ef4444', ice: '#bae6fd', bounce: '#22c55e', 
 function clearWorld() {
   if (!W) return;
   scene.remove(W.group);
+  for (const b of W.phases) b.ghost.dispose();
   W.group.traverse(o => {
-    if (o.geometry && o.geometry !== BOX && o.geometry !== SPH && o.geometry !== COIN) o.geometry.dispose();
-    if (o.material && !o.material.userData.shared) o.material.dispose();
+    if (o.geometry && o.geometry !== BOX && o.geometry !== SPH && o.geometry !== COIN && o.geometry !== SAWGEO) o.geometry.dispose();
+    if (o.material && !o.material.userData.shared) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
   });
 }
 function buildTower(seed, cfg) {
@@ -349,7 +353,7 @@ function buildTower(seed, cfg) {
     addBox(c.x, c.y - .5, c.z, 3.4, .5, 3.4, 'solid', i === count - 1 ? '#fde047' : '#f8fafc');
     const rs = { x: c.x, y: c.y, z: c.z, i: i + 1 };
     W.rests.push(rs);
-    W.secs.push({ id, rest: rs });
+    W.secs.push({ id, rest: rs, h: c.h });
     if (i < count - 1) addPickup(c.x + R.r(-1.6, 1.6), c.y + 1.3, c.z + R.r(-1.6, 1.6), R.pick(GEARS).id);
   }
   const last = W.rests[W.rests.length - 1];
@@ -551,7 +555,7 @@ function solidAt(x, y, z) {
 }
 
 function physStep(dt) {
-  const g = 38 * gravMul();
+  const g = P.launchT > 0 ? P.launchG : 38 * gravMul();
   const [ix, iy] = inputVec();
   // 카메라 기준 이동 방향
   const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
@@ -570,15 +574,15 @@ function physStep(dt) {
   if (lad && (P.jumpHeld || iy > .3)) { P.climb = true; P.vy = 5.8; }
   else if (lad && !P.grounded && P.vy < -2.5) P.vy = -2.5;
   else P.vy -= g * dt;
-  if (S.charm === 'feather' && P.jumpHeld && !P.grounded && P.vy < -6) P.vy = -6;
+  if (S.charm === 'feather' && !(P.launchT > 0) && P.jumpHeld && !P.grounded && P.vy < -6) P.vy = -6;
   // 점프
   P.coyote -= dt; P.jbuf -= dt;
-  if (P.grounded) { P.coyote = .1; P.airJ = (S.rbp.dj ? 1 : 0) + relicSum('air'); }
+  if (P.grounded) { P.coyote = .1; P.airJ = (S.rbp.dj ? 1 : 0) + relicSum('air') + blessSum('air'); }
   if (P.jbuf > 0) {
     if (P.coyote > 0) { P.vy = jumpV(); P.coyote = 0; P.jbuf = 0; P.grounded = false; MT.jumps++; jumpSfx(); bumpMission('jumps', 1); }
     else if (P.airJ > 0 && !P.climb) { P.vy = jumpV() * .9; P.airJ--; P.jbuf = 0; MT.jumps++; jumpSfx(); bumpMission('jumps', 1); puff(P.x, P.y, P.z, '#fff', 6, 2); }
   }
-  kitPhys();
+  kitPhys(); jetPhys();
   // 컨베이어
   let ex = 0, ez = 0;
   if (P.ground && P.ground.kind === 'conv' && P.grounded) { ex = P.ground.cdir[0] * P.ground.cv; ez = P.ground.cdir[1] * P.ground.cv; }
@@ -596,7 +600,7 @@ function physStep(dt) {
     if (P.vy <= 0) {
       P.y = hit.y + hit.hy; P.grounded = true; P.ground = hit;
       if (hit.kind === 'bounce') { P.vy = 27; P.grounded = false; slide(300, 900, .25, 'triangle', .05); puff(P.x, P.y, P.z, '#4ade80', 8, 3); }
-      else { if (P.vy < -9 && !wasG) { landSfx(); puff(P.x, P.y, P.z, '#fff', 4, 2); } P.vy = 0; }
+      else { if (P.vy < -9 && !wasG) { landSfx(); puff(P.x, P.y, P.z, '#fff', 4, 2); } P.vy = 0; P.launchT = 0; }
     } else { P.y = hit.y - hit.hy - PH - .001; P.vy = 0; }
   }
   if (P.grounded && P.ground && P.ground.kind !== 'tile' && P.ground.kind !== 'mover' && !P.ground.unsafe) P.safe = { x: P.x, y: P.y, z: P.z };
@@ -756,6 +760,7 @@ function updWorld(dt) {
   if (W.glow) { W.glow.rotation.y += dt; W.glow.scale.setScalar(2.4 + Math.sin(tNow * 3) * .2); }
   updExtra(dt);
   updAdvSections(dt);
+  updPlus(dt);
   updGems(dt);
   // 차오르는 용암
   if (muHas('lava') && MT.state === 'run') {
@@ -783,7 +788,7 @@ function checkKill() {
       if (dx * dx + dy * dy + dz * dz < (p.r + PW * .6) * (p.r + PW * .6)) { why = 'pend'; break; }
     }
   }
-  if (!sh && !why) why = extraKill() || bossHit();
+  if (!sh && !why) why = extraKill() || bossHit() || (sawHit() ? 'saw' : checkerHit() ? 'boss' : '');
   if (why && useGuard()) why = '';
   if (!why && P.y < W.lavaY + .4) why = 'lava';
   if (!why && P.y < MT.fallY) why = 'fall';
@@ -794,18 +799,20 @@ function die(why) {
   P.dead = true; P.deadT = 0; MT.falls++; S.falls++;
   dieSfx(); shake(.45);
   puff(P.x, P.y + 1, P.z, why === 'lava' ? '#f97316' : '#ef4444', 14, 5, .35);
-  const msg = { kill: '🔴 빨간 블록!', spin: '🌀 회전 막대에 맞았어요!', pend: '🔨 철퇴에 맞았어요!', laser: '🚨 레이저!', crush: '🗜️ 납작해졌어요!', rock: '🪨 바위에 치였어요!', meteor: '☄️ 운석에 맞았어요!', fire: '♨️ 앗 뜨거!', boss: '👹 수호자의 공격!', lava: '🌋 용암!', fall: '💥 떨어졌어요!' }[why];
+  const msg = { kill: '🔴 빨간 블록!', spin: '🌀 회전 막대에 맞았어요!', pend: '🔨 철퇴에 맞았어요!', laser: '🚨 레이저!', crush: '🗜️ 납작해졌어요!', rock: '🪨 바위에 치였어요!', meteor: '☄️ 운석에 맞았어요!', fire: '♨️ 앗 뜨거!', saw: '🪚 톱날에 걸렸어요!', boss: '👹 수호자의 공격!', lava: '🌋 용암!', fall: '💥 떨어졌어요!' }[why];
   $('deathTxt').textContent = msg;
-  noteDeath(why); noteSectionFall(); advOnDeath(); KIT.dashT = KIT.hoverT = 0;
+  noteDeath(why); noteSectionFall(); advOnDeath(); flowBreak(); markDeath(why);
+  if (MT.fallsBy) MT.fallsBy[MT.lastRest] = (MT.fallsBy[MT.lastRest] || 0) + 1; KIT.dashT = KIT.hoverT = 0; P.launchT = 0;
   $('deathBox').style.display = 'flex';
   $('reviveBtn').style.display = canRevive() ? 'block' : 'none';
   avatar.visible = false;
 }
 function respawn(useSafe) {
+  if (isRush()) return rushEnd();
   if (advOutOfLives()) return;
   P.dead = false; $('deathBox').style.display = 'none';
   avatar.visible = !cam.fp;
-  clearAttacks(); KIT.hist.length = 0;
+  clearAttacks(); clearChecker(); KIT.hist.length = 0;
   let t = null, restart = false;
   if (useSafe && P.safe) { t = P.safe; S.tokens--; toast('🔁 되돌리기! 남은 토큰 ' + S.tokens); }
   else if (MT.cp) { t = MT.cp; MT.cp = null; toast('🚩 체크포인트에서 다시!'); }
@@ -818,8 +825,13 @@ function respawn(useSafe) {
   MT.fallY = (useSafe ? t.y : (keepRest() ? W.rests[MT.lastRest].y : t.y)) - 22;
   if (useSafe) MT.fallY = Math.min(MT.fallY, t.y - 22);
 }
-function resetPickups() { resetAdvSections(); for (const k of W.pickups) { k.taken = false; k.mesh.visible = true; k.warn = 0; } }
-const canRevive = () => !isAdv() && S.tokens > 0 && !!P.safe && !cardOn('nosave');
+function resetPickups() {
+  resetAdvSections();
+  /* 맨손 등반 카드 · 장비 금지 시험에서는 다시 생기지 않아요 */
+  const none = cardOn('nogear') || !!(MT.adv && MT.adv.noGear);
+  for (const k of W.pickups) { k.taken = none; k.mesh.visible = !none; k.warn = 0; }
+}
+const canRevive = () => !isAdv() && !isRush() && S.tokens > 0 && !!P.safe && !cardOn('nosave');
 $('reviveBtn').onclick = () => { if (P.dead && canRevive()) respawn(true); };
 
 function useGear(i) {
@@ -828,6 +840,7 @@ function useGear(i) {
   const id = MT.gear[i];
   if (!id) return;
   if (id === 'check' && cardOn('nosave')) { errSfx(); toast('🚫 배수의 진: 체크포인트를 쓸 수 없어요'); return; }
+  if (id === 'check' && isRush()) { errSfx(); toast('🌋 추격 중에는 체크포인트를 쓸 수 없어요'); return; }
   const ext = 1 + upLv('gear') * .1 + petBonus('gear');
   if (id === 'speed') P.speedT = 12 * ext;
   else if (id === 'grav') P.gravT = 14 * ext;
@@ -835,6 +848,7 @@ function useGear(i) {
   else if (id === 'trowel') { clearTrowel(); P.trowel = addBox(P.x, P.y - .2, P.z, 1.6, .2, 1.6, 'tile', '#fb923c'); P.trowel.state = 3; P.trowelT = 7 * ext; P.y += .02; }
   else if (id === 'shield') { P.shield = 6 * ext; }
   else if (id === 'rocket') { P.vy = 32; P.grounded = false; puff(P.x, P.y, P.z, '#f472b6', 12, 4); }
+  else GEARFX[id](ext);
   MT.gear.splice(i, 1);
   MT.gearsUsed++; S.gearUsed++; bumpMission('gears', 1); bumpWeek('gears', 1);
   slide(300, 1000, .3, 'triangle', .06);
@@ -855,6 +869,7 @@ function renderGearBar() {
     h += `<button class="${g ? '' : 'empty'}" data-g="${i}" style="${g ? 'border-color:' + g.col : ''}">${g ? g.em : '·'}<small>${i + 1}</small></button>`;
   }
   el.innerHTML = h;
+  el.style.display = MT.gear.length ? 'flex' : 'none';
   el.querySelectorAll('button').forEach(b => {
     b.addEventListener('pointerdown', e => { e.stopPropagation(); useGear(+b.dataset.g); });
   });
@@ -871,7 +886,9 @@ function mkBots(n) {
     const m = mkAvatar(.9, tint); m.userData.shield.visible = false;
     const tag = label(names[i], '#fff', .5); tag.position.y = 2.6; m.add(tag);
     const dnf = Math.random() < .35;
-    arr.push({ name: names[i], m, fin: dnf ? 0 : rnd(150, 400), pace: rnd(.75, 1.3), prog: 0, done: false, dnf });
+    const a = i / 5 * Math.PI * 2 + .7;
+    m.traverse(o => { if (o.material && !o.isSprite && o !== m.userData.shield) o.material.transparent = true; });
+    arr.push({ name: names[i], m, tag, ox: Math.cos(a) * 2.1, oz: Math.sin(a) * 2.1, fin: dnf ? 0 : rnd(150, 400), pace: rnd(.75, 1.3), prog: 0, done: false, dnf });
   }
   return arr;
 }
@@ -893,6 +910,20 @@ function botPos(b, t) {
   return { x: lerp(a.x, c.x, f), y: lerp(a.y, c.y, f) + hop, z: lerp(a.z, c.z, f) };
 }
 
+/* 경쟁자는 옆으로 흩어지고, 가까이 있으면 흐려져서 발판을 가리지 않아요 */
+function updBot(b, dt, now) {
+  const p = botPos(b, MT.t), q = botPos(b, MT.t + .3);
+  b.m.position.set(p.x + b.ox, p.y, p.z + b.oz);
+  const moving = MT.state === 'run' && Math.hypot(q.x - p.x, q.z - p.z) > .01;
+  if (moving) b.m.rotation.y = Math.atan2(-(q.x - p.x), -(q.z - p.z));
+  animAvatar(dt, moving ? 8 : 0, false, now / 1000 + b.fin, b.m);
+  const d = Math.hypot(b.m.position.x - P.x, b.m.position.z - P.z);
+  const op = clamp((d - 1) / 6, .22, .85);
+  b.tag.visible = d > 6;
+  if (Math.abs(op - (b.op || 0)) < .04) return;
+  b.op = op;
+  b.m.traverse(o => { if (o.material && !o.isSprite && o !== b.m.userData.shield) o.material.opacity = op; });
+}
 function startRound(mode, trainId) {
   const tw = towerOf(mode);
   if (tw && S.lvl < tw.lvl) { errSfx(); toast(`⭐ Lv.${tw.lvl}부터 도전할 수 있어요`); return false; }
@@ -912,16 +943,16 @@ function startRound(mode, trainId) {
   clearBots();
   if (tw) MT.bots = mkBots(tw.bots);
   MT.state = 'count'; MT.cnt = 3.2; MT.on = true;
-  P.x = 0; P.y = .05; P.z = 0; P.vx = P.vy = P.vz = 0; P.dead = false; P.shield = 0; P.speedT = P.gravT = 0; P.safe = null; P.ground = null;
+  P.x = 0; P.y = .05; P.z = 0; P.vx = P.vy = P.vz = 0; P.dead = false; P.shield = 0; P.speedT = P.gravT = P.magT = P.jetT = 0; P.safe = null; P.ground = null;
   clearTrowel();
   avP.shield.visible = false; avatar.visible = !cam.fp;
   cam.yaw = 0; cam.camY = 0;
   S.rounds++; MT.statRounds = 1;
-  $('lobby').style.display = 'none'; $('hud').style.display = 'block'; $('deathBox').style.display = 'none';
+  $('lobby').style.display = 'none'; document.body.classList.remove('lobby'); $('hud').style.display = 'block'; $('deathBox').style.display = 'none';
   $('ovResult').classList.remove('on'); $('ovPause').classList.remove('on');
   $('muTxt').textContent = MT.mu.map(id => MUMAP[id].n).join('  ');
   $('timer').style.display = isPrac() ? 'none' : 'block';
-  buildTicks(); showPet(); rollGoals(); startGhost(); placeVendor(); applyCards(); updVendor(); advStart();
+  buildTicks(); showPet(); rollGoals(); startGhost(); placeVendor(); applyCards(); updVendor(); advStart(); plusStart();
   renderGearBar(); resize(); updHUD();
   if (MT.mu.length) setTimeout(() => toast(MT.mu.map(id => MUMAP[id].n + ' — ' + MUMAP[id].d).join('<br>'), 3500), 600);
   bumpMission('rounds', 1);
@@ -940,7 +971,7 @@ function updRound(dt) {
   MT.clock += dt;
   S.playT += dt;
   if (P.dead) { P.deadT += dt; if (P.deadT > (canRevive() ? 3 : 1.4)) respawn(false); return; }
-  updEvents(dt); updGhost(dt); updVendor(); checkGoals(); updKit(dt); updBoss(dt); hbTick(dt); fxTick();
+  updEvents(dt); updGhost(dt); updVendor(); checkGoals(); updKit(dt); updBoss(dt); hbTick(dt); fxTick(); plusTick(dt); rushTick(dt);
   if (MT.state !== 'run') return;
   // 구간 통과
   for (let i = MT.lastRest + 1; i < W.rests.length; i++) {
@@ -950,7 +981,7 @@ function updRound(dt) {
       if (i > MT.secDone) { MT.secDone = i; if (i > MT.paid) { MT.paid = i; secClear(i); } }
     }
   }
-  if (!isPrac() && MT.t >= MT.limit) return endRound(false);
+  if (!isPrac() && !isRush() && MT.t >= MT.limit) return endRound(false);
   if (!BOSS && MT.secDone >= secN()) return MT.adv && MT.adv.floor ? floorClear() : endRound(true);
   // 장비 타이머
   P.speedT = Math.max(0, P.speedT - dt); P.gravT = Math.max(0, P.gravT - dt);
@@ -963,10 +994,10 @@ function secClear(i) {
   const train = MT.mode === 'train';
   S.secsTotal++; bumpMission('secs', 1); bumpWeek('secs', 1);
   const rec = recordSection(i);
-  const c = Math.floor(20 * i * coinMul() * secBonus(rec) * cardMul() * (train ? .25 : 1));
+  const c = Math.floor(20 * i * coinMul() * secBonus(rec) * cardMul() * (train ? .25 : 1) * (1 + blessSum('coin') + blessSum('risk')));
   MT.coins += c; S.coins += c; addXp(Math.floor((8 + i * 2) * (train ? .3 : 1) * (1 + petBonus('xp'))));
-  if (!train && !isAdv() && MT.mode !== 'easy') S.bestSec = Math.max(S.bestSec, Math.min(i, SEC_COUNT));
-  feedPet(1); sectionDrop(); hbSection(i, rec);
+  if (!train && !isAdv() && !isRush() && MT.mode !== 'easy') S.bestSec = Math.max(S.bestSec, Math.min(i, SEC_COUNT));
+  feedPet(1); sectionDrop(); hbSection(i, rec); flowPay(); noteSplit(i, rec);
   if (rec && rec.time <= 15) MT.quick = 1;
   jingle();
   banner(i >= secN() ? '🏆 꼭대기!' : `✅ ${i}구간 통과`, '#4ade80', 1300, '🪙 +' + fmtInt(c) + splitText(rec));
@@ -974,12 +1005,14 @@ function secClear(i) {
 }
 function endRound(win) {
   if (isAdv()) { clearEvent(); return advEnd(win); }
+  if (isRush()) { clearEvent(); checkGoals(); return rushEnd(); }
   MT.state = 'end'; MT.on = false;
   clearEvent(); checkGoals(); $('vendBox').style.display = 'none';
   const mode = MT.mode, prac = isPrac(), tw = towerOf(mode);
   let place = 1 + MT.bots.filter(b => b.fin && b.fin < MT.t).length;
   if (!win) place = 0;
-  let coins = 0, xp = 20 + MT.secDone * 6;
+  /* 한 구간도 못 오르고 그만두면 경험치가 없어요 (반복 포기 방지) */
+  let coins = 0, xp = MT.secDone || win ? 20 + MT.secDone * 6 : 0;
   if (mode === 'train') xp = win ? 15 : 0;
   if (win) {
     if (mode !== 'easy' && mode !== 'train') { S.wins++; bumpMission('wins', 1); bumpWeek('wins', 1); }
@@ -987,7 +1020,7 @@ function endRound(win) {
     if (mode === 'challenge' && (!S.bestTime || MT.t < S.bestTime)) S.bestTime = MT.t;
     if (!prac) { coins = Math.floor((300 + (6 - place) * 40) * coinMul() * tw.mul * cardMul()); xp += Math.floor(100 * tw.mul); }
     else coins = Math.floor((mode === 'train' ? 25 : 60) * coinMul());
-    if (mode === 'challenge') award(3);
+    if (mode === 'challenge') dailyRobux('tower', 3);
     bigJingle();
     fxCeremony();
   } else dieSfx();
@@ -1012,10 +1045,12 @@ function endRound(win) {
   $('ovResult').classList.add('on');
   $('resAgain').onclick = () => startRound(MT.mode, MT.trainId);
   $('resLobby').onclick = () => toLobby();
+  afterRound();
 }
 function openPause() {
   if (MT.state !== 'run' && MT.state !== 'count') return;
   MT.state = MT.state === 'run' ? 'pause' : 'pausec';
+  resetInput();
   $('pauseBody').innerHTML = `<button class="btn g" id="pResume">▶️ 계속하기</button><button class="btn" id="pSound">${soundOn ? '🔊' : '🔇'} 소리</button><button class="btn" id="pQuit">🏠 포기하고 로비로</button>` + pauseMapHtml();
   wirePauseMap();
   $('ovPause').classList.add('on');
@@ -1024,7 +1059,7 @@ function openPause() {
   $('pQuit').onclick = () => { $('ovPause').classList.remove('on'); MT.state = 'run'; endRound(false); $('ovResult').classList.remove('on'); toLobby(); };
 }
 function openPause2() { $('pSound').textContent = (soundOn ? '🔊' : '🔇') + ' 소리'; }
-function closePause() { $('ovPause').classList.remove('on'); MT.state = MT.state === 'pause' ? 'run' : 'count'; }
+function closePause() { $('ovPause').classList.remove('on'); resetInput(); MT.state = MT.state === 'pause' ? 'run' : 'count'; }
 $('pauseBtn').onclick = openPause;
 $('viewBtn').onclick = () => setFP(!cam.fp);
 
@@ -1032,6 +1067,10 @@ function updHUD() {
   $('timer').textContent = fmtClock(MT.limit - MT.t);
   $('timer').classList.toggle('low', MT.limit - MT.t < 30 && !isPrac());
   $('secTxt').textContent = `🧗 ${MT.secDone} / ${secN()}구간` + curSecText();
+  if (isRush()) {
+    $('timer').textContent = '🌋 ' + lavaGap() + 'm';
+    $('timer').classList.toggle('low', lavaGap() < 8);
+  }
   const h = clamp((P.y - 0) / Math.max(1, W.top), 0, 1);
   $('hbF').style.height = (h * 100) + '%';
   $('coinChip').textContent = '🪙 ' + fmtInt(S.coins);
@@ -1040,6 +1079,8 @@ function updHUD() {
   if (P.gravT > 0) tm.push('🌙' + Math.ceil(P.gravT));
   if (P.shield > 1.2 || (P.shield > 0 && MT.state === 'run')) tm.push('🛡️' + Math.ceil(P.shield));
   if (P.trowelT > 0) tm.push('🧱' + Math.ceil(P.trowelT));
+  if (P.magT > 0) tm.push('🧲' + Math.ceil(P.magT));
+  if (P.jetT > 0) tm.push('🛩️' + Math.ceil(P.jetT));
   if (MT.cp) tm.push('🚩');
   const gt = $('gearTimers'); gt.style.display = tm.length ? 'block' : 'none'; gt.textContent = tm.join(' ');
   updTicks(); updCompass();
@@ -1048,7 +1089,8 @@ function updHUD() {
   const me = { n: user && user.name || '나', s: MT.secDone + (P.y / Math.max(1, W.top)) * .01, me: 1 };
   const list = MT.bots.map(b => ({ n: b.name, s: b.prog })); list.push(me);
   list.sort((a, b) => b.s - a.s);
-  $('rankList').innerHTML = list.slice(0, 6).map((r, i) => `<div class="${r.me ? 'me' : ''}"><span>${i + 1}. ${esc(r.n)}</span><span>${Math.floor(r.s)}</span></div>`).join('');
+  /* 경쟁자가 없으면 순위표를 비워요 */
+  $('rankList').innerHTML = !MT.bots.length ? '' : list.slice(0, 6).map((r, i) => `<div class="${r.me ? 'me' : ''}"><span>${i + 1}. ${esc(r.n)}</span><span>${Math.floor(r.s)}</span></div>`).join('');
 }
 
 /* =====================================================================
@@ -1080,21 +1122,21 @@ function checkAch() {
 let lobbyTab = 'play';
 const TABS = [['play', '🎮 플레이'], ['tower', '🗼 탑'], ['adv', '🧭 모험'], ['hub', '🏟️ 광장'], ['craft', '🔧 공방'], ['pet', '🐾 동료'], ['codex', '📖 도감'], ['log', '📊 기록·보상'], ['shop', '🛒 상점'], ['upg', '💪 강화'], ['miss', '📋 미션'], ['ach', '🏅 업적'], ['rank', '🏆 순위'], ['rb', '💎 R$'], ['set', '⚙️ 설정']];
 function toLobby() {
-  MT.on = false; MT.state = 'idle'; advCleanup(); $('kitChip').style.display = 'none'; clearBots(); clearEvent(); removeGhost(); vend = null; $('vendBox').style.display = 'none'; $('splitTxt').textContent = '';
+  MT.on = false; MT.state = 'idle'; window.SBXIB_HOLD = false; resetInput(); resetFlow(); MT.bless = []; TUT.on = false; tutRender(); advCleanup(); $('kitChip').style.display = 'none'; clearBots(); clearEvent(); removeGhost(); vend = null; $('vendBox').style.display = 'none'; $('splitTxt').textContent = '';
   $('hud').style.display = 'none'; $('deathBox').style.display = 'none'; $('ovResult').classList.remove('on');
   scene.fog.near = 80; scene.fog.far = 260;
   buildTower(Math.floor(Math.random() * 1e9));
+  addEdges(); applySky('challenge'); aimAt(0, true); AIM.on = false;
   P.x = W.start.x; P.y = W.start.y; P.z = W.start.z + 1; P.vy = 0; P.dead = false;
   avatar.visible = true; avP.shield.visible = false; avatar.position.set(P.x, P.y, P.z); avatar.rotation.y = 0;
-  $('lobby').style.display = 'block';
+  $('lobby').style.display = 'block'; document.body.classList.add('lobby');
   showPet(); renderLobby(); resize(); saveNow();
 }
 function renderLobby() {
   $('lbCoins').textContent = '🪙 ' + fmtInt(S.coins);
   $('lbLvl').innerHTML = `⭐ Lv.${S.lvl} <span class="pbar" style="display:inline-block;width:60px;vertical-align:middle;margin:0 0 0 4px"><b style="width:${Math.floor(S.xp / xpNeed(S.lvl) * 100)}%"></b></span>`;
   $('lbRb').textContent = '💎 R$ ' + (RBADMIN ? '∞' : fmtInt(RB));
-  $('lbTabs').innerHTML = TABS.map(t => `<button data-t="${t[0]}" class="${t[0] === lobbyTab ? 'on' : ''}">${t[1]}</button>`).join('');
-  $('lbTabs').querySelectorAll('button').forEach(b => { b.onclick = () => { lobbyTab = b.dataset.t; sfx(600, .05); renderLobby(); if (lobbyTab === 'rank') reqRank(); }; });
+  renderTabs();
   const body = $('lbBody');
   body.innerHTML = ({ hub: lobbyHub, adv: lobbyAdv, craft: lobbyCraft, tower: lobbyTower, pet: lobbyPet, codex: lobbyCodex, log: lobbyLog, play: lobbyPlay, shop: lobbyShop, upg: lobbyUpg, miss: lobbyMiss, ach: lobbyAch, rank: lobbyRank, rb: lobbyRb, set: lobbySet }[lobbyTab])();
   wireLobby();
@@ -1104,6 +1146,7 @@ function lobbyPlay() {
   return `<div class="stats"><span>🏆 우승 ${fmtInt(S.wins)}회</span><span>🧗 최고 ${S.bestSec}/${SEC_COUNT}구간</span><span>⏱️ 최고기록 ${best}</span><span>💥 추락 ${fmtInt(S.falls)}</span></div>
   <button class="bigbtn" data-go="challenge">🗼 도전! (제한시간 ${fmtClock(roundLimit('challenge'))})</button>
   <button class="bigbtn b" data-go="practice">🎓 연습 모드 (구간마다 저장·시간 없음)</button>
+  ${playExtraHtml()}
   <h3>🎒 시작 장비 (${S.equip.length}/3)</h3>
   ${STARTGEAR.map(g => { const G = GMAP[g.id], own = S.own.startGear[g.id], on = S.equip.includes(g.id); return `<div class="row"><div class="em">${G.em}</div><div class="tx"><b>${G.n}</b><small>${G.d}</small></div>${own ? `<button class="${on ? 'eq' : ''}" data-eq="${g.id}">${on ? '장착중' : '장착'}</button>` : `<button data-bg="${g.id}">🪙 ${fmtInt(g.price)}</button>`}</div>`; }).join('')}
   <h3>📖 도움말</h3><p style="font-size:12px;opacity:.85;line-height:1.5">매번 새로 만들어지는 탑을 시간 안에 꼭대기까지! 빨간 블록·회전 막대·철퇴는 닿으면 처음부터예요. 장비(1·2·3)를 주워 써요. 탑의 동전과 숨은 별을 모으고, 중간 쉼터의 자판기에서 장비를 살 수 있어요. 🗼 탑 탭에서 다른 탑과 훈련장을 골라 보세요. 조작: WASD 이동 · 스페이스 점프 · 마우스 드래그 시점 · V 1인칭.</p>`;
@@ -1119,7 +1162,7 @@ function lobbyShop() {
     const own = S.own.title[t.id], on = S.title === t.id;
     h += `<div class="row"><div class="tx"><b>${t.id || '없음'}</b></div>${own ? `<button class="${on ? 'eq' : ''}" data-ti="${esc(t.id)}">${on ? '사용중' : '사용'}</button>` : t.rb ? '<button class="dis">💎 전용</button>' : `<button data-bti="${esc(t.id)}">🪙 ${fmtInt(t.price)}</button>`}</div>`;
   }
-  return h + ownedRoadTitles();
+  return h + ownedRoadTitles() + skyHtml();
 }
 function lobbyUpg() {
   return UPGRADES.map(u => {
@@ -1147,7 +1190,9 @@ function lobbySet() {
   <div class="row"><div class="tx"><b>🖱️ 시점 민감도</b></div><button data-set="sens">${S.set.sens}x</button></div>
   <div class="row"><div class="tx"><b>🎲 돌발 이벤트</b><small>도전하는 탑에서만 일어나요</small></div><button data-set="events">${S.set.events ? '켜짐' : '꺼짐'}</button></div>
   <div class="row"><div class="tx"><b>📳 화면 흔들림</b></div><button data-set="shake">${S.set.shake ? '켜짐' : '꺼짐'}</button></div>
-  <div class="row"><div class="tx"><b>⏱️ 구간 기록 표시</b></div><button data-set="split">${S.set.split ? '켜짐' : '꺼짐'}</button></div>`;
+  <div class="row"><div class="tx"><b>⏱️ 구간 기록 표시</b></div><button data-set="split">${S.set.split ? '켜짐' : '꺼짐'}</button></div>
+  <div class="row"><div class="tx"><b>🎥 자동 시점</b><small>쉼터에 닿으면 다음 구간 쪽을 바라봐요</small></div><button data-set="autocam">${S.set.autocam ? '켜짐' : '꺼짐'}</button></div>
+  <div class="row"><div class="tx"><b>🖼️ 화질</b><small>느린 기기는 낮음으로 (구름·테두리 끄기)</small></div><button data-set="quality">${S.set.quality ? '높음' : '낮음'}</button></div>`;
 }
 const rbPend = {};
 function lobbyRb() {
@@ -1193,6 +1238,7 @@ function wireLobby() {
   wireAdv(q);
   wireHub(q);
   wireHubExtra(q);
+  wirePlus(q);
   q('[data-rb]', b => { b.onclick = () => rbBuy(b.dataset.rb); });
   q('[data-set]', b => {
     b.onclick = () => {
@@ -1200,7 +1246,12 @@ function wireLobby() {
       if (k === 'sound') { soundOn = !soundOn; S.set.sound = soundOn ? 1 : 0; }
       else if (k === 'view') { S.set.view = S.set.view === 'fp' ? 'tp' : 'fp'; setFP(S.set.view === 'fp'); avatar.visible = true; }
       else if (k === 'sens') S.set.sens = S.set.sens >= 2 ? .5 : (S.set.sens >= 1.5 ? 2 : (S.set.sens >= 1 ? 1.5 : 1));
-      else if (k === 'events' || k === 'split' || k === 'shake') S.set[k] = S.set[k] ? 0 : 1;
+      else if (k === 'events' || k === 'split' || k === 'shake' || k === 'autocam') S.set[k] = S.set[k] ? 0 : 1;
+      else if (k === 'quality') {
+        S.set.quality = S.set.quality ? 0 : 1;
+        renderer.setPixelRatio(Math.min(devicePixelRatio || 1, S.set.quality ? 1.6 : 1));
+        resize(); applySky('challenge');
+      }
       saveNow(); renderLobby();
     };
   });
@@ -1234,6 +1285,7 @@ function hashStr(str) {
 const towerSeed = mode => mode === 'daily' ? hashStr('toh-daily-' + today()) : (Math.random() * 1e9) | 0;
 function towerCfg(mode, trainId) {
   if (mode === 'train') { const k = Math.max(0, secIdx(trainId)); return { secs: 1, pool: () => [k] }; }
+  if (mode === 'lava') return { secs: RUSH.secs };
   const tw = towerOf(mode);
   return { secs: tw ? tw.secs : SEC_COUNT, tower: mode };
 }
@@ -1483,13 +1535,13 @@ function collectGem(g) {
   puff(g.x, g.y, g.z, '#fde047', g.star ? 16 : 3, g.star ? 5 : 2);
 }
 function updGems(dt) {
-  const reach = 1 + petBonus('reach'), magnet = S.charm === 'magnet';
+  const reach = 1 + petBonus('reach'), magnet = S.charm === 'magnet' || P.magT > 0, range = P.magT > 0 ? 10 : 6;
   for (const g of W.gems) {
     if (g.taken) continue;
     g.m.rotation.y += dt * 3;
     if (!MT.on || P.dead) continue;
     const dx = P.x - g.x, dy = P.y + .9 - g.y, dz = P.z - g.z, d = Math.hypot(dx, dy, dz);
-    if (magnet && !g.star && d < 6) {
+    if (magnet && !g.star && d < range) {
       const k = Math.min(1, dt * 9);
       g.x += dx * k; g.y += dy * k; g.z += dz * k; g.m.position.set(g.x, g.y, g.z);
     }
@@ -1631,7 +1683,7 @@ function splitText(rec) {
 /* 지금 올라가는 구간 이름 */
 function curSecText() {
   const s = W.secs[MT.lastRest];
-  const mode = MT.mode === 'practice' ? '연습' : MT.mode === 'train' ? '훈련' : MT.mode === 'challenge' ? '' : (towerOf(MT.mode) || {}).n;
+  const mode = MT.mode === 'practice' ? '연습' : MT.mode === 'train' ? '훈련' : MT.mode === 'lava' ? '용암 추격' : MT.mode === 'challenge' ? '' : (towerOf(MT.mode) || {}).n;
   return (mode ? ' · ' + mode : '') + (s ? ` · ${SECTIONS[s.id].em} ${SECTIONS[s.id].n}` : '');
 }
 /* 높이 막대: 쉼터 눈금과 경쟁자 위치 */
@@ -1705,7 +1757,7 @@ function settleRun(win, place) {
   S.hist.length = Math.min(S.hist.length, 15);
   return rows;
 }
-const modeName = m => { const t = towerOf(m); return t ? t.em + ' ' + t.n : m === 'train' ? '🏋️ 훈련장' : '🎓 연습'; };
+const modeName = m => { const t = towerOf(m); return t ? t.em + ' ' + t.n : m === 'train' ? '🏋️ 훈련장' : m === 'lava' ? '🌋 용암 추격' : '🎓 연습'; };
 
 /* =====================================================================
    12-G. 주간 도전
@@ -1848,7 +1900,7 @@ function lobbyCodex() {
   }
   return h;
 }
-const WHYN = { kill: '🔴 빨간 블록', spin: '🌀 회전 막대', pend: '🔨 철퇴', lava: '🌋 용암', fall: '💥 낙하', laser: '🚨 레이저', crush: '🗜️ 압축기', rock: '🪨 바위', meteor: '☄️ 운석', fire: '♨️ 불기둥', boss: '👹 수호자' };
+const WHYN = { kill: '🔴 빨간 블록', spin: '🌀 회전 막대', pend: '🔨 철퇴', lava: '🌋 용암', fall: '💥 낙하', laser: '🚨 레이저', crush: '🗜️ 압축기', rock: '🪨 바위', meteor: '☄️ 운석', fire: '♨️ 불기둥', saw: '🪚 톱날', boss: '👹 수호자' };
 function lobbyLog() {
   const st = S.st;
   let h = roadHtml();
@@ -1876,7 +1928,8 @@ function achExtra() {
   return {
     combo: S.st.combo, stars: S.st.stars, gems: S.st.gems, events: S.st.events, dailyWins: S.st.dailyWins, proWins: S.st.proWins,
     kinds: kindsSeen(), mastery: masteryTotal(), medals: md.length, golds: md.filter(k => S.medal[k] === 0).length,
-    petLv: PETS.reduce((n, p) => Math.max(n, petLv(p.id)), 0)
+    petLv: PETS.reduce((n, p) => Math.max(n, petLv(p.id)), 0),
+    flow: S.flowBest, bless: S.blessN, rush: S.rush.best, chests: S.chestN
   };
 }
 /* 저장 데이터의 새 항목을 안전하게 채워요 (옛 저장 호환) */
@@ -1988,7 +2041,7 @@ function saveGhost(win) {
 /* =====================================================================
    12-L. 쉼터 자판기
    ===================================================================== */
-const VPRICE = { speed: 90, grav: 110, check: 220, trowel: 80, shield: 130, rocket: 180 };
+const VPRICE = { speed: 90, grav: 110, check: 220, trowel: 80, shield: 130, rocket: 180, magnet: 100, stop: 160, jet: 200 };
 let vend = null;
 function placeVendor() {
   vend = null;
@@ -2207,7 +2260,9 @@ function weakHtml() {
 /* =====================================================================
    12-R. 새 구간 5종 (불기둥 · 밀치기 · 스위치 · 상승 기류 · 열쇠 문)
    ===================================================================== */
-function advWorldInit(w) { w.jets = []; w.pistons = []; w.switches = []; w.drafts = []; w.keys = []; w.gates = []; }
+function advWorldInit(w) {
+  Object.assign(w, { jets: [], pistons: [], switches: [], drafts: [], keys: [], gates: [], sinks: [], lifts: [], phases: [], launchers: [], saws: [], phaseN: 0, phaseJ: 0 });
+}
 function genAdvSection(sid, c, R, col) {
   let f = 3.4, y = 0;
   const [fx, fz] = DIRS[c.h], even = c.h % 2 === 0;
@@ -2292,7 +2347,7 @@ function genAdvSection(sid, c, R, col) {
     W.gates.push(group);
     return { f: f + 20 + 3.4, y };
   }
-  return endRest(0);
+  return genPlus(sid, c, R, col);
 }
 function resetAdvSections() {
   for (const g of W.gates) {
@@ -2503,7 +2558,7 @@ function advEnd(win) {
   $('vendBox').style.display = 'none'; $('kitBox').style.display = 'none';
   if (win) bigJingle(); else dieSfx();
   if (MT.adv.hb) hbEnd(win); else if (MT.adv.guard) bossEnd(win); else storyEnd(win);
-  checkAch(); saveNow();
+  checkAch(); saveNow(); afterRound();
 }
 function storyEnd(win) {
   const s = MT.adv.stage, old = S.adv.stars[s.id] | 0;
@@ -2620,6 +2675,7 @@ function nextFloor() {
   P.x = 0; P.y = .05; P.z = 0; P.vx = P.vy = P.vz = 0; P.safe = null; P.ground = null; P.trowel = null; P.trowelT = 0; P.shield = 0;
   avP.shield.visible = false; cam.yaw = 0; cam.camY = 0;
   KIT.hist.length = 0; KIT.netOn = false;
+  MT.splits = []; MT.fallsBy = []; marks = []; resetFlow(); addEdges(); aimAt(0, true); AIM.rest = 0;
   applyFloorRelics();
   MT.state = 'count'; MT.cnt = 2.2;
   $('muTxt').textContent = a.title + (a.mu.length ? '  ' + a.mu.map(id => MUMAP[id].n).join(' ') : '');
@@ -2638,7 +2694,7 @@ function endlessEnd(safe) {
     ['🏢 도달한 층', a.floor + '층'], ['🏆 최고 돌파', cleared + '층'],
     ['🏦 받은 보상', '🪙 ' + fmtInt(coin) + (safe ? '' : ' (절반)')], ['🧿 유물', owned || '없음'], ['💥 추락', MT.falls]
   ], [['🔁 처음부터', () => startRound('endless')], ['🧭 모험 목록', backToAdv]]);
-  checkAch(); saveNow();
+  checkAch(); saveNow(); afterRound();
 }
 
 /* =====================================================================
@@ -2866,7 +2922,7 @@ function bossEnd(win) {
     addMat('core', cores);
     drops = `🟣×${cores} ` + giveMats(3, true);
     S.adv.boss[g.id] = rec;
-    award(2);
+    dailyRobux('boss-' + g.id, 2);
   }
   coin = Math.floor(coin * coinMul());
   S.coins += coin; addXp(win ? 80 + g.hp * 10 : 20);
@@ -2983,14 +3039,16 @@ function netSave(why) {
 function advHazMul() {
   if (!MT.on) return 1;
   if (KIT.jamT > 0) return 0;
-  return (KIT.slowT > 0 ? .4 : 1) * Math.max(.4, 1 - relicSum('slow') + relicSum('risk') * .15);
+  return (KIT.slowT > 0 ? .4 : 1) * Math.max(.4, 1 - relicSum('slow') + relicSum('risk') * .15) * (1 - blessSum('slow') + blessSum('risk') * .25);
 }
-const advSpeedMul = () => 1 + relicSum('speed');
-const advJumpMul = () => 1 + relicSum('jump') + (KIT.shoesT > 0 ? .22 : 0);
+const advSpeedMul = () => 1 + relicSum('speed') + blessSum('speed') + flowSpeed();
+const advJumpMul = () => 1 + relicSum('jump') + blessSum('jump') + (KIT.shoesT > 0 ? .22 : 0);
 const advGravMul = () => Math.max(.5, 1 - relicSum('grav'));
 /* 물리 한 단계 뒤에 특기·아이템의 속도를 덮어써요 */
 function kitPhys() {
+  if (P.launchT > 0) { P.launchT -= 1 / 120; P.vx = P.launchX; P.vz = P.launchZ; }
   if (KIT.dashT > 0) { P.vx = KIT.dx * 27; P.vz = KIT.dz * 27; P.vy = Math.max(P.vy, 0); }
+  if (P.launchT > 0) return;
   if (KIT.hoverT > 0 && P.vy < 0) P.vy = 0;
   if (KIT.chuteT > 0 && P.vy < -4.5) P.vy = -4.5;
 }
@@ -3438,7 +3496,7 @@ function hbRemoveRival() {
   if (!rivalMesh) return;
   scene.remove(rivalMesh);
   rivalMesh.traverse(o => {
-    if (o.isSprite && o.material.map) { o.material.map.dispose(); o.material.dispose(); }
+    if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
   });
   rivalMesh = null;
   rivalTag = '';
@@ -3723,6 +3781,7 @@ function weekReward(a, win, time) {
     addXp(200);
     giveSticker(4, true);
     rows.push(['🎁 주간 첫 정상', `+🪙${fmtInt(coin)} · 💎 보물 스티커`]);
+    saveNow();
     award(2);
   }
   return rows;
@@ -4151,6 +4210,1003 @@ function wireHubExtra(q) {
 }
 
 /* =====================================================================
+   17. 새 구간 6종 (가라앉는 발판 · 승강기 · 점프 교대 · 대포 · 톱날 · 미로)
+   ===================================================================== */
+const { BLESSINGS, RUSH, SKIES, MODESKY, TUTSTEPS } = D;
+POOL.low.push(secIdx('lift'), secIdx('launch'));
+POOL.mid.push(...poolOf(['sink', 'phase', 'launch', 'saw', 'maze', 'lift']));
+POOL.high.push(...poolOf(['sink', 'phase', 'saw']));
+const SAWGEO = new THREE.CylinderGeometry(1, 1, .18, 20);
+SAWGEO.rotateX(Math.PI / 2);
+const PHASECOL = ['#f472b6', '#38bdf8'];
+function genPlus(sid, c, R, col) {
+  let f = 3.4, y = 0;
+  const [fx, fz] = DIRS[c.h];
+  const endRest = hf => { f += hf + 3.4 + 1.8; return { f, y }; };
+  if (sid === 'sink') {
+    for (let i = 0; i < 7; i++) {
+      f += i ? 4.6 : 4; y += .35;
+      const b = lbox(c, f, y, R.r(-1.3, 1.3), 2.8, 2.8, 'sink', '#c2410c', { unsafe: true });
+      b.drop = 0;
+      /* 원래 높이를 알려 주는 옅은 테두리 */
+      mesh(BOX, basic('#fed7aa', .25), 3.1, .06, 3.1, b.x, b.oy + b.hy, b.z, W.group);
+      W.sinks.push(b);
+    }
+    return endRest(1.4);
+  }
+  if (sid === 'lift') {
+    f = 6;
+    for (let i = 0; i < 2; i++) {
+      const b = lbox(c, f, y, 0, 3.2, 3.2, 'lift', '#0d9488', { unsafe: true });
+      b.base = b.y; b.rise = 5; b.ph = i * 2 + R.r(0, 1);
+      for (const side of [-1, 1]) {
+        const [x, z] = lpos(c, f, side * 1.9);
+        mesh(BOX, mat('#334155'), .18, 8, .18, x, c.y + y + 2, z, W.group);
+      }
+      W.lifts.push(b);
+      f += 4.8; y += 5;
+      lbox(c, f, y, 0, 4, 4, 'solid', col);
+      if (i === 0) f += 4.6;
+    }
+    return endRest(2);
+  }
+  if (sid === 'phase') {
+    for (let i = 0; i < 7; i++) {
+      f += i ? 4.6 : 4; y += .3;
+      const k = (i + 1) % 2;
+      const b = lbox(c, f, y, R.r(-1.2, 1.2), 3, 3, 'phase', PHASECOL[k], { unsafe: true });
+      b.pc = k; b.ghost = basic(PHASECOL[k], .22); b.full = mat(PHASECOL[k]);
+      b.mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(BOX), new THREE.LineBasicMaterial({ color: PHASECOL[k] })));
+      b.active = k === (W.phaseN & 1); b.mesh.material = b.active ? b.full : b.ghost;
+      W.phases.push(b);
+    }
+    return endRest(1.5);
+  }
+  if (sid === 'launch') {
+    for (let k = 0; k < 2; k++) {
+      /* 발사대는 뛰지 않고 걸어서 올라가요 */
+      f += k ? 5 : 1.8;
+      const pad = lbox(c, f, y, 0, 3, 3, 'solid', '#fb923c', { unsafe: true });
+      mesh(BOX, basic('#fef08a'), .5, .3, .5, 0, .6, 0, pad.mesh);
+      f += 16; y += 5;
+      const land = lbox(c, f, y, 0, 6, 6, 'solid', col);
+      const [sx, sz] = lpos(c, f - 16, 0);
+      W.launchers.push({ pad, x: sx, y: pad.y + pad.hy, z: sz, to: { x: land.x, y: land.y + land.hy, z: land.z } });
+      /* 날아가는 길에 동전이 줄지어 있어요 */
+      for (let i = 1; i <= 4; i++) {
+        const p = i / 5, [gx, gz] = lpos(c, f - 16 + 16 * p, 0);
+        addGem(gx, c.y + y - 5 + 5 * p + 4.4 * Math.sin(p * Math.PI) + .9, gz);
+      }
+    }
+    return endRest(3);
+  }
+  if (sid === 'saw') {
+    lbox(c, f + 13, 0, 0, 26, 5, 'solid', col);
+    for (let i = 0; i < 4; i++) {
+      const lf = f + 5 + i * 5.4;
+      const [x, z] = lpos(c, lf, 0);
+      const g = new THREE.Group();
+      g.position.set(x, c.y + .35, z);
+      g.rotation.y = fx ? Math.PI / 2 : 0;
+      const disc = mesh(SAWGEO, mat('#cbd5e1'), 1, 1, 1, 0, 0, 0, g);
+      for (let t = 0; t < 4; t++) mesh(BOX, basic('#ef4444'), 2.3, .2, .2, 0, 0, 0, disc).rotation.z = t * Math.PI / 4;
+      W.group.add(g);
+      /* 톱날이 다니는 홈 */
+      mesh(BOX, mat('#1f2937'), fx ? .3 : 5, .04, fx ? 5 : .3, x, c.y + .03, z, W.group);
+      W.saws.push({ g, disc, cx: x, cz: z, x, y: c.y + .35, z, rx: -fz, rz: fx, fx, fz, sp: R.r(1.4, 2.1), ph: R.r(0, 6) });
+    }
+    return { f: f + 26 + 3.4, y };
+  }
+  if (sid === 'maze') {
+    lbox(c, f + 13, 0, 0, 26, 11, 'solid', col);
+    let gap = 0;
+    for (let i = 0; i < 5; i++) {
+      const lf = f + 4.5 + i * 4.4;
+      if (i === 2) {
+        lbox(c, lf, .8, 0, .5, 11, 'kill', null, null, .8);
+        continue;
+      }
+      gap = R.pick([-3.6, 0, 3.6].filter(v => v !== gap));
+      for (const [a, b] of [[-5.5, gap - 1.4], [gap + 1.4, 5.5]]) {
+        if (b - a > .2) lbox(c, lf, 4.2, (a + b) / 2, .8, b - a, 'solid', '#64748b', { unsafe: true }, 4.2);
+      }
+      const [x, z] = lpos(c, lf - .9, gap);
+      mesh(BOX, basic('#86efac', .7), fx ? .5 : 1.6, .04, fx ? 1.6 : .5, x, c.y + .04, z, W.group);
+    }
+    return { f: f + 26 + 3.4, y };
+  }
+  return endRest(0);
+}
+function updPlus(dt) {
+  const T = W.hzT, live = MT.on && !P.dead;
+  for (const b of W.sinks) {
+    const on = live && P.ground === b;
+    const d = clamp(b.drop + dt * (on ? 2.6 * advHazMul() : -1.6), 0, 6);
+    if (d === b.drop) continue;
+    b.drop = d; b.y = b.oy - d; b.mesh.position.y = b.y;
+    if (on) P.y = b.y + b.hy;
+  }
+  for (const b of W.lifts) {
+    const p = (T + b.ph) % 6.4;
+    const k = p < 1.4 ? 0 : p < 3.2 ? (p - 1.4) / 1.8 : p < 4.6 ? 1 : 1 - (p - 4.6) / 1.8;
+    const ny = b.base + b.rise * k, on = live && P.ground === b;
+    b.y = ny; b.mesh.position.y = ny;
+    if (on) P.y = ny + b.hy;
+  }
+  if (W.phases.length) {
+    if (MT.on && MT.jumps !== W.phaseJ) {
+      W.phaseN += Math.max(0, MT.jumps - W.phaseJ);
+      W.phaseJ = MT.jumps;
+      sfx(W.phaseN & 1 ? 740 : 520, .06, 'triangle', .03);
+    }
+    for (const b of W.phases) {
+      const want = b.pc === (W.phaseN & 1);
+      if (want === b.active || (want && live && overlapBox(b, P.x, P.y, P.z))) continue;
+      b.active = want; b.mesh.material = want ? b.full : b.ghost;
+    }
+  }
+  for (const l of W.launchers) {
+    if (!live || MT.state !== 'run' || !P.grounded || P.ground !== l.pad) continue;
+    launchTo(l.to);
+  }
+  for (const s of W.saws) {
+    const o = Math.sin(W.hzT * s.sp + s.ph) * 2.2;
+    s.x = s.cx + s.rx * o; s.z = s.cz + s.rz * o;
+    s.g.position.x = s.x; s.g.position.z = s.z;
+    s.disc.rotation.z += dt * 9;
+  }
+}
+/* 목표 지점에 정확히 떨어지는 포물선 (비행 중에는 중력을 고정) */
+function launchTo(to) {
+  const g = 38 * gravMul(), dy = to.y - P.y, vy = 24;
+  const t = (vy + Math.sqrt(Math.max(0, vy * vy - 2 * g * dy))) / g;
+  P.launchG = g; P.launchT = t + .05;
+  P.launchX = (to.x - P.x) / t; P.launchZ = (to.z - P.z) / t;
+  P.vy = vy; P.grounded = false; P.ground = null; P.coyote = 0; P.jbuf = 0;
+  slide(180, 900, .5, 'sawtooth', .05); shake(.2);
+  puff(P.x, P.y, P.z, '#fb923c', 14, 5, .35);
+}
+function sawHit() {
+  for (const s of W.saws) {
+    if (P.y > s.y + .95 || P.y + PH < s.y - .9) continue;
+    const dx = P.x - s.x, dz = P.z - s.z;
+    if (Math.abs(dx * s.fx + dz * s.fz) < .14 + PW && Math.abs(dx * s.rx + dz * s.rz) < .8 + PW * .6) return true;
+  }
+  return false;
+}
+
+/* =====================================================================
+   18. 하늘 · 풍경 · 바닥 그림자 · 빛기둥
+   ===================================================================== */
+const SKYMAP = {}; SKIES.forEach(s => { SKYMAP[s.id] = s; });
+const scenery = new THREE.Group();
+scene.add(scenery);
+const domeGeo = new THREE.SphereGeometry(400, 24, 12);
+domeGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(domeGeo.attributes.position.count * 3), 3));
+const dome = new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+dome.renderOrder = -2;
+scene.add(dome);
+const cloudMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .55, depthWrite: false });
+const CLOUDS = [];
+for (let i = 0; i < 16; i++) {
+  const g = new THREE.Group(), a = i / 16 * Math.PI * 2, r = 60 + (i * 37 % 70);
+  for (let k = 0; k < 3; k++) mesh(BOX, cloudMat, 9 - k * 2, 2.4 - k * .4, 5 - k, (k - 1) * 4.5, (k % 2) * 1.2, k - 1, g);
+  g.position.set(Math.cos(a) * r, (i * 23 % 90) - 30, Math.sin(a) * r);
+  scenery.add(g);
+  CLOUDS.push({ g, sp: .6 + (i % 4) * .35 });
+}
+/* 멀리 떠 있는 섬 */
+const ISLES = [];
+for (let i = 0; i < 9; i++) {
+  const g = new THREE.Group(), a = i / 9 * Math.PI * 2 + .3, r = 110 + (i * 29 % 60), s = 7 + (i * 5 % 8);
+  mesh(BOX, mat(['#4ade80', '#a3e635', '#34d399'][i % 3]), s, 1.4, s, 0, 0, 0, g);
+  mesh(BOX, mat('#92400e'), s * .75, 3, s * .75, 0, -2.2, 0, g);
+  mesh(BOX, mat('#78350f'), s * .4, 3, s * .4, 0, -5, 0, g);
+  mesh(BOX, mat('#166534'), 1.6, 3.2, 1.6, s * .2, 2.2, -s * .15, g);
+  g.position.set(Math.cos(a) * r, (i * 17 % 70) - 35, Math.sin(a) * r);
+  scenery.add(g);
+  ISLES.push({ g, y: g.position.y, ph: i });
+}
+const starGeo = new THREE.BufferGeometry();
+{
+  const R = mulberry(77), pts = [];
+  for (let i = 0; i < 260; i++) {
+    const a = R() * Math.PI * 2, h = R() * .9 + .08, r = 360, c = Math.sqrt(1 - h * h);
+    pts.push(Math.cos(a) * c * r, h * r, Math.sin(a) * c * r);
+  }
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+}
+const skyStars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, fog: false }));
+scenery.add(skyStars);
+const skyOwned = id => !SKYMAP[id].price || !!S.skyOwn[id];
+function skyFor(mode) {
+  if (S.sky !== 'auto' && SKYMAP[S.sky] && skyOwned(S.sky)) return SKYMAP[S.sky];
+  return SKYMAP[MODESKY[mode]] || SKYMAP.sunset;
+}
+let skyNow = '';
+function applySky(mode) {
+  const s = skyFor(mode);
+  const hazy = MT.on && (muHas('fog') || cardOn('dark'));
+  scene.fog.color.set(hazy ? (cardOn('dark') ? '#0b1020' : '#cbd5e1') : s.mid);
+  dome.visible = !hazy;
+  scene.background.set(hazy ? scene.fog.color : s.mid);
+  scenery.visible = !hazy && !!S.set.quality;
+  skyStars.visible = !!s.stars;
+  if (skyNow === s.id) return;
+  skyNow = s.id;
+  cloudMat.color.set(s.cloud);
+  const top = new THREE.Color(s.top), mid = new THREE.Color(s.mid), low = new THREE.Color(s.low), c = new THREE.Color();
+  const pos = domeGeo.attributes.position, col = domeGeo.attributes.color;
+  for (let i = 0; i < pos.count; i++) {
+    const h = pos.getY(i) / 400;
+    c.copy(mid).lerp(h > 0 ? top : low, Math.min(1, Math.abs(h) * 1.7));
+    col.setXYZ(i, c.r, c.g, c.b);
+  }
+  col.needsUpdate = true;
+}
+function updScenery(dt) {
+  dome.position.copy(camera.position);
+  skyStars.position.copy(camera.position).sub(scenery.position);
+  if (!scenery.visible) return;
+  for (const cl of CLOUDS) {
+    const p = cl.g.position;
+    p.x += cl.sp * dt;
+    if (p.x > 140) p.x = -140;
+    /* 높이 올라가도 구름이 계속 곁에 있게 */
+    if (p.y < P.y - 45) p.y += 90; else if (p.y > P.y + 55) p.y -= 90;
+  }
+  for (const is of ISLES) {
+    if (is.y < P.y - 60) is.y += 90; else if (is.y > P.y + 50) is.y -= 90;
+    is.g.position.y = is.y + Math.sin(tNow * .4 + is.ph) * 1.5;
+  }
+}
+const shadow = new THREE.Mesh(new THREE.CircleGeometry(.62, 20), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: .38, depthWrite: false }));
+shadow.rotation.x = -Math.PI / 2;
+shadow.visible = false;
+scene.add(shadow);
+/* 발밑의 가장 높은 발판 — 착지할 곳이 보여요 */
+function floorBelow(x, y, z) {
+  let top = -1e9;
+  for (const b of W.boxes) {
+    if (!b.active || b.kind === 'kill') continue;
+    const t = b.y + b.hy;
+    if (t > y + .12 || t <= top) continue;
+    if (Math.abs(x - b.x) < b.hx + PW * .7 && Math.abs(z - b.z) < b.hz + PW * .7) top = t;
+  }
+  return top;
+}
+function updShadow() {
+  const top = MT.on && !P.dead && W ? floorBelow(P.x, P.y, P.z) : -1e9;
+  shadow.visible = top > -1e8;
+  if (!shadow.visible) return;
+  const d = P.y - top;
+  shadow.position.set(P.x, top + .03, P.z);
+  shadow.scale.setScalar(clamp(1.1 - d * .05, .55, 1.1));
+  shadow.material.opacity = clamp(.45 - d * .02, .2, .45);
+}
+const beaconGeo = new THREE.CylinderGeometry(1.1, 1.1, 16, 14, 1, true);
+const beacon = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false }));
+beacon.visible = false;
+scene.add(beacon);
+const nextRest = () => (MT.on && W && !(MT.adv && MT.adv.guard) ? W.rests[MT.lastRest + 1] || null : null);
+function updBeacon() {
+  const r = nextRest();
+  beacon.visible = !!r;
+  if (!r) return;
+  const d = Math.hypot(P.x - r.x, P.z - r.z);
+  beacon.position.set(r.x, r.y + 8, r.z);
+  beacon.material.opacity = clamp((d - 3) / 30, 0, .26) * (.85 + Math.sin(tNow * 4) * .15);
+}
+/* 고정 발판의 테두리를 한 번에 그려 모서리가 또렷하게 */
+const edgeBase = new THREE.EdgesGeometry(BOX);
+const EDGEKIND = { solid: 1, ice: 1, bounce: 1, conv: 1 };
+function addEdges() {
+  if (!S.set.quality) return;
+  const src = edgeBase.attributes.position.array, pts = [];
+  for (const b of W.boxes) {
+    if (!EDGEKIND[b.kind] || b.base !== undefined) continue;
+    for (let i = 0; i < src.length; i += 3) pts.push(b.x + src[i] * b.hx * 2.004, b.y + src[i + 1] * b.hy * 2.004, b.z + src[i + 2] * b.hz * 2.004);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  W.group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#1e1b4b', transparent: true, opacity: .4 })));
+}
+
+/* =====================================================================
+   19. 길잡이 — 자동 시점 · 첫 등반 안내 · 입력 초기화
+   ===================================================================== */
+/* 쉼터에 닿으면 다음 구간 쪽으로 시점을 부드럽게 돌려요 */
+const AIM = { on: false, yaw: 0, t: 0, rest: -1 };
+function aimAt(i, snap) {
+  const s = W.secs[i];
+  if (!s || s.h === undefined) return;
+  AIM.yaw = -s.h * Math.PI / 2; AIM.on = !snap; AIM.t = 1.6; AIM.rest = i;
+  if (snap) { cam.yaw = AIM.yaw; avatar.rotation.y = AIM.yaw; }
+}
+function updAim(dt) {
+  if (!MT.on || MT.state !== 'run') return;
+  if (AIM.rest !== MT.lastRest) {
+    if (S.set.autocam) aimAt(MT.lastRest, false);
+    AIM.rest = MT.lastRest;
+  }
+  if (!AIM.on) return;
+  AIM.t -= dt;
+  cam.yaw += angDiff(cam.yaw, AIM.yaw) * Math.min(1, dt * 4);
+  if (AIM.t <= 0 || Math.abs(angDiff(cam.yaw, AIM.yaw)) < .02) AIM.on = false;
+}
+cv.addEventListener('pointerdown', () => { AIM.on = false; });
+function resetInput() {
+  for (const k in keys) keys[k] = 0;
+  joy.on = false; joy.x = joy.y = 0; joy.id = -1;
+  joyEl.firstElementChild.style.transform = '';
+  P.jumpHeld = false; P.jbuf = 0;
+  for (const k in ptrs) delete ptrs[k];
+}
+addEventListener('blur', resetInput);
+const TUT = { on: false, i: 0, yaw: 0, x: 0, z: 0, jumps: 0, wait: 0 };
+function tutStart() {
+  TUT.on = !S.tut && !!towerOf(MT.mode);
+  TUT.i = 0; TUT.wait = 0;
+  tutMark();
+  tutRender();
+}
+function tutMark() { TUT.yaw = cam.yaw; TUT.x = P.x; TUT.z = P.z; TUT.jumps = MT.jumps; }
+function tutRender() {
+  const el = $('tutBox');
+  el.style.display = TUT.on ? 'block' : 'none';
+  document.body.classList.toggle('tut', TUT.on);
+  if (!TUT.on) return;
+  const s = TUTSTEPS[TUT.i];
+  el.innerHTML = `<b>🧭 첫 등반 ${TUT.i + 1}/${TUTSTEPS.length}</b><span>${isTouch ? s.touch : s.key}</span><button id="tutSkip">건너뛰기</button>`;
+  $('tutSkip').onclick = () => { S.tut = 1; TUT.on = false; tutRender(); saveNow(); };
+}
+function tutDone(id) {
+  if (id === 'move') return Math.hypot(P.x - TUT.x, P.z - TUT.z) > 1.5;
+  if (id === 'look') return Math.abs(angDiff(TUT.yaw, cam.yaw)) > .5;
+  if (id === 'jump') return MT.jumps - TUT.jumps >= 2;
+  return MT.secDone >= 1;
+}
+function tutTick(dt) {
+  if (!TUT.on || MT.state !== 'run' || P.dead) return;
+  TUT.wait -= dt;
+  if (TUT.wait > 0 || !tutDone(TUTSTEPS[TUT.i].id)) return;
+  TUT.i++; TUT.wait = .6;
+  sfx(1100, .1, 'triangle', .05);
+  if (TUT.i >= TUTSTEPS.length) {
+    TUT.on = false; S.tut = 1; S.coins += 200; MT.coins += 200;
+    toast('🎉 첫 등반 안내 완료! 🪙+200');
+    saveNow();
+  }
+  tutMark();
+  tutRender();
+}
+
+/* =====================================================================
+   20. 쉼터 제단 — 셋 중 하나를 골라 라운드 동안 효과
+   ===================================================================== */
+const BLMAP = {}; BLESSINGS.forEach(b => { BLMAP[b.id] = b; });
+const SHRINE = { list: [], near: '' };
+const shrineModes = mode => mode === 'easy' || mode === 'challenge' || mode === 'pro';
+function blessSum(k) {
+  if (!MT.on || !MT.bless) return 0;
+  let n = 0;
+  for (const id of MT.bless) if (BLMAP[id].k === k) n += BLMAP[id].v;
+  return n;
+}
+function placeShrines() {
+  MT.bless = []; SHRINE.list = []; SHRINE.near = '';
+  if (!shrineModes(MT.mode)) return;
+  const n = secN();
+  for (const at of [2, n - 3]) {
+    if (at < 1 || at >= n) continue;
+    const r = W.rests[at], h = W.secs[at].h, side = [-DIRS[h][1], DIRS[h][0]];
+    const pool = BLESSINGS.filter(b => !(b.k === 'gear' && cardOn('nogear')));
+    const opts = [];
+    for (let i = -1; i <= 1; i++) {
+      const b = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+      const x = r.x + side[0] * i * 2.4 + DIRS[h][0] * 2, z = r.z + side[1] * i * 2.4 + DIRS[h][1] * 2;
+      const orb = mesh(SPH, basic(b.col), .42, .42, .42, x, r.y + 1.3, z, W.group);
+      mesh(BOX, basic(b.col, .35), 1.6, .2, 1.6, 0, -2.9, 0, orb);
+      const tag = label(b.em + ' ' + b.n, '#fff', .58);
+      tag.position.set(x, r.y + 2.2 + (i ? 0 : .7), z);
+      W.group.add(tag);
+      opts.push({ id: b.id, x, y: r.y, z, orb, tag });
+    }
+    SHRINE.list.push({ rest: at, opts, used: false });
+  }
+}
+function updShrines() {
+  let near = '';
+  for (const s of SHRINE.list) {
+    if (s.used) continue;
+    for (const o of s.opts) {
+      o.orb.position.y = o.y + 1.3 + Math.sin(tNow * 3 + o.x) * .14;
+      if (P.dead || Math.abs(P.y - o.y) > 1.5) continue;
+      const d = Math.hypot(P.x - o.x, P.z - o.z);
+      if (d < .85) return takeBless(s, o.id);
+      if (d < 2.2) near = o.id;
+    }
+  }
+  if (near === SHRINE.near) return;
+  SHRINE.near = near;
+  if (near) toast(`${BLMAP[near].em} <b>${BLMAP[near].n}</b><br>${BLMAP[near].d} · 닿으면 선택`, 1800);
+}
+function takeBless(shrine, id) {
+  const b = BLMAP[id];
+  if (!b || shrine.used) return false;
+  shrine.used = true;
+  for (const o of shrine.opts) { o.orb.visible = o.tag.visible = false; }
+  MT.bless.push(id); S.blessN++;
+  if (b.k === 'ward') MT.guard++;
+  else if (b.k === 'time') MT.limit += b.v;
+  else if (b.k === 'gear') {
+    for (let i = 0; i < b.v && MT.gear.length < 3; i++) MT.gear.push(pick(GEARS).id);
+    renderGearBar();
+  }
+  banner(b.em + ' ' + b.n, b.col, 1600, b.d);
+  puff(P.x, P.y + 1, P.z, b.col, 18, 5, .3);
+  bigJingle(); checkAch(); updFlowChip();
+  return true;
+}
+
+/* =====================================================================
+   21. 흐름 — 발판을 쉬지 않고 옮겨 다니면 빨라지고 동전이 늘어요
+   ===================================================================== */
+const FLOW = { n: 0, t: 0, peak: 0, seen: new Set() };
+const FLOWWIN = 2.4;
+const flowSpeed = () => Math.min(20, FLOW.n) * .006;
+function resetFlow() { FLOW.n = FLOW.t = FLOW.peak = 0; FLOW.seen.clear(); updFlowChip(); }
+function flowBreak() {
+  if (FLOW.n >= 8) feed(`💫 흐름 ${FLOW.n} 끊김`, '#cbd5e1');
+  FLOW.n = FLOW.t = 0; updFlowChip();
+}
+function flowTick(dt) {
+  if (P.dead) return;
+  FLOW.t += dt;
+  const b = P.grounded ? P.ground : null;
+  if (b && !FLOW.seen.has(b)) {
+    FLOW.seen.add(b);
+    /* 넓은 쉼터는 잠깐 숨을 고르는 곳 */
+    if (b.hx === 3.4 && b.hz === 3.4) FLOW.t = 0;
+    else {
+      FLOW.n = FLOW.t < FLOWWIN ? FLOW.n + 1 : 1;
+      FLOW.t = 0; FLOW.peak = Math.max(FLOW.peak, FLOW.n);
+      if (FLOW.n > S.flowBest) S.flowBest = FLOW.n;
+      if (FLOW.n % 5 === 0) {
+        feed(`💫 흐름 ${FLOW.n}! 속도 +${Math.round(flowSpeed() * 100)}%`, '#a5f3fc');
+        sfx(880 + Math.min(20, FLOW.n) * 30, .1, 'triangle', .04);
+        checkAch();
+      }
+      updFlowChip();
+    }
+  } else if (FLOW.n && FLOW.t > FLOWWIN + 1) flowBreak();
+}
+function updFlowChip() {
+  const el = $('flowChip'), bits = [];
+  if (FLOW.n >= 3) bits.push('💫 흐름 ' + FLOW.n);
+  if (MT.bless && MT.bless.length) bits.push(MT.bless.map(id => BLMAP[id].em).join(''));
+  el.style.display = bits.length ? 'block' : 'none';
+  el.textContent = bits.join(' · ');
+}
+/* 구간 통과 때 그 구간에서 가장 길었던 흐름만큼 동전 */
+function flowPay() {
+  const c = Math.floor(FLOW.peak * 3 * coinMul());
+  FLOW.peak = FLOW.n;
+  if (c < 9) return 0;
+  MT.coins += c; S.coins += c;
+  feed(`💫 흐름 보너스 🪙+${fmtInt(c)}`, '#a5f3fc');
+  return c;
+}
+
+/* =====================================================================
+   22. 용암 추격 — 용암보다 빨리! 한 번 잡히면 끝
+   ===================================================================== */
+const RL = { y: 0, freeze: 0, ice: [], warnT: 0, peakY: 0 };
+const isRush = () => MT.mode === 'lava';
+function rushStart() {
+  RL.ice = []; RL.freeze = 0; RL.warnT = 0; RL.peakY = 0;
+  if (!isRush()) return;
+  RL.y = RUSH.startY;
+  W.lavaMesh.position.y = W.lavaY = RL.y;
+  S.rush.runs++;
+  /* 체크포인트는 쓸모가 없으니 로켓으로 바꿔요 */
+  MT.gear = MT.gear.map(g => (g === 'check' ? 'rocket' : g));
+  for (const k of W.pickups) if (k.g === 'check') { k.g = 'rocket'; k.mesh.material.color.set(GMAP.rocket.col); }
+  for (let i = 2; i < W.rests.length - 1; i += 2) {
+    const r = W.rests[i];
+    const m = mesh(SPH, basic('#67e8f9'), .45, .65, .45, r.x + 1.8, r.y + 1.2, r.z - 1.8, W.group);
+    mesh(BOX, basic('#e0f2fe', .3), 1.6, .25, 1.6, 0, 0, 0, m);
+    RL.ice.push({ x: r.x + 1.8, y: r.y, z: r.z - 1.8, m, got: false });
+  }
+  setTimeout(() => { if (isRush() && MT.on) toast('🌋 용암이 올라와요! 💠 얼음 수정은 용암을 잠깐 얼려요', 3200); }, 500);
+}
+function lavaSpeed(t, gap) {
+  let v = RUSH.base + t * RUSH.accel;
+  /* 멀리 달아나면 용암이 바짝 따라와요 */
+  if (gap > RUSH.gap) v += (gap - RUSH.gap) * .12;
+  return v;
+}
+function rushTick(dt) {
+  if (!isRush() || MT.state !== 'run') return;
+  RL.peakY = Math.max(RL.peakY, P.y);
+  for (const c of RL.ice) {
+    if (c.got) continue;
+    c.m.rotation.y += dt * 2.5;
+    if (P.dead || Math.hypot(P.x - c.x, P.z - c.z) > 1.1 || Math.abs(P.y - c.y) > 2) continue;
+    c.got = true; c.m.visible = false; RL.freeze = RUSH.freeze;
+    toast(`💠 용암이 ${RUSH.freeze}초 동안 얼어붙었어요!`, 1600); slide(1200, 300, .4, 'triangle', .06);
+  }
+  if (RL.freeze > 0) RL.freeze -= dt;
+  else if (MT.t > 4) RL.y += lavaSpeed(MT.t, P.y - RL.y) * dt;
+  W.lavaY = RL.y; W.lavaMesh.position.y = RL.y;
+  W.lavaMesh.material.color.set(RL.freeze > 0 ? '#7dd3fc' : '#f97316');
+  RL.warnT -= dt;
+  if (RL.warnT <= 0 && P.y - RL.y < 7 && RL.freeze <= 0) {
+    RL.warnT = 1.4; sfx(150, .25, 'sawtooth', .05);
+    banner('🔥 용암이 가까워요!', '#fb923c', 900);
+  }
+}
+const lavaGap = () => Math.max(0, Math.round(P.y - RL.y));
+/* 처음 도달한 구간 보상은 한 번만 */
+function rushMarks(done) {
+  const rows = [];
+  for (const m of RUSH.marks) {
+    if (done < m.n || S.rush.got[m.n]) continue;
+    S.rush.got[m.n] = 1;
+    const c = Math.floor(m.coin * coinMul());
+    S.coins += c;
+    rows.push([`🎖️ 첫 ${m.n}구간 돌파`, '+🪙' + fmtInt(c)]);
+    if (m.title) { S.own.title[m.title] = 1; rows.push(['👑 새 칭호', m.title]); }
+  }
+  return rows;
+}
+function rushEnd() {
+  if (MT.state === 'end') return;
+  MT.state = 'end'; MT.on = false;
+  $('kitBox').style.display = 'none'; $('deathBox').style.display = 'none';
+  const done = MT.secDone, high = Math.round(RL.peakY), rows = [];
+  const record = done > S.rush.best || (done === S.rush.best && high > S.rush.high);
+  if (record) { S.rush.best = done; S.rush.high = Math.max(S.rush.high, high); }
+  const win = done >= secN();
+  rows.push(['🧗 통과한 구간', done + ' / ' + secN()], ['📏 도달 높이', high + 'm'], ['⏱️ 버틴 시간', fmtClock(MT.t)]);
+  if (record && done > 0) rows.push(['🎉 최고 기록', done + '구간']);
+  rows.push(...rushMarks(done));
+  if (done >= RUSH.dailyNeed && S.rush.day !== today()) {
+    S.rush.day = today();
+    const c = Math.floor(RUSH.daily * coinMul());
+    S.coins += c;
+    rows.push(['📅 오늘의 추격 보상', '+🪙' + fmtInt(c)]);
+  }
+  rows.push(['🪙 구간·동전', '+' + fmtInt(MT.coins)]);
+  addXp(done ? 15 + done * 10 : 0);
+  S.hist.unshift({ d: today(), m: 'lava', s: done, n: secN(), t: Math.floor(MT.t), f: MT.falls, w: win ? 1 : 0, p: 0 });
+  S.hist.length = Math.min(S.hist.length, 15);
+  if (win) { bigJingle(); fxCeremony(); } else dieSfx();
+  checkAch(); saveNow();
+  advResult(win ? '🏆 용암을 따돌렸어요!' : '🌋 용암에 잡혔어요', rows, [['🔁 다시 추격', () => startRound('lava')], ['🏠 로비로', toLobby]]);
+  afterRound();
+}
+
+/* =====================================================================
+   23. 서리 여왕의 공격 (바둑판 폭발 · 십자 빛줄기)
+   ===================================================================== */
+const CHK = { marks: null, owner: null, t: 0, par: 0, live: false };
+Object.assign(ATKN, { checker: '🧊 얼음 바둑판! 붉은 칸에서 옆 칸으로', cross: '❄️ 십자 냉기! 대각선으로 피해요' });
+function chkMarks() {
+  if (CHK.owner === BOSS) return CHK.marks;
+  const red = basic('#38bdf8', .45), cell = AR / 2;
+  CHK.marks = [];
+  for (let i = 0; i < 16; i++) {
+    const m = mesh(BOX, red, cell - .3, .1, cell - .3, -AR + cell * (i % 4 + .5), .06, -AR + cell * (Math.floor(i / 4) + .5), W.group);
+    m.visible = false;
+    CHK.marks.push({ m, par: (i % 4 + Math.floor(i / 4)) % 2 });
+  }
+  CHK.owner = BOSS; CHK.live = false;
+  return CHK.marks;
+}
+const chkCell = v => clamp(Math.floor((v + AR) / (AR / 2)), 0, 3);
+ATTACK.checker = () => {
+  const marks = chkMarks();
+  if (CHK.live) return;
+  /* 지금 서 있는 칸이 터져요 */
+  CHK.par = (chkCell(P.x) + chkCell(P.z)) % 2;
+  CHK.t = BOSS.rage ? 1.3 : 1.7; CHK.live = true;
+  for (const k of marks) { k.m.visible = k.par === CHK.par; k.m.scale.y = .1; k.m.position.y = .06; }
+};
+ATTACK.cross = () => {
+  let n = 0;
+  for (const l of BOSS.lanes) {
+    if (l.live || n >= 2) continue;
+    l.alongX = n === 0;
+    l.v = clamp(l.alongX ? P.z : P.x, -AR + 2, AR - 2);
+    l.t = 1.6; l.live = true; n++;
+    l.m.position.set(l.alongX ? 0 : l.v, .04, l.alongX ? l.v : 0);
+    l.m.rotation.y = l.alongX ? Math.PI / 2 : 0;
+    l.m.scale.set(4, .08, AR * 2); l.m.visible = true;
+  }
+};
+function updChecker(dt) {
+  if (!BOSS || CHK.owner !== BOSS || !CHK.live) return;
+  const before = CHK.t;
+  CHK.t -= dt * advHazMul();
+  if (before >= 0 && CHK.t < 0) {
+    for (const k of CHK.marks) if (k.m.visible) { k.m.scale.y = 1.8; k.m.position.y = .9; }
+    sfx(1400, .2, 'square', .04); shake(.2);
+  }
+  if (CHK.t < -.35) { CHK.live = false; for (const k of CHK.marks) k.m.visible = false; }
+}
+function checkerHit() {
+  if (!BOSS || CHK.owner !== BOSS || !CHK.live || CHK.t >= 0 || P.y > 1.6) return false;
+  return (chkCell(P.x) + chkCell(P.z)) % 2 === CHK.par;
+}
+function clearChecker() {
+  CHK.live = false;
+  if (CHK.marks && CHK.owner === BOSS) for (const k of CHK.marks) k.m.visible = false;
+}
+
+/* =====================================================================
+   24. 로비 묶음 · 다음 목표 · 하늘 고르기
+   ===================================================================== */
+const GROUPS = [
+  { id: 'go', em: '🗼', n: '도전', tabs: ['play', 'tower', 'adv', 'hub'] },
+  { id: 'gear', em: '🎒', n: '꾸미기', tabs: ['shop', 'upg', 'craft', 'pet'] },
+  { id: 'goal', em: '🎯', n: '목표', tabs: ['miss', 'ach', 'codex', 'log'] },
+  { id: 'rank', em: '🏆', n: '순위', tabs: ['rank'] },
+  { id: 'etc', em: '⚙️', n: '설정', tabs: ['set', 'rb'] }
+];
+const groupLast = {};
+const groupOf = t => GROUPS.find(g => g.tabs.includes(t)) || GROUPS[0];
+const missionReady = m => { const d = MISSIONS.find(x => x.k === m.k); return !m.claimed && !!d && m.p >= d.goal[m.tier]; };
+const weekReady = q => { const d = WEEKLY.find(w => w.id === q.id); return !q.got && !!d && q.p >= d.goal; };
+/* 받을 보상이 있는 탭에는 빨간 점 */
+function tabDot(t) {
+  if (t === 'miss') return (updateMission(), updateWeek(), S.miss.list.some(missionReady) || S.week.list.some(weekReady));
+  if (t === 'log') return ROAD.some(r => !S.road[r.lv] && S.lvl >= r.lv);
+  if (t === 'hub') return questRoll().list.some(q => !q.got && q.p >= q.goal) || SECTIONS.some(s => secPending(s.id) > 0);
+  if (t === 'adv') return CHAPTERS.some(c => !S.adv.chest[c.id] && chapterStars(c) >= 10) || ADVACHS.some(a => !S.adv.ach[a.id] && advValues()[a.k] >= a.v);
+  return false;
+}
+function renderTabs() {
+  const g = groupOf(lobbyTab), names = {};
+  TABS.forEach(t => { names[t[0]] = t[1]; });
+  const dot = on => (on ? '<i class="dot"></i>' : '');
+  $('lbTabs').innerHTML = GROUPS.map(x => `<button data-g="${x.id}" class="${x === g ? 'on' : ''}"><b>${x.em}</b>${x.n}${dot(x.tabs.some(tabDot))}</button>`).join('');
+  $('lbSub').style.display = g.tabs.length > 1 ? 'flex' : 'none';
+  $('lbSub').innerHTML = g.tabs.map(t => `<button data-t="${t}" class="${t === lobbyTab ? 'on' : ''}">${names[t]}${dot(tabDot(t))}</button>`).join('');
+  const go = t => {
+    lobbyTab = t; groupLast[groupOf(t).id] = t;
+    sfx(600, .05); renderLobby(); $('lbBody').scrollTop = 0;
+    if (t === 'rank') reqRank();
+  };
+  $('lbTabs').querySelectorAll('button').forEach(b => {
+    b.onclick = () => { const x = GROUPS.find(q => q.id === b.dataset.g); go(groupLast[x.id] || x.tabs[0]); };
+  });
+  $('lbSub').querySelectorAll('button').forEach(b => { b.onclick = () => go(b.dataset.t); });
+  const on = $('lbSub').querySelector('.on');
+  if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+/* 지금 하면 좋은 일 — 처음 하는 학생도 헤매지 않게 */
+function nextGoals() {
+  const out = [];
+  const add = (em, text, act) => out.push({ em, text, act });
+  const tab = t => () => { lobbyTab = t; renderLobby(); };
+  updateMission();
+  if (!S.st.easyWins && !S.wins) add('🌱', '입문 탑 꼭대기에 처음 올라 보기', () => startRound('easy'));
+  if (S.miss.list.some(missionReady)) add('📋', '완료한 미션 보상 받기', tab('miss'));
+  if (tabDot('log')) add('🎁', '레벨 보상 받기', tab('log'));
+  if (tabDot('hub')) add('🏅', '광장에 받을 보상이 있어요', () => { hbView = questRoll().list.some(q => !q.got && q.p >= q.goal) ? 'quest' : 'medal'; tab('hub')(); });
+  if (tabDot('adv')) add('🧰', '원정 상자·업적 받기', tab('adv'));
+  const up = UPGRADES.find(u => upLv(u.id) < u.max && S.coins >= upCost(u, upLv(u.id)));
+  if (up) add('💪', `${up.n} 강화할 수 있어요 (🪙${fmtInt(upCost(up, upLv(up.id)))})`, tab('upg'));
+  if (S.lvl >= 3 && !(S.dly.day === today() && S.dly.done)) add('📅', '오늘의 탑 첫 정상 🪙800', () => startRound('daily'));
+  if (S.rush.day !== today()) add('🌋', `용암 추격 ${RUSH.dailyNeed}구간 → 오늘 🪙${RUSH.daily}`, () => startRound('lava'));
+  const stage = STAGES.find(s => !(S.adv.stars[s.id] & 1));
+  if (stage) add('🗺️', `원정 「${stage.n}」 도전`, () => startRound('story', stage.id));
+  return out;
+}
+let goalList = [];
+function playExtraHtml() {
+  goalList = nextGoals().slice(0, 2);
+  let h = `<button class="bigbtn r" data-rush="1">🌋 용암 추격 <small>최고 ${S.rush.best}구간</small></button>`;
+  if (goalList.length) h += '<h3>👉 다음 목표</h3>' + goalList.map((g, i) => `<div class="row"><div class="em">${g.em}</div><div class="tx"><b>${g.text}</b></div><button data-next="${i}">가기</button></div>`).join('');
+  return h;
+}
+/* 결과 화면 아래에 다음 할 일 하나를 붙여요 */
+function afterRound() {
+  resetInput(); window.SBXIB_HOLD = false;
+  TUT.on = false; tutRender();
+  jetPack.visible = false;
+  addSplitTable();
+  const g = nextGoals()[0];
+  if (g) {
+    const b = document.createElement('button');
+    b.className = 'btn y'; b.id = 'resNext';
+    b.textContent = `👉 ${g.em} ${g.text}`;
+    b.onclick = () => { toLobby(); g.act(); };
+    $('resBody').appendChild(b);
+  }
+  if (window.SBXIB) try { SBXIB.fire('e'); } catch (e) { /* 무시 */ }
+}
+function skyHtml() {
+  return '<h3>🌌 하늘 테마</h3>' + SKIES.map(s => {
+    const own = skyOwned(s.id), on = S.sky === s.id;
+    const sw = s.top ? `<i style="display:inline-block;width:64px;height:14px;border-radius:7px;background:linear-gradient(90deg,${s.top},${s.mid},${s.low})"></i>` : '탑마다 어울리는 하늘';
+    return `<div class="row"><div class="em">${s.em}</div><div class="tx"><b>${s.n}</b><small>${sw}</small></div><button class="${on ? 'eq' : ''}" data-sky="${s.id}">${on ? '사용중' : own ? '사용' : '🪙 ' + fmtInt(s.price)}</button></div>`;
+  }).join('');
+}
+function pickSky(id) {
+  const s = SKYMAP[id];
+  if (!s) return false;
+  if (!skyOwned(id)) {
+    if (S.coins < s.price) { errSfx(); toast('동전이 부족해요'); return false; }
+    S.coins -= s.price; S.skyOwn[id] = 1; jingle();
+  } else sfx(600, .05);
+  S.sky = id;
+  skyNow = '';
+  applySky('challenge');
+  saveNow(); renderLobby();
+  return true;
+}
+function wirePlus(q) {
+  q('[data-rush]', b => { b.onclick = () => startRound('lava'); });
+  q('[data-next]', b => { b.onclick = () => goalList[+b.dataset.next].act(); });
+  q('[data-sky]', b => { b.onclick = () => pickSky(b.dataset.sky); });
+}
+/* 저장의 새 항목 다듬기 */
+function mergePlus(s, d) {
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const num = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  const r = obj(d.rush), rb = obj(d.rbDay);
+  s.rush = { best: num(r.best), high: num(r.high), runs: num(r.runs), got: Object.assign({}, obj(r.got)), day: typeof r.day === 'string' ? r.day : '' };
+  s.rbDay = { day: typeof rb.day === 'string' ? rb.day : '', got: Object.assign({}, obj(rb.got)) };
+  s.sky = SKYMAP[d.sky] ? d.sky : 'auto';
+  s.skyOwn = Object.assign({}, obj(d.skyOwn));
+  s.flowBest = num(d.flowBest); s.blessN = num(d.blessN); s.chestN = num(d.chestN);
+  /* 이미 여러 판 한 사람에게는 첫 등반 안내를 띄우지 않아요 */
+  s.tut = d.tut || num(d.rounds) >= 3 ? 1 : 0;
+}
+/* 로벅스 보상은 종류마다 하루 한 번 (저장부터 하고 지급) */
+function dailyRobux(key, n) {
+  if (S.rbDay.day !== today()) S.rbDay = { day: today(), got: {} };
+  if (S.rbDay.got[key]) return false;
+  S.rbDay.got[key] = 1;
+  saveNow();
+  award(n);
+  return true;
+}
+
+/* 라운드 시작 때 새 기능 준비 */
+function plusStart() {
+  window.SBXIB_HOLD = true;
+  resetInput(); resetFlow(); clearChecker();
+  MT.splits = []; MT.fallsBy = []; marks = [];
+  NEAR.seen.clear(); NEAR.cur = null; NEAR.n = 0;
+  placeChest(); addEdges(); placeShrines(); rushStart(); applySky(MT.mode);
+  P.launchT = 0;
+  if (!(MT.adv && MT.adv.guard)) { aimAt(0, true); AIM.rest = 0; }
+  tutStart();
+}
+function plusTick(dt) {
+  gearTick(dt); updChest(dt); nearTick(dt); flowTick(dt); updShrines(); updAim(dt); tutTick(dt); updChecker(dt);
+}
+
+/* =====================================================================
+   25. 새 장비 3종 (자석 · 시간 정지 · 제트팩)
+   ===================================================================== */
+const jetPack = new THREE.Group();
+for (const side of [-1, 1]) {
+  mesh(BOX, mat('#94a3b8'), .2, .55, .2, side * .17, 1.25, .34, jetPack);
+  mesh(BOX, basic('#fb923c'), .12, .14, .12, side * .17, .92, .34, jetPack);
+}
+jetPack.visible = false;
+avatar.add(jetPack);
+const GEARFX = {
+  magnet(ext) { P.magT = 14 * ext; },
+  stop(ext) { KIT.jamT = Math.max(KIT.jamT, 5 * ext); },
+  jet(ext) { P.jetT = 4 * ext; toast('🛩️ 점프를 꾹 누르면 날아올라요', 1400); }
+};
+/* 물리 한 단계마다: 점프를 누르고 있으면 위로 밀어 올려요 */
+function jetPhys() {
+  if (!(P.jetT > 0) || !P.jumpHeld || P.launchT > 0) return;
+  P.vy = Math.min(9, P.vy + 80 / 120);
+  P.grounded = false;
+}
+function gearTick(dt) {
+  P.magT = Math.max(0, P.magT - dt);
+  P.jetT = Math.max(0, P.jetT - dt);
+  jetPack.visible = P.jetT > 0 && !cam.fp;
+  if (P.jetT > 0 && P.jumpHeld && !P.dead && Math.random() < dt * 20) puff(P.x, P.y + .7, P.z, '#fdba74', 1, .8, .18);
+}
+
+/* =====================================================================
+   26. 보물 상자 · 아슬아슬 보너스 · 추락 표시
+   ===================================================================== */
+const CHEST = { c: null };
+/* 별이 없는 쉼터 옆에 작은 섬을 만들고 상자를 올려요 */
+function placeChest() {
+  CHEST.c = null;
+  if (!(towerOf(MT.mode) || isRush()) || W.rests.length < 4) return;
+  const order = [];
+  for (let k = 2; k < W.rests.length - 1; k++) order.push(k);
+  order.sort(() => Math.random() - .5);
+  for (const k of order) {
+    const r = W.rests[k], h = W.secs[k].h, out = Math.random() < .5 ? 1 : -1;
+    const x = r.x - DIRS[h][1] * 7.4 * out, z = r.z + DIRS[h][0] * 7.4 * out;
+    if (W.boxes.some(b => Math.abs(b.x - x) < b.hx + 1.3 && Math.abs(b.z - z) < b.hz + 1.3 && Math.abs(b.y - r.y) < 4)) continue;
+    addBox(x, r.y + .1, z, 1.1, .25, 1.1, 'solid', '#a16207', { unsafe: true });
+    const g = new THREE.Group();
+    g.position.set(x, r.y + .35, z);
+    mesh(BOX, mat('#b45309'), 1, .55, .7, 0, .28, 0, g);
+    const lid = new THREE.Group();
+    lid.position.set(0, .56, -.35);
+    mesh(BOX, mat('#d97706'), 1.04, .22, .74, 0, .1, .35, lid);
+    mesh(BOX, basic('#fde047'), .18, .22, .06, 0, .02, .73, lid);
+    g.add(lid);
+    W.group.add(g);
+    CHEST.c = { x, y: r.y, z, lid, open: false, t: 0 };
+    return;
+  }
+}
+/* 무작위 보상: 동전이 가장 흔하고 토큰은 아주 드물어요 */
+function chestLoot() {
+  const roll = Math.random();
+  if (roll < .04) { S.tokens++; return '🔁 되돌리기 토큰 1개'; }
+  if (roll < .16) { const s = giveSticker(null, true); return s.album.list[s.i][0] + ' 스티커'; }
+  if (roll < .34) return '🧰 ' + giveMats(3, true);
+  if (roll < .48 && !cardOn('nogear') && MT.gear.length < 3) {
+    const g = pick(GEARS);
+    MT.gear.push(g.id); renderGearBar();
+    return g.em + ' ' + g.n;
+  }
+  const c = Math.floor(ri(12, 28) * 10 * coinMul());
+  MT.coins += c; S.coins += c;
+  return '🪙 ' + fmtInt(c);
+}
+function updChest(dt) {
+  const c = CHEST.c;
+  if (!c) return;
+  if (c.open) {
+    if (c.t < 1) { c.t = Math.min(1, c.t + dt * 4); c.lid.rotation.x = -1.9 * c.t; }
+    return;
+  }
+  if (P.dead || Math.hypot(P.x - c.x, P.z - c.z) > 1.2 || Math.abs(P.y - c.y - .35) > 1.2) return;
+  c.open = true; S.chestN++;
+  banner('🎁 보물 상자!', '#fde047', 1700, chestLoot());
+  puff(c.x, c.y + 1.2, c.z, '#fde047', 20, 5, .25);
+  bigJingle(); checkAch(); saveNow();
+}
+/* 장애물을 아주 가까이 스치고 살아남으면 작은 보너스 (장애물마다 한 번) */
+const NEAR = { seen: new Set(), cur: null, t: 0, n: 0 };
+function dangerNear() {
+  const m = .38;
+  for (const b of W.boxes) {
+    if (b.kind !== 'kill') continue;
+    if (Math.abs(P.x - b.x) < b.hx + PW + m && Math.abs(P.z - b.z) < b.hz + PW + m && P.y < b.y + b.hy + m && P.y + PH > b.y - b.hy - m) return b;
+  }
+  for (const p of W.pends) {
+    if (Math.hypot(P.x - p.bx, clamp(p.y, P.y, P.y + PH) - p.y, P.z - p.bz) < p.r + PW * .6 + m) return p;
+  }
+  for (const s of W.saws) {
+    if (P.y < s.y + 1.5 && Math.hypot(P.x - s.x, P.z - s.z) < 1 + PW + m) return s;
+  }
+  for (const r of W.rollers) {
+    if (Math.hypot(P.x - r.x, P.y + .9 - r.y, P.z - r.z) < 1.5 + m) return r;
+  }
+  return null;
+}
+function nearTick(dt) {
+  if (P.dead || P.shield > 0) { NEAR.cur = null; return; }
+  const h = dangerNear();
+  if (h && !NEAR.seen.has(h) && !NEAR.cur) { NEAR.cur = h; NEAR.t = 0; }
+  if (!NEAR.cur) return;
+  NEAR.t += dt;
+  if (h === NEAR.cur || NEAR.t < .35) return;
+  NEAR.seen.add(NEAR.cur); NEAR.cur = null; NEAR.n++;
+  const c = Math.max(1, Math.round(5 * coinMul()));
+  MT.coins += c; S.coins += c;
+  feed(`😎 아슬아슬! 🪙+${c}`, '#f0abfc'); sfx(1600, .08, 'triangle', .04);
+}
+/* 이번 라운드에 떨어진 곳에 ✖ 표시 */
+let marks = [];
+function markDeath(why) {
+  if (!W || (MT.adv && MT.adv.guard)) return;
+  const at = (why === 'fall' || why === 'lava') ? P.safe : P;
+  if (!at) return;
+  const g = new THREE.Group();
+  g.position.set(at.x, at.y + .12, at.z);
+  for (const a of [Math.PI / 4, -Math.PI / 4]) mesh(BOX, basic('#dc2626'), 1.1, .06, .2, 0, 0, 0, g).rotation.y = a;
+  W.group.add(g);
+  marks.push(g);
+  if (marks.length > 8) {
+    const old = marks.shift();
+    W.group.remove(old);
+    old.children.forEach(o => o.material.dispose());
+  }
+}
+
+/* =====================================================================
+   27. 구간 성적표 (결과 화면)
+   ===================================================================== */
+function noteSplit(i, rec) {
+  if (!rec || !MT.splits) return;
+  MT.splits.push({ i, sid: rec.sid, time: rec.time, prev: rec.prev, falls: MT.fallsBy[i - 1] || 0 });
+}
+function splitHtml() {
+  const list = (MT.splits || []).slice();
+  const stuck = MT.secDone < secN() ? W.secs[MT.secDone] : null;
+  if (!list.length && !stuck) return '';
+  let h = '<h3 style="margin:12px 0 2px">📒 구간 성적표</h3>';
+  for (const s of list) {
+    const d = SECTIONS[secIdx(s.sid)];
+    const diff = s.prev ? s.time - s.prev : 0;
+    const tag = !s.prev ? '첫 기록' : diff < 0 ? `<span style="color:#86efac">신기록 ${diff.toFixed(1)}초</span>` : `<span style="color:#fca5a5">+${diff.toFixed(1)}초</span>`;
+    h += `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${s.i}. ${d.n}</b><small>${s.time.toFixed(1)}초 · ${tag} · ${s.falls ? '추락 ' + s.falls : '✨ 무추락'}</small></div></div>`;
+  }
+  if (stuck && !(MT.adv && (MT.adv.guard || MT.adv.floor))) {
+    const d = SECTIONS[stuck.id], falls = MT.fallsBy[MT.secDone] || 0;
+    h += `<div class="row chap"><div class="em">${d.em}</div><div class="tx"><b>막힌 곳: ${d.n}</b><small>${falls ? '여기서 ' + falls + '번 떨어졌어요<br>' : ''}💡 ${SECTIPS[d.id]}</small></div><button id="resDrill" data-sid="${d.id}">연습</button></div>`;
+  }
+  return h;
+}
+function addSplitTable() {
+  if (!W || !W.secs.length) return;
+  const box = document.createElement('div');
+  box.innerHTML = splitHtml();
+  $('resBody').appendChild(box);
+  const b = box.querySelector('#resDrill');
+  if (b) b.onclick = () => { $('ovResult').classList.remove('on'); startRound('train', b.dataset.sid); };
+}
+
+/* =====================================================================
+   28. 날씨 조각 · 착지 반동
+   ===================================================================== */
+const WEATHER = {
+  day: null,
+  sunset: null,
+  candy: { col: '#f9a8d4', vy: -1.1, size: .24 },
+  night: { col: '#fef08a', vy: .25, size: .18 },
+  aurora: { col: '#f8fafc', vy: -1.8, size: .2 },
+  inferno: { col: '#fb923c', vy: 1.6, size: .2 }
+};
+const WN = 90;
+const wxGeo = new THREE.BufferGeometry();
+{
+  const pts = new Float32Array(WN * 3);
+  for (let i = 0; i < pts.length; i++) pts[i] = rnd(-22, 22);
+  wxGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+}
+const wxPts = new THREE.Points(wxGeo, new THREE.PointsMaterial({ color: '#ffffff', size: .2, transparent: true, opacity: .8, depthWrite: false }));
+wxPts.frustumCulled = false;
+wxPts.visible = false;
+scene.add(wxPts);
+function updWeather(dt) {
+  const w = WEATHER[skyNow];
+  wxPts.visible = !!w && !!S.set.quality;
+  if (!wxPts.visible) return;
+  wxPts.material.color.set(w.col);
+  wxPts.material.size = w.size;
+  wxPts.position.set(P.x, P.y, P.z);
+  const a = wxGeo.attributes.position;
+  for (let i = 0; i < WN; i++) {
+    let y = a.getY(i) + w.vy * dt;
+    if (y < -20) y += 40; else if (y > 20) y -= 40;
+    a.setY(i, y);
+    a.setX(i, a.getX(i) + Math.sin(tNow + i) * dt * .5);
+    if (Math.abs(a.getX(i)) > 24) a.setX(i, rnd(-20, 20));
+  }
+  a.needsUpdate = true;
+}
+/* 착지하면 살짝 눌렸다 펴져요 */
+const SQUASH = { t: 0, air: false, vy: 0 };
+function updSquash(dt) {
+  if (SQUASH.air && P.grounded && SQUASH.vy < -8) SQUASH.t = .16;
+  SQUASH.air = !P.grounded; SQUASH.vy = P.vy;
+  SQUASH.t = Math.max(0, SQUASH.t - dt);
+  const k = SQUASH.t / .16;
+  avatar.scale.set(1 + k * .18, 1 - k * .22, 1 + k * .18);
+}
+
+/* =====================================================================
    13. 메시지 (사블록스)
    ===================================================================== */
 let booted = false;
@@ -4207,7 +5263,7 @@ function frame(now) {
     animAvatar(dt, sp, !P.grounded, now / 1000);
     updTrail(dt, run && sp > 2);
     updPet(dt);
-    for (const b of MT.bots) { const p = botPos(b, MT.t); b.m.position.set(p.x + 1.2, p.y, p.z + 1.2); const q = botPos(b, MT.t + .3); b.m.rotation.y = Math.atan2(-(q.x - p.x), -(q.z - p.z)); animAvatar(dt, 8, false, now / 1000 + b.fin); }
+    for (const b of MT.bots) updBot(b, dt, now);
     hudT -= dt; if (hudT <= 0) { hudT = .1; updHUD(); }
   } else {
     updWorld(dt);
@@ -4218,6 +5274,7 @@ function frame(now) {
   updPart(dt);
   updCamera(dt);
   updShake(dt);
+  updShadow(); updBeacon(); updScenery(dt); updWeather(dt); updSquash(dt);
   renderer.render(scene, camera);
 }
 function lerpAng(a, b, t) { return a + angDiff(a, b) * t; }
@@ -4256,7 +5313,6 @@ if (!inFrame) {
 }
 requestAnimationFrame(frame);
 
-{const _ib=die;die=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
 /* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
 if (window.SBXAD) { const adR = () => 250 + S.lvl * 40; SBXAD.mount({ game: 'toh', ib:{gain:m=>{const r=Math.round(adR()*m);S.coins+=r;saveNow();return '🪙 +'+r},lose:m=>{const r=Math.min(S.coins,Math.round(adR()*m));S.coins-=r;saveNow();return r?'🪙 -'+r:''}}, text: () => '🪙 ' + adR() + ' + 🔁 토큰 1개', give: () => { const r = adR(); S.coins += r; S.tokens = (S.tokens | 0) + 1; saveNow(); toast('🪙 +' + r + ' · 🔁 +1'); return '🪙 ' + r + ' + 🔁 토큰 1개!'; } }); }
 

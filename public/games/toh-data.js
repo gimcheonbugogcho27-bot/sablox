@@ -1,6 +1,6 @@
 /* =====================================================================
    지옥의 탑 (Tower of Hell) — 게임 데이터
-   구간 26종 · 탑 4종 · 원정 · 무한 탑 · 수호자 · 특기 · 공방 · 부적 · 펫 · 이벤트 · 주간 도전 · 장비 6종 · 변덕(뮤테이터) 5종 · 트레일 · 칭호 · 상점 · 미션 · 업적
+   구간 26종 · 탑 4종 · 원정 · 무한 탑 · 수호자 · 특기 · 공방 · 부적 · 펫 · 이벤트 · 주간 도전 · 장비 9종 · 변덕(뮤테이터) 5종 · 트레일 · 칭호 · 상점 · 미션 · 업적
    ===================================================================== */
 (function () {
   'use strict';
@@ -426,4 +426,97 @@
     { id: 'q_stk', n: '스티커 얻기', em: '📔', goals: [2, 5], coin: 300 }
   ];
   Object.assign(window.TOHD, { FXSLOTS, FXLIST, SECPAR, SECMEDAL, HBQUESTS });
+})();
+
+/* 새 구간 6종 · 구름 위 원정 · 서리 여왕 · 쉼터 제단 · 용암 추격 · 하늘 테마 */
+(function () {
+  'use strict';
+  const D = window.TOHD;
+  D.SECTIONS.push(
+    { id: 'sink', n: '가라앉는 발판', em: '🫠', hard: 3 },
+    { id: 'lift', n: '승강기 계단', em: '🛗', hard: 2 },
+    { id: 'phase', n: '점프 교대 발판', em: '🔁', hard: 4 },
+    { id: 'launch', n: '대포 발사대', em: '🚀', hard: 2 },
+    { id: 'saw', n: '톱날 길', em: '🪚', hard: 3 },
+    { id: 'maze', n: '갈림길 미로', em: '🧩', hard: 2 }
+  );
+  Object.assign(D.SECTIPS, {
+    sink: '밟으면 점점 가라앉아요. 착지하자마자 다음 발판으로!',
+    lift: '승강기가 아래에 왔을 때 타고, 꼭대기에서 앞으로 걸어 내려요.',
+    phase: '점프할 때마다 두 색이 번갈아 단단해져요. 제자리 점프는 조심!',
+    launch: '주황 발사대를 밟으면 다음 섬까지 날아가요. 손을 떼고 구경해요.',
+    saw: '톱날이 옆으로 비켰을 때 지나가거나 점프로 넘어요.',
+    maze: '벽의 열린 틈을 찾아가요. 빨간 낮은 벽은 뛰어넘어요.'
+  });
+  D.TEMPLATES.push(
+    { n: '놀이공원', em: '🎡', secs: ['launch', 'lift', 'saw', 'sink'], mu: [] },
+    { n: '두뇌 훈련', em: '🧠', secs: ['maze', 'phase', 'maze', 'switch', 'phase'], mu: [] },
+    { n: '구름 정거장', em: '☁️', secs: ['lift', 'launch', 'updraft', 'launch', 'lift'], mu: ['lowgrav'] }
+  );
+
+  /* 원정 6장: 새 구간이 차례로 나와요 */
+  const st = (id, n, secs, par, falls, mu) => ({ id, n, secs, par, falls, mu: mu || [] });
+  D.CHAPTERS.push({ id: 'c6', n: '구름 위의 성', em: '🏰', coin: 3200, stages: [
+    st('c6a', '하늘 승강장', ['lift', 'launch'], 60, 2), st('c6b', '톱날 정원', ['saw', 'maze', 'sink'], 80, 3),
+    st('c6c', '거울의 방', ['phase', 'maze', 'phase'], 90, 3), st('c6d', '성의 꼭대기', ['launch', 'saw', 'sink', 'phase', 'lift'], 140, 5)] });
+  D.GUARDIANS.push({ id: 'frost', n: '서리 여왕', em: '🧊', col: '#38bdf8', hp: 12, gap: 2.7, time: 220, coin: 2600, lvl: 12, atk: ['checker', 'cross', 'orb', 'ring'] });
+  D.ADVACHS.push({ id: 'a_st72', n: '구름 위의 정복자', k: 'stars', v: 72, coin: 6000 }, { id: 'a_bs5', n: '서리를 녹인 자', k: 'bosses', v: 5, coin: 3500 });
+
+  /* 쉼터 제단: 셋 중 하나를 골라 이번 라운드 동안 효과를 받아요 */
+  const BLESSINGS = [
+    { id: 'wind', n: '바람의 축복', em: '🍃', d: '이동 속도 +10%', k: 'speed', v: .1, col: '#4ade80' },
+    { id: 'leap', n: '도약의 축복', em: '🐇', d: '점프 힘 +8%', k: 'jump', v: .08, col: '#f472b6' },
+    { id: 'calm', n: '고요의 축복', em: '🕯️', d: '움직이는 장애물 -20%', k: 'slow', v: .2, col: '#c4b5fd' },
+    { id: 'gold', n: '황금의 축복', em: '💰', d: '구간 동전 +40%', k: 'coin', v: .4, col: '#fde047' },
+    { id: 'ward', n: '수호의 축복', em: '🛡️', d: '장애물을 한 번 막아 줘요', k: 'ward', v: 1, col: '#38bdf8' },
+    { id: 'wing', n: '날개의 축복', em: '🪽', d: '공중 점프 +1', k: 'air', v: 1, col: '#e0f2fe' },
+    { id: 'gift', n: '선물의 축복', em: '🎁', d: '장비 2개를 받아요', k: 'gear', v: 2, col: '#fb923c' },
+    { id: 'hour', n: '모래의 축복', em: '⏳', d: '남은 시간 +45초', k: 'time', v: 45, col: '#fbbf24' },
+    { id: 'curse', n: '위험한 거래', em: '💀', d: '장애물이 25% 빨라지고 구간 동전 2배', k: 'risk', v: 1, col: '#ef4444' }
+  ];
+
+  /* 용암 추격: 구간 수 · 처음 돌파 보상 */
+  const RUSH = {
+    secs: 16, startY: -16, base: .42, accel: .0065, gap: 26, freeze: 6, daily: 300, dailyNeed: 4,
+    marks: [{ n: 3, coin: 300 }, { n: 6, coin: 700 }, { n: 9, coin: 1200 }, { n: 12, coin: 2000 }, { n: 16, coin: 4000, title: '🌋 용암보다 빠른 자' }]
+  };
+
+  /* 하늘 테마: auto 는 탑 종류에 맞춰 바뀌어요 */
+  const SKIES = [
+    { id: 'auto', n: '탑에 맞추기', em: '🎨', price: 0 },
+    { id: 'sunset', n: '보라 노을', em: '🌇', price: 0, top: '#3b1e8a', mid: '#f9a8d4', low: '#f97316', cloud: '#fbcfe8' },
+    { id: 'day', n: '맑은 낮', em: '🌤️', price: 500, top: '#2563eb', mid: '#bae6fd', low: '#60a5fa', cloud: '#ffffff' },
+    { id: 'night', n: '별밤', em: '🌌', price: 1500, top: '#020617', mid: '#312e81', low: '#0f172a', cloud: '#6366f1', stars: 1 },
+    { id: 'aurora', n: '오로라', em: '🌠', price: 3000, top: '#04121f', mid: '#10b981', low: '#1e1b4b', cloud: '#5eead4', stars: 1 },
+    { id: 'candy', n: '솜사탕', em: '🍬', price: 2500, top: '#a78bfa', mid: '#fbcfe8', low: '#a5f3fc', cloud: '#fdf2f8' },
+    { id: 'inferno', n: '지옥 불길', em: '🔥', price: 4000, top: '#1c0505', mid: '#dc2626', low: '#450a0a', cloud: '#7f1d1d', stars: 1 }
+  ];
+  const MODESKY = { easy: 'day', challenge: 'sunset', daily: 'candy', pro: 'inferno', lava: 'inferno', practice: 'day', train: 'day', story: 'sunset', endless: 'night', boss: 'night', rival: 'day', license: 'day', forge: 'sunset', weekmap: 'aurora' };
+
+  /* 첫 등반 안내 (touch / key 글) */
+  const TUTSTEPS = [
+    { id: 'move', touch: '왼쪽 동그란 조이스틱을 밀어 걸어 보세요', key: 'W A S D 키로 걸어 보세요' },
+    { id: 'look', touch: '화면 빈 곳을 옆으로 밀어 시점을 돌려 보세요', key: '마우스로 끌어 시점을 돌려 보세요' },
+    { id: 'jump', touch: '오른쪽 초록 "점프" 버튼을 두 번 눌러 보세요', key: '스페이스로 두 번 점프해 보세요' },
+    { id: 'rest', touch: '노란 빛기둥이 서 있는 흰 쉼터까지 올라가요!', key: '노란 빛기둥이 서 있는 흰 쉼터까지 올라가요!' }
+  ];
+
+  /* 추가 업적 */
+  D.ACHS.push(
+    { id: 'fl15', n: '물 흐르듯', d: '흐름 15 달성', k: 'flow', v: 15, coin: 400 },
+    { id: 'fl35', n: '멈추지 않는 발', d: '흐름 35 달성', k: 'flow', v: 35, coin: 1200 },
+    { id: 'bl10', n: '제단 순례자', d: '축복 10번 받기', k: 'bless', v: 10, coin: 500 },
+    { id: 'lv9', n: '뜨거운 추격', d: '용암 추격 9구간', k: 'rush', v: 9, coin: 900 },
+    { id: 'cx32', n: '탑의 모든 길', d: '서로 다른 구간 32종 통과', k: 'kinds', v: 32, coin: 3000 }
+  );
+  D.GEARS.push(
+    { id: 'magnet', n: '동전 자석', em: '🧲', d: '14초 동안 멀리 있는 동전이 끌려와요', col: '#f87171' },
+    { id: 'stop', n: '정지 시계', em: '⏲️', d: '5초 동안 움직이는 장애물이 멈춰요', col: '#e2e8f0' },
+    { id: 'jet', n: '제트팩', em: '🛩️', d: '4초 동안 점프를 누르면 날아올라요', col: '#94a3b8' }
+  );
+  D.ACHS.push(
+    { id: 'ch1', n: '보물 발견', d: '보물 상자 1개 열기', k: 'chests', v: 1, coin: 200 },
+    { id: 'ch20', n: '보물 사냥꾼', d: '보물 상자 20개 열기', k: 'chests', v: 20, coin: 1200 }
+  );
+  Object.assign(D, { BLESSINGS, RUSH, SKIES, MODESKY, TUTSTEPS });
 })();
