@@ -1,0 +1,230 @@
+/* 다국어(ko/en/ja/es): 한국어 원문 → 번역 사전. 화면의 글자와 placeholder/title 등을 자동 번역해요. */
+(function () {
+  'use strict';
+  const LANGS = { ko: '한국어', en: 'English', ja: '日本語', es: 'Español' };
+  const D = {};
+  const add = (ko, en, ja, es) => { D[ko] = { en, ja, es }; };
+  /* 로그인·공통 */
+  add('SABLOX에 로그인', 'Log in to SABLOX', 'SABLOXにログイン', 'Inicia sesión en SABLOX');
+  add('로그인', 'Log in', 'ログイン', 'Entrar');
+  add('로그아웃', 'Log out', 'ログアウト', 'Salir');
+  add('회원가입', 'Sign up', '新規登録', 'Registrarse');
+  add('가입하기', 'Sign up', '登録する', 'Registrarse');
+  add('가입하고 즐겨보세요!', 'Join and have fun!', '登録して楽しもう！', '¡Únete y diviértete!');
+  add('계정이 없으신가요?', 'No account yet?', 'アカウントをお持ちでないですか？', '¿No tienes cuenta?');
+  add('이미 계정이 있으신가요?', 'Already have an account?', 'すでにアカウントがありますか？', '¿Ya tienes cuenta?');
+  add('아이디', 'Username', 'ユーザーID', 'Usuario');
+  add('아이디 (한글·영문·숫자)', 'Username (letters, numbers)', 'ユーザーID（文字・数字）', 'Usuario (letras, números)');
+  add('비밀번호', 'Password', 'パスワード', 'Contraseña');
+  add('비밀번호 확인', 'Confirm password', 'パスワード確認', 'Confirmar contraseña');
+  add('한 번 더 입력', 'Enter again', 'もう一度入力', 'Escríbela otra vez');
+  add('6자 이상', 'At least 6 characters', '6文字以上', 'Mínimo 6 caracteres');
+  add('닉네임', 'Nickname', 'ニックネーム', 'Apodo');
+  add('친구에게 보일 이름', 'Name shown to friends', '友達に見せる名前', 'Nombre que verán tus amigos');
+  add('한글·영문·숫자 2~16자', '2–16 letters or numbers', '2〜16文字の文字・数字', '2–16 letras o números');
+  add('이용약관', 'Terms of Service', '利用規約', 'Términos de uso');
+  add('개인정보 처리방침', 'Privacy Policy', 'プライバシーポリシー', 'Política de privacidad');
+  add('과', ' and ', 'と', ' y ');
+  add('에 동의해요 (만 14세 미만은 보호자 동의 필요)', ' — I agree (under 14: a parent or teacher must agree)', 'に同意します（14歳未満は保護者の同意が必要）', ' — acepto (menores de 14: se requiere permiso de un adulto)');
+  /* 로비 */
+  add('▶ 플레이', '▶ Play', '▶ プレイ', '▶ Jugar');
+  add('← 로비로', '← Lobby', '← ロビーへ', '← Lobby');
+  add('← 로비로 돌아가기', '← Back to lobby', '← ロビーに戻る', '← Volver al lobby');
+  add('로비로', 'Lobby', 'ロビーへ', 'Lobby');
+  add('소개', 'About', '紹介', 'Acerca de');
+  add('아바타', 'Avatar', 'アバター', 'Avatar');
+  add('아바타 꾸미기', 'Customize avatar', 'アバターを着替える', 'Personalizar avatar');
+  add('상점', 'Shop', 'ショップ', 'Tienda');
+  add('서버', 'Server', 'サーバー', 'Servidor');
+  add('친구', 'Friends', '友達', 'Amigos');
+  add('내 친구', 'My friends', 'マイフレンド', 'Mis amigos');
+  add('친구 추가', 'Add friend', '友達を追加', 'Añadir amigo');
+  add('받은 요청', 'Requests', '届いたリクエスト', 'Solicitudes');
+  add('닫기', 'Close', '閉じる', 'Cerrar');
+  add('저장', 'Save', '保存', 'Guardar');
+  add('취소', 'Cancel', 'キャンセル', 'Cancelar');
+  add('삭제', 'Delete', '削除', 'Eliminar');
+  add('처음으로', 'Back to start', '最初へ', 'Al inicio');
+  add('리스폰', 'Respawn', 'リスポーン', 'Reaparecer');
+  add('🎲 랜덤', '🎲 Random', '🎲 ランダム', '🎲 Aleatorio');
+  add('광고 보고 보상 받기', 'Watch an ad for a reward', '広告を見て報酬をもらう', 'Ver anuncio y ganar recompensa');
+  add('광고 보상', 'Ad reward', '広告報酬', 'Recompensa por anuncio');
+  add('IB 퀴즈', 'IB Quiz', 'IBクイズ', 'Quiz IB');
+  add('게임 고르기', 'Choose a game', 'ゲームを選ぶ', 'Elegir juego');
+  add('명', ' people', '人', ' personas');
+  add('명 · 접속', ' · online', '人 · オンライン', ' · en línea');
+  add('없음', 'None', 'なし', 'Ninguno');
+  add('영구', 'Permanent', '無期限', 'Permanente');
+  add('불러오는 중...', 'Loading...', '読み込み中...', 'Cargando...');
+  add('처리 중...', 'Working...', '処理中...', 'Procesando...');
+  add('저장했어요! 이제 게임에서 이 모습으로 나와요.', 'Saved! You will look like this in games.', '保存しました！ゲームでもこの姿で登場します。', '¡Guardado! Así te verás en los juegos.');
+  add('이 기기에서는 3D 미리보기를 켤 수 없어요. 저장하면 게임에서는 정상으로 보여요.', '3D preview is not available on this device. Saving will still work in games.', 'この端末では3Dプレビューを使えません。保存してもゲームでは正常に表示されます。', 'La vista previa 3D no está disponible en este dispositivo. Al guardar se verá bien en los juegos.');
+  /* 오류·알림 */
+  add('가입됐어요! 로그인해 주세요.', 'Signed up! Please log in.', '登録できました！ログインしてください。', '¡Registro listo! Inicia sesión.');
+  add('가입에 실패했어요.', 'Sign-up failed.', '登録に失敗しました。', 'No se pudo registrar.');
+  add('계정을 만드는 중...', 'Creating account...', 'アカウント作成中...', 'Creando cuenta...');
+  add('비밀번호 확인이 달라요.', 'Passwords do not match.', 'パスワード確認が一致しません。', 'Las contraseñas no coinciden.');
+  add('비밀번호는 6자 이상이어야 해요.', 'Password must be at least 6 characters.', 'パスワードは6文字以上にしてください。', 'La contraseña debe tener al menos 6 caracteres.');
+  add('아이디 또는 비밀번호가 맞지 않아요.', 'Wrong username or password.', 'IDまたはパスワードが違います。', 'Usuario o contraseña incorrectos.');
+  add('아이디는 한글·영문·숫자 2~16자로 입력하세요.', 'Username: 2–16 letters or numbers.', 'IDは2〜16文字の文字・数字で入力してください。', 'Usuario: 2–16 letras o números.');
+  add('아이디를 확인하세요.', 'Check your username.', 'IDを確認してください。', 'Revisa tu usuario.');
+  add('이용약관과 개인정보 처리방침에 동의해 주세요.', 'Please agree to the Terms and Privacy Policy.', '利用規約とプライバシーポリシーに同意してください。', 'Acepta los términos y la política de privacidad.');
+  add('프로필을 불러오지 못했어요. 잠시 후 다시 시도하세요.', 'Could not load your profile. Try again soon.', 'プロフィールを読み込めませんでした。しばらくしてからもう一度お試しください。', 'No se pudo cargar tu perfil. Inténtalo de nuevo.');
+  add('이 게임으로는 이동할 수 없어요.', 'You cannot join this game.', 'このゲームには移動できません。', 'No puedes unirte a este juego.');
+  add('이미 받았거나 받을 수 없어요.', 'Already claimed or not available.', 'すでに受け取ったか、受け取れません。', 'Ya reclamado o no disponible.');
+  add('퀴즈를 찾을 수 없어요.', 'Quiz not found.', 'クイズが見つかりません。', 'Quiz no encontrado.');
+  add('🎉 퀴즈를 올렸어요!', '🎉 Quiz published!', '🎉 クイズを公開しました！', '🎉 ¡Quiz publicado!');
+  add('불러오지 못했어요.', 'Could not load.', '読み込めませんでした。', 'No se pudo cargar.');
+  add('이 소식을 지울까요?', 'Delete this post?', 'このお知らせを削除しますか？', '¿Eliminar esta noticia?');
+  /* 게임 */
+  add('❄️ 4반의 눈게임', '❄️ Snow Park', '❄️ 4組の雪ゲーム', '❄️ Parque de nieve');
+  add('눈 내리는 마을에서 친구들과 눈싸움 대전! 방 코드로 모여 팀전까지 (3D)', 'Snowball battles with friends in a snowy town! Gather with a room code, even team matches (3D)', '雪の町で友達と雪合戦！ルームコードで集まってチーム戦も（3D）', '¡Batallas de bolas de nieve con amigos! Únete con un código de sala, incluso por equipos (3D)');
+  add('스피드 드로우', 'Speed Draw', 'スピードドロー', 'Dibujo veloz');
+  add('같은 주제를 제한 시간 안에 그리고, 서로 별점 투표로 겨루는 멀티플레이 그림 게임', 'Draw the same theme against the clock, then rate each other’s art with stars (multiplayer)', '同じお題を制限時間内に描き、星で投票し合うマルチプレイお絵かきゲーム', 'Dibuja el mismo tema contra el reloj y califícalo con estrellas (multijugador)');
+  add('스피드 키보드 탈출 3D', 'Speed Keyboard Escape 3D', 'スピードキーボード脱出3D', 'Escape de teclado veloz 3D');
+  add('키보드를 누르며 탈출하기', 'Escape by pressing keys', 'キーを押して脱出しよう', 'Escapa pulsando teclas');
+  add('게란을 훔치다', 'Steal an Egg', 'たまごを盗め', 'Roba un huevo');
+  add('알을 훔치고 부화시켜 키우기 (3D)', 'Steal eggs, hatch and raise them (3D)', '卵を盗んで孵化させて育てよう（3D）', 'Roba huevos, incúbalos y críalos (3D)');
+  add('RIVALS 3D', 'RIVALS 3D', 'RIVALS 3D', 'RIVALS 3D');
+  add('라운드형 3D 대결', 'Round-based 3D duels', 'ラウンド制3D対戦', 'Duelos 3D por rondas');
+  add('블록 블라스트', 'Block Blast', 'ブロックブラスト', 'Block Blast');
+  add('블록 퍼즐', 'Block puzzle', 'ブロックパズル', 'Puzle de bloques');
+  add('아무도 못 깨는 타워', 'Unbeatable Tower', '誰もクリアできないタワー', 'La torre imposible');
+  add('10층 점프맵', '10-floor obstacle course', '10階のジャンプマップ', 'Recorrido de 10 pisos');
+  add('피쉬 낚시왕', 'Fishing King', '釣りキング', 'Rey de la pesca');
+  add('낚싯대를 던져 물고기를 잡고 팔아 성장하기 (3D)', 'Cast your rod, catch fish and sell them to grow (3D)', '釣り竿を投げて魚を釣り、売って成長しよう（3D）', 'Lanza la caña, pesca y vende para crecer (3D)');
+  add('펫 타기 월드', 'Pet Ride World', 'ペットライドワールド', 'Mundo de mascotas');
+  add('알을 부화해 펫을 키우고 타고 날아요 (3D)', 'Hatch eggs, raise pets, ride and fly (3D)', '卵を孵して、ペットに乗って飛ぼう（3D）', 'Incuba huevos, cría mascotas, móntalas y vuela (3D)');
+  add('99일의 밤 (99 Nights)', '99 Nights', '99日の夜（99 Nights）', '99 Noches');
+  add('모닥불을 지키며 숲에서 99번의 밤 버티기 (3D)', 'Guard the campfire and survive 99 nights in the forest (3D)', 'たき火を守り、森で99夜を生き抜こう（3D）', 'Protege la hoguera y sobrevive 99 noches en el bosque (3D)');
+  add('동물에게 먹이 던지기', 'Throw Food to Animals', '動物にエサを投げよう', 'Lanza comida a los animales');
+  add('먹이를 멀리 던져 동물을 모으고 돈 벌기 (3D)', 'Throw food far, gather animals and earn money (3D)', 'エサを遠くに投げて動物を集めてお金を稼ごう（3D）', 'Lanza comida lejos, reúne animales y gana dinero (3D)');
+  add('좀비 아레나', 'Zombie Arena', 'ゾンビアリーナ', 'Arena zombi');
+  add('웨이브마다 몰려오는 좀비와 보스를 막아내요 (3D)', 'Fend off zombie waves and bosses (3D)', '押し寄せるゾンビとボスを撃退しよう（3D）', 'Detén oleadas de zombis y jefes (3D)');
+  add('지옥의 탑', 'Tower of Hell', '地獄の塔', 'Torre del infierno');
+  add('매번 새로 생기는 탑을 시간 안에 꼭대기까지! (3D)', 'A new tower every time — reach the top in time! (3D)', '毎回新しくできる塔を時間内に頂上まで！（3D）', '¡Una torre nueva cada vez: llega a la cima a tiempo! (3D)');
+  add('머더 미스터리', 'Murder Mystery', 'マーダーミステリー', 'Misterio de asesinato');
+  add('살인자·보안관·시민! 정체를 숨기고 끝까지 살아남기 (3D)', 'Murderer, sheriff or innocent! Hide your role and survive (3D)', '殺人者・保安官・市民！正体を隠して生き残ろう（3D）', '¡Asesino, sheriff o inocente! Oculta tu rol y sobrevive (3D)');
+  add('도어즈', 'Doors', 'ドアーズ', 'Puertas');
+  add('방을 지나 100번째 문까지! 괴물이 오면 옷장에 숨어요 (3D)', 'Pass the rooms to door 100! Hide in the closet when monsters come (3D)', '部屋を進んで100番目のドアまで！怪物が来たらクローゼットに隠れよう（3D）', '¡Llega a la puerta 100! Escóndete en el armario si viene un monstruo (3D)');
+  add('정원 가꾸기', 'Garden Grower', 'ガーデニング', 'Cultiva tu jardín');
+  add('씨앗을 심고 키워 수확해 팔고 밭을 넓혀요 (3D)', 'Plant seeds, harvest, sell and expand your field (3D)', '種をまいて育て、収穫して売り、畑を広げよう（3D）', 'Siembra, cosecha, vende y amplía tu huerto (3D)');
+  add('똥 장사 타이쿤', 'Poop Tycoon', 'ウンチ商売タイクーン', 'Magnate de caca');
+  add('하수구 친구들의 똥을 모아 팔고 부가티를 사요 (3D)', 'Collect and sell sewer friends’ poop, then buy a Bugatti (3D)', '下水道の友達のウンチを集めて売り、ブガッティを買おう（3D）', 'Recoge y vende caca de las alcantarillas y cómprate un Bugatti (3D)');
+  /* 시즌·스튜디오 */
+  add('선물 달력', 'Gift calendar', 'プレゼントカレンダー', 'Calendario de regalos');
+  add('크리스마스 선물 달력', 'Christmas gift calendar', 'クリスマスプレゼントカレンダー', 'Calendario de regalos navideño');
+  add('창작 스튜디오', 'Creator Studio', 'クリエイタースタジオ', 'Estudio creativo');
+  add('퀴즈 만들기', 'Make a quiz', 'クイズを作る', 'Crear quiz');
+  add('올리기', 'Publish', '公開する', 'Publicar');
+  add('나가기', 'Exit', '退出', 'Salir');
+  add('인기', 'Popular', '人気', 'Populares');
+  add('최신', 'Newest', '新着', 'Recientes');
+  add('퀴즈 목록으로', 'Back to quizzes', 'クイズ一覧へ', 'Volver a los quiz');
+  add('아직 퀴즈가 없어요. 첫 번째 퀴즈를 만들어 보세요!', 'No quizzes yet. Make the first one!', 'まだクイズがありません。最初のクイズを作ろう！', 'Aún no hay quiz. ¡Crea el primero!');
+  add('이 퀴즈를 지울까요?', 'Delete this quiz?', 'このクイズを削除しますか？', '¿Eliminar este quiz?');
+  add('제목을 적어 주세요.', 'Please enter a title.', 'タイトルを入力してください。', 'Escribe un título.');
+  add('문제를 1개 이상 추가해 주세요.', 'Add at least one question.', '問題を1つ以上追加してください。', 'Añade al menos una pregunta.');
+  add('빈 칸이 있어요. 문제와 보기 4개를 모두 채워 주세요.', 'Some fields are empty. Fill in the question and all 4 choices.', '空欄があります。問題と選択肢4つをすべて入力してください。', 'Hay campos vacíos. Completa la pregunta y las 4 opciones.');
+  add('결과 저장 중...', 'Saving result...', '結果を保存中...', 'Guardando resultado...');
+  add('오늘 선물 받기', 'Claim today’s gift', '今日のプレゼントを受け取る', 'Reclamar el regalo de hoy');
+  add('오늘 선물은 받았어요', 'Today’s gift claimed', '今日のプレゼントは受け取り済み', 'Regalo de hoy reclamado');
+  add('이벤트 기간이 아니에요', 'Not during the event', 'イベント期間外です', 'Fuera del periodo del evento');
+  /* 튜토리얼·안전 (live.js) */
+  add('❓ 도움말', '❓ Help', '❓ ヘルプ', '❓ Ayuda');
+  add('📲 앱 설치', '📲 Install app', '📲 アプリをインストール', '📲 Instalar app');
+  add('건너뛰기', 'Skip', 'スキップ', 'Omitir');
+  add('다음', 'Next', '次へ', 'Siguiente');
+  add('시작하기!', 'Let’s go!', 'はじめよう！', '¡Vamos!');
+  add('게임 고르기', 'Pick a game', 'ゲームを選ぶ', 'Elige un juego');
+  add('로비에서 마음에 드는 게임을 눌러 보세요. 소개를 보고 ▶ 플레이를 누르면 시작해요.', 'Tap a game you like in the lobby. Read the intro, then press ▶ Play.', 'ロビーで気に入ったゲームをタップ。紹介を見て ▶ プレイを押すと始まります。', 'Toca un juego en el lobby. Lee la descripción y pulsa ▶ Jugar.');
+  add('아바타 꾸미기', 'Style your avatar', 'アバターを着替える', 'Personaliza tu avatar');
+  add('위쪽 "아바타"에서 모자·옷·날개를 입혀 나만의 캐릭터를 만들어요. 게임 속에서도 그대로 보여요.', 'Use "Avatar" at the top to add hats, clothes and wings. You look the same in games.', '上の「アバター」で帽子・服・翼を着せて、自分だけのキャラクターを作ろう。ゲーム内でも同じ姿です。', 'Con "Avatar" arriba añade sombreros, ropa y alas. Te verás igual en los juegos.');
+  add('친구와 함께', 'Play with friends', '友達と一緒に', 'Juega con amigos');
+  add('"친구 추가"로 친구를 찾으면, 접속 중인 친구의 게임에 바로 "함께하기"로 들어갈 수 있어요.', 'Find friends with "Add friend", then join an online friend’s game with "Join".', '「友達を追加」で友達を探すと、オンラインの友達のゲームに「一緒に遊ぶ」ですぐ入れます。', 'Busca amigos con "Añadir amigo" y únete a su juego con "Unirse".');
+  add('로벅스 모으기', 'Collect Robux', 'ロバックスを集めよう', 'Consigue Robux');
+  add('출석, 선물 달력, 퀴즈 풀기, 게임 플레이로 R$를 모아 아이템을 사요.', 'Earn R$ from daily visits, the gift calendar, quizzes and playing, then buy items.', '出席・プレゼントカレンダー・クイズ・プレイでR$を集めてアイテムを買おう。', 'Gana R$ con asistencia, calendario, quiz y jugando, y compra objetos.');
+  add('안전하게 놀기', 'Play safe', '安全に遊ぼう', 'Juega seguro');
+  add('이상한 말이나 그림을 보면 🚩 신고를 눌러요. 개인정보(전화번호·주소)는 절대 말하지 않아요.', 'See something wrong? Press 🚩 to report. Never share personal info (phone, address).', '変な言葉や絵を見たら🚩で通報。個人情報（電話番号・住所）は絶対に教えないでね。', '¿Algo raro? Pulsa 🚩 para reportar. Nunca compartas datos personales (teléfono, dirección).');
+  add('🚩 신고하기', '🚩 Report', '🚩 通報する', '🚩 Reportar');
+  add('허위 신고는 제재받을 수 있어요. 선생님(관리자)이 확인해요.', 'False reports may be penalized. An admin will review it.', '虚偽の通報は処分される場合があります。管理者が確認します。', 'Los reportes falsos pueden sancionarse. Un administrador lo revisará.');
+  add('욕설·괴롭힘', 'Insults / bullying', '暴言・いじめ', 'Insultos / acoso');
+  add('부적절한 그림·내용', 'Inappropriate content', '不適切な絵・内容', 'Contenido inapropiado');
+  add('개인정보 노출', 'Personal info exposed', '個人情報の公開', 'Datos personales expuestos');
+  add('사기·해킹 시도', 'Scam / hacking', '詐欺・ハッキング', 'Estafa / hackeo');
+  add('기타', 'Other', 'その他', 'Otro');
+  add('자세한 내용 (선택)', 'Details (optional)', '詳しい内容（任意）', 'Detalles (opcional)');
+  add('신고 보내기', 'Send report', '通報を送る', 'Enviar reporte');
+  add('✅ 신고를 보냈어요. 고마워요!', '✅ Report sent. Thank you!', '✅ 通報を送りました。ありがとう！', '✅ Reporte enviado. ¡Gracias!');
+  add('오늘은 더 신고할 수 없어요.', 'You cannot report any more today.', '今日はこれ以上通報できません。', 'Hoy no puedes reportar más.');
+  add('신고하지 못했어요.', 'Could not send the report.', '通報できませんでした。', 'No se pudo enviar el reporte.');
+  add('📜 이용약관 · 개인정보 안내', '📜 Terms & Privacy', '📜 利用規約・プライバシー', '📜 Términos y privacidad');
+  add('위 내용을 읽었고 동의해요', 'I have read and agree', '上記を読んで同意します', 'He leído y acepto');
+  add('동의하고 시작하기', 'Agree and start', '同意してはじめる', 'Aceptar y empezar');
+  add('🔗 링크 복사', '🔗 Copy link', '🔗 リンクをコピー', '🔗 Copiar enlace');
+  add('🔗 링크를 복사했어요!', '🔗 Link copied!', '🔗 リンクをコピーしました！', '🔗 ¡Enlace copiado!');
+  add('브라우저 메뉴의 "홈 화면에 추가"를 눌러요', 'Use "Add to Home Screen" in your browser menu', 'ブラウザのメニューから「ホーム画面に追加」を押してね', 'Usa "Añadir a pantalla de inicio" en el menú del navegador');
+  add('▶ 게임 하러 가기', '▶ Go play', '▶ ゲームへ', '▶ Ir a jugar');
+  /* 정규식 패턴 */
+  const P = [
+    [/^(\d+)문제 · /, { en: '$1 questions · ', ja: '$1問 · ', es: '$1 preguntas · ' }],
+    [/^만든이 (.+)$/, { en: 'By $1', ja: '作成者 $1', es: 'Por $1' }],
+    [/^🎄 (.+)·12\/31까지$/, { en: '🎄 $1 · until 12/31', ja: '🎄 $1・12/31まで', es: '🎄 $1 · hasta el 31/12' }]
+  ];
+
+  const store = (() => { try { return localStorage; } catch (e) { return { getItem() { return null; }, setItem() {} }; } })();
+  const detect = () => { const n = (navigator.language || 'ko').slice(0, 2).toLowerCase(); return LANGS[n] ? n : 'en'; };
+  let cur = store.getItem('sablox_lang'); if (!LANGS[cur]) cur = detect();
+  const orig = new WeakMap(), lastSet = new WeakMap(), origAttr = new WeakMap(), ATTRS = ['placeholder', 'title', 'alt', 'aria-label'];
+  const HAS = /[가-힣]/;
+
+  function tr(s) {
+    if (cur === 'ko' || !s) return s;
+    const t = s.trim(); if (!HAS.test(t)) return s;
+    let r = D[t] && D[t][cur];
+    if (!r) for (const [re, o] of P) if (re.test(t)) { r = t.replace(re, o[cur]); break; }
+    if (!r) return s;
+    return s.replace(t, r);
+  }
+  function node(n) {
+    if (n.nodeType === 3) {
+      const p = n.parentNode; if (p && /^(SCRIPT|STYLE|TEXTAREA)$/.test(p.nodeName)) return;
+      if (!orig.has(n) || (lastSet.has(n) && n.nodeValue !== lastSet.get(n))) { if (!HAS.test(n.nodeValue)) { orig.delete(n); lastSet.delete(n); return; } orig.set(n, n.nodeValue); }
+      const o = orig.get(n); const v = cur === 'ko' ? o : tr(o); if (n.nodeValue !== v) n.nodeValue = v; lastSet.set(n, n.nodeValue);
+      return;
+    }
+    if (n.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(n.nodeName)) return;
+    ATTRS.forEach(a => {
+      if (!n.hasAttribute(a)) return;
+      let m = origAttr.get(n); if (!m) { m = {}; origAttr.set(n, m); }
+      if (!(a in m)) { const v = n.getAttribute(a); if (!HAS.test(v)) return; m[a] = v; }
+      const v = cur === 'ko' ? m[a] : tr(m[a]); if (n.getAttribute(a) !== v) n.setAttribute(a, v);
+    });
+    n.childNodes.forEach(node);
+  }
+  let queued = false;
+  const obs = new MutationObserver(ms => {
+    if (queued) return; queued = true;
+    requestAnimationFrame(() => { queued = false; obs.takeRecords(); ms.forEach(m => { if (m.type === 'childList') m.addedNodes.forEach(n => node(n)); else node(m.target); }); obs.takeRecords(); });
+  });
+  function run(root) { node(root || document.body); obs.takeRecords(); }
+  obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+
+  function set(l) {
+    if (!LANGS[l]) return; cur = l; store.setItem('sablox_lang', l); I18N.lang = l;
+    document.documentElement.lang = l; run(); document.querySelectorAll('.sbx-lang').forEach(s => { s.value = l; });
+  }
+  function picker() {
+    const s = document.createElement('select'); s.className = 'sbx-lang'; s.setAttribute('aria-label', 'Language');
+    s.style.cssText = 'background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer';
+    Object.keys(LANGS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = '🌐 ' + LANGS[k]; o.style.color = '#000'; s.appendChild(o); });
+    s.value = cur; s.onchange = () => set(s.value); return s;
+  }
+  function mount() {
+    const st = document.createElement('style'); st.textContent = 'body:has(#game:not(.hidden)) .sbx-lang{display:none!important}'; document.head.appendChild(st);
+    if (!document.querySelector('.sbx-lang')) { const p = picker(); p.style.cssText += ';position:fixed;bottom:10px;left:10px;z-index:9000'; document.body.appendChild(p); }
+  }
+  window.I18N = { lang: cur, set, tr, LANGS, add, picker };
+  const go = () => { mount(); document.documentElement.lang = cur; run(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();
