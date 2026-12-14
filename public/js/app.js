@@ -403,15 +403,16 @@
         const st = document.createElement('style'); st.id = 'sbx-intro-css';
         st.textContent = '#sbx-intro{position:absolute;inset:0;z-index:2147483000;background:radial-gradient(60% 60% at 50% 45%,#2a3a6b,#0b0f1e);display:flex;align-items:center;justify-content:center;gap:0;opacity:1;transition:opacity .5s ease;cursor:pointer}'
           + '#sbx-intro.out{opacity:0;pointer-events:none}'
-          + '#sbx-intro img{width:min(22vw,120px);height:auto;filter:drop-shadow(0 0 18px rgba(125,111,252,.8));animation:sbxSpin 1.5s cubic-bezier(.45,.05,.3,1) both,sbxSlide .7s .95s ease-out both}'
-          + '#sbx-intro b{font:900 min(9vw,52px)/1 system-ui,"Pretendard",sans-serif;letter-spacing:.14em;background:linear-gradient(90deg,#fff,#7dd3fc,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;max-width:0;overflow:hidden;white-space:nowrap;opacity:0;animation:sbxText .8s 1.0s ease-out both}'
+          + '#sbx-intro img{width:min(22vw,120px);height:auto;filter:drop-shadow(0 0 18px rgba(125,111,252,.8));animation:sbxSpin 1.5s cubic-bezier(.45,.05,.3,1) both;position:relative;z-index:2;margin-right:clamp(10px,2.4vw,22px)}'
+          + '#sbx-intro .w{display:block;overflow:hidden;font:900 min(9vw,52px)/1.15 system-ui,"Pretendard",sans-serif;letter-spacing:.14em;max-width:0;animation:sbxW .9s 1s cubic-bezier(.2,.7,.2,1) both}'
+          + '#sbx-intro b{display:block;white-space:nowrap;padding-right:.14em;background:linear-gradient(90deg,#fff,#7dd3fc,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;transform:translateX(-105%);animation:sbxIn .9s 1s cubic-bezier(.2,.7,.2,1) both}'
           + '@keyframes sbxSpin{0%{transform:rotateY(0) scale(.4);opacity:0}15%{opacity:1}100%{transform:rotateY(1080deg) scale(1)}}'
-          + '@keyframes sbxSlide{from{margin-right:0}to{margin-right:clamp(10px,2.4vw,22px)}}'
-          + '@keyframes sbxText{from{max-width:0;opacity:0;transform:translateX(-14px)}to{max-width:70vw;opacity:1;transform:none}}';
+          + '@keyframes sbxW{from{max-width:0}to{max-width:5.2em}}'
+          + '@keyframes sbxIn{from{transform:translateX(-105%)}to{transform:none}}';
         document.head.appendChild(st);
       }
       const o = document.createElement('div'); o.id = 'sbx-intro';
-      o.innerHTML = '<img src="/img/logo.svg" alt=""><b>SABLOX</b>';
+      o.innerHTML = '<img src="/img/logo.svg" alt=""><span class="w"><b>SABLOX</b></span>';
       host.appendChild(o);
       const end = () => { o.classList.add('out'); setTimeout(() => o.remove(), 600); };
       o.onclick = end; setTimeout(end, 2500);
