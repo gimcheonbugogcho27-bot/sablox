@@ -10,7 +10,7 @@
   /* ---------- 플레이어 오버레이 ---------- */
   function play(map, title, mode, cb) {
     const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:10001;background:#000';
-    const f = document.createElement('iframe'); f.src = '/games/mapplay.html?v=3'; f.style.cssText = 'width:100%;height:100%;border:0'; f.allow = 'fullscreen'; ov.appendChild(f); document.body.appendChild(ov);
+    const f = document.createElement('iframe'); f.src = '/games/mapplay.html?v=4'; f.style.cssText = 'width:100%;height:100%;border:0'; f.allow = 'fullscreen'; ov.appendChild(f); document.body.appendChild(ov);
     const close = () => { window.removeEventListener('message', on); ov.remove(); };
     const on = e => {
       if (e.source !== f.contentWindow) return; const d = e.data || {};
