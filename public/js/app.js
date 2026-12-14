@@ -20,7 +20,8 @@
     { key: 'mm2', title: '머더 미스터리', desc: '살인자·보안관·시민! 정체를 숨기고 끝까지 살아남기 (3D)' },
     { key: 'doors', title: '도어즈', desc: '방을 지나 100번째 문까지! 괴물이 오면 옷장에 숨어요 (3D)' },
     { key: 'garden', title: '정원 가꾸기', desc: '씨앗을 심고 키워 수확해 팔고 밭을 넓혀요 (3D)' },
-    { key: 'poop', title: '똥 장사 타이쿤', desc: '하수구 친구들의 똥을 모아 팔고 부가티를 사요 (3D)' }
+    { key: 'poop', title: '똥 장사 타이쿤', desc: '하수구 친구들의 똥을 모아 팔고 부가티를 사요 (3D)' },
+    { key: 'icetag', title: '🧊 얼음땡', desc: '술래에게 잡히면 얼어요! 친구를 곁에 머물러 녹이고 3라운드 점수를 겨뤄요 (3D)' }
   ];
   const EMAIL_DOMAIN = 'sablox.invalid';
 
