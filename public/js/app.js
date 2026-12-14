@@ -625,7 +625,7 @@
     await start();
   }
   /* ---------- 셧다운제: 한국시간 12:25 전에는 관리자만 이용 (서버 시간 기준, 기기 시계 무관) ---------- */
-  let sdOff = 0, sdUntil = 0, sdLocked = false, sdTimer = null, sdBan = null, sdEnd = '12:25';
+  let sdOff = 0, sdUntil = 0, sdLocked = false, sdTimer = null, sdBan = null, sdEnd = '12:25', sdRev = null;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function sdOverlay() {
     let o = $('shutdown');
@@ -660,6 +660,7 @@
       const { data, error } = await sb.rpc('sablox_shutdown');
       if (error || !data) return;
       sdOff = Number(data.now) - Date.now(); sdUntil = Number(data.until); if (data.end) sdEnd = data.end;
+      if (data.rev != null) { if (sdRev === null) sdRev = Number(data.rev); else if (Number(data.rev) !== sdRev) { sdRev = Number(data.rev); location.reload(); return; } } // 관리자가 '전체 새로고침'을 누르면 모두 새로고침
       const was = sdLocked || !!sdBan;
       sdLocked = !!data.locked && !isAdmin();
       sdBan = data.ban && !isAdmin() ? { until: data.ban.until == null ? null : Number(data.ban.until), reason: data.ban.reason || '' } : null;
@@ -697,6 +698,12 @@
       if (s < 0 || e < 0 || s > 1439 || e > 1439) return msg('ab-msg', '시간을 확인해 주세요.');
       const r = await sb.rpc('shutdown_set', { p_enabled: $('sd-on').checked, p_start: s, p_end: e });
       msg('ab-msg', r.error ? '저장 실패: ' + r.error.message : '셧다운 설정을 저장했어요. (학생들은 5초 안에 반영)'); sdCheck();
+    };
+    $('ab-reload').onclick = async () => {
+      if (!confirm('접속 중인 모든 사용자의 화면을 새로고침할까요?\n(게임 중이던 학생도 5초 안에 새로고침돼요)')) return;
+      const r = await sb.rpc('force_reload');
+      if (r.error) return msg('ab-msg', '실패: ' + r.error.message);
+      sdRev = Number(r.data); msg('ab-msg', '전체 새로고침을 보냈어요. 5초 안에 모두 새 버전으로 바뀌어요.');
     };
     $('ab-close').onclick = () => { $('ban-box').style.display = 'none'; };
     $('ab-find').oninput = abFill;
