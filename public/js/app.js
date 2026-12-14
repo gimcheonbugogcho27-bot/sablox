@@ -625,7 +625,7 @@
     await start();
   }
   /* ---------- 셧다운제: 한국시간 12:25 전에는 관리자만 이용 (서버 시간 기준, 기기 시계 무관) ---------- */
-  let sdOff = 0, sdUntil = 0, sdLocked = false, sdTimer = null, sdBan = null;
+  let sdOff = 0, sdUntil = 0, sdLocked = false, sdTimer = null, sdBan = null, sdEnd = '12:25';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function sdOverlay() {
     let o = $('shutdown');
@@ -649,7 +649,7 @@
       if (sdBan.until && sdBan.until <= now) sdCheck();
     } else {
       q('#sd-ic').textContent = '🌙'; q('#sd-h').textContent = '지금은 SABLOX 이용 시간이 아니에요';
-      q('#sd-p').textContent = '한국 시간 낮 12시 25분부터 이용할 수 있어요.';
+      q('#sd-p').textContent = '한국 시간 ' + sdEnd + '부터 이용할 수 있어요.';
       q('#sd-left').textContent = '남은 시간 ' + fmtLeft(sdUntil - now);
       if (sdUntil <= now) sdCheck();
     }
@@ -659,7 +659,7 @@
     try {
       const { data, error } = await sb.rpc('sablox_shutdown');
       if (error || !data) return;
-      sdOff = Number(data.now) - Date.now(); sdUntil = Number(data.until);
+      sdOff = Number(data.now) - Date.now(); sdUntil = Number(data.until); if (data.end) sdEnd = data.end;
       const was = sdLocked || !!sdBan;
       sdLocked = !!data.locked && !isAdmin();
       sdBan = data.ban && !isAdmin() ? { until: data.ban.until == null ? null : Number(data.ban.until), reason: data.ban.reason || '' } : null;
@@ -690,6 +690,14 @@
   function abSel() { const id = $('ab-user').value; const u = abUsers.find(x => x.id === id); if (!u) msg('ab-msg', '목록에서 계정을 골라 주세요.'); return u; }
   function bindAcctBan() {
     $('btn-ban').onclick = () => { $('ban-box').style.display = 'flex'; msg('ab-msg', '불러오는 중...'); abLoad().then(() => { if (!$('ab-msg').textContent.startsWith('목록')) msg('ab-msg', ''); }); };
+    const sdFill = async () => { const { data } = await sb.rpc('shutdown_get'); if (!data) return; $('sd-on').checked = !!data.enabled; const f = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); $('sd-s').value = f(data.start_min); $('sd-e').value = f(data.end_min); };
+    $('btn-ban').addEventListener('click', sdFill);
+    $('sd-save').onclick = async () => {
+      const p = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); return m ? (+m[1]) * 60 + (+m[2]) : -1; }, s = p($('sd-s').value), e = p($('sd-e').value);
+      if (s < 0 || e < 0 || s > 1439 || e > 1439) return msg('ab-msg', '시간을 확인해 주세요.');
+      const r = await sb.rpc('shutdown_set', { p_enabled: $('sd-on').checked, p_start: s, p_end: e });
+      msg('ab-msg', r.error ? '저장 실패: ' + r.error.message : '셧다운 설정을 저장했어요. (학생들은 5초 안에 반영)'); sdCheck();
+    };
     $('ab-close').onclick = () => { $('ban-box').style.display = 'none'; };
     $('ab-find').oninput = abFill;
     $('ab-do').onclick = async () => {
