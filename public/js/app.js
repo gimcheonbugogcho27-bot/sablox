@@ -1231,7 +1231,7 @@
     }
     sb = window.supabase.createClient(cfg.url, cfg.key);
     if (cfg.relay && window.SABLOX_RELAY_API) window.SABLOX_RELAY_API.install(sb); // 교실 중계 서버로 접속한 경우 멀티플레이는 중계 서버를 사용
-    window.SABLOX_CORE = { sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } } };
+    window.SABLOX_CORE = { avatar: () => avatar, sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } } };
     bindEvents();
     start();
   }

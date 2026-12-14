@@ -10,11 +10,11 @@
   /* ---------- 플레이어 오버레이 ---------- */
   function play(map, title, mode, cb) {
     const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:10001;background:#000';
-    const f = document.createElement('iframe'); f.src = '/games/mapplay.html?v=2'; f.style.cssText = 'width:100%;height:100%;border:0'; f.allow = 'fullscreen'; ov.appendChild(f); document.body.appendChild(ov);
+    const f = document.createElement('iframe'); f.src = '/games/mapplay.html?v=3'; f.style.cssText = 'width:100%;height:100%;border:0'; f.allow = 'fullscreen'; ov.appendChild(f); document.body.appendChild(ov);
     const close = () => { window.removeEventListener('message', on); ov.remove(); };
     const on = e => {
       if (e.source !== f.contentWindow) return; const d = e.data || {};
-      if (d.type === 'sablox-map-ready') f.contentWindow.postMessage({ type: 'sablox-map-load', map, title, mode }, '*');
+      if (d.type === 'sablox-map-ready') f.contentWindow.postMessage({ type: 'sablox-map-load', map, title, mode, avatar: C().avatar && C().avatar() }, '*');
       else if (d.type === 'sablox-map-done') { cb && cb(d.ms, close); }
       else if (d.type === 'sablox-map-exit') close();
     };

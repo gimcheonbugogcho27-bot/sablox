@@ -28,6 +28,8 @@ canvas{display:block;width:100%;height:100%}
 <button id="jump">JUMP</button>
 <div id="end"><div><b style="font-size:24px">🎉 도착!</b><span id="endt"></span><button id="again">다시 하기</button><button id="out" class="g">나가기</button></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/js/avatar-items.js?v=6"></script>
+<script src="/games/sbxlib.js?v=3"></script>
 <script>
 (function () {
   'use strict';
@@ -44,8 +46,7 @@ canvas{display:block;width:100%;height:100%}
   addEventListener('resize', size); size();
 
   let cells = null, world = null, lavaMats = [], title = '', mode = 'play', plats = [], spinners = [], gt = 0, theme = 0, fx = null;
-  const me = new THREE.Group(); const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.5), new THREE.MeshLambertMaterial({ color: '#6d5efc' })); body.position.y = 0.75;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), new THREE.MeshLambertMaterial({ color: '#fcd34d' })); head.position.y = 1.5; me.add(body, head); scene.add(me);
+  const me = SBX.mkChar(0.7, THREE); me.scale.setScalar(0.75); SBX.dress(THREE, me); scene.add(me);
   const P = { x: 0, y: 0, z: 0, vy: 0, grounded: false, coyote: 0, yaw: 0, pitch: 0.45, face: 0 };
   let respawn = { x: 0, y: 0, z: 0 }, startT = 0, done = false, running = false, lastCp = -1;
 
@@ -132,7 +133,7 @@ canvas{display:block;width:100%;height:100%}
     let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y;
     const m = Math.hypot(ix, iz); if (m > 1) { ix /= m; iz /= m; }
     const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = ix * cy + iz * sy, wz = -ix * sy + iz * cy, sp = 7.5;
-    if (m > 0.05) P.face = Math.atan2(wx, wz);
+    if (m > 0.05) P.face = Math.atan2(wx, wz); P.spd = m > 0.05 && P.grounded ? sp : 0;
     const tryMove = (nx, nz) => { if (cornersTop(nx, nz) <= P.y + STEP) { P.x = nx; P.z = nz; } };
     tryMove(P.x + wx * sp * dt, P.z); tryMove(P.x, P.z + wz * sp * dt);
     const gh = cornersTop(P.x, P.z);
@@ -160,6 +161,7 @@ canvas{display:block;width:100%;height:100%}
     requestAnimationFrame(loop); const dt = Math.min(0.033, (now - last) / 1000); last = now;
     if (!running) return;
     if (!done) { step(dt); $('time').textContent = ((now - startT) / 1000).toFixed(1) + 's'; }
+    if (me.userData.walk) me.userData.walk(dt, P.spd || 0);
     me.position.set(P.x, P.y, P.z); me.rotation.y += (((P.face - me.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 12);
     const d = 9, cx = P.x + Math.sin(P.yaw) * Math.cos(P.pitch) * d, cz = P.z + Math.cos(P.yaw) * Math.cos(P.pitch) * d, cyy = P.y + 1.2 + Math.sin(P.pitch) * d;
     cam.position.set(cx, cyy, cz); cam.lookAt(P.x, P.y + 1, P.z);
@@ -171,7 +173,7 @@ canvas{display:block;width:100%;height:100%}
 
   addEventListener('message', e => {
     const d = e.data || {}; if (d.type !== 'sablox-map-load' || !d.map || !Array.isArray(d.map.cells) || d.map.cells.length !== N * N) return;
-    title = d.title || ''; mode = d.mode || 'play'; $('title').textContent = (mode === 'test' ? '🧪 ' : '') + title; P.yaw = 0.8; build(d.map); running = true;
+    if (d.avatar) SBX.setAvatar(d.avatar); title = d.title || ''; mode = d.mode || 'play'; $('title').textContent = (mode === 'test' ? '🧪 ' : '') + title; P.yaw = 0.8; build(d.map); running = true;
   });
   window.__dbg = { P, get plats() { return plats; }, get gt() { return gt; }, step, build, get done() { return done; }, setKeys: k => Object.assign(keys, k), get respawn() { return respawn; }, tick: (n) => { for (let i = 0; i < n; i++) step(1 / 60); } , run: () => { running = true; } };
   post({ type: 'sablox-map-ready' });
