@@ -222,6 +222,45 @@
   add('🎨 다시 제출했어요', '🎨 Resubmitted', '🎨 再提出しました', '🎨 Reenviado');
   add('⋯ 더보기', '⋯ More', '⋯ もっと見る', '⋯ Más');
   add('▲ 접기', '▲ Less', '▲ 閉じる', '▲ Menos');
+  add('🗺 맵 만들기', '🗺 Map maker', '🗺 マップ作り', '🗺 Crear mapa');
+  add('🗺 나만의 점프맵', '🗺 My Jump Maps', '🗺 みんなのジャンプマップ', '🗺 Mapas de salto');
+  add('➕ 새 맵 만들기', '➕ Make a new map', '➕ 新しいマップを作る', '➕ Crear mapa nuevo');
+  add('🔥 인기', '🔥 Popular', '🔥 人気', '🔥 Populares');
+  add('🆕 최신', '🆕 Newest', '🆕 新着', '🆕 Recientes');
+  add('아직 맵이 없어요. 첫 번째 맵을 만들어 보세요!', 'No maps yet. Make the first one!', 'まだマップがありません。最初のマップを作ろう！', 'Aún no hay mapas. ¡Crea el primero!');
+  add('맵을 불러오지 못했어요.', 'Could not load the map.', 'マップを読み込めませんでした。', 'No se pudo cargar el mapa.');
+  add('이 맵을 지울까요?', 'Delete this map?', 'このマップを削除しますか？', '¿Eliminar este mapa?');
+  add('⭐ 별점을 남겼어요!', '⭐ Rating saved!', '⭐ 評価しました！', '⭐ ¡Valoración guardada!');
+  add('별점을 줄 수 없어요.', 'You cannot rate this map.', '評価できません。', 'No puedes valorar este mapa.');
+  add('🎉 클리어!', '🎉 Cleared!', '🎉 クリア！', '🎉 ¡Superado!');
+  add('🛠 맵 만들기', '🛠 Map editor', '🛠 マップエディタ', '🛠 Editor de mapas');
+  add('← 목록', '← List', '← 一覧', '← Lista');
+  add('🧱 블록', '🧱 Block', '🧱 ブロック', '🧱 Bloque');
+  add('🔥 용암', '🔥 Lava', '🔥 溶岩', '🔥 Lava');
+  add('🟢 스프링', '🟢 Spring', '🟢 スプリング', '🟢 Resorte');
+  add('🚩 체크포인트', '🚩 Checkpoint', '🚩 チェックポイント', '🚩 Punto de control');
+  add('▶ 시작', '▶ Start', '▶ スタート', '▶ Inicio');
+  add('🏁 도착', '🏁 Finish', '🏁 ゴール', '🏁 Meta');
+  add('🧽 지우개', '🧽 Eraser', '🧽 消しゴム', '🧽 Borrador');
+  add('높이', 'Height', '高さ', 'Altura'); add('색', 'Color', '色', 'Color');
+  add('칸을 누르거나 쓸어서 그려요. 점프로 올라갈 수 있는 높이 차이는 2칸까지! ▶ 시작은 1개, 🏁 도착은 1~3개.', 'Tap or swipe cells to draw. You can jump up at most 2 levels! 1 ▶ Start and 1–3 🏁 Finish.', 'マスをタップかなぞって描きます。ジャンプで登れる高さは2段まで！▶スタートは1つ、🏁ゴールは1〜3つ。', 'Toca o desliza para dibujar. ¡Se puede saltar hasta 2 niveles! 1 ▶ Inicio y 1–3 🏁 Meta.');
+  add('📋 예제', '📋 Example', '📋 サンプル', '📋 Ejemplo');
+  add('🗑 비우기', '🗑 Clear', '🗑 クリア', '🗑 Vaciar');
+  add('🧪 테스트 플레이', '🧪 Test play', '🧪 テストプレイ', '🧪 Probar');
+  add('맵 이름 (24자)', 'Map name (24 chars)', 'マップ名（24文字）', 'Nombre del mapa (24)');
+  add('🚀 올리기 (먼저 테스트 클리어!)', '🚀 Publish (clear it in a test first!)', '🚀 公開（まずテストでクリア！）', '🚀 Publicar (¡supéralo en prueba primero!)');
+  add('🚀 올리기', '🚀 Publish', '🚀 公開する', '🚀 Publicar');
+  add('먼저 🧪 테스트 플레이로 직접 클리어해 주세요.', 'Clear it yourself in 🧪 Test play first.', '先に🧪テストプレイで自分でクリアしてください。', 'Primero supéralo tú en 🧪 Probar.');
+  add('맵 이름을 적어 주세요.', 'Enter a map name.', 'マップ名を入力してください。', 'Escribe un nombre.');
+  add('▶ 시작을 1개 놓아 주세요.', 'Place exactly one ▶ Start.', '▶スタートを1つ置いてください。', 'Coloca un ▶ Inicio.');
+  add('🏁 도착을 1~3개 놓아 주세요.', 'Place 1–3 🏁 Finish tiles.', '🏁ゴールを1〜3つ置いてください。', 'Coloca de 1 a 3 🏁 Meta.');
+  add('이름에 쓸 수 없는 말이 있어요.', 'The name has a word that is not allowed.', '名前に使えない言葉があります。', 'El nombre tiene una palabra no permitida.');
+  add('하루에 5개까지 올릴 수 있어요.', 'You can publish up to 5 maps a day.', '1日5個まで公開できます。', 'Puedes publicar hasta 5 mapas al día.');
+  add('맵은 30개까지 만들 수 있어요.', 'You can have up to 30 maps.', 'マップは30個まで作れます。', 'Puedes tener hasta 30 mapas.');
+  add('올리지 못했어요.', 'Could not publish.', '公開できませんでした。', 'No se pudo publicar.');
+  add('🗺 맵을 올렸어요!', '🗺 Map published!', '🗺 マップを公開しました！', '🗺 ¡Mapa publicado!');
+  add('🧪 테스트 클리어! 이제 올릴 수 있어요', '🧪 Test cleared! You can publish now', '🧪 テストクリア！公開できます', '🧪 ¡Prueba superada! Ya puedes publicar');
+  add('모두 지울까요?', 'Clear everything?', '全部消しますか？', '¿Borrar todo?');
   /* 정규식 패턴 */
   const P = [
     [/^(\d+)문제 · /, { en: '$1 questions · ', ja: '$1問 · ', es: '$1 preguntas · ' }],
