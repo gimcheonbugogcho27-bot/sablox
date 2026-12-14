@@ -773,7 +773,7 @@
       if (!(await ask('접속 중인 모든 사용자의 화면을 새로고침할까요?\n(게임 중이던 학생도 5초 안에 새로고침돼요)'))) return;
       const r = await sb.rpc('force_reload');
       if (r.error) return alert('실패: ' + r.error.message);
-      sdRev = Number(r.data); const tt = document.createElement('div'); tt.textContent = '🔄 전체 새로고침을 보냈어요 (5초 안에 반영)'; tt.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#6d5efc;color:#fff;padding:12px 18px;border-radius:12px;z-index:100001;font-weight:700'; document.body.appendChild(tt); setTimeout(() => tt.remove(), 3500);
+      sdRev = Number(r.data); const tt = document.createElement('div'); tt.textContent = '🔄 전체 새로고침을 보냈어요 (내 화면도 곧 새로고침돼요)'; tt.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#6d5efc;color:#fff;padding:12px 18px;border-radius:12px;z-index:100001;font-weight:700'; document.body.appendChild(tt); setTimeout(() => location.reload(), 1200);
     };
     $('ab-close').onclick = () => { $('ban-box').style.display = 'none'; };
     $('ab-find').oninput = abFill;
