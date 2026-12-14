@@ -13,6 +13,8 @@
   function modal(id, html) { let b = $(id); if (!b) { b = document.createElement('div'); b.id = id; b.style.cssText = BOX; b.innerHTML = '<div style="' + CARD + '"></div>'; document.body.appendChild(b); b.addEventListener('click', e => { if (e.target === b) b.style.display = 'none'; }); } b.firstChild.innerHTML = html; b.style.display = 'flex'; return b.firstChild; }
   const close = id => { const b = $(id); if (b) b.style.display = 'none'; };
 
+  window.SBX_UI = { modal, close, toast, esc, BTN, GH, IN, CARD, BOX };
+
   /* ---------- 눈 내리는 로비 (12/14~12/31) ---------- */
   function snow() {
     const kst = new Date(Date.now() + 9 * 3600e3), m = kst.getUTCMonth() + 1, d = kst.getUTCDate();
@@ -59,11 +61,12 @@
     const el = modal('stu-box', '<b>🧪 창작 스튜디오</b><p style="opacity:.7">불러오는 중...</p>');
     const { data, error } = await C().sb().rpc('studio_list', { p_sort: sort });
     if (error) { el.innerHTML = '<b>🧪 창작 스튜디오</b><p>불러오지 못했어요: ' + esc(error.message) + '</p><button style="' + GH + '" id="stu-x">닫기</button>'; $('stu-x').onclick = () => close('stu-box'); return; }
-    const rows = (data || []).map(q => '<div style="background:#12162c;border-radius:12px;padding:10px;display:grid;gap:6px"><div><span style="font-size:22px">' + esc(q.emoji) + '</span> <b>' + esc(q.title) + '</b></div><div style="font-size:12px;opacity:.75">' + esc(q.author_name) + ' · ' + q.n + '문제 · ▶ ' + q.plays + '</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button data-play="' + q.id + '" style="' + BTN + ';padding:7px 12px">' + (q.done ? '다시 풀기' : '풀기') + '</button><button data-like="' + q.id + '" style="' + GH + ';padding:7px 12px">' + (q.liked ? '❤️' : '🤍') + ' ' + q.likes + '</button>' + (q.mine || C().isAdmin() ? '<button data-del="' + q.id + '" style="' + GH + ';padding:7px 12px">삭제</button>' : '') + '</div></div>').join('') || '<p style="opacity:.7">아직 퀴즈가 없어요. 첫 번째 퀴즈를 만들어 보세요!</p>';
+    const rows = (data || []).map(q => '<div style="background:#12162c;border-radius:12px;padding:10px;display:grid;gap:6px"><div><span style="font-size:22px">' + esc(q.emoji) + '</span> <b>' + esc(q.title) + '</b></div><div style="font-size:12px;opacity:.75">' + esc(q.author_name) + ' · ' + q.n + '문제 · ▶ ' + q.plays + '</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button data-play="' + q.id + '" style="' + BTN + ';padding:7px 12px">' + (q.done ? '다시 풀기' : '풀기') + '</button><button data-like="' + q.id + '" style="' + GH + ';padding:7px 12px">' + (q.liked ? '❤️' : '🤍') + ' ' + q.likes + '</button>' + (q.mine || C().isAdmin() ? '<button data-del="' + q.id + '" style="' + GH + ';padding:7px 12px">삭제</button>' : '') + (!q.mine ? '<button data-rep="' + q.id + '" data-au="' + q.author + '" style="' + GH + ';padding:7px 12px">🚩</button>' : '') + '</div></div>').join('') || '<p style="opacity:.7">아직 퀴즈가 없어요. 첫 번째 퀴즈를 만들어 보세요!</p>';
     el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>🧪 창작 스튜디오</b><button id="stu-x" style="' + GH + '">닫기</button></div><div style="font-size:13px;opacity:.8">친구들이 만든 퀴즈를 풀면 R$를 받고(처음 한 번), 내 퀴즈를 풀어 주면 R$ 3을 받아요!</div><div style="display:flex;gap:6px"><button id="stu-new" style="' + (sort === 'new' ? BTN : GH) + '">최신</button><button id="stu-hot" style="' + (sort === 'hot' ? BTN : GH) + '">🔥 인기</button><button id="stu-make" style="' + BTN + ';margin-left:auto;background:#16a34a">＋ 퀴즈 만들기</button></div><div style="display:grid;gap:8px">' + rows + '</div>';
     $('stu-x').onclick = () => close('stu-box'); $('stu-new').onclick = () => { sort = 'new'; studio(); }; $('stu-hot').onclick = () => { sort = 'hot'; studio(); }; $('stu-make').onclick = make;
     el.querySelectorAll('[data-play]').forEach(b => b.onclick = () => play(Number(b.dataset.play)));
     el.querySelectorAll('[data-like]').forEach(b => b.onclick = async () => { await C().sb().rpc('studio_like', { p_id: Number(b.dataset.like) }); studio(); });
+    el.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => window.SABLOX_LIVE && SABLOX_LIVE.report({ kind: 'quiz', ref: b.dataset.rep, target: b.dataset.au }));
     el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!(await C().ask('이 퀴즈를 지울까요?'))) return; await C().sb().rpc('studio_delete', { p_id: Number(b.dataset.del) }); studio(); });
   }
   const EMO = ['📝', '🔬', '🌍', '🔢', '🎨', '🎵', '🏃', '📚', '🐶', '🍎', '🚀', '🎄'];

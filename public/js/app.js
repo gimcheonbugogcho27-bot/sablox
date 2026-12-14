@@ -128,7 +128,7 @@
     list.innerHTML = '';
     GAMES.forEach(g => {
       const card = document.createElement('button');
-      card.className = 'game-card';
+      card.className = 'game-card'; card.dataset.key = g.key;
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
       const img = card.querySelector('img');
       img.src = `/img/${g.key}.jpg?v=3`;
@@ -664,12 +664,14 @@
     if (!validUser(u)) return msg('su-msg', '아이디는 한글·영문·숫자 2~16자로 입력하세요.');
     if (pw.length < 6) return msg('su-msg', '비밀번호는 6자 이상이어야 해요.');
     if (pw !== $('su-pass2').value) return msg('su-msg', '비밀번호 확인이 달라요.');
+    if (!$('su-terms').checked) return msg('su-msg', '이용약관과 개인정보 처리방침에 동의해 주세요.');
     msg('su-msg', '계정을 만드는 중...');
     const r = await fetch('/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: pw, display: dn }) });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) return msg('su-msg', body.error || '가입에 실패했어요.');
     const { error } = await sb.auth.signInWithPassword({ email: emailOf(u), password: pw });
     if (error) { $('lg-user').value = u; showAuth('login'); return msg('lg-msg', '가입됐어요! 로그인해 주세요.'); }
+    try { await sb.rpc('accept_terms', { p_ver: 1 }); } catch (e) { /* 로비에서 다시 물어봐요 */ }
     await start();
   }
   async function logIn() {
@@ -804,6 +806,7 @@
     if (!profile) { showAuth('login'); return msg('lg-msg', '프로필을 불러오지 못했어요. 잠시 후 다시 시도하세요.'); }
     await enterLobby();
     sdStart();
+    try { window.SABLOX_LIVE && window.SABLOX_LIVE.onLobby(); } catch (e) { /* 무시 */ }
   }
 
   /* ---------- 아바타 꾸미기 ---------- */
@@ -1163,7 +1166,7 @@
     fr.forEach(u => {
       const r = frRow((u.online ? '🟢 ' : '⚪ ') + (u.display_name || u.username), u.online ? `${gameTitle(u.game)} 하는 중${u.room ? ' · ' + u.room : ''}` : '오프라인', u);
       if (u.online && u.game) r.act.appendChild(frBtn('함께하기', () => joinFriend(u), 'primary'));
-      if (String(u.username).toLowerCase() !== ADMIN_USER) r.act.appendChild(frBtn('삭제', () => { if (confirm((u.display_name || u.username) + ' 님을 친구에서 삭제할까요?')) frMsgAct(sb.rpc('friend_remove', { p_username: u.username })); }));
+      if (String(u.username).toLowerCase() !== ADMIN_USER) r.act.appendChild(frBtn('🚩', () => window.SABLOX_LIVE && window.SABLOX_LIVE.report({ kind: 'user', ref: u.username }), 'ghost')); r.act.appendChild(frBtn('삭제', () => { if (confirm((u.display_name || u.username) + ' 님을 친구에서 삭제할까요?')) frMsgAct(sb.rpc('friend_remove', { p_username: u.username })); }));
       cl.appendChild(r);
     });
     out.forEach(u => {
@@ -1226,7 +1229,7 @@
     }
     sb = window.supabase.createClient(cfg.url, cfg.key);
     if (cfg.relay && window.SABLOX_RELAY_API) window.SABLOX_RELAY_API.install(sb); // 교실 중계 서버로 접속한 경우 멀티플레이는 중계 서버를 사용
-    window.SABLOX_CORE = { sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } } };
+    window.SABLOX_CORE = { sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } } };
     bindEvents();
     start();
   }

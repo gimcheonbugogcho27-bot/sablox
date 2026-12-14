@@ -7,6 +7,9 @@
   <title>사블록스 · SABLOX</title>
   <link rel="stylesheet" href="/css/style.css?v=12">
 <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1b2550">
+<link rel="apple-touch-icon" href="/img/icon-192.png">
 </head>
 <body>
   <!-- 로그인 · 가입 화면 -->
@@ -33,6 +36,7 @@
       <label>닉네임<input id="su-display" maxlength="16" placeholder="친구에게 보일 이름"></label>
       <label>비밀번호<input id="su-pass" type="password" autocomplete="new-password" placeholder="6자 이상"></label>
       <label>비밀번호 확인<input id="su-pass2" type="password" autocomplete="new-password" placeholder="한 번 더 입력"></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5;margin:6px 0"><input type="checkbox" id="su-terms" style="width:auto;margin-top:3px"><span><a href="/terms.html" target="_blank" style="color:#7dd3fc">이용약관</a>과 <a href="/privacy.html" target="_blank" style="color:#7dd3fc">개인정보 처리방침</a>에 동의해요 (만 14세 미만은 보호자 동의 필요)</span></label>
       <button id="btn-signup" type="submit" class="btn-solid">회원가입</button>
       <p id="su-msg" class="msg"></p>
       <p class="auth-switch">이미 계정이 있으신가요? <button type="button" id="to-login" class="link">로그인</button></p>
@@ -184,6 +188,7 @@
   <script src="/js/relay.js?v=1"></script>
   <script src="/js/avatar-items.js?v=6"></script>
   <script src="/js/season.js?v=1"></script>
-  <script src="/js/app.js?v=72"></script>
+  <script src="/js/live.js?v=1"></script>
+  <script src="/js/app.js?v=73"></script>
 </body>
 </html>
