@@ -623,10 +623,44 @@
     if (error) return msg('lg-msg', '아이디 또는 비밀번호가 맞지 않아요.');
     await start();
   }
+  /* ---------- 셧다운제: 한국시간 12:25 전에는 관리자만 이용 (서버 시간 기준, 기기 시계 무관) ---------- */
+  let sdOff = 0, sdUntil = 0, sdLocked = false, sdTimer = null;
+  function sdOverlay() {
+    let o = $('shutdown');
+    if (o) return o;
+    o = document.createElement('div'); o.id = 'shutdown';
+    o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b0f1e;color:#fff;display:none;place-items:center;text-align:center;font-family:system-ui,sans-serif;padding:24px';
+    o.innerHTML = '<div><div style="font-size:64px">🌙</div><h1 style="margin:8px 0">지금은 SABLOX 이용 시간이 아니에요</h1><p style="opacity:.8;line-height:1.6">한국 시간 낮 12시 25분부터 이용할 수 있어요.</p><p id="sd-left" style="font-size:28px;font-weight:800;margin:14px 0"></p><button id="sd-out" style="padding:12px 22px;border:0;border-radius:12px;background:#1f2a52;color:#fff;font-size:16px">로그아웃</button></div>';
+    document.body.appendChild(o);
+    o.querySelector('#sd-out').onclick = async () => { try { await sb.auth.signOut(); } catch (e) { /* 무시 */ } location.reload(); };
+    return o;
+  }
+  function sdTick() {
+    const o = sdOverlay(); if (!sdLocked) { o.style.display = 'none'; return; }
+    const ms = Math.max(0, sdUntil - (Date.now() + sdOff)), s = Math.ceil(ms / 1000);
+    o.querySelector('#sd-left').textContent = '남은 시간 ' + Math.floor(s / 3600) + '시간 ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + '분 ' + String(s % 60).padStart(2, '0') + '초';
+    if (ms <= 0) sdCheck();
+  }
+  async function sdCheck() {
+    if (!sb || !user) return;
+    try {
+      const { data, error } = await sb.rpc('sablox_shutdown');
+      if (error || !data) return;
+      sdOff = Number(data.now) - Date.now(); sdUntil = Number(data.until);
+      const was = sdLocked; sdLocked = !!data.locked && !isAdmin();
+      if (sdLocked && !was) { try { if (curGame) leaveGame(); } catch (e) { /* 무시 */ } }
+      sdTick();
+    } catch (e) { /* 네트워크 오류는 다음 확인 때 다시 */ }
+  }
+  function sdStart() {
+    clearInterval(sdTimer); sdCheck();
+    let n = 0; sdTimer = setInterval(() => { sdTick(); if (++n % 20 === 0) sdCheck(); }, 1000);
+  }
   async function start() {
     if (!(await loadMe())) return showAuth('login');
     if (!profile) { showAuth('login'); return msg('lg-msg', '프로필을 불러오지 못했어요. 잠시 후 다시 시도하세요.'); }
     await enterLobby();
+    sdStart();
   }
 
   /* ---------- 아바타 꾸미기 ---------- */
@@ -819,7 +853,7 @@
     $('signup-form').onsubmit = e => { e.preventDefault(); signUp(); };
     $('to-signup').onclick = () => showAuth('signup');
     $('to-login').onclick = () => showAuth('login');
-    $('btn-logout').onclick = async () => { try { localStorage.removeItem(BAK); } catch (x) {} await sb.auth.signOut(); if (adminCh) { try { sb.removeChannel(adminCh); } catch (x) {} adminCh = null; } user = profile = null; avatar = AV.normalize({}); showAuth('login'); };
+    $('btn-logout').onclick = async () => { try { localStorage.removeItem(BAK); } catch (x) {} await sb.auth.signOut(); if (adminCh) { try { sb.removeChannel(adminCh); } catch (x) {} adminCh = null; } user = profile = null; clearInterval(sdTimer); sdLocked = false; sdTick(); avatar = AV.normalize({}); showAuth('login'); };
     $('btn-avatar').onclick = openAvatar;
     let swUsers = [];
     const swFill = () => {
