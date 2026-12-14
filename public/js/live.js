@@ -10,6 +10,14 @@
   const IN = () => U().IN, BTN = () => U().BTN, GH = () => U().GH;
   let deepDone = false, installEv = null, newsCache = [];
 
+  /* ---------- 오류 자동 보고 ---------- */
+  const errSeen = {};
+  window.SABLOX_ERR = function (game, msg, src) {
+    try { const k = game + msg; if (errSeen[k] || Object.keys(errSeen).length > 20 || !C() || !C().user()) return; errSeen[k] = 1; C().sb().rpc('log_client_error', { p_game: game, p_msg: msg, p_src: src || '', p_ua: navigator.userAgent }); } catch (e) { /* 무시 */ }
+  };
+  addEventListener('error', e => window.SABLOX_ERR('platform', e.message, (e.filename || '').split('/').pop() + ':' + e.lineno));
+  addEventListener('unhandledrejection', e => window.SABLOX_ERR('platform', 'promise: ' + (e.reason && (e.reason.message || e.reason)), ''));
+
   /* ---------- 서비스 워커 / 설치 ---------- */
   if ('serviceWorker' in navigator) addEventListener('load', () => { try { navigator.serviceWorker.register('/sw.js').catch(() => {}); } catch (e) { /* 무시 */ } });
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; const b = $('sb-install'); if (b) b.style.display = ''; });
@@ -52,6 +60,17 @@
     el.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { await C().sb().rpc('report_resolve', { p_id: Number(b.dataset.ok), p_status: 'done', p_note: '' }); adminReports(status); });
     el.querySelectorAll('[data-no]').forEach(b => b.onclick = async () => { await C().sb().rpc('report_resolve', { p_id: Number(b.dataset.no), p_status: 'dismissed', p_note: '' }); adminReports(status); });
     el.querySelectorAll('[data-dq]').forEach(b => b.onclick = async () => { await C().sb().rpc('studio_delete', { p_id: Number(b.dataset.dq) }); await C().sb().rpc('report_resolve', { p_id: Number(b.dataset.id), p_status: 'done', p_note: '퀴즈 삭제' }); adminReports(status); });
+  }
+
+  async function adminHealth() {
+    const el = U().modal('hl-box', '<b>🛡 이상 기록 · 오류</b><p>불러오는 중...</p>');
+    const [c, e] = await Promise.all([C().sb().rpc('cheat_list'), C().sb().rpc('error_list')]);
+    const kn = { award_rate: '로벅스 너무 빠름', award_cap: '하루 한도 도달', award_invalid: '잘못된 지급 요청', rank_jump: '순위 점수 급증', dm_badword: '귓속말 욕설' };
+    el.innerHTML = '<div style="display:flex;justify-content:space-between"><b>🛡 이상 기록 · 오류</b><button id="hl-x" style="' + GH() + '">닫기</button></div><b style="font-size:14px">치팅 의심 (최근 100건)</b>' +
+      ((c.data || []).map(r => '<div style="background:#12162c;border-radius:10px;padding:8px;font-size:12px"><b>' + esc(r.display_name || r.username || '?') + '</b> · ' + (kn[r.kind] || r.kind) + '<br><span style="opacity:.8">' + esc(r.detail) + '</span> · ' + new Date(r.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</div>').join('') || '<small style="opacity:.7">없어요 👍</small>') +
+      '<b style="font-size:14px;margin-top:8px">게임 오류 (7일, 많은 순)</b>' +
+      ((e.data || []).map(r => '<div style="background:#12162c;border-radius:10px;padding:8px;font-size:12px"><b>' + esc(r.game) + '</b> · ' + r.n + '회 · ' + r.users + '명<br><span style="opacity:.85;word-break:break-all">' + esc(r.msg) + '</span></div>').join('') || '<small style="opacity:.7">없어요 👍</small>');
+    $('hl-x').onclick = () => U().close('hl-box');
   }
 
   /* ---------- 소식 · 이벤트 ---------- */
@@ -135,13 +154,15 @@
     const bar = $('season-bar'); if (!bar || $('sb-help')) return;
     const mk = (id, txt, fn, hide) => { const b = document.createElement('button'); b.id = id; b.textContent = txt; b.style.cssText = U().BTN + ';padding:12px 16px;background:#334155'; if (hide) b.style.display = 'none'; b.onclick = fn; bar.appendChild(b); };
     mk('sb-help', '❓ 도움말', () => tutorial(true));
+    const liteOn = () => { try { const v = localStorage.getItem('sablox_lite'); return v === '1' || (v === null && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2))); } catch (e) { return false; } };
+    mk('sb-lite', liteOn() ? '⚡ 가벼운 모드: 켜짐' : '⚡ 가벼운 모드: 꺼짐', () => { const n = !liteOn(); try { localStorage.setItem('sablox_lite', n ? '1' : '0'); } catch (e) { /* 무시 */ } $('sb-lite').textContent = n ? '⚡ 가벼운 모드: 켜짐' : '⚡ 가벼운 모드: 꺼짐'; U().toast(n ? '⚡ 다음 게임부터 화질을 낮춰 부드럽게 해요' : '다음 게임부터 원래 화질로 해요'); });
     mk('sb-install', '📲 앱 설치', async () => { if (installEv) { installEv.prompt(); try { await installEv.userChoice; } catch (e) { /* 무시 */ } installEv = null; $('sb-install').style.display = 'none'; } else U().toast('브라우저 메뉴의 "홈 화면에 추가"를 눌러요'); }, !installEv && !/iphone|ipad/i.test(navigator.userAgent));
   }
   function mountAdmin() {
     const top = document.querySelector('#lobby .top-right'); if (!top) return;
     const mk = (id, txt, fn) => { if ($(id)) return; const b = document.createElement('button'); b.id = id; b.className = 'ghost hidden'; b.textContent = txt; b.onclick = fn; top.insertBefore(b, $('btn-ban') || top.firstChild); };
-    mk('btn-news', '📰 소식', () => newsEditor()); mk('btn-reports', '🚩 신고함', () => adminReports('open'));
-    ['btn-news', 'btn-reports'].forEach(id => { const b = $(id); if (b) b.classList.toggle('hidden', !C().isAdmin()); });
+    mk('btn-news', '📰 소식', () => newsEditor()); mk('btn-reports', '🚩 신고함', () => adminReports('open')); mk('btn-health', '🛡 이상 기록', () => adminHealth());
+    ['btn-news', 'btn-reports', 'btn-health'].forEach(id => { const b = $(id); if (b) b.classList.toggle('hidden', !C().isAdmin()); });
   }
   function shareBtn() {
     const play = $('gd-play'); if (!play || $('gd-share')) return;

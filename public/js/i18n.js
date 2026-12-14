@@ -195,6 +195,31 @@
   add('친구가 되었어요!', 'You are friends now!', '友達になりました！', '¡Ya sois amigos!');
   add('검색 결과가 없어요.', 'No results.', '検索結果がありません。', 'Sin resultados.');
   add('유저 검색 (이름·아이디)', 'Search users (name or ID)', 'ユーザー検索（名前・ID）', 'Buscar usuarios (nombre o usuario)');
+  add('⚡ 가벼운 모드: 켜짐', '⚡ Lite mode: On', '⚡ 軽量モード：オン', '⚡ Modo ligero: activado');
+  add('⚡ 가벼운 모드: 꺼짐', '⚡ Lite mode: Off', '⚡ 軽量モード：オフ', '⚡ Modo ligero: desactivado');
+  add('⚡ 다음 게임부터 화질을 낮춰 부드럽게 해요', '⚡ Next game will use lower quality for smoother play', '⚡ 次のゲームから画質を下げて滑らかにします', '⚡ El próximo juego usará menos calidad para ir más fluido');
+  add('다음 게임부터 원래 화질로 해요', 'Next game will use normal quality', '次のゲームから通常画質に戻します', 'El próximo juego usará calidad normal');
+  add('🎨 그림 대회', '🎨 Drawing contest', '🎨 お絵かき大会', '🎨 Concurso de dibujo');
+  add('🖌️ 그림 그리기', '🖌️ Draw', '🖌️ 絵を描く', '🖌️ Dibujar');
+  add('그림 그리기', 'Draw', '絵を描く', 'Dibujar');
+  add('제출하기', 'Submit', '提出する', 'Enviar');
+  add('가늘게', 'Thin', '細く', 'Fino'); add('보통', 'Medium', '普通', 'Medio'); add('굵게', 'Thick', '太く', 'Grueso');
+  add('🧽 지우개', '🧽 Eraser', '🧽 消しゴム', '🧽 Borrador');
+  add('↩ 되돌리기', '↩ Undo', '↩ 元に戻す', '↩ Deshacer');
+  add('🗑 전체 지우기', '🗑 Clear all', '🗑 全部消す', '🗑 Borrar todo');
+  add('← 목록', '← List', '← 一覧', '← Lista');
+  add('👍 투표', '👍 Vote', '👍 投票', '👍 Votar');
+  add('👍 투표함', '👍 Voted', '👍 投票済み', '👍 Votado');
+  add('👍 투표했어요!', '👍 Voted!', '👍 投票しました！', '👍 ¡Votado!');
+  add('투표할 수 없어요.', 'Cannot vote.', '投票できません。', 'No se puede votar.');
+  add('🚩 신고', '🚩 Report', '🚩 通報', '🚩 Reportar');
+  add('🏆 우승작 전시관', '🏆 Winners gallery', '🏆 優勝作品ギャラリー', '🏆 Galería de ganadores');
+  add('아직 열린 대회가 없어요.', 'No contests yet.', 'まだ大会がありません。', 'Aún no hay concursos.');
+  add('아직 작품이 없어요. 첫 번째로 도전해 보세요!', 'No entries yet. Be the first!', 'まだ作品がありません。最初に挑戦しよう！', 'Aún no hay obras. ¡Sé el primero!');
+  add('올리는 중...', 'Uploading...', 'アップロード中...', 'Subiendo...');
+  add('이미 마감된 대회예요.', 'This contest has ended.', 'この大会は終了しました。', 'Este concurso ya terminó.');
+  add('🎨 제출 완료! R$ 20을 받았어요', '🎨 Submitted! You got R$ 20', '🎨 提出完了！R$ 20をもらいました', '🎨 ¡Enviado! Ganaste R$ 20');
+  add('🎨 다시 제출했어요', '🎨 Resubmitted', '🎨 再提出しました', '🎨 Reenviado');
   /* 정규식 패턴 */
   const P = [
     [/^(\d+)문제 · /, { en: '$1 questions · ', ja: '$1問 · ', es: '$1 preguntas · ' }],
