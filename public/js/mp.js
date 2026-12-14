@@ -63,7 +63,7 @@
     if (window.SABLOX_AV) return cb();
     if (loadAV.q) { loadAV.q.push(cb); return; }
     loadAV.q = [cb];
-    const sc = document.createElement('script'); sc.src = '/js/avatar-items.js?v=5';
+    const sc = document.createElement('script'); sc.src = '/js/avatar-items.js?v=6';
     sc.onload = () => { const q = loadAV.q; loadAV.q = null; q.forEach(f => f()); };
     sc.onerror = () => { loadAV.q = null; };
     document.head.appendChild(sc);
