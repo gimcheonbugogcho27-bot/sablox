@@ -261,6 +261,21 @@
   add('🗺 맵을 올렸어요!', '🗺 Map published!', '🗺 マップを公開しました！', '🗺 ¡Mapa publicado!');
   add('🧪 테스트 클리어! 이제 올릴 수 있어요', '🧪 Test cleared! You can publish now', '🧪 テストクリア！公開できます', '🧪 ¡Prueba superada! Ya puedes publicar');
   add('모두 지울까요?', 'Clear everything?', '全部消しますか？', '¿Borrar todo?');
+  add('테마', 'Theme', 'テーマ', 'Tema');
+  add('☀️ 기본', '☀️ Default', '☀️ 基本', '☀️ Normal'); add('❄️ 눈', '❄️ Snow', '❄️ 雪', '❄️ Nieve'); add('🌴 정글', '🌴 Jungle', '🌴 ジャングル', '🌴 Selva'); add('🌌 우주', '🌌 Space', '🌌 宇宙', '🌌 Espacio');
+  add('↔ 좌우 발판', '↔ Side platform', '↔ 左右の足場', '↔ Plataforma lateral');
+  add('↕ 앞뒤 발판', '↕ Forward platform', '↕ 前後の足場', '↕ Plataforma adelante');
+  add('⇳ 오르내림 발판', '⇳ Lift platform', '⇳ 上下の足場', '⇳ Plataforma elevadora');
+  add('🔺 가시', '🔺 Spikes', '🔺 トゲ', '🔺 Pinchos');
+  add('💥 회전 막대', '💥 Spinner bar', '💥 回転バー', '💥 Barra giratoria');
+  add('칸을 누르거나 쓸어서 그려요. 점프로 올라갈 수 있는 높이 차이는 2칸까지! ▶ 시작은 1개, 🏁 도착은 1~3개. 움직이는 발판·회전 막대는 합쳐서 24개까지예요.', 'Tap or swipe cells to draw. You can jump up at most 2 levels! 1 ▶ Start, 1–3 🏁 Finish. Up to 24 moving platforms and spinners in total.', 'マスをタップかなぞって描きます。ジャンプで登れるのは2段まで！▶スタート1つ、🏁ゴール1〜3つ。動く足場と回転バーは合計24個までです。', 'Toca o desliza para dibujar. ¡Hasta 2 niveles de salto! 1 ▶ Inicio, 1–3 🏁 Meta. Máx. 24 plataformas móviles y barras en total.');
+  add('🖌 붓', '🖌 Brush', '🖌 筆', '🖌 Pincel');
+  add('／ 선', '／ Line', '／ 線', '／ Línea'); add('▭ 네모', '▭ Rectangle', '▭ 四角', '▭ Rectángulo'); add('◯ 동그라미', '◯ Circle', '◯ 円', '◯ Círculo');
+  add('🪣 채우기', '🪣 Fill', '🪣 塗りつぶし', '🪣 Rellenar'); add('💧 색 찍기', '💧 Pick color', '💧 スポイト', '💧 Cuentagotas');
+  add('레이어', 'Layers', 'レイヤー', 'Capas'); add('배경', 'Background', '背景', 'Fondo'); add('레이어 2', 'Layer 2', 'レイヤー2', 'Capa 2'); add('레이어 3', 'Layer 3', 'レイヤー3', 'Capa 3');
+  add('굵기', 'Size', '太さ', 'Grosor'); add('도형: 테두리', 'Shape: outline', '図形：枠線', 'Forma: contorno'); add('도형: 채움', 'Shape: filled', '図形：塗り', 'Forma: relleno');
+  add('🗑 이 레이어 비우기', '🗑 Clear layer', '🗑 このレイヤーを消す', '🗑 Vaciar capa');
+  add('그림이 너무 커요. 단순하게 줄여 주세요.', 'The drawing is too big. Please simplify it.', '絵が大きすぎます。シンプルにしてください。', 'El dibujo es demasiado grande. Simplifícalo.');
   /* 정규식 패턴 */
   const P = [
     [/^(\d+)문제 · /, { en: '$1 questions · ', ja: '$1問 · ', es: '$1 preguntas · ' }],

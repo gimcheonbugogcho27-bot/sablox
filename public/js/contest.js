@@ -54,31 +54,91 @@
   }
 
   function draw(c) {
-    const el = U().modal('ct-box', '');
-    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>🖌️ ' + esc(c.theme) + '</b><button id="dw-x" style="' + U().GH + ';padding:6px 12px">취소</button></div><canvas id="dw-c" width="' + W + '" height="' + H + '" style="width:100%;aspect-ratio:4/3;background:#fff;border-radius:10px;touch-action:none"></canvas><div id="dw-col" style="display:flex;gap:6px;flex-wrap:wrap">' + COLORS.map(k => '<button data-k="' + k + '" style="width:30px;height:30px;border-radius:50%;border:2px solid #fff6;background:' + k + '"></button>').join('') + '</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button data-s="4" style="' + U().GH + ';padding:6px 12px">가늘게</button><button data-s="10" style="' + U().BTN + ';padding:6px 12px">보통</button><button data-s="22" style="' + U().GH + ';padding:6px 12px">굵게</button><button id="dw-er" style="' + U().GH + ';padding:6px 12px">🧽 지우개</button><button id="dw-un" style="' + U().GH + ';padding:6px 12px">↩ 되돌리기</button><button id="dw-cl" style="' + U().GH + ';padding:6px 12px">🗑 전체 지우기</button></div><p id="dw-m" class="msg"></p><button id="dw-go" style="' + U().BTN + '">제출하기</button>';
-    const cv = $('dw-c'), g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.lineCap = g.lineJoin = 'round';
-    let col = COLORS[0], size = 10, erase = false, down = false, last = null; const hist = [];
-    const snap = () => { hist.push(g.getImageData(0, 0, W, H)); if (hist.length > 15) hist.shift(); };
-    const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
-    cv.onpointerdown = e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); snap(); down = true; last = pos(e); g.fillStyle = erase ? '#fff' : col; g.beginPath(); g.arc(last[0], last[1], size / 2, 0, 7); g.fill(); };
-    cv.onpointermove = e => { if (!down) return; const p = pos(e); g.strokeStyle = erase ? '#fff' : col; g.lineWidth = size; g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(p[0], p[1]); g.stroke(); last = p; };
-    cv.onpointerup = cv.onpointercancel = () => { down = false; };
-    el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { col = b.dataset.k; erase = false; });
-    el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { size = Number(b.dataset.s); });
-    $('dw-er').onclick = () => { erase = true; }; $('dw-un').onclick = () => { const s = hist.pop(); if (s) g.putImageData(s, 0, 0); };
-    $('dw-cl').onclick = () => { snap(); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); };
+    const el = U().modal('ct-box', ''), B = (a, x) => '<button ' + a + ' style="' + x + '">';
+    const GHs = U().GH + ';padding:6px 10px;font-size:13px', ACT = U().BTN + ';padding:6px 10px;font-size:13px';
+    const TL = [['brush', '🖌 붓'], ['eraser', '🧽 지우개'], ['line', '／ 선'], ['rect', '▭ 네모'], ['circle', '◯ 동그라미'], ['fill', '🪣 채우기'], ['pick', '💧 색 찍기']];
+    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>🖌️ ' + esc(c.theme) + '</b><button id="dw-x" style="' + U().GH + ';padding:6px 12px">취소</button></div>' +
+      '<div id="dw-wrap" style="position:relative;width:100%;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#fff;touch-action:none"></div>' +
+      '<div id="dw-lay" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>' +
+      '<div id="dw-tl" style="display:flex;gap:6px;flex-wrap:wrap"></div>' +
+      '<div id="dw-col" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + COLORS.map(k => '<button data-k="' + k + '" style="width:28px;height:28px;border-radius:50%;border:3px solid transparent;background:' + k + '"></button>').join('') + '<input id="dw-cc" type="color" value="#111827" style="width:36px;height:32px;border:0;background:none;padding:0"></div>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-size:13px">굵기</span><input id="dw-sz" type="range" min="2" max="40" value="10" style="flex:1;min-width:120px"><button id="dw-fs" style="' + GHs + '">도형: 테두리</button></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="dw-un" style="' + GHs + '">↩ 되돌리기</button><button id="dw-cl" style="' + GHs + '">🗑 이 레이어 비우기</button></div>' +
+      '<p id="dw-m" class="msg"></p><button id="dw-go" style="' + U().BTN + '">제출하기</button>';
+    const wrap = $('dw-wrap'), L = [], ctx = [];
+    for (let k = 0; k < 3; k++) { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; wrap.appendChild(cv); L.push(cv); ctx.push(cv.getContext('2d')); }
+    ctx[0].fillStyle = '#fff'; ctx[0].fillRect(0, 0, W, H);
+    const ov = document.createElement('canvas'); ov.width = W; ov.height = H; ov.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;touch-action:none'; wrap.appendChild(ov); const og = ov.getContext('2d');
+    let tool = 'brush', col = COLORS[0], size = 10, act = 0, filled = false, down = false, st = null, last = null; const vis = [true, true, true], hist = [];
+    const NAMES = ['배경', '레이어 2', '레이어 3'];
+    const snap = () => { hist.push(ctx.map(g => g.getImageData(0, 0, W, H))); if (hist.length > 10) hist.shift(); };
+    const ui = () => {
+      $('dw-lay').innerHTML = '<span style="font-size:13px">레이어</span>' + NAMES.map((n, k) => '<span style="display:flex;gap:2px"><button data-l="' + k + '" style="' + (act === k ? ACT : GHs) + '">' + n + '</button><button data-v="' + k + '" style="' + GHs + '">' + (vis[k] ? '👁' : '🚫') + '</button></span>').join('');
+      $('dw-tl').innerHTML = TL.map(x => '<button data-t="' + x[0] + '" style="' + (tool === x[0] ? ACT : GHs) + '">' + x[1] + '</button>').join('');
+      $('dw-fs').textContent = filled ? '도형: 채움' : '도형: 테두리';
+      el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { act = Number(b.dataset.l); ui(); });
+      el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const k = Number(b.dataset.v); vis[k] = !vis[k]; L[k].style.display = vis[k] ? '' : 'none'; ui(); });
+      el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tool = b.dataset.t; ui(); });
+      el.querySelectorAll('[data-k]').forEach(b => b.style.borderColor = b.dataset.k === col ? '#fff' : 'transparent');
+    };
+    const pos = e => { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+    const setStyle = g => { g.lineCap = g.lineJoin = 'round'; g.lineWidth = size; g.strokeStyle = g.fillStyle = col; g.globalCompositeOperation = 'source-over'; };
+    const erase = (g, k) => { if (k === 0) { g.strokeStyle = g.fillStyle = '#fff'; g.globalCompositeOperation = 'source-over'; } else g.globalCompositeOperation = 'destination-out'; g.lineWidth = size; g.lineCap = g.lineJoin = 'round'; };
+    const shape = (g, a, b) => {
+      g.beginPath();
+      if (tool === 'line') { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+      else if (tool === 'rect') { g.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); filled ? g.fill() : g.stroke(); }
+      else if (tool === 'circle') { g.ellipse((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.abs(b[0] - a[0]) / 2 || 1, Math.abs(b[1] - a[1]) / 2 || 1, 0, 0, 7); filled ? g.fill() : g.stroke(); }
+    };
+    function flood(x, y) {
+      const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; const tg = tmp.getContext('2d'); tg.fillStyle = '#fff'; tg.fillRect(0, 0, W, H); L.forEach((cv, k) => { if (vis[k]) tg.drawImage(cv, 0, 0); });
+      const src = tg.getImageData(0, 0, W, H), d = src.data, X = Math.floor(x), Y = Math.floor(y); if (X < 0 || Y < 0 || X >= W || Y >= H) return;
+      const o = (Y * W + X) * 4, r0 = d[o], g0 = d[o + 1], b0 = d[o + 2], tol = 48 * 3, seen = new Uint8Array(W * H), stack = [X, Y];
+      const near = p => Math.abs(d[p] - r0) + Math.abs(d[p + 1] - g0) + Math.abs(d[p + 2] - b0) <= tol;
+      const dst = ctx[act].getImageData(0, 0, W, H), dd = dst.data, h = parseInt(col.slice(1), 16), cr = h >> 16 & 255, cg = h >> 8 & 255, cb = h & 255;
+      while (stack.length) {
+        let yy = stack.pop(), xx = stack.pop(); let p = yy * W + xx; while (yy >= 0 && !seen[p] && near(p * 4)) { yy--; p -= W; } yy++; p += W; let l = false, r = false;
+        while (yy < H && !seen[p] && near(p * 4)) { seen[p] = 1; dd[p * 4] = cr; dd[p * 4 + 1] = cg; dd[p * 4 + 2] = cb; dd[p * 4 + 3] = 255;
+          if (xx > 0) { const q = p - 1; if (!seen[q] && near(q * 4)) { if (!l) { stack.push(xx - 1, yy); l = true; } } else l = false; }
+          if (xx < W - 1) { const q = p + 1; if (!seen[q] && near(q * 4)) { if (!r) { stack.push(xx + 1, yy); r = true; } } else r = false; }
+          yy++; p += W; }
+      }
+      ctx[act].putImageData(dst, 0, 0);
+    }
+    ov.onpointerdown = e => {
+      e.preventDefault(); ov.setPointerCapture(e.pointerId); const p = pos(e);
+      if (tool === 'pick') { const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; const tg = tmp.getContext('2d'); tg.fillStyle = '#fff'; tg.fillRect(0, 0, W, H); L.forEach((cv, k) => { if (vis[k]) tg.drawImage(cv, 0, 0); }); const px = tg.getImageData(Math.floor(p[0]), Math.floor(p[1]), 1, 1).data; col = '#' + [px[0], px[1], px[2]].map(v => v.toString(16).padStart(2, '0')).join(''); $('dw-cc').value = col; ui(); return; }
+      snap(); if (tool === 'fill') { flood(p[0], p[1]); return; }
+      down = true; st = last = p; const g = ctx[act];
+      if (tool === 'brush' || tool === 'eraser') { if (tool === 'brush') setStyle(g); else erase(g, act); g.beginPath(); g.arc(p[0], p[1], size / 2, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; }
+    };
+    ov.onpointermove = e => {
+      if (!down) return; const p = pos(e), g = ctx[act];
+      if (tool === 'brush' || tool === 'eraser') { if (tool === 'brush') setStyle(g); else erase(g, act); g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(p[0], p[1]); g.stroke(); g.globalCompositeOperation = 'source-over'; last = p; }
+      else { og.clearRect(0, 0, W, H); setStyle(og); shape(og, st, p); last = p; }
+    };
+    const up = () => { if (!down) return; down = false; if (tool === 'line' || tool === 'rect' || tool === 'circle') { og.clearRect(0, 0, W, H); const g = ctx[act]; setStyle(g); shape(g, st, last); } };
+    ov.onpointerup = ov.onpointercancel = up;
+    el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { col = b.dataset.k; $('dw-cc').value = col; if (tool === 'pick' || tool === 'eraser') tool = 'brush'; ui(); });
+    $('dw-cc').oninput = e => { col = e.target.value; if (tool === 'pick' || tool === 'eraser') tool = 'brush'; ui(); };
+    $('dw-sz').oninput = e => { size = Number(e.target.value); }; $('dw-fs').onclick = () => { filled = !filled; ui(); };
+    $('dw-un').onclick = () => { const s = hist.pop(); if (s) s.forEach((im, k) => ctx[k].putImageData(im, 0, 0)); };
+    $('dw-cl').onclick = () => { snap(); ctx[act].clearRect(0, 0, W, H); if (act === 0) { ctx[0].fillStyle = '#fff'; ctx[0].fillRect(0, 0, W, H); } };
     $('dw-x').onclick = () => view(c);
     $('dw-go').onclick = async () => {
       const m = $('dw-m'); m.textContent = '올리는 중...';
-      let blob = null; for (const q of [0.82, 0.7, 0.55, 0.4]) { blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', q)); if (blob && blob.size < 450000) break; }
-      if (!blob || blob.size >= 500000) return (m.textContent = '그림이 너무 커요. 전체 지우기 후 다시 그려요.');
+      const out = document.createElement('canvas'); out.width = W; out.height = H; const og2 = out.getContext('2d'); og2.fillStyle = '#fff'; og2.fillRect(0, 0, W, H); L.forEach((cv, k) => { if (vis[k]) og2.drawImage(cv, 0, 0); });
+      let blob = null; for (const q of [0.82, 0.7, 0.55, 0.4]) { blob = await new Promise(r => out.toBlob(r, 'image/jpeg', q)); if (blob && blob.size < 450000) break; }
+      if (!blob || blob.size >= 500000) return (m.textContent = '그림이 너무 커요. 단순하게 줄여 주세요.');
       const path = C().user().id + '/' + c.id + '.jpg';
-      const up = await C().sb().storage.from(BK).upload(path, blob, { contentType: 'image/jpeg', upsert: true });
-      if (up.error) return (m.textContent = '올리지 못했어요: ' + up.error.message);
+      const upl = await C().sb().storage.from(BK).upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+      if (upl.error) return (m.textContent = '올리지 못했어요: ' + upl.error.message);
       const r = await C().sb().rpc('contest_submit', { p_id: c.id, p_name: (C().profile() && (C().profile().display_name || C().profile().username)) || '', p_path: path });
       if (r.error || r.data === 'closed') return (m.textContent = '이미 마감된 대회예요.');
       U().toast(r.data === 'new' ? '🎨 제출 완료! R$ 20을 받았어요' : '🎨 다시 제출했어요'); c.joined = true; view(c);
     };
+    ui();
+    window.__ct = { L, ctx, get act() { return act; }, set tool(v) { tool = v; ui(); }, set col(v) { col = v; ui(); } };
   }
 
   function mount() {
