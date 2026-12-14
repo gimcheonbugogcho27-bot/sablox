@@ -285,6 +285,7 @@ addEventListener('message',e=>{
   else if(d.type==='sablox-sd-themes')onThemeRows(d.rows);
   else if(d.type==='sablox-sd-ban-done'){if(pendBan&&pendBan.id===d.id){if(d.ok){send({k:'ban',to:d.id,r:cur.r});toast('🚫 '+pendBan.name+' 님을 벤했어요','#f87171');post({type:'sablox-sd-banlist-get'})}else toast('벤 실패: '+(d.err||'오류'),'#f87171');pendBan=null}}
   else if(d.type==='sablox-sd-banlist'){onBanList(d.rows)}
+  else if(d.type==='sablox-sd-art-list-res'){onArtList(d)}
   else if(d.type==='sablox-mp-data'&&typeof d.d==='string'){let m;try{m=JSON.parse(d.d)}catch(x){return}onNet(d.from,d.name,m,!!d.adm)}
   else if(d.type==='sablox-avatar'){setAvatar(d.avatar)}
   else if(d.type==='sablox-grant'){grant(d.item)}
@@ -363,7 +364,17 @@ function makeZip(files){ // 압축 없이 담기(store) ZIP
   const end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,cs,true);end.setUint32(16,off,true);
   return new Blob([...parts,...cen,end.buffer],{type:'application/zip'});
 }
-async function downloadArt(onlyMine){
+let artPend=null;
+function downloadArt(onlyMine){if(!inFrame)return downloadLocal(onlyMine);toast('☁️ 서버에서 그림 목록을 불러오는 중...');artPend={mine:onlyMine,t:Date.now()};post({type:'sablox-sd-art-list',all:!onlyMine});setTimeout(()=>{if(artPend&&Date.now()-artPend.t>=19000){const m=artPend.mine;artPend=null;toast('서버 응답이 없어 이 기기에 저장된 그림으로 받아요');downloadLocal(m)}},19500)}
+async function onArtList(d){
+  if(!artPend)return;const mine=artPend.mine;artPend=null;const rows=(d.rows||[]);
+  if(!rows.length){toast('서버에 저장된 그림이 아직 없어요. 이 기기에 저장된 그림으로 받아요');return downloadLocal(mine)}
+  const clean=s=>String(s||'').replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,20),used={},files=[];let n=0;
+  for(const x of rows){try{const r=await fetch(x.url);if(!r.ok)continue;const data=new Uint8Array(await r.arrayBuffer());const base='R'+String(x.r).padStart(4,'0')+'_'+clean(x.theme)+'_'+clean(x.name);let nm=base+'.jpg',k=1;while(used[nm])nm=base+'_'+(++k)+'.jpg';used[nm]=1;files.push({name:nm,data});if(++n%10===0)toast('📥 내려받는 중 '+n+'/'+rows.length)}catch(e){}}
+  if(!files.length)return toast('그림을 내려받지 못했어요');
+  const a=document.createElement('a');a.href=URL.createObjectURL(makeZip(files));a.download='speeddraw_'+(mine?'내그림':'전체그림')+'_'+files.length+'장.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('📥 '+files.length+'장을 ZIP으로 내려받아요');
+}
+async function downloadLocal(onlyMine){
   const recs=(await ART.all()).filter(r=>(onlyMine?r.mine:true)&&(r.full||r.img)).sort((a,b)=>a.r-b.r);
   if(!recs.length){toast('아직 저장된 그림이 없어요. 라운드를 하나 끝내면 쌓여요!');return}
   const clean=s=>String(s||'').replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,20),used={};
@@ -377,7 +388,7 @@ function submitArt(){
   const t=document.createElement('canvas');t.width=400;t.height=300;t.getContext('2d').drawImage(cv,0,0,400,300);
   let img=t.toDataURL('image/jpeg',.62);if(img.length>41000)img=t.toDataURL('image/jpeg',.4);
   try{myFull=cv.toDataURL('image/png')}catch(e){myFull=null}
-  mkR(cur.r);myArtRound=cur.r;arts[cur.r][ME.id]={id:ME.id,name:ME.name,img};artSaveMine(cur.r,myFull,img);
+  mkR(cur.r);myArtRound=cur.r;arts[cur.r][ME.id]={id:ME.id,name:ME.name,img};artSaveMine(cur.r,myFull,img);{const u=document.createElement('canvas');u.width=800;u.height=600;u.getContext('2d').drawImage(cv,0,0,800,600);try{post({type:'sablox-sd-art-up',r:cur.r,theme:themeOf(cur.r),data:u.toDataURL('image/jpeg',.78)})}catch(e){}}
   send({k:'art',r:cur.r,img});
 }
 function hide(o){o.classList.remove('on')}
@@ -553,7 +564,7 @@ function renderMenu(){
     m.innerHTML='<div class="row"><span>등급</span><b>'+tierOf(S.stars)+'</b></div><div class="row"><span>누적 별</span><b>⭐ '+S.stars+'</b></div><div class="row"><span>참여한 라운드</span><b>'+S.played+'</b></div><div class="row"><span>1위 횟수</span><b>🥇 '+S.wins+'</b></div><div class="row"><span>최고 평균 별점</span><b>'+(S.bestAvg?S.bestAvg.toFixed(2):'-')+'</b></div><div class="row"><span>코인</span><b>🪙 '+S.coins+'</b></div><div class="sub" style="margin-top:6px">등급: '+TIERS.map(t=>t[0]+'('+t[1]+')').join(' → ')+'</div>';
   }else if(mtab==='gal'){
     m.innerHTML=gallery.length?gallery.map(g=>'<div style="margin-bottom:12px"><b>주제: '+g.theme+'</b><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">'+g.rows.map((x,i)=>'<div class="card"><img src="'+x.img+'" alt=""><b>'+(i+1)+'위 '+x.name.replace(/[<>&]/g,'')+'</b>⭐ '+x.avg.toFixed(2)+'</div>').join('')+'</div></div>').join(''):'아직 갤러리가 비어 있어요. 라운드를 하나 끝내면 직전 그림들을 볼 수 있어요.';
-    {const bar=document.createElement('div');bar.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px';bar.innerHTML='<button class="btn g" id="dlMine">📥 내 그림 전체 다운로드</button><button class="btn" id="dlAll">📦 모두의 그림 다운로드</button><div style="font-size:12px;opacity:.7;width:100%">이 기기에서 그린 그림은 원본 그대로, 친구 그림은 작은 미리보기 크기로 저장돼요. (이 기능을 넣은 뒤부터 쌓여요)</div>';m.insertBefore(bar,m.firstChild);$('dlMine').onclick=()=>downloadArt(true);$('dlAll').onclick=()=>downloadArt(false)}
+    {const bar=document.createElement('div');bar.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px';bar.innerHTML='<button class="btn g" id="dlMine">📥 내 그림 전체 다운로드</button>'+(ME.admin?'<button class="btn" id="dlAll">📦 모두의 그림 다운로드 (관리자)</button>':'')+'<div style="font-size:12px;opacity:.7;width:100%">그림은 서버에 보관돼요. (이 기능을 넣은 뒤부터 쌓여요)</div>';m.insertBefore(bar,m.firstChild);$('dlMine').onclick=()=>downloadArt(true);if($('dlAll'))$('dlAll').onclick=()=>downloadArt(false)}
   }else{
     m.innerHTML='<b>🎨 이렇게 해요</b><br>1) 모두에게 같은 주제가 공개돼요.<br>2) 제한 시간 안에 그림을 그려요. (✏️브러시 🖌️수채화 💧스포이드 📏직선 ⬛도형 🪣채우기, Z/Y 취소·다시, 숫자 1~7로 도구 변경, 휠/두 손가락으로 확대·이동)<br>3) 시간이 끝나면 그림이 올라가요.<br>4) 서로의 그림에 별 1~5개를 줘요. 내 그림은 점수를 줄 수 없어요.<br>5) 평균 별점으로 순위가 정해져요! 코인과 별을 받아요.<br><br><b>⚖️ 공정 투표</b>: 모든 그림이 별 1개에서 시작해요. 표가 5개 이상이면 가장 높은 점수와 낮은 점수는 빼고 계산해서, 친구끼리 몰아주기나 일부러 낮게 주기를 줄여요.<br><b>🚩 신고</b>: 부적절하거나 베낀 그림은 신고하세요. 2명이 신고하면 모두에게 숨겨져요.<br><b>🌍 IB</b>: 정직(직접 그리기)·공정한 평가·소통(그림으로 표현)이 핵심 가치예요.';
   }

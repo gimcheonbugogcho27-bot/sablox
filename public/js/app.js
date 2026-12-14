@@ -463,6 +463,27 @@
       try { e.source.postMessage({ type: 'sablox-sd-ban-done', id: d.id, ok, err }, '*'); } catch (x) { /* 무시 */ }
     }
     else if (d.type === 'sablox-sd-unban' && curGame === 'speeddraw' && user && isAdmin()) { await sb.rpc('sd_unban', { p_user: String(d.id || '') }); const r = await sb.rpc('sd_ban_list'); try { e.source.postMessage({ type: 'sablox-sd-banlist', rows: r.data || [] }, '*'); } catch (x) { /* 무시 */ } }
+    else if (d.type === 'sablox-sd-art-up' && curGame === 'speeddraw' && user && typeof d.data === 'string' && d.data.length < 700000 && /^data:image\/jpeg;base64,/.test(d.data)) { // 스피드드로우 그림을 서버에 보관
+      try {
+        const r = Math.floor(Number(d.r)); if (!(r >= 0)) return;
+        const bin = atob(d.data.split(',')[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        const path = user.id + '/' + r + '.jpg';
+        const up = await sb.storage.from('speeddraw-art').upload(path, new Blob([u8], { type: 'image/jpeg' }), { upsert: true, contentType: 'image/jpeg' });
+        if (!up.error) await sb.rpc('sd_art_save', { p_r: r, p_theme: String(d.theme || '').slice(0, 40), p_name: (profile && profile.display_name) || '', p_path: path });
+      } catch (x) { /* 저장 실패해도 게임은 계속 */ }
+    }
+    else if (d.type === 'sablox-sd-art-list' && curGame === 'speeddraw' && user) {
+      let rows = [];
+      try {
+        const r = await sb.rpc('sd_art_list', { p_all: !!d.all && isAdmin() });
+        const list = r.data || [];
+        for (let i = 0; i < list.length; i += 100) {
+          const part = list.slice(i, i + 100), s = await sb.storage.from('speeddraw-art').createSignedUrls(part.map(x => x.path), 900);
+          (s.data || []).forEach((x, j) => { if (x.signedUrl) rows.push({ r: part[j].r, theme: part[j].theme, name: part[j].name, url: x.signedUrl }); });
+        }
+      } catch (x) { rows = []; }
+      try { e.source.postMessage({ type: 'sablox-sd-art-list-res', rows, all: !!d.all }, '*'); } catch (x) { /* 무시 */ }
+    }
     else if (d.type === 'sablox-sd-banlist-get' && curGame === 'speeddraw' && user && isAdmin()) { const r = await sb.rpc('sd_ban_list'); try { e.source.postMessage({ type: 'sablox-sd-banlist', rows: r.data || [] }, '*'); } catch (x) { /* 무시 */ } }
     else if (d.type === 'sablox-sd-ban-check' && curGame === 'speeddraw' && user) sdBanCheck();
     else if (d.type === 'sablox-sd-theme-set' && curGame === 'speeddraw' && user) sb.rpc('sd_theme_set', { p_slot: Math.floor(Number(d.s)), p_theme: String(d.t || '').slice(0, 20), p_kind: d.kind === 'a' ? 'a' : 'c' }).then(() => {}, () => {});
@@ -701,6 +722,7 @@
     abUsers = data || []; abFill();
   }
   function abSel() { const id = $('ab-user').value; const u = abUsers.find(x => x.id === id); if (!u) msg('ab-msg', '목록에서 계정을 골라 주세요.'); return u; }
+  async function wipeArtFiles(uid) { try { const l = await sb.storage.from('speeddraw-art').list(uid, { limit: 1000 }); if (l.data && l.data.length) await sb.storage.from('speeddraw-art').remove(l.data.map(x => uid + '/' + x.name)); } catch (x) { /* 무시 */ } }
   function bindAcctBan() {
     $('btn-ban').onclick = () => { $('ban-box').style.display = 'flex'; msg('ab-msg', '불러오는 중...'); abLoad().then(() => { if (!$('ab-msg').textContent.startsWith('목록')) msg('ab-msg', ''); }); };
     const sdFill = async () => { const { data } = await sb.rpc('shutdown_get'); if (!data) return; $('sd-on').checked = !!data.enabled; const f = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); $('sd-s').value = f(data.start_min); $('sd-e').value = f(data.end_min); };
@@ -727,7 +749,7 @@
       msg('ab-msg', '처리 중...');
       let r = await sb.rpc('acct_ban', { p_user: u.id, p_minutes: mins, p_reason: reason, p_name: u.display_name || u.username });
       if (r.error) return msg('ab-msg', '밴 실패: ' + r.error.message);
-      if (wipe) { r = await sb.rpc('acct_wipe', { p_user: u.id }); if (r.error) return msg('ab-msg', '밴은 됐지만 데이터 삭제 실패: ' + r.error.message); }
+      if (wipe) { r = await sb.rpc('acct_wipe', { p_user: u.id }); await wipeArtFiles(u.id); if (r.error) return msg('ab-msg', '밴은 됐지만 데이터 삭제 실패: ' + r.error.message); }
       msg('ab-msg', u.display_name + ' 밴 완료 — 최대 5초 안에 접속이 끊겨요.' + (wipe ? ' (데이터도 삭제됨)' : '')); abLoad();
     };
     $('ab-un').onclick = async () => {
@@ -739,7 +761,7 @@
     $('ab-wipe-only').onclick = async () => {
       const u = abSel(); if (!u) return;
       if (!(await ask(u.display_name + ' 계정의 게임 저장·순위·아이템·아바타·로벅스를 영구 삭제할까요?\n되돌릴 수 없어요. (계정과 친구 목록은 유지)'))) return;
-      const r = await sb.rpc('acct_wipe', { p_user: u.id });
+      const r = await sb.rpc('acct_wipe', { p_user: u.id }); if (!r.error) await wipeArtFiles(u.id);
       msg('ab-msg', r.error ? '삭제 실패: ' + r.error.message : u.display_name + ' 데이터를 삭제했어요.');
     };
   }
