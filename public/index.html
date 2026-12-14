@@ -47,6 +47,7 @@
         <span class="robux">R$ <b id="robux">0</b></span>
         <span id="me-name" class="me"></span>
         <button id="btn-switch" class="ghost hidden">계정 전환</button>
+        <button id="btn-ban" class="ghost hidden">계정 밴</button>
         <button id="btn-back-admin" class="ghost hidden">관리자로 복귀</button>
         <button id="btn-plus" class="ghost" style="font-weight:900;color:#fbbf24;border-color:#fbbf24">✨ PLUS</button>
         <button id="btn-grant" class="ghost hidden">로벅스 지급</button>
@@ -84,6 +85,18 @@
       <select id="sw-user" size="8" style="width:100%;border-radius:10px;padding:6px;background:#12162c;color:#fff;border:1px solid var(--edge)"></select>
       <p id="sw-msg" class="msg"></p>
       <div style="display:flex;gap:8px"><button id="sw-go" type="button">이 계정으로 전환</button><button id="sw-close" type="button" class="ghost">닫기</button></div>
+    </div>
+  </div>
+  <div id="ban-box" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center">
+    <div style="background:#1e2340;border:1px solid var(--edge);border-radius:16px;padding:20px;width:min(380px,92vw);display:grid;gap:10px;max-height:92vh;overflow:auto">
+      <b>🚫 계정 밴 (관리자)</b>
+      <input id="ab-find" placeholder="유저 검색 (이름·아이디)" autocomplete="off">
+      <select id="ab-user" size="7" style="width:100%;border-radius:10px;padding:6px;background:#12162c;color:#fff;border:1px solid var(--edge)"></select>
+      <select id="ab-min" style="padding:8px;border-radius:10px;background:#12162c;color:#fff;border:1px solid var(--edge)"><option value="10">10분</option><option value="60">1시간</option><option value="1440" selected>1일</option><option value="10080">7일</option><option value="43200">30일</option><option value="0">영구</option></select>
+      <input id="ab-reason" placeholder="밴 사유 (필수, 학생에게 보여요)" maxlength="100" autocomplete="off">
+      <label style="font-size:14px"><input type="checkbox" id="ab-wipe"> 밴하면서 영구 데이터(저장·순위·아이템·아바타·로벅스)도 삭제</label>
+      <p id="ab-msg" class="msg"></p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="ab-do">밴하기</button><button type="button" id="ab-un">밴 풀기</button><button type="button" id="ab-wipe-only" class="ghost">데이터만 삭제</button><button type="button" id="ab-close" class="ghost">닫기</button></div>
     </div>
   </div>
   <div id="grant-box" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center">
@@ -163,6 +176,6 @@
   <script src="/config.js"></script>
   <script src="/js/relay.js?v=1"></script>
   <script src="/js/avatar-items.js?v=5"></script>
-  <script src="/js/app.js?v=59"></script>
+  <script src="/js/app.js?v=60"></script>
 </body>
 </html>

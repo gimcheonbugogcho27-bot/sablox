@@ -119,6 +119,7 @@
     claimDaily();
     $('btn-grant').classList.toggle('hidden', !isAdmin());
     $('btn-switch').classList.toggle('hidden', !isAdmin());
+    $('btn-ban').classList.toggle('hidden', !isAdmin());
     $('btn-back-admin').classList.toggle('hidden', !hasBak());
     loadFriends();
     const list = $('game-list');
@@ -624,22 +625,34 @@
     await start();
   }
   /* ---------- 셧다운제: 한국시간 12:25 전에는 관리자만 이용 (서버 시간 기준, 기기 시계 무관) ---------- */
-  let sdOff = 0, sdUntil = 0, sdLocked = false, sdTimer = null;
+  let sdOff = 0, sdUntil = 0, sdLocked = false, sdTimer = null, sdBan = null;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function sdOverlay() {
     let o = $('shutdown');
     if (o) return o;
     o = document.createElement('div'); o.id = 'shutdown';
     o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b0f1e;color:#fff;display:none;place-items:center;text-align:center;font-family:system-ui,sans-serif;padding:24px';
-    o.innerHTML = '<div><div style="font-size:64px">🌙</div><h1 style="margin:8px 0">지금은 SABLOX 이용 시간이 아니에요</h1><p style="opacity:.8;line-height:1.6">한국 시간 낮 12시 25분부터 이용할 수 있어요.</p><p id="sd-left" style="font-size:28px;font-weight:800;margin:14px 0"></p><button id="sd-out" style="padding:12px 22px;border:0;border-radius:12px;background:#1f2a52;color:#fff;font-size:16px">로그아웃</button></div>';
+    o.innerHTML = '<div><div id="sd-ic" style="font-size:64px"></div><h1 id="sd-h" style="margin:8px 0"></h1><p id="sd-p" style="opacity:.85;line-height:1.6"></p><p id="sd-left" style="font-size:26px;font-weight:800;margin:14px 0"></p><button id="sd-out" style="padding:12px 22px;border:0;border-radius:12px;background:#1f2a52;color:#fff;font-size:16px">로그아웃</button></div>';
     document.body.appendChild(o);
     o.querySelector('#sd-out').onclick = async () => { try { await sb.auth.signOut(); } catch (e) { /* 무시 */ } location.reload(); };
     return o;
   }
+  const fmtLeft = ms => { const s = Math.ceil(Math.max(0, ms) / 1000); return Math.floor(s / 3600) + '시간 ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + '분 ' + String(s % 60).padStart(2, '0') + '초'; };
   function sdTick() {
-    const o = sdOverlay(); if (!sdLocked) { o.style.display = 'none'; return; }
-    const ms = Math.max(0, sdUntil - (Date.now() + sdOff)), s = Math.ceil(ms / 1000);
-    o.querySelector('#sd-left').textContent = '남은 시간 ' + Math.floor(s / 3600) + '시간 ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + '분 ' + String(s % 60).padStart(2, '0') + '초';
-    if (ms <= 0) sdCheck();
+    const o = sdOverlay(); if (!sdLocked && !sdBan) { o.style.display = 'none'; return; }
+    o.style.display = 'grid';
+    const now = Date.now() + sdOff, q = id => o.querySelector(id);
+    if (sdBan) {
+      q('#sd-ic').textContent = '🚫'; q('#sd-h').textContent = '이용이 정지된 계정이에요';
+      q('#sd-p').innerHTML = '사유: ' + (esc(sdBan.reason) || '없음') + '<br>' + (sdBan.until ? '해제: ' + new Date(sdBan.until).toLocaleString('ko-KR') : '기간: 영구');
+      q('#sd-left').textContent = sdBan.until ? '남은 시간 ' + fmtLeft(sdBan.until - now) : '';
+      if (sdBan.until && sdBan.until <= now) sdCheck();
+    } else {
+      q('#sd-ic').textContent = '🌙'; q('#sd-h').textContent = '지금은 SABLOX 이용 시간이 아니에요';
+      q('#sd-p').textContent = '한국 시간 낮 12시 25분부터 이용할 수 있어요.';
+      q('#sd-left').textContent = '남은 시간 ' + fmtLeft(sdUntil - now);
+      if (sdUntil <= now) sdCheck();
+    }
   }
   async function sdCheck() {
     if (!sb || !user) return;
@@ -647,14 +660,61 @@
       const { data, error } = await sb.rpc('sablox_shutdown');
       if (error || !data) return;
       sdOff = Number(data.now) - Date.now(); sdUntil = Number(data.until);
-      const was = sdLocked; sdLocked = !!data.locked && !isAdmin();
-      if (sdLocked && !was) { try { if (curGame) leaveGame(); } catch (e) { /* 무시 */ } }
+      const was = sdLocked || !!sdBan;
+      sdLocked = !!data.locked && !isAdmin();
+      sdBan = data.ban && !isAdmin() ? { until: data.ban.until == null ? null : Number(data.ban.until), reason: data.ban.reason || '' } : null;
+      if ((sdLocked || sdBan) && !was) { try { if (curGame) leaveGame(); } catch (e) { /* 무시 */ } }
       sdTick();
     } catch (e) { /* 네트워크 오류는 다음 확인 때 다시 */ }
   }
   function sdStart() {
     clearInterval(sdTimer); sdCheck();
-    let n = 0; sdTimer = setInterval(() => { sdTick(); if (++n % 20 === 0) sdCheck(); }, 1000);
+    let n = 0; sdTimer = setInterval(() => { sdTick(); if (++n % 5 === 0) sdCheck(); }, 1000); // 5초마다 서버 확인 → 밴되면 바로 쫓겨남
+  }
+  /* ---------- 계정 밴 (관리자) ---------- */
+  let abUsers = [];
+  const abFmt = u => (u.banned ? '🚫 ' : '') + (u.display_name || u.username) + ' (' + u.username + ')' + (u.banned ? (u.until ? ' · ~' + new Date(u.until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ' · 영구') : '');
+  function abFill() {
+    const q = $('ab-find').value.trim().toLowerCase(), sel = $('ab-user'), cur = sel.value;
+    sel.innerHTML = '';
+    abUsers.filter(u => u.username !== (profile && profile.username) && (!q || (u.username || '').toLowerCase().includes(q) || (u.display_name || '').toLowerCase().includes(q))).forEach(u => {
+      const o = document.createElement('option'); o.value = u.id; o.textContent = abFmt(u); sel.appendChild(o);
+    });
+    if (cur) sel.value = cur;
+  }
+  async function abLoad() {
+    const { data, error } = await sb.rpc('acct_list');
+    if (error) return msg('ab-msg', '목록 실패: ' + error.message);
+    abUsers = data || []; abFill();
+  }
+  function abSel() { const id = $('ab-user').value; const u = abUsers.find(x => x.id === id); if (!u) msg('ab-msg', '목록에서 계정을 골라 주세요.'); return u; }
+  function bindAcctBan() {
+    $('btn-ban').onclick = () => { $('ban-box').style.display = 'flex'; msg('ab-msg', '불러오는 중...'); abLoad().then(() => { if (!$('ab-msg').textContent.startsWith('목록')) msg('ab-msg', ''); }); };
+    $('ab-close').onclick = () => { $('ban-box').style.display = 'none'; };
+    $('ab-find').oninput = abFill;
+    $('ab-do').onclick = async () => {
+      const u = abSel(); if (!u) return;
+      const reason = $('ab-reason').value.trim(), mins = Number($('ab-min').value), wipe = $('ab-wipe').checked;
+      if (!reason) return msg('ab-msg', '사유를 적어 주세요.');
+      if (!confirm(u.display_name + ' 계정을 ' + ($('ab-min').selectedOptions[0].textContent) + ' 밴할까요?' + (wipe ? '\n\n⚠️ 이 계정의 게임 저장·순위·아이템·아바타·로벅스가 영구 삭제돼요. 되돌릴 수 없어요.' : ''))) return;
+      msg('ab-msg', '처리 중...');
+      let r = await sb.rpc('acct_ban', { p_user: u.id, p_minutes: mins, p_reason: reason, p_name: u.display_name || u.username });
+      if (r.error) return msg('ab-msg', '밴 실패: ' + r.error.message);
+      if (wipe) { r = await sb.rpc('acct_wipe', { p_user: u.id }); if (r.error) return msg('ab-msg', '밴은 됐지만 데이터 삭제 실패: ' + r.error.message); }
+      msg('ab-msg', u.display_name + ' 밴 완료 — 최대 5초 안에 접속이 끊겨요.' + (wipe ? ' (데이터도 삭제됨)' : '')); abLoad();
+    };
+    $('ab-un').onclick = async () => {
+      const u = abSel(); if (!u) return;
+      const r = await sb.rpc('acct_unban', { p_user: u.id });
+      if (r.error) return msg('ab-msg', '해제 실패: ' + r.error.message);
+      msg('ab-msg', u.display_name + ' 밴을 풀었어요.'); abLoad();
+    };
+    $('ab-wipe-only').onclick = async () => {
+      const u = abSel(); if (!u) return;
+      if (!confirm(u.display_name + ' 계정의 게임 저장·순위·아이템·아바타·로벅스를 영구 삭제할까요?\n되돌릴 수 없어요. (계정과 친구 목록은 유지)')) return;
+      const r = await sb.rpc('acct_wipe', { p_user: u.id });
+      msg('ab-msg', r.error ? '삭제 실패: ' + r.error.message : u.display_name + ' 데이터를 삭제했어요.');
+    };
   }
   async function start() {
     if (!(await loadMe())) return showAuth('login');
@@ -864,6 +924,7 @@
       });
     };
     $('sw-find').oninput = swFill;
+    bindAcctBan();
     $('btn-switch').onclick = async () => {
       $('switch-box').style.display = 'flex'; msg('sw-msg', '불러오는 중...');
       const { data, error } = await sb.rpc('admin_list_users');
