@@ -673,6 +673,17 @@
     let n = 0; sdTimer = setInterval(() => { sdTick(); if (++n % 5 === 0) sdCheck(); }, 1000); // 5초마다 서버 확인 → 밴되면 바로 쫓겨남
   }
   /* ---------- 계정 밴 (관리자) ---------- */
+  /* 앱 안 브라우저에서 confirm()이 막혀도 동작하도록 화면 안 확인창 사용 */
+  function ask(text) {
+    return new Promise(res => {
+      const o = document.createElement('div');
+      o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.65);display:grid;place-items:center;padding:20px';
+      o.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:20px;width:min(360px,92vw);color:#fff;display:grid;gap:14px"><div style="white-space:pre-line;line-height:1.5">' + esc(text) + '</div><div style="display:flex;gap:8px"><button type="button" data-y style="flex:1;padding:12px;border:0;border-radius:10px;background:#6d5efc;color:#fff;font-weight:700">확인</button><button type="button" data-n style="flex:1;padding:12px;border:0;border-radius:10px;background:#2a3158;color:#fff">취소</button></div></div>';
+      o.querySelector('[data-y]').onclick = () => { o.remove(); res(true); };
+      o.querySelector('[data-n]').onclick = () => { o.remove(); res(false); };
+      document.body.appendChild(o);
+    });
+  }
   let abUsers = [];
   const abFmt = u => (u.banned ? '🚫 ' : '') + (u.display_name || u.username) + ' (' + u.username + ')' + (u.banned ? (u.until ? ' · ~' + new Date(u.until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ' · 영구') : '');
   function abFill() {
@@ -700,7 +711,7 @@
       msg('ab-msg', r.error ? '저장 실패: ' + r.error.message : '셧다운 설정을 저장했어요. (학생들은 5초 안에 반영)'); sdCheck();
     };
     $('ab-reload').onclick = async () => {
-      if (!confirm('접속 중인 모든 사용자의 화면을 새로고침할까요?\n(게임 중이던 학생도 5초 안에 새로고침돼요)')) return;
+      if (!(await ask('접속 중인 모든 사용자의 화면을 새로고침할까요?\n(게임 중이던 학생도 5초 안에 새로고침돼요)'))) return;
       const r = await sb.rpc('force_reload');
       if (r.error) return msg('ab-msg', '실패: ' + r.error.message);
       sdRev = Number(r.data); msg('ab-msg', '전체 새로고침을 보냈어요. 5초 안에 모두 새 버전으로 바뀌어요.');
@@ -711,7 +722,7 @@
       const u = abSel(); if (!u) return;
       const reason = $('ab-reason').value.trim(), mins = Number($('ab-min').value), wipe = $('ab-wipe').checked;
       if (!reason) return msg('ab-msg', '사유를 적어 주세요.');
-      if (!confirm(u.display_name + ' 계정을 ' + ($('ab-min').selectedOptions[0].textContent) + ' 밴할까요?' + (wipe ? '\n\n⚠️ 이 계정의 게임 저장·순위·아이템·아바타·로벅스가 영구 삭제돼요. 되돌릴 수 없어요.' : ''))) return;
+      if (!(await ask(u.display_name + ' 계정을 ' + ($('ab-min').selectedOptions[0].textContent) + ' 밴할까요?' + (wipe ? '\n\n⚠️ 이 계정의 게임 저장·순위·아이템·아바타·로벅스가 영구 삭제돼요. 되돌릴 수 없어요.' : '')))) return;
       msg('ab-msg', '처리 중...');
       let r = await sb.rpc('acct_ban', { p_user: u.id, p_minutes: mins, p_reason: reason, p_name: u.display_name || u.username });
       if (r.error) return msg('ab-msg', '밴 실패: ' + r.error.message);
@@ -726,7 +737,7 @@
     };
     $('ab-wipe-only').onclick = async () => {
       const u = abSel(); if (!u) return;
-      if (!confirm(u.display_name + ' 계정의 게임 저장·순위·아이템·아바타·로벅스를 영구 삭제할까요?\n되돌릴 수 없어요. (계정과 친구 목록은 유지)')) return;
+      if (!(await ask(u.display_name + ' 계정의 게임 저장·순위·아이템·아바타·로벅스를 영구 삭제할까요?\n되돌릴 수 없어요. (계정과 친구 목록은 유지)'))) return;
       const r = await sb.rpc('acct_wipe', { p_user: u.id });
       msg('ab-msg', r.error ? '삭제 실패: ' + r.error.message : u.display_name + ' 데이터를 삭제했어요.');
     };
