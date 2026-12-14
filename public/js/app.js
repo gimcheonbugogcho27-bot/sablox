@@ -120,6 +120,7 @@
     $('btn-grant').classList.toggle('hidden', !isAdmin());
     $('btn-switch').classList.toggle('hidden', !isAdmin());
     $('btn-ban').classList.toggle('hidden', !isAdmin());
+    $('btn-reload-all').classList.toggle('hidden', !isAdmin());
     $('btn-back-admin').classList.toggle('hidden', !hasBak());
     loadFriends();
     const list = $('game-list');
@@ -710,11 +711,11 @@
       const r = await sb.rpc('shutdown_set', { p_enabled: $('sd-on').checked, p_start: s, p_end: e });
       msg('ab-msg', r.error ? '저장 실패: ' + r.error.message : '셧다운 설정을 저장했어요. (학생들은 5초 안에 반영)'); sdCheck();
     };
-    $('ab-reload').onclick = async () => {
+    $('btn-reload-all').onclick = async () => {
       if (!(await ask('접속 중인 모든 사용자의 화면을 새로고침할까요?\n(게임 중이던 학생도 5초 안에 새로고침돼요)'))) return;
       const r = await sb.rpc('force_reload');
-      if (r.error) return msg('ab-msg', '실패: ' + r.error.message);
-      sdRev = Number(r.data); msg('ab-msg', '전체 새로고침을 보냈어요. 5초 안에 모두 새 버전으로 바뀌어요.');
+      if (r.error) return alert('실패: ' + r.error.message);
+      sdRev = Number(r.data); const tt = document.createElement('div'); tt.textContent = '🔄 전체 새로고침을 보냈어요 (5초 안에 반영)'; tt.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#6d5efc;color:#fff;padding:12px 18px;border-radius:12px;z-index:100001;font-weight:700'; document.body.appendChild(tt); setTimeout(() => tt.remove(), 3500);
     };
     $('ab-close').onclick = () => { $('ban-box').style.display = 'none'; };
     $('ab-find').oninput = abFill;
