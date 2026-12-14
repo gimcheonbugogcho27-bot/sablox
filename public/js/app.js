@@ -4,6 +4,7 @@
   const cfg = window.SABLOX_CONFIG || {};
   const AV = window.SABLOX_AV;
   const GAMES = [
+    { key: 'snow', title: '❄️ 4반의 눈게임', desc: '눈 내리는 마을에서 친구들과 눈싸움 대전! 방 코드로 모여 팀전까지 (3D)' },
     { key: 'speeddraw', title: '스피드 드로우', desc: '같은 주제를 제한 시간 안에 그리고, 서로 별점 투표로 겨루는 멀티플레이 그림 게임' },
     { key: 'speed', title: '스피드 키보드 탈출 3D', desc: '키보드를 누르며 탈출하기' },
     { key: 'egg', title: '게란을 훔치다', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
@@ -214,7 +215,7 @@
   }
   function mpStart() {
     mpStop();
-    if (!user || !sb || !curGame || curGame === 'blockblast' || curGame === 'egg') return;
+    if (!user || !sb || !curGame || curGame === 'blockblast' || curGame === 'egg' || curGame === 'snow') return; // snow는 자체 방 코드 서버 사용
     mpJoin(mpWant > 0 ? mpWant : 1); mpWant = 1;
     if (curGame === 'speeddraw') gJoin();
   }
