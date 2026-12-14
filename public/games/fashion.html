@@ -441,7 +441,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   }
   SBX.start(KEY, async () => {
     cfg = AV ? AV.normalize(MY_BASE()) : {};
-    try {
+    if (window.parent !== window) try {
       const [th, mine] = await Promise.all([rpc('fashion_themes_list'), rpc('fashion_my_items')]);
       if (Array.isArray(th) && th.length) THEMES = th;
       loadOwned(Array.isArray(mine) ? mine : []);
