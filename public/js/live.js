@@ -176,9 +176,27 @@
     new MutationObserver(() => { if (q) return; q = true; setTimeout(() => { q = false; organizeBar(); }, 50); }).observe(bar, { childList: true });
   }
 
+  /* 로비 맨 위 줄: 한 줄만 남기고(R$ · 아바타 · PLUS) 나머지는 ⋯ 더보기 */
+  const KEEP = ['btn-avatar', 'btn-plus'];
+  function organizeTop() {
+    const top = document.querySelector('#lobby .top-right'); if (!top) return;
+    if (!$('sbx-top-css')) { const s = document.createElement('style'); s.id = 'sbx-top-css'; s.textContent = '#lobby .top-right{flex-wrap:nowrap!important;position:relative}#lobby .top-right>button,#lobby .top-right>.robux{white-space:nowrap;flex:0 0 auto}#top-panel{display:none;position:absolute;right:0;top:calc(100% + 10px);z-index:30;min-width:190px;max-width:80vw;background:#1b2250;border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:10px;gap:8px;flex-direction:column;box-shadow:0 14px 34px rgba(0,0,0,.5)}#top-panel.open{display:flex}#top-panel>button{width:100%;text-align:left}#top-panel>button.hidden{display:none}#top-panel>.me{padding:2px 6px 6px;opacity:.85;font-size:13px}@media(max-width:560px){#lobby .topbar{padding:10px 10px;gap:6px}#lobby .brand{font-size:0;gap:0}#lobby .top-right{gap:6px}#lobby .top-right>button,#lobby .top-right>.robux{padding:8px 10px;font-size:14px}}'; document.head.appendChild(s); }
+    let panel = $('top-panel'), more = $('btn-top-more');
+    if (!panel) {
+      panel = document.createElement('div'); panel.id = 'top-panel'; more = document.createElement('button'); more.id = 'btn-top-more'; more.className = 'ghost'; more.textContent = '⋯ 더보기';
+      more.onclick = e => { e.stopPropagation(); panel.classList.toggle('open'); };
+      document.addEventListener('click', e => { if (!panel.contains(e.target) && e.target !== more) panel.classList.remove('open'); });
+      panel.addEventListener('click', e => { if (e.target.closest('button')) setTimeout(() => panel.classList.remove('open'), 50); });
+      top.appendChild(more); top.appendChild(panel);
+    }
+    Array.from(top.children).forEach(c => { if (c === panel || c === more || c.classList.contains('robux') || KEEP.includes(c.id)) return; panel.appendChild(c); });
+    if (top.lastElementChild !== panel) { top.appendChild(more); top.appendChild(panel); }
+  }
+  function watchTop() { const top = document.querySelector('#lobby .top-right'); if (!top || top.dataset.watch) return; top.dataset.watch = 1; organizeTop(); new MutationObserver(() => setTimeout(organizeTop, 30)).observe(top, { childList: true }); }
+
   function mountAdmin() {
     const top = document.querySelector('#lobby .top-right'); if (!top) return;
-    const mk = (id, txt, fn) => { if ($(id)) return; const b = document.createElement('button'); b.id = id; b.className = 'ghost hidden'; b.textContent = txt; b.onclick = fn; top.insertBefore(b, $('btn-ban') || top.firstChild); };
+    const mk = (id, txt, fn) => { if ($(id)) return; const b = document.createElement('button'); b.id = id; b.className = 'ghost hidden'; b.textContent = txt; b.onclick = fn; const host = ($('btn-ban') && $('btn-ban').parentNode) || top; host.insertBefore(b, $('btn-ban') && $('btn-ban').parentNode === host ? $('btn-ban') : host.firstChild); };
     mk('btn-news', '📰 소식', () => newsEditor()); mk('btn-reports', '🚩 신고함', () => adminReports('open')); mk('btn-health', '🛡 이상 기록', () => adminHealth());
     ['btn-news', 'btn-reports', 'btn-health'].forEach(id => { const b = $(id); if (b) b.classList.toggle('hidden', !C().isAdmin()); });
   }
@@ -192,7 +210,7 @@
   window.SABLOX_LIVE = {
     report,
     onLobby() {
-      mountAdmin(); shareBtn(); checkTerms();
+      watchTop(); mountAdmin(); shareBtn(); checkTerms();
       let n = 0; const iv = setInterval(() => { if ($('season-bar')) { clearInterval(iv); mountBar(); watchBar(); loadNews(); } else if (++n > 40) { clearInterval(iv); loadNews(); } }, 250);
       setTimeout(() => { if (!document.querySelector('#terms-box[style*="flex"]')) tutorial(false); }, 1200);
       if (DEEP && !deepDone) { deepDone = true; setTimeout(() => { try { C().launchKey(DEEP); } catch (e) { /* 무시 */ } }, 900); }
