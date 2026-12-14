@@ -389,7 +389,9 @@
     $('btn-ib').classList.add('hidden');
     startPresence();
     mpStart();
-    $('game-frame').src = `/games/${g.key}.html?v=${Date.now()}`;
+    const frameSrc = `/games/${g.key}.html?v=${Date.now()}`;
+    $('game-frame').src = 'about:blank';
+    setTimeout(() => { if (curGame === g.key) $('game-frame').src = frameSrc; }, 1900); // 로고 연출이 끝난 뒤 게임 로딩 시작 (버벅임 방지)
     show('game');
     goFullscreen();
     introSplash();
@@ -409,16 +411,17 @@
           + '#sbx-intro .ld i:nth-child(3){animation-delay:.15s}#sbx-intro .ld i:nth-child(4){animation-delay:.3s}'
           + '@keyframes sbxFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}'
           + '@keyframes sbxBounce{0%,100%{transform:translateY(.35em)}50%{transform:translateY(-.45em)}}'
-          + '#sbx-intro img{width:min(22vw,120px);height:auto;filter:drop-shadow(0 0 18px rgba(125,111,252,.8));animation:sbxSpin 1.5s cubic-bezier(.45,.05,.3,1) both;position:relative;z-index:2;margin-right:clamp(10px,2.4vw,22px)}'
-          + '#sbx-intro .w{display:block;overflow:hidden;font:900 min(9vw,52px)/1.15 system-ui,"Pretendard",sans-serif;letter-spacing:.14em;max-width:0;animation:sbxW .9s 1s cubic-bezier(.2,.7,.2,1) both}'
-          + '#sbx-intro b{display:block;white-space:nowrap;padding-right:.14em;background:linear-gradient(90deg,#fff,#7dd3fc,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;transform:translateX(-105%);animation:sbxIn .9s 1s cubic-bezier(.2,.7,.2,1) both}'
+          + '#sbx-intro .r{position:relative}'
+          + '#sbx-intro .gl{position:absolute;left:0;top:50%;width:min(34vw,190px);height:min(34vw,190px);margin-top:calc(min(34vw,190px) / -2);margin-left:calc(min(22vw,120px) / 2 - min(34vw,190px) / 2);border-radius:50%;background:radial-gradient(circle,rgba(125,111,252,.55),rgba(125,111,252,0) 68%);animation:sbxFade .8s .2s ease-out both}'
+          + '#sbx-intro img{width:min(22vw,120px);height:auto;position:relative;z-index:2;margin-right:clamp(10px,2.4vw,22px);will-change:transform;backface-visibility:hidden;animation:sbxSpin 1.5s cubic-bezier(.45,.05,.3,1) both}'
+          + '#sbx-intro .w{display:block;overflow:hidden;font:900 min(9vw,52px)/1.15 system-ui,"Pretendard",sans-serif;letter-spacing:.14em;width:5.4em}'
+          + '#sbx-intro b{display:block;white-space:nowrap;padding-right:.14em;background:linear-gradient(90deg,#fff,#7dd3fc,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;will-change:transform;transform:translateX(-105%);animation:sbxIn .9s 1s cubic-bezier(.2,.7,.2,1) both}'
           + '@keyframes sbxSpin{0%{transform:rotateY(0) scale(.4);opacity:0}15%{opacity:1}100%{transform:rotateY(1080deg) scale(1)}}'
-          + '@keyframes sbxW{from{max-width:0}to{max-width:5.2em}}'
           + '@keyframes sbxIn{from{transform:translateX(-105%)}to{transform:none}}';
         document.head.appendChild(st);
       }
       const o = document.createElement('div'); o.id = 'sbx-intro';
-      o.innerHTML = '<div class="r"><img src="/img/logo.svg" alt=""><span class="w"><b>SABLOX</b></span></div><div class="ld"><span>게임 불러오는 중</span><i></i><i></i><i></i></div>';
+      o.innerHTML = '<div class="r"><div class="gl"></div><img src="/img/logo.svg" alt=""><span class="w"><b>SABLOX</b></span></div><div class="ld"><span>게임 불러오는 중</span><i></i><i></i><i></i></div>';
       host.appendChild(o);
       setTimeout(() => o.classList.add('out'), 6200); setTimeout(() => o.remove(), 6700); // 총 6.7초 (마지막 0.5초는 사라지는 중)
     } catch (e) { /* 연출 실패는 무시 */ }
