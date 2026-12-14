@@ -401,8 +401,14 @@
       const old = $('sbx-intro'); if (old) old.remove();
       if (!document.getElementById('sbx-intro-css')) {
         const st = document.createElement('style'); st.id = 'sbx-intro-css';
-        st.textContent = '#sbx-intro{position:absolute;inset:0;z-index:2147483000;background:radial-gradient(60% 60% at 50% 45%,#2a3a6b,#0b0f1e);display:flex;align-items:center;justify-content:center;gap:0;opacity:1;transition:opacity .5s ease;cursor:pointer}'
+        st.textContent = '#sbx-intro{position:absolute;inset:0;z-index:2147483000;background:radial-gradient(60% 60% at 50% 45%,#2a3a6b,#0b0f1e);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(14px,3vh,26px);opacity:1;transition:opacity .5s ease;}'
           + '#sbx-intro.out{opacity:0;pointer-events:none}'
+          + '#sbx-intro .r{display:flex;align-items:center;justify-content:center}'
+          + '#sbx-intro .ld{display:flex;align-items:center;gap:.5em;color:#cbd5ff;font:700 min(4.2vw,20px)/1 system-ui,"Pretendard",sans-serif;opacity:0;animation:sbxFade .5s 2.9s ease-out both}'
+          + '#sbx-intro .ld i{display:inline-block;width:.42em;height:.42em;border-radius:50%;background:#a78bfa;margin-left:.18em;animation:sbxBounce .9s ease-in-out infinite}'
+          + '#sbx-intro .ld i:nth-child(3){animation-delay:.15s}#sbx-intro .ld i:nth-child(4){animation-delay:.3s}'
+          + '@keyframes sbxFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}'
+          + '@keyframes sbxBounce{0%,100%{transform:translateY(.35em)}50%{transform:translateY(-.45em)}}'
           + '#sbx-intro img{width:min(22vw,120px);height:auto;filter:drop-shadow(0 0 18px rgba(125,111,252,.8));animation:sbxSpin 1.5s cubic-bezier(.45,.05,.3,1) both;position:relative;z-index:2;margin-right:clamp(10px,2.4vw,22px)}'
           + '#sbx-intro .w{display:block;overflow:hidden;font:900 min(9vw,52px)/1.15 system-ui,"Pretendard",sans-serif;letter-spacing:.14em;max-width:0;animation:sbxW .9s 1s cubic-bezier(.2,.7,.2,1) both}'
           + '#sbx-intro b{display:block;white-space:nowrap;padding-right:.14em;background:linear-gradient(90deg,#fff,#7dd3fc,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;transform:translateX(-105%);animation:sbxIn .9s 1s cubic-bezier(.2,.7,.2,1) both}'
@@ -412,10 +418,9 @@
         document.head.appendChild(st);
       }
       const o = document.createElement('div'); o.id = 'sbx-intro';
-      o.innerHTML = '<img src="/img/logo.svg" alt=""><span class="w"><b>SABLOX</b></span>';
+      o.innerHTML = '<div class="r"><img src="/img/logo.svg" alt=""><span class="w"><b>SABLOX</b></span></div><div class="ld"><span>게임 불러오는 중</span><i></i><i></i><i></i></div>';
       host.appendChild(o);
-      const end = () => { o.classList.add('out'); setTimeout(() => o.remove(), 600); };
-      o.onclick = end; setTimeout(end, 2500);
+      setTimeout(() => o.classList.add('out'), 6200); setTimeout(() => o.remove(), 6700); // 총 6.7초 (마지막 0.5초는 사라지는 중)
     } catch (e) { /* 연출 실패는 무시 */ }
   }
   function goFullscreen() {
