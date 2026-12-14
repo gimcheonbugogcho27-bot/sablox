@@ -70,7 +70,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0f172a;color:#fff;fon
 <div id="toast"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/mp.js?v=4"></script>
-<script src="/js/avatar-items.js?v=5"></script>
+<script src="/js/avatar-items.js?v=6"></script>
 <script src="/games/adlib.js?v=6"></script>
 <script>
 (function(){
@@ -340,13 +340,44 @@ function onNet(from,name,m,adm){
 }
 
 /* ===== 라운드 진행 ===== */
+
+/* ===== 그림 보관 + 전체 다운로드 (이 기기의 IndexedDB에 저장 → ZIP) ===== */
+const ART={db:null,
+  open(){return this.db?Promise.resolve(this.db):new Promise(ok=>{try{const q=indexedDB.open('speeddraw_art',1);q.onupgradeneeded=()=>q.result.createObjectStore('a',{keyPath:'key'});q.onsuccess=()=>{this.db=q.result;ok(this.db)};q.onerror=()=>ok(null)}catch(e){ok(null)}})},
+  async get(key){const d=await this.open();if(!d)return null;return new Promise(ok=>{try{const q=d.transaction('a').objectStore('a').get(key);q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)}catch(e){ok(null)}})},
+  async put(rec){const d=await this.open();if(!d)return;const old=await this.get(rec.key);if(old){if(!rec.full&&old.full){rec.full=old.full}if(!rec.img&&old.img)rec.img=old.img}return new Promise(ok=>{try{const tx=d.transaction('a','readwrite');tx.objectStore('a').put(rec);tx.oncomplete=()=>ok(1);tx.onerror=()=>ok(0)}catch(e){ok(0)}})},
+  async all(){const d=await this.open();if(!d)return[];return new Promise(ok=>{try{const q=d.transaction('a').objectStore('a').getAll();q.onsuccess=()=>ok(q.result||[]);q.onerror=()=>ok([])}catch(e){ok([])}})}};
+function artSaveMine(r,full,img){ART.put({key:r+':'+ME.id,r,id:ME.id,name:ME.name,theme:themeOf(r),full,img,ts:Date.now(),mine:1})}
+function artSaveRound(g){g.rows.forEach((x,i)=>{ART.put({key:g.r+':'+x.id,r:g.r,id:x.id,name:x.name,theme:g.theme,img:x.img,avg:x.avg,rank:i+1,ts:Date.now(),mine:x.id===ME.id?1:0})})}
+const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function dataBytes(url){const b=atob(url.split(',')[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+function makeZip(files){ // 압축 없이 담기(store) ZIP
+  const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  files.forEach(f=>{const n=enc.encode(f.name),c=crc32(f.data),h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,0,true);h.setUint16(12,0x21,true);h.setUint32(14,c,true);h.setUint32(18,f.data.length,true);h.setUint32(22,f.data.length,true);h.setUint16(26,n.length,true);h.setUint16(28,0,true);
+    parts.push(h.buffer,n,f.data);
+    const e=new DataView(new ArrayBuffer(46));e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint16(10,0,true);e.setUint16(12,0,true);e.setUint16(14,0x21,true);e.setUint32(16,c,true);e.setUint32(20,f.data.length,true);e.setUint32(24,f.data.length,true);e.setUint16(28,n.length,true);e.setUint32(42,off,true);
+    cen.push(e.buffer,n);off+=30+n.length+f.data.length});
+  let cs=0;cen.forEach(x=>cs+=x.byteLength||x.length);
+  const end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,cs,true);end.setUint32(16,off,true);
+  return new Blob([...parts,...cen,end.buffer],{type:'application/zip'});
+}
+async function downloadArt(onlyMine){
+  const recs=(await ART.all()).filter(r=>(onlyMine?r.mine:true)&&(r.full||r.img)).sort((a,b)=>a.r-b.r);
+  if(!recs.length){toast('아직 저장된 그림이 없어요. 라운드를 하나 끝내면 쌓여요!');return}
+  const clean=s=>String(s||'').replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,20),used={};
+  const files=recs.map(r=>{const png=!!r.full,ext=png?'png':'jpg',base=(onlyMine?'':'')+'R'+String(r.r).padStart(4,'0')+'_'+clean(r.theme)+'_'+clean(r.name)+(r.rank?'_'+r.rank+'위':'')+(png?'_원본':'');let nm=base+'.'+ext,k=1;while(used[nm])nm=base+'_'+(++k)+'.'+ext;used[nm]=1;return{name:nm,data:dataBytes(png?r.full:r.img)}});
+  const a=document.createElement('a');a.href=URL.createObjectURL(makeZip(files));a.download='speeddraw_'+(onlyMine?'내그림':'전체그림')+'_'+files.length+'장.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  toast('📥 '+files.length+'장을 ZIP으로 내려받아요');
+}
 let lastPhaseKey='',awarded=-1,gallery=[];
 function submitArt(){
   if(!inked||myArtRound===cur.r)return;
   const t=document.createElement('canvas');t.width=400;t.height=300;t.getContext('2d').drawImage(cv,0,0,400,300);
   let img=t.toDataURL('image/jpeg',.62);if(img.length>41000)img=t.toDataURL('image/jpeg',.4);
   try{myFull=cv.toDataURL('image/png')}catch(e){myFull=null}
-  mkR(cur.r);myArtRound=cur.r;arts[cur.r][ME.id]={id:ME.id,name:ME.name,img};
+  mkR(cur.r);myArtRound=cur.r;arts[cur.r][ME.id]={id:ME.id,name:ME.name,img};artSaveMine(cur.r,myFull,img);
   send({k:'art',r:cur.r,img});
 }
 function hide(o){o.classList.remove('on')}
@@ -396,7 +427,7 @@ function showResults(){
     let coins=15+bonus;if(has('boost'))coins*=2;
     S.stars+=starGain;S.coins+=coins;{const v=svOf();v.stars+=starGain;v.played++;if(mi===0&&rows.length>=2)v.wins++}if(mi===0&&rows.length>=2)S.wins++;S.bestAvg=Math.max(S.bestAvg||0,x.avg);save();submitRank();
     msg=(rows.length>=2?mi+1+'위! ':'혼자 그렸어요 (친구가 오면 순위가 생겨요). ')+'⭐ +'+starGain+'  🪙 +'+coins+' · 등급 '+tierOf(S.stars);
-    gallery.unshift({r:cur.r,theme:themeOf(cur.r),rows:rows.map(y=>({name:y.a.name,id:y.a.id,img:y.a.img,avg:y.avg,n:y.n}))});gallery=gallery.slice(0,4);refreshLobbyBoards();
+    gallery.unshift({r:cur.r,theme:themeOf(cur.r),rows:rows.map(y=>({name:y.a.name,id:y.a.id,img:y.a.img,avg:y.avg,n:y.n}))});gallery=gallery.slice(0,4);artSaveRound(gallery[0]);refreshLobbyBoards();
     try{window.SBXIB&&SBXIB.fire&&SBXIB.fire('e')}catch(e){}
   }else msg='이미 보상을 받았어요';
   $('resMe').textContent=msg;
@@ -522,6 +553,7 @@ function renderMenu(){
     m.innerHTML='<div class="row"><span>등급</span><b>'+tierOf(S.stars)+'</b></div><div class="row"><span>누적 별</span><b>⭐ '+S.stars+'</b></div><div class="row"><span>참여한 라운드</span><b>'+S.played+'</b></div><div class="row"><span>1위 횟수</span><b>🥇 '+S.wins+'</b></div><div class="row"><span>최고 평균 별점</span><b>'+(S.bestAvg?S.bestAvg.toFixed(2):'-')+'</b></div><div class="row"><span>코인</span><b>🪙 '+S.coins+'</b></div><div class="sub" style="margin-top:6px">등급: '+TIERS.map(t=>t[0]+'('+t[1]+')').join(' → ')+'</div>';
   }else if(mtab==='gal'){
     m.innerHTML=gallery.length?gallery.map(g=>'<div style="margin-bottom:12px"><b>주제: '+g.theme+'</b><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">'+g.rows.map((x,i)=>'<div class="card"><img src="'+x.img+'" alt=""><b>'+(i+1)+'위 '+x.name.replace(/[<>&]/g,'')+'</b>⭐ '+x.avg.toFixed(2)+'</div>').join('')+'</div></div>').join(''):'아직 갤러리가 비어 있어요. 라운드를 하나 끝내면 직전 그림들을 볼 수 있어요.';
+    {const bar=document.createElement('div');bar.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px';bar.innerHTML='<button class="btn g" id="dlMine">📥 내 그림 전체 다운로드</button><button class="btn" id="dlAll">📦 모두의 그림 다운로드</button><div style="font-size:12px;opacity:.7;width:100%">이 기기에서 그린 그림은 원본 그대로, 친구 그림은 작은 미리보기 크기로 저장돼요. (이 기능을 넣은 뒤부터 쌓여요)</div>';m.insertBefore(bar,m.firstChild);$('dlMine').onclick=()=>downloadArt(true);$('dlAll').onclick=()=>downloadArt(false)}
   }else{
     m.innerHTML='<b>🎨 이렇게 해요</b><br>1) 모두에게 같은 주제가 공개돼요.<br>2) 제한 시간 안에 그림을 그려요. (✏️브러시 🖌️수채화 💧스포이드 📏직선 ⬛도형 🪣채우기, Z/Y 취소·다시, 숫자 1~7로 도구 변경, 휠/두 손가락으로 확대·이동)<br>3) 시간이 끝나면 그림이 올라가요.<br>4) 서로의 그림에 별 1~5개를 줘요. 내 그림은 점수를 줄 수 없어요.<br>5) 평균 별점으로 순위가 정해져요! 코인과 별을 받아요.<br><br><b>⚖️ 공정 투표</b>: 모든 그림이 별 1개에서 시작해요. 표가 5개 이상이면 가장 높은 점수와 낮은 점수는 빼고 계산해서, 친구끼리 몰아주기나 일부러 낮게 주기를 줄여요.<br><b>🚩 신고</b>: 부적절하거나 베낀 그림은 신고하세요. 2명이 신고하면 모두에게 숨겨져요.<br><b>🌍 IB</b>: 정직(직접 그리기)·공정한 평가·소통(그림으로 표현)이 핵심 가치예요.';
   }

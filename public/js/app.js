@@ -754,6 +754,7 @@
   const BAK = 'sablox_admin_bak';
   const hasBak = () => { try { return !!localStorage.getItem(BAK); } catch (e) { return false; } };
   let owned = new Set();
+  const sdToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   const has = (k, d) => !AV.CATS.find(c => c.key === k).designs[d].price || owned.has(k + '.' + d) || isAdmin();
   const lockedNow = () => AV.KEYS.filter(k => { const c = AV.parse(avatar[k]); return c && !has(k, c.d); });
   const setRobux = () => { $('robux').textContent = isAdmin() ? '∞' : ((profile && profile.robux) || 0).toLocaleString('ko-KR'); const e = $('av-robux'); if (e) e.textContent = $('robux').textContent; };
@@ -823,7 +824,8 @@
     none.type = 'button'; none.className = 'av-card' + (!cur ? ' on' : ''); none.textContent = '없음 (기본)';
     none.onclick = () => clearItem(tab);
     designs.appendChild(none);
-    const order = cat.designs.map((d, i) => i).sort((a, b) => (!!cat.designs[a].price - !!cat.designs[b].price) || (cat.designs[b].price || 0) - (cat.designs[a].price || 0) || a - b);
+    const seasonOn = d => d.season && sdToday() <= d.season;
+    const order = cat.designs.map((d, i) => i).sort((a, b) => (!!seasonOn(cat.designs[b]) - !!seasonOn(cat.designs[a])) || (!!cat.designs[a].price - !!cat.designs[b].price) || (cat.designs[b].price || 0) - (cat.designs[a].price || 0) || a - b);
     order.forEach(i => {
       const d = cat.designs[i], cs = AV.colorsOf(cat, d), cx = Math.min(ci, cs.length - 1);
       const b = document.createElement('button');
@@ -833,11 +835,11 @@
       if (d.price) {
         const t = document.createElement('em');
         t.className = 'av-tag';
-        t.textContent = has(tab, i) ? (owned.has(tab + '.' + i) ? '보유' : AV.TIER_NAME[d.tier]) : `🔒 R$ ${d.price.toLocaleString('ko-KR')}`;
+        t.textContent = has(tab, i) ? (owned.has(tab + '.' + i) ? (d.season ? '🎄 보유' : '보유') : AV.TIER_NAME[d.tier]) : (d.season && !seasonOn(d) ? '🎄 판매 종료' : `${d.season ? '🎄 ' : '🔒 '}R$ ${d.price.toLocaleString('ko-KR')}${d.season ? ' · 12/31까지' : ''}`);
         b.appendChild(t);
       }
       b.onclick = () => { setItem(tab, i, cx); };
-      if (d.price && !has(tab, i)) {
+      if (d.price && !has(tab, i) && (!d.season || seasonOn(d))) {
         const buy = document.createElement('u');
         buy.className = 'av-buy'; buy.textContent = '구매';
         buy.onclick = ev => { ev.stopPropagation(); buyItem(tab, i); };
