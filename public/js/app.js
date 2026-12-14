@@ -491,7 +491,7 @@
     const d = e.data || {};
     if (d.type === 'sablox-rpc') {
       // 게임 화면이 부를 수 있는 읽기 전용 함수 목록 (로그인한 학생 본인 데이터만)
-      const ALLOW = ['fashion_themes_list', 'fashion_my_items'];
+      const ALLOW = ['fashion_themes_list', 'fashion_my_items', 'fashion_vote'];
       let out = { data: null, error: 'denied' };
       if (ALLOW.includes(d.fn) && user) { try { out = await sb.rpc(d.fn, d.args || {}); } catch (err) { out = { data: null, error: 'fail' }; } }
       try { fr.contentWindow.postMessage({ type: 'sablox-rpc-result', id: d.id, data: out.data || null, error: out.error ? String(out.error.message || out.error) : null }, '*'); } catch (err) { /* 무시 */ }

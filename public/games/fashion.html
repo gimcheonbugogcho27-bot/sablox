@@ -278,7 +278,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   const SUPA = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; if (c && c.url && c.key) return c; } catch (e) { /* 다른 사이트 */ } return null; })();
   const SLOT = 22000, WALK_MS = 15600, VOTE_MS = 6000;
   let sb = null, ch = null, online = false, joinCode = '', roster = [], order = [], votes = {}, timers = [], cur = -1, myJoinT = 0;
-  let mySid = 's' + Math.random().toString(36).slice(2, 9), myName = '나';
+  let showId = '', mySid = 's' + Math.random().toString(36).slice(2, 9), myName = '나';
   function later(fn, ms) { timers.push(setTimeout(fn, Math.max(0, ms))); }
   function clearTimers() { timers.forEach(clearTimeout); timers = []; }
   function send(event, payload) { try { ch && ch.send({ type: 'broadcast', event, payload }); } catch (e) { /* 연결 끊김 */ } }
@@ -355,6 +355,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     clearTimers(); clearInterval(timerIv);
     theme = THEMES.find(t => t.id === p.theme) || THEMES[0];
     order = p.order || []; votes = {}; cur = -1; phase = 'wait';
+    showId = (joinCode + '-' + p.t0).slice(0, 80);
     $('panel').classList.add('hide'); $('sheet').classList.add('hide');
     $('theme').textContent = '🎬 ' + theme.emoji + ' ' + theme.name; $('timer').textContent = '';
     say('곧 런웨이가 시작돼요!', 2000);
@@ -388,7 +389,11 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       '<div class="sub">주제 자동 점수 ' + scoreOf(o.wt, theme.tags) + '점</div>' +
       (mine ? '<div class="sub">친구들이 별점을 주고 있어요</div>' :
         '<div class="row" style="justify-content:center">' + [1, 2, 3, 4, 5].map(s => '<button class="item" style="width:auto;font-size:24px;padding:6px 10px" data-s="' + s + '">' + (s <= shown ? '★' : '☆') + '</button>').join('') + '</div>');
-    document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => send('vote', { i, sid: mySid, stars: +b.dataset.s }));
+    document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+      const stars = +b.dataset.s;
+      send('vote', { i, sid: mySid, stars });
+      if (/^[0-9a-f-]{36}$/i.test(o.sid)) rpc('fashion_vote', { p_show: showId, p_target: o.sid, p_stars: stars }).catch(() => { /* 친구가 아니면 저장만 건너뜀 */ });
+    });
   }
   function onVote(p) {
     if (!order[p.i]) return;
