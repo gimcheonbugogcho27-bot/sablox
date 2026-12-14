@@ -158,6 +158,24 @@
     mk('sb-lite', liteOn() ? '⚡ 가벼운 모드: 켜짐' : '⚡ 가벼운 모드: 꺼짐', () => { const n = !liteOn(); try { localStorage.setItem('sablox_lite', n ? '1' : '0'); } catch (e) { /* 무시 */ } $('sb-lite').textContent = n ? '⚡ 가벼운 모드: 켜짐' : '⚡ 가벼운 모드: 꺼짐'; U().toast(n ? '⚡ 다음 게임부터 화질을 낮춰 부드럽게 해요' : '다음 게임부터 원래 화질로 해요'); });
     mk('sb-install', '📲 앱 설치', async () => { if (installEv) { installEv.prompt(); try { await installEv.userChoice; } catch (e) { /* 무시 */ } installEv = null; $('sb-install').style.display = 'none'; } else U().toast('브라우저 메뉴의 "홈 화면에 추가"를 눌러요'); }, !installEv && !/iphone|ipad/i.test(navigator.userAgent));
   }
+  /* 로비 버튼바: 자주 쓰는 3개만 보이고 나머지는 "더보기" */
+  const PRI = ['sb-adv', 'sb-stu', 'sb-contest', 'sb-help', 'sb-lite', 'sb-install'], SHOW = 3;
+  function organizeBar() {
+    const bar = $('season-bar'); if (!bar) return;
+    if (!document.getElementById('sbx-bar-css')) { const s = document.createElement('style'); s.id = 'sbx-bar-css'; s.textContent = '#season-bar.sbx-collapsed [data-more]{display:none!important}'; document.head.appendChild(s); }
+    let tg = $('sb-more'); if (!tg) { tg = document.createElement('button'); tg.id = 'sb-more'; tg.style.cssText = U().BTN + ';padding:12px 16px;background:#475569'; tg.onclick = () => { bar.classList.toggle('sbx-collapsed'); label(); }; bar.classList.add('sbx-collapsed'); }
+    const label = () => { tg.textContent = bar.classList.contains('sbx-collapsed') ? '⋯ 더보기' : '▲ 접기'; };
+    const btns = Array.from(bar.children).filter(b => b !== tg && b.tagName === 'BUTTON');
+    btns.sort((a, b) => { const x = PRI.indexOf(a.id), y = PRI.indexOf(b.id); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y); });
+    btns.forEach((b, i) => { b.style.order = i; if (i >= SHOW) b.setAttribute('data-more', ''); else b.removeAttribute('data-more'); });
+    tg.style.order = 100; if (tg.parentNode !== bar) bar.appendChild(tg); tg.style.display = btns.length > SHOW ? '' : 'none'; label();
+  }
+  function watchBar() {
+    const bar = $('season-bar'); if (!bar || bar.dataset.watch) return; bar.dataset.watch = 1;
+    organizeBar(); let q = false;
+    new MutationObserver(() => { if (q) return; q = true; setTimeout(() => { q = false; organizeBar(); }, 50); }).observe(bar, { childList: true });
+  }
+
   function mountAdmin() {
     const top = document.querySelector('#lobby .top-right'); if (!top) return;
     const mk = (id, txt, fn) => { if ($(id)) return; const b = document.createElement('button'); b.id = id; b.className = 'ghost hidden'; b.textContent = txt; b.onclick = fn; top.insertBefore(b, $('btn-ban') || top.firstChild); };
@@ -175,7 +193,7 @@
     report,
     onLobby() {
       mountAdmin(); shareBtn(); checkTerms();
-      let n = 0; const iv = setInterval(() => { if ($('season-bar')) { clearInterval(iv); mountBar(); loadNews(); } else if (++n > 40) { clearInterval(iv); loadNews(); } }, 250);
+      let n = 0; const iv = setInterval(() => { if ($('season-bar')) { clearInterval(iv); mountBar(); watchBar(); loadNews(); } else if (++n > 40) { clearInterval(iv); loadNews(); } }, 250);
       setTimeout(() => { if (!document.querySelector('#terms-box[style*="flex"]')) tutorial(false); }, 1200);
       if (DEEP && !deepDone) { deepDone = true; setTimeout(() => { try { C().launchKey(DEEP); } catch (e) { /* 무시 */ } }, 900); }
     }

@@ -220,6 +220,8 @@
   add('이미 마감된 대회예요.', 'This contest has ended.', 'この大会は終了しました。', 'Este concurso ya terminó.');
   add('🎨 제출 완료! R$ 20을 받았어요', '🎨 Submitted! You got R$ 20', '🎨 提出完了！R$ 20をもらいました', '🎨 ¡Enviado! Ganaste R$ 20');
   add('🎨 다시 제출했어요', '🎨 Resubmitted', '🎨 再提出しました', '🎨 Reenviado');
+  add('⋯ 더보기', '⋯ More', '⋯ もっと見る', '⋯ Más');
+  add('▲ 접기', '▲ Less', '▲ 閉じる', '▲ Menos');
   /* 정규식 패턴 */
   const P = [
     [/^(\d+)문제 · /, { en: '$1 questions · ', ja: '$1問 · ', es: '$1 preguntas · ' }],
