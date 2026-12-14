@@ -315,7 +315,7 @@
   }
   let queued = false;
   const obs = new MutationObserver(ms => {
-    if (queued) return; queued = true;
+    if (cur === 'ko' || queued) return; queued = true;
     requestAnimationFrame(() => { queued = false; obs.takeRecords(); ms.forEach(m => { if (m.type === 'childList') m.addedNodes.forEach(n => node(n)); else node(m.target); }); obs.takeRecords(); });
   });
   function run(root) { node(root || document.body); obs.takeRecords(); }

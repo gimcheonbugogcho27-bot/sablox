@@ -21,13 +21,13 @@
     if (!(m === 12 && d >= 14) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';
     document.body.appendChild(cv); const g = cv.getContext('2d'); let W = 0, H = 0;
-    const fl = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.6, v: .25 + Math.random() * .6, p: Math.random() * 6 }));
+    const fl = Array.from({ length: (document.documentElement.dataset.lite === '1' ? 18 : 36) }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.6, v: .25 + Math.random() * .6, p: Math.random() * 6 }));
     const rs = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; }; rs(); addEventListener('resize', rs);
     let t0 = 0;
     (function loop(t) {
       requestAnimationFrame(loop);
       const lob = $('lobby'); if (!lob || lob.classList.contains('hidden') || document.hidden) { if (cv.style.display !== 'none') { cv.style.display = 'none'; } return; }
-      cv.style.display = 'block'; const dt = Math.min(50, t - t0) / 16; t0 = t;
+      if (t - t0 < 30) return; cv.style.display = 'block'; const dt = Math.min(50, t - t0) / 16; t0 = t;
       g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(255,255,255,.85)';
       for (const f of fl) { f.y += f.v * dt * .004; f.p += .02 * dt; if (f.y > 1.02) { f.y = -.02; f.x = Math.random(); } g.beginPath(); g.arc((f.x + Math.sin(f.p) * .012) * W, f.y * H, f.r, 0, 6.3); g.fill(); }
     })(0);
