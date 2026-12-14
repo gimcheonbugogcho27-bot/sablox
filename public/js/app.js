@@ -21,6 +21,7 @@
     { key: 'doors', title: '도어즈', desc: '방을 지나 100번째 문까지! 괴물이 오면 옷장에 숨어요 (3D)' },
     { key: 'garden', title: '정원 가꾸기', desc: '씨앗을 심고 키워 수확해 팔고 밭을 넓혀요 (3D)' },
     { key: 'poop', title: '똥 장사 타이쿤', desc: '하수구 친구들의 똥을 모아 팔고 부가티를 사요 (3D)' },
+    { key: 'fashion', title: '👗 패션쇼', desc: '주제에 맞게 코디하고 런웨이를 걸어요 (3D)' },
     { key: 'icetag', title: '🧊 얼음땡', desc: '술래에게 잡히면 얼어요! 친구를 곁에 머물러 녹이고 3라운드 점수를 겨뤄요 (3D)' }
   ];
   const EMAIL_DOMAIN = 'sablox.invalid';
@@ -488,6 +489,14 @@
     const fr = $('game-frame');
     if (!fr || e.source !== fr.contentWindow) return;
     const d = e.data || {};
+    if (d.type === 'sablox-rpc') {
+      // 게임 화면이 부를 수 있는 읽기 전용 함수 목록 (로그인한 학생 본인 데이터만)
+      const ALLOW = ['fashion_themes_list', 'fashion_my_items'];
+      let out = { data: null, error: 'denied' };
+      if (ALLOW.includes(d.fn) && user) { try { out = await sb.rpc(d.fn, d.args || {}); } catch (err) { out = { data: null, error: 'fail' }; } }
+      try { fr.contentWindow.postMessage({ type: 'sablox-rpc-result', id: d.id, data: out.data || null, error: out.error ? String(out.error.message || out.error) : null }, '*'); } catch (err) { /* 무시 */ }
+      return;
+    }
     if (d.type === 'sablox-mp-state') mpSend(d);
     else if (d.type === 'sablox-mp-event') mpEvent(d);
     else if (d.type === 'sablox-mp-data') mpData(d);

@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><script src="/js/lite.js?v=1"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>패션쇼 · 사블록스</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#120c24;font-family:system-ui,"Malgun Gothic",sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+#top{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;pointer-events:none}
+.pill{background:#000a;border:1px solid #fff4;border-radius:12px;padding:6px 10px;font-weight:800;font-size:14px}
+#msg{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:#000b;padding:8px 14px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+#sheet{position:fixed;left:0;right:0;bottom:0;height:52vh;background:#1b1448f2;border-top:1px solid #fff4;border-radius:20px 20px 0 0;display:flex;flex-direction:column;box-sizing:border-box;padding:10px 12px 12px;gap:8px}
+#sheet.hide{display:none}
+#panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000b;padding:10px;box-sizing:border-box;overflow:auto}
+#panel.hide{display:none}
+#panel>div{background:#1b1448;border:1px solid #fff4;border-radius:20px;padding:18px 20px;display:grid;gap:12px;text-align:center;width:min(94vw,440px);box-sizing:border-box}
+.big{padding:12px 16px;border-radius:12px;border:0;background:#f0abfc;color:#3b0764;font:800 16px system-ui}
+.big.gh{background:#2e2466;color:#fff}
+.big:disabled{opacity:.4}
+.theme{display:grid;gap:4px;padding:10px;border-radius:14px;background:#2e2466;border:2px solid transparent;text-align:left;color:#fff}
+.theme.on{border-color:#f0abfc}
+.theme small{opacity:.8}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.tabs button{flex:0 0 auto;background:#2e2466;color:#fff;border:0;border-radius:10px;padding:8px 10px;font:700 14px system-ui}
+.tabs button.on{background:#f0abfc;color:#3b0764}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;overflow:auto;flex:1;min-height:0}
+.item{background:#2e2466;color:#fff;border:2px solid transparent;border-radius:12px;padding:8px 6px;font:700 13px system-ui;text-align:left;min-height:52px}
+.item.on{border-color:#f0abfc}
+.item.match::after{content:"✨ 주제";display:block;font-size:11px;color:#fde68a;margin-top:2px}
+.item.locked{opacity:.45}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.grade{font-size:40px;font-weight:900;color:#fde68a}
+.sub{font-size:13px;opacity:.85}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="top"><span class="pill" id="theme">주제 고르기</span><span class="pill" id="timer">--</span></div>
+<div id="msg"></div>
+<div id="sheet" class="hide"></div>
+<div id="panel"><div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/js/avatar-items.js?v=6"></script>
+<script src="/games/sbxlib.js?v=3"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const KEY = 'fashion';
+  const AV = window.SABLOX_AV;
+  const FALLBACK_THEMES = [
+    { id: 'winter', name: '겨울 파티', emoji: '❄️', tags: ['winter', 'party'], hint: '눈송이처럼 반짝이게!' },
+    { id: 'school', name: '학교 소풍', emoji: '🎒', tags: ['school', 'sport', 'cute'], hint: '편하고 발랄하게!' },
+    { id: 'space', name: '우주 여행', emoji: '🚀', tags: ['space', 'cyber'], hint: '별과 로봇 느낌으로!' },
+    { id: 'spring', name: '봄 나들이', emoji: '🌸', tags: ['spring', 'cute', 'party'], hint: '꽃처럼 산뜻하게!' },
+    { id: 'royal', name: '왕실 무도회', emoji: '👑', tags: ['royal', 'party'], hint: '화려한 황금빛으로!' }
+  ];
+  const WORN_KEYS = ['hat', 'hair', 'face', 'neck', 'top', 'bottom', 'hand', 'back', 'aura', 'shoes'];
+  const CAT_LABEL = { hat: '🎩 모자', hair: '💇 머리', face: '🕶️ 얼굴', neck: '🧣 목', top: '👕 상의', bottom: '👖 하의', hand: '🎈 소품', back: '🪽 등', aura: '✨ 오라', shoes: '👟 신발' };
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  /* ---------- 플랫폼 데이터 (주제 · 내 아이템) ---------- */
+  let rpcSeq = 0; const rpcWait = {};
+  function rpc(fn, args) {
+    return new Promise((res, rej) => {
+      const id = ++rpcSeq; rpcWait[id] = d => (d.error ? rej(d.error) : res(d.data || []));
+      try { parent.postMessage({ type: 'sablox-rpc', id, fn, args: args || {} }, '*'); } catch (e) { rej('no-parent'); }
+      setTimeout(() => { if (rpcWait[id]) { delete rpcWait[id]; rej('timeout'); } }, 8000);
+    });
+  }
+  addEventListener('message', e => { const d = e.data || {}; if (d.type === 'sablox-rpc-result' && rpcWait[d.id]) { const f = rpcWait[d.id]; delete rpcWait[d.id]; f(d); } });
+
+  let THEMES = FALLBACK_THEMES, OWNED = {}, theme = null, cfg = null, shopTags = {};
+  const MY_BASE = () => (window.SBX && SBX.avatar) ? SBX.avatar : {};
+
+  /* ---------- 3D ---------- */
+  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#120c24');
+  scene.fog = new THREE.Fog('#120c24', 30, 60);
+  const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 150);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#4c1d95', 0.9));
+  const spot = new THREE.DirectionalLight('#ffffff', 0.7); spot.position.set(4, 12, 10); scene.add(spot);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ color: '#2a1d55' }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const stageG = new THREE.Group(); scene.add(stageG);
+  const runwayM = new THREE.MeshLambertMaterial({ color: '#fdf4ff' });
+  const runway = new THREE.Mesh(new THREE.BoxGeometry(4, 0.12, 34), runwayM); runway.position.set(0, 0.06, -4); stageG.add(runway);
+  const backdrop = new THREE.Mesh(new THREE.BoxGeometry(22, 9, 0.6), new THREE.MeshLambertMaterial({ color: '#7e22ce' })); backdrop.position.set(0, 4.5, -22); stageG.add(backdrop);
+  // 관객석
+  const crowd = [];
+  const crowdCols = ['#f472b6', '#60a5fa', '#34d399', '#fde047', '#fb923c', '#c084fc'];
+  for (let r = 0; r < 4; r++) for (let i = -6; i <= 6; i++) for (const side of [-1, 1]) {
+    const z = -12 + r * 3.2 + (side > 0 ? 0 : 0.6);
+    const x = side * (3.2 + r * 0.8) + (i * 0.02);
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshLambertMaterial({ color: crowdCols[(i + 6 + r) % crowdCols.length] }));
+    m.position.set(x + side * (Math.abs(i) * 0.35), 0.5 + r * 0.6, z + i * 0.5);
+    stageG.add(m); crowd.push({ m, y: m.position.y, ph: rand(0, 6) });
+  }
+  // 조명 기둥
+  for (const x of [-5, 5]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 7, 8), new THREE.MeshLambertMaterial({ color: '#e9d5ff' })); p.position.set(x, 3.5, -8); stageG.add(p);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(2.6, 9, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#f5d0fe', transparent: true, opacity: 0.12, depthWrite: false }));
+    cone.position.set(x * 0.3, 4.5, -4); cone.rotation.z = x > 0 ? -0.25 : 0.25; stageG.add(cone);
+  }
+
+  /* ---------- 캐릭터 ---------- */
+  function rigOf(ch) {
+    const u = ch.userData;
+    return {
+      front: 1, pants: '#334155',
+      head: { parent: ch, pos: [0, 1.9, 0], size: 0.6 },
+      body: { parent: ch, pos: [0, 1.15, 0], u: 0.8, hh: 0.45 / 0.8, dd: 0.2 / 0.8 },
+      hand: { parent: ch, pos: [0.58, 0.85, 0.1], u: 0.8 },
+      meshes: { skin: [u.head], torso: [u.body], frontIdx: 4, armsFull: u.arms, legs: u.legs }
+    };
+  }
+  const model = SBX.mkChar(0.8, THREE);
+  model.scale.setScalar(1.05);
+  scene.add(model);
+  function dress() {
+    if (!AV || !cfg) return;
+    try { AV.apply(THREE, rigOf(model), cfg); } catch (e) { /* 기본 모습 */ }
+  }
+
+  /* ---------- 상태 ---------- */
+  let phase = 'pick', timeLeft = 60, timerIv = null, walk = null, poseT = 0, spinT = 0, score = null;
+  let mt = 0;
+  function say(t, ms) { const m = $('msg'); m.textContent = t; m.style.opacity = 1; clearTimeout(mt); mt = setTimeout(() => { m.style.opacity = 0; }, ms || 1800); }
+
+  function itemTag(id) { return shopTags[id] || []; }
+  function isMatch(id) { return theme && itemTag(id).some(t => theme.tags.includes(t)); }
+  function wornItems() {
+    const out = [];
+    for (const k of WORN_KEYS) { const v = cfg && cfg[k]; if (!v) continue; const id = v.split('.').slice(0, 2).join('.'); if (shopTags[id]) out.push(id); }
+    return out;
+  }
+  function scoreNow() {
+    const w = wornItems(), n = w.length, m = w.filter(isMatch).length;
+    const base = n ? Math.round(70 * m / n) : 0;
+    const variety = Math.min(n, 5) * 6;
+    return { total: Math.min(100, base + variety), m, n };
+  }
+  function gradeOf(s) { return s >= 90 ? 'S' : s >= 75 ? 'A' : s >= 50 ? 'B' : 'C'; }
+
+  /* ---------- 화면: 주제 고르기 ---------- */
+  function showPick() {
+    phase = 'pick';
+    clearInterval(timerIv); $('sheet').classList.add('hide'); $('timer').textContent = '--';
+    $('theme').textContent = '주제 고르기';
+    $('panel').classList.remove('hide');
+    $('panel').firstElementChild.innerHTML =
+      '<b style="font-size:22px">👗 패션쇼</b><span>주제를 고르고, 내 옷장에서 주제에 맞는 옷을 입혀요.<br>런웨이를 걸으면 주제 점수가 나와요.</span>' +
+      '<div style="display:grid;gap:8px">' + THEMES.map(t => '<button class="theme' + (theme && theme.id === t.id ? ' on' : '') + '" data-t="' + t.id + '"><b>' + t.emoji + ' ' + t.name + '</b><small>' + t.hint + '</small></button>').join('') + '</div>' +
+      '<button id="go" class="big" ' + (theme ? '' : 'disabled') + '>코디 시작</button>' +
+      (SUPA ? '<button id="onl" class="big gh">👥 친구와 패션쇼</button>' : '');
+    document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { theme = THEMES.find(t => t.id === b.dataset.t); showPick(); });
+    $('go').onclick = startCoord;
+    if ($('onl')) $('onl').onclick = showOnlineMenu;
+  }
+  function startCoord() {
+    phase = 'coord'; timeLeft = 60;
+    $('panel').classList.add('hide');
+    $('sheet').classList.remove('hide');
+    $('theme').textContent = theme.emoji + ' ' + theme.name + ' · ' + theme.hint;
+    clearInterval(timerIv); timerIv = setInterval(() => { timeLeft--; $('timer').textContent = Math.max(0, timeLeft) + '초'; if (timeLeft <= 0) goRunway(); }, 1000);
+    $('timer').textContent = timeLeft + '초';
+    dress(); renderSheet('top');
+  }
+  let curTab = 'top';
+  function renderSheet(tab) {
+    curTab = tab;
+    const tabs = Object.keys(CAT_LABEL).map(k => '<button class="' + (k === tab ? 'on' : '') + '" data-tab="' + k + '">' + CAT_LABEL[k] + '</button>').join('');
+    const owned = (OWNED[tab] || []);
+    const cur = cfg && cfg[tab] ? cfg[tab].split('.').slice(0, 2).join('.') : '';
+    const items = owned.map(id => {
+      const cat = AV.CATS.find(c => c.key === tab), d = cat && cat.designs[+id.split('.')[1]];
+      const nm = d ? d.name : id;
+      return '<button class="item ' + (cur === id ? 'on ' : '') + (isMatch(id) ? 'match' : '') + '" data-id="' + id + '">' + nm + '</button>';
+    }).join('');
+    $('sheet').innerHTML =
+      '<div class="row"><b>내 옷장</b><span class="sub">주제 점수 ' + scoreNow().total + '점</span></div>' +
+      '<div class="tabs">' + tabs + '</div>' +
+      '<div class="grid">' + (items || '<span class="sub">이 칸에 가진 아이템이 없어요. 상점에서 사 보세요.</span>') + '</div>' +
+      '<div class="row"><button class="big gh" id="off">이 칸 벗기기</button><button class="big" id="run">🚶‍♀️ 런웨이로!</button></div>';
+    document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => renderSheet(b.dataset.tab));
+    document.querySelectorAll('[data-id]').forEach(b => b.onclick = () => {
+      cfg[tab] = b.dataset.id + '.0';
+      dress(); myTrack(); renderSheet(tab);
+    });
+    $('off').onclick = () => { cfg[tab] = null; dress(); myTrack(); renderSheet(tab); };
+    $('run').onclick = goRunway;
+  }
+
+  /* ---------- 런웨이 ---------- */
+  function goRunway() {
+    if (phase !== 'coord') return;
+    phase = 'walk'; clearInterval(timerIv);
+    $('sheet').classList.add('hide'); $('timer').textContent = '';
+    dress();
+    walk = { t: 0, leg: 0, startZ: -16, endZ: 8, speed: 3.2 };
+    model.position.set(0, 0, walk.startZ); model.rotation.y = 0;
+    say('✨ 워킹 시작! 포즈나 턴을 눌러 보세요', 2200);
+    showWalkBar();
+  }
+  function showWalkBar() {
+    $('panel').classList.add('hide');
+    $('sheet').classList.remove('hide');
+    $('sheet').innerHTML = '<div class="row"><b>런웨이 워크</b><span class="sub">포즈와 턴으로 자신을 뽐내요</span></div>' +
+      '<div class="row" style="justify-content:center"><button class="big" id="pose">✨ 포즈</button><button class="big gh" id="turn">🌀 턴</button></div>' +
+      '<span class="sub" style="text-align:center">끝까지 걸으면 심사가 나와요</span>';
+    $('pose').onclick = () => { poseT = 1.2; };
+    $('turn').onclick = () => { if (spinT <= 0) spinT = 1; };
+  }
+  function finishWalk() {
+    phase = 'result'; walk = null;
+    score = scoreNow();
+    const grade = gradeOf(score.total);
+    const reward = Math.floor(score.total / 10);
+    if (reward > 0 && parent !== window) { try { SBX.award(reward); } catch (e) { /* 무시 */ } }
+    $('sheet').classList.add('hide');
+    $('panel').classList.remove('hide');
+    $('panel').firstElementChild.innerHTML =
+      '<b style="font-size:22px">🏁 심사 결과</b>' +
+      '<div class="grade">' + grade + '</div>' +
+      '<div><b style="font-size:20px">' + score.total + '점</b><div class="sub">주제에 맞는 옷 ' + score.m + '개 / 입은 옷 ' + score.n + '개</div></div>' +
+      '<div class="sub">' + (score.n === 0 ? '주제에 맞는 옷을 골라 다시 도전해 보세요.' : score.m >= 3 ? '주제에 딱 맞는 코디예요!' : '주제에 맞는 옷을 더 입혀 보세요.') + '</div>' +
+      (reward ? '<div class="sub">로벅스 약 R$ ' + reward + ' 지급 요청</div>' : '') +
+      (grade === 'S' ? '<div class="sub">🏆 S 등급! 칭호 "패션 스타" 후보예요</div>' : '') +
+      '<button id="again" class="big">다시 코디하기</button><button id="pickT" class="big gh">주제 바꾸기</button>';
+    $('again').onclick = startCoord;
+    $('pickT').onclick = showPick;
+  }
+
+  /* ---------- 입력 · 루프 ---------- */
+  function fit() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+  addEventListener('resize', fit); fit();
+  let last = performance.now(), tAcc = 0;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; tAcc += dt;
+    if (phase === 'coord') {
+      model.position.set(0, 0, 0); model.rotation.y = Math.sin(tAcc * 0.6) * 0.5;
+      cam.position.lerp(new THREE.Vector3(0, 2.4, 6.2), 0.1); cam.lookAt(0, 1.3, 0);
+    } else if (phase === 'walk' && walk) {
+      walk.t += dt;
+      const leg1 = (walk.endZ - walk.startZ) / walk.speed;
+      let z;
+      if (walk.t < leg1) { z = walk.startZ + walk.speed * walk.t; model.rotation.y = 0; }
+      else if (walk.t < leg1 + 0.6) { z = walk.endZ; model.rotation.y = Math.PI * (walk.t - leg1) / 0.6; }
+      else { z = walk.endZ - walk.speed * (walk.t - leg1 - 0.6); model.rotation.y = Math.PI; }
+      const total = leg1 * 2 + 0.6;
+      if (walk.t >= total) { onWalkEnd(); }
+      else {
+        model.position.set(0, 0, z);
+        if (model.userData.walk) model.userData.walk(dt, walk.speed);
+        cam.position.lerp(new THREE.Vector3(0, 2.4, z + 7), 0.12); cam.lookAt(0, 1.2, z);
+        if (poseT > 0) { poseT -= dt; const a = model.userData.arms; if (a) { a[0].rotation.x = -2.6; a[1].rotation.x = -2.6; } }
+        if (spinT > 0) { spinT -= dt; model.rotation.y += dt * Math.PI * 2; }
+      }
+    } else if (phase === 'result') {
+      model.position.set(0, 0, 0); model.rotation.y += dt * 0.6;
+      cam.position.lerp(new THREE.Vector3(0, 2.4, 6.2), 0.1); cam.lookAt(0, 1.3, 0);
+    } else {
+      model.position.set(0, 0, 0); model.rotation.y = tAcc * 0.4;
+      cam.position.lerp(new THREE.Vector3(0, 2.2, 6.4), 0.08); cam.lookAt(0, 1.2, 0);
+    }
+    if (phase === 'walk' || phase === 'coord' || phase === 'result') {
+      /* 관객 흔들기 */
+    }
+    for (const c of crowd) c.m.position.y = c.y + Math.abs(Math.sin(tAcc * 4 + c.ph)) * 0.12;
+    renderer.render(scene, cam);
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- 친구와 패션쇼 (온라인, 1~3단계 공통 흐름) ---------- */
+  const SUPA = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; if (c && c.url && c.key) return c; } catch (e) { /* 다른 사이트 */ } return null; })();
+  const SLOT = 22000, WALK_MS = 15600, VOTE_MS = 6000;
+  let sb = null, ch = null, online = false, joinCode = '', roster = [], order = [], votes = {}, timers = [], cur = -1, myJoinT = 0;
+  let mySid = 's' + Math.random().toString(36).slice(2, 9), myName = '나';
+  function later(fn, ms) { timers.push(setTimeout(fn, Math.max(0, ms))); }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+  function send(event, payload) { try { ch && ch.send({ type: 'broadcast', event, payload }); } catch (e) { /* 연결 끊김 */ } }
+  function wornTags() { return wornItems().map(id => shopTags[id] || []); }
+  function scoreOf(wt, tTags) {
+    const list = wt || [], n = list.length, m = list.filter(tags => tags.some(t => tTags.includes(t))).length;
+    return Math.min(100, (n ? Math.round(70 * m / n) : 0) + Math.min(n, 5) * 6);
+  }
+  function myTrack() { if (ch) { try { ch.track({ name: myName, cfg, wt: wornTags(), t: myJoinT }); } catch (e) { /* 무시 */ } } }
+  function dressWith(c) { if (AV && c) { try { AV.apply(THREE, rigOf(model), c); } catch (e) { /* 기본 모습 */ } } }
+  function isHost() { return roster.length > 0 && roster[0].sid === mySid; }
+  function syncRoster() {
+    const st = ch ? ch.presenceState() : {};
+    roster = Object.keys(st).map(k => { const m = st[k][st[k].length - 1] || {}; return { sid: k, name: m.name || '친구', cfg: m.cfg || null, wt: m.wt || [], t: m.t || 0 }; })
+      .sort((a, b) => (a.t - b.t) || (a.sid < b.sid ? -1 : 1));
+    if (phase === 'room') showRoom();
+  }
+  function randCode() { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
+
+  function showOnlineMenu() {
+    phase = 'omenu';
+    $('sheet').classList.add('hide'); $('panel').classList.remove('hide');
+    $('panel').firstElementChild.innerHTML =
+      '<b style="font-size:20px">👥 친구와 패션쇼</b>' +
+      '<button id="mk" class="big">방 만들기</button>' +
+      '<div class="row"><input id="cd" maxlength="4" placeholder="방 코드 4자리" style="flex:1;min-width:0;padding:10px;border-radius:10px;border:0;font:700 16px system-ui;text-transform:uppercase"><button id="jn" class="big gh">참가</button></div>' +
+      '<button id="ob" class="big gh">뒤로</button>';
+    $('mk').onclick = () => openRoom(randCode());
+    $('jn').onclick = () => { const c = $('cd').value.trim().toUpperCase(); if (c.length === 4) openRoom(c); else say('방 코드 4자리를 입력하세요'); };
+    $('ob').onclick = showPick;
+  }
+  function openRoom(code) {
+    if (!SUPA || !window.supabase) { say('온라인은 플랫폼 안에서 열면 쓸 수 있어요', 2600); return; }
+    joinCode = code; online = true; votes = {}; order = []; roster = []; cur = -1;
+    if (window.SBX && SBX.user) { mySid = String(SBX.user.id || mySid); myName = String(SBX.user.name || '나').slice(0, 8); }
+    if (!theme) theme = THEMES[0];
+    sb = sb || window.supabase.createClient(SUPA.url, SUPA.key, { realtime: { params: { eventsPerSecond: 30 } } });
+    myJoinT = Date.now();
+    ch = sb.channel('fashion-' + code, { config: { presence: { key: mySid }, broadcast: { self: true } } });
+    ch.on('presence', { event: 'sync' }, syncRoster)
+      .on('broadcast', { event: 'theme' }, ({ payload }) => { theme = THEMES.find(t => t.id === payload.id) || theme; if (phase === 'room') showRoom(); })
+      .on('broadcast', { event: 'show' }, ({ payload }) => onShow(payload))
+      .on('broadcast', { event: 'vote' }, ({ payload }) => onVote(payload))
+      .subscribe(status => {
+        if (status === 'SUBSCRIBED') myTrack();
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') say('방 연결에 실패했어요. 다시 시도해 주세요', 2600);
+      });
+    showRoom();
+  }
+  function showRoom() {
+    phase = 'room'; clearInterval(timerIv);
+    $('sheet').classList.add('hide'); $('theme').textContent = '👥 방 ' + joinCode; $('timer').textContent = roster.length + '명';
+    const host = isHost();
+    $('panel').classList.remove('hide');
+    $('panel').firstElementChild.innerHTML =
+      '<b style="font-size:20px">👥 친구와 패션쇼</b>' +
+      '<div class="sub">방 코드 <b style="font-size:22px;color:#fde68a">' + joinCode + '</b> 을 친구에게 알려 주세요</div>' +
+      '<div style="text-align:left;display:grid;gap:4px">' + roster.map(r => '<div>' + (r.sid === mySid ? '🙋 ' : '👤 ') + r.name + (r.cfg ? '' : ' (아바타 없음)') + (roster[0] === r ? ' · 방장' : '') + '</div>').join('') + '</div>' +
+      '<div class="sub">' + (host ? '주제를 고르고 시작하세요' : '방장이 주제를 고르고 있어요') + '</div>' +
+      '<div style="display:grid;gap:6px">' + THEMES.map(t => '<button class="theme' + (theme && theme.id === t.id ? ' on' : '') + '" data-t="' + t.id + '"' + (host ? '' : ' disabled') + '><b>' + t.emoji + ' ' + t.name + '</b><small>' + t.hint + '</small></button>').join('') + '</div>' +
+      (host ? '<button id="rStart" class="big">🎬 쇼 시작 (' + roster.filter(r => r.cfg).length + '명)</button>' : '') +
+      '<button id="rLeave" class="big gh">나가기</button>';
+    document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { if (!isHost()) return; theme = THEMES.find(t => t.id === b.dataset.t); send('theme', { id: theme.id }); });
+    if ($('rStart')) $('rStart').onclick = startShow;
+    $('rLeave').onclick = leaveRoom;
+  }
+  function startShow() {
+    if (!isHost()) return;
+    const list = roster.filter(r => r.cfg).map(r => ({ sid: r.sid, name: r.name, cfg: r.cfg, wt: r.wt }));
+    if (!list.length) { say('아바타가 있는 친구가 없어요'); return; }
+    send('show', { t0: Date.now() + 2500, theme: (theme || THEMES[0]).id, order: list });
+  }
+  function onShow(p) {
+    clearTimers(); clearInterval(timerIv);
+    theme = THEMES.find(t => t.id === p.theme) || THEMES[0];
+    order = p.order || []; votes = {}; cur = -1; phase = 'wait';
+    $('panel').classList.add('hide'); $('sheet').classList.add('hide');
+    $('theme').textContent = '🎬 ' + theme.emoji + ' ' + theme.name; $('timer').textContent = '';
+    say('곧 런웨이가 시작돼요!', 2000);
+    order.forEach((o, i) => later(() => beginWalk(i), p.t0 + i * SLOT - Date.now()));
+    later(() => showFinal(), p.t0 + order.length * SLOT - Date.now());
+  }
+  function beginWalk(i) {
+    const o = order[i]; if (!o) return;
+    cur = i; const mine = o.sid === mySid;
+    dressWith(mine ? cfg : o.cfg);
+    phase = 'walk'; walk = { t: 0, startZ: -16, endZ: 8, speed: 3.2 };
+    model.position.set(0, 0, -16); model.rotation.y = 0;
+    $('panel').classList.add('hide');
+    if (mine) showWalkBar();
+    else {
+      $('sheet').classList.remove('hide');
+      $('sheet').innerHTML = '<div class="row"><b>' + o.name + ' 님 워킹 중</b><span class="sub">' + (i + 1) + '/' + order.length + '</span></div><span class="sub">끝나면 별점을 줄 수 있어요</span>';
+    }
+  }
+  function onWalkEnd() {
+    walk = null; phase = 'vote';
+    model.position.set(0, 0, 0);
+    if (online) showVote(cur); else finishWalk();
+  }
+  function showVote(i) {
+    const o = order[i]; if (!o) return;
+    const mine = o.sid === mySid, shown = (votes[i] && votes[i][mySid]) || 0;
+    $('sheet').classList.add('hide'); $('panel').classList.remove('hide');
+    $('panel').firstElementChild.innerHTML =
+      '<b style="font-size:20px">' + o.name + ' 님의 코디</b>' +
+      '<div class="sub">주제 자동 점수 ' + scoreOf(o.wt, theme.tags) + '점</div>' +
+      (mine ? '<div class="sub">친구들이 별점을 주고 있어요</div>' :
+        '<div class="row" style="justify-content:center">' + [1, 2, 3, 4, 5].map(s => '<button class="item" style="width:auto;font-size:24px;padding:6px 10px" data-s="' + s + '">' + (s <= shown ? '★' : '☆') + '</button>').join('') + '</div>');
+    document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => send('vote', { i, sid: mySid, stars: +b.dataset.s }));
+  }
+  function onVote(p) {
+    if (!order[p.i]) return;
+    votes[p.i] = votes[p.i] || {};
+    votes[p.i][p.sid] = Math.max(1, Math.min(5, +p.stars || 0));
+    if (phase === 'vote' && cur === p.i) showVote(cur);
+  }
+  function showFinal() {
+    clearTimers(); clearInterval(timerIv);
+    phase = 'final'; walk = null; dress();
+    const rows = order.map((o, i) => {
+      const v = Object.values(votes[i] || {});
+      const avg = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
+      const auto = scoreOf(o.wt, theme.tags);
+      const fin = v.length ? Math.round(auto * 0.6 + avg * 20 * 0.4) : auto;
+      return { name: o.name, sid: o.sid, auto, avg: Math.round(avg * 10) / 10, fin };
+    }).sort((a, b) => b.fin - a.fin);
+    const mineRow = rows.find(r => r.sid === mySid);
+    if (mineRow) { const rw = Math.floor(mineRow.fin / 10); if (rw > 0) { try { SBX.award(rw); } catch (e) { /* 무시 */ } } }
+    $('sheet').classList.add('hide'); $('panel').classList.remove('hide'); $('timer').textContent = '';
+    $('panel').firstElementChild.innerHTML =
+      '<b style="font-size:22px">🏆 패션쇼 순위</b>' +
+      rows.map((r, i) => '<div class="row"><span>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1) + '.') + ' ' + r.name + '</span><b>' + r.fin + '점</b></div>').join('') +
+      '<div class="sub">점수 = 자동 60% + 친구 별점 40%</div>' +
+      '<button id="again2" class="big">다시 쇼 (방장이 시작)</button><button id="leave2" class="big gh">방 나가기</button>';
+    $('again2').onclick = showRoom;
+    $('leave2').onclick = leaveRoom;
+  }
+  function leaveRoom() {
+    clearTimers(); clearInterval(timerIv);
+    try { if (ch) ch.unsubscribe(); } catch (e) { /* 무시 */ }
+    ch = null; online = false; order = []; votes = {}; cur = -1; roster = [];
+    walk = null; phase = 'pick';
+    showPick();
+  }
+
+  /* ---------- 시작 ---------- */
+  function loadOwned(list) {
+    OWNED = {}; shopTags = {};
+    for (const it of list) {
+      const cat = String(it.item_id).split('.')[0];
+      (OWNED[cat] = OWNED[cat] || []).push(it.item_id);
+      shopTags[it.item_id] = it.tags || [];
+    }
+  }
+  SBX.start(KEY, async () => {
+    cfg = AV ? AV.normalize(MY_BASE()) : {};
+    try {
+      const [th, mine] = await Promise.all([rpc('fashion_themes_list'), rpc('fashion_my_items')]);
+      if (Array.isArray(th) && th.length) THEMES = th;
+      loadOwned(Array.isArray(mine) ? mine : []);
+    } catch (e) { /* 플랫폼 밖이거나 데이터가 없으면 기본 주제로 진행 */ }
+    showPick();
+    requestAnimationFrame(frame);
+  });
+})();
+</script>
+</body>
+</html>
