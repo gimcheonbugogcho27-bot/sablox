@@ -106,6 +106,9 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     cone.position.set(x * 0.3, 4.5, -4); cone.rotation.z = x > 0 ? -0.25 : 0.25; stageG.add(cone);
   }
 
+  const flashGeo = new THREE.SphereGeometry(0.25, 8, 6), flashM = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  let flashT = 0; const flashes = [];
+
   /* ---------- 캐릭터 ---------- */
   function rigOf(ch) {
     const u = ch.userData;
@@ -214,6 +217,27 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     $('pose').onclick = () => { poseT = 1.2; };
     $('turn').onclick = () => { if (spinT <= 0) spinT = 1; };
   }
+  // 심사위원 코멘트 (주제 맞춤, 빈 칸, 다양성)
+  function judgeLines(sc) {
+    const out = [];
+    const worn = wornItems(), cats = WORN_KEYS.filter(k => cfg && cfg[k]).length;
+    if (sc.n === 0) return ['옷을 하나도 안 입었어요! 옷장에서 골라 보세요.'];
+    if (sc.m === 0) out.push('주제와 어울리는 아이템이 아직 없어요. 주제 태그가 붙은 옷을 골라 보세요.');
+    else if (sc.m === sc.n && sc.n >= 3) out.push('주제를 완벽하게 살린 코디예요! 👏');
+    else out.push('주제에 맞는 옷이 ' + sc.m + '개 있어요. 조금 더 맞추면 완벽해져요.');
+    if (cats >= 6) out.push('여러 부위를 꾸민 풍성한 코디예요.');
+    else out.push('비어 있는 칸이 ' + (10 - cats) + '개 있어요. 칸을 더 채워 보세요.');
+    if (worn.length && !worn.some(isMatch)) out.push('포인트 아이템이 없어요. 주제 아이템 하나만 더해도 달라져요.');
+    return out;
+  }
+  // 수상 부문 (주제상, 화려상, 다양성상)
+  function awardsOf(sc) {
+    const a = [];
+    if (sc.n && sc.m / sc.n >= 0.8 && sc.m >= 3) a.push('🏅 주제상');
+    if (cfg && (cfg.aura || cfg.back)) a.push('✨ 화려상');
+    if (WORN_KEYS.filter(k => cfg && cfg[k]).length >= 6) a.push('🎨 다양성상');
+    return a.length ? a : ['🎈 참가상'];
+  }
   function finishWalk() {
     phase = 'result'; walk = null;
     score = scoreNow();
@@ -226,7 +250,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       '<b style="font-size:22px">🏁 심사 결과</b>' +
       '<div class="grade">' + grade + '</div>' +
       '<div><b style="font-size:20px">' + score.total + '점</b><div class="sub">주제에 맞는 옷 ' + score.m + '개 / 입은 옷 ' + score.n + '개</div></div>' +
-      '<div class="sub">' + (score.n === 0 ? '주제에 맞는 옷을 골라 다시 도전해 보세요.' : score.m >= 3 ? '주제에 딱 맞는 코디예요!' : '주제에 맞는 옷을 더 입혀 보세요.') + '</div>' +
+      '<div style="text-align:left;display:grid;gap:6px">' + judgeLines(score).map(t => '<div class="sub">💬 ' + t + '</div>').join('') + '</div>' +
+      '<div class="row" style="justify-content:center;flex-wrap:wrap">' + awardsOf(score).map(a => '<span class="pill">' + a + '</span>').join('') + '</div>' +
       (reward ? '<div class="sub">로벅스 약 R$ ' + reward + ' 지급 요청</div>' : '') +
       (grade === 'S' ? '<div class="sub">🏆 S 등급! 칭호 "패션 스타" 후보예요</div>' : '') +
       '<button id="again" class="big">다시 코디하기</button><button id="pickT" class="big gh">주제 바꾸기</button>';
@@ -269,7 +294,11 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     if (phase === 'walk' || phase === 'coord' || phase === 'result') {
       /* 관객 흔들기 */
     }
-    for (const c of crowd) c.m.position.y = c.y + Math.abs(Math.sin(tAcc * 4 + c.ph)) * 0.12;
+    const cheer = phase === 'walk' ? 1 : 0;
+    for (const c of crowd) c.m.position.y = c.y + Math.abs(Math.sin(tAcc * (4 + cheer * 6) + c.ph)) * (0.12 + cheer * 0.3);
+    // 카메라 플래시 (걷는 중에만 가끔)
+    if (cheer) { flashT -= dt; if (flashT <= 0) { flashT = 0.25 + Math.random() * 0.4; const c = crowd[Math.floor(Math.random() * crowd.length)]; const f = new THREE.Mesh(flashGeo, flashM); f.position.set(c.m.position.x, c.m.position.y + 1.2, c.m.position.z); stageG.add(f); flashes.push({ f, t: 0.12 }); } }
+    for (let i = flashes.length - 1; i >= 0; i--) { flashes[i].t -= dt; if (flashes[i].t <= 0) { stageG.remove(flashes[i].f); flashes.splice(i, 1); } }
     renderer.render(scene, cam);
     requestAnimationFrame(frame);
   }
