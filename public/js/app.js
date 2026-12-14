@@ -807,6 +807,7 @@
     await enterLobby();
     sdStart();
     try { window.SABLOX_LIVE && window.SABLOX_LIVE.onLobby(); } catch (e) { /* 무시 */ }
+    try { const S = window.SABLOX_SOCIAL; if (S) { S.mountDetail(); S.mountFriends(); S.start(); } } catch (e) { /* 무시 */ }
   }
 
   /* ---------- 아바타 꾸미기 ---------- */
@@ -1166,6 +1167,7 @@
     fr.forEach(u => {
       const r = frRow((u.online ? '🟢 ' : '⚪ ') + (u.display_name || u.username), u.online ? `${gameTitle(u.game)} 하는 중${u.room ? ' · ' + u.room : ''}` : '오프라인', u);
       if (u.online && u.game) r.act.appendChild(frBtn('함께하기', () => joinFriend(u), 'primary'));
+      { const mb = frBtn('💬', () => window.SABLOX_SOCIAL && window.SABLOX_SOCIAL.dm(u), 'ghost'); mb.dataset.dmbtn = u.username; r.act.appendChild(mb); }
       if (String(u.username).toLowerCase() !== ADMIN_USER) r.act.appendChild(frBtn('🚩', () => window.SABLOX_LIVE && window.SABLOX_LIVE.report({ kind: 'user', ref: u.username }), 'ghost')); r.act.appendChild(frBtn('삭제', () => { if (confirm((u.display_name || u.username) + ' 님을 친구에서 삭제할까요?')) frMsgAct(sb.rpc('friend_remove', { p_username: u.username })); }));
       cl.appendChild(r);
     });
@@ -1229,7 +1231,7 @@
     }
     sb = window.supabase.createClient(cfg.url, cfg.key);
     if (cfg.relay && window.SABLOX_RELAY_API) window.SABLOX_RELAY_API.install(sb); // 교실 중계 서버로 접속한 경우 멀티플레이는 중계 서버를 사용
-    window.SABLOX_CORE = { sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } } };
+    window.SABLOX_CORE = { sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } } };
     bindEvents();
     start();
   }

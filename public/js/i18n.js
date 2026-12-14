@@ -165,6 +165,36 @@
   add('🔗 링크를 복사했어요!', '🔗 Link copied!', '🔗 リンクをコピーしました！', '🔗 ¡Enlace copiado!');
   add('브라우저 메뉴의 "홈 화면에 추가"를 눌러요', 'Use "Add to Home Screen" in your browser menu', 'ブラウザのメニューから「ホーム画面に追加」を押してね', 'Usa "Añadir a pantalla de inicio" en el menú del navegador');
   add('▶ 게임 하러 가기', '▶ Go play', '▶ ゲームへ', '▶ Ir a jugar');
+  add('💬 친구', '💬 Friend', '💬 友達', '💬 Amigo');
+  add('보내기', 'Send', '送る', 'Enviar');
+  add('메시지 (200자)', 'Message (200 chars)', 'メッセージ（200文字）', 'Mensaje (200 caracteres)');
+  add('첫 인사를 보내 보세요!', 'Say hi first!', '最初のあいさつを送ろう！', '¡Saluda primero!');
+  add('친구에게만 보낼 수 있고, 나쁜 말은 막혀요. 이상한 말을 들으면 🚩로 신고해요.', 'Only friends can message you, and bad words are blocked. Report anything odd with 🚩.', '友達にだけ送れて、悪い言葉はブロックされます。変な言葉は🚩で通報しよう。', 'Solo los amigos pueden escribirte y se bloquean las malas palabras. Reporta con 🚩.');
+  add('친구에게만 보낼 수 있어요.', 'You can only message friends.', '友達にだけ送れます。', 'Solo puedes escribir a amigos.');
+  add('나쁜 말이 들어 있어서 보낼 수 없어요.', 'Bad words are not allowed.', '悪い言葉が含まれているので送れません。', 'Contiene malas palabras.');
+  add('너무 빨라요. 잠깐 쉬었다가 보내요.', 'Too fast. Take a short break.', '速すぎます。少し休んでね。', 'Demasiado rápido. Espera un poco.');
+  add('님이 같이 하자고 해요', ' invites you to play', 'さんが一緒に遊ぼうと言っています', ' te invita a jugar');
+  add('▶ 같이 하기', '▶ Join', '▶ 一緒に遊ぶ', '▶ Unirse');
+  add('나중에', 'Later', 'あとで', 'Luego');
+  add('📨 친구 초대', '📨 Invite friend', '📨 友達を招待', '📨 Invitar amigo');
+  add('📨 같이 할 친구 고르기', '📨 Pick a friend', '📨 一緒に遊ぶ友達を選ぶ', '📨 Elige un amigo');
+  add('초대', 'Invite', '招待', 'Invitar');
+  add('먼저 친구를 추가해 보세요!', 'Add a friend first!', 'まず友達を追加しよう！', '¡Añade un amigo primero!');
+  add('📨 초대를 보냈어요!', '📨 Invitation sent!', '📨 招待を送りました！', '📨 ¡Invitación enviada!');
+  add('초대하지 못했어요.', 'Could not invite.', '招待できませんでした。', 'No se pudo invitar.');
+  add('🏆 순위', '🏆 Ranking', '🏆 ランキング', '🏆 Ranking');
+  add('🏆 친구 순위', '🏆 Friend ranking', '🏆 友達ランキング', '🏆 Ranking de amigos');
+  add('로벅스 많은 순 · ⭐ 스피드 드로우 별', 'By Robux · ⭐ Speed Draw stars', 'ロバックス順 · ⭐ スピードドローの星', 'Por Robux · ⭐ estrellas de Dibujo veloz');
+  add('친구가 없어요.', 'No friends yet.', 'まだ友達がいません。', 'Aún no hay amigos.');
+  add('함께하기', 'Join', '一緒に遊ぶ', 'Unirse');
+  add('오프라인', 'Offline', 'オフライン', 'Sin conexión');
+  add('요청 보냄 · 수락 대기 중', 'Request sent · waiting', 'リクエスト送信済み・承認待ち', 'Solicitud enviada · esperando');
+  add('수락', 'Accept', '承認', 'Aceptar');
+  add('거절', 'Decline', '拒否', 'Rechazar');
+  add('아직 친구가 없어요. 위에서 검색해 보세요.', 'No friends yet. Search above.', 'まだ友達がいません。上で検索してみよう。', 'Aún no hay amigos. Busca arriba.');
+  add('친구가 되었어요!', 'You are friends now!', '友達になりました！', '¡Ya sois amigos!');
+  add('검색 결과가 없어요.', 'No results.', '検索結果がありません。', 'Sin resultados.');
+  add('유저 검색 (이름·아이디)', 'Search users (name or ID)', 'ユーザー検索（名前・ID）', 'Buscar usuarios (nombre o usuario)');
   /* 정규식 패턴 */
   const P = [
     [/^(\d+)문제 · /, { en: '$1 questions · ', ja: '$1問 · ', es: '$1 preguntas · ' }],
