@@ -387,10 +387,12 @@ async function downloadLocal(onlyMine){
 }
 let lastPhaseKey='',awarded=-1,gallery=[];
 function submitArt(){
+  const leftNow=Math.max(0,Math.ceil(cur.left||0));
   if(!inked||myArtRound===cur.r)return;
   const t=document.createElement('canvas');t.width=400;t.height=300;t.getContext('2d').drawImage(cv,0,0,400,300);
   let img=t.toDataURL('image/jpeg',.62);if(img.length>41000)img=t.toDataURL('image/jpeg',.4);
   try{myFull=cv.toDataURL('image/png')}catch(e){myFull=null}
+  if(cur.ph==='draw')toast('⏱️ 남은 시간 '+leftNow+'초에 그림을 완성했어요!','#34d399');
   mkR(cur.r);myArtRound=cur.r;arts[cur.r][ME.id]={id:ME.id,name:ME.name,img};artSaveMine(cur.r,myFull,img);{const u=document.createElement('canvas');u.width=800;u.height=600;u.getContext('2d').drawImage(cv,0,0,800,600);try{post({type:'sablox-sd-art-up',r:cur.r,theme:themeOf(cur.r),data:u.toDataURL('image/jpeg',.78)})}catch(e){}}
   send({k:'art',r:cur.r,img});
 }
@@ -466,6 +468,11 @@ function showResults(){
   }else msg='이미 보상을 받았어요';
   $('resMe').textContent=msg;
   const b=$('resBtns');b.innerHTML='';
+  if(rows&&rows.length){const rb=document.createElement('button');rb.className='btn g';rb.textContent='🖼️ 결과 이미지 저장';rb.onclick=()=>{
+    const cv2=document.createElement('canvas');const cols=Math.min(3,rows.length),R=Math.ceil(rows.length/cols);cv2.width=cols*420+20;cv2.height=R*340+80;const g2=cv2.getContext('2d');
+    g2.fillStyle='#0f172a';g2.fillRect(0,0,cv2.width,cv2.height);g2.fillStyle='#fde68a';g2.font='bold 28px sans-serif';g2.textAlign='center';g2.fillText('주제: '+themeOf(cur.r),cv2.width/2,44);
+    let n=0;rows.forEach((x,i)=>{const im=new Image();im.onload=()=>{const cx=(i%cols)*420+20,cy=60+Math.floor(i/cols)*340;g2.drawImage(im,cx,cy,400,300);g2.fillStyle='#fff';g2.font='bold 22px sans-serif';g2.textAlign='left';g2.fillText((i+1)+'위 '+x.a.name+' ⭐'+x.avg.toFixed(2),cx,cy+330);if(++n===rows.length){const a=document.createElement('a');a.href=cv2.toDataURL('image/png');a.download='speeddraw_'+themeOf(cur.r)+'_결과.png';document.body.appendChild(a);a.click();a.remove()}};im.src=x.a.img;});
+  };b.appendChild(rb)}
   if(myFull){const sv=document.createElement('button');sv.className='btn g';sv.textContent='💾 내 그림 저장';sv.onclick=()=>{const a=document.createElement('a');a.href=myFull;a.download='speeddraw_'+themeOf(cur.r)+'.png';document.body.appendChild(a);a.click();a.remove()};b.appendChild(sv)}
 }
 function onPhase(){
