@@ -1315,7 +1315,7 @@
   function renderPresets() {
     const box = $('av-presets'); if (!box) return;
     const row = (label, fn) => '<div class="av-prow"><span class="av-plabel">' + label + '</span>' +
-      [1, 2, 3, 4, 5].map(n => '<button type="button" class="ghost" data-slot="' + n + '" data-act="' + fn + '">' + n + (presets[n] && fn === 'load' ? ' ✔' : '') + '</button>').join('') + '</div>';
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<button type="button" class="ghost" data-slot="' + n + '" data-act="' + fn + '">' + n + (presets[n] && fn === 'load' ? ' ✔' : '') + '</button>').join('') + '</div>';
     box.innerHTML = row('저장', 'save') + row('불러오기', 'load');
     box.querySelectorAll('button[data-slot]').forEach(b => b.onclick = () => {
       const n = +b.dataset.slot;
@@ -1351,7 +1351,7 @@
     box.querySelector('#gav-x').onclick = () => box.remove();
     loadPresets().then(() => {
       const list = box.querySelector('#gav-list'); list.innerHTML = '';
-      [1, 2, 3, 4, 5].forEach(n => {
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].forEach(n => {
         const ok = !!presets[n];
         const b = document.createElement('button'); b.className = 'ghost'; b.disabled = !ok;
         b.textContent = n + '번 코디' + (ok ? '' : ' (비어 있음)');
@@ -1510,6 +1510,15 @@
       } catch (e) { /* 무시 */ }
       location.reload();
     };
+    $('btn-news').onclick = () => {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100001;padding:12px';
+      const rows = UPDATES.map(u => '<li style="margin:6px 0"><b>' + escRl(u[0]) + '</b> ' + escRl(u[1]) + '</li>').join('');
+      box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:20px;width:min(380px,92vw);max-height:80vh;overflow-y:auto;color:#fff"><b style="font-size:18px">📋 업데이트 내역</b><ul style="padding-left:18px;font-size:14px">' + rows + '</ul><div style="text-align:right"><button class="ghost" id="news-x">닫기</button></div></div>';
+      hostEl().appendChild(box);
+      box.onclick = e => { if (e.target === box) box.remove(); };
+      box.querySelector('#news-x').onclick = () => box.remove();
+    };
     $('btn-bio').onclick = async () => {
       if (!user) return;
       const v = prompt('소개글 (40자 이내)', (profile && profile.bio) || '');
@@ -1644,6 +1653,13 @@
     $('friends-box').style.display = 'none'; clearInterval(frTimer);
     launch(g, g.key === 'egg' || g.key === 'speeddraw' ? (u.room || '') : undefined);
   }
+  /* ---------- 업데이트 내역 (최신이 위) ---------- */
+  const UPDATES = [
+    ['12/15', '자동그리기 AI 장면 추가, 더보기 패널 스크롤, 크리스마스 배경'],
+    ['12/15', '소개글·칭호·로벅스 선물(하루 600)·시즌 테마·화질 자동 낮춤'],
+    ['12/15', '비밀번호 변경과 캐시 정리 버튼 추가'],
+    ['12/14', '로비 검색·태그 필터, 밝은 테마, 게임 도움말 추가'],
+  ];
   /* ---------- 프로필 카드 · 선물 · 칭호 ---------- */
   function openProfileCard(username) {
     sb.from('profiles').select('username,display_name,bio,title').eq('username', username).maybeSingle().then(({ data }) => {

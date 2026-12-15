@@ -260,6 +260,7 @@ function buildPal(){
   const sep=()=>{const s=document.createElement('div');s.className='sep';p.appendChild(s)};
   (S.recent||[]).forEach(sw);if((S.recent||[]).length)sep();
   BASE.forEach(sw);
+  {const cp=document.createElement('input');cp.type='color';cp.value=color;cp.title='내 색 고르기';cp.style.cssText='width:30px;height:30px;border:3px solid #0006;border-radius:50%;padding:0;background:none;cursor:pointer;flex:0 0 auto';cp.oninput=()=>{color=cp.value;if(tool==='erase'||tool==='pick'||tool==='hand')tool='brush';syncTools()};cp.onchange=()=>buildPal();p.appendChild(cp)}
   Object.keys(PALS).forEach(k=>{sep();if(has(k))PALS[k].forEach(sw);else{const l=document.createElement('div');l.className='lock';l.textContent='🔒 '+PALNAME[k];l.onclick=()=>openMenu('shop');p.appendChild(l)}});
 }
 
@@ -494,7 +495,7 @@ function tick(){
   if(c.r!==cur.r){mkR(c.r)}
   cur=c;onPhase();
   $('phase').textContent=PL[c.ph];
-  const th=themeOf(c.r);$('theme').textContent=c.ph==='lob'?'🏠 로비 · 곧 시작해요!'+(customOf(c.r)?' (예약된 주제 있음 ✍️)':''):c.ph==='res'?(customOf(c.r+1)?'다음 주제 예약됨 ✍️':'다음 주제 곧 공개'):'🎨 '+th+(customOf(c.r)?' ✍️':'');
+  const th=themeOf(c.r);$('theme').textContent=c.ph==='lob'?'🏠 로비 · 곧 시작해요!'+(customOf(c.r)?' (예약된 주제 있음 ✍️)':''):c.ph==='res'?(customOf(c.r+1)?'다음 주제 예약됨 ✍️':'다음 주제 곧 공개'):'🎨 '+(c.ph==='draw'&&c.left<=modeOf(S.mode).d/2?th.replace(/\S/g,(ch,i)=>i?'○':ch)+' (힌트)':th)+(customOf(c.r)?' ✍️':'');
   const s=Math.ceil(c.left);drawBoard();$('timer').textContent=c.ph==='draw'?(Math.floor(s/60)+':'+String(s%60).padStart(2,'0')):s+'초';
   $('timer').style.color=c.ph==='draw'&&s<=15?'#f87171':'#fff';
   $('voteT').textContent=c.ph==='vote'?'('+s+'초)':'';$('resT').textContent=c.ph==='res'?'(다음 라운드까지 '+s+'초)':'';
