@@ -101,7 +101,7 @@ const cycMs=()=>{const m=modeOf(S.mode);return (LOB+REV+(DUR||m.d)+UP+VOTE+RES)*
 const SL=r=>{const cy=cycMs();let sub=0;for(const w of INS){if(w.X-sub<(r-1)*cy)sub+=w.E;else break}return Math.floor((r*cy+(LOB+REV)*1000-SKEW+sub)/120000)};
 const customOf=r=>{const c=custom[SL(r)];if(!c)return null;const k=Object.keys(c).sort()[0];return k?c[k]:null};
 const adminTheme={};
-const themeOf=r=>{const s=SL(r);return adminTheme[s]||customOf(r)||THEMES[hash(s)%THEMES.length]};
+const themeOf=r=>{if(replayThemes[r])return replayThemes[r];const s=SL(r);return adminTheme[s]||customOf(r)||THEMES[hash(s)%THEMES.length]};
 const BAD=['씨발','시발','개새','병신','좆','지랄','fuck','shit','섹스','sex','야동','자살','죽어'];
 function cleanTheme(t){t=String(t||'').replace(/[<>&"'`]/g,'').replace(/\s+/g,' ').trim().slice(0,20);const n=t.toLowerCase().replace(/[\s.\-_*]/g,'');if(!t||BAD.some(b=>n.indexOf(b)>=0))return '';return t}
 const QP=new URLSearchParams(location.search),SKEW=+(QP.get('skew')||0),DUR=+(QP.get('dur')||0);
@@ -265,6 +265,7 @@ function buildPal(){
 
 /* ===== 네트워크(플랫폼 중계) ===== */
 const arts={},votes={},reps={};let peers=[];
+const replayThemes={};let replaying=/[?&]replay=/.test(location.search);
 const mkR=r=>{arts[r]=arts[r]||{};votes[r]=votes[r]||{};reps[r]=reps[r]||{}};
 function send(o){if(!inFrame)return;let s;try{s=JSON.stringify(o)}catch(e){return}if(s.length<44000)post({type:'sablox-mp-data',d:s})}
 let myFull=null,myArtRound=-1;
@@ -286,7 +287,8 @@ addEventListener('message',e=>{
   else if(d.type==='sablox-sd-ban-done'){if(pendBan&&pendBan.id===d.id){if(d.ok){send({k:'ban',to:d.id,r:cur.r});toast('🚫 '+pendBan.name+' 님을 벤했어요','#f87171');post({type:'sablox-sd-banlist-get'})}else toast('벤 실패: '+(d.err||'오류'),'#f87171');pendBan=null}}
   else if(d.type==='sablox-sd-banlist'){onBanList(d.rows)}
   else if(d.type==='sablox-sd-art-list-res'){onArtList(d)}
-  else if(d.type==='sablox-mp-data'&&typeof d.d==='string'){let m;try{m=JSON.parse(d.d)}catch(x){return}onNet(d.from,d.name,m,!!d.adm)}
+  else if(d.type==='sablox-replay'){showReplay(d.frames&&d.frames[0])}
+  else if(d.type==='sablox-mp-data'&&typeof d.d==='string'&&!replaying){let m;try{m=JSON.parse(d.d)}catch(x){return}onNet(d.from,d.name,m,!!d.adm)}
   else if(d.type==='sablox-avatar'){setAvatar(d.avatar)}
   else if(d.type==='sablox-grant'){grant(d.item)}
   else if(d.type==='sablox-rank'&&d.game==='speeddraw'){showRank(Array.isArray(d.rows)?d.rows:[],d.room)}
@@ -422,6 +424,25 @@ function tally(r){
   if(tp){const mx=Math.max(0,...rows.filter(x=>x!==tp).map(x=>x.avg));tp.avg=Math.max(tp.avg,mx+0.25);tp.n=Math.max(tp.n,99)}
   rows.sort((x,y)=>y.avg-x.avg||y.n-x.n);return rows;
 }
+/* 장면 기록: 내가 참여한 라운드의 작품·투표·결과를 저장해 두고, 다시보기 때 결과 발표를 그대로 보여 줘요 */
+function recRound(rows,r,mi){
+  if(!inFrame)return;
+  try{
+    const frame={r,theme:themeOf(r),arts:rows.map(y=>({id:y.a.id,name:y.a.name,img:y.a.img})),votes:votes[r]||{},adj:vadj[r]||{},top:vtop[r]||''};
+    post({type:'sablox-rec-batch',game:'speeddraw',frames:[frame]});
+    post({type:'sablox-rec-end',game:'speeddraw',meta:{summary:themeOf(r)+' · '+(mi+1)+'위',theme:themeOf(r)}});
+  }catch(e){}
+}
+function showReplay(f){
+  if(!f||typeof f.r!=='number')return;
+  replaying=true;mkR(f.r);
+  arts[f.r]={};(f.arts||[]).forEach(a=>{arts[f.r][a.id]={id:a.id,name:a.name,img:a.img}});
+  votes[f.r]=f.votes||{};vadj[f.r]=f.adj||{};if(f.top)vtop[f.r]=f.top;
+  replayThemes[f.r]=String(f.theme||'');
+  cur={r:f.r,ph:'res',left:0};
+  showResults();$('oRes').classList.add('on');$('resT').textContent='(다시보기)';
+  toast('🎬 다시보기: '+replayThemes[f.r]);
+}
 function showResults(){
   const rows=tally(cur.r),pod=$('resPod');pod.innerHTML='';
   $('resSub').textContent='주제: '+themeOf(cur.r);
@@ -432,8 +453,9 @@ function showResults(){
   const lst=$('resList');lst.style.display=rows.length>3?'block':'none';lst.innerHTML=rows.slice(3).map((x,i)=>'<div class="row"><span>'+(i+4)+'위 '+(x.a.id===ME.id?'⭐ 나':x.a.name.replace(/[<>&]/g,''))+'</span><span>⭐ '+x.avg.toFixed(2)+'</span></div>').join('');
   const mi=rows.findIndex(x=>x.a.id===ME.id);let msg='';
   if(mi<0){msg=myArtRound===cur.r?'내 그림이 신고로 숨겨졌어요.':'이번 라운드는 그림을 내지 않았어요. 다음 라운드엔 참여해 봐요!'}
+  else if(replaying){msg='다시보기 중이에요'}
   else if(awarded!==cur.r){
-    awarded=cur.r;const x=rows[mi];S.played++;
+    awarded=cur.r;const x=rows[mi];S.played++;recRound(rows,cur.r,mi);
     const bonus=rows.length>=2?[60,40,25][mi]||0:0,starGain=Math.max(1,Math.round(x.avg*2))+(rows.length>=2?[5,3,2][mi]||0:0);
     let coins=15+bonus;if(has('boost'))coins*=2;
     S.stars+=starGain;S.coins+=coins;{const v=svOf();v.stars+=starGain;v.played++;if(mi===0&&rows.length>=2)v.wins++}if(mi===0&&rows.length>=2)S.wins++;S.bestAvg=Math.max(S.bestAvg||0,x.avg);save();submitRank();
@@ -467,6 +489,7 @@ function onPhase(){
 }
 const PL={lob:'로비',rev:'주제 공개',draw:'그리기',up:'제출 중',vote:'투표',res:'결과'};
 function tick(){
+  if(replaying)return;
   const c=clock();
   if(c.r!==cur.r){mkR(c.r)}
   cur=c;onPhase();
