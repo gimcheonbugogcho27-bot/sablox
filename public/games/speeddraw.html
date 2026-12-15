@@ -55,7 +55,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0f172a;color:#fff;fon
 #toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:#0f172af0;border:2px solid #ffffff44;border-radius:12px;padding:8px 16px;font-weight:800;z-index:99;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90vw;text-align:center}
 </style></head><body>
 <div id="app">
- <div id="hud"><span id="phase">준비</span><span id="theme">주제를 기다리는 중…</span><span id="timer">--</span><button id="btnTime" style="display:none;font-size:12px">⏱️ 로벅스로 시간추가 +1분 · 15R$</button><span id="pc">👥 1</span><button id="btnAdm" title="관리자 패널" style="display:none">🛡️</button><button id="btnMenu" title="메뉴">☰</button></div>
+ <div id="hud"><span id="phase" style="display:none">준비</span><span id="theme">주제를 기다리는 중…</span><span id="timer">--</span><button id="btnUp" style="display:none;background:#16a34a;font-weight:900">📤 올리기</button><button id="btnTime" style="display:none;font-size:12px">⏱️ 로벅스로 시간추가 +1분 · 15R$</button><span id="pc">👥 1</span><button id="btnAdm" title="관리자 패널" style="display:none">🛡️</button><button id="btnMenu" title="메뉴">☰</button></div>
  <div id="main">
   <div id="tools"></div>
   <div id="view"><canvas id="cv" width="800" height="600"></canvas><canvas id="ov" width="800" height="600"></canvas></div>
@@ -502,13 +502,14 @@ function tick(){
   if(c.r!==cur.r){mkR(c.r)}
   cur=c;onPhase();
   $('phase').textContent=PL[c.ph];
-  const th=themeOf(c.r);$('theme').textContent=c.ph==='lob'?'🏠 로비 · 곧 시작해요!'+(customOf(c.r)?' (예약된 주제 있음 ✍️)':''):c.ph==='res'?(customOf(c.r+1)?'다음 주제 예약됨 ✍️':'다음 주제 곧 공개'):'🎨 '+(c.ph==='draw'&&c.left<=modeOf(S.mode).d/2?th.replace(/\S/g,(ch,i)=>i?'○':ch)+' (힌트)':th)+(customOf(c.r)?' ✍️':'');
+  const th=themeOf(c.r);$('theme').textContent=c.ph==='lob'?'🏠 로비 · 곧 시작해요!'+(customOf(c.r)?' (예약된 주제 있음 ✍️)':''):c.ph==='res'?(customOf(c.r+1)?'다음 주제 예약됨 ✍️':'다음 주제 곧 공개'):'🎨 '+th+(customOf(c.r)?' ✍️':'');
   const s=Math.ceil(c.left);drawBoard();$('timer').textContent=c.ph==='draw'?(Math.floor(s/60)+':'+String(s%60).padStart(2,'0')):s+'초';
   $('timer').style.color=c.ph==='draw'&&s<=15?'#f87171':'#fff';
   $('voteT').textContent=c.ph==='vote'?'('+s+'초)':'';$('resT').textContent=c.ph==='res'?'(다음 라운드까지 '+s+'초)':'';
   if(exR===c.r&&exN>0&&exDoneR!==c.r&&!exActive()&&(c.ph==='up'||c.ph==='vote')){exDoneR=c.r;submitArt();toast('⏱️ 추가 시간 종료! 작품을 올렸어요');if(menuOpen)closeMenu();if(c.ph==='vote'){buildVote();$('oVote').classList.add('on')}}
   const exOn=exActive();
   if(exOn){const l=Math.max(0,Math.ceil((exEnd-nowMs())/1000));$('phase').textContent='그리기 +'+(exN*11)+'초';$('timer').textContent=Math.floor(l/60)+':'+String(l%60).padStart(2,'0');$('timer').style.color=l<=15?'#f87171':'#fff'}
+  {const bu=$('btnUp');if(bu){bu.style.display=c.ph==='draw'?'':'none';const done=myArtRound===c.r;bu.disabled=done;bu.textContent=done?'✅ 올렸어요':'📤 올리기'}}
   {const w1=c.w||INS.find(q=>q.X>c.nowR);$('btnTime').style.display=c.ph==='draw'&&c.left>=4&&!(w1&&w1.E+60000>EXT_MAX)?'':'none'}
   const dis=c.ph!=='draw'&&!exOn;document.querySelectorAll('#tools button,#tools input').forEach(b=>{if(b.id!=='bUndo'&&b.id!=='bRedo')b.disabled=false});
   $('view').style.opacity=dis&&c.ph!=='rev'?.55:1;
@@ -556,6 +557,7 @@ function doAddTime(r){
 }
 setInterval(()=>{if(INS.length)send({k:'sk',r:cur.r,ins:INS.slice(-100).map(q=>[q.X,q.E,q.u||0])})},4000);
 $('btnTime').onclick=addTime;
+$('btnUp').onclick=()=>{if(cur.ph!=='draw')return;if(!inked){toast('먼저 그림을 그려 주세요','#f87171');return}submitArt()};
 function rbBuy(k){if(!SHOP[k]||!inFrame)return;const id='r'+Date.now()+Math.random();pendBuy={id,k};post({type:'sablox-spend',game:'speeddraw',item:k,amount:SHOP[k][2],reqId:id})}
 function onSpend(d){if(!pendBuy||d.reqId!==pendBuy.id)return;const pb=pendBuy,k=pb.k;pendBuy=null;
   if(!d.ok){toast('로벅스가 부족하거나 결제에 실패했어요','#f87171');return}
