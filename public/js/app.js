@@ -754,6 +754,18 @@
       try { fr.contentWindow.postMessage({ type: 'sablox-rpc-result', id: d.id, data: out.data || null, error: out.error ? String(out.error.message || out.error) : null }, '*'); } catch (err) { /* 무시 */ }
       return;
     }
+    if (d.type === 'sablox-scene') {
+      // 스피드 드로우 자동그리기: 로그인 토큰을 붙여 서버(Gemini)에 장면을 요청하고 결과만 게임에 돌려줘요
+      let out = { ok: false, scene: null };
+      try {
+        const { data: ss } = await sb.auth.getSession();
+        const tok = ss && ss.session ? ss.session.access_token : '';
+        const r = await fetch('/api/scene', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (tok || '') }, body: JSON.stringify({ theme: String(d.theme || '').slice(0, 20) }) });
+        if (r.ok) out = { ok: true, scene: await r.json() };
+      } catch (err) { /* 실패하면 게임 안의 내장 장면을 써요 */ }
+      try { fr.contentWindow.postMessage({ type: 'sablox-scene-result', reqId: d.reqId, ok: out.ok, scene: out.scene }, '*'); } catch (err) { /* 무시 */ }
+      return;
+    }
     if (d.type === 'sablox-room') { curRoomCode = String(d.room || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12); updateInvite(); return; }
     if (d.type === 'sablox-mp-state') mpSend(d);
     else if (d.type === 'sablox-mp-event') mpEvent(d);

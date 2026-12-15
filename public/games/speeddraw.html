@@ -820,9 +820,22 @@ const AD=[
  [/용기/,'🦁',['💪','🔥','⭐','🏅'],'desert'],[/농장/,'🐄',['🐔','🌾','🚜','🐷'],'grass'],[/비눗방울/,'🫧',['🌈','💧','🧼','✨'],'sky'],
  [/고양이|냥/,'🐱',['🐟','🧶','🐾','🌙'],'warm'],[/강아지|개/,'🐶',['🦴','🎾','🐾','🌳'],'grass'],[/꽃/,'🌻',['🌷','🌸','🦋','🐝'],'grass'],[/하늘|비행기/,'✈️',['☁️','☀️','🕊️','🌈'],'sky'],[/배|항해/,'⛵',['🌊','🐳','☀️','🦀'],'sea']
 ];
-function autoDraw(){
+let sceneSeq=0,sceneWait=null,autoBusy=false;
+addEventListener('message',e=>{const d=e.data;if(d&&d.type==='sablox-scene-result'&&sceneWait&&d.reqId===sceneWait.id){const w=sceneWait;sceneWait=null;clearTimeout(w.t);w.res(d.ok&&d.scene?d.scene:null)}});
+function askScene(th){return new Promise(res=>{const id=++sceneSeq;sceneWait={id,res,t:setTimeout(()=>{if(sceneWait&&sceneWait.id===id){sceneWait=null;res(null)}},14000)};post({type:'sablox-scene',reqId:id,theme:th})})}
+async function autoDraw(){
   if(cur.ph!=='draw'){toast('그리기 시간에 눌러 주세요','#f87171');return}
-  const th=String(themeOf(cur.r)),q=AD.find(a=>a[0].test(th))||[0,'🎨',['⭐','🌈','🌸','✨'],'sky'];
+  if(autoBusy)return;
+  const th=String(themeOf(cur.r));
+  autoBusy=true;toast('🪄 AI가 "'+th+'" 장면을 짜는 중...','#a78bfa');
+  let sc=null;try{sc=await askScene(th)}catch(x){}
+  autoBusy=false;
+  if(cur.ph!=='draw'){toast('그리기 시간이 끝나서 취소했어요','#f87171');return}
+  let fb=false;
+  if(!sc||!sc.main){const a=AD.find(a=>a[0].test(th));sc=a?{main:a[1],extras:a[2],bg:a[3]}:{main:'🎨',extras:['⭐','🌈','🌸','✨'],bg:'sky'};fb=true}
+  drawScene(th,[0,sc.main,sc.extras,sc.bg],fb);
+}
+function drawScene(th,q,fb){
   pushUndo(snap());
   let sd=0;for(const ch of th)sd=(sd*31+ch.charCodeAt(0))>>>0;
   const rnd=()=>{sd=(Math.imul(sd,1664525)+1013904223)>>>0;return sd/4294967296};
@@ -849,7 +862,7 @@ function autoDraw(){
   g.fillStyle='rgba(255,255,255,.88)';g.beginPath();g.roundRect?g.roundRect(W/2-tw/2,H-84,tw,52,26):g.rect(W/2-tw/2,H-84,tw,52);g.fill();
   g.fillStyle='#1e293b';g.fillText(lab,W/2,H-57);
   g.restore();
-  syncTools();toast('🪄 "'+th+'" 그림을 그렸어요! (되돌리기로 지울 수 있어요)','#a78bfa');
+  syncTools();toast((fb?'🎨 AI가 바빠서 기본 그림으로 그렸어요':'🪄 "'+th+'" 그림을 그렸어요!')+' (되돌리기로 지울 수 있어요)','#a78bfa');
 }
 function banPlayer(id,name,min){if(!inFrame||!id||id===ME.id)return;pendBan={id,name,min};post({type:'sablox-sd-ban',id,name,min})}
 let pendBan=null,banRows=null;

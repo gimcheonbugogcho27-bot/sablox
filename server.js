@@ -72,6 +72,55 @@ app.post('/api/admin-switch', async (req, res) => {
 });
 app.get('/api/version', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ v: BUILD }); });
 app.get('/healthz', (req, res) => res.json({ ok: true }));
+
+// 스피드 드로우 자동그리기: Gemini가 주제에 맞는 장면(대표 이모지·배경)을 골라요. 키는 서버 환경변수 GEMINI_API_KEY에만 있어요.
+const sceneCache = new Map();
+const SCENE_BG = ['sky', 'rain', 'night', 'space', 'sea', 'snow', 'desert', 'grass', 'warm', 'indoor'];
+app.post('/api/scene', async (req, res) => {
+  try {
+    const key = process.env.GEMINI_API_KEY || '';
+    if (!key) return res.status(503).json({ error: 'AI 그리기가 아직 준비되지 않았어요.' });
+    const theme = String(req.body?.theme || '').trim().slice(0, 20);
+    if (!theme) return res.status(400).json({ error: '주제가 없어요.' });
+    const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+    const sbKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+    if (!token || !sbUrl || !sbKey) return res.status(401).json({ error: '로그인이 필요해요.' });
+    const { data: who } = await createClient(sbUrl, sbKey, { auth: { persistSession: false, autoRefreshToken: false } }).auth.getUser(token);
+    if (!who || !who.user) return res.status(401).json({ error: '로그인이 필요해요.' });
+    const hit = sceneCache.get(theme);
+    if (hit && Date.now() - hit.t < 3600e3) return res.json(hit.scene);
+    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const prompt = `어린이 그림 게임의 주제 "${theme}"에 맞는 간단한 그림 장면을 정해 주세요. main은 주제를 대표하는 이모지 1개, extras는 그림을 채울 이모지 4개 이하, bg는 ${SCENE_BG.join(', ')} 중 하나입니다.`;
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: { type: 'OBJECT', properties: { main: { type: 'STRING' }, extras: { type: 'ARRAY', items: { type: 'STRING' } }, bg: { type: 'STRING', enum: SCENE_BG } }, required: ['main', 'extras', 'bg'] }
+        }
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!r.ok) return res.status(502).json({ error: 'AI 응답이 없어요.' });
+    const j = await r.json();
+    const o = JSON.parse(j?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+    const one = s => [...String(s || '')].slice(0, 4).join('');
+    const scene = {
+      main: one(o.main),
+      extras: (Array.isArray(o.extras) ? o.extras : []).slice(0, 4).map(one).filter(Boolean),
+      bg: SCENE_BG.includes(o.bg) ? o.bg : 'sky'
+    };
+    if (!scene.main) return res.status(502).json({ error: 'AI 장면이 올바르지 않아요.' });
+    if (sceneCache.size > 300) sceneCache.clear();
+    sceneCache.set(theme, { t: Date.now(), scene });
+    res.json(scene);
+  } catch (e) {
+    res.status(502).json({ error: 'AI 장면을 만들지 못했어요.' });
+  }
+});
 app.use(express.static(pub, {
   maxAge: '1h',
   setHeaders(res, filePath) {
