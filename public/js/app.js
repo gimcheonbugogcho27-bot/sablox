@@ -24,6 +24,48 @@
     { key: 'fashion', title: '👗 패션쇼', desc: '주제에 맞게 코디하고 런웨이를 걸어요 (3D)' },
     { key: 'icetag', title: '🧊 얼음땡', desc: '술래에게 잡히면 얼어요! 친구를 곁에 머물러 녹이고 3라운드 점수를 겨뤄요 (3D)' }
   ];
+  /* 게임 조작 도움말: k = PC 조작, t = 모바일(터치) 조작 */
+  const GAME_HELP = {
+    snow: { k: '게임 안 안내를 따라 주세요', t: '화면 안내를 따라 주세요' },
+    speeddraw: { k: '1~7 숫자 키로 도구 바꾸기 · Z/Y 취소·다시 · 휠로 확대', t: '두 손가락으로 확대·이동 · 아래 도구 버튼 누르기' },
+    speed: { k: '마우스 왼쪽 드래그로 이동 · 우클릭 드래그로 시점 · 대시·점프 버튼', t: '왼쪽 드래그로 이동 · 대시·점프 버튼' },
+    egg: { k: 'WASD/방향키 이동 · Space 점프 · E 행동 · 마우스 드래그 시점 · 휠 확대', t: '왼쪽 화면 드래그로 이동 · 오른쪽 드래그로 시점 · 두 손가락 확대' },
+    rivals: { k: 'WASD 이동 · 드래그로 시점 · 숫자 1·2 · Q · R', t: '왼쪽 조이스틱으로 이동 · 오른쪽 드래그로 시점' },
+    blockblast: { k: '블록을 끌어서 빈칸에 놓기', t: '블록을 손가락으로 끌어서 놓기' },
+    tower: { k: 'WASD 이동 · Space 점프 · 마우스 드래그로 시점 · Q/E 회전 · 휠 확대', t: '왼쪽 화면을 밀어서 이동 · 오른쪽 드래그로 시점 · 점프 버튼' },
+    petride: { k: '화면 버튼(알·가방·이동·도감)으로 조작', t: '화면 버튼으로 조작' },
+    fisch: { k: '화면(또는 마우스)을 누르고 있으면 초록 칸이 오른쪽으로, 떼면 왼쪽으로', t: '화면을 누르고 있다가 떼기' },
+    forest99: { k: 'WASD 이동 · Space 점프 · E·F 행동 · Q·R · 마우스 클릭으로 공격', t: '화면 버튼으로 공격·행동' },
+    feedthrow: { k: 'WASD 이동 · E·F · 던지기 버튼을 눌렀다 떼어 세기 조절', t: '던지기 버튼을 누르고 떼기' },
+    zombie: { k: 'WASD/방향키 이동 · 마우스로 조준·클릭 사격 · 숫자 1~6 무기 바꾸기', t: '왼쪽 조이스틱 이동 · 오른쪽 조이스틱 조준·사격 · 수류탄·대시·스킬 버튼' },
+    toh: { k: 'WASD 이동 · Space 점프 · 마우스 드래그로 시점 · V 1인칭 · 숫자 1~3 장비', t: '왼쪽 조이스틱 이동 · 점프 버튼' },
+    mm2: { k: 'WASD 이동 · Space 점프 · E·F·Q·R 키로 행동', t: '화면 버튼으로 행동' },
+    doors: { k: 'WASD 이동 · E 상호작용 · F 손전등 · 숫자 1~5', t: '화면을 눌러서 조작 (❓ 도움말 참고)' },
+    garden: { k: '밭을 클릭해 심기·수확 · E 행동', t: '밭을 탭해서 심기·수확' },
+    poop: { k: 'E·Space 행동 · 초록 칸에 바늘이 왔을 때 클릭', t: '초록 칸에 바늘이 왔을 때 화면 탭' },
+    mapplay: { k: 'WASD 이동 · Space 점프', t: '화면 버튼으로 이동·점프' },
+    icetag: { k: 'WASD/방향키로 이동 · 친구를 곁에 머물러 녹이기', t: '왼쪽 조이스틱으로 이동' },
+    fashion: { k: '버튼과 클릭으로 아이템 고르기 · 런웨이에서 포즈·회전 버튼', t: '화면 버튼으로 고르기' }
+  };
+  function openGameHelp() {
+    const key = curGame;
+    const g = GAMES.find(x => x.key === key);
+    const h = GAME_HELP[key] || { k: '게임 안 도움말(❓)을 참고해 주세요', t: '' };
+    const touch = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+    let box = $('ctl-help');
+    if (box) box.remove();
+    box = document.createElement('div'); box.id = 'ctl-help';
+    box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:70;padding:12px';
+    box.innerHTML = '<div style="background:#1e1b4b;border:1px solid #fff3;border-radius:16px;padding:16px;width:min(94vw,420px);max-height:80vh;overflow:auto;color:#fff">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b>❔ ' + escRl(g ? g.title : '조작법') + '</b><button id="ch-x" class="ghost">닫기</button></div>' +
+      '<div style="margin-top:12px;font-size:15px;line-height:1.6">' +
+      '<div style="opacity:' + (touch ? '.6' : '1') + '"><b>⌨️ PC</b><br>' + escRl(h.k) + '</div>' +
+      (h.t ? '<div style="margin-top:10px;opacity:' + (touch ? '1' : '.6') + '"><b>📱 모바일</b><br>' + escRl(h.t) + '</div>' : '') +
+      '</div></div>';
+    document.body.appendChild(box);
+    box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+    box.querySelector('#ch-x').onclick = () => box.remove();
+  }
   const EMAIL_DOMAIN = 'sablox.invalid';
 
   let sb = null, user = null, profile = null, avatar = AV.normalize({}), curGame = null;
@@ -535,6 +577,16 @@
     show('game');
     goFullscreen();
     introSplash();
+    /* 모바일 세로 화면이면 가로 전환을 한 번 안내 (세션당 한 번) */
+    try {
+      const phone = matchMedia('(pointer:coarse)').matches && matchMedia('(orientation:portrait)').matches;
+      if (phone && !sessionStorage.getItem('sablox_rot_tip')) { sessionStorage.setItem('sablox_rot_tip', '1'); setTimeout(() => toast('📱 가로 화면으로 돌리면 더 넓게 보여요'), 2600); }
+    } catch (e) { /* 무시 */ }
+    /* 처음 하는 게임이면 조작법을 한 번 자동으로 보여 줌 */
+    try {
+      const seenKey = 'sablox_help_seen_' + g.key;
+      if (!localStorage.getItem(seenKey)) { localStorage.setItem(seenKey, '1'); setTimeout(() => { if (curGame === g.key) openGameHelp(); }, 2600); }
+    } catch (e) { /* 무시 */ }
   }
   /* 게임 입장 연출: SABLOX 로고가 빙글 돌다가 오른쪽에 SABLOX 글자가 나타남 */
   function introSplash() {
@@ -1287,6 +1339,7 @@
     $('av-rand').onclick = randomAvatar;
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
     $('btn-back').onclick = leaveGame;
+    $('btn-help').onclick = openGameHelp;
     $('btn-plus').onclick = openPlus;
     $('btn-ib').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ib-open' }, '*'); } catch (e) { /* 무시 */ } };
     $('btn-ad').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ad-open' }, '*'); } catch (e) { /* 무시 */ } };

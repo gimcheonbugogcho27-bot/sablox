@@ -157,3 +157,7 @@ html.light button.ghost{background:rgba(255,255,255,.7);color:var(--text)}
 .av-prow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .av-plabel{font-size:12px;opacity:.8;min-width:64px}
 .av-prow button{flex:1;min-width:44px;padding:8px 4px}
+
+/* 모바일 터치: 게임 화면 버튼을 손가락 크기로, 밀림·당겨새로고침 방지 */
+#game{overscroll-behavior:none}
+@media (pointer:coarse){#game-btns{gap:10px}#game-btns button{width:46px;height:46px;font-size:18px}#game-btns #btn-back img{width:26px}}
