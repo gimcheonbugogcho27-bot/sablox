@@ -62,7 +62,7 @@
       '<div style="opacity:' + (touch ? '.6' : '1') + '"><b>⌨️ PC</b><br>' + escRl(h.k) + '</div>' +
       (h.t ? '<div style="margin-top:10px;opacity:' + (touch ? '1' : '.6') + '"><b>📱 모바일</b><br>' + escRl(h.t) + '</div>' : '') +
       '</div></div>';
-    document.body.appendChild(box);
+    hostEl().appendChild(box);
     box.addEventListener('click', e => { if (e.target === box) box.remove(); });
     box.querySelector('#ch-x').onclick = () => box.remove();
   }
@@ -102,7 +102,7 @@
     box.innerHTML = '<div style="background:#1e1b4b;border:1px solid #fff3;border-radius:16px;padding:16px;width:min(94vw,460px);max-height:80vh;overflow:auto;color:#fff">' +
       '<div style="display:flex;justify-content:space-between;align-items:center"><b>🎬 다시보기</b><button id="rp-x" class="ghost">닫기</button></div>' +
       '<div id="rp-body" style="margin-top:10px;font-size:14px;display:grid;gap:6px">불러오는 중…</div></div>';
-    document.body.appendChild(box);
+    hostEl().appendChild(box);
     box.addEventListener('click', e => { if (e.target === box) box.remove(); });
     box.querySelector('#rp-x').onclick = () => box.remove();
     const body = box.querySelector('#rp-body');
@@ -167,7 +167,9 @@
     } catch (err) { console.error('plus_status', err); }
     return plusInfo;
   }
-  function toast(msg) { const t = document.createElement('div'); t.textContent = msg; t.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#b45309;color:#fff;font-weight:900;padding:10px 18px;border-radius:14px;z-index:99999;box-shadow:0 6px 20px #0006'; document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
+  /* 전체화면(게임 화면) 중에는 전체화면 요소 안에 붙여야 창이 보여요 */
+  function hostEl() { return document.fullscreenElement || document.webkitFullscreenElement || document.body; }
+  function toast(msg) { const t = document.createElement('div'); t.textContent = msg; t.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#b45309;color:#fff;font-weight:900;padding:10px 18px;border-radius:14px;z-index:99999;box-shadow:0 6px 20px #0006'; hostEl().appendChild(t); setTimeout(() => t.remove(), 3500); }
   async function openPlus() {
     const info = (await refreshPlus()) || { active: false };
     const ov = document.createElement('div');
@@ -343,7 +345,7 @@
       box.innerHTML = '<div style="background:#1e1b4b;border:1px solid #fff3;border-radius:16px;padding:16px;width:min(94vw,420px);max-height:80vh;overflow:auto;color:#fff">' +
         '<div style="display:flex;justify-content:space-between;align-items:center"><b>📜 로벅스 내역</b><button id="rl-x" class="ghost">닫기</button></div>' +
         '<div id="rl-list" style="margin-top:10px;font-size:14px;display:grid;gap:4px">불러오는 중…</div></div>';
-      document.body.appendChild(box);
+      hostEl().appendChild(box);
       box.addEventListener('click', e => { if (e.target === box) box.remove(); });
     }
     box.querySelector('#rl-x').onclick = () => box.remove();
@@ -717,7 +719,7 @@
       if (data && typeof data.robux === 'number' && data.robux !== profile.robux) {
         const gain = data.robux - (profile.robux || 0);
         profile.robux = data.robux; setRobux(); pushRobux();
-        if (gain > 0 && !isAdmin()) { const t = document.createElement('div'); t.textContent = '🎁 R$ ' + gain.toLocaleString('ko-KR') + ' 받았어요!'; t.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#16a34a;color:#fff;font-weight:900;padding:10px 18px;border-radius:14px;z-index:99999;box-shadow:0 6px 20px #0006'; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
+        if (gain > 0 && !isAdmin()) { const t = document.createElement('div'); t.textContent = '🎁 R$ ' + gain.toLocaleString('ko-KR') + ' 받았어요!'; t.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#16a34a;color:#fff;font-weight:900;padding:10px 18px;border-radius:14px;z-index:99999;box-shadow:0 6px 20px #0006'; hostEl().appendChild(t); setTimeout(() => t.remove(), 3200); }
       }
     } catch (x) {}
     robuxBusy = false;
@@ -921,7 +923,7 @@
       '<div style="font-size:40px">🧩</div><b style="font-size:16px">게임이 아직 시작되지 않았어요</b>' +
       '<p style="font-size:14px;line-height:1.6;opacity:.85">인터넷이 느리거나 게임 파일이 손상됐을 수 있어요. 다시 받아 볼까요?</p>' +
       '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="lf-retry">🔄 다시 받기</button><button id="lf-lobby" class="ghost">로비로</button></div></div>';
-    document.body.appendChild(box);
+    hostEl().appendChild(box);
     box.querySelector('#lf-lobby').onclick = () => { box.remove(); leaveGame(); };
     box.querySelector('#lf-retry').onclick = async () => {
       box.remove();
@@ -1332,7 +1334,7 @@
       '<div style="display:flex;justify-content:space-between;align-items:center"><b>👕 아바타 바꾸기</b><button id="gav-x" class="ghost">닫기</button></div>' +
       '<p style="font-size:13px;opacity:.8;line-height:1.5">저장해 둔 코디를 고르면 지금 게임과 내 계정 아바타가 함께 바뀌어요.</p>' +
       '<div id="gav-list" style="display:grid;gap:8px;margin-top:8px">불러오는 중…</div></div>';
-    document.body.appendChild(box);
+    hostEl().appendChild(box);
     box.addEventListener('click', e => { if (e.target === box) box.remove(); });
     box.querySelector('#gav-x').onclick = () => box.remove();
     loadPresets().then(() => {
@@ -1483,9 +1485,9 @@
     const netBar = document.createElement('div'); netBar.id = 'net-bar';
     netBar.style.cssText = 'display:none;position:fixed;left:0;right:0;top:0;z-index:99998;color:#fff;text-align:center;font-weight:800;padding:8px 12px;font-size:14px';
     document.body.appendChild(netBar);
-    const netOff = () => { netBar.textContent = '연결이 끊겼어요. 다시 연결되면 자동으로 이어져요.'; netBar.style.background = '#b45309'; netBar.style.display = 'block'; };
+    const netOff = () => { hostEl().appendChild(netBar); netBar.textContent = '연결이 끊겼어요. 다시 연결되면 자동으로 이어져요.'; netBar.style.background = '#b45309'; netBar.style.display = 'block'; };
     addEventListener('offline', netOff);
-    addEventListener('online', () => { netBar.textContent = '다시 연결됐어요'; netBar.style.background = '#16a34a'; netBar.style.display = 'block'; clearTimeout(netBar._t); netBar._t = setTimeout(() => { netBar.style.display = 'none'; }, 2000); });
+    addEventListener('online', () => { hostEl().appendChild(netBar); netBar.textContent = '다시 연결됐어요'; netBar.style.background = '#16a34a'; netBar.style.display = 'block'; clearTimeout(netBar._t); netBar._t = setTimeout(() => { netBar.style.display = 'none'; }, 2000); });
     if (!navigator.onLine) netOff();
     $('btn-plus').onclick = openPlus;
     $('btn-ib').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ib-open' }, '*'); } catch (e) { /* 무시 */ } };
