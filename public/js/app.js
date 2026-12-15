@@ -965,6 +965,7 @@
     const u = $('lg-user').value.trim(), pw = $('lg-pass').value;
     if (!validUser(u)) return msg('lg-msg', '아이디를 확인하세요.');
     msg('lg-msg', '');
+    try { localStorage.setItem('sablox_auto', $('lg-keep') && !$('lg-keep').checked ? '0' : '1'); } catch (e) { /* 무시 */ }
     const { error } = await sb.auth.signInWithPassword({ email: emailOf(u), password: pw });
     if (error) return msg('lg-msg', /Failed to fetch|NetworkError|network/i.test(error.message || '') ? '인터넷 연결을 확인해 주세요.' : '아이디 또는 비밀번호가 맞지 않아요.');
     await start();
@@ -1588,7 +1589,15 @@
       showAuth('login');
       return msg('lg-msg', 'Render 환경변수 SUPABASE_URL과 SUPABASE_ANON_KEY를 설정해야 해요.');
     }
-    sb = window.supabase.createClient(cfg.url, cfg.key);
+    /* 자동 로그인: 켜면 이 기기(localStorage)에 계속 남고, 끄면 브라우저 탭을 닫을 때 로그아웃(sessionStorage) */
+    const autoOn = () => { try { return localStorage.getItem('sablox_auto') !== '0'; } catch (e) { return true; } };
+    const authStore = {
+      getItem: k => (autoOn() ? localStorage : sessionStorage).getItem(k),
+      setItem: (k, v) => (autoOn() ? localStorage : sessionStorage).setItem(k, v),
+      removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) { /* 무시 */ } }
+    };
+    sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { storage: authStore } });
+    try { if ($('lg-keep')) $('lg-keep').checked = autoOn(); } catch (e) { /* 무시 */ }
     if (cfg.relay && window.SABLOX_RELAY_API) window.SABLOX_RELAY_API.install(sb); // 교실 중계 서버로 접속한 경우 멀티플레이는 중계 서버를 사용
     window.SABLOX_CORE = { avatar: () => avatar, sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } } };
     bindEvents();

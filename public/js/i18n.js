@@ -94,6 +94,7 @@
   add('왼쪽 조이스틱으로 이동', 'Left joystick to move', '左ジョイスティックで移動', 'Joystick izquierdo para moverte');
   add('버튼과 클릭으로 아이템 고르기 · 런웨이에서 포즈·회전 버튼', 'Pick items with buttons and clicks · pose and turn buttons on the runway', 'ボタンとクリックでアイテムを選ぶ · ランウェイでポーズ・回転ボタン', 'Elige prendas con botones y clics · botones de pose y giro en la pasarela');
   add('화면 버튼으로 고르기', 'Pick with the on-screen buttons', '画面のボタンで選ぶ', 'Elige con los botones de pantalla');
+  add('자동 로그인 (이 기기에 계속 로그인)', 'Stay logged in on this device', 'ログイン状態を保つ（この端末）', 'Mantener sesión en este dispositivo');
   /* 로그인·공통 */
   add('SABLOX에 로그인', 'Log in to SABLOX', 'SABLOXにログイン', 'Inicia sesión en SABLOX');
   add('로그인', 'Log in', 'ログイン', 'Entrar');

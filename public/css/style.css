@@ -168,3 +168,7 @@ html.light button.ghost{background:rgba(255,255,255,.7);color:var(--text)}
 .pw-wrap input{padding-right:52px}
 .pw-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:#d1d5db;font-size:18px;cursor:pointer;padding:6px;line-height:1}
 .pw-eye:focus-visible{outline:2px solid #fff;border-radius:8px}
+
+/* 자동 로그인 체크박스 */
+.keep-row{display:flex;align-items:center;gap:8px;font-size:14px;color:#d1d5db;cursor:pointer;user-select:none}
+.keep-row input{width:18px;height:18px;margin:0;accent-color:#fff}
