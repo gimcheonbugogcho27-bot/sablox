@@ -92,6 +92,10 @@
       <div id="fr-results" style="display:grid;gap:6px"></div>
       <p id="fr-msg" class="msg"></p>
       <b style="font-size:13px;opacity:.8">받은 요청</b><div id="fr-in" style="display:grid;gap:6px"></div>
+      <b style="font-size:13px;opacity:.8">👥 모둠 (같은 모둠끼리 쉽게 찾아요)</b>
+      <div style="display:flex;gap:6px"><input id="gr-name" maxlength="12" placeholder="새 모둠 이름 (12자)" autocomplete="off" style="flex:1"><button id="gr-make" class="ghost">만들기</button></div>
+      <div id="gr-list" style="display:grid;gap:6px"></div>
+      <div id="gr-detail" style="display:none;gap:8px;background:#0d1124;border-radius:12px;padding:10px"></div>
       <b style="font-size:13px;opacity:.8">내 친구</b><div id="fr-list" style="display:grid;gap:6px"></div>
     </div>
   </div>
@@ -147,6 +151,8 @@
         <div class="av-actions">
           <button id="av-rand" type="button" class="ghost">🎲 랜덤</button>
           <button id="av-reset" type="button" class="ghost">처음으로</button>
+          <button id="av-unequip" type="button" class="ghost">🧹 종류별 해제</button>
+          <label class="ghost" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:12px">🎨 배경 <input id="av-bg" type="color" style="width:28px;height:24px;border:0;padding:0;background:none;cursor:pointer"></label>
           <button id="av-save" type="button">저장</button>
         </div>
         <div id="av-presets" class="av-presets"></div>

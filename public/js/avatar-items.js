@@ -664,6 +664,7 @@
   function normalize(cfg) {
     const out = {}; cfg = cfg || {};
     KEYS.forEach(k => { out[k] = parse(cfg[k]) ? cfg[k] : null; });
+    out.bg = typeof cfg.bg === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.bg) ? cfg.bg : null; /* 아바타 배경색 (17번) */
     out.skin = SKINS.includes(cfg.skin) ? cfg.skin : (typeof cfg.skin === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.skin) ? cfg.skin : null);
     return out;
   }

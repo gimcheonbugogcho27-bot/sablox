@@ -248,6 +248,7 @@
     /* 최신 업데이트 한 줄 (12번) */
     { let nl = document.getElementById('news-line'); if (!nl) { nl = document.createElement('div'); nl.id = 'news-line'; nl.style.cssText = 'margin:6px 12px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.1);font-size:13px;cursor:pointer'; nl.onclick = () => $('btn-news').click(); const h = document.querySelector('#lobby .topbar'); if (h && h.nextSibling) h.parentNode.insertBefore(nl, h.nextSibling); } nl.textContent = '🆕 ' + UPDATES[0][0] + ' · ' + UPDATES[0][1] + ' (눌러서 전체 보기)'; }
     renderResume();
+    if (sb && user) sb.from('user_notices').select('id,body').is('read_at', null).order('id').then(({ data }) => { if (!data || !data.length) return; data.forEach((n, i) => setTimeout(() => toast(n.body), i * 3800)); sb.from('user_notices').update({ read_at: new Date().toISOString() }).in('id', data.map(n => n.id)).then(() => {}, () => {}); }, () => {});
     if (sb) sb.rpc('online_count').then(({ data }) => { const nl = document.getElementById('news-line'); if (nl && typeof data === 'number') nl.textContent = '🟢 지금 접속 ' + data + '명 · 🆕 ' + UPDATES[0][0] + ' ' + UPDATES[0][1] + ' (눌러서 전체 보기)'; }, () => {});
     renderFilterBar();
     renderInstallCard();
@@ -413,7 +414,57 @@
   // 친구 초대 링크: 게임이 알려 준 방 코드로 만들어요
   let curRoomCode = '', pendingRoom = '', joinChecked = false;
   function inviteCode() { return curRoomCode || curRoom(); }
-  function updateInvite() { const b = $('btn-invite'); if (b) b.classList.toggle('hidden', !(curGame && inviteCode())); }
+  /* ---------- 게임 방 채팅: 같은 방(방 코드) 사람끼리만 주고받아요 (40번) ---------- */
+  let rcChan = null, rcKey = '', rcLast = 0;
+  function rcSync() {
+    const on = !!(curGame && curRoomCode && sb && user);
+    if (!on) { rcTeardown(); return; }
+    const key = curGame + ':' + curRoomCode;
+    if (rcChan && rcKey === key) { rcMountButton(); return; }
+    rcTeardown();
+    rcKey = key;
+    rcChan = sb.channel('room-chat-' + key, { config: { broadcast: { self: true } } });
+    rcChan.on('broadcast', { event: 'msg' }, ({ payload }) => rcAdd(payload)).subscribe();
+    rcMountButton();
+  }
+  function rcTeardown() {
+    if (rcChan) { try { sb.removeChannel(rcChan); } catch (e) { /* 무시 */ } }
+    rcChan = null; rcKey = '';
+    ['rc-btn', 'rc-panel'].forEach(id => { const el = document.getElementById(id); if (el) el.remove(); });
+  }
+  function rcMountButton() {
+    if (document.getElementById('rc-btn')) return;
+    const b = document.createElement('button');
+    b.id = 'rc-btn'; b.textContent = '💬'; b.title = '방 채팅';
+    b.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:90;width:46px;height:46px;border-radius:50%;border:0;background:#5b4bd6;color:#fff;font-size:20px;box-shadow:0 6px 18px #0008;cursor:pointer';
+    b.onclick = () => { const p = document.getElementById('rc-panel'); if (p) p.remove(); else rcMountPanel(); };
+    hostEl().appendChild(b);
+  }
+  function rcMountPanel() {
+    const p = document.createElement('div');
+    p.id = 'rc-panel';
+    p.style.cssText = 'position:fixed;left:12px;bottom:66px;z-index:90;width:min(300px,80vw);height:260px;display:flex;flex-direction:column;gap:6px;background:#1e2340ee;border:1px solid #3a4270;border-radius:14px;padding:10px;color:#fff';
+    p.innerHTML = '<div style="font-weight:800;font-size:13px">💬 같은 방 채팅 <small style="opacity:.6">(방 코드 ' + escRl(curRoomCode) + ')</small></div><div id="rc-log" style="flex:1;overflow-y:auto;font-size:13px;display:grid;gap:4px;align-content:start"></div><div style="display:flex;gap:6px"><input id="rc-in" maxlength="80" placeholder="메시지 (80자)" autocomplete="off" style="flex:1;padding:8px;border-radius:10px;border:1px solid #3a4270;background:#0d1124;color:#fff"><button id="rc-send" class="ghost" style="padding:8px 10px">보내기</button></div>';
+    hostEl().appendChild(p);
+    p.querySelector('#rc-send').onclick = rcSend;
+    p.querySelector('#rc-in').onkeydown = e => { if (e.key === 'Enter') rcSend(); };
+  }
+  function rcAdd(p) {
+    const log = document.getElementById('rc-log'); if (!log || !p) return;
+    const d = document.createElement('div');
+    d.innerHTML = '<b style="color:#c4b5fd">' + escRl(String(p.name || '?').slice(0, 16)) + '</b> ' + escRl(String(p.text || '').slice(0, 80));
+    log.appendChild(d); log.scrollTop = log.scrollHeight;
+  }
+  async function rcSend() {
+    const i = document.getElementById('rc-in'); if (!i || !rcChan) return;
+    const t = i.value.trim().slice(0, 80); if (!t) return;
+    if (Date.now() - rcLast < 1000) return toast('너무 빨라요. 잠시 후 보내 주세요');
+    const { data: ok } = await sb.rpc('text_ok', { t }).catch(() => ({ data: null }));
+    if (ok === false) return toast('그 말은 보낼 수 없어요');
+    rcLast = Date.now(); i.value = '';
+    rcChan.send({ type: 'broadcast', event: 'msg', payload: { name: (profile && (profile.display_name || profile.username)) || '나', text: t } });
+  }
+  function updateInvite() { rcSync(); const b = $('btn-invite'); if (b) b.classList.toggle('hidden', !(curGame && inviteCode())); }
   function copyInvite() {
     const rc = inviteCode(); if (!curGame || !rc) return;
     const url = location.origin + '/?join=' + encodeURIComponent(curGame) + '&room=' + encodeURIComponent(rc);
@@ -993,6 +1044,7 @@
     msg('lg-msg', '');
     try { localStorage.setItem('sablox_auto', $('lg-keep') && !$('lg-keep').checked ? '0' : '1'); } catch (e) { /* 무시 */ }
     const { error } = await sb.auth.signInWithPassword({ email: emailOf(u), password: pw });
+    if (error && !/Failed to fetch|NetworkError|network/i.test(error.message || '')) { try { sb.rpc('login_fail_note', { p_username: u }).then(() => {}, () => {}); } catch (e) { /* 무시 */ } }
     if (error) return msg('lg-msg', /Failed to fetch|NetworkError|network/i.test(error.message || '') ? '인터넷 연결을 확인해 주세요.' : '아이디 또는 비밀번호가 맞지 않아요.');
     await start();
   }
@@ -1154,6 +1206,7 @@
 
   function renderAvatarUI() {
     $('av-count').textContent = `아이템 ${AV.total().toLocaleString('ko-KR')}개`;
+    if ($('av-bg')) $('av-bg').value = avatar.bg || '#1e2340';
     const tabs = $('av-tabs');
     tabs.innerHTML = '';
     AV.CATS.concat([{ key: 'skin', label: '피부', icon: '🧑' }]).forEach(c => {
@@ -1253,7 +1306,7 @@
       return true;
     } catch (err) { pv = null; return false; }
   }
-  function refreshPreview() { if (pv) AV.apply(THREE, pv.rig, avatar); }
+  function refreshPreview() { const cv = $('av-canvas'); if (cv) cv.style.background = avatar.bg || ''; if (pv) AV.apply(THREE, pv.rig, avatar); }
   function previewLoop() {
     if (!pv || $('avatar').classList.contains('hidden')) { if (pv) pv.raf = 0; return; }
     const c = $('av-canvas'), w = c.clientWidth, h = c.clientHeight;
@@ -1488,6 +1541,23 @@
     $('av-save').onclick = saveAvatar;
     $('av-rand').onclick = randomAvatar;
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
+    /* 아바타 배경색 고르기 (17번): 미리보기와 로비 아바타 버튼에 반영 */
+    $('av-bg').oninput = e => { avatar.bg = e.target.value; refreshPreview(); };
+    $('av-bg').onchange = () => paintAvatarBtn();
+    /* 종류별로 골라서 해제 (21번) */
+    $('av-unequip').onclick = () => {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100001;padding:12px';
+      const btns = AV.CATS.filter(c => avatar[c.key]).map(c => '<button class="ghost" data-k="' + c.key + '" style="margin:4px">' + c.icon + ' ' + c.label + ' 해제</button>').join('');
+      box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:20px;width:min(360px,92vw);color:#fff"><b>해제할 종류를 고르세요</b><div style="margin-top:8px">' + (btns || '<small>지금 착용한 아이템이 없어요</small>') + '</div><div style="text-align:right;margin-top:10px"><button class="ghost" id="uq-x">닫기</button></div></div>';
+      hostEl().appendChild(box);
+      box.onclick = e => {
+        if (e.target === box || e.target.id === 'uq-x') return box.remove();
+        const k = e.target.dataset && e.target.dataset.k;
+        if (!k) return;
+        avatar[k] = null; renderAvatarUI(); refreshPreview(); box.remove();
+      };
+    };
     $('btn-back').onclick = leaveGame;
     if ($('lg-eye')) $('lg-eye').onclick = () => { const p = $('lg-pass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('lg-eye').textContent = show ? '🙈' : '👁'; $('lg-eye').title = show ? '비밀번호 숨기기' : '비밀번호 보기'; $('lg-eye').setAttribute('aria-label', $('lg-eye').title); };
     $('btn-help').onclick = openGameHelp;
@@ -1521,6 +1591,14 @@
         if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       } catch (e) { /* 무시 */ }
       location.reload();
+    };
+    $('gr-make').onclick = async () => {
+      if (!sb || !user) return;
+      const nm = $('gr-name').value.trim();
+      if (!nm) return toast('모둠 이름을 적어 주세요');
+      const { error } = await sb.rpc('group_create', { p_name: nm });
+      if (error) return toast(String(error.message).indexOf('too many') >= 0 ? '모둠은 최대 10개까지 만들 수 있어요' : '모둠을 만들지 못했어요');
+      $('gr-name').value = ''; toast('👥 모둠을 만들었어요'); loadGroups();
     };
     $('btn-data').onclick = async () => {
       if (!user || !sb) return;
@@ -1726,8 +1804,49 @@
     const { error } = await sb.rpc('title_set', { p_username: u.username, p_title: v.trim().slice(0, 10) });
     toast(error ? '칭호를 바꾸지 못했어요' : '🏷 칭호를 바꿨어요');
   }
+  /* ---------- 모둠 그룹: 친구 중에서 모둠을 만들어요 (23번, 선생님·학생 모두) ---------- */
+  let curGroup = null;
+  async function loadGroups() {
+    if (!sb || !user) return;
+    const box = $('gr-list'); if (!box) return;
+    const { data, error } = await sb.rpc('group_list');
+    if (error) { box.innerHTML = '<small style="opacity:.6">모둠을 불러오지 못했어요</small>'; return; }
+    box.innerHTML = '';
+    if (!(data || []).length) box.innerHTML = '<small style="opacity:.6">아직 모둠이 없어요. 위에서 만들어 보세요.</small>';
+    (data || []).forEach(g => {
+      const b = document.createElement('button');
+      b.className = 'ghost'; b.style.textAlign = 'left';
+      b.textContent = '👥 ' + g.name + ' · ' + g.members + '명' + (g.role === 'owner' ? ' · 모둠장' : '');
+      b.onclick = () => openGroup(g);
+      box.appendChild(b);
+    });
+  }
+  async function openGroup(g) {
+    curGroup = g;
+    const det = $('gr-detail'); det.style.display = 'grid';
+    const { data, error } = await sb.rpc('group_members_of', { p_group: g.id });
+    if (error) { det.innerHTML = '<small>멤버를 불러오지 못했어요</small>'; return; }
+    det.innerHTML = '<b></b><div id="gr-mem" style="display:grid;gap:4px;font-size:14px"></div>' +
+      '<div style="display:flex;gap:6px"><input id="gr-add" maxlength="20" placeholder="추가할 친구 아이디" autocomplete="off" style="flex:1"><button id="gr-add-b" class="ghost">추가</button></div>' +
+      '<div style="display:flex;justify-content:space-between;gap:6px"><button id="gr-leave" class="ghost">모둠 나가기</button><button id="gr-hide" class="ghost">닫기</button></div>';
+    det.querySelector('b').textContent = '👥 ' + g.name;
+    det.querySelector('#gr-mem').innerHTML = (data || []).map(m => '<div>' + (m.role === 'owner' ? '👑 ' : '') + escRl(m.display_name || m.username) + ' <small style="opacity:.6">@' + escRl(m.username) + '</small></div>').join('');
+    det.querySelector('#gr-hide').onclick = () => { det.style.display = 'none'; curGroup = null; };
+    det.querySelector('#gr-add-b').onclick = async () => {
+      const u = det.querySelector('#gr-add').value.trim(); if (!u) return;
+      const { error: e2 } = await sb.rpc('group_add', { p_group: g.id, p_username: u });
+      if (e2) return toast(String(e2.message).indexOf('friends') >= 0 ? '친구만 모둠에 넣을 수 있어요' : String(e2.message).indexOf('full') >= 0 ? '모둠 인원(30명)이 가득 찼어요' : '추가하지 못했어요');
+      openGroup(g); loadGroups();
+    };
+    det.querySelector('#gr-leave').onclick = async () => {
+      if (!confirm('이 모둠에서 나갈까요?')) return;
+      const { error: e3 } = await sb.rpc('group_leave', { p_group: g.id });
+      if (e3) return toast('나가지 못했어요');
+      det.style.display = 'none'; curGroup = null; loadGroups();
+    };
+  }
   function openFriends() {
-    $('friends-box').style.display = 'flex'; msg('fr-msg', ''); $('fr-q').value = ''; $('fr-results').innerHTML = '';
+    $('friends-box').style.display = 'flex'; msg('fr-msg', ''); $('fr-q').value = ''; $('fr-results').innerHTML = ''; loadGroups();
     loadFriends(); clearInterval(frTimer); frTimer = setInterval(loadFriends, 10000);
   }
   setInterval(() => { if (user && !$('lobby').classList.contains('hidden') && $('friends-box').style.display !== 'flex') loadFriends(); }, 30000);
