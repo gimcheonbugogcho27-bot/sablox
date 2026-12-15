@@ -235,7 +235,7 @@
         [['all', '전체'], ['3d', '3D'], ['multi', '여러 명'], ['solo', '혼자']].map(([k, t]) => '<button type="button" class="ghost gtag" data-tag="' + k + '" style="padding:8px 12px">' + t + '</button>').join('');
       $('game-list').parentNode.insertBefore(bar, $('game-list'));
       $('game-q').oninput = e => { gFilter.q = e.target.value; renderGameCards($('game-list')); };
-      if (!$('game-sort')) { const sel = document.createElement('select'); sel.id = 'game-sort'; sel.style.cssText = 'padding:9px 10px;border-radius:12px;border:1px solid var(--edge);background:rgba(255,255,255,.1);color:var(--text);font:inherit'; sel.innerHTML = '<option value="default">기본순</option><option value="name">이름순</option>'; sel.onchange = () => { gSort = sel.value; renderGameCards($('game-list')); }; bar.appendChild(sel); }
+      if (!$('game-sort')) { const sel = document.createElement('select'); sel.id = 'game-sort'; sel.style.cssText = 'padding:9px 10px;border-radius:12px;border:1px solid var(--edge);background:rgba(255,255,255,.1);color:var(--text);font:inherit'; sel.innerHTML = '<option value="default">기본순</option><option value="name">이름순</option><option value="new">최근 추가순</option><option value="play">많이 한 순</option>'; sel.onchange = () => { gSort = sel.value; renderGameCards($('game-list')); }; bar.appendChild(sel); }
       bar.querySelectorAll('.gtag').forEach(b => b.onclick = () => { gFilter.tag = b.dataset.tag; markTag(); renderGameCards($('game-list')); });
     }
     markTag();
@@ -271,6 +271,8 @@
     const q = gFilter.q.trim().toLowerCase();
     const shown = GAMES.filter(g => (gFilter.tag === 'all' || gameTagsOf(g).includes(gFilter.tag)) && (!q || (g.title + ' ' + g.desc).toLowerCase().includes(q)));
     if (gSort === 'name') shown.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+    if (gSort === 'new') shown.reverse(); /* GAMES 목록은 새 게임을 아래에 추가하므로 뒤에서부터 보여줘요 */
+    if (gSort === 'play') { const pc = playCounts(); shown.sort((a, b) => (pc[b.key] || 0) - (pc[a.key] || 0)); }
     if (!shown.length) { list.innerHTML = '<p style="opacity:.75;margin:8px 4px">검색 결과가 없어요. 다른 단어로 찾아보거나 태그를 \'전체\'로 바꿔 보세요.</p>'; return; }
     shown.forEach(g => {
       const card = document.createElement('button');
@@ -621,7 +623,11 @@
       row.appendChild(tx); row.appendChild(btn); box.appendChild(row);
     });
   }
+  /* 게임별 실행 횟수 (이 기기 기준, 추천·정렬에 씀) */
+  function playCounts() { try { return JSON.parse(localStorage.getItem('sablox_plays') || '{}'); } catch (e) { return {}; } }
+  function countPlay(key) { try { const c = playCounts(); c[key] = (c[key] || 0) + 1; localStorage.setItem('sablox_plays', JSON.stringify(c)); } catch (e) { /* 무시 */ } }
   async function launch(g, room, replayId) {
+    if (g && g.key) countPlay(g.key);
     if (g.key === 'speeddraw' && user) { try { const { data } = await sb.rpc('sd_ban_status'); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
