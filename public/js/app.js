@@ -243,6 +243,7 @@
     renderResume();
     renderFilterBar();
     renderInstallCard();
+    paintAvatarBtn();
     $('me-name').textContent = ((profile && profile.display_name) || '') + (isAdmin() ? ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
     refreshPlus();
     setRobux();
@@ -1259,6 +1260,14 @@
       thumbR.renderer.render(thumbR.scene, thumbR.camera);
       return (thumbCache[key] = thumbR.renderer.domElement.toDataURL('image/png'));
     } catch (e) { return null; }
+  }
+  /* 상단 아바타 버튼에 내 얼굴을 작게 보여 줌 */
+  function paintAvatarBtn() {
+    const b = $('btn-avatar'); if (!b) return;
+    let t = null; try { t = avatar && avatarThumb(avatar); } catch (e) { t = null; }
+    b.innerHTML = t
+      ? '<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:28px;height:28px;border-radius:50%;overflow:hidden;display:inline-block;background:#0003;border:1px solid #fff5"><img src="' + t + '" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 22%;transform:scale(1.5);transform-origin:50% 26%"></span><span>아바타</span></span>'
+      : '아바타';
   }
   const faceOf = u => { const t = u.config && avatarThumb(u.config); return t ? `<img src="${t}" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 22%;transform:scale(1.5);transform-origin:50% 26%;border-radius:50%">` : faceSvg(u.skin, u.hair); };
   function openAvatar() {
