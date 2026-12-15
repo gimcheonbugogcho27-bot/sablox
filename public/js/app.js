@@ -156,7 +156,48 @@
       list.appendChild(card);
     });
   }
-  async function enterLobby() { renderLobby(); show('lobby'); ensureAdminChannel(); }
+  async function enterLobby() { renderLobby(); show('lobby'); ensureAdminChannel(); handleJoinLink(); }
+
+  /* ---------- 로벅스 내역 ---------- */
+  const escRl = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function reasonLabel(r) {
+    const s = String(r || ''); const i = s.indexOf(':'); const p = i < 0 ? s : s.slice(0, i); const k = i < 0 ? '' : s.slice(i + 1);
+    const gname = (GAMES.find(g => g.key === k) || {}).title || k;
+    if (p === 'play') return '🎮 ' + gname + ' 플레이 보상';
+    if (p === 'game') return '🏅 게임 보상';
+    if (p === 'daily') return '🎁 일일 보상';
+    if (p === 'buy') return '🛍️ 아바타 구매 (' + k + ')';
+    if (p === 'shop') return '🛍️ 게임 상점 구매 (' + gname + ')';
+    if (p === 'plus') return '✨ PLUS 구독';
+    if (p === 'season') return '🏆 시즌 보상';
+    if (p.indexOf('studio') === 0) return '🎨 스튜디오 보상';
+    if (p.indexOf('admin') === 0) return '📮 관리자 지급' + (k ? ' (' + k + ')' : '');
+    return '기타';
+  }
+  async function openRobuxLog() {
+    let box = $('robux-log');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'robux-log';
+      box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:50;padding:12px';
+      box.innerHTML = '<div style="background:#1e1b4b;border:1px solid #fff3;border-radius:16px;padding:16px;width:min(94vw,420px);max-height:80vh;overflow:auto;color:#fff">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center"><b>📜 로벅스 내역</b><button id="rl-x" class="ghost">닫기</button></div>' +
+        '<div id="rl-list" style="margin-top:10px;font-size:14px;display:grid;gap:4px">불러오는 중…</div></div>';
+      document.body.appendChild(box);
+      box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+    }
+    box.querySelector('#rl-x').onclick = () => box.remove();
+    const list = box.querySelector('#rl-list');
+    if (!sb || !user) { list.textContent = '로그인 후 볼 수 있어요.'; return; }
+    const { data, error } = await sb.from('robux_ledger').select('amount,reason,created_at').eq('user_id', user.id).order('id', { ascending: false }).limit(50);
+    if (error) { list.textContent = '내역을 불러오지 못했어요.'; return; }
+    if (!data || !data.length) { list.textContent = '아직 내역이 없어요.'; return; }
+    list.innerHTML = data.map(r => {
+      const plus = r.amount >= 0;
+      const when = new Date(r.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      return '<div style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #fff2;padding:6px 0"><span>' + escRl(reasonLabel(r.reason)) + '<br><small style="opacity:.6">' + escRl(when) + '</small></span>' +
+        '<b style="color:' + (plus ? '#86efac' : '#fca5a5') + '">' + (plus ? '+' : '') + Number(r.amount).toLocaleString('ko-KR') + '</b></div>';
+    }).join('');
+  }
 
   /* ---------- 스피드 게임 관리자 방송 (컷신·어뷰즈·월드잠금·공지) ---------- */
   let adminCh = null;
@@ -198,6 +239,26 @@
   const eggRoom = () => { try { return localStorage.getItem('egg_room') || ''; } catch (e) { return ''; } };
   let mpSuffix = 'm3', joinRoom = null, mpInst = 1, mpWant = 1;
   const curRoom = () => (curGame === 'egg' ? eggRoom() : curGame === 'speeddraw' ? mpSuffix : '');
+  // 친구 초대 링크: 게임이 알려 준 방 코드로 만들어요
+  let curRoomCode = '', pendingRoom = '', joinChecked = false;
+  function inviteCode() { return curRoomCode || curRoom(); }
+  function updateInvite() { const b = $('btn-invite'); if (b) b.classList.toggle('hidden', !(curGame && inviteCode())); }
+  function copyInvite() {
+    const rc = inviteCode(); if (!curGame || !rc) return;
+    const url = location.origin + '/?join=' + encodeURIComponent(curGame) + '&room=' + encodeURIComponent(rc);
+    const fallback = () => prompt('이 링크를 친구에게 보내세요', url);
+    if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('초대 링크를 복사했어요'), fallback); else fallback();
+  }
+  // 초대 링크(/?join=게임&room=코드)로 들어오면 그 게임의 방으로 바로 들어가요
+  function handleJoinLink() {
+    if (joinChecked) return; joinChecked = true;
+    const q = new URLSearchParams(location.search); const gk = q.get('join'), rm = q.get('room') || '';
+    if (!gk) return;
+    history.replaceState(null, '', location.pathname);
+    const g = GAMES.find(x => x.key === gk); if (!g) return;
+    pendingRoom = rm;
+    launch(g, (g.key === 'egg' || g.key === 'speeddraw') ? rm : undefined);
+  }
   let presT = null;
   async function sdBanCheck() {
     try { const { data } = await sb.rpc('sd_ban_status'); if (data > 0) { toast('🚫 관리자에 의해 스피드 드로우 이용이 정지됐어요 (' + data + '분 남음)'); if (curGame === 'speeddraw') leaveGame(); return true; } } catch (e) { /* 무시 */ }
@@ -407,7 +468,8 @@
     $('btn-ib').classList.add('hidden');
     startPresence();
     mpStart();
-    const frameSrc = `/games/${g.key}.html?v=${Date.now()}`;
+    const frameSrc = `/games/${g.key}.html?v=${Date.now()}` + (pendingRoom ? '&room=' + encodeURIComponent(pendingRoom) : '');
+    pendingRoom = ''; curRoomCode = ''; updateInvite();
     $('game-frame').src = 'about:blank';
     setTimeout(() => { if (curGame === g.key) $('game-frame').src = frameSrc; }, 1900); // 로고 연출이 끝난 뒤 게임 로딩 시작 (버벅임 방지)
     show('game');
@@ -513,6 +575,7 @@
       try { fr.contentWindow.postMessage({ type: 'sablox-rpc-result', id: d.id, data: out.data || null, error: out.error ? String(out.error.message || out.error) : null }, '*'); } catch (err) { /* 무시 */ }
       return;
     }
+    if (d.type === 'sablox-room') { curRoomCode = String(d.room || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12); updateInvite(); return; }
     if (d.type === 'sablox-mp-state') mpSend(d);
     else if (d.type === 'sablox-mp-event') mpEvent(d);
     else if (d.type === 'sablox-mp-data') mpData(d);
@@ -1155,6 +1218,8 @@
       const g = gUsers.find(x => x.username === u); if (g) { g.robux = data; fillUsers(); }
     };
     $('btn-avatar-back').onclick = () => enterLobby();
+    $('btn-invite').onclick = copyInvite;
+    $('btn-robux-log').onclick = openRobuxLog;
     $('av-save').onclick = saveAvatar;
     $('av-rand').onclick = randomAvatar;
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
