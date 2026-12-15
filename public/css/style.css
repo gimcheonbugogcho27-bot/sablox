@@ -161,3 +161,10 @@ html.light button.ghost{background:rgba(255,255,255,.7);color:var(--text)}
 /* 모바일 터치: 게임 화면 버튼을 손가락 크기로, 밀림·당겨새로고침 방지 */
 #game{overscroll-behavior:none}
 @media (pointer:coarse){#game-btns{gap:10px}#game-btns button{width:46px;height:46px;font-size:18px}#game-btns #btn-back img{width:26px}}
+
+/* 로그인 화면 다듬기: 로고, 비밀번호 보기 */
+.auth-logo{display:block;width:64px;height:auto;margin:0 auto 4px}
+.pw-wrap{position:relative}
+.pw-wrap input{padding-right:52px}
+.pw-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:#d1d5db;font-size:18px;cursor:pointer;padding:6px;line-height:1}
+.pw-eye:focus-visible{outline:2px solid #fff;border-radius:8px}

@@ -262,7 +262,9 @@
   function renderGameCards(list) {
     list.innerHTML = '';
     const q = gFilter.q.trim().toLowerCase();
-    GAMES.filter(g => (gFilter.tag === 'all' || gameTagsOf(g).includes(gFilter.tag)) && (!q || (g.title + ' ' + g.desc).toLowerCase().includes(q))).forEach(g => {
+    const shown = GAMES.filter(g => (gFilter.tag === 'all' || gameTagsOf(g).includes(gFilter.tag)) && (!q || (g.title + ' ' + g.desc).toLowerCase().includes(q)));
+    if (!shown.length) { list.innerHTML = '<p style="opacity:.75;margin:8px 4px">검색 결과가 없어요. 다른 단어로 찾아보거나 태그를 \'전체\'로 바꿔 보세요.</p>'; return; }
+    shown.forEach(g => {
       const card = document.createElement('button');
       card.className = 'game-card'; card.dataset.key = g.key;
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
@@ -1417,6 +1419,7 @@
     $('av-rand').onclick = randomAvatar;
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
     $('btn-back').onclick = leaveGame;
+    if ($('lg-eye')) $('lg-eye').onclick = () => { const p = $('lg-pass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('lg-eye').textContent = show ? '🙈' : '👁'; $('lg-eye').title = show ? '비밀번호 숨기기' : '비밀번호 보기'; $('lg-eye').setAttribute('aria-label', $('lg-eye').title); };
     $('btn-help').onclick = openGameHelp;
     $('btn-replay').onclick = openReplays;
     $('btn-plus').onclick = openPlus;
@@ -1457,6 +1460,7 @@
   function renderStrip(fr) {
     $('fr-count').textContent = fr.length; $('fr-on').textContent = fr.filter(u => u.online).length;
     const bar = $('fr-bar'); bar.innerHTML = '';
+    if (!fr.length) { bar.innerHTML = '<small style="opacity:.7;padding:8px 4px">아직 친구가 없어요. 위의 + 버튼으로 친구를 추가해 보세요.</small>'; }
     fr.forEach(u => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'fr-item' + (u.online ? '' : ' off');
