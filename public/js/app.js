@@ -242,6 +242,8 @@
     function markTag() { bar.querySelectorAll('.gtag').forEach(b => { b.style.background = b.dataset.tag === gFilter.tag ? '#f0abfc' : ''; b.style.color = b.dataset.tag === gFilter.tag ? '#3b0764' : ''; }); }
   }
   function renderLobby() {
+    /* 최신 업데이트 한 줄 (12번) */
+    { let nl = document.getElementById('news-line'); if (!nl) { nl = document.createElement('div'); nl.id = 'news-line'; nl.style.cssText = 'margin:6px 12px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.1);font-size:13px;cursor:pointer'; nl.onclick = () => $('btn-news').click(); const h = document.querySelector('#lobby .topbar'); if (h && h.nextSibling) h.parentNode.insertBefore(nl, h.nextSibling); } nl.textContent = '🆕 ' + UPDATES[0][0] + ' · ' + UPDATES[0][1] + ' (눌러서 전체 보기)'; }
     renderResume();
     renderFilterBar();
     renderInstallCard();
