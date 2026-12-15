@@ -121,6 +121,25 @@ app.post('/api/scene', async (req, res) => {
     res.status(502).json({ error: 'AI 장면을 만들지 못했어요.' });
   }
 });
+// 모든 기기에서 로그아웃 (서버 전용 secret 키로 이 사용자의 세션을 전부 끊어요)
+app.post('/api/logout-all', async (req, res) => {
+  try {
+    const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+    const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+    const secret = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!token || !url || !anonKey || !secret) return res.status(401).json({ error: '로그인이 필요해요.' });
+    const { data: who } = await createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } }).auth.getUser(token);
+    if (!who || !who.user) return res.status(401).json({ error: '로그인이 필요해요.' });
+    const admin = createClient(url, secret, { auth: { autoRefreshToken: false, persistSession: false } });
+    const { error } = await admin.auth.admin.signOut(token, 'global');
+    if (error) return res.status(500).json({ error: error.message });
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: '로그아웃하지 못했어요.' });
+  }
+});
+
 app.use(express.static(pub, {
   maxAge: '1h',
   setHeaders(res, filePath) {

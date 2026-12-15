@@ -241,10 +241,14 @@
     markTag();
     function markTag() { bar.querySelectorAll('.gtag').forEach(b => { b.style.background = b.dataset.tag === gFilter.tag ? '#f0abfc' : ''; b.style.color = b.dataset.tag === gFilter.tag ? '#3b0764' : ''; }); }
   }
+  /* 화면 방향이 바뀌면 게임 카드 배치를 다시 맞춰요 (10번) */
+  let rszT = null;
+  window.addEventListener('resize', () => { clearTimeout(rszT); rszT = setTimeout(() => { if ($('game-list') && !$('lobby').classList.contains('hidden')) renderGameCards($('game-list')); }, 200); });
   function renderLobby() {
     /* 최신 업데이트 한 줄 (12번) */
     { let nl = document.getElementById('news-line'); if (!nl) { nl = document.createElement('div'); nl.id = 'news-line'; nl.style.cssText = 'margin:6px 12px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.1);font-size:13px;cursor:pointer'; nl.onclick = () => $('btn-news').click(); const h = document.querySelector('#lobby .topbar'); if (h && h.nextSibling) h.parentNode.insertBefore(nl, h.nextSibling); } nl.textContent = '🆕 ' + UPDATES[0][0] + ' · ' + UPDATES[0][1] + ' (눌러서 전체 보기)'; }
     renderResume();
+    if (sb) sb.rpc('online_count').then(({ data }) => { const nl = document.getElementById('news-line'); if (nl && typeof data === 'number') nl.textContent = '🟢 지금 접속 ' + data + '명 · 🆕 ' + UPDATES[0][0] + ' ' + UPDATES[0][1] + ' (눌러서 전체 보기)'; }, () => {});
     renderFilterBar();
     renderInstallCard();
     paintAvatarBtn();
@@ -686,7 +690,7 @@
         document.head.appendChild(st);
       }
       const o = document.createElement('div'); o.id = 'sbx-intro';
-      o.innerHTML = '<div class="r"><div class="gl"></div><img src="/img/logo.svg" alt=""><span class="w"><b>SABLOX</b></span></div><div class="ld"><span>게임 불러오는 중</span><i></i><i></i><i></i></div>';
+      o.innerHTML = '<div class="r"><div class="gl"></div><img src="/img/logo.svg" alt=""><span class="w"><b>SABLOX</b></span></div><div class="ld"><span>게임 불러오는 중 (보통 10~20초 걸려요)</span><i></i><i></i><i></i></div>';
       host.appendChild(o);
       // 로고 등장 효과음 (사용자가 고른 파일: /sfx/intro.wav). 게임 진입 클릭이 있어서 재생이 허용돼요
       try { const au = new Audio('/sfx/intro.wav'); au.volume = 0.6; au.play().catch(() => { /* 재생 막힘은 무시 */ }); } catch (e) { /* 무시 */ }
@@ -1517,6 +1521,23 @@
         if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       } catch (e) { /* 무시 */ }
       location.reload();
+    };
+    $('btn-data').onclick = async () => {
+      if (!user || !sb) return;
+      if (!confirm('내 계정 정보 파일을 요청할까요? 관리자가 확인 후 알려 드려요.')) return;
+      const { error } = await sb.rpc('data_request_submit');
+      toast(error ? (String(error.message).indexOf('already') >= 0 ? '이미 처리 중인 요청이 있어요' : '요청하지 못했어요') : '📥 요청을 보냈어요. 관리자가 확인할게요');
+    };
+    $('btn-logout-all').onclick = async () => {
+      if (!user || !sb) return;
+      if (!confirm('모든 기기에서 로그아웃할까요? 이 기기도 로그아웃돼요.')) return;
+      try {
+        const { data: ss } = await sb.auth.getSession();
+        const tok = ss && ss.session ? ss.session.access_token : '';
+        const r = await fetch('/api/logout-all', { method: 'POST', headers: { Authorization: 'Bearer ' + tok } });
+        if (!r.ok) return toast('모든 기기 로그아웃에 실패했어요');
+      } catch (err) { return toast('인터넷 연결을 확인해 주세요'); }
+      await sb.auth.signOut();
     };
     $('btn-news').onclick = () => {
       const box = document.createElement('div');
