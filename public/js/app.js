@@ -69,6 +69,7 @@
   const EMAIL_DOMAIN = 'sablox.invalid';
 
   let sb = null, user = null, profile = null, avatar = AV.normalize({}), curGame = null;
+  let gameReady = false, readyWatch = null;
 
   function show(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
@@ -574,6 +575,9 @@
     pendingRoom = ''; curRoomCode = ''; updateInvite();
     $('game-frame').src = 'about:blank';
     setTimeout(() => { if (curGame === g.key) $('game-frame').src = frameSrc; }, 1900); // 로고 연출이 끝난 뒤 게임 로딩 시작 (버벅임 방지)
+    /* 게임 파일이 손상됐거나 안 열리면 시작 신호가 오지 않으니 안내를 띄움 */
+    gameReady = false; clearTimeout(readyWatch);
+    readyWatch = setTimeout(() => { if (curGame === g.key && !gameReady) showLoadFail(g); }, 45000);
     show('game');
     goFullscreen();
     introSplash();
@@ -729,7 +733,7 @@
       try { e.source.postMessage({ type: 'sablox-sd-themes', rows: (r.data || []).map(x => ({ s: Number(x.slot), k: x.kind, u: x.user_id, t: x.theme })) }, '*'); } catch (x) { /* 무시 */ }
     }
     else if (d.type === 'sablox-mp-room' && curGame === 'speeddraw') { const m = String(d.mode || 'm3').replace(/[^a-z0-9]/g, '').slice(0, 6) || 'm3'; if (m !== mpSuffix) { mpSuffix = m; mpInst = 1; mpWant = 1; mpStart(); pingPresence(); } }
-    else if (d.type === 'sablox-ready') sendInit(e.source);
+    else if (d.type === 'sablox-ready') { gameReady = true; sendInit(e.source); }
     else if (curGame === 'speed' && typeof d.type === 'string' && d.type.indexOf('bw2:') === 0 && d.type !== 'bw2:leaderboard-request' && d.type.slice(-8) === '-request') handleSpeedAdmin(d);
     else if (d.type === 'bw2:leaderboard-request' && user && curGame === 'speed') {
       const sv = d.save || {};
@@ -846,6 +850,25 @@
     x.onclick = () => finish(false);
     ov.appendChild(x);
     v.play().catch(() => { info.textContent = '화면을 눌러 재생해 주세요'; ov.onclick = () => { v.play(); ov.onclick = null; }; });
+  }
+  /* 게임이 시작되지 않을 때: 캐시를 비우고 다시 불러오기 */
+  function showLoadFail(g) {
+    if ($('load-fail')) return;
+    const box = document.createElement('div'); box.id = 'load-fail';
+    box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:80;padding:12px';
+    box.innerHTML = '<div style="background:#1e1b4b;border:1px solid #fff3;border-radius:16px;padding:18px;width:min(94vw,380px);color:#fff;text-align:center">' +
+      '<div style="font-size:40px">🧩</div><b style="font-size:16px">게임이 아직 시작되지 않았어요</b>' +
+      '<p style="font-size:14px;line-height:1.6;opacity:.85">인터넷이 느리거나 게임 파일이 손상됐을 수 있어요. 다시 받아 볼까요?</p>' +
+      '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="lf-retry">🔄 다시 받기</button><button id="lf-lobby" class="ghost">로비로</button></div></div>';
+    document.body.appendChild(box);
+    box.querySelector('#lf-lobby').onclick = () => { box.remove(); leaveGame(); };
+    box.querySelector('#lf-retry').onclick = async () => {
+      box.remove();
+      try {
+        if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
+      } catch (e) { /* 무시 */ }
+      launch(g);
+    };
   }
   function leaveGame() {
     const fr = $('game-frame');
