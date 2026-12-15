@@ -61,6 +61,7 @@
       '<div style="margin-top:12px;font-size:15px;line-height:1.6">' +
       '<div style="opacity:' + (touch ? '.6' : '1') + '"><b>⌨️ PC</b><br>' + escRl(h.k) + '</div>' +
       (h.t ? '<div style="margin-top:10px;opacity:' + (touch ? '1' : '.6') + '"><b>📱 모바일</b><br>' + escRl(h.t) + '</div>' : '') +
+      (['speeddraw', 'fashion', 'icetag', 'egg'].indexOf(key) >= 0 ? '<a href="/tutorial.html?g=' + key + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:14px;padding:10px 14px;border-radius:12px;background:#5b4bd6;color:#fff;text-decoration:none;font-weight:700">🎬 튜토리얼 영상 보기</a>' : '') +
       '</div></div>';
     hostEl().appendChild(box);
     box.addEventListener('click', e => { if (e.target === box) box.remove(); });
