@@ -251,11 +251,11 @@
     if (!sb || !user || !profile) return;
     const admin = isAdmin();
     const lb = $('btn-lock'); if (lb) lb.style.display = admin ? '' : 'none';
+    const ub = $('btn-unlock'); if (ub) ub.style.display = admin ? '' : 'none';
     ['btn-notice', 'btn-notice-stat'].forEach(id => { const b = $(id); if (b) b.style.display = admin ? '' : 'none'; });
     const { data } = await sb.from('class_lock').select('locked,message').eq('id', 1).single().catch(() => ({ data: null }));
     if (!data) return;
     lb && (lb.dataset.on = data.locked ? '1' : '0');
-    if (lb) lb.textContent = data.locked ? '🔓 수업 잠금 풀기' : '🔒 수업 잠금';
     let ov = document.getElementById('lock-ov');
     if (data.locked && !admin) {
       if (!ov) {
@@ -266,36 +266,17 @@
       ov.innerHTML = '<div style="font-size:48px">🔒</div><div style="font-size:22px;font-weight:900;margin:10px 0">잠시 수업 중이에요</div><div style="opacity:.85">' + String(data.message || '선생님이 풀어 주면 다시 쓸 수 있어요.').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])) + '</div>';
     } else if (ov) { ov.remove(); }
   }
-  $('btn-lock') && ($('btn-lock').onclick = async () => {
-    if (!isAdmin()) return;
-    const on = $('btn-lock').dataset.on === '1';
-    let msg = '';
-    if (!on) { msg = window.prompt('학생 화면에 보일 안내 문구 (비워도 돼요)', '잠시 수업 중이에요') || ''; if (msg === null) return; }
-    const { error } = await sb.rpc('class_lock_set', { p_on: !on, p_msg: msg });
+  async function setLock(on) {
+    const raw = on ? window.prompt('학생 화면에 보일 안내 문구 (비워도 돼요)', '잠시 수업 중이에요') : '';
+    if (on && raw === null) return;
+    const msgText = String(raw || '');
+    const { error } = await sb.rpc('class_lock_set', { p_on: on, p_msg: msgText });
     if (error) { toast('잠금을 바꾸지 못했어요: ' + error.message); return; }
-    toast(!on ? '수업 잠금을 걸었어요' : '수업 잠금을 풀었어요');
+    toast(on ? '수업 잠금을 걸었어요' : '수업 잠금을 풀었어요');
     checkLock();
-  });
-  /* 전체 공지 + 읽음 확인 (74번): 관리자만 보여요 */
-  $('btn-notice') && ($('btn-notice').onclick = async () => {
-    if (!isAdmin()) return;
-    const text = window.prompt('모든 학생에게 보낼 공지 (200자 이내)');
-    if (!text || !text.trim()) return;
-    const { data, error } = await sb.rpc('notice_broadcast', { p_body: text.trim() });
-    if (error) { toast('공지를 보내지 못했어요: ' + error.message); return; }
-    toast('공지를 ' + (data || 0) + '명에게 보냈어요');
-  });
-  $('btn-notice-stat') && ($('btn-notice-stat').onclick = async () => {
-    if (!isAdmin()) return;
-    const { data, error } = await sb.rpc('notice_read_stats');
-    if (error) { toast('현황을 불러오지 못했어요'); return; }
-    const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;inset:0;z-index:95;background:#0a0f1ee6;display:flex;align-items:center;justify-content:center;padding:16px';
-    const rows = (data || []).map(r => '<div style="background:#12162c;border-radius:10px;padding:8px;margin-bottom:6px;font-size:13px"><b>' + String(r.body).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) + '</b><br>읽음 ' + r.read_count + ' / ' + r.total + '명</div>').join('');
-    box.innerHTML = '<div style="background:#1e293b;color:#fff;border-radius:16px;padding:16px;width:min(100%,420px);max-height:80vh;overflow:auto"><b style="font-size:16px">📊 공지 읽음 현황 (14일)</b><div style="margin-top:8px">' + (rows || '<div style="opacity:.7">보낸 공지가 없어요</div>') + '</div><button id="nst-x" style="margin-top:10px;border:0;border-radius:10px;padding:10px 14px;background:#475569;color:#fff;width:100%">닫기</button></div>';
-    hostEl().appendChild(box);
-    box.querySelector('#nst-x').onclick = () => box.remove();
-  });
+  }
+  $('btn-lock') && ($('btn-lock').onclick = () => { if (isAdmin()) setLock(true); });
+  $('btn-unlock') && ($('btn-unlock').onclick = () => { if (isAdmin()) setLock(false); });
   setInterval(checkLock, 20000);
   function renderLobby() {
     checkLock();
