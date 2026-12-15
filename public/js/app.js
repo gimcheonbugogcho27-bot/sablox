@@ -6,6 +6,7 @@
   const GAMES = [
     { key: 'snow', title: '❄️ 4반의 눈게임', desc: '눈 내리는 마을에서 친구들과 눈싸움 대전! 방 코드로 모여 팀전까지 (3D)' },
     { key: 'speeddraw', title: '스피드 드로우', desc: '같은 주제를 제한 시간 안에 그리고, 서로 별점 투표로 겨루는 멀티플레이 그림 게임' },
+    { key: 'chess', title: '♟️ 체스', desc: '방 코드로 같은 반 친구와 시간 제한 대결, 또는 Gemini AI와 두기 (이기면 별점)' },
     { key: 'speed', title: '스피드 키보드 탈출 3D', desc: '키보드를 누르며 탈출하기' },
     { key: 'egg', title: '게란을 훔치다', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
     { key: 'rivals', title: 'RIVALS 3D', desc: '라운드형 3D 대결' },
@@ -884,6 +885,18 @@
         if (r.ok) out = { ok: true, scene: await r.json() };
       } catch (err) { /* 실패하면 게임 안의 내장 장면을 써요 */ }
       try { fr.contentWindow.postMessage({ type: 'sablox-scene-result', reqId: d.reqId, ok: out.ok, scene: out.scene }, '*'); } catch (err) { /* 무시 */ }
+      return;
+    }
+    if (d.type === 'sablox-chess-move') {
+      // 체스 AI 수: 로그인 토큰을 붙여 서버(Gemini)에 요청하고, 합법 수 하나만 게임에 돌려줘요
+      let out = { ok: false, move: null };
+      try {
+        const { data: ss } = await sb.auth.getSession();
+        const tok = ss && ss.session ? ss.session.access_token : '';
+        const r = await fetch('/api/chess-move', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (tok || '') }, body: JSON.stringify({ fen: String(d.fen || '').slice(0, 120), legal: (Array.isArray(d.legal) ? d.legal : []).slice(0, 220) }) });
+        if (r.ok) { const j = await r.json(); out = { ok: true, move: j.move }; }
+      } catch (err) { /* 실패하면 게임이 무작위 합법 수를 둬요 */ }
+      try { fr.contentWindow.postMessage({ type: 'sablox-chess-result', reqId: d.reqId, ok: out.ok, move: out.move }, '*'); } catch (err) { /* 무시 */ }
       return;
     }
     if (d.type === 'sablox-room') { curRoomCode = String(d.room || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12); updateInvite(); return; }

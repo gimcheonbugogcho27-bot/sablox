@@ -121,6 +121,40 @@ app.post('/api/scene', async (req, res) => {
     res.status(502).json({ error: 'AI 장면을 만들지 못했어요.' });
   }
 });
+// 체스 AI 수 (Gemini): 합법적인 수 목록 중에서만 고르게 해요 (규칙 위반 수가 나올 수 없어요)
+app.post('/api/chess-move', async (req, res) => {
+  try {
+    const key = process.env.GEMINI_API_KEY || '';
+    if (!key) return res.status(503).json({ error: 'AI 상대가 아직 준비되지 않았어요.' });
+    const fen = String(req.body?.fen || '').slice(0, 120);
+    const legal = (Array.isArray(req.body?.legal) ? req.body.legal : []).map(x => String(x)).filter(x => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(x)).slice(0, 220);
+    if (!fen || !legal.length) return res.status(400).json({ error: '지금 둘 수 있는 수가 없어요.' });
+    const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+    const sbKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+    if (!token || !sbUrl || !sbKey) return res.status(401).json({ error: '로그인이 필요해요.' });
+    const { data: who } = await createClient(sbUrl, sbKey, { auth: { persistSession: false, autoRefreshToken: false } }).auth.getUser(token);
+    if (!who || !who.user) return res.status(401).json({ error: '로그인이 필요해요.' });
+    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const prompt = `체스 대국입니다. 현재 국면(FEN)은 ${fen} 입니다. 지금 두는 쪽의 좋은 수를 아래 목록에서 하나만 고르세요. 어린이가 즐길 수 있는 수준으로 적당히 두세요. 목록 밖의 수는 안 됩니다. 목록: ${legal.join(', ')}`;
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { move: { type: 'STRING', enum: legal } }, required: ['move'] } }
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!r.ok) return res.status(502).json({ error: 'AI 응답이 없어요.' });
+    const j = await r.json();
+    const o = JSON.parse(j?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+    if (!legal.includes(o.move)) return res.status(502).json({ error: 'AI 수가 올바르지 않아요.' });
+    res.json({ move: o.move });
+  } catch (e) {
+    res.status(502).json({ error: 'AI 수를 만들지 못했어요.' });
+  }
+});
 // 모든 기기에서 로그아웃 (서버 전용 secret 키로 이 사용자의 세션을 전부 끊어요)
 app.post('/api/logout-all', async (req, res) => {
   try {

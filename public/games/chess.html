@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>♟️ 체스 · SABLOX</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/games/sbxlib.js?v=3"></script>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#0f172a;color:#fff;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:auto;user-select:none}
+  #top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:#1e293b;border-bottom:2px solid #334155;font-weight:800;font-size:14px}
+  #ttl{font-size:16px}
+  .clk{background:#0f172a;border-radius:10px;padding:4px 10px;font-variant-numeric:tabular-nums;min-width:70px;text-align:center}
+  .clk.on{background:#6366f1}
+  #menu,#game{padding:12px;max-width:520px;margin:0 auto}
+  .card{background:#1e293b;border-radius:14px;padding:14px;margin-bottom:12px}
+  .btn{border:0;border-radius:12px;padding:12px 14px;font-weight:900;font-size:15px;background:#6366f1;color:#fff;cursor:pointer;margin:4px 0}
+  .btn.g{background:#16a34a}.btn.r{background:#dc2626}.btn.x{background:#475569}
+  select,input{padding:10px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff;font-size:15px}
+  #board{display:grid;grid-template-columns:repeat(8,1fr);width:min(96vw,60vh,460px);aspect-ratio:1;margin:8px auto;border:3px solid #334155;border-radius:6px;overflow:hidden}
+  .sq{display:flex;align-items:center;justify-content:center;font-size:min(9vw,42px);line-height:1;cursor:pointer;position:relative}
+  .sq.l{background:#eeeed2}.sq.d{background:#769656}
+  .sq.sel{box-shadow:inset 0 0 0 4px #facc15}
+  .sq.last{background-color:rgba(250,204,21,.45)!important}
+  .sq.tg::after{content:"";position:absolute;width:26%;height:26%;border-radius:50%;background:rgba(0,0,0,.28)}
+  .sq.tc::after{content:"";position:absolute;inset:4%;border-radius:50%;border:4px solid rgba(0,0,0,.28)}
+  .pc{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 1px #000}
+  .pc.b{color:#111;text-shadow:0 0 1px #fff}
+  #info{font-weight:800;text-align:center;font-size:15px;margin:4px 0}
+  #moves{font-size:13px;opacity:.85;max-height:90px;overflow:auto;line-height:1.5;background:#0f172a;border-radius:10px;padding:6px 8px}
+  .ov{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+  .ov.on{display:flex}
+  .ov .box{background:#1e293b;border-radius:16px;padding:18px;width:min(92vw,360px);text-align:center}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+<div id="top"><span id="ttl">♟️ 체스</span><span id="stars">⭐ 0</span><span id="clkO" class="clk">--:--</span><span id="clkM" class="clk">--:--</span></div>
+
+<div id="menu">
+  <div class="card">
+    <b style="font-size:16px">🏠 방 만들기</b>
+    <div class="row" style="margin-top:8px">
+      <span>한 판 시간</span>
+      <select id="tm"><option value="3">3분</option><option value="5">5분</option><option value="10" selected>10분</option></select>
+    </div>
+    <button class="btn g" id="mkFriend" style="width:100%">👥 친구와 두기 (방 코드 만들기)</button>
+    <button class="btn" id="mkAi" style="width:100%">🤖 AI와 두기 (Gemini)</button>
+  </div>
+  <div class="card">
+    <b style="font-size:16px">🔑 방 코드로 들어가기</b>
+    <div class="row" style="margin-top:8px">
+      <input id="jcode" maxlength="6" placeholder="방 코드 (예: K7QZ)" style="flex:1;text-transform:uppercase">
+      <button class="btn" id="jGo">입장</button>
+    </div>
+  </div>
+  <p id="menuMsg" style="opacity:.8;font-size:13px;text-align:center"></p>
+</div>
+
+<div id="game" style="display:none">
+  <div id="info"></div>
+  <div id="board"></div>
+  <div id="moves"></div>
+  <div class="row" style="justify-content:center;margin-top:8px">
+    <button class="btn r" id="btnResign">🏳️ 기권</button>
+    <button class="btn x" id="btnLeave">🚪 나가기</button>
+  </div>
+</div>
+
+<div id="over" class="ov"><div class="box"><b id="ovT" style="font-size:20px"></b><p id="ovS" style="opacity:.85"></p><button class="btn" id="ovX">확인</button></div></div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const SUPA = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; if (c && c.url && c.key) return c; } catch (e) { /* 다른 사이트 */ } return null; })();
+  const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+  const SQ = [];
+  for (let r = 8; r >= 1; r--) for (const f of 'abcdefgh') SQ.push(f + r);
+  const rnd = () => Math.random().toString(36).slice(2, 8);
+
+  let game = null, mode = null, myColor = 'w', code = '', isHost = false, timeMs = 0;
+  let started = false, over = false, aiBusy = false, sel = null, targets = [], last = null;
+  let clk = { w: 0, b: 0 }, lastAt = 0, ch = null, sb = null, mySid = 'p' + rnd(), reqN = 0;
+  const pend = {};
+  let save = { stars: 0, wins: 0, played: 0 };
+
+  const fmt = ms => { ms = Math.max(0, ms); const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const toast = (t, c) => { if (window.SBX && SBX.toast) SBX.toast(t, c); };
+  const msg = t => { $('menuMsg').textContent = t; };
+
+  /* ---------- 저장: 승리 별점 ---------- */
+  function saveStats() { try { SBX.save(save); } catch (e) { /* 무시 */ } $('stars').textContent = '⭐ ' + save.stars; }
+
+  /* ---------- 화면 ---------- */
+  function showMenu() {
+    $('menu').style.display = ''; $('game').style.display = 'none';
+    $('clkO').textContent = '--:--'; $('clkM').textContent = '--:--';
+  }
+  function showGame() { $('menu').style.display = 'none'; $('game').style.display = ''; }
+
+  function render() {
+    if (!game) return;
+    const b = $('board'); b.innerHTML = '';
+    const flip = myColor === 'b';
+    const order = flip ? SQ.slice().reverse() : SQ;
+    order.forEach((sq, i) => {
+      const f = sq.charCodeAt(0) - 97, r = +sq[1];
+      const d = document.createElement('div');
+      const light = (f + r) % 2 === 1;
+      d.className = 'sq ' + (light ? 'l' : 'd');
+      if (last && (last.from === sq || last.to === sq)) d.classList.add('last');
+      if (sel === sq) d.classList.add('sel');
+      if (targets.includes(sq)) d.classList.add(game.get(sq) ? 'tc' : 'tg');
+      const p = game.get(sq);
+      if (p) { const s = document.createElement('span'); s.className = 'pc' + (p.color === 'b' ? ' b' : ''); s.textContent = GLYPH[p.type]; d.appendChild(s); }
+      d.onclick = () => onSq(sq);
+      b.appendChild(d);
+    });
+    const hist = game.history({ verbose: true });
+    let mh = ''; for (let i = 0; i < hist.length; i += 2) mh += (i / 2 + 1) + '. ' + hist[i].san + (hist[i + 1] ? ' ' + hist[i + 1].san : '') + '  ';
+    $('moves').textContent = mh || '아직 수가 없어요';
+    const myTurn = game.turn() === myColor && !over && !aiBusy && started;
+    let info;
+    if (!started) info = isHost ? '👥 방 코드 ' + code + ' · 친구를 기다리는 중이에요' : '시작을 기다리는 중이에요';
+    else if (over) info = '대국이 끝났어요';
+    else if (aiBusy) info = '🤖 AI가 생각하고 있어요…';
+    else info = (myTurn ? '✅ 내 차례' : '⏳ 상대 차례') + ' · ' + (myColor === 'w' ? '흰색' : '검정') + '으로 두고 있어요';
+    if (mode === 'online' && code) info += ' · 방 ' + code;
+    $('info').textContent = info;
+    $('btnResign').style.display = started && !over ? '' : 'none';
+  }
+
+  function legalFrom(sq) { return game.moves({ square: sq, verbose: true }).map(m => m.to); }
+  function onSq(sq) {
+    if (over || aiBusy || !started || game.turn() !== myColor) return;
+    if (sel && targets.includes(sq)) { const from = sel; sel = null; targets = []; tryMove(from, sq); return; }
+    const p = game.get(sq);
+    if (p && p.color === myColor) { sel = sq; targets = legalFrom(sq); }
+    else { sel = null; targets = []; }
+    render();
+  }
+
+  function uciOf(m) { return m.from + m.to + (m.promotion || ''); }
+  function parseUci(u) { return { from: u.slice(0, 2), to: u.slice(2, 4), promotion: u.length > 4 ? u[4] : undefined }; }
+
+  function tryMove(from, to) {
+    const p = game.get(from);
+    let promo;
+    if (p && p.type === 'p' && (to[1] === '8' || to[1] === '1')) {
+      const a = (window.prompt('승진할 말을 고르세요 (q 여왕, r 룩, b 비숍, n 나이트)', 'q') || 'q').toLowerCase();
+      promo = ['q', 'r', 'b', 'n'].includes(a) ? a : 'q';
+    }
+    const mv = game.move({ from, to, promotion: promo });
+    if (!mv) { toast('둘 수 없는 수예요'); render(); return; }
+    last = { from: mv.from, to: mv.to };
+    const now = Date.now();
+    if (mode === 'online') {
+      clk[myColor] -= (now - lastAt); lastAt = now;
+      send({ t: 'mv', uci: uciOf(mv), fen: game.fen(), clk: { w: clk.w, b: clk.b } });
+    }
+    render(); checkOver();
+    if (!over && mode === 'ai') aiTurn();
+  }
+
+  /* ---------- 온라인 (방 코드) ---------- */
+  function send(p) { if (ch) ch.send({ type: 'broadcast', event: 'g', payload: Object.assign({ sid: mySid }, p) }); }
+
+  function connect(c, host) {
+    if (!SUPA || !window.supabase) { msg('온라인은 플랫폼 안에서 열면 쓸 수 있어요'); return false; }
+    code = c; isHost = host; mode = 'online'; over = false; started = false;
+    sb = sb || window.supabase.createClient(SUPA.url, SUPA.key, { realtime: { params: { eventsPerSecond: 20 } } });
+    try { parent.postMessage({ type: 'sablox-room', room: code }, '*'); } catch (e) { /* 플랫폼 밖 */ }
+    ch = sb.channel('chess-' + code, { config: { presence: { key: mySid }, broadcast: { self: false } } });
+    ch.on('broadcast', { event: 'g' }, ({ payload }) => onMsg(payload || {}));
+    ch.on('presence', { event: 'sync' }, () => {
+      const n = Object.keys(ch.presenceState()).length;
+      if (isHost && n >= 2 && game && game.history().length === 0) {
+        // 방장은 흰색, 두 번째 사람은 검정. 시간은 방을 만들 때 고른 값이에요.
+        started = true; myColor = 'w'; clk = { w: timeMs, b: timeMs }; lastAt = Date.now();
+        send({ t: 'start', time: timeMs });
+        showGame(); render();
+      }
+      if (started && !over && n < 2) toast('상대가 방을 나갔어요');
+    });
+    ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ sid: mySid }); });
+    game = new Chess();
+    showGame(); render();
+    return true;
+  }
+
+  function onMsg(p) {
+    if (p.sid === mySid) return;
+    if (p.t === 'start' && !isHost && !started) {
+      timeMs = +p.time || 600000; myColor = 'b'; started = true; clk = { w: timeMs, b: timeMs }; lastAt = Date.now();
+      showGame(); render(); toast('대국이 시작됐어요! 당신은 검정이에요');
+    } else if (p.t === 'mv' && started && !over) {
+      const mv = game.move(parseUci(p.uci));
+      if (!mv) { if (typeof p.fen === 'string') game.load(p.fen); }
+      else if (typeof p.fen === 'string' && game.fen() !== p.fen) game.load(p.fen);
+      if (p.clk) clk = { w: +p.clk.w || 0, b: +p.clk.b || 0 };
+      lastAt = Date.now(); last = { from: mv ? mv.from : null, to: mv ? mv.to : null };
+      render(); checkOver();
+    } else if (p.t === 'rs' && !over) {
+      over = true; endGame('win', '상대가 기권했어요.');
+    } else if (p.t === 'to' && !over) {
+      over = true; endGame(p.by === myColor ? 'lose' : 'win', '시간이 다 됐어요.');
+    }
+  }
+
+  /* ---------- AI (Gemini) ---------- */
+  function aiTurn() {
+    aiBusy = true; render();
+    const legal = game.moves({ verbose: true }).map(uciOf);
+    const reqId = ++reqN;
+    let done = false;
+    const finish = mv => {
+      if (done) return; done = true; delete pend[reqId];
+      const pick = legal.includes(mv) ? mv : legal[Math.floor(Math.random() * legal.length)];
+      const p = parseUci(pick);
+      const m = game.move({ from: p.from, to: p.to, promotion: p.promotion || 'q' });
+      aiBusy = false;
+      if (m) last = { from: m.from, to: m.to };
+      render(); checkOver();
+    };
+    pend[reqId] = r => finish(r && r.ok ? r.move : null);
+    setTimeout(() => finish(null), 15000);
+    try { parent.postMessage({ type: 'sablox-chess-move', reqId, fen: game.fen(), legal }, '*'); } catch (e) { finish(null); }
+  }
+  window.addEventListener('message', e => {
+    const d = e.data || {};
+    if (d.type === 'sablox-chess-result' && pend[d.reqId]) pend[d.reqId](d);
+  });
+
+  /* ---------- 끝 판정 ---------- */
+  function checkOver() {
+    if (!game || over) return;
+    if (game.in_checkmate()) {
+      over = true;
+      const loser = game.turn();
+      endGame(loser === myColor ? 'lose' : 'win', '체크메이트!');
+    } else if (game.in_stalemate() || game.in_draw() || game.insufficient_material() || game.in_threefold_repetition()) {
+      over = true; endGame('draw', '무승부예요.');
+    }
+    render();
+  }
+
+  function endGame(res, why) {
+    over = true; render();
+    save.played++;
+    if (res === 'win') { if (mode === 'online') { save.stars++; save.wins++; } }
+    saveStats();
+    const title = res === 'win' ? '🏆 이겼어요!' : res === 'lose' ? '😢 졌어요' : '🤝 비겼어요';
+    const extra = res === 'win' && mode === 'online' ? '⭐ 별점 +1' : (mode === 'ai' ? '(AI 대결은 별점이 없어요)' : '');
+    $('ovT').textContent = title;
+    $('ovS').textContent = why + (extra ? ' · ' + extra : '');
+    $('over').classList.add('on');
+  }
+
+  /* ---------- 시계 ---------- */
+  setInterval(() => {
+    const o = $('clkO'), m = $('clkM');
+    if (mode !== 'online' || !started) { o.textContent = '--:--'; m.textContent = '--:--'; return; }
+    const turn = game.turn(), now = Date.now();
+    const rem = w => clk[w] - (turn === w && !over ? now - lastAt : 0);
+    const mine = myColor, theirs = myColor === 'w' ? 'b' : 'w';
+    m.textContent = fmt(rem(mine)); o.textContent = fmt(rem(theirs));
+    m.classList.toggle('on', turn === mine && !over); o.classList.toggle('on', turn === theirs && !over);
+    if (!over && rem(turn) <= 0) { over = true; send({ t: 'to', by: turn }); endGame(turn === myColor ? 'lose' : 'win', '시간이 다 됐어요.'); }
+  }, 250);
+
+  /* ---------- 버튼 ---------- */
+  $('mkFriend').onclick = () => {
+    if (!SUPA) { msg('온라인은 플랫폼 안에서 열면 쓸 수 있어요'); return; }
+    timeMs = (+$('tm').value || 10) * 60000;
+    game = new Chess(); started = false; isHost = true;
+    const c = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+    connect(c, true);
+  };
+  $('mkAi').onclick = () => {
+    mode = 'ai'; game = new Chess(); myColor = 'w'; started = true; over = false; isHost = false; code = '';
+    timeMs = 0; clk = { w: 0, b: 0 }; last = null; sel = null; targets = [];
+    try { parent.postMessage({ type: 'sablox-room', room: '' }, '*'); } catch (e) { /* 무시 */ }
+    showGame(); render();
+  };
+  $('jGo').onclick = () => {
+    const c = String($('jcode').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    if (c.length < 4) { msg('방 코드를 4자리 이상 적어 주세요'); return; }
+    game = new Chess(); started = false; timeMs = 0; connect(c, false);
+  };
+  $('btnResign').onclick = () => {
+    if (over || !started) return;
+    if (!window.confirm('정말 기권할까요?')) return;
+    over = true;
+    if (mode === 'online') send({ t: 'rs' });
+    endGame('lose', '기권했어요.');
+  };
+  $('btnLeave').onclick = () => {
+    if (ch) { try { ch.unsubscribe(); sb.removeChannel(ch); } catch (e) { /* 무시 */ } ch = null; }
+    try { parent.postMessage({ type: 'sablox-room', room: '' }, '*'); } catch (e) { /* 무시 */ }
+    game = null; mode = null; started = false; over = false; code = ''; sel = null; targets = []; last = null;
+    showMenu(); msg('');
+  };
+  $('ovX').onclick = () => {
+    $('over').classList.remove('on');
+    if (mode === 'ai' || over) { $('btnLeave').onclick(); }
+  };
+
+  /* ---------- 시작 ---------- */
+  SBX.start('chess', (s) => {
+    if (s && typeof s === 'object') save = Object.assign(save, s);
+    saveStats();
+    showMenu();
+  });
+})();
+</script>
+</body>
+</html>
