@@ -233,6 +233,7 @@
         [['all', '전체'], ['3d', '3D'], ['multi', '여러 명'], ['solo', '혼자']].map(([k, t]) => '<button type="button" class="ghost gtag" data-tag="' + k + '" style="padding:8px 12px">' + t + '</button>').join('');
       $('game-list').parentNode.insertBefore(bar, $('game-list'));
       $('game-q').oninput = e => { gFilter.q = e.target.value; renderGameCards($('game-list')); };
+      if (!$('game-sort')) { const sel = document.createElement('select'); sel.id = 'game-sort'; sel.style.cssText = 'padding:9px 10px;border-radius:12px;border:1px solid var(--edge);background:rgba(255,255,255,.1);color:var(--text);font:inherit'; sel.innerHTML = '<option value="default">기본순</option><option value="name">이름순</option>'; sel.onchange = () => { gSort = sel.value; renderGameCards($('game-list')); }; bar.appendChild(sel); }
       bar.querySelectorAll('.gtag').forEach(b => b.onclick = () => { gFilter.tag = b.dataset.tag; markTag(); renderGameCards($('game-list')); });
     }
     markTag();
@@ -257,12 +258,14 @@
     renderGameCards(list);
   }
   // 검색어 · 태그(3D / 여러 명 / 혼자)로 게임 카드를 거르고 그려요
-  let gFilter = { q: '', tag: 'all' };
+  let gFilter = { q: '', tag: 'all' }, gSort = 'default';
+  function gameGrad(k) { const P = ['#2563eb,#7c3aed', '#db2777,#f97316', '#059669,#0ea5e9', '#7c3aed,#ec4899', '#ca8a04,#ef4444', '#0f766e,#4f46e5']; let h = 0; for (const c of String(k)) h = (h * 31 + c.charCodeAt(0)) >>> 0; const [a, b] = P[h % P.length].split(','); return `linear-gradient(135deg,${a},${b})`; }
   const gameTagsOf = g => { const t = []; if (/3D/.test(g.title + g.desc)) t.push('3d'); t.push(/친구|방|멀티|함께|팀|대전|여러/.test(g.desc) ? 'multi' : 'solo'); return t; };
   function renderGameCards(list) {
     list.innerHTML = '';
     const q = gFilter.q.trim().toLowerCase();
     const shown = GAMES.filter(g => (gFilter.tag === 'all' || gameTagsOf(g).includes(gFilter.tag)) && (!q || (g.title + ' ' + g.desc).toLowerCase().includes(q)));
+    if (gSort === 'name') shown.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
     if (!shown.length) { list.innerHTML = '<p style="opacity:.75;margin:8px 4px">검색 결과가 없어요. 다른 단어로 찾아보거나 태그를 \'전체\'로 바꿔 보세요.</p>'; return; }
     shown.forEach(g => {
       const card = document.createElement('button');
@@ -270,7 +273,7 @@
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
       const img = card.querySelector('img');
       img.src = `/img/${g.key}.jpg?v=3`;
-      img.onerror = () => { img.parentElement.classList.add('empty'); img.remove(); };
+      img.onerror = () => { img.parentElement.classList.add('empty'); img.parentElement.style.background = gameGrad(g.key); img.remove(); };
       card.querySelector('b').textContent = g.title;
       card.querySelector('small').textContent = g.desc;
       card.onclick = () => openDetail(g);
@@ -962,7 +965,7 @@
     if (!validUser(u)) return msg('lg-msg', '아이디를 확인하세요.');
     msg('lg-msg', '');
     const { error } = await sb.auth.signInWithPassword({ email: emailOf(u), password: pw });
-    if (error) return msg('lg-msg', '아이디 또는 비밀번호가 맞지 않아요.');
+    if (error) return msg('lg-msg', /Failed to fetch|NetworkError|network/i.test(error.message || '') ? '인터넷 연결을 확인해 주세요.' : '아이디 또는 비밀번호가 맞지 않아요.');
     await start();
   }
   /* ---------- 셧다운제: 한국시간 12:25 전에는 관리자만 이용 (서버 시간 기준, 기기 시계 무관) ---------- */
@@ -1322,7 +1325,7 @@
     $('signup-form').onsubmit = e => { e.preventDefault(); signUp(); };
     $('to-signup').onclick = () => showAuth('signup');
     $('to-login').onclick = () => showAuth('login');
-    $('btn-logout').onclick = async () => { try { localStorage.removeItem(BAK); } catch (x) {} await sb.auth.signOut(); if (adminCh) { try { sb.removeChannel(adminCh); } catch (x) {} adminCh = null; } user = profile = null; clearInterval(sdTimer); sdLocked = false; sdTick(); avatar = AV.normalize({}); showAuth('login'); };
+    $('btn-logout').onclick = async () => { if (!(await ask('로그아웃할까요?'))) return; try { localStorage.removeItem(BAK); } catch (x) {} await sb.auth.signOut(); if (adminCh) { try { sb.removeChannel(adminCh); } catch (x) {} adminCh = null; } user = profile = null; clearInterval(sdTimer); sdLocked = false; sdTick(); avatar = AV.normalize({}); showAuth('login'); };
     $('btn-avatar').onclick = openAvatar;
     let swUsers = [];
     const swFill = () => {
@@ -1422,6 +1425,26 @@
     if ($('lg-eye')) $('lg-eye').onclick = () => { const p = $('lg-pass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('lg-eye').textContent = show ? '🙈' : '👁'; $('lg-eye').title = show ? '비밀번호 숨기기' : '비밀번호 보기'; $('lg-eye').setAttribute('aria-label', $('lg-eye').title); };
     $('btn-help').onclick = openGameHelp;
     $('btn-replay').onclick = openReplays;
+    $('btn-nick').onclick = async () => {
+      if (!user) return;
+      const v = window.prompt('새 닉네임 (한글·영문·숫자 2~16자)', (profile && profile.display_name) || '');
+      if (v === null) return;
+      const nv = v.trim();
+      if (!/^[가-힣a-zA-Z0-9]{2,16}$/.test(nv)) return toast('닉네임은 한글·영문·숫자 2~16자로 써 주세요');
+      const { error } = await sb.from('profiles').update({ display_name: nv }).eq('id', user.id);
+      if (error) return toast('닉네임을 바꾸지 못했어요');
+      profile.display_name = nv;
+      $('me-name').textContent = nv + (isAdmin() ? ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
+      toast('✅ 닉네임을 바꿨어요');
+    };
+    document.addEventListener('pointerdown', e => { if (navigator.vibrate && e.target.closest && e.target.closest('button') && matchMedia('(pointer:coarse)').matches) navigator.vibrate(8); }, { passive: true });
+    const netBar = document.createElement('div'); netBar.id = 'net-bar';
+    netBar.style.cssText = 'display:none;position:fixed;left:0;right:0;top:0;z-index:99998;color:#fff;text-align:center;font-weight:800;padding:8px 12px;font-size:14px';
+    document.body.appendChild(netBar);
+    const netOff = () => { netBar.textContent = '연결이 끊겼어요. 다시 연결되면 자동으로 이어져요.'; netBar.style.background = '#b45309'; netBar.style.display = 'block'; };
+    addEventListener('offline', netOff);
+    addEventListener('online', () => { netBar.textContent = '다시 연결됐어요'; netBar.style.background = '#16a34a'; netBar.style.display = 'block'; clearTimeout(netBar._t); netBar._t = setTimeout(() => { netBar.style.display = 'none'; }, 2000); });
+    if (!navigator.onLine) netOff();
     $('btn-plus').onclick = openPlus;
     $('btn-ib').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ib-open' }, '*'); } catch (e) { /* 무시 */ } };
     $('btn-ad').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ad-open' }, '*'); } catch (e) { /* 무시 */ } };
