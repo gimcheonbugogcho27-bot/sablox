@@ -745,7 +745,7 @@
       save = data ? data.data : null;
     } catch (e) { /* 저장이 없어도 게임은 시작 */ }
     const name = (profile && profile.display_name) || '';
-    win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username, isAdmin: isAdmin() }, avatar, save, robux: (profile && profile.robux) || 0, joinRoom, lowfx: (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 }, '*');
+    win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username, isAdmin: isAdmin() }, avatar, save, robux: (profile && profile.robux) || 0, joinRoom, lowfx: lowFx() }, '*');
     win.postMessage({ type: 'bw2:account', isAdmin: isAdmin(), towerAdmin: isAdmin(), players: [] }, '*');
     win.postMessage({ type: 'sablox-avatar', avatar, name }, '*');
     deliverGrants(win, curGame);
@@ -1732,6 +1732,11 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
   checkVersion();
 
+  /* 기기 성능 + 연결 상태(느린 망·데이터 절약)로 화질 낮춤 (43·97번) */
+  function lowFx() {
+    const c = navigator.connection || {};
+    return (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || /2g|3g/.test(c.effectiveType || '') || !!c.saveData;
+  }
   /* ---------- 시즌 테마 (한국 시간 기준 월) ---------- */
   const SEASONS = { 12: 'xmas', 1: 'snow', 2: 'cherry' };
   function applySeason() {
