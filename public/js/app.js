@@ -115,7 +115,22 @@
   }
 
   /* ---------- 로비 ---------- */
+  // 로비 맨 위: 마지막으로 한 게임 바로 이어하기
+  function renderResume() {
+    let host = $('btn-resume');
+    if (!host) {
+      host = document.createElement('button'); host.id = 'btn-resume'; host.type = 'button';
+      host.style.cssText = 'width:100%;margin:8px 0 4px;padding:12px;font-weight:800';
+      $('game-list').parentNode.insertBefore(host, $('game-list'));
+    }
+    let key = null;
+    try { key = user && localStorage.getItem('sablox_last_game_' + user.id); } catch (e) { /* 무시 */ }
+    const g = key && GAMES.find(x => x.key === key);
+    host.classList.toggle('hidden', !g);
+    if (g) { host.textContent = '▶ 이어하기: ' + g.title; host.onclick = () => launch(g); }
+  }
   function renderLobby() {
+    renderResume();
     $('me-name').textContent = ((profile && profile.display_name) || '') + (isAdmin() ? ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
     refreshPlus();
     setRobux();
@@ -384,6 +399,7 @@
     if (g.key === 'speeddraw' && user) { try { const { data } = await sb.rpc('sd_ban_status'); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
+    try { if (user) localStorage.setItem('sablox_last_game_' + user.id, g.key); } catch (e) { /* 저장 불가 */ }
     joinRoom = null;
     mpInst = 1; mpWant = 1;
     if (g.key === 'speeddraw') { const parts = typeof room === 'string' ? room.split('~') : ['']; const rm = parts[0].replace(/[^a-z0-9]/g, '').slice(0, 6); mpSuffix = rm || 'm3'; joinRoom = rm || null; const w = parseInt(parts[1], 10); if (w > 1 && w <= 30) { mpWant = w; mpInst = w; } }
@@ -987,6 +1003,7 @@
   const faceOf = u => { const t = u.config && avatarThumb(u.config); return t ? `<img src="${t}" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 22%;transform:scale(1.5);transform-origin:50% 26%;border-radius:50%">` : faceSvg(u.skin, u.hair); };
   function openAvatar() {
     show('avatar');
+    loadPresets();
     setRobux();
     renderAvatarUI();
     const ok = initPreview();
@@ -999,6 +1016,42 @@
     if (lk.length) { lk.forEach(k => { avatar[k] = null; }); renderAvatarUI(); refreshPreview(); msg('avatar-msg', '아직 사지 않은 프리미엄 아이템은 빼고 저장했어요.'); }
     const { error } = await sb.from('avatars').upsert({ user_id: user.id, config: avatar, updated_at: new Date().toISOString() });
     if (error) msg('avatar-msg', '저장 실패: ' + error.message); else if (!lk.length) msg('avatar-msg', '저장했어요! 이제 게임에서 이 모습으로 나와요.');
+  }
+  // 코디 저장 슬롯 (1~5): 저장 / 불러오기
+  let presets = {};
+  async function loadPresets() {
+    presets = {};
+    if (!sb || !user) return renderPresets();
+    try {
+      const { data } = await sb.from('avatar_presets').select('slot,config').eq('user_id', user.id);
+      (data || []).forEach(r => { presets[r.slot] = r.config; });
+    } catch (e) { /* 다음에 다시 */ }
+    renderPresets();
+  }
+  function renderPresets() {
+    const box = $('av-presets'); if (!box) return;
+    const row = (label, fn) => '<div class="av-prow"><span class="av-plabel">' + label + '</span>' +
+      [1, 2, 3, 4, 5].map(n => '<button type="button" class="ghost" data-slot="' + n + '" data-act="' + fn + '">' + n + (presets[n] && fn === 'load' ? ' ✔' : '') + '</button>').join('') + '</div>';
+    box.innerHTML = row('저장', 'save') + row('불러오기', 'load');
+    box.querySelectorAll('button[data-slot]').forEach(b => b.onclick = () => {
+      const n = +b.dataset.slot;
+      if (b.dataset.act === 'save') savePreset(n); else loadPreset(n);
+    });
+  }
+  async function savePreset(n) {
+    if (!sb || !user) return msg('avatar-msg', '로그인 후 저장할 수 있어요.');
+    const config = AV.normalize(avatar);
+    const { error } = await sb.from('avatar_presets').upsert({ user_id: user.id, slot: n, config, updated_at: new Date().toISOString() });
+    if (error) return msg('avatar-msg', n + '번 칸 저장 실패: ' + error.message);
+    presets[n] = config; renderPresets();
+    msg('avatar-msg', n + '번 칸에 지금 코디를 저장했어요.');
+  }
+  function loadPreset(n) {
+    const config = presets[n];
+    if (!config) return msg('avatar-msg', n + '번 칸은 비어 있어요. 먼저 저장해 주세요.');
+    avatar = AV.normalize(config);
+    renderAvatarUI(); refreshPreview();
+    msg('avatar-msg', n + '번 코디를 불러왔어요. 저장을 누르면 게임에 적용돼요.');
   }
   function randomAvatar() {
     AV.KEYS.forEach(k => { avatar[k] = Math.random() < 0.7 ? AV.randomItem(k, owned) : null; });
