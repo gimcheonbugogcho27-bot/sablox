@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1b33"/>
+      <stop offset="0.6" stop-color="#1d3b5c"/>
+      <stop offset="1" stop-color="#3b5f7e"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fde68a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#fde68a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <!-- 별 -->
+  <g fill="#fff" opacity="0.8">
+    <circle cx="120" cy="80" r="2.5"/><circle cx="300" cy="170" r="2"/><circle cx="520" cy="60" r="3"/>
+    <circle cx="780" cy="130" r="2"/><circle cx="1010" cy="50" r="2.5"/><circle cx="1240" cy="150" r="3"/>
+    <circle cx="1420" cy="70" r="2"/><circle cx="1510" cy="230" r="2.5"/><circle cx="90" cy="300" r="2"/>
+    <circle cx="660" cy="250" r="1.8"/><circle cx="1350" cy="320" r="2"/>
+  </g>
+  <!-- 달 -->
+  <circle cx="1380" cy="170" r="70" fill="#fef9c3"/>
+  <circle cx="1410" cy="150" r="62" fill="#1d3b5c"/>
+  <!-- 뒷산 -->
+  <path d="M0 640 Q200 520 420 610 T860 600 T1300 580 T1600 630 V900 H0Z" fill="#274a6b"/>
+  <path d="M0 720 Q260 620 520 700 T1080 690 T1600 710 V900 H0Z" fill="#f8fafc" opacity="0.92"/>
+  <!-- 눈 내리는 점 -->
+  <g fill="#fff" opacity="0.9">
+    <circle cx="200" cy="420" r="4"/><circle cx="350" cy="330" r="3"/><circle cx="560" cy="460" r="4"/>
+    <circle cx="700" cy="360" r="3"/><circle cx="880" cy="430" r="4"/><circle cx="1050" cy="330" r="3"/>
+    <circle cx="1200" cy="470" r="4"/><circle cx="1460" cy="400" r="3"/><circle cx="250" cy="560" r="3"/>
+    <circle cx="1300" cy="590" r="3"/><circle cx="640" cy="560" r="3"/>
+  </g>
+  <!-- 크리스마스 트리 (왼쪽) -->
+  <g transform="translate(260 430)">
+    <rect x="-18" y="250" width="36" height="60" fill="#7c2d12"/>
+    <polygon points="0,-40 -90,80 90,80" fill="#15803d"/>
+    <polygon points="0,10 -115,170 115,170" fill="#166534"/>
+    <polygon points="0,-120 -70,30 70,30" fill="#15803d"/>
+    <polygon points="0,-120 -22,-90 22,-90" fill="#16a34a"/>
+    <circle cx="-40" cy="60" r="8" fill="#ef4444"/><circle cx="45" cy="100" r="8" fill="#facc15"/>
+    <circle cx="-70" cy="140" r="8" fill="#60a5fa"/><circle cx="60" cy="150" r="8" fill="#ef4444"/>
+    <circle cx="0" cy="-70" r="7" fill="#facc15"/>
+    <polygon points="0,-150 6,-138 19,-138 9,-130 13,-117 0,-125 -13,-117 -9,-130 -19,-138 -6,-138" fill="#fde047"/>
+  </g>
+  <!-- 선물 상자 -->
+  <g transform="translate(1180 690)">
+    <rect x="0" y="0" width="110" height="90" fill="#dc2626"/>
+    <rect x="48" y="0" width="14" height="90" fill="#fde047"/>
+    <rect x="0" y="36" width="110" height="14" fill="#fde047"/>
+    <rect x="130" y="40" width="80" height="70" fill="#16a34a"/>
+    <rect x="165" y="40" width="10" height="70" fill="#fef3c7"/>
+    <rect x="130" y="70" width="80" height="10" fill="#fef3c7"/>
+  </g>
+  <!-- 산타 썰매 느낌의 별 장식 -->
+  <g transform="translate(800 300)" opacity="0.9">
+    <polygon points="0,-30 9,-9 31,-9 13,5 19,27 0,14 -19,27 -13,5 -31,-9 -9,-9" fill="#fde047"/>
+  </g>
+  <g transform="translate(1000 260)" opacity="0.75">
+    <polygon points="0,-20 6,-6 21,-6 9,3 13,18 0,9 -13,18 -9,3 -21,-6 -6,-6" fill="#fde047"/>
+  </g>
+  <rect width="1600" height="900" fill="url(#glow)" opacity="0.25" transform="translate(800 450) scale(1)" x="-800" y="-450"/>
+</svg>
