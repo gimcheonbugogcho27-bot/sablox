@@ -129,8 +129,24 @@
     host.classList.toggle('hidden', !g);
     if (g) { host.textContent = '▶ 이어하기: ' + g.title; host.onclick = () => launch(g); }
   }
+  function renderFilterBar() {
+    let bar = $('game-filter');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'game-filter';
+      bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 10px';
+      bar.innerHTML = '<input id="game-q" type="search" placeholder="게임 검색" style="flex:1 1 160px;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--edge);background:rgba(255,255,255,.1);color:var(--text);font:inherit">' +
+        [['all', '전체'], ['3d', '3D'], ['multi', '여러 명'], ['solo', '혼자']].map(([k, t]) => '<button type="button" class="ghost gtag" data-tag="' + k + '" style="padding:8px 12px">' + t + '</button>').join('');
+      $('game-list').parentNode.insertBefore(bar, $('game-list'));
+      $('game-q').oninput = e => { gFilter.q = e.target.value; renderGameCards($('game-list')); };
+      bar.querySelectorAll('.gtag').forEach(b => b.onclick = () => { gFilter.tag = b.dataset.tag; markTag(); renderGameCards($('game-list')); });
+    }
+    markTag();
+    function markTag() { bar.querySelectorAll('.gtag').forEach(b => { b.style.background = b.dataset.tag === gFilter.tag ? '#f0abfc' : ''; b.style.color = b.dataset.tag === gFilter.tag ? '#3b0764' : ''; }); }
+  }
   function renderLobby() {
     renderResume();
+    renderFilterBar();
+    renderInstallCard();
     $('me-name').textContent = ((profile && profile.display_name) || '') + (isAdmin() ? ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
     refreshPlus();
     setRobux();
@@ -143,7 +159,15 @@
     loadFriends();
     const list = $('game-list');
     list.innerHTML = '';
-    GAMES.forEach(g => {
+    renderGameCards(list);
+  }
+  // 검색어 · 태그(3D / 여러 명 / 혼자)로 게임 카드를 거르고 그려요
+  let gFilter = { q: '', tag: 'all' };
+  const gameTagsOf = g => { const t = []; if (/3D/.test(g.title + g.desc)) t.push('3d'); t.push(/친구|방|멀티|함께|팀|대전|여러/.test(g.desc) ? 'multi' : 'solo'); return t; };
+  function renderGameCards(list) {
+    list.innerHTML = '';
+    const q = gFilter.q.trim().toLowerCase();
+    GAMES.filter(g => (gFilter.tag === 'all' || gameTagsOf(g).includes(gFilter.tag)) && (!q || (g.title + ' ' + g.desc).toLowerCase().includes(q))).forEach(g => {
       const card = document.createElement('button');
       card.className = 'game-card'; card.dataset.key = g.key;
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
@@ -156,6 +180,42 @@
       list.appendChild(card);
     });
   }
+  // ---- 10) 홈 화면에 추가 안내 (설치 가능하면 버튼으로 바로 설치) ----
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstallCard(); });
+  function renderInstallCard() {
+    let card = $('install-card');
+    const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    const dismissed = (() => { try { return localStorage.getItem('sablox_install_dismissed') === '1'; } catch (e) { return false; } })();
+    if (standalone || dismissed) { if (card) card.classList.add('hidden'); return; }
+    if (!card) {
+      card = document.createElement('div'); card.id = 'install-card';
+      card.style.cssText = 'margin:0 0 12px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.14);border:1px solid var(--edge);display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+      $('game-list').parentNode.insertBefore(card, $('game-filter') || $('game-list'));
+    }
+    card.classList.remove('hidden');
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    const how = ios ? '사파리 하단의 <b>공유(↑)</b> 버튼 → <b>홈 화면에 추가</b>를 누르면 앱처럼 열려요.'
+      : '브라우저 메뉴(⋮)에서 <b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누르면 앱처럼 열려요.';
+    card.innerHTML = '<div style="flex:1 1 200px;font-size:14px;line-height:1.5">📲 <b>홈 화면에 추가하면 더 빨리 열려요</b><br><small style="opacity:.85">' + how + '</small></div>' +
+      (installEvt ? '<button type="button" id="install-go" class="ghost" style="padding:8px 12px;background:#f0abfc;color:#3b0764;font-weight:800">설치</button>' : '') +
+      '<button type="button" id="install-x" class="ghost" style="padding:8px 12px">닫기</button>';
+    $('install-x').onclick = () => { try { localStorage.setItem('sablox_install_dismissed', '1'); } catch (e) { /* 무시 */ } card.classList.add('hidden'); };
+    if ($('install-go')) $('install-go').onclick = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) { /* 무시 */ } installEvt = null; card.classList.add('hidden'); };
+  }
+
+  // ---- 5) 밝은 테마 / 어두운 테마 ----
+  function applyTheme() {
+    let t = 'dark'; try { t = localStorage.getItem('sablox_theme') || 'dark'; } catch (e) { /* 무시 */ }
+    document.documentElement.classList.toggle('light', t === 'light');
+    const b = $('btn-theme'); if (b) b.textContent = t === 'light' ? '🌙 어둡게' : '☀️ 밝게';
+  }
+  function toggleTheme() {
+    const now = document.documentElement.classList.contains('light') ? 'dark' : 'light';
+    try { localStorage.setItem('sablox_theme', now); } catch (e) { /* 무시 */ }
+    applyTheme();
+  }
+
   async function enterLobby() { renderLobby(); show('lobby'); ensureAdminChannel(); handleJoinLink(); }
 
   /* ---------- 로벅스 내역 ---------- */
@@ -503,6 +563,8 @@
       const o = document.createElement('div'); o.id = 'sbx-intro';
       o.innerHTML = '<div class="r"><div class="gl"></div><img src="/img/logo.svg" alt=""><span class="w"><b>SABLOX</b></span></div><div class="ld"><span>게임 불러오는 중</span><i></i><i></i><i></i></div>';
       host.appendChild(o);
+      // 로고 등장 효과음 (사용자가 고른 파일: /sfx/intro.wav). 게임 진입 클릭이 있어서 재생이 허용돼요
+      try { const au = new Audio('/sfx/intro.wav'); au.volume = 0.6; au.play().catch(() => { /* 재생 막힘은 무시 */ }); } catch (e) { /* 무시 */ }
       setTimeout(() => o.classList.add('out'), 6200); setTimeout(() => o.remove(), 6700); // 총 6.7초 (마지막 0.5초는 사라지는 중)
     } catch (e) { /* 연출 실패는 무시 */ }
   }
@@ -1219,6 +1281,7 @@
     };
     $('btn-avatar-back').onclick = () => enterLobby();
     $('btn-invite').onclick = copyInvite;
+    $('btn-theme').onclick = toggleTheme; applyTheme();
     $('btn-robux-log').onclick = openRobuxLog;
     $('av-save').onclick = saveAvatar;
     $('av-rand').onclick = randomAvatar;
