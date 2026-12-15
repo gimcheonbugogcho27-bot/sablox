@@ -831,9 +831,34 @@ async function autoDraw(){
   let sc=null;try{sc=await askScene(th)}catch(x){}
   autoBusy=false;
   if(cur.ph!=='draw'){toast('그리기 시간이 끝나서 취소했어요','#f87171');return}
+  if(sc&&Array.isArray(sc.shapes)&&sc.shapes.length>=3){drawShapes(th,sc);return}
   let fb=false;
   if(!sc||!sc.main){const a=AD.find(a=>a[0].test(th));sc=a?{main:a[1],extras:a[2],bg:a[3]}:{main:'🎨',extras:['⭐','🌈','🌸','✨'],bg:'sky'};fb=true}
   drawScene(th,[0,sc.main,sc.extras,sc.bg],fb);
+}
+function drawShapes(th,sc){
+  pushUndo(snap());
+  const g=ctx;g.save();g.globalAlpha=1;g.globalCompositeOperation='source-over';g.lineCap='round';g.lineJoin='round';
+  const BG={sky:['#7dd3fc','#e0f2fe'],rain:['#64748b','#cbd5e1'],night:['#1e1b4b','#6d28d9'],space:['#020617','#3730a3'],sea:['#0ea5e9','#bae6fd'],snow:['#bfdbfe','#f8fafc'],desert:['#fde68a','#fdba74'],grass:['#7dd3fc','#ecfccb'],warm:['#fef3c7','#fecdd3'],indoor:['#e2e8f0','#f8fafc']};
+  const bg=BG[sc.bg]||BG.sky,lg=g.createLinearGradient(0,0,0,H);lg.addColorStop(0,bg[0]);lg.addColorStop(1,bg[1]);g.fillStyle=lg;g.fillRect(0,0,W,H);
+  const X=v=>v/100*W,Y=v=>v/100*H;
+  for(const s of sc.shapes){
+    g.beginPath();
+    if(s.t==='ellipse'){g.ellipse(X(s.x),Y(s.y),Math.max(1,X(s.w)/2),Math.max(1,Y(s.h)/2),0,0,Math.PI*2)}
+    else if(s.t==='rect'){g.rect(X(s.x)-X(s.w)/2,Y(s.y)-Y(s.h)/2,X(s.w),Y(s.h))}
+    else if(s.t==='tri'){g.moveTo(X(s.x),Y(s.y)-Y(s.h)/2);g.lineTo(X(s.x)+X(s.w)/2,Y(s.y)+Y(s.h)/2);g.lineTo(X(s.x)-X(s.w)/2,Y(s.y)+Y(s.h)/2);g.closePath()}
+    else if(s.t==='star'){const cx=X(s.x),cy=Y(s.y),R=Math.max(2,Math.min(X(s.w),Y(s.h||s.w))/2);for(let i=0;i<10;i++){const r=i%2?R*.45:R,a=-Math.PI/2+i*Math.PI/5;i?g.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r):g.moveTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r)}g.closePath()}
+    else if((s.t==='poly'||s.t==='line')&&s.pts.length>=4){g.moveTo(X(s.pts[0]),Y(s.pts[1]));for(let i=2;i+1<s.pts.length;i+=2)g.lineTo(X(s.pts[i]),Y(s.pts[i+1]));if(s.t==='poly')g.closePath()}
+    else continue;
+    if(s.t==='line'){g.strokeStyle=s.c;g.lineWidth=Math.max(2,s.lw||6);g.stroke();continue}
+    g.fillStyle=s.c;g.fill();
+    if(s.s&&s.lw){g.strokeStyle=s.s;g.lineWidth=s.lw;g.stroke()}
+  }
+  const lab=th.slice(0,14);g.font='bold 34px sans-serif';g.textAlign='center';g.textBaseline='middle';const tw=g.measureText(lab).width+60;
+  g.fillStyle='rgba(255,255,255,.88)';g.beginPath();g.roundRect?g.roundRect(W/2-tw/2,H-84,tw,52,26):g.rect(W/2-tw/2,H-84,tw,52);g.fill();
+  g.fillStyle='#1e293b';g.fillText(lab,W/2,H-57);
+  g.restore();
+  syncTools();toast('🎨 AI가 "'+th+'" 그림을 그렸어요! (되돌리기로 지울 수 있어요)','#a78bfa');
 }
 function drawScene(th,q,fb){
   pushUndo(snap());
