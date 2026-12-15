@@ -1469,6 +1469,35 @@
     $('btn-help').onclick = openGameHelp;
     $('btn-game-av').onclick = openGameAvatar;
     $('btn-replay').onclick = openReplays;
+    /* 비밀번호 변경: 입력 칸을 가린 창에서 받음 */
+    $('btn-pw').onclick = () => {
+      if (!user) return;
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100000;padding:12px';
+      box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:20px;width:min(360px,92vw);color:#fff;display:grid;gap:12px">' +
+        '<b>🔑 새 비밀번호</b><input id="pw-new" type="password" autocomplete="new-password" placeholder="6자 이상" style="padding:12px;border-radius:12px;border:1px solid #3a4270;background:#2a2d34;color:#fff;font-size:16px">' +
+        '<input id="pw-new2" type="password" autocomplete="new-password" placeholder="한 번 더 입력" style="padding:12px;border-radius:12px;border:1px solid #3a4270;background:#2a2d34;color:#fff;font-size:16px">' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end"><button id="pw-no" class="ghost">취소</button><button id="pw-ok">변경</button></div></div>';
+      hostEl().appendChild(box);
+      box.querySelector('#pw-no').onclick = () => box.remove();
+      box.querySelector('#pw-ok').onclick = async () => {
+        const a = box.querySelector('#pw-new').value, b = box.querySelector('#pw-new2').value;
+        if (a.length < 6) return toast('비밀번호는 6자 이상이어야 해요');
+        if (a !== b) return toast('비밀번호 확인이 달라요');
+        const { error } = await sb.auth.updateUser({ password: a });
+        if (error) return toast('비밀번호를 바꾸지 못했어요');
+        box.remove(); toast('✅ 비밀번호를 바꿨어요');
+      };
+    };
+    /* 캐시 정리: 임시 파일을 지우고 새로고침 (로그인은 유지) */
+    $('btn-cache').onclick = async () => {
+      if (!(await ask('임시 파일을 지우고 새로고침할까요?\n(로그인은 그대로 유지돼요)'))) return;
+      try {
+        if ('serviceWorker' in navigator) { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); }
+        if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
+      } catch (e) { /* 무시 */ }
+      location.reload();
+    };
     $('btn-nick').onclick = async () => {
       if (!user) return;
       const v = window.prompt('새 닉네임 (한글·영문·숫자 2~16자)', (profile && profile.display_name) || '');

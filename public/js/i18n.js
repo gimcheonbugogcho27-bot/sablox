@@ -99,6 +99,16 @@
   add('👕 아바타 바꾸기', '👕 Change avatar', '👕 アバターを変更', '👕 Cambiar avatar');
   add('저장해 둔 코디를 고르면 지금 게임과 내 계정 아바타가 함께 바뀌어요.', 'Pick a saved outfit and your avatar changes in this game and on your account.', '保存したコーデを選ぶと、このゲームとアカウントのアバターが変わります。', 'Elige un conjunto guardado y tu avatar cambiará en este juego y en tu cuenta.');
   add('비어 있음', 'empty', '空き', 'vacío');
+  /* 계정 관리 (추가) */
+  add('🔑 비밀번호', '🔑 Password', '🔑 パスワード', '🔑 Contraseña');
+  add('🧹 캐시 정리', '🧹 Clear cache', '🧹 キャッシュ整理', '🧹 Limpiar caché');
+  add('🔑 새 비밀번호', '🔑 New password', '🔑 新しいパスワード', '🔑 Nueva contraseña');
+  add('비밀번호는 6자 이상이어야 해요', 'Password must be at least 6 characters', 'パスワードは6文字以上にしてください', 'La contraseña debe tener al menos 6 caracteres');
+  add('비밀번호 확인이 달라요', 'Passwords don\'t match', 'パスワードが一致しません', 'Las contraseñas no coinciden');
+  add('비밀번호를 바꾸지 못했어요', 'Couldn\'t change the password', 'パスワードを変更できませんでした', 'No se pudo cambiar la contraseña');
+  add('✅ 비밀번호를 바꿨어요', '✅ Password changed', '✅ パスワードを変更しました', '✅ Contraseña cambiada');
+  add('변경', 'Change', '変更', 'Cambiar');
+  add('임시 파일을 지우고 새로고침할까요?\n(로그인은 그대로 유지돼요)', 'Clear temporary files and reload?\n(You stay logged in)', '一時ファイルを消して再読み込みしますか？\n（ログインは維持されます）', '¿Borrar archivos temporales y recargar?\n(Seguirás conectado)');
   /* 로그인·공통 */
   add('SABLOX에 로그인', 'Log in to SABLOX', 'SABLOXにログイン', 'Inicia sesión en SABLOX');
   add('로그인', 'Log in', 'ログイン', 'Entrar');
