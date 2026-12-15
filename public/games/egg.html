@@ -3211,7 +3211,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   };
 
   function initRender() {
-    G.quality = G.ls.get('egg_q') || 'high';
+    G.quality = G.ls.get('egg_q') || (G.lowfx ? 'low' : 'high');
     renderer = new T.WebGLRenderer({ antialias: G.quality !== 'low', powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(devicePixelRatio, G.quality === 'high' ? 2.5 : G.quality === 'mid' ? 1.4 : 1));
     renderer.setSize(innerWidth, innerHeight);
@@ -3837,7 +3837,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   };
   window.addEventListener('message', e => {
     const d = e.data || {};
-    if (d.type === 'sablox-init') { G.RB = d.robux | 0; G.RBADMIN = !!(d.user && d.user.isAdmin); }
+    if (d.type === 'sablox-init') { G.RB = d.robux | 0; G.RBADMIN = !!(d.user && d.user.isAdmin); G.lowfx = !!d.lowfx; }
     else if (d.type === 'sablox-robux') { G.RB = d.balance | 0; if (d.admin) G.RBADMIN = true; if (G.ui && G.ui.rbRefresh) G.ui.rbRefresh(); }
     else if (d.type === 'sablox-grant') { window.__sbxGrant = true; try { G.rbBuy(d.item); } finally { window.__sbxGrant = false; } }
     else if (d.type === 'sablox-spend-result') {

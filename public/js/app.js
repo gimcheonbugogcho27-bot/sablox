@@ -142,7 +142,7 @@
     user = u || null;
     if (!user) return false;
     const [{ data: p }, { data: a }, { data: ow }] = await Promise.all([
-      sb.from('profiles').select('username,display_name,robux').eq('id', user.id).maybeSingle(),
+      sb.from('profiles').select('username,display_name,robux,bio,title').eq('id', user.id).maybeSingle(),
       sb.from('avatars').select('config').eq('user_id', user.id).maybeSingle(),
       sb.from('owned_items').select('item_id').eq('user_id', user.id)
     ]);
@@ -737,7 +737,7 @@
       save = data ? data.data : null;
     } catch (e) { /* 저장이 없어도 게임은 시작 */ }
     const name = (profile && profile.display_name) || '';
-    win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username, isAdmin: isAdmin() }, avatar, save, robux: (profile && profile.robux) || 0, joinRoom }, '*');
+    win.postMessage({ type: 'sablox-init', game: curGame, user: { id: user.id, name, username: profile && profile.username, isAdmin: isAdmin() }, avatar, save, robux: (profile && profile.robux) || 0, joinRoom, lowfx: (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 }, '*');
     win.postMessage({ type: 'bw2:account', isAdmin: isAdmin(), towerAdmin: isAdmin(), players: [] }, '*');
     win.postMessage({ type: 'sablox-avatar', avatar, name }, '*');
     deliverGrants(win, curGame);
@@ -1498,6 +1498,15 @@
       } catch (e) { /* 무시 */ }
       location.reload();
     };
+    $('btn-bio').onclick = async () => {
+      if (!user) return;
+      const v = prompt('소개글 (40자 이내)', (profile && profile.bio) || '');
+      if (v === null) return;
+      const txt = v.trim().slice(0, 40);
+      const { error } = await sb.rpc('profile_set_bio', { p_bio: txt });
+      if (error) return toast('소개글을 저장하지 못했어요');
+      profile.bio = txt; toast('✅ 소개글을 저장했어요');
+    };
     $('btn-nick').onclick = async () => {
       if (!user) return;
       const v = window.prompt('새 닉네임 (한글·영문·숫자 2~16자)', (profile && profile.display_name) || '');
@@ -1590,6 +1599,9 @@
     fr.forEach(u => {
       const r = frRow((u.online ? '🟢 ' : '⚪ ') + (u.display_name || u.username), u.online ? `${gameTitle(u.game)} 하는 중${u.room ? ' · ' + u.room : ''}` : '오프라인', u);
       if (u.online && u.game) r.act.appendChild(frBtn('함께하기', () => joinFriend(u), 'primary'));
+      r.act.appendChild(frBtn('🎁', () => giftFriend(u), 'ghost'));
+      r.act.appendChild(frBtn('🪪', () => openProfileCard(u.username), 'ghost'));
+      if (isAdmin()) r.act.appendChild(frBtn('🏷', () => setTitleFor(u), 'ghost'));
       { const mb = frBtn('💬', () => window.SABLOX_SOCIAL && window.SABLOX_SOCIAL.dm(u), 'ghost'); mb.dataset.dmbtn = u.username; r.act.appendChild(mb); }
       if (String(u.username).toLowerCase() !== ADMIN_USER) r.act.appendChild(frBtn('🚩', () => window.SABLOX_LIVE && window.SABLOX_LIVE.report({ kind: 'user', ref: u.username }), 'ghost')); r.act.appendChild(frBtn('삭제', () => { if (confirm((u.display_name || u.username) + ' 님을 친구에서 삭제할까요?')) frMsgAct(sb.rpc('friend_remove', { p_username: u.username })); }));
       cl.appendChild(r);
@@ -1620,6 +1632,43 @@
     $('friends-box').style.display = 'none'; clearInterval(frTimer);
     launch(g, g.key === 'egg' || g.key === 'speeddraw' ? (u.room || '') : undefined);
   }
+  /* ---------- 프로필 카드 · 선물 · 칭호 ---------- */
+  function openProfileCard(username) {
+    sb.from('profiles').select('username,display_name,bio,title').eq('username', username).maybeSingle().then(({ data }) => {
+      if (!data) return toast('프로필을 불러오지 못했어요');
+      const old = document.getElementById('pcard'); if (old) old.remove();
+      const box = document.createElement('div'); box.id = 'pcard';
+      box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100001;padding:12px';
+      const t = data.title ? '<div style="color:#fbbf24;font-weight:900">🏷 ' + escRl(data.title) + '</div>' : '';
+      box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:20px;width:min(340px,92vw);color:#fff;display:grid;gap:8px">' + t +
+        '<b style="font-size:20px">' + escRl(data.display_name || data.username) + '</b><small style="opacity:.7">@' + escRl(data.username) + '</small>' +
+        '<p style="margin:6px 0;white-space:pre-wrap">' + escRl(data.bio || '소개글이 없어요.') + '</p>' +
+        '<div style="text-align:right"><button class="ghost" id="pcard-x">닫기</button></div></div>';
+      hostEl().appendChild(box);
+      box.onclick = e => { if (e.target === box) box.remove(); };
+      box.querySelector('#pcard-x').onclick = () => box.remove();
+    });
+  }
+  async function giftFriend(u) {
+    const v = prompt('선물할 로벅스 (하루 최대 600)', '100');
+    if (v === null) return;
+    const n = Math.floor(Number(v));
+    if (!(n > 0)) return toast('1 이상의 숫자를 입력해 주세요');
+    if (!confirm('R$ ' + n.toLocaleString('ko-KR') + '을 ' + (u.display_name || u.username) + '님에게 선물할까요? 되돌릴 수 없어요.')) return;
+    const { data, error } = await sb.rpc('gift_robux', { p_username: u.username, p_amount: n });
+    if (error) {
+      const m = String(error.message || '');
+      return toast(m.indexOf('limit') >= 0 ? '오늘 선물 한도(600)를 넘었어요' : m.indexOf('not enough') >= 0 ? '로벅스가 부족해요' : '선물하지 못했어요');
+    }
+    if (!isAdmin()) { profile.robux = data; setRobux(); }
+    toast('🎁 선물을 보냈어요!');
+  }
+  async function setTitleFor(u) {
+    const v = prompt('칭호 (10자 이내, 비우면 없애요)', u.title || '');
+    if (v === null) return;
+    const { error } = await sb.rpc('title_set', { p_username: u.username, p_title: v.trim().slice(0, 10) });
+    toast(error ? '칭호를 바꾸지 못했어요' : '🏷 칭호를 바꿨어요');
+  }
   function openFriends() {
     $('friends-box').style.display = 'flex'; msg('fr-msg', ''); $('fr-q').value = ''; $('fr-results').innerHTML = '';
     loadFriends(); clearInterval(frTimer); frTimer = setInterval(loadFriends, 10000);
@@ -1647,7 +1696,15 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
   checkVersion();
 
+  /* ---------- 시즌 테마 (한국 시간 기준 월) ---------- */
+  const SEASONS = { 12: 'xmas', 1: 'snow', 2: 'cherry' };
+  function applySeason() {
+    const m = new Date(Date.now() + 9 * 3600e3).getUTCMonth() + 1;
+    if (SEASONS[m]) document.documentElement.dataset.season = SEASONS[m]; else delete document.documentElement.dataset.season;
+  }
+
   function init() {
+    applySeason();
     if (!cfg.url || !cfg.key || !window.supabase) {
       showAuth('login');
       return msg('lg-msg', 'Render 환경변수 SUPABASE_URL과 SUPABASE_ANON_KEY를 설정해야 해요.');

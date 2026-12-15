@@ -7,7 +7,7 @@
     const go = (save, user) => { if (started) return; started = true; SBX.user = user || null; cb(save, user); };
     addEventListener('message', e => {
       const d = e.data || {}; if (SBX.inFrame && e.source !== parent) return;
-      if (d.type === 'sablox-init') { if (d.avatar) SBX.setAvatar(d.avatar); go(d.save, d.user); }
+      if (d.type === 'sablox-init') { SBX.lowfx = !!d.lowfx; if (d.avatar) SBX.setAvatar(d.avatar); go(d.save, d.user); }
       else if (d.type === 'sablox-avatar') SBX.setAvatar(d.avatar);
       else if (d.type === 'sablox-flush' && SBX.onFlush) SBX.onFlush();
       else if (d.type === 'sablox-respawn' && SBX.onRespawn) SBX.onRespawn();
