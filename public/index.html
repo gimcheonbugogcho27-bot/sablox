@@ -68,6 +68,12 @@
         <button id="btn-news" class="ghost">📋 업데이트 내역</button>
         <button id="btn-data" class="ghost">📥 내 정보 요청</button>
         <button id="btn-logout-all" class="ghost">🚪 모든 기기 로그아웃</button>
+        <button id="btn-install" class="ghost" style="display:none">📲 홈 화면에 앱 설치</button>
+        <button id="btn-fx" class="ghost">🎚️ 화질: 자동</button>
+        <button id="btn-bug" class="ghost">🐞 버그 신고</button>
+        <button id="btn-lock" class="ghost" style="display:none">🔒 수업 잠금</button>
+        <button id="btn-notice" class="ghost" style="display:none">📣 전체 공지 보내기</button>
+        <button id="btn-notice-stat" class="ghost" style="display:none">📊 공지 읽음 현황</button>
         <button id="btn-cache" class="ghost">🧹 캐시 정리</button>
         <button id="btn-logout" class="ghost">로그아웃</button>
       </div>
@@ -152,10 +158,12 @@
           <button id="av-rand" type="button" class="ghost">🎲 랜덤</button>
           <button id="av-reset" type="button" class="ghost">처음으로</button>
           <button id="av-unequip" type="button" class="ghost">🧹 종류별 해제</button>
+          <label class="ghost" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:12px">📏 키 <select id="av-size" style="padding:4px;border-radius:8px"><option value="0.8">아주 작게</option><option value="0.9">작게</option><option value="1">보통</option><option value="1.1">크게</option><option value="1.2">아주 크게</option></select></label>
           <label class="ghost" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:12px">🎨 배경 <input id="av-bg" type="color" style="width:28px;height:24px;border:0;padding:0;background:none;cursor:pointer"></label>
           <button id="av-save" type="button">저장</button>
         </div>
         <div id="av-presets" class="av-presets"></div>
+        <div class="av-share" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button id="av-copy" type="button" class="ghost">📤 코디 코드 복사</button><button id="av-paste" type="button" class="ghost">📥 코디 코드 불러오기</button></div>
         <p id="avatar-msg" class="msg"></p><p id="daily-msg" class="msg"></p>
       </div>
       <div class="av-panel">
@@ -208,14 +216,14 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/config.js"></script>
   <script src="/js/relay.js?v=1"></script>
-  <script src="/js/avatar-items.js?v=6"></script>
+  <script src="/js/avatar-items.js?v=9"></script>
   <script src="/js/season.js?v=2"></script>
   <script src="/js/i18n.js?v=4"></script>
   <script src="/js/live.js?v=9"></script>
-  <script src="/js/social.js?v=1"></script>
+  <script src="/js/social.js?v=2"></script>
   <script src="/js/contest.js?v=2"></script>
   <script src="/js/mapmaker.js?v=3"></script>
   <script src="/js/market.js?v=1"></script>
-  <script src="/js/app.js?v=78"></script>
+  <script src="/js/app.js?v=88"></script>
 </body>
 </html>

@@ -101,6 +101,25 @@ canvas{display:block;width:100%;height:100%}
       walls: [[-6, -6, 2, 2, 1.6], [6, 6, 2, 2, 1.6], [6, -6, 2, 2, 1.6], [-6, 6, 2, 2, 1.6],
         [-10, -10, 1.6, 1.6, 3.2, 'tree'], [10, 10, 1.6, 1.6, 3.2, 'tree'], [10, -10, 1.6, 1.6, 3.2, 'tree'], [-10, 10, 1.6, 1.6, 3.2, 'tree']],
       ice: [[0, 0, 18, 18]], trees: [[-19, 0], [19, 0]], snow: []
+    },
+    /* 6번: 맵 3종 추가 */
+    peak: {
+      name: '⛰️ 눈산 정상', bg: '#e0f2fe', ground: '#f0f9ff', wall: '#7dd3fc', tree: '#0f766e',
+      walls: [[-8, -8, 6, 1, 1.8], [8, 8, 6, 1, 1.8], [-8, 8, 1, 6, 1.8], [8, -8, 1, 6, 1.8],
+        [0, 0, 3, 3, 2.6], [-14, 0, 2, 2, 2.2, 'crys'], [14, 0, 2, 2, 2.2, 'crys']],
+      ice: [[0, -14, 10, 4], [0, 14, 10, 4]], trees: [[-19, -10], [19, 10]], snow: [[-18, 0], [18, 0]]
+    },
+    palace: {
+      name: '🏰 얼음 궁전', bg: '#ede9fe', ground: '#f5f3ff', wall: '#a5b4fc', tree: '#4338ca',
+      walls: [[0, -10, 16, 1, 2], [0, 10, 16, 1, 2], [-8, 0, 1, 20, 2], [8, 0, 1, 20, 2],
+        [-4, -4, 2, 2, 2.8, 'crys'], [4, 4, 2, 2, 2.8, 'crys'], [-4, 4, 2, 2, 2.8, 'crys'], [4, -4, 2, 2, 2.8, 'crys']],
+      ice: [[-13, 0, 8, 6], [13, 0, 8, 6]], trees: [], snow: [[0, -17], [0, 17]]
+    },
+    xmas: {
+      name: '🎄 크리스마스 마을', bg: '#fee2e2', ground: '#f0fdf4', wall: '#b91c1c', tree: '#15803d',
+      walls: [[-10, -6, 5, 4, 1.6], [10, -6, 5, 4, 1.6], [-10, 6, 5, 4, 1.6], [10, 6, 5, 4, 1.6],
+        [0, 0, 2.4, 2.4, 2.4, 'tree'], [-19, 0, 1.6, 1.6, 3.6, 'tree'], [19, 0, 1.6, 1.6, 3.6, 'tree']],
+      ice: [[0, -14, 14, 4], [0, 14, 14, 4]], trees: [[-16, -16], [16, 16], [16, -16], [-16, 16]], snow: [[0, 0]]
     }
   };
 
@@ -585,7 +604,7 @@ canvas{display:block;width:100%;height:100%}
       '<button data-k="' + key + '" data-v="' + o.v + '" ' + (locked ? 'disabled' : '') + ' class="' + (String(R[key]) === String(o.v) ? 'on' : '') + '">' + o.t + '</button>').join('') + '</div></div>';
   }
   function settingsRows(locked) {
-    return row('맵', 'map', [{ v: 'town', t: MAPS.town.name }, { v: 'forest', t: MAPS.forest.name }, { v: 'crystal', t: MAPS.crystal.name }, { v: 'ruins', t: MAPS.ruins.name }, { v: 'lake', t: MAPS.lake.name }], locked) +
+    return row('맵', 'map', [{ v: 'town', t: MAPS.town.name }, { v: 'forest', t: MAPS.forest.name }, { v: 'crystal', t: MAPS.crystal.name }, { v: 'ruins', t: MAPS.ruins.name }, { v: 'lake', t: MAPS.lake.name }, { v: 'peak', t: MAPS.peak.name }, { v: 'palace', t: MAPS.palace.name }, { v: 'xmas', t: MAPS.xmas.name }], locked) +
       row('난이도', 'diff', [{ v: 'easy', t: DIFFS.easy.name }, { v: 'normal', t: DIFFS.normal.name }, { v: 'hard', t: DIFFS.hard.name }], locked) +
       row('라운드', 'rounds', [{ v: 1, t: '1판' }, { v: 3, t: '3판' }, { v: 5, t: '5판' }], locked) +
       row('라운드 시간', 'sec', [{ v: 45, t: '45초' }, { v: 60, t: '60초' }, { v: 90, t: '90초' }], locked);

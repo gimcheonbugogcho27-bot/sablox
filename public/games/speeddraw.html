@@ -767,9 +767,16 @@ function drawBoard(){
 /* ===== 관리자 패널 (관리자만) : 관전 · 주제 바꾸기 · 그림 고치기 ===== */
 let admOpen=false,specTarget=null,specTimer=null,specUntil=0,specBy=null,lastEditToast=0,peerKey='';
 function admInit(){$('btnAdm').style.display=ME.admin?'':'none';$('btnAdm').onclick=()=>admOpen?closeAdm():openAdm()}
+/* 68번: 선생님이 학생 화면을 볼 때 학생 화면에 항상 알림을 띄워요 (몰래 보기 방지) */
+let watchTimer=null;
+function showWatchNotice(){
+  let b=document.getElementById('watch-notice');
+  if(!b){b=document.createElement('div');b.id='watch-notice';b.style.cssText='position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:120;background:#7c2d12;color:#fff;font-weight:900;padding:10px 16px;border-radius:14px;border:2px solid #fdba74;max-width:92vw;text-align:center;box-shadow:0 6px 18px #0008';b.textContent='👀 선생님이 지금 내 화면을 보고 있어요';document.body.appendChild(b)}
+  b.style.display='block';clearTimeout(watchTimer);watchTimer=setTimeout(()=>{b.style.display='none'},6500);
+}
 function adminNet(from,m,adm){
-  if(m.k==='spec'&&adm&&m.to===ME.id){specUntil=Date.now()+6000;specBy=from;return true}
-  if(m.k==='aedit'&&adm&&m.to===ME.id&&Array.isArray(m.ops)){if(cur.ph==='draw')applyOps(m.ops.slice(0,60));return true}
+  if(m.k==='spec'&&adm&&m.to===ME.id){specUntil=Date.now()+6000;specBy=from;showWatchNotice();return true}
+  if(m.k==='aedit'&&adm&&m.to===ME.id&&Array.isArray(m.ops)){showWatchNotice();if(cur.ph==='draw')applyOps(m.ops.slice(0,60));return true}
   if(m.k==='live'&&m.to===ME.id&&ME.admin&&from===specTarget&&typeof m.img==='string'&&m.img.indexOf('data:image/jpeg')===0){const im=$('specImg');if(im){im.src=m.img;const l=$('specInfo');if(l)l.textContent='단계: '+({lob:'로비',rev:'주제 공개',draw:'그리는 중',up:'제출',vote:'투표',res:'결과'}[m.ph]||m.ph)+' · 갱신 '+new Date().toLocaleTimeString('ko-KR')}return true}
   if(m.k==='ban'&&adm&&m.to===ME.id){post({type:'sablox-sd-ban-check'});return true}
   if(m.k==='spec'||m.k==='aedit'||m.k==='atheme'||m.k==='live'||m.k==='ban')return true;   // 관리자가 아닌 사람이 보낸 명령은 무시

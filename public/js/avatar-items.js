@@ -661,9 +661,12 @@
   const nameOf = id => { const p = parse(id); return p ? p.colorName + ' ' + p.design.name : ''; };
   const total = () => CATS.reduce((a, c) => a + c.designs.reduce((b, d) => b + colorsOf(c, d).length, 0), 0);
   const designTotal = () => CATS.reduce((a, c) => a + c.designs.length, 0);
+  const SIZES = [0.8, 0.9, 1, 1.1, 1.2];
   function normalize(cfg) {
     const out = {}; cfg = cfg || {};
     KEYS.forEach(k => { out[k] = parse(cfg[k]) ? cfg[k] : null; });
+    out.size = SIZES.includes(+cfg.size) ? +cfg.size : 1; /* 아바타 키 (35번) */
+    out.hairHex = typeof cfg.hairHex === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.hairHex) ? cfg.hairHex : null; /* 머리색 자유 선택 (23번) */
     out.bg = typeof cfg.bg === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.bg) ? cfg.bg : null; /* 아바타 배경색 (17번) */
     out.skin = SKINS.includes(cfg.skin) ? cfg.skin : (typeof cfg.skin === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.skin) ? cfg.skin : null);
     return out;
@@ -822,6 +825,7 @@
     const setVis = (o, v) => { if (!o) return; if (!st.vis.has(o)) st.vis.set(o, o.visible); o.visible = v; };
 
     cfg = normalize(cfg);
+    if (rig.root) rig.root.scale.setScalar(cfg.size || 1);
     const it = {}; KEYS.forEach(k => { it[k] = parse(cfg[k]); });
     if (!KEYS.some(k => it[k]) && !cfg.skin) return;
     const M = rig.meshes || {}, f = rig.front || 1, skin = cfg.skin || DEFAULT_SKIN;
@@ -865,7 +869,7 @@
     const H = rig.head;
     if (H) {
       const addH = item => st.groups.push(addBoxes(THREE, H.parent, item.design.boxes(), item.hex, f, H.size, H.pos));
-      if (it.hair) { addH(it.hair); (M.hideHair || []).forEach(o => setVis(o, false)); }
+      if (it.hair) { addH(cfg.hairHex ? Object.assign({}, it.hair, { hex: cfg.hairHex }) : it.hair); (M.hideHair || []).forEach(o => setVis(o, false)); }
       if (it.hat) { addH(it.hat); (M.hideHat || []).forEach(o => setVis(o, false)); }
       if (it.hair || it.hat) (M.hideAny || []).forEach(o => setVis(o, false));
       if (it.face) addH(it.face);
@@ -889,7 +893,7 @@
     mk(.12, .14, .04, -.18, 2.52, .44, '#111111'); mk(.12, .14, .04, .18, 2.52, .44, '#111111'); mk(.26, .05, .04, 0, 2.3, .44, '#7a2e2e');
     const h1 = mk(.92, .22, .92, 0, 2.96, 0, '#3a2418'), h2 = mk(.92, .5, .16, 0, 2.7, -.38, '#3a2418');
     const rig = {
-      front: 1, pants: '#1e3a8a',
+      root: g, front: 1, pants: '#1e3a8a',
       head: { parent: g, pos: [0, 2.5, 0], size: .86 },
       body: { parent: g, pos: [0, 1.55, 0], u: 1, hh: .55, dd: .28 },
       hand: { parent: g, pos: [.65, 1.05, .12], u: 1 },
@@ -898,5 +902,28 @@
     return { root: g, rig };
   }
 
+  /* ---------- 21번: 1월 눈·2월 벚꽃 시즌 아이템 (기간이 되면 사고, 끝나면 못 삽니다. 산 뒤에는 계속 사용) ---------- */
+  const SDX = (name, tier, colors, boxes, from, to) => Object.assign(D(name, tier, colors, boxes), { season: to, from: from });
+  const SNOW = pal([['눈 흰색', '#f8fafc'], ['얼음 하늘', '#7dd3fc'], ['서리 은', '#cbd5e1']]);
+  const BLOSSOM = pal([['벚꽃 분홍', '#f9a8d4'], ['연분홍', '#fbcfe8'], ['벚꽃 흰', '#fff1f2']]);
+  HATS.push(
+    SDX('눈사람 모자', 'rare', SNOW, () => [[1.0, .18, 1.0, 0, .55, 0, '#1e293b'], [.8, .26, .8, 0, .8, 0, '#1e293b'], [.5, .5, .5, 0, 1.12, 0, 'w']], '2027-01-01', '2027-01-31'),
+    SDX('벚꽃 화관', 'epic', BLOSSOM, () => [0, 1, 2, 3, 4].map(i => { const th = i / 5 * T; return [.3, .2, .3, Math.cos(th) * .55, .6, Math.sin(th) * .55, 'm', { s: 'sph', e: .6 }]; }), '2027-02-01', '2027-02-28')
+  );
+  /* ---------- 22번: 표정 10종 (얼굴 앞쪽에 붙는 눈·입 모양, 얼굴 아이템과 함께 쓸 수 있어요) ---------- */
+  const EXC = pal([['먹색', '#1f2937'], ['분홍', '#ec4899'], ['빨강', '#ef4444'], ['하늘', '#38bdf8']]);
+  const EZ = .45;
+  FACE.push(
+    D('활짝 웃음', 'rare', EXC, () => [[.36, .12, .04, 0, 2.28, EZ, 'm'], [.14, .04, .04, -.18, 2.56, EZ, 'm'], [.14, .04, .04, .18, 2.56, EZ, 'm']]),
+    D('하트 눈', 'rare', EXC, () => [[.13, .13, .04, -.18, 2.52, EZ, 'm', { s: 'sph' }], [.13, .13, .04, .18, 2.52, EZ, 'm', { s: 'sph' }]]),
+    D('별 눈', 'epic', pal([['금빛', '#facc15'], ['보라', '#a855f7']]), () => [[.16, .16, .04, -.18, 2.52, EZ, 'm', { s: 'pyr', e: .9 }], [.16, .16, .04, .18, 2.52, EZ, 'm', { s: 'pyr', e: .9 }]]),
+    D('졸림', 'rare', EXC, () => [[.16, .03, .04, -.18, 2.5, EZ, 'm'], [.16, .03, .04, .18, 2.5, EZ, 'm'], [.16, .04, .04, 0, 2.2, EZ, 'm']]),
+    D('놀람', 'rare', EXC, () => [[.12, .12, .04, -.18, 2.52, EZ, 'm', { s: 'sph' }], [.12, .12, .04, .18, 2.52, EZ, 'm', { s: 'sph' }], [.12, .12, .04, 0, 2.24, EZ, 'm', { s: 'sph' }]]),
+    D('윙크', 'rare', EXC, () => [[.16, .04, .04, -.18, 2.52, EZ, 'm'], [.12, .12, .04, .18, 2.52, EZ, 'm', { s: 'sph' }], [.3, .05, .04, 0, 2.26, EZ, 'm']]),
+    D('울음', 'rare', pal([['눈물 파랑', '#60a5fa'], ['눈물 하늘', '#93c5fd']]), () => [[.05, .22, .04, -.2, 2.32, EZ, 'm'], [.05, .22, .04, .2, 2.32, EZ, 'm'], [.2, .04, .04, 0, 2.2, EZ, '#1f2937']]),
+    D('화남', 'rare', pal([['진홍', '#7f1d1d'], ['검정', '#111827']]), () => [[.22, .05, .04, -.18, 2.64, EZ, 'm'], [.22, .05, .04, .18, 2.64, EZ, 'm'], [.2, .04, .04, 0, 2.2, EZ, 'm']]),
+    D('뽀뽀', 'rare', EXC, () => [[.1, .1, .04, 0, 2.25, EZ, 'm', { s: 'sph' }], [.16, .03, .04, -.18, 2.52, EZ, '#1f2937'], [.16, .03, .04, .18, 2.52, EZ, '#1f2937']]),
+    D('메롱', 'rare', pal([['혀 분홍', '#f472b6'], ['혀 빨강', '#f87171']]), () => [[.12, .16, .04, .05, 2.16, EZ, 'm'], [.16, .03, .04, -.18, 2.52, EZ, '#1f2937'], [.16, .03, .04, .18, 2.52, EZ, '#1f2937']])
+  );
   root.SABLOX_AV = { TIER_NAME, CATS, KEYS, SKINS, DEFAULT_SKIN, total, designTotal, parse, nameOf, idOf, colorsOf, designKey, normalize, randomItem, apply, makeFigure, shade, _draw: { TOP, BOT, SHOE } };
 })(typeof window !== 'undefined' ? window : globalThis);

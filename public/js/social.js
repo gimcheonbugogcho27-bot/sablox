@@ -13,7 +13,7 @@
     const load = async () => {
       const { data } = await C().sb().rpc('dm_thread', { p_username: u.username }); const log = $('dm-log'); if (!log) return;
       const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
-      log.innerHTML = (data || []).map(m => '<div data-id="' + m.id + '" title="눌러서 지우기" style="cursor:pointer;justify-self:' + (m.mine ? 'end' : 'start') + ';max-width:80%;background:' + (m.mine ? '#5b4bd6' : '#242b52') + ';padding:7px 11px;border-radius:14px;word-break:break-word;font-size:14px">' + esc(m.body) + '</div>').join('') || '<small style="opacity:.6;text-align:center">첫 인사를 보내 보세요!</small>';
+      log.innerHTML = (data || []).map(m => '<div data-id="' + m.id + '" title="눌러서 지우기" style="cursor:pointer;justify-self:' + (m.mine ? 'end' : 'start') + ';max-width:80%;background:' + (m.mine ? '#5b4bd6' : '#242b52') + ';padding:7px 11px;border-radius:14px;word-break:break-word;font-size:14px">' + esc((window.sbxClean || (x => x))(m.body)) + '</div>').join('') || '<small style="opacity:.6;text-align:center">첫 인사를 보내 보세요!</small>';
       if (atEnd || !log.dataset.f) { log.scrollTop = log.scrollHeight; log.dataset.f = 1; }
       if (!log.dataset.del) { log.dataset.del = 1; log.addEventListener('click', async e => { const el = e.target.closest('[data-id]'); if (!el) return; if (!confirm('이 메시지를 양쪽 화면에서 모두 지울까요?')) return; const r = await C().sb().rpc('dm_delete', { p_id: Number(el.dataset.id) }); if (r.error) return; load(); }); }
       delete unreadMap[u.username]; badge();

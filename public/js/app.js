@@ -245,7 +245,59 @@
   /* 화면 방향이 바뀌면 게임 카드 배치를 다시 맞춰요 (10번) */
   let rszT = null;
   window.addEventListener('resize', () => { clearTimeout(rszT); rszT = setTimeout(() => { if ($('game-list') && !$('lobby').classList.contains('hidden')) renderGameCards($('game-list')); }, 200); });
+  /* 수업 잠금 (66번): 선생님이 잠그면 학생 화면을 막아요. 관리자는 계속 쓸 수 있어요 */
+  async function checkLock() {
+    if (!sb || !user || !profile) return;
+    const admin = isAdmin();
+    const lb = $('btn-lock'); if (lb) lb.style.display = admin ? '' : 'none';
+    ['btn-notice', 'btn-notice-stat'].forEach(id => { const b = $(id); if (b) b.style.display = admin ? '' : 'none'; });
+    const { data } = await sb.from('class_lock').select('locked,message').eq('id', 1).single().catch(() => ({ data: null }));
+    if (!data) return;
+    lb && (lb.dataset.on = data.locked ? '1' : '0');
+    if (lb) lb.textContent = data.locked ? '🔓 수업 잠금 풀기' : '🔒 수업 잠금';
+    let ov = document.getElementById('lock-ov');
+    if (data.locked && !admin) {
+      if (!ov) {
+        ov = document.createElement('div'); ov.id = 'lock-ov';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:300;background:#0f172af5;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;padding:24px;font-family:inherit';
+        hostEl().appendChild(ov);
+      }
+      ov.innerHTML = '<div style="font-size:48px">🔒</div><div style="font-size:22px;font-weight:900;margin:10px 0">잠시 수업 중이에요</div><div style="opacity:.85">' + String(data.message || '선생님이 풀어 주면 다시 쓸 수 있어요.').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])) + '</div>';
+    } else if (ov) { ov.remove(); }
+  }
+  $('btn-lock') && ($('btn-lock').onclick = async () => {
+    if (!isAdmin()) return;
+    const on = $('btn-lock').dataset.on === '1';
+    let msg = '';
+    if (!on) { msg = window.prompt('학생 화면에 보일 안내 문구 (비워도 돼요)', '잠시 수업 중이에요') || ''; if (msg === null) return; }
+    const { error } = await sb.rpc('class_lock_set', { p_on: !on, p_msg: msg });
+    if (error) { toast('잠금을 바꾸지 못했어요: ' + error.message); return; }
+    toast(!on ? '수업 잠금을 걸었어요' : '수업 잠금을 풀었어요');
+    checkLock();
+  });
+  /* 전체 공지 + 읽음 확인 (74번): 관리자만 보여요 */
+  $('btn-notice') && ($('btn-notice').onclick = async () => {
+    if (!isAdmin()) return;
+    const text = window.prompt('모든 학생에게 보낼 공지 (200자 이내)');
+    if (!text || !text.trim()) return;
+    const { data, error } = await sb.rpc('notice_broadcast', { p_body: text.trim() });
+    if (error) { toast('공지를 보내지 못했어요: ' + error.message); return; }
+    toast('공지를 ' + (data || 0) + '명에게 보냈어요');
+  });
+  $('btn-notice-stat') && ($('btn-notice-stat').onclick = async () => {
+    if (!isAdmin()) return;
+    const { data, error } = await sb.rpc('notice_read_stats');
+    if (error) { toast('현황을 불러오지 못했어요'); return; }
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:95;background:#0a0f1ee6;display:flex;align-items:center;justify-content:center;padding:16px';
+    const rows = (data || []).map(r => '<div style="background:#12162c;border-radius:10px;padding:8px;margin-bottom:6px;font-size:13px"><b>' + String(r.body).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) + '</b><br>읽음 ' + r.read_count + ' / ' + r.total + '명</div>').join('');
+    box.innerHTML = '<div style="background:#1e293b;color:#fff;border-radius:16px;padding:16px;width:min(100%,420px);max-height:80vh;overflow:auto"><b style="font-size:16px">📊 공지 읽음 현황 (14일)</b><div style="margin-top:8px">' + (rows || '<div style="opacity:.7">보낸 공지가 없어요</div>') + '</div><button id="nst-x" style="margin-top:10px;border:0;border-radius:10px;padding:10px 14px;background:#475569;color:#fff;width:100%">닫기</button></div>';
+    hostEl().appendChild(box);
+    box.querySelector('#nst-x').onclick = () => box.remove();
+  });
+  setInterval(checkLock, 20000);
   function renderLobby() {
+    checkLock();
     /* 최신 업데이트 한 줄 (12번) */
     { let nl = document.getElementById('news-line'); if (!nl) { nl = document.createElement('div'); nl.id = 'news-line'; nl.style.cssText = 'margin:6px 12px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.1);font-size:13px;cursor:pointer'; nl.onclick = () => $('btn-news').click(); const h = document.querySelector('#lobby .topbar'); if (h && h.nextSibling) h.parentNode.insertBefore(nl, h.nextSibling); } nl.textContent = '🆕 ' + UPDATES[0][0] + ' · ' + UPDATES[0][1] + ' (눌러서 전체 보기)'; }
     renderResume();
@@ -450,10 +502,14 @@
     p.querySelector('#rc-send').onclick = rcSend;
     p.querySelector('#rc-in').onkeydown = e => { if (e.key === 'Enter') rcSend(); };
   }
+  /* 채팅 욕설 자동 가리기 (54번): 화면에 보여줄 때 금칙어를 ***로 바꿔요 (서버 검사와 함께 써요) */
+  const BAD_WORDS = ['바보', '멍청이', '병신', '씨발', '시발', '개새끼', '꺼져', '닥쳐', '미친놈', '죽어버려', 'fuck', 'shit', 'idiot'];
+  const BAD_RE = new RegExp(BAD_WORDS.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
+  window.sbxClean = t => String(t == null ? '' : t).replace(BAD_RE, m => '*'.repeat(m.length));
   function rcAdd(p) {
     const log = document.getElementById('rc-log'); if (!log || !p) return;
     const d = document.createElement('div');
-    d.innerHTML = '<b style="color:#c4b5fd">' + escRl(String(p.name || '?').slice(0, 16)) + '</b> ' + escRl(String(p.text || '').slice(0, 80));
+    d.innerHTML = '<b style="color:#c4b5fd">' + escRl(String(p.name || '?').slice(0, 16)) + '</b> ' + escRl(window.sbxClean(String(p.text || '').slice(0, 80)));
     log.appendChild(d); log.scrollTop = log.scrollHeight;
   }
   async function rcSend() {
@@ -1208,6 +1264,7 @@
   function renderAvatarUI() {
     $('av-count').textContent = `아이템 ${AV.total().toLocaleString('ko-KR')}개`;
     if ($('av-bg')) $('av-bg').value = avatar.bg || '#1e2340';
+    if ($('av-size')) $('av-size').value = String(avatar.size || 1);
     const tabs = $('av-tabs');
     tabs.innerHTML = '';
     AV.CATS.concat([{ key: 'skin', label: '피부', icon: '🧑' }]).forEach(c => {
@@ -1245,14 +1302,22 @@
     dcols.forEach((c, i) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'av-chip' + (i === ci ? ' on' : ''); b.style.background = c.hex; b.title = c.name;
-      b.onclick = () => { colorPick[tab] = i; if (cur) setItem(tab, cur.d, i); else renderPanel(); };
+      b.onclick = () => { colorPick[tab] = i; if (tab === 'hair') avatar.hairHex = null; if (cur) setItem(tab, cur.d, i); else renderPanel(); };
       colors.appendChild(b);
     });
+    if (tab === 'hair' && cur) {
+      const fc = document.createElement('input');
+      fc.type = 'color'; fc.title = '자유 머리색'; fc.value = avatar.hairHex || (dcols[ci] && dcols[ci].hex) || '#1b1b1b';
+      fc.className = 'av-chip' + (avatar.hairHex ? ' on' : ''); fc.style.padding = '0';
+      fc.oninput = e => { avatar.hairHex = e.target.value; refreshPreview(); };
+      fc.onchange = () => renderPanel();
+      colors.appendChild(fc);
+    }
     const none = document.createElement('button');
     none.type = 'button'; none.className = 'av-card' + (!cur ? ' on' : ''); none.textContent = '없음 (기본)';
     none.onclick = () => clearItem(tab);
     designs.appendChild(none);
-    const seasonOn = d => d.season && sdToday() <= d.season;
+    const seasonOn = d => d.season && sdToday() <= d.season && (!d.from || sdToday() >= d.from);
     const order = cat.designs.map((d, i) => i).sort((a, b) => (!!seasonOn(cat.designs[b]) - !!seasonOn(cat.designs[a])) || (!!cat.designs[a].price - !!cat.designs[b].price) || (cat.designs[b].price || 0) - (cat.designs[a].price || 0) || a - b);
     order.forEach(i => {
       const d = cat.designs[i], cs = AV.colorsOf(cat, d), cx = Math.min(ci, cs.length - 1);
@@ -1403,6 +1468,28 @@
     renderAvatarUI(); refreshPreview();
     msg('avatar-msg', n + '번 코디를 불러왔어요. 저장을 누르면 게임에 적용돼요.');
   }
+  /* 코디 코드 공유 (24번): 아바타 설정을 글자 코드 하나로 주고받아요 */
+  const encAv = cfg => 'SBX1.' + btoa(JSON.stringify(AV.normalize(cfg))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  function decAv(code) {
+    const raw = String(code || '').trim(); if (!raw.startsWith('SBX1.')) return null;
+    try { const b = raw.slice(5).replace(/-/g, '+').replace(/_/g, '/'); return AV.normalize(JSON.parse(decodeURIComponent(escape(atob(b))))); } catch (e) { return null; }
+  }
+  function wireAvShare() {
+    const cp = $('av-copy'), pa = $('av-paste'); if (!cp || !pa) return;
+    cp.onclick = async () => {
+      const code = encAv(avatar);
+      try { await navigator.clipboard.writeText(code); msg('avatar-msg', '코디 코드를 복사했어요. 친구에게 붙여넣기 하세요.'); }
+      catch (e) { window.prompt('이 코드를 복사하세요', code); }
+    };
+    pa.onclick = () => {
+      const code = window.prompt('받은 코디 코드를 붙여넣으세요 (SBX1. 로 시작)');
+      if (code == null) return;
+      const cfg = decAv(code);
+      if (!cfg) return msg('avatar-msg', '코디 코드가 올바르지 않아요.');
+      avatar = cfg; renderAvatarUI(); refreshPreview();
+      msg('avatar-msg', '코디를 불러왔어요. 저장을 누르면 게임에 적용돼요.');
+    };
+  }
   /* 게임 안에서 저장해 둔 코디(1~5번)로 바꾸기 */
   function openGameAvatar() {
     let box = $('game-av'); if (box) box.remove();
@@ -1540,11 +1627,13 @@
     $('btn-theme').onclick = toggleTheme; applyTheme();
     $('btn-robux-log').onclick = openRobuxLog;
     $('av-save').onclick = saveAvatar;
+    wireAvShare();
     $('av-rand').onclick = randomAvatar;
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
     /* 아바타 배경색 고르기 (17번): 미리보기와 로비 아바타 버튼에 반영 */
     $('av-bg').oninput = e => { avatar.bg = e.target.value; refreshPreview(); };
     $('av-bg').onchange = () => paintAvatarBtn();
+    if ($('av-size')) $('av-size').onchange = e => { avatar.size = +e.target.value; refreshPreview(); };
     /* 종류별로 골라서 해제 (21번) */
     $('av-unequip').onclick = () => {
       const box = document.createElement('div');
@@ -1583,6 +1672,49 @@
         if (error) return toast('비밀번호를 바꾸지 못했어요');
         box.remove(); toast('✅ 비밀번호를 바꿨어요');
       };
+    };
+    /* 버그 신고 (100번): 최근 오류와 기기 정보를 자동으로 함께 보내요 */
+    const ERR_LOG = [];
+    const pushErr = (m, s2) => { ERR_LOG.push({ t: new Date().toISOString(), m: String(m || '').slice(0, 200), s: String(s2 || '').slice(0, 120) }); if (ERR_LOG.length > 20) ERR_LOG.shift(); };
+    addEventListener('error', e => pushErr(e.message, (e.filename || '') + ':' + (e.lineno || 0)));
+    addEventListener('unhandledrejection', e => pushErr('promise: ' + ((e.reason && e.reason.message) || e.reason), ''));
+    $('btn-bug').onclick = () => {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;z-index:95;background:#0a0f1ee6;display:flex;align-items:center;justify-content:center;padding:16px';
+      box.innerHTML = '<div style="background:#1e293b;color:#fff;border-radius:16px;padding:16px;width:min(100%,420px);font-size:14px">'
+        + '<b style="font-size:16px">🐞 버그 신고</b>'
+        + '<div style="opacity:.8;margin:6px 0">무슨 일이 있었는지 짧게 적어 주세요. 기기 정보와 최근 오류는 자동으로 함께 보내요.</div>'
+        + '<textarea id="bug-body" maxlength="500" style="width:100%;height:110px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff;padding:8px;box-sizing:border-box"></textarea>'
+        + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button id="bug-no" style="border:0;border-radius:10px;padding:10px 14px;background:#475569;color:#fff">닫기</button><button id="bug-ok" style="border:0;border-radius:10px;padding:10px 14px;background:#16a34a;color:#fff;font-weight:900">보내기</button></div></div>';
+      hostEl().appendChild(box);
+      const close = () => box.remove();
+      box.querySelector('#bug-no').onclick = close;
+      box.querySelector('#bug-ok').onclick = async () => {
+        const body = box.querySelector('#bug-body').value.trim();
+        if (!body) { toast('내용을 적어 주세요'); return; }
+        const info = { url: location.pathname, game: curGame || null, ua: navigator.userAgent.slice(0, 200), screen: [innerWidth, innerHeight], lowfx: lowFx(), at: new Date().toISOString(), errors: ERR_LOG.slice(-20) };
+        const { error } = await sb.from('bug_reports').insert({ game: curGame || null, body, info });
+        if (error) { toast('보내지 못했어요. 잠시 후 다시 해 주세요'); return; }
+        toast('신고를 보냈어요. 고맙습니다!'); close();
+      };
+    };
+    /* 화질 직접 고르기 (91번): 자동 → 낮음 → 높음 순서로 바꿔요. 다음 게임 실행부터 적용돼요 */
+    const FX_LABEL = { auto: '자동', low: '낮음', high: '높음' };
+    const fxShow = () => { const b = $('btn-fx'); if (b) b.textContent = '🎚️ 화질: ' + FX_LABEL[localStorage.getItem('sablox_fx') || 'auto']; };
+    $('btn-fx').onclick = () => {
+      const cur = localStorage.getItem('sablox_fx') || 'auto';
+      const next = cur === 'auto' ? 'low' : cur === 'low' ? 'high' : 'auto';
+      if (next === 'auto') localStorage.removeItem('sablox_fx'); else localStorage.setItem('sablox_fx', next);
+      fxShow(); toast('화질: ' + FX_LABEL[next] + ' (다음 게임부터 적용돼요)');
+    };
+    fxShow();
+    /* 홈 화면 앱 설치 (PWA): 브라우저가 설치를 허용하면 버튼을 보여줘요 */
+    let installEv = null;
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; const b = $('btn-install'); if (b) b.style.display = ''; });
+    addEventListener('appinstalled', () => { installEv = null; const b = $('btn-install'); if (b) b.style.display = 'none'; });
+    $('btn-install').onclick = async () => {
+      if (!installEv) { toast('아이폰은 공유 버튼에서 "홈 화면에 추가"를 눌러 주세요'); return; }
+      installEv.prompt(); try { await installEv.userChoice; } catch (e) {} installEv = null; $('btn-install').style.display = 'none';
     };
     /* 캐시 정리: 임시 파일을 지우고 새로고침 (로그인은 유지) */
     $('btn-cache').onclick = async () => {
@@ -1875,6 +2007,9 @@
 
   /* 기기 성능 + 연결 상태(느린 망·데이터 절약)로 화질 낮춤 (43·97번) */
   function lowFx() {
+    const o = localStorage.getItem('sablox_fx');
+    if (o === 'low') return true;
+    if (o === 'high') return false;
     const c = navigator.connection || {};
     return (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || /2g|3g/.test(c.effectiveType || '') || !!c.saveData;
   }
