@@ -11,6 +11,7 @@
       else if (d.type === 'sablox-avatar') SBX.setAvatar(d.avatar);
       else if (d.type === 'sablox-flush' && SBX.onFlush) SBX.onFlush();
       else if (d.type === 'sablox-respawn' && SBX.onRespawn) SBX.onRespawn();
+      else if (d.type === 'sablox-replay') { SBX.replay = { meta: d.meta || {}, frames: d.frames || [] }; if (SBX.onReplay) SBX.onReplay(SBX.replay); }
     });
     if (SBX.inFrame) post({ type: 'sablox-ready', game });
     else setTimeout(() => { let s = null; try { s = JSON.parse(localStorage.getItem(game + '_save') || 'null'); } catch (e) { /* 무시 */ } go(s, null); }, 60);
@@ -19,6 +20,13 @@
     try { localStorage.setItem(SBX.game + '_save', JSON.stringify(data)); } catch (e) { /* 용량 */ }
     if (SBX.inFrame) post({ type: 'sablox-save', game: SBX.game, data });
   };
+  /* 장면 기록: SBX.rec(프레임) 으로 상태를 쌓고, 경기 끝에 SBX.recEnd(결과) 를 부르면 저장돼요. 다시보기 때는 SBX.onReplay(fn) 으로 프레임을 받아요. */
+  SBX.isReplay = /[?&]replay=/.test(location.search);
+  const recBuf = [];
+  SBX.recFlush = function () { if (!recBuf.length) return; if (SBX.inFrame && !SBX.isReplay) post({ type: 'sablox-rec-batch', game: SBX.game, frames: recBuf.splice(0) }); else recBuf.length = 0; };
+  SBX.rec = function (frame) { if (SBX.isReplay || !SBX.inFrame) return; recBuf.push(frame); if (recBuf.length >= 20) SBX.recFlush(); };
+  SBX.recEnd = function (meta) { if (SBX.isReplay) return; SBX.recFlush(); if (SBX.inFrame) post({ type: 'sablox-rec-end', game: SBX.game, meta: meta || {} }); };
+  setInterval(SBX.recFlush, 1000);
   SBX.award = n => { if (SBX.inFrame && n > 0) post({ type: 'sablox-award', game: SBX.game, amount: Math.floor(n) }); };
   SBX.fmt = n => { n = Math.floor(n); if (n < 1e4) return String(n); const u = ['', '만', '억', '조', '경']; let i = 0, v = n; while (v >= 1e4 && i < 4) { v /= 1e4; i++; } return (v >= 100 ? Math.floor(v) : v.toFixed(1)) + u[i]; };
   const css = document.createElement('style');

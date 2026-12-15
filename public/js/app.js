@@ -70,6 +70,58 @@
 
   let sb = null, user = null, profile = null, avatar = AV.normalize({}), curGame = null;
   let gameReady = false, readyWatch = null;
+  let recFrames = [], replayMode = false, pendingReplay = null;
+  /* 경기 장면 저장: 내 기록으로 서버에 보관 (게임당 최근 20개) */
+  async function saveReplay(game, meta) {
+    const frames = recFrames; recFrames = [];
+    if (!frames.length || !sb) return;
+    const json = JSON.stringify(frames);
+    if (json.length > 1900000) { toast('🎬 기록이 너무 길어 저장하지 못했어요'); return; }
+    try {
+      const { error } = await sb.rpc('replay_save', { p_game: game, p_room: curRoomCode || '', p_meta: meta || {}, p_frames: frames });
+      if (error) throw error;
+      toast('🎬 경기 장면을 저장했어요 (로비 🎬 다시보기)');
+    } catch (e) { toast('🎬 장면 저장에 실패했어요'); }
+  }
+  async function sendReplay(win, id) {
+    try {
+      const { data, error } = await sb.rpc('replay_get', { p_id: id });
+      const row = !error && data && data[0];
+      if (!row) { toast('🎬 기록을 찾지 못했어요'); return; }
+      win.postMessage({ type: 'sablox-replay', meta: row.meta || {}, frames: row.frames || [] }, '*');
+    } catch (e) { toast('🎬 기록을 불러오지 못했어요'); }
+    pendingReplay = null;
+  }
+  /* 다시보기 목록 */
+  async function openReplays() {
+    if (!user) { toast('로그인 후 볼 수 있어요'); return; }
+    let box = $('replay-list');
+    if (box) box.remove();
+    box = document.createElement('div'); box.id = 'replay-list';
+    box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:50;padding:12px';
+    box.innerHTML = '<div style="background:#1e1b4b;border:1px solid #fff3;border-radius:16px;padding:16px;width:min(94vw,460px);max-height:80vh;overflow:auto;color:#fff">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b>🎬 다시보기</b><button id="rp-x" class="ghost">닫기</button></div>' +
+      '<div id="rp-body" style="margin-top:10px;font-size:14px;display:grid;gap:6px">불러오는 중…</div></div>';
+    document.body.appendChild(box);
+    box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+    box.querySelector('#rp-x').onclick = () => box.remove();
+    const body = box.querySelector('#rp-body');
+    const { data, error } = await sb.rpc('replay_list');
+    if (error) { body.textContent = '목록을 불러오지 못했어요.'; return; }
+    if (!data || !data.length) { body.textContent = '아직 저장된 경기 장면이 없어요. 게임을 끝까지 하면 자동으로 저장돼요.'; return; }
+    body.innerHTML = data.map(r => {
+      const g = GAMES.find(x => x.key === r.game);
+      const when = new Date(r.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const memo = r.meta && r.meta.summary ? escRl(String(r.meta.summary).slice(0, 60)) : '';
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0003;border-radius:10px;padding:8px 10px">' +
+        '<div><b>' + escRl(g ? g.title : r.game) + '</b><div style="font-size:12px;opacity:.75">' + escRl(when) + (memo ? ' · ' + memo : '') + '</div></div>' +
+        '<button data-rid="' + r.id + '" data-game="' + escRl(r.game) + '">▶ 보기</button></div>';
+    }).join('');
+    body.querySelectorAll('button[data-rid]').forEach(b => b.onclick = () => {
+      const g = GAMES.find(x => x.key === b.dataset.game); if (!g) return;
+      box.remove(); launch(g, '', b.dataset.rid);
+    });
+  }
 
   function show(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
@@ -559,7 +611,7 @@
       row.appendChild(tx); row.appendChild(btn); box.appendChild(row);
     });
   }
-  async function launch(g, room) {
+  async function launch(g, room, replayId) {
     if (g.key === 'speeddraw' && user) { try { const { data } = await sb.rpc('sd_ban_status'); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
@@ -571,7 +623,8 @@
     $('btn-ib').classList.add('hidden');
     startPresence();
     mpStart();
-    const frameSrc = `/games/${g.key}.html?v=${Date.now()}` + (pendingRoom ? '&room=' + encodeURIComponent(pendingRoom) : '');
+    replayMode = !!replayId; pendingReplay = replayId || null; recFrames = [];
+    const frameSrc = `/games/${g.key}.html?v=${Date.now()}` + (pendingRoom ? '&room=' + encodeURIComponent(pendingRoom) : '') + (replayId ? '&replay=' + encodeURIComponent(replayId) : '');
     pendingRoom = ''; curRoomCode = ''; updateInvite();
     $('game-frame').src = 'about:blank';
     setTimeout(() => { if (curGame === g.key) $('game-frame').src = frameSrc; }, 1900); // 로고 연출이 끝난 뒤 게임 로딩 시작 (버벅임 방지)
@@ -733,7 +786,9 @@
       try { e.source.postMessage({ type: 'sablox-sd-themes', rows: (r.data || []).map(x => ({ s: Number(x.slot), k: x.kind, u: x.user_id, t: x.theme })) }, '*'); } catch (x) { /* 무시 */ }
     }
     else if (d.type === 'sablox-mp-room' && curGame === 'speeddraw') { const m = String(d.mode || 'm3').replace(/[^a-z0-9]/g, '').slice(0, 6) || 'm3'; if (m !== mpSuffix) { mpSuffix = m; mpInst = 1; mpWant = 1; mpStart(); pingPresence(); } }
-    else if (d.type === 'sablox-ready') { gameReady = true; sendInit(e.source); }
+    else if (d.type === 'sablox-ready') { gameReady = true; sendInit(e.source); if (pendingReplay) sendReplay(e.source, pendingReplay); }
+    else if (d.type === 'sablox-rec-batch' && user && d.game === curGame && !replayMode && Array.isArray(d.frames)) { if (recFrames.length < 60000) recFrames.push(...d.frames.slice(0, 2000)); }
+    else if (d.type === 'sablox-rec-end' && user && d.game === curGame && !replayMode) saveReplay(d.game, d.meta);
     else if (curGame === 'speed' && typeof d.type === 'string' && d.type.indexOf('bw2:') === 0 && d.type !== 'bw2:leaderboard-request' && d.type.slice(-8) === '-request') handleSpeedAdmin(d);
     else if (d.type === 'bw2:leaderboard-request' && user && curGame === 'speed') {
       const sv = d.save || {};
@@ -772,7 +827,7 @@
     else if (d.type === 'sablox-ib-ready' && d.game === curGame) { $('btn-ib').classList.remove('hidden'); }
     else if (d.type === 'sablox-ad-ready' && d.game === curGame) { $('btn-ad').classList.remove('hidden'); }
     else if (d.type === 'sablox-ad-request' && d.game === curGame) { playAd(e.source, d.reqId, d.game); }
-    else if (d.type === 'sablox-award' && user && d.game === curGame) {
+    else if (d.type === 'sablox-award' && user && d.game === curGame && !replayMode) {
       const amt = Math.max(1, Math.min(50, Math.floor(Number(d.amount) || 0)));
       const { data, error } = await sb.rpc('award_robux', { p_game: curGame, p_amount: amt });
       if (!error && data > 0) { profile.robux = (profile.robux || 0) + data; setRobux(); pushRobux(); }
@@ -806,7 +861,7 @@
         e.source.postMessage({ type: 'sablox-rank', game: curGame, rows }, '*');
       }
     }
-    else if (d.type === 'sablox-save' && user && d.game === curGame && d.data) {
+    else if (d.type === 'sablox-save' && user && d.game === curGame && d.data && !replayMode) {
       try {
         if (JSON.stringify(d.data).length > 400000) return;
         await sb.from('game_saves').upsert({ user_id: user.id, game_key: d.game, data: d.data, updated_at: new Date().toISOString() });
@@ -1363,6 +1418,7 @@
     $('av-reset').onclick = () => { avatar = AV.normalize({}); renderAvatarUI(); refreshPreview(); };
     $('btn-back').onclick = leaveGame;
     $('btn-help').onclick = openGameHelp;
+    $('btn-replay').onclick = openReplays;
     $('btn-plus').onclick = openPlus;
     $('btn-ib').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ib-open' }, '*'); } catch (e) { /* 무시 */ } };
     $('btn-ad').onclick = () => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-ad-open' }, '*'); } catch (e) { /* 무시 */ } };
