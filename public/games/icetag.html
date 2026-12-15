@@ -257,6 +257,7 @@ canvas{display:block;width:100%;height:100%}
 
   /* ---------- 상태 ---------- */
   const R = { ph: 'menu', ro: 0, run: 0, t: 60, map: 'town', diff: 'normal', rounds: 3, sec: 60, itSid: '', items: [], mid: 0, mt: '', queue: [], awardedRun: -1 };
+  let rpl = null, recT0 = 0, lastRecT = 0, recInfoSent = false;  // rpl: 다시보기 재생 상태, rec*: 방장 기록 상태
   let online = false, sb = null, ch = null, joinCode = '', lastPos = 0, lastSt = 0, nextTimer = null, itemSeq = 0, itemTimer = 3;
   let myJoinT = 0, reconTries = 0, reconnT = null, leaving = false;
   const ITM = {};
@@ -314,10 +315,13 @@ canvas{display:block;width:100%;height:100%}
   }
   function endGame() {
     R.ph = 'over';
-    sendSt(); showResult();
+    sendSt(); recordFrame(performance.now());
+    const top = Object.values(players).sort((a, b) => b.sc - a.sc)[0];
+    SBX.recEnd({ run: R.run, summary: '🧊 ' + (top ? top.name : '') + ' 1위 · ' + ROSTER.length + '명' });
+    showResult();
   }
   function startGame() {
-    R.run++; R.ro = 0; R.mid = 0; R.mt = '';
+    R.run++; R.ro = 0; R.mid = 0; R.mt = ''; recT0 = 0; recInfoSent = false;
     for (const k in players) players[k].sc = 0;
     const pool = ROSTER.slice();
     R.queue = [];
@@ -417,6 +421,48 @@ canvas{display:block;width:100%;height:100%}
       it: R.itSid, roster: ROSTER, pl, items: R.items.map(i => [i.id, i.type, +i.x.toFixed(2), +i.z.toFixed(2)]), mid: R.mid, mt: R.mt
     } });
   }
+  /* ---------- 기록 · 다시보기 (방장 화면이 전체 위치를 가지고 있어서 방장이 저장해요) ---------- */
+  function recordFrame(now) {
+    if (typeof SBX === 'undefined' || SBX.isReplay) return;
+    if (!recT0) recT0 = now;
+    const pl = {};
+    for (const k in players) { const p = players[k]; pl[k] = [+p.x.toFixed(2), +p.z.toFixed(2), Math.floor(p.sc), p.fz ? 1 : 0, p.it ? 1 : 0]; }
+    const f = { run: R.run, ms: Math.round(now - recT0), ro: R.ro, ph: R.ph, t: +R.t.toFixed(1), it: R.itSid, pl, items: R.items.map(i => [i.id, i.type, +i.x.toFixed(2), +i.z.toFixed(2)]) };
+    if (!recInfoSent) {
+      recInfoSent = true;
+      const names = {}; for (const k in players) names[k] = { name: players[k].name, av: players[k].av || null };
+      f.info = { map: R.map, diff: R.diff, rounds: R.rounds, sec: R.sec, names };
+    }
+    SBX.rec(f);
+  }
+  function replayTick(now) {
+    const seq = rpl.seq, el = now - rpl.t0;
+    let i = 0; while (i < seq.length - 1 && seq[i + 1].ms <= el) i++;
+    const f = seq[i];
+    R.ro = f.ro; R.ph = f.ph; R.t = f.t; R.itSid = f.it;
+    for (const k in f.pl) { const p = players[k], v = f.pl[k]; if (!p) continue; p.x = v[0]; p.z = v[1]; p.sc = v[2]; p.fz = !!v[3]; p.it = !!v[4]; }
+    const keep = new Set();
+    for (const [id, type, x, z] of f.items) {
+      keep.add(id);
+      if (!ITM[id]) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), itemMats[type] || itemMats.shield); m.position.set(x, 1, z); scene.add(m); ITM[id] = m; }
+    }
+    for (const id in ITM) if (!keep.has(+id)) { scene.remove(ITM[id]); delete ITM[id]; }
+    if (!rpl.done && el >= seq[seq.length - 1].ms + 800) { rpl.done = true; R.ph = 'over'; showResult(); }
+  }
+  SBX.onReplay = function (r) {
+    const meta = (r && r.meta) || {};
+    const seq = ((r && r.frames) || []).filter(f => f && f.run === meta.run && typeof f.ms === 'number');
+    const first = seq.find(f => f.info); if (!first || !seq.length) return;
+    online = false; rpl = null;
+    $('panel').classList.add('hide');
+    clearPlayers(false);
+    buildMap(first.info.map);
+    Object.assign(R, { map: first.info.map, diff: first.info.diff, rounds: first.info.rounds, sec: first.info.sec, run: 0 });
+    const sids = Object.keys(first.info.names);
+    ROSTER = sids.slice();
+    sids.forEach((sid, i) => addPlayer(sid, first.info.names[sid].name, first.info.names[sid].av, false, i));
+    rpl = { seq, t0: performance.now(), done: false };
+  };
   function onPos(p) {
     if (!p || p.s === mySid) return;
     const q = players[p.s]; if (q) { q.x = p.x; q.z = p.z; }
@@ -608,15 +654,16 @@ canvas{display:block;width:100%;height:100%}
     const mine = me();
     const rows = list.map((p, i) => '<div class="who"><span>' + (i + 1) + '. ' + p.name + (p.sid === mySid ? ' (나)' : '') + '</span><span>' + Math.floor(p.sc) + '점</span></div>').join('');
     const reward = mine ? Math.max(0, Math.min(50, Math.floor(mine.sc / 5))) : 0;
-    if (R.awardedRun !== R.run) { R.awardedRun = R.run; if (reward > 0) SBX.award(reward); }
+    if (!SBX.isReplay && R.awardedRun !== R.run) { R.awardedRun = R.run; if (reward > 0) SBX.award(reward); }
     let btns;
-    if (!online) btns = '<button id="go" class="big">다시 하기</button><button id="lv" class="big gh">메뉴로</button>';
+    if (SBX.isReplay) btns = '<span>다시보기가 끝났어요</span><button id="lv" class="big gh">닫기</button>';
+    else if (!online) btns = '<button id="go" class="big">다시 하기</button><button id="lv" class="big gh">메뉴로</button>';
     else if (amHost()) btns = '<button id="go" class="big" ' + (ROSTER.length < 2 ? 'disabled' : '') + '>다시 하기</button><button id="lv" class="big gh">나가기</button>';
     else btns = '<span>방장이 다시 시작할 때까지 기다려요</span><button id="lv" class="big gh">나가기</button>';
     bindSettings('<b style="font-size:22px">🏁 얼음땡 끝!</b><div class="list">' + rows + '</div>' +
       '<span>내 점수 ' + (mine ? Math.floor(mine.sc) : 0) + '점' + (reward ? ' · 로벅스 약 R$ ' + reward + ' 지급 요청' : '') + '</span>' + btns);
     if ($('go')) $('go').onclick = () => { if (!online) { R.ph = 'play'; startGame(); } else if (amHost() && ROSTER.length >= 2) startGame(); };
-    $('lv').onclick = () => { if (online) leaveRoom(); else showMenu(); };
+    $('lv').onclick = () => { if (SBX.isReplay) $('panel').classList.add('hide'); else if (online) leaveRoom(); else showMenu(); };
   }
   let lastBuffs = '', lastHud = '';
   function updHud() {
@@ -657,10 +704,11 @@ canvas{display:block;width:100%;height:100%}
   let last = performance.now(), shake = 0;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (R.ph === 'play' && amHost()) hostTick(dt);
-    localMove(dt);
+    if (R.ph === 'play' && amHost() && !rpl) hostTick(dt);
+    if (rpl) replayTick(now); else localMove(dt);
     if (online && ch && now - lastPos > SEND_POS) { lastPos = now; sendPos(); }
     if (online && ch && amHost() && now - lastSt > SEND_ST) { lastSt = now; sendSt(); }
+    if (online && amHost() && !rpl && (R.ph === 'play' || R.ph === 'between') && now - lastRecT > 200) { lastRecT = now; recordFrame(now); }
     updParts(dt);
     for (const k in players) {
       const p = players[k]; if (!p.g) continue;
