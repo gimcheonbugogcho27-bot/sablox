@@ -1323,6 +1323,37 @@
     renderAvatarUI(); refreshPreview();
     msg('avatar-msg', n + '번 코디를 불러왔어요. 저장을 누르면 게임에 적용돼요.');
   }
+  /* 게임 안에서 저장해 둔 코디(1~5번)로 바꾸기 */
+  function openGameAvatar() {
+    let box = $('game-av'); if (box) box.remove();
+    box = document.createElement('div'); box.id = 'game-av';
+    box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:70;padding:12px';
+    box.innerHTML = '<div style="background:#1e1b4b;border:1px solid #fff3;border-radius:16px;padding:16px;width:min(94vw,380px);color:#fff">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b>👕 아바타 바꾸기</b><button id="gav-x" class="ghost">닫기</button></div>' +
+      '<p style="font-size:13px;opacity:.8;line-height:1.5">저장해 둔 코디를 고르면 지금 게임과 내 계정 아바타가 함께 바뀌어요.</p>' +
+      '<div id="gav-list" style="display:grid;gap:8px;margin-top:8px">불러오는 중…</div></div>';
+    document.body.appendChild(box);
+    box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+    box.querySelector('#gav-x').onclick = () => box.remove();
+    loadPresets().then(() => {
+      const list = box.querySelector('#gav-list'); list.innerHTML = '';
+      [1, 2, 3, 4, 5].forEach(n => {
+        const ok = !!presets[n];
+        const b = document.createElement('button'); b.className = 'ghost'; b.disabled = !ok;
+        b.textContent = n + '번 코디' + (ok ? '' : ' (비어 있음)');
+        b.onclick = () => applyPresetInGame(n, box);
+        list.appendChild(b);
+      });
+    });
+  }
+  async function applyPresetInGame(n, box) {
+    const cfg = AV.normalize(presets[n]); if (!cfg) return;
+    avatar = cfg;
+    try { if (sb && user) await sb.from('avatars').upsert({ user_id: user.id, config: avatar, updated_at: new Date().toISOString() }); } catch (e) { /* 다음에 다시 */ }
+    try { $('game-frame').contentWindow.postMessage({ type: 'sablox-avatar', avatar: cfg, name: (profile && profile.display_name) || '' }, '*'); } catch (e) { /* 무시 */ }
+    paintAvatarBtn(); box.remove();
+    toast('👕 ' + n + '번 코디로 바꿨어요');
+  }
   function randomAvatar() {
     AV.KEYS.forEach(k => { avatar[k] = Math.random() < 0.7 ? AV.randomItem(k, owned) : null; });
     avatar.skin = AV.SKINS[Math.floor(Math.random() * AV.SKINS.length)];
@@ -1434,6 +1465,7 @@
     $('btn-back').onclick = leaveGame;
     if ($('lg-eye')) $('lg-eye').onclick = () => { const p = $('lg-pass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('lg-eye').textContent = show ? '🙈' : '👁'; $('lg-eye').title = show ? '비밀번호 숨기기' : '비밀번호 보기'; $('lg-eye').setAttribute('aria-label', $('lg-eye').title); };
     $('btn-help').onclick = openGameHelp;
+    $('btn-game-av').onclick = openGameAvatar;
     $('btn-replay').onclick = openReplays;
     $('btn-nick').onclick = async () => {
       if (!user) return;

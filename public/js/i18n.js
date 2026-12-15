@@ -95,6 +95,10 @@
   add('버튼과 클릭으로 아이템 고르기 · 런웨이에서 포즈·회전 버튼', 'Pick items with buttons and clicks · pose and turn buttons on the runway', 'ボタンとクリックでアイテムを選ぶ · ランウェイでポーズ・回転ボタン', 'Elige prendas con botones y clics · botones de pose y giro en la pasarela');
   add('화면 버튼으로 고르기', 'Pick with the on-screen buttons', '画面のボタンで選ぶ', 'Elige con los botones de pantalla');
   add('자동 로그인 (이 기기에 계속 로그인)', 'Stay logged in on this device', 'ログイン状態を保つ（この端末）', 'Mantener sesión en este dispositivo');
+  /* 게임 아바타 (추가) */
+  add('👕 아바타 바꾸기', '👕 Change avatar', '👕 アバターを変更', '👕 Cambiar avatar');
+  add('저장해 둔 코디를 고르면 지금 게임과 내 계정 아바타가 함께 바뀌어요.', 'Pick a saved outfit and your avatar changes in this game and on your account.', '保存したコーデを選ぶと、このゲームとアカウントのアバターが変わります。', 'Elige un conjunto guardado y tu avatar cambiará en este juego y en tu cuenta.');
+  add('비어 있음', 'empty', '空き', 'vacío');
   /* 로그인·공통 */
   add('SABLOX에 로그인', 'Log in to SABLOX', 'SABLOXにログイン', 'Inicia sesión en SABLOX');
   add('로그인', 'Log in', 'ログイン', 'Entrar');
