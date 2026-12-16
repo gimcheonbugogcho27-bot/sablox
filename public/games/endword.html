@@ -308,6 +308,14 @@
     if (s && typeof s === 'object') save = Object.assign(save, s);
     saveStats();
     showMenu();
+    // 로비 탁자에서 넘어온 경우: 바로 AI 대결이나 친구 방으로 들어가요
+    const Q = new URLSearchParams(location.search);
+    if (Q.get('t') === '10' || Q.get('t') === '20') $('tm').value = Q.get('t');
+    if (Q.get('mode') === 'ai') { $('mkAi').click(); }
+    else if (Q.get('lr')) {
+      limitMs = (+$('tm').value || 20) * 1000;
+      connect(String(Q.get('lr')).replace(/[^A-Za-z0-9]/g, '').slice(0, 6), Q.get('host') === '1');
+    }
   });
 })();
 </script>
