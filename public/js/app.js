@@ -1082,8 +1082,12 @@
     box.querySelector('#gm-respawn').onclick = () => { close(); respawn(); toast('리스폰했어요'); };
     const list = box.querySelector('#gm-list'), count = box.querySelector('#gm-count');
     if (!sb || !user) { count.textContent = '🟢 로그인하면 서버 사람을 볼 수 있어요'; return; }
-    const { data, error } = await sb.rpc('server_members');
-    if (error || !Array.isArray(data)) { count.textContent = '🟢 서버 사람을 불러오지 못했어요'; return; }
+    let res;
+    try {
+      res = await Promise.race([sb.rpc('server_members'), new Promise(r => setTimeout(() => r({ data: null, error: 'timeout' }), 8000))]);
+    } catch (err) { res = { data: null, error: err }; }
+    const { data, error } = res || {};
+    if (error || !Array.isArray(data)) { count.textContent = '🟢 서버 사람을 불러오지 못했어요 (메뉴를 다시 열어 주세요)'; return; }
     count.textContent = '🟢 지금 서버에 있는 사람 ' + data.length + '명';
     const gname = k => { const g = GAMES.find(x => x.key === k); return g ? g.title : (k ? k : '로비'); };
     list.innerHTML = data.map(m => '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;margin:3px 0;background:#0f172a"><span>' + escRl(m.display_name || m.username) + '</span><span style="opacity:.8;font-size:12px">' + escRl(gname(m.game)) + '</span></div>').join('') || '<div style="text-align:center;opacity:.7;padding:10px">아무도 없어요</div>';
