@@ -286,7 +286,7 @@
   let others = {};            // 다른 사람 캐릭터 {sid: {obj, x, z, r}}
   const me = { x: 0, z: 20, r: 0, y: 0 };
   let meObj = null, camX = 0, camZ = 0, camInit = false;
-  let myScore = 0, left = 0, total = 0, endAt = 0, board = [];
+  let myScore = 0, myCnt = 0, left = 0, total = 0, endAt = 0, board = [];
   let lastPos = 0, moved = false, tickN = 0, lastT = performance.now();
   let hostTimer = null;
   // 방장(또는 혼자 연습) 전용: 보물과 참가자 위치는 여기서만 계산해요
@@ -358,14 +358,14 @@
     }
     best.got = true; left--;
     if (best.obj) { scene.remove(best.obj); best.obj = null; }
-    p.score += best.v;
+    p.score += best.v; p.cnt = (p.cnt || 0) + 1;
     const msg = { t: 'got', sid, name: p.name, v: best.v, left };
     if (role !== 'solo') sendAll(msg);
     onGot(msg);
     if (left <= 0) hostEnd();
   }
   function boardList() {
-    return Object.keys(hostPlayers).map(sid => ({ sid, name: hostPlayers[sid].name, score: hostPlayers[sid].score }))
+    return Object.keys(hostPlayers).map(sid => ({ sid, name: hostPlayers[sid].name, score: hostPlayers[sid].score, cnt: hostPlayers[sid].cnt || 0 }))
       .sort((a, b) => b.score - a.score);
   }
   function hostTick() {
@@ -379,13 +379,13 @@
     Object.keys(pres).forEach(sid => {
       const m = pres[sid]; if (m.role !== 'player') return;
       const o = others[sid];
-      hostPlayers[sid] = { x: o ? o.x : rnd(-MAP_X + 10, MAP_X - 10), z: o ? o.z : rnd(-MAP_Z + 10, MAP_Z - 10), name: m.name, score: 0, lv: -1 };
+      hostPlayers[sid] = { x: o ? o.x : rnd(-MAP_X + 10, MAP_X - 10), z: o ? o.z : rnd(-MAP_Z + 10, MAP_Z - 10), name: m.name, score: 0, cnt: 0, lv: -1 };
     });
     setupTreasures(treasureN);
     const end = Date.now() + matchMs;
     sendAll({ t: 'start', ms: matchMs, total: treasures.length });
     startLocal(end, treasures.length);
-    hostPlayers[mySid] = { x: me.x, z: me.z, name: myName, score: 0, lv: -1 };
+    hostPlayers[mySid] = { x: me.x, z: me.z, name: myName, score: 0, cnt: 0, lv: -1 };
     tickN = 0; hostTimer = setInterval(hostTick, 400);
   }
   function hostEnd() {
@@ -398,7 +398,7 @@
 
   /* ---------- 공통 로직 ---------- */
   function startLocal(end, n) {
-    phase = 'play'; endAt = end; total = n; left = n; myScore = 0; board = [];
+    phase = 'play'; endAt = end; total = n; left = n; myScore = 0; myCnt = 0; board = [];
     if (role !== 'none') {
       for (let i = 0; i < 80; i++) { me.x = rnd(-MAP_X + 10, MAP_X - 10); me.z = rnd(-MAP_Z + 10, MAP_Z - 10); if (!blockedAt(me.x, me.z, 1)) break; }
       lastPos = 0;
@@ -408,7 +408,7 @@
   }
   function onGot(d) {
     left = d.left;
-    if (d.sid === mySid) { myScore += d.v; toast('🪙 보물 +' + d.v + '점!'); }
+    if (d.sid === mySid) { myScore += d.v; myCnt++; toast('🪙 보물 +' + d.v + '점!'); }
     updateHud();
   }
   function onBoard(list) { board = list; updateHud(); }
@@ -423,14 +423,15 @@
       else if (myScore > 0) stars = 1;
       save.stars += stars; save.played++; saveNow();
     }
-    $('ovT').textContent = '⏰ 끝!';
-    if (role === 'host') {
-      $('ovS').innerHTML = list.slice(0, 5).map((x, i) => (i + 1) + '등 ' + x.name + ' · ' + x.score + '점').join('<br>') + '<br><br>내 점수 ' + myScore + '점 · ⭐ +' + stars + ' 별점';
-    } else if (role === 'solo') {
-      $('ovS').innerHTML = '점수 ' + myScore + '점 · 보물 ' + (total - left) + '/' + total + '개';
-    } else {
-      $('ovS').innerHTML = (rank > 0 ? rank + '등 · ' : '') + '점수 ' + myScore + '점<br>⭐ +' + stars + ' 별점 받았어요';
-    }
+    $('ovT').textContent = '🏁 끝! 리더보드';
+    const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const medal = i => ['🥇', '🥈', '🥉'][i] || (i + 1) + '등';
+    const rows = list.map((x, i) => '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;margin:4px 0;background:' + (x.sid === mySid ? '#4f46e5' : '#0f172a') + '"><span>' + medal(i) + ' ' + esc(x.name) + '</span><span>' + x.score + '점 · 보물 ' + (x.cnt || 0) + '개</span></div>').join('');
+    let summary;
+    if (role === 'solo') summary = '내 점수 ' + myScore + '점 · 보물 ' + myCnt + '개';
+    else summary = (rank > 0 ? rank + '등 · ' : '') + '내 점수 ' + myScore + '점 · 보물 ' + myCnt + '개 · ⭐ +' + stars;
+    $('ovS').style.cssText = 'max-height:52vh;overflow:auto;text-align:left;margin:8px 0;line-height:1.5';
+    $('ovS').innerHTML = '<div style="font-weight:800;text-align:center;margin-bottom:6px">' + summary + '</div>' + (rows || '<div style="text-align:center">참가자가 없었어요</div>');
     $('over').classList.add('on');
   }
   function sendAll(p) { if (ch) ch.send({ type: 'broadcast', event: 'g', payload: Object.assign({ sid: mySid }, p) }); }
@@ -505,7 +506,7 @@
     role = 'solo'; phase = 'wait'; roomCode = '';
     setupTreasures(treasureN);
     startLocal(Date.now() + matchMs, treasures.length);
-    hostPlayers = { [mySid]: { x: me.x, z: me.z, name: myName, score: 0, lv: -1 } };
+    hostPlayers = { [mySid]: { x: me.x, z: me.z, name: myName, score: 0, cnt: 0, lv: -1 } };
     tickN = 0; hostTimer = setInterval(hostTick, 400);
   }
   function showLobby() {
