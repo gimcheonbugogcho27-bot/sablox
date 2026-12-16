@@ -7,6 +7,7 @@
     { key: 'snow', title: '❄️ 4반의 눈게임', desc: '눈 내리는 마을에서 친구들과 눈싸움 대전! 방 코드로 모여 팀전까지 (3D)' },
     { key: 'speeddraw', title: '스피드 드로우', desc: '같은 주제를 제한 시간 안에 그리고, 서로 별점 투표로 겨루는 멀티플레이 그림 게임' },
     { key: 'chess', title: '♟️ 체스', desc: '방 코드로 같은 반 친구와 시간 제한 대결, 또는 Gemini AI와 두기 (이기면 별점)' },
+    { key: 'endword', title: '🔤 끝말잇기', desc: '친구와 번갈아 낱말 잇기 (두음법칙 적용), 또는 Gemini AI와 겨루기. 턴 시간 제한, 이기면 별점' },
     { key: 'speed', title: '스피드 키보드 탈출 3D', desc: '키보드를 누르며 탈출하기' },
     { key: 'egg', title: '게란을 훔치다', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
     { key: 'rivals', title: 'RIVALS 3D', desc: '라운드형 3D 대결' },
@@ -866,6 +867,18 @@
         if (r.ok) out = { ok: true, scene: await r.json() };
       } catch (err) { /* 실패하면 게임 안의 내장 장면을 써요 */ }
       try { fr.contentWindow.postMessage({ type: 'sablox-scene-result', reqId: d.reqId, ok: out.ok, scene: out.scene }, '*'); } catch (err) { /* 무시 */ }
+      return;
+    }
+    if (d.type === 'sablox-endword-api') {
+      // 끝말잇기: 낱말 확인·AI 낱말은 서버(Gemini)에서 처리하고, 로그인 토큰을 붙여 중계해요
+      let out = { ok: false, data: null };
+      try {
+        const { data: ss } = await sb.auth.getSession();
+        const tok = ss && ss.session ? ss.session.access_token : '';
+        const r = await fetch('/api/endword', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (tok || '') }, body: JSON.stringify(d.body || {}) });
+        if (r.ok) out = { ok: true, data: await r.json() };
+      } catch (err) { /* 실패하면 게임이 다시 시도하라고 알려요 */ }
+      try { e.source.postMessage({ type: 'sablox-endword-api-result', reqId: d.reqId, ok: out.ok, data: out.data }, '*'); } catch (err) { /* 무시 */ }
       return;
     }
     if (d.type === 'sablox-chess-move') {
