@@ -16,6 +16,7 @@
   .tpanel.on{display:block}
   .tpanel .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:8px 0}
   .tpanel input[type=checkbox]{width:auto}
+  .fbtn{position:absolute;right:20px;z-index:9;width:64px;height:64px;border-radius:50%;border:0;background:#0ea5e9cc;color:#fff;font-weight:900;font-size:22px;display:none;touch-action:none;user-select:none}
   .tpanel input{font-size:16px;padding:8px;border-radius:10px;border:0;width:120px;text-align:center}
   #over{position:absolute;inset:0;z-index:40;background:#000b;display:none;align-items:center;justify-content:center}
   #over.on{display:flex}
@@ -61,6 +62,8 @@
   <div class="row"><button class="btn x" id="aClose">닫기</button></div>
 </div>
 
+<button id="flyUp" class="fbtn" style="bottom:130px">⬆</button>
+<button id="flyDn" class="fbtn" style="bottom:204px">⬇</button>
 <button id="admBtn" class="btn o" style="position:absolute;right:10px;top:10px;z-index:9;display:none;padding:8px 12px">⚙️ 관리자</button>
 
 <div id="over"><div>
@@ -161,6 +164,7 @@
   let phase = 'menu';         // menu | wait | play | end
   let treasureN = DEF_T;      // 방장이 입력한 보물 개수
   let diff = 1, fly = false, noclip = false;   // 관리자 설정
+  const flyHold = { up: false, dn: false };     // 휴대폰 위/아래 버튼
   let pres = {};              // 방 참가자 목록 {sid: {name, av, role}}
   let others = {};            // 다른 사람 캐릭터 {sid: {obj, x, z, r}}
   const me = { x: 0, z: 20, r: 0, y: 0 };
@@ -435,8 +439,9 @@
     const inp = localIn();
     const K = SBX.keys || {};
     const flying = isKimji && fly, nc = isKimji && noclip;
+    $('flyUp').style.display = $('flyDn').style.display = flying ? 'block' : 'none';
     if (Math.hypot(inp.x, inp.z) > 0.01) { me.x += inp.x * SPD * dt; me.z += inp.z * SPD * dt; me.r = Math.atan2(inp.x, inp.z); moved = true; }
-    if (flying) { const v = (K.KeyQ ? 1 : 0) - (K.KeyE ? 1 : 0); me.y = clamp(me.y + v * SPD * dt, 0, 80); if (v) moved = true; } else me.y = 0;
+    if (flying) { const v = ((K.KeyQ || flyHold.up) ? 1 : 0) - ((K.KeyE || flyHold.dn) ? 1 : 0); me.y = clamp(me.y + v * SPD * dt, 0, 80); if (v) moved = true; } else me.y = 0;
     if (!nc) { me.x = clamp(me.x, -MAP_X + PR, MAP_X - PR); me.z = clamp(me.z, -MAP_Z + PR, MAP_Z - PR); }
     meObj.position.set(me.x, me.y, me.z); meObj.rotation.y = me.r;
     if (hostPlayers[mySid]) { hostPlayers[mySid].x = me.x; hostPlayers[mySid].z = me.z; }
@@ -517,6 +522,12 @@
   $('cFly').onchange = () => { fly = $('cFly').checked; };
   $('cNoclip').onchange = () => { noclip = $('cNoclip').checked; };
   $('tpGo').onclick = teleportToSelected;
+  [['flyUp', 'up'], ['flyDn', 'dn']].forEach(([id, k]) => {
+    const el = $(id);
+    el.addEventListener('pointerdown', e => { flyHold[k] = true; el.setPointerCapture(e.pointerId); e.preventDefault(); });
+    const off = () => { flyHold[k] = false; };
+    el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
+  });
   $('bJoin').onclick = joinRoom;
   $('bSolo').onclick = startSolo;
   $('bStart').onclick = hostStart;
