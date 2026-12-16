@@ -199,7 +199,7 @@
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2, 6), trunkMat); trunk.position.y = 1; g.add(trunk);
     const top = new THREE.Mesh(new THREE.ConeGeometry(2, 4.5, 8), treeMat); top.position.y = 4; g.add(top);
     g.position.set(rnd(-MAP_X + 4, MAP_X - 4), 0, rnd(-MAP_Z + 4, MAP_Z - 4));
-    OBS.push({ x: g.position.x, z: g.position.z, r: 1.2 });
+    OBS.push({ x: g.position.x, z: g.position.z, r: 2.0 });
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     scene.add(g);
   }
@@ -207,7 +207,7 @@
     const rr = rnd(0.9, 2.1);
     const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rr), rockMat);
     r.position.set(rnd(-MAP_X + 3, MAP_X - 3), 0.5, rnd(-MAP_Z + 3, MAP_Z - 3));
-    OBS.push({ x: r.position.x, z: r.position.z, r: rr * 1.0 });
+    OBS.push({ x: r.position.x, z: r.position.z, r: rr * 1.2 });
     r.castShadow = true; scene.add(r);
   }
   // 경계 울타리
