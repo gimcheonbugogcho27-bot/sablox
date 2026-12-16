@@ -309,10 +309,29 @@
   // 빨간 보물 표시: kimjiyoo0412 계정에만 보여요
   function addVis(t) {
     const g = new THREE.Group();
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10), new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.6 }));
-    orb.position.y = 0.05; g.add(orb);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4, 6), new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.35 }));
-    beam.position.y = 0.8; g.add(beam);
+    const chest = new THREE.Group();   // 땅에 반쯤 묻혀 흔들리는 보물상자
+    const red = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45, emissive: 0x7f1d1d, emissiveIntensity: 0.35 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.75, roughness: 0.25, emissive: 0x854d0e, emissiveIntensity: 0.3 });
+    const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; chest.add(m); return m; };
+    add(new THREE.BoxGeometry(1.4, 0.7, 0.95), red, 0, 0.35, 0);                 // 몸통
+    add(new THREE.BoxGeometry(1.48, 0.3, 1.04), red, 0, 0.85, 0);                // 뚜껑
+    add(new THREE.BoxGeometry(1.5, 0.08, 1.06), gold, 0, 0.72, 0);               // 가로 금띠
+    add(new THREE.BoxGeometry(0.14, 1.0, 1.0), gold, -0.45, 0.5, 0);             // 세로 금띠 (왼쪽)
+    add(new THREE.BoxGeometry(0.14, 1.0, 1.0), gold, 0.45, 0.5, 0);              // 세로 금띠 (오른쪽)
+    add(new THREE.BoxGeometry(0.26, 0.3, 0.12), gold, 0, 0.6, 0.53);             // 자물쇠
+    chest.position.y = -0.15;
+    g.add(chest);
+    // 주변을 도는 반짝이
+    const spark = new THREE.Group();
+    for (let k = 0; k < 4; k++) {
+      const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), new THREE.MeshStandardMaterial({ color: 0xfff7ae, emissive: 0xfacc15, emissiveIntensity: 1 }));
+      const ang = k * Math.PI / 2; sp.position.set(Math.cos(ang) * 1.1, 1.5, Math.sin(ang) * 1.1); spark.add(sp);
+    }
+    g.add(spark);
+    // 은은한 빛무리
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(1.3, 14, 10), new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.12, depthWrite: false }));
+    halo.position.y = 0.6; g.add(halo);
+    g.userData.spark = spark;
     g.position.set(t.x, 0, t.z); scene.add(g); t.obj = g;
   }
   function setupTreasures(n) {
@@ -584,7 +603,8 @@
     // 보물은 땅에 반쯤 묻혀 있고, 관리자에게는 가까이 갈 때만 보여요
     treasures.forEach(t => {
       if (!t.obj || t.got) return;
-      t.obj.children[0].position.y = 0.05 + Math.sin(now / 300 + t.x) * 0.04;
+      t.obj.children[0].position.y = -0.15 + Math.sin(now / 300 + t.x) * 0.05;
+      t.obj.userData.spark.rotation.y = now / 700;
       t.obj.visible = Math.hypot(t.x - me.x, t.z - me.z) < 22;
     });
 
