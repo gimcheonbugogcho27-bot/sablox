@@ -102,7 +102,7 @@
   const treeMat = new THREE.MeshStandardMaterial({ color: '#2f7d3a', roughness: 0.9 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#7a4f2a' });
   const rockMat = new THREE.MeshStandardMaterial({ color: '#9ca3af', roughness: 0.95 });
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 300; i++) {
     const g = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2, 6), trunkMat); trunk.position.y = 1; g.add(trunk);
     const top = new THREE.Mesh(new THREE.ConeGeometry(2, 4.5, 8), treeMat); top.position.y = 4; g.add(top);
@@ -110,7 +110,7 @@
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     scene.add(g);
   }
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 110; i++) {
     const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rnd(0.8, 1.8)), rockMat);
     r.position.set(rnd(-MAP_X + 3, MAP_X - 3), 0.5, rnd(-MAP_Z + 3, MAP_Z - 3));
     r.castShadow = true; scene.add(r);
@@ -173,10 +173,10 @@
   // 빨간 보물 표시: kimjiyoo0412 계정에만 보여요
   function addVis(t) {
     const g = new THREE.Group();
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.8 }));
-    orb.position.y = 1.2; g.add(orb);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.45 }));
-    beam.position.y = 6; g.add(beam);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10), new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.6 }));
+    orb.position.y = 0.7; g.add(orb);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4, 6), new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.35 }));
+    beam.position.y = 2; g.add(beam);
     g.position.set(t.x, 0, t.z); scene.add(g); t.obj = g;
   }
   function setupTreasures(n) {
@@ -441,7 +441,7 @@
       o.obj.rotation.y = o.r;
     });
     // 빨간 보물 위아래 움직임
-    treasures.forEach(t => { if (t.obj && !t.got) t.obj.children[0].position.y = 1.2 + Math.sin(now / 300 + t.x) * 0.2; });
+    treasures.forEach(t => { if (t.obj && !t.got) t.obj.children[0].position.y = 0.7 + Math.sin(now / 300 + t.x) * 0.15; });
 
     // 카메라: 내 캐릭터를 뒤에서 따라가요
     if (!camInit) { camX = me.x; camZ = me.z; camInit = true; }
