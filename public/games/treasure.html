@@ -81,7 +81,7 @@
 
   /* ---------- 상수 ---------- */
   const HOST_NAME = 'kimjiyoo0412';          // 방 만들기와 빨간 보물 표시는 이 계정만
-  const MAP_X = 95, MAP_Z = 70, PR = 1.1, SPD = 12;
+  const MAP_X = 220, MAP_Z = 160, PR = 1.1, SPD = 12;
   const MATCH_MS = 150000, GRAB_R = 5, MAX_T = 60, DEF_T = 10;
   const TIERS = [{ v: 5, w: 0.1 }, { v: 3, w: 0.3 }, { v: 1, w: 0.6 }];   // 금 · 은 · 동
   const RANK_STARS = [5, 3, 2];
@@ -104,14 +104,14 @@
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#bde3ff'); scene.fog = new THREE.Fog('#bde3ff', 140, 330);
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 500);
+  scene.background = new THREE.Color('#bde3ff'); scene.fog = new THREE.Fog('#bde3ff', 200, 540);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 700);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x4d7a3a, 0.95));
   const sun = new THREE.DirectionalLight(0xfff1d0, 1.1);
   sun.position.set(60, 120, 40); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -120; sun.shadow.camera.right = 120; sun.shadow.camera.top = 100; sun.shadow.camera.bottom = -100;
-  sun.shadow.camera.far = 320; sun.shadow.bias = -0.0005;
+  sun.shadow.camera.left = -230; sun.shadow.camera.right = 230; sun.shadow.camera.top = 170; sun.shadow.camera.bottom = -170;
+  sun.shadow.camera.far = 460; sun.shadow.bias = -0.0005;
   scene.add(sun);
 
   // 장애물 목록 (나무, 바위, 집, 언덕, 연못은 걸어서 통과할 수 없어요)
@@ -146,6 +146,7 @@
   const rim = new THREE.Mesh(new THREE.CylinderGeometry(15.5, 15.5, 0.3, 40), new THREE.MeshStandardMaterial({ color: '#d6d3c4', roughness: 1 }));
   rim.position.set(pondX, 0.15, pondZ); rim.receiveShadow = true; scene.add(rim);
   OBS.push({ x: pondX, z: pondZ, r: 14.2 });
+  OBS.push({ x: 30, z: 95, r: 16.2 });
   const water = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 0.35, 40), new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.2, metalness: 0.1 }));
   water.position.set(pondX, 0.2, pondZ); scene.add(water);
 
@@ -171,7 +172,7 @@
 
   // 꽃밭 (작은 색 점 무더기)
   const flowerCols = [0xf472b6, 0xfacc15, 0xffffff, 0xa78bfa, 0xfb7185];
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 120; i++) {
     const cx = rnd(-MAP_X + 6, MAP_X - 6), cz = rnd(-MAP_Z + 6, MAP_Z - 6);
     if (Math.hypot(cx - pondX, cz - pondZ) < 18) continue;
     const col = flowerCols[i % flowerCols.length];
@@ -190,26 +191,71 @@
     c.position.set(rnd(-MAP_X, MAP_X), rnd(55, 75), rnd(-MAP_Z, MAP_Z)); scene.add(c);
   }
 
-  // 장식: 나무와 바위
-  const treeMat = new THREE.MeshStandardMaterial({ color: '#2f7d3a', roughness: 0.9 });
+  // 바이옴 구역: 동쪽 사막, 북쪽 설원, 남서쪽 늪, 서쪽 산지, 나머지는 숲
+  const ZONES = [
+    { x: 165, z: 0, w: 100, d: 320, c: '#e8c872', name: 'sand' },
+    { x: 0, z: -130, w: 440, d: 60, c: '#eef6ff', name: 'snow' },
+    { x: -165, z: 100, w: 110, d: 120, c: '#5f7f3a', name: 'swamp' },
+    { x: -185, z: -90, w: 70, d: 140, c: '#8b8078', name: 'mountain' }
+  ];
+  ZONES.forEach(zn => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(zn.w, zn.d), new THREE.MeshStandardMaterial({ color: zn.c, roughness: 1 }));
+    m.rotation.x = -Math.PI / 2; m.position.set(zn.x, 0.02, zn.z); m.receiveShadow = true; scene.add(m);
+  });
+  const biomeAt = (x, z) => {
+    for (const zn of ZONES) if (Math.abs(x - zn.x) <= zn.w / 2 && Math.abs(z - zn.z) <= zn.d / 2) return zn.name;
+    return 'forest';
+  };
+  const place = (x, z, obj, r) => {
+    obj.position.set(x, 0, z);
+    obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(obj);
+    if (r) OBS.push({ x, z, r });
+  };
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#7a4f2a' });
+  const treeMat = new THREE.MeshStandardMaterial({ color: '#2f7d3a', roughness: 0.9 });
+  const snowTopMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 });
   const rockMat = new THREE.MeshStandardMaterial({ color: '#9ca3af', roughness: 0.95 });
-  for (let i = 0; i < 300; i++) {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2, 6), trunkMat); trunk.position.y = 1; g.add(trunk);
-    const top = new THREE.Mesh(new THREE.ConeGeometry(2, 4.5, 8), treeMat); top.position.y = 4; g.add(top);
-    g.position.set(rnd(-MAP_X + 4, MAP_X - 4), 0, rnd(-MAP_Z + 4, MAP_Z - 4));
-    OBS.push({ x: g.position.x, z: g.position.z, r: 2.0 });
-    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    scene.add(g);
+  const peakMat = new THREE.MeshStandardMaterial({ color: '#57534e', roughness: 1 });
+  const cactusMat = new THREE.MeshStandardMaterial({ color: '#4d7c0f', roughness: 0.8 });
+  const deadMat = new THREE.MeshStandardMaterial({ color: '#5b4636', roughness: 1 });
+  const reedMat = new THREE.MeshStandardMaterial({ color: '#86a84a' });
+  const mushMat = new THREE.MeshStandardMaterial({ color: '#dc2626' });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 1 });
+  const mkTree = () => { const g = new THREE.Group(); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2, 6), trunkMat); t.position.y = 1; g.add(t); const c = new THREE.Mesh(new THREE.ConeGeometry(2, 4.5, 8), treeMat); c.position.y = 4; g.add(c); return g; };
+  const mkSnowPine = () => { const g = mkTree(); const top = new THREE.Mesh(new THREE.ConeGeometry(1.2, 2, 8), snowTopMat); top.position.y = 6.2; g.add(top); return g; };
+  const mkCactus = () => { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 4, 8), cactusMat); b.position.y = 2; g.add(b); const a = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.6, 6), cactusMat); a.position.set(0.8, 2.2, 0); a.rotation.z = -Math.PI / 2; g.add(a); return g; };
+  const mkPeak = r => new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), peakMat);
+  for (let i = 0; i < 2200; i++) {
+    const x = rnd(-MAP_X + 4, MAP_X - 4), z = rnd(-MAP_Z + 4, MAP_Z - 4);
+    if (Math.hypot(x - pondX, z - pondZ) < 18 || Math.hypot(x - 30, z - 95) < 20) continue;
+    const b = biomeAt(x, z), q = Math.random();
+    if (b === 'forest') {
+      if (q < 0.42) place(x, z, mkTree(), 2.0);
+      else if (q < 0.52) { const rr = rnd(0.9, 2.1); place(x, z, new THREE.Mesh(new THREE.DodecahedronGeometry(rr), rockMat), rr * 1.2); }
+      else if (q < 0.6) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), mushMat); f.position.y = 0.3; place(x, z, f, 0); }
+    } else if (b === 'sand') {
+      if (q < 0.2) place(x, z, mkCactus(), 1.0);
+      else if (q < 0.25) { const d = new THREE.Mesh(new THREE.SphereGeometry(rnd(3, 6), 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), reedMat.clone()); d.material.color.set('#dcb865'); d.scale.y = 0.35; place(x, z, d, 0); }
+    } else if (b === 'snow') {
+      if (q < 0.5) place(x, z, mkSnowPine(), 2.0);
+      else if (q < 0.55) { const rr = rnd(1, 2); place(x, z, new THREE.Mesh(new THREE.DodecahedronGeometry(rr), stoneMat), rr * 1.2); }
+    } else if (b === 'mountain') {
+      if (q < 0.25) { const rr = rnd(4, 8); place(x, z, mkPeak(rr), rr * 0.9); }
+    } else if (b === 'swamp') {
+      if (q < 0.15) place(x, z, (() => { const g = new THREE.Group(); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 3, 6), deadMat); t.position.y = 1.5; t.rotation.z = rnd(-0.4, 0.4); g.add(t); return g; })(), 1.2);
+      else if (q < 0.35) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.4, 5), reedMat); r.position.y = 1.2; place(x, z, r, 0); }
+      else if (q < 0.4) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), mushMat); f.position.y = 0.3; place(x, z, f, 0); }
+    }
   }
-  for (let i = 0; i < 160; i++) {
-    const rr = rnd(0.9, 2.1);
-    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rr), rockMat);
-    r.position.set(rnd(-MAP_X + 3, MAP_X - 3), 0.5, rnd(-MAP_Z + 3, MAP_Z - 3));
-    OBS.push({ x: r.position.x, z: r.position.z, r: rr * 1.2 });
-    r.castShadow = true; scene.add(r);
-  }
+  // 옛 유적 (기둥 돌이 있는 곳)
+  [[-60, -60], [120, 40], [-120, 20]].forEach(([cx, cz]) => {
+    for (let k = 0; k < 4; k++) {
+      const ang = k * Math.PI / 2, px = cx + Math.cos(ang) * 5, pz = cz + Math.sin(ang) * 5;
+      const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 4.5, 8), stoneMat); pil.position.y = 2.25;
+      place(px, pz, pil, 0.9);
+    }
+  });
   // 경계 울타리
   const fenceMat = new THREE.MeshStandardMaterial({ color: '#ffffff' });
   [[0, -MAP_Z, MAP_X * 2, 0.4], [0, MAP_Z, MAP_X * 2, 0.4]].forEach(([x, z, w]) => { const f = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, 0.4), fenceMat); f.position.set(x, 0.6, z); scene.add(f); });
