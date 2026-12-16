@@ -8,6 +8,7 @@
     { key: 'speeddraw', title: '스피드 드로우', desc: '같은 주제를 제한 시간 안에 그리고, 서로 별점 투표로 겨루는 멀티플레이 그림 게임' },
     { key: 'chess', title: '♟️ 체스', desc: '방 코드로 같은 반 친구와 시간 제한 대결, 또는 Gemini AI와 두기 (이기면 별점)' },
     { key: 'soccer', title: '⚽ 축구 로비 (6대6)', desc: '3D 운동장 로비를 걸어 다니다 경기 게시판에서 친구와 6대6 축구. 스킬 9종을 별점이나 로벅스로 사요' },
+    { key: 'treasure', title: '💎 보물찾기', desc: '넓은 맵에 숨은 보물을 제한 시간 안에 찾아요. 방 코드로 친구 최대 28명과 점수 겨루기, 순위별 별점' },
     { key: 'speed', title: '스피드 키보드 탈출 3D', desc: '키보드를 누르며 탈출하기' },
     { key: 'egg', title: '게란을 훔치다', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
     { key: 'rivals', title: 'RIVALS 3D', desc: '라운드형 3D 대결' },
@@ -320,7 +321,7 @@
       card.className = 'game-card'; card.dataset.key = g.key;
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
       const img = card.querySelector('img');
-      img.src = `/img/${g.key}.jpg?v=4`;
+      img.src = `/img/${g.key}.jpg?v=5`;
       img.onerror = () => { img.parentElement.classList.add('empty'); img.parentElement.style.background = gameGrad(g.key); img.remove(); };
       card.querySelector('b').textContent = g.title;
       card.querySelector('small').textContent = g.desc;
@@ -615,7 +616,7 @@
     $('gd-title').textContent = g.title;
     $('gd-sub').textContent = g.desc;
     const img = $('gd-img');
-    img.style.display = ''; img.src = `/img/${g.key}.jpg?v=4`;
+    img.style.display = ''; img.src = `/img/${g.key}.jpg?v=5`;
     img.onerror = () => { img.style.display = 'none'; };
     $('gd-play').onclick = () => launch(g);
     document.querySelectorAll('.gd-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === 'about'); });

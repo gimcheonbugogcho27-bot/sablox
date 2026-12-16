@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>💎 보물찾기 · SABLOX</title>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/games/sbxlib.js?v=3"></script>
+<script src="/js/avatar-items.js?v=9"></script>
+<style>
+  #hud{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:8;background:#0f172acc;border-radius:12px;padding:6px 14px;font-weight:900;font-size:15px;white-space:nowrap;display:none}
+  #info{position:absolute;left:10px;top:10px;z-index:8;font-weight:800;font-size:13px;background:#0f172acc;border-radius:10px;padding:5px 9px;max-width:60vw;cursor:pointer}
+  #hint{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);z-index:8;background:#7c2d12dd;border-radius:12px;padding:8px 14px;font-weight:800;font-size:15px;white-space:nowrap;display:none}
+  .panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#111a33f2;border:3px solid #ffffff33;border-radius:16px;padding:14px;width:min(94vw,440px);max-height:86vh;overflow:auto;display:none;text-align:center}
+  .panel.on{display:block}
+  .panel .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:8px 0}
+  .panel input{font-size:16px;padding:8px;border-radius:10px;border:0;width:120px;text-align:center}
+  #over{position:absolute;inset:0;z-index:40;background:#000b;display:none;align-items:center;justify-content:center}
+  #over.on{display:flex}
+  #over>div{background:#1e293b;border-radius:16px;padding:18px;width:min(92vw,340px);text-align:center}
+</style>
+</head>
+<body>
+<canvas id="cv" style="position:fixed;inset:0;width:100%;height:100%;display:block"></canvas>
+<div id="info">💎 보물찾기</div>
+<div id="hud"></div>
+<div id="hint"></div>
+
+<div id="lobbyP" class="panel">
+  <div style="font-weight:900;font-size:17px">💎 보물찾기</div>
+  <div id="menuBox">
+    <div id="adminRow" class="row" style="display:none">
+      <label style="font-weight:800">보물 개수 <input id="tCount" type="number" min="1" max="60" value="10" style="width:80px"></label>
+      <button class="btn g" id="bMake">🛠️ 방 만들기</button>
+    </div>
+    <div class="row"><input id="codeIn" maxlength="4" inputmode="numeric" placeholder="방 코드 4자리"><button class="btn" id="bJoin">참가</button></div>
+    <div class="row"><button class="btn" id="bSolo">🤖 혼자 연습</button></div>
+    <div style="font-size:12px;opacity:.8">방장이 만든 맵에서 최대 28명이 함께 보물을 찾아요. 점수 순위에 따라 별점을 받아요.</div>
+  </div>
+  <div id="roomBox" style="display:none">
+    <div id="roomInfo" style="font-weight:800;margin:6px 0"></div>
+    <div id="waitTxt" style="font-size:13px;opacity:.85"></div>
+    <div class="row">
+      <button class="btn g" id="bStart" style="display:none">▶ 시작</button>
+      <button class="btn r" id="bLeave">나가기</button>
+    </div>
+  </div>
+  <div class="row"><button class="btn x" id="lClose">닫기</button></div>
+</div>
+
+<div id="over"><div>
+  <div id="ovT" style="font-size:22px;font-weight:900"></div>
+  <div id="ovS" style="opacity:.85;margin:8px 0;line-height:1.6"></div>
+  <div class="row"><button class="btn" id="ovX">로비로</button></div>
+</div></div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const SUPA = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; if (c && c.url && c.key) return c; } catch (e) { /* 다른 사이트 */ } return null; })();
+  const mySid = 'p' + Math.random().toString(36).slice(2, 8);
+
+  /* ---------- 상수 ---------- */
+  const HOST_NAME = 'kimjiyoo0412';          // 방 만들기와 빨간 보물 표시는 이 계정만
+  const MAP_X = 95, MAP_Z = 70, PR = 1.1, SPD = 12;
+  const MATCH_MS = 150000, GRAB_R = 5, MAX_T = 60, DEF_T = 10;
+  const TIERS = [{ v: 5, w: 0.1 }, { v: 3, w: 0.3 }, { v: 1, w: 0.6 }];   // 금 · 은 · 동
+  const RANK_STARS = [5, 3, 2];
+  const HINTS = ['🌫️ 아주 멀어요', '👣 멀어요', '🔥 가까워요! 주변을 살펴봐요', '✨ 바로 옆이에요! 🪙 캐기 버튼을 누르세요'];
+
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lvlOf = d => d < 4 ? 3 : d < 12 ? 2 : d < 28 ? 1 : 0;
+
+  /* ---------- 저장 ---------- */
+  let save = { stars: 0, wins: 0, played: 0, own: {}, eq: [] };
+  const saveNow = () => { try { SBX.save(save); } catch (e) { /* 무시 */ } updateHud(); };
+  const toast = (t, c) => { if (window.SBX && SBX.toast) SBX.toast(t, c); };
+
+  /* ---------- 3D 장면 ---------- */
+  const cv = $('cv');
+  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#bde3ff'); scene.fog = new THREE.Fog('#bde3ff', 140, 330);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 500);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x4d7a3a, 0.95));
+  const sun = new THREE.DirectionalLight(0xfff1d0, 1.1);
+  sun.position.set(60, 120, 40); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -120; sun.shadow.camera.right = 120; sun.shadow.camera.top = 100; sun.shadow.camera.bottom = -100;
+  sun.shadow.camera.far = 320; sun.shadow.bias = -0.0005;
+  scene.add(sun);
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP_X * 2, MAP_Z * 2), new THREE.MeshStandardMaterial({ color: '#8cc084', roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  // 장식: 나무와 바위 (통과할 수 있어요)
+  const treeMat = new THREE.MeshStandardMaterial({ color: '#2f7d3a', roughness: 0.9 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#7a4f2a' });
+  const rockMat = new THREE.MeshStandardMaterial({ color: '#9ca3af', roughness: 0.95 });
+  for (let i = 0; i < 120; i++) {
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2, 6), trunkMat); trunk.position.y = 1; g.add(trunk);
+    const top = new THREE.Mesh(new THREE.ConeGeometry(2, 4.5, 8), treeMat); top.position.y = 4; g.add(top);
+    g.position.set(rnd(-MAP_X + 4, MAP_X - 4), 0, rnd(-MAP_Z + 4, MAP_Z - 4));
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    scene.add(g);
+  }
+  for (let i = 0; i < 70; i++) {
+    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rnd(0.8, 1.8)), rockMat);
+    r.position.set(rnd(-MAP_X + 3, MAP_X - 3), 0.5, rnd(-MAP_Z + 3, MAP_Z - 3));
+    r.castShadow = true; scene.add(r);
+  }
+  // 경계 울타리
+  const fenceMat = new THREE.MeshStandardMaterial({ color: '#ffffff' });
+  [[0, -MAP_Z, MAP_X * 2, 0.4], [0, MAP_Z, MAP_X * 2, 0.4]].forEach(([x, z, w]) => { const f = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, 0.4), fenceMat); f.position.set(x, 0.6, z); scene.add(f); });
+  [[-MAP_X, 0], [MAP_X, 0]].forEach(([x, z]) => { const f = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, MAP_Z * 2), fenceMat); f.position.set(x, 0.6, z); scene.add(f); });
+
+  function makeChar(name, av) {
+    const hue = typeof SBX.hueOf === 'function' ? SBX.hueOf(name || '?') : 0.6;
+    const g = new THREE.Group();
+    const ch = SBX.mkChar(hue, THREE); ch.scale.setScalar(0.95);
+    ch.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    if (av && window.SABLOX_AV) { try { SABLOX_AV.apply(THREE, rigOfChar(ch), av); } catch (e) { /* 기본 모습 */ } }
+    g.add(ch);
+    scene.add(g); return g;
+  }
+  function rigOfChar(ch) {
+    const u = ch.userData;
+    return {
+      front: 1, pants: '#334155',
+      head: { parent: ch, pos: [0, 1.9, 0], size: 0.6 },
+      body: { parent: ch, pos: [0, 1.15, 0], u: 0.8, hh: 0.45 / 0.8, dd: 0.2 / 0.8 },
+      hand: { parent: ch, pos: [0.58, 0.85, 0.1], u: 0.8 },
+      meshes: { skin: [u.head], torso: [u.body], frontIdx: 4, armsFull: u.arms, legs: u.legs }
+    };
+  }
+
+  /* ---------- 상태 ---------- */
+  let sb = null, ch = null, roomCode = '', myName = '나', myAv = null, isKimji = false;
+  let role = 'none';          // none | host | player | solo
+  let phase = 'menu';         // menu | wait | play | end
+  let treasureN = DEF_T;      // 방장이 입력한 보물 개수
+  let pres = {};              // 방 참가자 목록 {sid: {name, av, role}}
+  let others = {};            // 다른 사람 캐릭터 {sid: {obj, x, z, r}}
+  const me = { x: 0, z: 20, r: 0 };
+  let meObj = null, camX = 0, camZ = 0, camInit = false;
+  let myScore = 0, left = 0, total = 0, endAt = 0, hintLv = -1, board = [];
+  let hintTxt = '';
+  let lastA1 = false, lastPos = 0, moved = false, tickN = 0, lastT = performance.now();
+  let hostTimer = null;
+  // 방장(또는 혼자 연습) 전용: 보물과 참가자 위치는 여기서만 계산해요
+  let treasures = [];         // {id, x, z, v, got, obj}
+  let hostPlayers = {};       // {sid: {x, z, name, score, lv}}
+
+  /* ---------- 보물 ---------- */
+  function genTreasures(n) {
+    const out = []; let tries = 0;
+    while (out.length < n && tries < 5000) {
+      tries++;
+      const x = rnd(-MAP_X + 8, MAP_X - 8), z = rnd(-MAP_Z + 8, MAP_Z - 8);
+      if (out.some(t => Math.hypot(t.x - x, t.z - z) < 9)) continue;
+      const r = Math.random(); let v = 1, acc = 0;
+      for (const T of TIERS) { acc += T.w; if (r < acc) { v = T.v; break; } }
+      out.push({ id: 'tr' + out.length, x, z, v, got: false, obj: null });
+    }
+    return out;
+  }
+  // 빨간 보물 표시: kimjiyoo0412 계정에만 보여요
+  function addVis(t) {
+    const g = new THREE.Group();
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.8 }));
+    orb.position.y = 1.2; g.add(orb);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.45 }));
+    beam.position.y = 6; g.add(beam);
+    g.position.set(t.x, 0, t.z); scene.add(g); t.obj = g;
+  }
+  function setupTreasures(n) {
+    treasures.forEach(t => { if (t.obj) scene.remove(t.obj); });
+    treasures = genTreasures(n);
+    total = left = treasures.length;
+    if (isKimji) treasures.forEach(addVis);
+  }
+  function nearestDist(x, z) {
+    let d = 1e9;
+    treasures.forEach(t => { if (!t.got) { const dd = Math.hypot(t.x - x, t.z - z); if (dd < d) d = dd; } });
+    return d;
+  }
+
+  /* ---------- 방장 로직 ---------- */
+  function hostGrab(sid) {
+    if (phase !== 'play') return;
+    const p = hostPlayers[sid]; if (!p) return;
+    let best = null, bd = 1e9;
+    treasures.forEach(t => { if (!t.got) { const d = Math.hypot(t.x - p.x, t.z - p.z); if (d < bd) { bd = d; best = t; } } });
+    if (!best || bd > GRAB_R) return;
+    best.got = true; left--;
+    if (best.obj) { scene.remove(best.obj); best.obj = null; }
+    p.score += best.v;
+    const msg = { t: 'got', sid, name: p.name, v: best.v, left };
+    if (role !== 'solo') sendAll(msg);
+    onGot(msg);
+    if (left <= 0) hostEnd();
+  }
+  function boardList() {
+    return Object.keys(hostPlayers).map(sid => ({ sid, name: hostPlayers[sid].name, score: hostPlayers[sid].score }))
+      .sort((a, b) => b.score - a.score);
+  }
+  function hostTick() {
+    if (phase !== 'play') return;
+    if (Date.now() >= endAt) { hostEnd(); return; }
+    Object.keys(hostPlayers).forEach(sid => {
+      const p = hostPlayers[sid], lv = lvlOf(nearestDist(p.x, p.z));
+      if (lv !== p.lv) {
+        p.lv = lv;
+        if (role === 'solo') setHint(lv); else sendAll({ t: 'hint', to: sid, lv });
+      }
+    });
+    if (++tickN % 3 === 0) { const list = boardList(); if (role !== 'solo') sendAll({ t: 'board', list }); board = list; }
+  }
+  function hostStart() {
+    if (role !== 'host' || phase === 'play') return;
+    hostPlayers = {};
+    Object.keys(pres).forEach(sid => {
+      const m = pres[sid]; if (m.role !== 'player') return;
+      const o = others[sid];
+      hostPlayers[sid] = { x: o ? o.x : rnd(-MAP_X + 10, MAP_X - 10), z: o ? o.z : rnd(-MAP_Z + 10, MAP_Z - 10), name: m.name, score: 0, lv: -1 };
+    });
+    setupTreasures(treasureN);
+    const end = Date.now() + MATCH_MS;
+    sendAll({ t: 'start', ms: MATCH_MS, total: treasures.length });
+    startLocal(end, treasures.length);
+    tickN = 0; hostTimer = setInterval(hostTick, 400);
+  }
+  function hostEnd() {
+    if (phase !== 'play') return;
+    clearInterval(hostTimer); hostTimer = null;
+    const list = boardList();
+    if (role !== 'solo') sendAll({ t: 'end', list });
+    onEnd(list);
+  }
+
+  /* ---------- 공통 로직 ---------- */
+  function startLocal(end, n) {
+    phase = 'play'; endAt = end; total = n; left = n; myScore = 0; hintLv = -1; board = [];
+    if (role === 'player' || role === 'solo') { me.x = rnd(-MAP_X + 10, MAP_X - 10); me.z = rnd(-MAP_Z + 10, MAP_Z - 10); lastPos = 0; }
+    if (role !== 'host') setHint(0);
+    $('lobbyP').classList.remove('on'); $('over').classList.remove('on');
+    updateHud();
+  }
+  function setHint(lv) { hintLv = lv; hintTxt = HINTS[lv] || ''; updateHud(); }
+  function onGot(d) {
+    left = d.left;
+    if (d.sid === mySid) { myScore += d.v; toast('🪙 보물 +' + d.v + '점!'); }
+    updateHud();
+  }
+  function onBoard(list) { board = list; updateHud(); }
+  function onEnd(list) {
+    if (phase !== 'play') return;
+    phase = 'end'; clearInterval(hostTimer); hostTimer = null;
+    let stars = 0, rank = 0;
+    const idx = list.findIndex(x => x.sid === mySid);
+    if (role === 'player') {
+      rank = idx + 1;
+      if (rank > 0 && rank <= 3 && myScore > 0) stars = RANK_STARS[rank - 1];
+      else if (myScore > 0) stars = 1;
+      save.stars += stars; save.played++; saveNow();
+    }
+    $('ovT').textContent = '⏰ 끝!';
+    if (role === 'host') {
+      $('ovS').innerHTML = list.slice(0, 5).map((x, i) => (i + 1) + '등 ' + x.name + ' · ' + x.score + '점').join('<br>') || '참가자가 없었어요';
+    } else if (role === 'solo') {
+      $('ovS').innerHTML = '점수 ' + myScore + '점 · 보물 ' + (total - left) + '/' + total + '개';
+    } else {
+      $('ovS').innerHTML = (rank > 0 ? rank + '등 · ' : '') + '점수 ' + myScore + '점<br>⭐ +' + stars + ' 별점 받았어요';
+    }
+    $('over').classList.add('on');
+  }
+  function sendAll(p) { if (ch) ch.send({ type: 'broadcast', event: 'g', payload: Object.assign({ sid: mySid }, p) }); }
+  function onMsg(d) {
+    if (role === 'none') return;
+    if (d.t === 'start') { if (role === 'player' && phase !== 'play') startLocal(Date.now() + (d.ms || MATCH_MS), d.total); }
+    else if (d.t === 'hint') { if (d.to === mySid) setHint(d.lv); }
+    else if (d.t === 'got') onGot(d);
+    else if (d.t === 'board') onBoard(d.list || []);
+    else if (d.t === 'end') onEnd(d.list || []);
+    else if (d.t === 'grab') { if (role === 'host') hostGrab(d.sid); }
+  }
+  function onPos(p) {
+    if (!p || p.sid === mySid) return;
+    const o = others[p.sid]; if (!o) return;
+    o.x = p.x; o.z = p.z; o.r = p.r;
+    if (role === 'host' && hostPlayers[p.sid]) { hostPlayers[p.sid].x = p.x; hostPlayers[p.sid].z = p.z; }
+  }
+
+  /* ---------- 방 관리 ---------- */
+  function joinChannel() {
+    if (!SUPA || !window.supabase) { toast('온라인은 플랫폼 안에서 열면 쓸 수 있어요'); leaveRoom(); return; }
+    if (!sb) sb = window.supabase.createClient(SUPA.url, SUPA.key, { realtime: { params: { eventsPerSecond: 30 } } });
+    ch = sb.channel('treasure-' + roomCode, { config: { presence: { key: mySid }, broadcast: { self: false } } });
+    ch.on('presence', { event: 'sync' }, onSync);
+    ch.on('broadcast', { event: 'g' }, ({ payload }) => onMsg(payload || {}));
+    ch.on('broadcast', { event: 'p' }, ({ payload }) => onPos(payload || {}));
+    ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ sid: mySid, name: myName, av: myAv, role: role === 'host' ? 'host' : 'player' }); });
+  }
+  function onSync() {
+    if (!ch) return;
+    const st = ch.presenceState();
+    pres = {};
+    Object.keys(st).forEach(k => { const arr = st[k]; pres[k] = arr[arr.length - 1]; });
+    Object.keys(others).forEach(sid => { if (!pres[sid]) { scene.remove(others[sid].obj); delete others[sid]; } });
+    Object.keys(pres).forEach(sid => {
+      if (sid === mySid) return;
+      const m = pres[sid];
+      if (!others[sid]) others[sid] = { obj: makeChar(m.name, m.av), x: rnd(-MAP_X + 10, MAP_X - 10), z: rnd(-MAP_Z + 10, MAP_Z - 10), r: 0 };
+      others[sid].obj.userData.name = m.name;
+    });
+    Object.keys(hostPlayers).forEach(sid => { if (!pres[sid]) { delete hostPlayers[sid]; } });
+    if (role === 'player' && !Object.values(pres).some(m => m.role === 'host')) {
+      toast('방장이 나가서 방이 닫혔어요'); leaveRoom(); return;
+    }
+    updateLobbyBox();
+  }
+  function createRoom() {
+    treasureN = clamp(parseInt($('tCount').value, 10) || DEF_T, 1, MAX_T);
+    roomCode = String(1000 + Math.floor(Math.random() * 9000));
+    role = 'host'; phase = 'wait';
+    joinChannel(); updateLobbyBox();
+  }
+  function joinRoom() {
+    const code = $('codeIn').value.trim();
+    if (!/^\d{4}$/.test(code)) { toast('방 코드 4자리를 입력해 주세요'); return; }
+    roomCode = code; role = 'player'; phase = 'wait';
+    joinChannel(); updateLobbyBox();
+  }
+  function leaveRoom() {
+    clearInterval(hostTimer); hostTimer = null;
+    if (ch && sb) { try { sb.removeChannel(ch); } catch (e) { /* 무시 */ } }
+    ch = null; role = 'none'; phase = 'menu'; roomCode = ''; pres = {};
+    Object.keys(others).forEach(sid => scene.remove(others[sid].obj)); others = {};
+    treasures.forEach(t => { if (t.obj) scene.remove(t.obj); }); treasures = []; hostPlayers = {}; board = [];
+    $('hud').style.display = 'none'; $('hint').style.display = 'none';
+    $('over').classList.remove('on');
+    me.x = 0; me.z = 20;
+    showLobby();
+  }
+  function startSolo() {
+    role = 'solo'; phase = 'wait'; roomCode = '';
+    treasureN = isKimji ? clamp(parseInt($('tCount').value, 10) || DEF_T, 1, MAX_T) : DEF_T;
+    setupTreasures(treasureN);
+    startLocal(Date.now() + MATCH_MS, treasures.length);
+    hostPlayers = { [mySid]: { x: me.x, z: me.z, name: myName, score: 0, lv: -1 } };
+    tickN = 0; hostTimer = setInterval(hostTick, 400);
+  }
+  function showLobby() {
+    $('lobbyP').classList.add('on'); updateLobbyBox();
+  }
+  function updateLobbyBox() {
+    const menu = role === 'none';
+    $('menuBox').style.display = menu ? 'block' : 'none';
+    $('roomBox').style.display = menu ? 'none' : 'block';
+    $('adminRow').style.display = isKimji ? 'flex' : 'none';
+    if (menu) return;
+    const n = Object.values(pres).filter(m => m.role === 'player').length;
+    $('roomInfo').textContent = (role === 'host' ? '🛠️ 방장 · 보물 ' + treasureN + '개' : '🙋 참가자') + ' · 방 코드 ' + roomCode + ' · 참가 ' + n + '명';
+    $('bStart').style.display = role === 'host' && phase !== 'play' ? 'inline-block' : 'none';
+    $('waitTxt').textContent = role === 'host'
+      ? '참가자들이 방 코드로 들어오면 ▶ 시작을 눌러요'
+      : '방장이 시작하면 보물찾기가 시작돼요. 기다리는 동안 맵을 둘러봐요';
+  }
+  function updateHud() {
+    $('info').textContent = '💎 보물찾기' + (role === 'none' ? '' : ' · 코드 ' + (roomCode || '혼자')) + ' · ⭐ ' + save.stars;
+    if (phase === 'play') {
+      const s = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      let t = '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' · 남은 보물 ' + left + '/' + total;
+      if (role === 'player' || role === 'solo') t += ' · 💰 ' + myScore;
+      if (role === 'host' && board[0]) t += ' · 🏆 ' + board[0].name + ' ' + board[0].score;
+      $('hud').textContent = t; $('hud').style.display = 'block';
+      $('hint').textContent = hintTxt; $('hint').style.display = (role === 'player' || role === 'solo') && hintLv >= 0 ? 'block' : 'none';
+    } else {
+      $('hud').style.display = 'none'; $('hint').style.display = 'none';
+    }
+  }
+
+  /* ---------- 크기 ---------- */
+  function resize() {
+    const w = innerWidth, h = innerHeight;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+
+  /* ---------- 입력 ---------- */
+  function localIn() {
+    const K = SBX.keys || {};
+    let x = 0, z = 0;
+    if (K.KeyA || K.ArrowLeft) x -= 1; if (K.KeyD || K.ArrowRight) x += 1;
+    if (K.KeyW || K.ArrowUp) z -= 1; if (K.KeyS || K.ArrowDown) z += 1;
+    x += SBX.in.x || 0; z += SBX.in.y || 0;
+    const yaw = SBX.yaw || 0;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    let wx = rx * x + fx * -z, wz = rz * x + fz * -z;
+    const m = Math.hypot(wx, wz); if (m > 1) { wx /= m; wz /= m; }
+    return { x: wx, z: wz };
+  }
+
+  /* ---------- 매 프레임 ---------- */
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+    const inp = localIn();
+    if (Math.hypot(inp.x, inp.z) > 0.01) { me.x += inp.x * SPD * dt; me.z += inp.z * SPD * dt; me.r = Math.atan2(inp.x, inp.z); moved = true; }
+    me.x = clamp(me.x, -MAP_X + PR, MAP_X - PR); me.z = clamp(me.z, -MAP_Z + PR, MAP_Z - PR);
+    meObj.position.set(me.x, 0, me.z); meObj.rotation.y = me.r;
+    if (role === 'solo' && hostPlayers[mySid]) { hostPlayers[mySid].x = me.x; hostPlayers[mySid].z = me.z; }
+
+    // 캐기 버튼 (누른 순간 한 번만)
+    if (SBX.in.a1 && !lastA1 && phase === 'play' && role !== 'host') {
+      if (role === 'solo') hostGrab(mySid); else sendAll({ t: 'grab' });
+    }
+    lastA1 = !!SBX.in.a1;
+
+    // 위치 전송: 움직이면 0.25초마다, 멈춰 있으면 1초마다
+    if (ch && ((moved && now - lastPos > 250) || now - lastPos > 1000)) {
+      lastPos = now; moved = false;
+      ch.send({ type: 'broadcast', event: 'p', payload: { sid: mySid, x: me.x, z: me.z, r: me.r } });
+    }
+
+    // 시간이 지났는데 방장 신호가 없으면 종료
+    if (phase === 'play' && role === 'player' && Date.now() > endAt + 4000) onEnd([]);
+
+    // 다른 사람 캐릭터 부드럽게 이동
+    Object.keys(others).forEach(sid => {
+      const o = others[sid]; if (!o.obj) return;
+      o.obj.position.x += (o.x - o.obj.position.x) * Math.min(1, dt * 10);
+      o.obj.position.z += (o.z - o.obj.position.z) * Math.min(1, dt * 10);
+      o.obj.rotation.y = o.r;
+    });
+    // 빨간 보물 위아래 움직임
+    treasures.forEach(t => { if (t.obj && !t.got) t.obj.children[0].position.y = 1.2 + Math.sin(now / 300 + t.x) * 0.2; });
+
+    // 카메라: 내 캐릭터를 뒤에서 따라가요
+    if (!camInit) { camX = me.x; camZ = me.z; camInit = true; }
+    const k = Math.min(1, dt * 8); camX += (me.x - camX) * k; camZ += (me.z - camZ) * k;
+    const yaw = SBX.yaw || 0;
+    camera.position.set(camX + Math.sin(yaw) * 14, 8, camZ + Math.cos(yaw) * 14);
+    camera.lookAt(camX, 1.2, camZ);
+    renderer.render(scene, camera);
+    updateHud();
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- 시작 ---------- */
+  $('info').onclick = () => { if (phase !== 'play') showLobby(); };
+  $('lClose').onclick = () => $('lobbyP').classList.remove('on');
+  $('bMake').onclick = createRoom;
+  $('bJoin').onclick = joinRoom;
+  $('bSolo').onclick = startSolo;
+  $('bStart').onclick = hostStart;
+  $('bLeave').onclick = leaveRoom;
+  $('ovX').onclick = () => { $('over').classList.remove('on'); leaveRoom(); };
+
+  SBX.start('treasure', (s, u) => {
+    if (s && typeof s === 'object') save = Object.assign({ stars: 0, wins: 0, played: 0, own: {}, eq: [] }, s);
+    myName = (u && (u.name || u.username)) || '나';
+    myAv = SBX.avatar || null;
+    isKimji = !!(u && String(u.username || '').toLowerCase() === HOST_NAME);
+    meObj = makeChar(myName, myAv);
+    SBX.controls([{ k: 'a1', t: '🪙<br>캐기', c: '#f59e0b', key: 'Space', big: 1 }], cv, { jump: false });
+    resize();
+    updateHud();
+    updateLobbyBox();
+    showLobby();
+    requestAnimationFrame(frame);
+  });
+})();
+</script>
+</body>
+</html>
