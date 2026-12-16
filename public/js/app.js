@@ -1068,12 +1068,12 @@
     const old = document.getElementById('gmenu'); if (old) old.remove();
     const box = document.createElement('div'); box.id = 'gmenu';
     box.style.cssText = 'position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:100002;padding:12px';
-    box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:16px;width:min(380px,94vw);max-height:84vh;display:flex;flex-direction:column;color:#fff;gap:10px">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">SABLOX 메뉴</b><button class="ghost" id="gm-x">닫기</button></div>' +
-      '<div style="font-weight:800" id="gm-count">🟢 서버 사람 불러오는 중…</div>' +
-      '<div id="gm-list" style="overflow:auto;flex:1;min-height:80px;max-height:40vh;background:#151a33;border-radius:12px;padding:6px"></div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
-      '<button class="btn r" id="gm-leave">🚪 나가기 (로비로)</button><button class="btn" id="gm-respawn">🔄 리스폰</button></div></div>';
+    box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:22px;padding:26px;width:min(760px,96vw);max-height:90vh;display:flex;flex-direction:column;color:#fff;gap:16px;box-sizing:border-box">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:26px">SABLOX 메뉴</b><button class="ghost" id="gm-x" style="font-size:17px;padding:10px 18px">닫기</button></div>' +
+      '<div style="font-weight:800;font-size:19px" id="gm-count">🟢 서버 사람 불러오는 중…</div>' +
+      '<div id="gm-list" style="overflow:auto;flex:1;min-height:160px;max-height:56vh;background:#151a33;border-radius:16px;padding:10px;font-size:17px"></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
+      '<button class="btn r" id="gm-leave" style="font-size:19px;padding:18px 10px">🚪 나가기 (로비로)</button><button class="btn" id="gm-respawn" style="font-size:19px;padding:18px 10px">🔄 리스폰</button></div></div>';
     hostEl().appendChild(box);
     const close = () => box.remove();
     box.onclick = e => { if (e.target === box) close(); };
