@@ -197,7 +197,10 @@
     const p = hostPlayers[sid]; if (!p) return;
     let best = null, bd = 1e9;
     treasures.forEach(t => { if (!t.got) { const d = Math.hypot(t.x - p.x, t.z - p.z); if (d < bd) { bd = d; best = t; } } });
-    if (!best || bd > GRAB_R) return;
+    if (!best || bd > GRAB_R) {
+      if (sid === mySid) toast('보물이 아직 멀어요. 힌트를 따라가요'); else sendAll({ t: 'miss', to: sid });
+      return;
+    }
     best.got = true; left--;
     if (best.obj) { scene.remove(best.obj); best.obj = null; }
     p.score += best.v;
@@ -286,6 +289,7 @@
     if (role === 'none') return;
     if (d.t === 'start') { if (role === 'player' && phase !== 'play') startLocal(Date.now() + (d.ms || MATCH_MS), d.total); }
     else if (d.t === 'hint') { if (d.to === mySid) setHint(d.lv); }
+    else if (d.t === 'miss') { if (d.to === mySid) toast('보물이 아직 멀어요. 힌트를 따라가요'); }
     else if (d.t === 'got') onGot(d);
     else if (d.t === 'board') onBoard(d.list || []);
     else if (d.t === 'end') onEnd(d.list || []);
