@@ -830,8 +830,9 @@
   setInterval(refreshRobux, 3000);
   document.addEventListener('visibilitychange', refreshRobux);
   window.addEventListener('focus', refreshRobux);
-  const ADMIN_USER = 'kimjiyoo0412';
-  function isAdmin() { return !!(profile && profile.username && String(profile.username).toLowerCase() === ADMIN_USER); }
+  const ADMIN_USERS = ['kimjiyoo0412', '김화진선생님'];
+  function isAdminName(n) { return ADMIN_USERS.includes(String(n || '').toLowerCase()); }
+  function isAdmin() { return !!(profile && isAdminName(profile.username)); }
   async function sendInit(win) {
     if (!win || !user || !curGame) return;
     let save = null;
@@ -1859,7 +1860,7 @@
       r.act.appendChild(frBtn('🪪', () => openProfileCard(u.username), 'ghost'));
       if (isAdmin()) r.act.appendChild(frBtn('🏷', () => setTitleFor(u), 'ghost'));
       { const mb = frBtn('💬', () => window.SABLOX_SOCIAL && window.SABLOX_SOCIAL.dm(u), 'ghost'); mb.dataset.dmbtn = u.username; r.act.appendChild(mb); }
-      if (String(u.username).toLowerCase() !== ADMIN_USER) r.act.appendChild(frBtn('🚩', () => window.SABLOX_LIVE && window.SABLOX_LIVE.report({ kind: 'user', ref: u.username }), 'ghost')); r.act.appendChild(frBtn('삭제', () => { if (confirm((u.display_name || u.username) + ' 님을 친구에서 삭제할까요?')) frMsgAct(sb.rpc('friend_remove', { p_username: u.username })); }));
+      if (!isAdminName(u.username)) r.act.appendChild(frBtn('🚩', () => window.SABLOX_LIVE && window.SABLOX_LIVE.report({ kind: 'user', ref: u.username }), 'ghost')); r.act.appendChild(frBtn('삭제', () => { if (confirm((u.display_name || u.username) + ' 님을 친구에서 삭제할까요?')) frMsgAct(sb.rpc('friend_remove', { p_username: u.username })); }));
       cl.appendChild(r);
     });
     out.forEach(u => {
