@@ -614,6 +614,7 @@
 
   /* ---------- 루프 ---------- */
   let lastT = performance.now();
+  let camX = 0, camZ = 0, camInit = false;
   function frame(now) {
     const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
     if (running && hostOf === mySid && sim) {
@@ -673,11 +674,14 @@
       if (near(SHOP, 13) === false && $('shopP').classList.contains('on')) $('shopP').classList.remove('on');
     }
     // 카메라
-    const yaw = SBX.yaw || 0, dist = running ? 22 : 15, h = running ? 13 : 9;
+    // 경기 중에는 내 선수를 뒤에서 따라가요 (관전자는 공을 따라가요)
+    const yaw = SBX.yaw || 0, dist = running ? 13 : 15, h = running ? 7 : 9;
     let cx = me.x, cz = me.z;
-    if (running) { const bx = hostOf === mySid && sim ? sim.b.x : (snap ? snap.b[0] : 0), bz = hostOf === mySid && sim ? sim.b.z : (snap ? snap.b[1] : 0); cx = bx * 0.25 + me.x * 0.75; cz = bz * 0.25 + me.z * 0.75; }
-    camera.position.set(cx + Math.sin(yaw) * dist, h, cz + Math.cos(yaw) * dist);
-    camera.lookAt(cx, 1.2, cz);
+    if (running && mySlot < 0) { cx = hostOf === mySid && sim ? sim.b.x : (snap ? snap.b[0] : 0); cz = hostOf === mySid && sim ? sim.b.z : (snap ? snap.b[1] : 0); }
+    if (!camInit) { camX = cx; camZ = cz; camInit = true; }
+    const k = Math.min(1, dt * 8); camX += (cx - camX) * k; camZ += (cz - camZ) * k;
+    camera.position.set(camX + Math.sin(yaw) * dist, h, camZ + Math.cos(yaw) * dist);
+    camera.lookAt(camX, 1.2, camZ);
     renderer.render(scene, camera);
     placeLabels();
     requestAnimationFrame(frame);
