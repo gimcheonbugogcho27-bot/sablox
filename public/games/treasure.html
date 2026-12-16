@@ -318,9 +318,9 @@
   function addVis(t) {
     const g = new THREE.Group();
     const orb = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10), new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.6 }));
-    orb.position.y = 0.7; g.add(orb);
+    orb.position.y = 0.05; g.add(orb);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4, 6), new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.35 }));
-    beam.position.y = 2; g.add(beam);
+    beam.position.y = 0.8; g.add(beam);
     g.position.set(t.x, 0, t.z); scene.add(g); t.obj = g;
   }
   function setupTreasures(n) {
@@ -600,7 +600,12 @@
       o.obj.rotation.y = o.r;
     });
     // 빨간 보물 위아래 움직임
-    treasures.forEach(t => { if (t.obj && !t.got) t.obj.children[0].position.y = 0.7 + Math.sin(now / 300 + t.x) * 0.15; });
+    // 보물은 땅에 반쯤 묻혀 있고, 관리자에게는 가까이 갈 때만 보여요
+    treasures.forEach(t => {
+      if (!t.obj || t.got) return;
+      t.obj.children[0].position.y = 0.05 + Math.sin(now / 300 + t.x) * 0.04;
+      t.obj.visible = Math.hypot(t.x - me.x, t.z - me.z) < 22;
+    });
 
     // 카메라: 내 캐릭터를 뒤에서 따라가요
     if (!camInit) { camX = me.x; camZ = me.z; camInit = true; }
