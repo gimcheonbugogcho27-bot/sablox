@@ -151,7 +151,7 @@
   let meObj = null, camX = 0, camZ = 0, camInit = false;
   let myScore = 0, left = 0, total = 0, endAt = 0, hintLv = -1, board = [];
   let hintTxt = '';
-  let lastA1 = false, lastPos = 0, moved = false, tickN = 0, lastT = performance.now();
+  let lastPos = 0, moved = false, tickN = 0, lastT = performance.now();
   let hostTimer = null;
   // 방장(또는 혼자 연습) 전용: 보물과 참가자 위치는 여기서만 계산해요
   let treasures = [];         // {id, x, z, v, got, obj}
@@ -419,10 +419,11 @@
     if (hostPlayers[mySid]) { hostPlayers[mySid].x = me.x; hostPlayers[mySid].z = me.z; }
 
     // 캐기 버튼 (누른 순간 한 번만)
-    if (SBX.in.a1 && !lastA1 && phase === 'play') {
-      if (role === 'solo' || role === 'host') hostGrab(mySid); else sendAll({ t: 'grab' });
+    // SBX.in.a1 은 눌린 뒤 자동으로 꺼지지 않으므로, 한 번 읽으면 직접 꺼요
+    if (SBX.in.a1) {
+      SBX.in.a1 = false;
+      if (phase === 'play') { if (role === 'solo' || role === 'host') hostGrab(mySid); else sendAll({ t: 'grab' }); }
     }
-    lastA1 = !!SBX.in.a1;
 
     // 위치 전송: 움직이면 0.25초마다, 멈춰 있으면 1초마다
     if (ch && ((moved && now - lastPos > 250) || now - lastPos > 1000)) {
