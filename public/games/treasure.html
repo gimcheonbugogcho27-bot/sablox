@@ -113,8 +113,70 @@
   sun.shadow.camera.far = 320; sun.shadow.bias = -0.0005;
   scene.add(sun);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP_X * 2, MAP_Z * 2), new THREE.MeshStandardMaterial({ color: '#8cc084', roughness: 1 }));
+  // 잔디 질감 (점무늬 텍스처)
+  const grassTex = (() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
+    g.fillStyle = '#8cc084'; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 2600; i++) { g.fillStyle = Math.random() < 0.5 ? '#7bb573' : '#9fd08f'; g.fillRect(Math.random() * 512, Math.random() * 512, 3 + Math.random() * 4, 3 + Math.random() * 4); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(MAP_X / 8, MAP_Z / 8); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP_X * 2, MAP_Z * 2), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  // 흙길 (가로 2줄, 세로 1줄)
+  const pathMat = new THREE.MeshStandardMaterial({ color: '#c9a66b', roughness: 1 });
+  [[0, -22, MAP_X * 2, 4], [0, 26, MAP_X * 2, 3], [-18, 0, 3.5, MAP_Z * 2]].forEach(([x, z, w, d]) => {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), pathMat);
+    p.rotation.x = -Math.PI / 2; p.position.set(x, 0.03, z); p.receiveShadow = true; scene.add(p);
+  });
+
+  // 연못 (가장자리 테두리 + 물)
+  const pondX = -42, pondZ = 24;
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(15.5, 15.5, 0.3, 40), new THREE.MeshStandardMaterial({ color: '#d6d3c4', roughness: 1 }));
+  rim.position.set(pondX, 0.15, pondZ); rim.receiveShadow = true; scene.add(rim);
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 0.35, 40), new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.2, metalness: 0.1 }));
+  water.position.set(pondX, 0.2, pondZ); scene.add(water);
+
+  // 언덕 (땅에 반쯤 묻힌 둥근 언덕)
+  const hillMat = new THREE.MeshStandardMaterial({ color: '#6aa84f', roughness: 1 });
+  [[-80, -55, 16, 6], [70, 50, 20, 7], [85, -20, 13, 5], [-30, 58, 18, 6]].forEach(([x, z, r, h]) => {
+    const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), hillMat);
+    hill.scale.y = h / r; hill.position.set(x, 0, z); hill.castShadow = true; hill.receiveShadow = true; scene.add(hill);
+  });
+
+  // 작은 마을 (집 여러 채)
+  const wallCols = ['#fde68a', '#fca5a5', '#a7f3d0', '#bfdbfe', '#fed7aa'];
+  const roofMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.8 });
+  [[58, -30], [66, -30], [74, -30], [58, -40], [66, -40], [74, -40], [62, -50], [70, -50]].forEach(([x, z], i) => {
+    const h = new THREE.Group();
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(4.5, 3.2, 4), new THREE.MeshStandardMaterial({ color: wallCols[i % wallCols.length], roughness: 0.9 }));
+    wall.position.y = 1.6; h.add(wall);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.8, 2.4, 4), roofMat);
+    roof.rotation.y = Math.PI / 4; roof.position.y = 4.4; h.add(roof);
+    h.position.set(x, 0, z); h.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(h);
+  });
+
+  // 꽃밭 (작은 색 점 무더기)
+  const flowerCols = [0xf472b6, 0xfacc15, 0xffffff, 0xa78bfa, 0xfb7185];
+  for (let i = 0; i < 60; i++) {
+    const cx = rnd(-MAP_X + 6, MAP_X - 6), cz = rnd(-MAP_Z + 6, MAP_Z - 6);
+    if (Math.hypot(cx - pondX, cz - pondZ) < 18) continue;
+    const col = flowerCols[i % flowerCols.length];
+    const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 });
+    for (let k = 0; k < 9; k++) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), mat);
+      f.position.set(cx + rnd(-2, 2), 0.25, cz + rnd(-2, 2)); scene.add(f);
+    }
+  }
+
+  // 하늘의 구름
+  const cloudMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.9 });
+  for (let i = 0; i < 14; i++) {
+    const c = new THREE.Group();
+    [[0, 0, 0, 6], [5, 1, 0, 4.5], [-5, 0.5, 1, 4]].forEach(([x, y, z, r]) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), cloudMat); b.position.set(x, y, z); c.add(b); });
+    c.position.set(rnd(-MAP_X, MAP_X), rnd(55, 75), rnd(-MAP_Z, MAP_Z)); scene.add(c);
+  }
 
   // 장식: 나무와 바위 (통과할 수 있어요)
   const treeMat = new THREE.MeshStandardMaterial({ color: '#2f7d3a', roughness: 0.9 });
