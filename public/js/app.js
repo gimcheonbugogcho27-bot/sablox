@@ -7,8 +7,6 @@
     { key: 'snow', title: '❄️ 4반의 눈게임', desc: '눈 내리는 마을에서 친구들과 눈싸움 대전! 방 코드로 모여 팀전까지 (3D)' },
     { key: 'speeddraw', title: '스피드 드로우', desc: '같은 주제를 제한 시간 안에 그리고, 서로 별점 투표로 겨루는 멀티플레이 그림 게임' },
     { key: 'chess', title: '♟️ 체스', desc: '방 코드로 같은 반 친구와 시간 제한 대결, 또는 Gemini AI와 두기 (이기면 별점)' },
-    { key: 'tablelobby', title: '🪑 게임 로비', desc: '캐릭터로 돌아다니다 탁자에 앉기. 같은 탁자 친구와 한국식 끝말잇기, 또는 AI와 겨루기' },
-    { key: 'endword', title: '🔤 한국식 끝말잇기', desc: '한국식 끝말잇기. 친구와 번갈아 낱말 잇기 (두음법칙 적용), 또는 Gemini AI와 겨루기. 턴 시간 제한, 이기면 별점' },
     { key: 'speed', title: '스피드 키보드 탈출 3D', desc: '키보드를 누르며 탈출하기' },
     { key: 'egg', title: '게란을 훔치다', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
     { key: 'rivals', title: 'RIVALS 3D', desc: '라운드형 3D 대결' },
@@ -311,8 +309,7 @@
   function renderGameCards(list) {
     list.innerHTML = '';
     const q = gFilter.q.trim().toLowerCase();
-    // 한국식 끝말잇기는 게임 로비 탁자에서만 열어요 (목록에서는 숨김)
-    const shown = GAMES.filter(g => g.key !== 'endword' && (gFilter.tag === 'all' || gameTagsOf(g).includes(gFilter.tag)) && (!q || (g.title + ' ' + g.desc).toLowerCase().includes(q)));
+    const shown = GAMES.filter(g => (gFilter.tag === 'all' || gameTagsOf(g).includes(gFilter.tag)) && (!q || (g.title + ' ' + g.desc).toLowerCase().includes(q)));
     if (gSort === 'name') shown.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
     if (gSort === 'new') shown.reverse(); /* GAMES 목록은 새 게임을 아래에 추가하므로 뒤에서부터 보여줘요 */
     if (gSort === 'play') { const pc = playCounts(); shown.sort((a, b) => (pc[b.key] || 0) - (pc[a.key] || 0)); }
@@ -450,7 +447,7 @@
   let mpSuffix = 'm3', joinRoom = null, mpInst = 1, mpWant = 1;
   const curRoom = () => (curGame === 'egg' ? eggRoom() : curGame === 'speeddraw' ? mpSuffix : '');
   // 친구 초대 링크: 게임이 알려 준 방 코드로 만들어요
-  let curRoomCode = '', pendingRoom = '', pendingQs = '', joinChecked = false;
+  let curRoomCode = '', pendingRoom = '', joinChecked = false;
   function inviteCode() { return curRoomCode || curRoom(); }
   /* ---------- 게임 방 채팅: 같은 방(방 코드) 사람끼리만 주고받아요 (40번) ---------- */
   let rcChan = null, rcKey = '', rcLast = 0;
@@ -724,7 +721,6 @@
   function playCounts() { try { return JSON.parse(localStorage.getItem('sablox_plays') || '{}'); } catch (e) { return {}; } }
   function countPlay(key) { try { const c = playCounts(); c[key] = (c[key] || 0) + 1; localStorage.setItem('sablox_plays', JSON.stringify(c)); } catch (e) { /* 무시 */ } }
   async function launch(g, room, replayId) {
-    const fromLobby = !!pendingQs; // 게임 로비 탁자에서 바로 들어온 경우 조작법 안내를 건너뛰어요
     if (g && g.key) countPlay(g.key);
     if (g.key === 'speeddraw' && user) { try { const { data } = await sb.rpc('sd_ban_status'); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
@@ -738,8 +734,8 @@
     startPresence();
     mpStart();
     replayMode = !!replayId; pendingReplay = replayId || null; recFrames = [];
-    const frameSrc = `/games/${g.key}.html?v=${Date.now()}` + (pendingRoom ? '&room=' + encodeURIComponent(pendingRoom) : '') + (replayId ? '&replay=' + encodeURIComponent(replayId) : '') + (pendingQs || '');
-    pendingRoom = ''; pendingQs = ''; curRoomCode = ''; updateInvite();
+    const frameSrc = `/games/${g.key}.html?v=${Date.now()}` + (pendingRoom ? '&room=' + encodeURIComponent(pendingRoom) : '') + (replayId ? '&replay=' + encodeURIComponent(replayId) : '');
+    pendingRoom = ''; curRoomCode = ''; updateInvite();
     $('game-frame').src = 'about:blank';
     setTimeout(() => { if (curGame === g.key) $('game-frame').src = frameSrc; }, 1900); // 로고 연출이 끝난 뒤 게임 로딩 시작 (버벅임 방지)
     /* 게임 파일이 손상됐거나 안 열리면 시작 신호가 오지 않으니 안내를 띄움 */
@@ -756,7 +752,7 @@
     /* 처음 하는 게임이면 조작법을 한 번 자동으로 보여 줌 */
     try {
       const seenKey = 'sablox_help_seen_' + g.key;
-      if (!fromLobby && !localStorage.getItem(seenKey)) { localStorage.setItem(seenKey, '1'); setTimeout(() => { if (curGame === g.key) openGameHelp(); }, 2600); }
+      if (!localStorage.getItem(seenKey)) { localStorage.setItem(seenKey, '1'); setTimeout(() => { if (curGame === g.key) openGameHelp(); }, 2600); }
     } catch (e) { /* 무시 */ }
   }
   /* 게임 입장 연출: SABLOX 로고가 빙글 돌다가 오른쪽에 SABLOX 글자가 나타남 */
@@ -870,27 +866,6 @@
         if (r.ok) out = { ok: true, scene: await r.json() };
       } catch (err) { /* 실패하면 게임 안의 내장 장면을 써요 */ }
       try { fr.contentWindow.postMessage({ type: 'sablox-scene-result', reqId: d.reqId, ok: out.ok, scene: out.scene }, '*'); } catch (err) { /* 무시 */ }
-      return;
-    }
-    if (d.type === 'sablox-launch' && typeof d.game === 'string') {
-      // 게임 로비 탁자에서 다른 게임 실행 요청 (옵션은 영문·숫자·&·= 만 받아요)
-      const g = GAMES.find(x => x.key === d.game);
-      if (!g) return;
-      pendingQs = String(d.qs || '').replace(/[^A-Za-z0-9&=]/g, '').slice(0, 80);
-      if (pendingQs && pendingQs[0] !== '&') pendingQs = '&' + pendingQs;
-      launch(g);
-      return;
-    }
-    if (d.type === 'sablox-endword-api') {
-      // 끝말잇기: 낱말 확인·AI 낱말은 서버(Gemini)에서 처리하고, 로그인 토큰을 붙여 중계해요
-      let out = { ok: false, data: null };
-      try {
-        const { data: ss } = await sb.auth.getSession();
-        const tok = ss && ss.session ? ss.session.access_token : '';
-        const r = await fetch('/api/endword', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (tok || '') }, body: JSON.stringify(d.body || {}) });
-        if (r.ok) out = { ok: true, data: await r.json() };
-      } catch (err) { /* 실패하면 게임이 다시 시도하라고 알려요 */ }
-      try { e.source.postMessage({ type: 'sablox-endword-api-result', reqId: d.reqId, ok: out.ok, data: out.data }, '*'); } catch (err) { /* 무시 */ }
       return;
     }
     if (d.type === 'sablox-chess-move') {

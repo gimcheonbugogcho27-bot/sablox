@@ -155,59 +155,6 @@ app.post('/api/chess-move', async (req, res) => {
     res.status(502).json({ error: 'AI 수를 만들지 못했어요.' });
   }
 });
-// 끝말잇기: action 'check' = 낱말이 실제 말인지 확인, action 'play' = AI가 다음 낱말 고르기 (Gemini)
-app.post('/api/endword', async (req, res) => {
-  try {
-    const key = process.env.GEMINI_API_KEY || '';
-    if (!key) return res.status(503).json({ error: 'AI가 아직 준비되지 않았어요.' });
-    const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-    const sbKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-    if (!token || !sbUrl || !sbKey) return res.status(401).json({ error: '로그인이 필요해요.' });
-    const { data: who } = await createClient(sbUrl, sbKey, { auth: { persistSession: false, autoRefreshToken: false } }).auth.getUser(token);
-    if (!who || !who.user) return res.status(401).json({ error: '로그인이 필요해요.' });
-    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-    const ask = async (prompt, props, required) => {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: props, required } }
-        }),
-        signal: AbortSignal.timeout(12000)
-      });
-      if (!r.ok) return null;
-      const j = await r.json();
-      return JSON.parse(j?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
-    };
-    const HANG2 = /^[가-힣]{2,10}$/;
-    // 두음법칙 비교용: 글자의 (초성, 중성) 번호
-    const keyOf = ch => { const c = ch.charCodeAt(0) - 0xAC00; return c < 0 || c > 11171 ? null : [Math.floor(c / 588), Math.floor((c % 588) / 28)]; };
-    const action = req.body?.action;
-    if (action === 'check') {
-      const word = String(req.body?.word || '').trim().slice(0, 10);
-      if (!HANG2.test(word)) return res.json({ ok: true, valid: false });
-      const o = await ask(`다음 한국어 낱말이 실제로 쓰는 일반 낱말(국어사전에 실린 말)인지 판단하세요. 고유명사, 줄임말, 뜻 없는 글자 조합, 욕설은 false입니다. 낱말: ${word}`, { valid: { type: 'BOOLEAN' } }, ['valid']);
-      if (!o) return res.status(502).json({ error: '확인하지 못했어요.' });
-      return res.json({ ok: true, valid: o.valid === true });
-    }
-    if (action === 'play') {
-      const need = (Array.isArray(req.body?.need) ? req.body.need : []).map(x => String(x)).filter(x => /^[가-힣]$/.test(x)).slice(0, 4);
-      const used = (Array.isArray(req.body?.used) ? req.body.used : []).map(x => String(x).slice(0, 10)).slice(0, 300);
-      if (!need.length) return res.status(400).json({ error: '시작 글자가 없어요.' });
-      const o = await ask(`끝말잇기입니다. 다음 글자 중 하나로 시작하는 쉬운 한국어 낱말을 하나만 고르세요. 두 글자 이상, 초등학생이 아는 일반 명사로 하세요. 시작 글자: ${need.join(', ')}. 이미 나온 말은 고르면 안 됩니다: ${used.join(', ') || '없음'}`, { word: { type: 'STRING' } }, ['word']);
-      const w = String(o?.word || '').trim();
-      const q = keyOf(w[0] || ' ');
-      const ok = o && HANG2.test(w) && !used.includes(w) && q && need.some(n => { const k = keyOf(n); return k && k[0] === q[0] && k[1] === q[1]; });
-      if (!ok) return res.status(502).json({ error: 'AI가 낱말을 찾지 못했어요.' });
-      return res.json({ ok: true, word: w });
-    }
-    res.status(400).json({ error: '잘못된 요청이에요.' });
-  } catch (e) {
-    res.status(502).json({ error: 'AI 응답을 받지 못했어요.' });
-  }
-});
 // 모든 기기에서 로그아웃 (서버 전용 secret 키로 이 사용자의 세션을 전부 끊어요)
 app.post('/api/logout-all', async (req, res) => {
   try {
