@@ -11,7 +11,6 @@
 <style>
   #hud{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:8;background:#0f172acc;border-radius:12px;padding:6px 14px;font-weight:900;font-size:15px;white-space:nowrap;display:none}
   #info{position:absolute;left:10px;top:10px;z-index:8;font-weight:800;font-size:13px;background:#0f172acc;border-radius:10px;padding:5px 9px;max-width:60vw;cursor:pointer}
-  #hint{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);z-index:8;background:#7c2d12dd;border-radius:12px;padding:8px 14px;font-weight:800;font-size:15px;white-space:nowrap;display:none}
   .tpanel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#111a33f2;border:3px solid #ffffff33;border-radius:16px;padding:14px;width:min(94vw,440px);max-height:86vh;overflow:auto;display:none;text-align:center}
   .tpanel.on{display:block}
   .tpanel .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:8px 0}
@@ -27,7 +26,6 @@
 <canvas id="cv" style="position:fixed;inset:0;width:100%;height:100%;display:block"></canvas>
 <div id="info">💎 보물찾기</div>
 <div id="hud"></div>
-<div id="hint"></div>
 
 <div id="lobbyP" class="tpanel">
   <div style="font-weight:900;font-size:17px">💎 보물찾기</div>
@@ -54,11 +52,9 @@
 <div id="admP" class="tpanel">
   <div style="font-weight:900;font-size:17px">⚙️ 관리자 설정</div>
   <div class="row"><label style="font-weight:800">보물 개수 <input id="tCount" type="number" min="1" max="60" value="10" style="width:80px"></label><label style="font-weight:800">제한 시간(분, 최대 40) <input id="tMin" type="number" min="1" max="40" value="3" style="width:80px"></label></div>
-  <div class="row"><span style="font-weight:800">난이도</span><button class="btn s" data-d="0">쉬움</button><button class="btn s" data-d="1">보통</button><button class="btn s" data-d="2">어려움</button></div>
-  <div id="diffTxt" style="font-size:12px;opacity:.85"></div>
   <div class="row"><label style="font-weight:800"><input type="checkbox" id="cFly"> ✈️ 날기 (Q 위 · E 아래)</label><label style="font-weight:800"><input type="checkbox" id="cNoclip"> 👻 노클립 (맵 밖으로)</label></div>
   <div class="row"><select id="tpSel" style="font-size:14px;padding:6px;border-radius:8px;max-width:230px"></select><button class="btn" id="tpGo">🎯 보물로 이동</button></div>
-  <div style="font-size:12px;opacity:.8">보물 개수와 제한 시간은 다음 시작부터 적용돼요. 난이도(힌트 민감도)는 지금 바로 바뀌어요.</div>
+  <div style="font-size:12px;opacity:.8">보물 개수와 제한 시간은 다음 시작부터 적용돼요.</div>
   <div class="row"><button class="btn x" id="aClose">닫기</button></div>
 </div>
 
@@ -85,13 +81,10 @@
   const MATCH_MS = 150000, GRAB_R = 5, MAX_T = 60, DEF_T = 10;
   const TIERS = [{ v: 5, w: 0.1 }, { v: 3, w: 0.3 }, { v: 1, w: 0.6 }];   // 금 · 은 · 동
   const RANK_STARS = [5, 3, 2];
-  const DIFFS = [{ n: '쉬움', k: 1.4 }, { n: '보통', k: 1 }, { n: '어려움', k: 0.7 }];
   const MAX_MIN = 40;
-  const HINTS = ['🌫️ 아주 멀어요', '👣 멀어요', '🔥 가까워요! 주변을 살펴봐요', '✨ 바로 옆이에요! 🪙 캐기 버튼을 누르세요'];
 
   const rnd = (a, b) => a + Math.random() * (b - a);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const lvlOf = d => d < 4 ? 3 : d < 12 ? 2 : d < 28 ? 1 : 0;
 
   /* ---------- 저장 ---------- */
   let save = { stars: 0, wins: 0, played: 0, own: {}, eq: [] };
@@ -286,15 +279,14 @@
   let role = 'none';          // none | host | player | solo
   let phase = 'menu';         // menu | wait | play | end
   let treasureN = DEF_T;      // 방장이 입력한 보물 개수
-  let diff = 1, fly = false, noclip = false;   // 관리자 설정
+  let fly = false, noclip = false;             // 관리자 설정
   let matchMs = 180000;                        // 제한 시간 (관리자 설정, 최대 40분)
   const flyHold = { up: false, dn: false };     // 휴대폰 위/아래 버튼
   let pres = {};              // 방 참가자 목록 {sid: {name, av, role}}
   let others = {};            // 다른 사람 캐릭터 {sid: {obj, x, z, r}}
   const me = { x: 0, z: 20, r: 0, y: 0 };
   let meObj = null, camX = 0, camZ = 0, camInit = false;
-  let myScore = 0, left = 0, total = 0, endAt = 0, hintLv = -1, board = [];
-  let hintTxt = '';
+  let myScore = 0, left = 0, total = 0, endAt = 0, board = [];
   let lastPos = 0, moved = false, tickN = 0, lastT = performance.now();
   let hostTimer = null;
   // 방장(또는 혼자 연습) 전용: 보물과 참가자 위치는 여기서만 계산해요
@@ -360,13 +352,6 @@
   function hostTick() {
     if (phase !== 'play') return;
     if (Date.now() >= endAt) { hostEnd(); return; }
-    Object.keys(hostPlayers).forEach(sid => {
-      const p = hostPlayers[sid], lv = lvlOf(nearestDist(p.x, p.z) / DIFFS[diff].k);
-      if (lv !== p.lv) {
-        p.lv = lv;
-        if (sid === mySid) setHint(lv); else sendAll({ t: 'hint', to: sid, lv });
-      }
-    });
     if (++tickN % 3 === 0) { const list = boardList(); if (role !== 'solo') sendAll({ t: 'board', list }); board = list; }
   }
   function hostStart() {
@@ -394,16 +379,14 @@
 
   /* ---------- 공통 로직 ---------- */
   function startLocal(end, n) {
-    phase = 'play'; endAt = end; total = n; left = n; myScore = 0; hintLv = -1; board = [];
+    phase = 'play'; endAt = end; total = n; left = n; myScore = 0; board = [];
     if (role !== 'none') {
       for (let i = 0; i < 80; i++) { me.x = rnd(-MAP_X + 10, MAP_X - 10); me.z = rnd(-MAP_Z + 10, MAP_Z - 10); if (!blockedAt(me.x, me.z, 1)) break; }
       lastPos = 0;
     }
-    setHint(0);
     $('lobbyP').classList.remove('on'); $('over').classList.remove('on');
     updateHud();
   }
-  function setHint(lv) { hintLv = lv; hintTxt = HINTS[lv] || ''; updateHud(); }
   function onGot(d) {
     left = d.left;
     if (d.sid === mySid) { myScore += d.v; toast('🪙 보물 +' + d.v + '점!'); }
@@ -435,7 +418,6 @@
   function onMsg(d) {
     if (role === 'none') return;
     if (d.t === 'start') { if (role === 'player' && phase !== 'play') startLocal(Date.now() + (d.ms || MATCH_MS), d.total); }
-    else if (d.t === 'hint') { if (d.to === mySid) setHint(d.lv); }
     else if (d.t === 'miss') { if (d.to === mySid) toast('보물이 아직 멀어요. 힌트를 따라가요'); }
     else if (d.t === 'got') onGot(d);
     else if (d.t === 'board') onBoard(d.list || []);
@@ -494,7 +476,7 @@
     ch = null; role = 'none'; phase = 'menu'; roomCode = ''; pres = {};
     Object.keys(others).forEach(sid => scene.remove(others[sid].obj)); others = {};
     treasures.forEach(t => { if (t.obj) scene.remove(t.obj); }); treasures = []; hostPlayers = {}; board = [];
-    $('hud').style.display = 'none'; $('hint').style.display = 'none';
+    $('hud').style.display = 'none';
     $('admBtn').style.display = 'none';
     $('over').classList.remove('on');
     me.x = 0; me.z = 20; me.y = 0;
@@ -532,9 +514,8 @@
       t += ' · 💰 ' + myScore;
       if (role === 'host' && board[0]) t += ' · 🏆 ' + board[0].name + ' ' + board[0].score;
       $('hud').textContent = t; $('hud').style.display = 'block';
-      $('hint').textContent = hintTxt; $('hint').style.display = hintLv >= 0 ? 'block' : 'none';
     } else {
-      $('hud').style.display = 'none'; $('hint').style.display = 'none';
+      $('hud').style.display = 'none';
     }
   }
 
@@ -621,13 +602,9 @@
   /* ---------- 관리자 설정 ---------- */
   function openAdmin() {
     $('tCount').value = treasureN; $('tMin').value = Math.round(matchMs / 60000); $('cFly').checked = fly; $('cNoclip').checked = noclip;
-    refreshDiff(); refreshTp();
+    refreshTp();
     $('lobbyP').classList.remove('on');
     $('admP').classList.add('on');
-  }
-  function refreshDiff() {
-    document.querySelectorAll('[data-d]').forEach(b => { b.classList.toggle('g', +b.dataset.d === diff); });
-    $('diffTxt').textContent = '현재 난이도: ' + DIFFS[diff].n + ' · 제한 시간 ' + Math.round(matchMs / 60000) + '분';
   }
   function refreshTp() {
     const sel = $('tpSel'); sel.innerHTML = '';
@@ -652,9 +629,8 @@
   $('bAdm').onclick = openAdmin;
   $('admBtn').onclick = openAdmin;
   $('aClose').onclick = () => { $('admP').classList.remove('on'); if (role === 'none') showLobby(); };
-  document.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => { diff = +b.dataset.d; refreshDiff(); }; });
   $('tCount').onchange = () => { treasureN = clamp(parseInt($('tCount').value, 10) || DEF_T, 1, MAX_T); $('tCount').value = treasureN; };
-  $('tMin').onchange = () => { const v = clamp(parseInt($('tMin').value, 10) || 3, 1, MAX_MIN); matchMs = v * 60000; $('tMin').value = v; refreshDiff(); };
+  $('tMin').onchange = () => { const v = clamp(parseInt($('tMin').value, 10) || 3, 1, MAX_MIN); matchMs = v * 60000; $('tMin').value = v; };
   $('cFly').onchange = () => { fly = $('cFly').checked; };
   $('cNoclip').onchange = () => { noclip = $('cNoclip').checked; };
   $('tpGo').onclick = teleportToSelected;
