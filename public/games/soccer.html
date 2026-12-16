@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>⚽ 2대2 축구 · SABLOX</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/games/sbxlib.js?v=3"></script>
+<style>
+  #cv{position:fixed;inset:0;width:100%;height:100%;display:block;background:#14532d}
+  #hud{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:8;background:#0f172acc;border-radius:12px;padding:6px 14px;font-weight:900;font-size:16px;white-space:nowrap}
+  #mine{position:absolute;left:10px;top:10px;z-index:8;font-weight:800;font-size:13px;background:#0f172acc;border-radius:10px;padding:4px 8px}
+  #menu,#wait{position:absolute;inset:0;z-index:20;background:#0f172aee;display:flex;align-items:center;justify-content:center;padding:14px}
+  #menu>div,#wait>div{background:#1e293b;border-radius:16px;padding:16px;width:min(92vw,380px);text-align:center}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin-top:8px}
+  input{padding:10px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff;font-size:15px;text-transform:uppercase;width:140px}
+  #plist{text-align:left;background:#0f172a;border-radius:10px;padding:8px 12px;margin:10px 0;min-height:60px;line-height:1.9;font-weight:700}
+  #over{position:absolute;inset:0;z-index:25;background:#000b;display:none;align-items:center;justify-content:center}
+  #over.on{display:flex}
+  #over>div{background:#1e293b;border-radius:16px;padding:18px;width:min(92vw,340px);text-align:center}
+  .btn.r{background:#dc2626}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud" style="display:none"></div>
+<div id="mine" style="display:none"></div>
+
+<div id="menu">
+  <div>
+    <div style="font-size:20px;font-weight:900;margin-bottom:6px">⚽ 2대2 축구</div>
+    <div style="opacity:.85;font-size:13px;line-height:1.6">빨간팀과 파란팀이 2명씩 나뉘어요. 빈 자리는 AI가 맡아요. 공을 밀고 ⚽ 차기 버튼으로 차요. 2분 동안 더 많이 넣은 팀이 이겨요.</div>
+    <div class="row" style="margin-top:12px"><button class="btn g" id="mkRoom">👥 방 만들기 (친구 초대)</button></div>
+    <div class="row"><input id="jcode" maxlength="6" placeholder="방 코드"><button class="btn" id="jGo">입장</button></div>
+    <div class="row"><button class="btn x" id="practice">🤖 연습 (AI와 혼자)</button></div>
+    <p id="menuMsg" style="opacity:.8;font-size:13px;min-height:18px"></p>
+  </div>
+</div>
+
+<div id="wait" style="display:none">
+  <div>
+    <div style="font-weight:900;font-size:18px">대기실 · 방 코드 <span id="code" style="color:#facc15"></span></div>
+    <div style="opacity:.8;font-size:13px;margin-top:4px" id="waitInfo"></div>
+    <div id="plist"></div>
+    <div class="row">
+      <button class="btn g" id="btnStart">▶ 시작</button>
+      <button class="btn x" id="btnLeave">🚪 나가기</button>
+    </div>
+  </div>
+</div>
+
+<div id="over"><div>
+  <div id="ovT" style="font-size:22px;font-weight:900"></div>
+  <div id="ovS" style="opacity:.85;margin:8px 0"></div>
+  <div class="row"><button class="btn" id="ovX">메뉴로</button></div>
+</div></div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const SUPA = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; if (c && c.url && c.key) return c; } catch (e) { /* 다른 사이트 */ } return null; })();
+  const mySid = 'p' + Math.random().toString(36).slice(2, 8);
+  const FW = 100, FH = 60, GY0 = 22, GY1 = 38;
+  const R_P = 2.2, R_B = 1.2, SPD = 22, KICK_R = 3.6, KICK_POW = 36, HALF = 120;
+  const POS = [[25, 22], [75, 22], [25, 38], [75, 38]]; // 0 빨강A, 1 파랑A, 2 빨강B, 3 파랑B
+  const TEAMC = ['#ef4444', '#3b82f6'], TEAMN = ['🔴 빨간팀', '🔵 파란팀'];
+
+  let save = { stars: 0, wins: 0, played: 0 };
+  let ch = null, sb = null, code = '', isHost = false, practice = false;
+  let slots = [], mySlot = -1, sim = null, snap = null, ins = {}, running = false, over = false;
+  let lastIn = 0, lastSt = 0, lastSeen = 0, presentSids = new Set(), presence = {};
+  let loopT = null, lastT = 0;
+
+  const toast = (t, c) => { if (window.SBX && SBX.toast) SBX.toast(t, c); };
+  const msg = t => { $('menuMsg').textContent = t; };
+  function saveStats() { try { SBX.save(save); } catch (e) { /* 무시 */ } }
+  function show(which) {
+    $('menu').style.display = which === 'menu' ? 'flex' : 'none';
+    $('wait').style.display = which === 'wait' ? 'flex' : 'none';
+    const playing = which === 'game';
+    $('hud').style.display = playing ? '' : 'none';
+    $('mine').style.display = playing ? '' : 'none';
+  }
+
+  /* ---------- 방 / 대기실 ---------- */
+  function sidsSorted() { return Object.keys(presence).sort(); }
+  function renderWait() {
+    const list = sidsSorted().map(sid => { const m = presence[sid]; return '• ' + (m.name || '친구') + (sid === mySid ? ' (나)' : ''); });
+    $('plist').innerHTML = list.length ? list.join('<br>') : '친구를 기다리는 중…';
+    $('waitInfo').textContent = isHost ? '친구 2~3명이 들어오면 시작해요. 빈 자리는 AI가 맡아요.' : '방장이 시작할 때까지 기다려 주세요.';
+    $('btnStart').style.display = isHost ? '' : 'none';
+  }
+  function hostSid() { return isHost ? mySid : (sidsSorted()[0] || ''); }
+
+  function connect(c, host) {
+    if (!SUPA || !window.supabase) { msg('온라인은 플랫폼 안에서 열면 쓸 수 있어요'); return; }
+    code = c; isHost = host; practice = false;
+    sb = sb || window.supabase.createClient(SUPA.url, SUPA.key, { realtime: { params: { eventsPerSecond: 30 } } });
+    try { parent.postMessage({ type: 'sablox-room', room: code }, '*'); } catch (e) { /* 플랫폼 밖 */ }
+    ch = sb.channel('soccer-' + code, { config: { presence: { key: mySid }, broadcast: { self: false } } });
+    ch.on('broadcast', { event: 'g' }, ({ payload }) => onMsg(payload || {}));
+    ch.on('presence', { event: 'sync' }, () => {
+      presence = ch.presenceState();
+      Object.keys(presence).forEach(k => { const arr = presence[k]; presence[k] = arr[arr.length - 1]; });
+      presentSids = new Set(Object.keys(presence));
+      if (!running) renderWait();
+    });
+    ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ sid: mySid, name: myName() }); });
+    $('code').textContent = code;
+    show('wait'); renderWait();
+  }
+  function myName() { return (SBX.user && (SBX.user.name || SBX.user.username)) || '나'; }
+
+  /* ---------- 시작 (방장) ---------- */
+  function startMatch() {
+    const humans = [mySid].concat(sidsSorted().filter(s => s !== mySid)).slice(0, 4);
+    slots = [0, 1, 2, 3].map(i => humans[i] ? { sid: humans[i], name: (presence[humans[i]] && presence[humans[i]].name) || '친구' } : { sid: null, name: 'AI' });
+    send({ t: 'start', slots });
+    beginGame();
+  }
+  function beginSolo() {
+    practice = true; isHost = true; code = '';
+    slots = [{ sid: mySid, name: myName() }, { sid: null, name: 'AI' }, { sid: null, name: 'AI' }, { sid: null, name: 'AI' }];
+    beginGame();
+  }
+  function beginGame() {
+    mySlot = slots.findIndex(s => s.sid === mySid);
+    if (mySlot < 0) mySlot = 0;
+    sim = newSim(); snap = null; ins = {}; over = false; running = true;
+    show('game'); $('over').classList.remove('on');
+    $('mine').textContent = '당신: ' + TEAMN[mySlot % 2];
+    lastT = performance.now(); lastSeen = Date.now();
+    if (loopT) clearInterval(loopT);
+    loopT = setInterval(tick, 1000 / 30);
+    try { parent.postMessage({ type: 'sablox-room', room: practice ? '' : code }, '*'); } catch (e) { /* 무시 */ }
+  }
+
+  /* ---------- 경기 상태 ---------- */
+  function newSim() {
+    return {
+      p: [0, 1, 2, 3].map(i => ({ x: POS[i][0], y: POS[i][1], vx: 0, vy: 0, cd: 0, team: i % 2, ai: !slots[i] || !slots[i].sid })),
+      b: { x: FW / 2, y: FH / 2, vx: 0, vy: 0 }, sc: [0, 0], t: HALF, pause: 0, msg: ''
+    };
+  }
+  function resetPos() {
+    sim.p.forEach((P, i) => { P.x = POS[i][0]; P.y = POS[i][1]; P.vx = P.vy = 0; P.cd = 0; });
+    sim.b.x = FW / 2; sim.b.y = FH / 2; sim.b.vx = sim.b.vy = 0;
+  }
+  function goal(team) {
+    sim.sc[team]++; sim.msg = TEAMN[team] + ' 득점!'; sim.pause = 2.2; resetPos();
+  }
+  function localInput() {
+    const K = SBX.keys || {};
+    let x = 0, y = 0;
+    if (K.KeyA || K.ArrowLeft) x -= 1; if (K.KeyD || K.ArrowRight) x += 1;
+    if (K.KeyW || K.ArrowUp) y -= 1; if (K.KeyS || K.ArrowDown) y += 1;
+    x += SBX.in.x || 0; y += SBX.in.y || 0;
+    const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+    return { x, y, k: !!SBX.in.a1 };
+  }
+  function inputOf(i) {
+    const s = slots[i];
+    if (!s || !s.sid) return null;
+    if (s.sid === mySid) return localInput();
+    if (!presentSids.has(s.sid) && !practice) return null; // 나간 사람 자리는 AI가 맡아요
+    return ins[s.sid] || { x: 0, y: 0, k: false };
+  }
+
+  function step(dt) {
+    if (sim.pause > 0) { sim.pause -= dt; if (sim.pause <= 0) sim.msg = ''; return; }
+    sim.t -= dt;
+    const b = sim.b, P = sim.p;
+    P.forEach((p, i) => {
+      p.cd = Math.max(0, p.cd - dt);
+      let dx = 0, dy = 0, kick = false;
+      const inp = inputOf(i);
+      if (inp === null) { // AI: 공을 쫓아가고, 가까우면 상대 골대 쪽으로 차요
+        const tx = b.x, ty = b.y; dx = tx - p.x; dy = ty - p.y;
+        const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d; kick = d < KICK_R + 0.6;
+        const ai = true;
+        if (kick && p.cd <= 0) {
+          const gx = p.team === 0 ? FW : 0, gy = FH / 2;
+          let kx = gx - b.x, ky = gy - b.y; const kd = Math.hypot(kx, ky) || 1;
+          b.vx += (kx / kd) * KICK_POW * 0.8; b.vy += (ky / kd) * KICK_POW * 0.8; p.cd = 0.45; kick = false;
+        }
+        p.ai = ai;
+      } else {
+        dx = inp.x; dy = inp.y; kick = !!inp.k;
+        const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+      }
+      p.vx = dx * SPD; p.vy = dy * SPD;
+      p.x = Math.max(R_P, Math.min(FW - R_P, p.x + p.vx * dt));
+      p.y = Math.max(R_P, Math.min(FH - R_P, p.y + p.vy * dt));
+      if (kick && p.cd <= 0) {
+        const bd = Math.hypot(b.x - p.x, b.y - p.y);
+        if (bd < KICK_R) {
+          let kx = b.x - p.x, ky = b.y - p.y; const kd = Math.hypot(kx, ky) || 1;
+          b.vx += (kx / kd) * KICK_POW + p.vx * 0.4; b.vy += (ky / kd) * KICK_POW + p.vy * 0.4; p.cd = 0.35;
+        }
+      }
+    });
+    // 선수끼리 겹치지 않게
+    for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+      const a = P[i], c = P[j], dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
+      if (d > 0 && d < 2 * R_P) { const k = (2 * R_P - d) / 2 / d; a.x -= dx * k; a.y -= dy * k; c.x += dx * k; c.y += dy * k; }
+    }
+    // 선수와 공 충돌: 공을 밀어요
+    P.forEach(p => {
+      const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy);
+      if (d > 0 && d < R_P + R_B) {
+        const nx = dx / d, ny = dy / d;
+        b.x = p.x + nx * (R_P + R_B); b.y = p.y + ny * (R_P + R_B);
+        b.vx += nx * 6 + p.vx * 0.6; b.vy += ny * 6 + p.vy * 0.6;
+      }
+    });
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    const f = Math.pow(0.55, dt); b.vx *= f; b.vy *= f;
+    const sp = Math.hypot(b.vx, b.vy); if (sp > 60) { b.vx *= 60 / sp; b.vy *= 60 / sp; }
+    if (b.y < R_B) { b.y = R_B; b.vy = -b.vy * 0.8; }
+    if (b.y > FH - R_B) { b.y = FH - R_B; b.vy = -b.vy * 0.8; }
+    const inGoal = b.y > GY0 && b.y < GY1;
+    if (b.x <= 0 && inGoal) goal(1);
+    else if (b.x >= FW && inGoal) goal(0);
+    else {
+      if (b.x < R_B) { b.x = R_B; b.vx = -b.vx * 0.8; }
+      if (b.x > FW - R_B) { b.x = FW - R_B; b.vx = -b.vx * 0.8; }
+    }
+    if (sim.t <= 0) { sim.t = 0; finish(); }
+  }
+
+  function finish() {
+    if (!running) return;
+    running = false; over = true;
+    const [a, c] = sim.sc;
+    const winner = a === c ? -1 : (a > c ? 0 : 1);
+    const myTeam = mySlot % 2;
+    const title = winner < 0 ? '🤝 무승부' : (winner === myTeam ? '🏆 이겼어요!' : '😢 졌어요');
+    save.played++;
+    if (!practice && winner === myTeam) { save.stars++; save.wins++; }
+    saveStats();
+    $('ovT').textContent = title;
+    $('ovS').textContent = '🔴 ' + a + ' : ' + c + ' 🔵' + (!practice && winner === myTeam ? ' · ⭐ 별점 +1' : '');
+    $('over').classList.add('on');
+    if (isHost && !practice) send({ t: 'end', sc: [a, c] });
+  }
+
+  function tick() {
+    const now = performance.now(), dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+    if (!running) return;
+    if (isHost) {
+      step(dt);
+      if (now - lastSt > 60) { lastSt = now; send({ t: 'st', p: sim.p.map(p => [p.x, p.y]), b: [sim.b.x, sim.b.y], sc: sim.sc, tl: sim.t, msg: sim.msg }); }
+    } else if (!snap || Date.now() - lastSeen > 6000) {
+      if (snap && Date.now() - lastSeen > 6000) { toast('연결이 끊겼어요'); leave(); return; }
+    }
+    if (!isHost && now - lastIn > 66) {
+      lastIn = now; const inp = localInput();
+      send({ t: 'in', sid: mySid, x: inp.x, y: inp.y, k: inp.k });
+    }
+    draw();
+  }
+
+  /* ---------- 통신 ---------- */
+  function send(p) { if (ch && !practice) ch.send({ type: 'broadcast', event: 'g', payload: Object.assign({ sid: mySid }, p) }); }
+  function onMsg(p) {
+    if (p.sid === mySid) return;
+    if (p.t === 'start' && !isHost && !running) { slots = p.slots || []; beginGame(); }
+    else if (p.t === 'in' && isHost && running) { ins[p.sid] = { x: +p.x || 0, y: +p.y || 0, k: !!p.k }; }
+    else if (p.t === 'st' && !isHost && running) { snap = p; lastSeen = Date.now(); }
+    else if (p.t === 'end' && !isHost && running) { /* 방장이 경기를 끝냈어요: 결과는 방장 화면과 같아요 */ if (!over) { sim.t = 0; finish(); } }
+  }
+
+  /* ---------- 그리기 ---------- */
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  let S = 1, OX = 0, OY = 0;
+  function resize() {
+    cv.width = innerWidth * (devicePixelRatio > 1 ? 1.5 : 1); cv.height = innerHeight * (devicePixelRatio > 1 ? 1.5 : 1);
+    const W = cv.width, H = cv.height;
+    S = Math.min(W / (FW + 8), H / (FH + 14)); OX = (W - FW * S) / 2; OY = (H - FH * S) / 2 + H * 0.02;
+  }
+  addEventListener('resize', resize);
+  function draw() {
+    const W = cv.width, H = cv.height;
+    ctx.fillStyle = '#14532d'; ctx.fillRect(0, 0, W, H);
+    const v = isHost ? sim : snap; if (!v) return;
+    const X = x => OX + x * S, Y = y => OY + y * S;
+    ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = Math.max(2, S * 0.25);
+    ctx.strokeRect(X(0), Y(0), FW * S, FH * S);
+    ctx.beginPath(); ctx.moveTo(X(FW / 2), Y(0)); ctx.lineTo(X(FW / 2), Y(FH)); ctx.stroke();
+    ctx.beginPath(); ctx.arc(X(FW / 2), Y(FH / 2), 8 * S, 0, Math.PI * 2); ctx.stroke();
+    // 골대
+    ctx.fillStyle = '#ef444455'; ctx.fillRect(X(FW), Y(GY0), 3 * S, (GY1 - GY0) * S);
+    ctx.fillStyle = '#3b82f655'; ctx.fillRect(X(-3), Y(GY0), 3 * S, (GY1 - GY0) * S);
+    ctx.strokeStyle = '#fff'; ctx.strokeRect(X(FW), Y(GY0), 3 * S, (GY1 - GY0) * S); ctx.strokeRect(X(-3), Y(GY0), 3 * S, (GY1 - GY0) * S);
+    // 선수
+    const pl = isHost ? sim.p.map(p => ({ x: p.x, y: p.y })) : snap.p.map(a => ({ x: a[0], y: a[1] }));
+    pl.forEach((p, i) => {
+      const team = i % 2;
+      ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), R_P * S, 0, Math.PI * 2);
+      ctx.fillStyle = TEAMC[team]; ctx.fill();
+      ctx.lineWidth = i === mySlot ? Math.max(3, S * 0.4) : Math.max(1.5, S * 0.18);
+      ctx.strokeStyle = i === mySlot ? '#facc15' : '#fff'; ctx.stroke();
+      const nm = slots[i] && slots[i].name ? slots[i].name : 'AI';
+      ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.max(11, S * 1.6) + 'px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(nm, X(p.x), Y(p.y) - R_P * S - 4);
+    });
+    // 공
+    const b = isHost ? sim.b : { x: snap.b[0], y: snap.b[1] };
+    ctx.beginPath(); ctx.arc(X(b.x), Y(b.y), R_B * S, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#111'; ctx.lineWidth = Math.max(1.5, S * 0.2); ctx.stroke();
+    // HUD
+    const sc = v.sc, tl = Math.ceil(isHost ? sim.t : snap.tl);
+    $('hud').textContent = '🔴 ' + sc[0] + ' : ' + sc[1] + ' 🔵   ⏱ ' + Math.max(0, tl) + '초';
+    const msgT = isHost ? sim.msg : snap.msg;
+    if (msgT) {
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold ' + Math.max(18, S * 4) + 'px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(msgT, W / 2, H * 0.45);
+    }
+  }
+
+  /* ---------- 버튼 ---------- */
+  $('mkRoom').onclick = () => {
+    if (!SUPA) { msg('온라인은 플랫폼 안에서 열면 쓸 수 있어요'); return; }
+    const c = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+    connect(c, true);
+  };
+  $('jGo').onclick = () => {
+    const c = String($('jcode').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    if (c.length < 4) { msg('방 코드를 4자리 이상 적어 주세요'); return; }
+    connect(c, false);
+  };
+  $('practice').onclick = beginSolo;
+  $('btnStart').onclick = () => { if (isHost && !running) startMatch(); };
+  $('btnLeave').onclick = leave;
+  $('ovX').onclick = leave;
+
+  function leave() {
+    running = false; over = false;
+    if (loopT) clearInterval(loopT); loopT = null;
+    if (ch) { try { ch.unsubscribe(); sb.removeChannel(ch); } catch (e) { /* 무시 */ } ch = null; }
+    try { parent.postMessage({ type: 'sablox-room', room: '' }, '*'); } catch (e) { /* 무시 */ }
+    $('over').classList.remove('on'); slots = []; sim = null; snap = null; ins = {}; presence = {}; presentSids = new Set();
+    isHost = false; practice = false; code = ''; msg('');
+    show('menu');
+  }
+
+  /* ---------- 조작 / 시작 ---------- */
+  SBX.start('soccer', (s) => {
+    if (s && typeof s === 'object') save = Object.assign(save, s);
+    SBX.controls([{ k: 'a1', t: '⚽ 차기', c: '#f59e0b', key: 'Space', big: 1 }], cv, { jump: false });
+    resize(); show('menu'); saveStats();
+    addEventListener('resize', () => resize());
+  });
+})();
+</script>
+</body>
+</html>
