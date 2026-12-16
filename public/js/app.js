@@ -1062,6 +1062,31 @@
       launch(g);
     };
   }
+  /* 로고 메뉴: 서버에 있는 사람 목록, 나가기, 리스폰 */
+  async function openGameMenu() {
+    const old = document.getElementById('gmenu'); if (old) old.remove();
+    const box = document.createElement('div'); box.id = 'gmenu';
+    box.style.cssText = 'position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:100002;padding:12px';
+    box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:16px;width:min(380px,94vw);max-height:84vh;display:flex;flex-direction:column;color:#fff;gap:10px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">SABLOX 메뉴</b><button class="ghost" id="gm-x">닫기</button></div>' +
+      '<div style="font-weight:800" id="gm-count">🟢 서버 사람 불러오는 중…</div>' +
+      '<div id="gm-list" style="overflow:auto;flex:1;min-height:80px;max-height:40vh;background:#151a33;border-radius:12px;padding:6px"></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+      '<button class="btn r" id="gm-leave">🚪 나가기 (로비로)</button><button class="btn" id="gm-respawn">🔄 리스폰</button></div></div>';
+    hostEl().appendChild(box);
+    const close = () => box.remove();
+    box.onclick = e => { if (e.target === box) close(); };
+    box.querySelector('#gm-x').onclick = close;
+    box.querySelector('#gm-leave').onclick = () => { close(); leaveGame(); };
+    box.querySelector('#gm-respawn').onclick = () => { close(); respawn(); toast('리스폰했어요'); };
+    const list = box.querySelector('#gm-list'), count = box.querySelector('#gm-count');
+    if (!sb || !user) { count.textContent = '🟢 로그인하면 서버 사람을 볼 수 있어요'; return; }
+    const { data, error } = await sb.rpc('server_members');
+    if (error || !Array.isArray(data)) { count.textContent = '🟢 서버 사람을 불러오지 못했어요'; return; }
+    count.textContent = '🟢 지금 서버에 있는 사람 ' + data.length + '명';
+    const gname = k => { const g = GAMES.find(x => x.key === k); return g ? g.title : (k ? k : '로비'); };
+    list.innerHTML = data.map(m => '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;margin:3px 0;background:#0f172a"><span>' + escRl(m.display_name || m.username) + '</span><span style="opacity:.8;font-size:12px">' + escRl(gname(m.game)) + '</span></div>').join('') || '<div style="text-align:center;opacity:.7;padding:10px">아무도 없어요</div>';
+  }
   function leaveGame() {
     const fr = $('game-frame');
     try { fr.contentWindow.postMessage({ type: 'sablox-flush' }, '*'); } catch (e) { /* ignore */ }
@@ -1645,7 +1670,7 @@
         avatar[k] = null; renderAvatarUI(); refreshPreview(); box.remove();
       };
     };
-    $('btn-back').onclick = leaveGame;
+    $('btn-back').onclick = openGameMenu;
     if ($('lg-eye')) $('lg-eye').onclick = () => { const p = $('lg-pass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('lg-eye').textContent = show ? '🙈' : '👁'; $('lg-eye').title = show ? '비밀번호 숨기기' : '비밀번호 보기'; $('lg-eye').setAttribute('aria-label', $('lg-eye').title); };
     $('btn-help').onclick = openGameHelp;
     $('btn-game-av').onclick = openGameAvatar;

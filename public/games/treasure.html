@@ -643,6 +643,14 @@
     toast('보물 위치로 이동했어요');
   }
 
+  // 리스폰: 맵의 빈 곳으로 다시 나가요
+  function respawnMe() {
+    if (phase === 'menu') return;
+    for (let i = 0; i < 80; i++) { me.x = rnd(-MAP_X + 10, MAP_X - 10); me.z = rnd(-MAP_Z + 10, MAP_Z - 10); if (!blockedAt(me.x, me.z, 1)) break; }
+    me.y = 0; lastPos = 0;
+  }
+  SBX.onRespawn = respawnMe;
+
   /* ---------- 시작 ---------- */
   $('info').onclick = () => { if (phase !== 'play') showLobby(); };
   $('lClose').onclick = () => $('lobbyP').classList.remove('on');
