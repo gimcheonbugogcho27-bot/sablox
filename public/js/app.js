@@ -311,7 +311,8 @@
   function renderGameCards(list) {
     list.innerHTML = '';
     const q = gFilter.q.trim().toLowerCase();
-    const shown = GAMES.filter(g => (gFilter.tag === 'all' || gameTagsOf(g).includes(gFilter.tag)) && (!q || (g.title + ' ' + g.desc).toLowerCase().includes(q)));
+    // 한국식 끝말잇기는 게임 로비 탁자에서만 열어요 (목록에서는 숨김)
+    const shown = GAMES.filter(g => g.key !== 'endword' && (gFilter.tag === 'all' || gameTagsOf(g).includes(gFilter.tag)) && (!q || (g.title + ' ' + g.desc).toLowerCase().includes(q)));
     if (gSort === 'name') shown.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
     if (gSort === 'new') shown.reverse(); /* GAMES 목록은 새 게임을 아래에 추가하므로 뒤에서부터 보여줘요 */
     if (gSort === 'play') { const pc = playCounts(); shown.sort((a, b) => (pc[b.key] || 0) - (pc[a.key] || 0)); }
@@ -723,6 +724,7 @@
   function playCounts() { try { return JSON.parse(localStorage.getItem('sablox_plays') || '{}'); } catch (e) { return {}; } }
   function countPlay(key) { try { const c = playCounts(); c[key] = (c[key] || 0) + 1; localStorage.setItem('sablox_plays', JSON.stringify(c)); } catch (e) { /* 무시 */ } }
   async function launch(g, room, replayId) {
+    const fromLobby = !!pendingQs; // 게임 로비 탁자에서 바로 들어온 경우 조작법 안내를 건너뛰어요
     if (g && g.key) countPlay(g.key);
     if (g.key === 'speeddraw' && user) { try { const { data } = await sb.rpc('sd_ban_status'); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
@@ -754,7 +756,7 @@
     /* 처음 하는 게임이면 조작법을 한 번 자동으로 보여 줌 */
     try {
       const seenKey = 'sablox_help_seen_' + g.key;
-      if (!localStorage.getItem(seenKey)) { localStorage.setItem(seenKey, '1'); setTimeout(() => { if (curGame === g.key) openGameHelp(); }, 2600); }
+      if (!fromLobby && !localStorage.getItem(seenKey)) { localStorage.setItem(seenKey, '1'); setTimeout(() => { if (curGame === g.key) openGameHelp(); }, 2600); }
     } catch (e) { /* 무시 */ }
   }
   /* 게임 입장 연출: SABLOX 로고가 빙글 돌다가 오른쪽에 SABLOX 글자가 나타남 */

@@ -270,11 +270,12 @@
   /* ---------- 버튼 ---------- */
   $('btnSub').onclick = submit;
   $('inp').addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
-  $('mkAi').onclick = () => {
+  function startAi() {
     mode = 'ai'; isHost = false; code = ''; limitMs = (+$('tm').value || 20) * 1000;
     try { parent.postMessage({ type: 'sablox-room', room: '' }, '*'); } catch (e) { /* 무시 */ }
     started = true; beginGame(); startTurn('me');
-  };
+  }
+  $('mkAi').onclick = startAi;
   $('mkFriend').onclick = () => {
     if (!SUPA) { msg('온라인은 플랫폼 안에서 열면 쓸 수 있어요'); return; }
     limitMs = (+$('tm').value || 20) * 1000;
@@ -307,15 +308,14 @@
   SBX.start('endword', (s) => {
     if (s && typeof s === 'object') save = Object.assign(save, s);
     saveStats();
-    showMenu();
-    // 로비 탁자에서 넘어온 경우: 바로 AI 대결이나 친구 방으로 들어가요
+    // 로비 탁자에서 넘어온 경우: 메뉴를 거치지 않고 바로 AI 대결이나 친구 방으로 들어가요
     const Q = new URLSearchParams(location.search);
     if (Q.get('t') === '10' || Q.get('t') === '20') $('tm').value = Q.get('t');
-    if (Q.get('mode') === 'ai') { $('mkAi').click(); }
+    if (Q.get('mode') === 'ai') { startAi(); }
     else if (Q.get('lr')) {
       limitMs = (+$('tm').value || 20) * 1000;
       connect(String(Q.get('lr')).replace(/[^A-Za-z0-9]/g, '').slice(0, 6), Q.get('host') === '1');
-    }
+    } else showMenu();
   });
 })();
 </script>
