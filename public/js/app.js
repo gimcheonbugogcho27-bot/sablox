@@ -320,7 +320,7 @@
       card.className = 'game-card'; card.dataset.key = g.key;
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
       const img = card.querySelector('img');
-      img.src = `/img/${g.key}.jpg?v=3`;
+      img.src = `/img/${g.key}.jpg?v=4`;
       img.onerror = () => { img.parentElement.classList.add('empty'); img.parentElement.style.background = gameGrad(g.key); img.remove(); };
       card.querySelector('b').textContent = g.title;
       card.querySelector('small').textContent = g.desc;
@@ -615,7 +615,7 @@
     $('gd-title').textContent = g.title;
     $('gd-sub').textContent = g.desc;
     const img = $('gd-img');
-    img.style.display = ''; img.src = `/img/${g.key}.jpg?v=3`;
+    img.style.display = ''; img.src = `/img/${g.key}.jpg?v=4`;
     img.onerror = () => { img.style.display = 'none'; };
     $('gd-play').onclick = () => launch(g);
     document.querySelectorAll('.gd-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === 'about'); });
