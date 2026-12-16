@@ -181,3 +181,14 @@ html.light button.ghost{background:rgba(255,255,255,.7);color:var(--text)}
 #more-menu{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 52px);left:max(8px,env(safe-area-inset-left));z-index:61;display:flex;flex-direction:column;gap:6px;background:#1e2340f2;border:1px solid #3a4270;border-radius:14px;padding:8px;min-width:170px}
 #more-menu button{background:#2b3360;color:#fff;border:0;border-radius:10px;padding:10px 12px;font:800 14px system-ui,sans-serif;text-align:left;cursor:pointer}
 #more-menu button:hover{background:#3a4270}
+
+/* 게임 화면 서버 채팅 */
+#btn-chat{position:relative}
+#chat-badge{position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:50%;background:#ef4444;border:2px solid #111}
+#srv-chat{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 52px);left:max(8px,env(safe-area-inset-left));z-index:62;width:min(320px,92vw);height:260px;background:#111a33f2;border:1px solid #3a4270;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;color:#fff;font:13px system-ui,sans-serif}
+#srv-chat .sc-head{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid #3a4270}
+#srv-chat #sc-x{background:none;border:0;color:#fff;font-size:16px;cursor:pointer}
+#sc-log{flex:1;overflow-y:auto;padding:8px 10px;word-break:break-all}
+#sc-form{display:flex;gap:6px;padding:8px;border-top:1px solid #3a4270}
+#sc-form input{flex:1;min-width:0;border-radius:8px;border:0;padding:8px;font-size:14px}
+#sc-form button{background:#6d5efc;color:#fff;border:0;border-radius:8px;padding:0 12px;font-weight:800;cursor:pointer}

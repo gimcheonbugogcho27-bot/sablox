@@ -206,6 +206,7 @@
       <button id="btn-back" title="로비로" aria-label="로비로"><img src="/img/logo.svg" alt=""></button>
       <button id="btn-respawn" title="리스폰" aria-label="리스폰">R</button>
       <button id="btn-more" title="더보기" aria-label="더보기">☰</button>
+      <button id="btn-chat" title="서버 채팅" aria-label="서버 채팅">💬<span id="chat-badge" class="hidden"></span></button>
       <div id="more-menu" class="hidden">
         <button id="btn-game-av" title="아바타 바꾸기">👕 아바타 바꾸기</button>
         <button id="btn-help" title="조작법">❔ 조작법</button>
@@ -213,6 +214,12 @@
       </div>
       <button id="btn-invite" class="hidden" title="친구 초대 링크" aria-label="친구 초대 링크" style="background:#2563eb">🔗</button>
       <button id="btn-ib" class="hidden" title="IB 퀴즈" aria-label="IB 퀴즈" style="background:#059669">🌍</button>
+    </div>
+
+    <div id="srv-chat" class="hidden">
+      <div class="sc-head"><b>💬 서버 채팅</b><button id="sc-x" aria-label="닫기">✕</button></div>
+      <div id="sc-log"></div>
+      <form id="sc-form"><input id="sc-in" maxlength="120" placeholder="메시지 입력 후 보내기" autocomplete="off"><button type="submit">보내기</button></form>
     </div>
   </section>
 
@@ -228,6 +235,6 @@
   <script src="/js/contest.js?v=2"></script>
   <script src="/js/mapmaker.js?v=3"></script>
   <script src="/js/market.js?v=1"></script>
-  <script src="/js/app.js?v=102"></script>
+  <script src="/js/app.js?v=103"></script>
 </body>
 </html>

@@ -284,6 +284,7 @@
     checkLock();
     /* 최신 업데이트 한 줄 (12번) */
     { let nl = document.getElementById('news-line'); if (!nl) { nl = document.createElement('div'); nl.id = 'news-line'; nl.style.cssText = 'margin:6px 12px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.1);font-size:13px;cursor:pointer'; nl.onclick = () => $('btn-news').click(); const h = document.querySelector('#lobby .topbar'); if (h && h.nextSibling) h.parentNode.insertBefore(nl, h.nextSibling); } nl.textContent = '🆕 ' + UPDATES[0][0] + ' · ' + UPDATES[0][1] + ' (눌러서 전체 보기)'; }
+    scEnsure();
     renderResume();
     if (sb && user) sb.from('user_notices').select('id,body').is('read_at', null).order('id').then(({ data }) => { if (!data || !data.length) return; data.forEach((n, i) => setTimeout(() => toast(n.body), i * 3800)); sb.from('user_notices').update({ read_at: new Date().toISOString() }).in('id', data.map(n => n.id)).then(() => {}, () => {}); }, () => {});
     if (sb) sb.rpc('online_count').then(({ data }) => { const nl = document.getElementById('news-line'); if (nl && typeof data === 'number') nl.textContent = '🟢 지금 접속 ' + data + '명 · 🆕 ' + UPDATES[0][0] + ' ' + UPDATES[0][1] + ' (눌러서 전체 보기)'; }, () => {});
@@ -1087,6 +1088,41 @@
     const gname = k => { const g = GAMES.find(x => x.key === k); return g ? g.title : (k ? k : '로비'); };
     list.innerHTML = data.map(m => '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;margin:3px 0;background:#0f172a"><span>' + escRl(m.display_name || m.username) + '</span><span style="opacity:.8;font-size:12px">' + escRl(gname(m.game)) + '</span></div>').join('') || '<div style="text-align:center;opacity:.7;padding:10px">아무도 없어요</div>';
   }
+  /* ---------- 서버 채팅 (게임 화면 💬, 모든 접속자에게 보여요) ---------- */
+  let scChan = null, scLog = [], scLast = 0;
+  function scEnsure() {
+    if (scChan || !sb || !user) return;
+    scChan = sb.channel('server-chat', { config: { broadcast: { self: true } } });
+    scChan.on('broadcast', { event: 'msg' }, ({ payload }) => scAdd(payload)).subscribe();
+  }
+  function scAdd(p) {
+    if (!p || !p.text) return;
+    scLog.push(p); if (scLog.length > 60) scLog.shift();
+    if ($('srv-chat').classList.contains('hidden')) $('chat-badge').classList.remove('hidden');
+    scRender();
+  }
+  function scRender() {
+    const log = $('sc-log');
+    log.innerHTML = scLog.map(p => '<div style="margin:3px 0"><b style="color:#a5b4fc">' + escRl(p.name || '손님') + '</b> ' + escRl(window.sbxClean(p.text)) + '</div>').join('');
+    log.scrollTop = log.scrollHeight;
+  }
+  $('btn-chat').onclick = e => {
+    e.stopPropagation();
+    const open = !$('srv-chat').classList.toggle('hidden');
+    if (open) { $('chat-badge').classList.add('hidden'); scRender(); scEnsure(); $('sc-in').focus(); }
+  };
+  $('sc-x').onclick = () => $('srv-chat').classList.add('hidden');
+  $('sc-form').onsubmit = e => {
+    e.preventDefault();
+    const inp = $('sc-in'), text = inp.value.trim().slice(0, 120);
+    if (!text) return;
+    if (!user || !sb) return toast('로그인하면 채팅할 수 있어요');
+    const now = Date.now();
+    if (now - scLast < 1200) return toast('조금 천천히 보내 주세요');
+    scLast = now; scEnsure();
+    if (scChan) scChan.send({ type: 'broadcast', event: 'msg', payload: { name: (profile && (profile.display_name || profile.username)) || '손님', text, t: now } });
+    inp.value = '';
+  };
   function leaveGame() {
     const fr = $('game-frame');
     try { fr.contentWindow.postMessage({ type: 'sablox-flush' }, '*'); } catch (e) { /* ignore */ }
