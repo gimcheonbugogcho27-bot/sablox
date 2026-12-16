@@ -194,3 +194,8 @@ html.light button.ghost{background:rgba(255,255,255,.7);color:var(--text)}
 #sc-form{display:flex;gap:6px;padding:8px;border-top:1px solid #3a4270}
 #sc-form input{flex:1;min-width:0;border-radius:8px;border:0;padding:8px;font-size:14px}
 #sc-form button{background:#6d5efc;color:#fff;border:0;border-radius:8px;padding:0 12px;font-weight:800;cursor:pointer}
+
+/* 더보기(☰) 메뉴 안에 모든 게임 버튼을 넣음 */
+#game-btns #more-menu{top:calc(100% + 8px);left:0;min-width:210px}
+#game-btns #more-menu button{width:100%;height:auto;border-radius:10px;opacity:1;display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:15px;padding:11px 12px}
+#game-btns #more-menu #btn-back img{width:20px;height:auto;display:block}
