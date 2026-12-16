@@ -53,12 +53,12 @@
 
 <div id="admP" class="tpanel">
   <div style="font-weight:900;font-size:17px">⚙️ 관리자 설정</div>
-  <div class="row"><label style="font-weight:800">보물 개수 <input id="tCount" type="number" min="1" max="60" value="10" style="width:80px"></label></div>
+  <div class="row"><label style="font-weight:800">보물 개수 <input id="tCount" type="number" min="1" max="60" value="10" style="width:80px"></label><label style="font-weight:800">제한 시간(분, 최대 40) <input id="tMin" type="number" min="1" max="40" value="3" style="width:80px"></label></div>
   <div class="row"><span style="font-weight:800">난이도</span><button class="btn s" data-d="0">쉬움</button><button class="btn s" data-d="1">보통</button><button class="btn s" data-d="2">어려움</button></div>
   <div id="diffTxt" style="font-size:12px;opacity:.85"></div>
   <div class="row"><label style="font-weight:800"><input type="checkbox" id="cFly"> ✈️ 날기 (Q 위 · E 아래)</label><label style="font-weight:800"><input type="checkbox" id="cNoclip"> 👻 노클립 (맵 밖으로)</label></div>
   <div class="row"><select id="tpSel" style="font-size:14px;padding:6px;border-radius:8px;max-width:230px"></select><button class="btn" id="tpGo">🎯 보물로 이동</button></div>
-  <div style="font-size:12px;opacity:.8">보물 개수와 제한 시간은 다음 시작부터 적용돼요. 힌트 난이도는 지금 바로 바뀌어요.</div>
+  <div style="font-size:12px;opacity:.8">보물 개수와 제한 시간은 다음 시작부터 적용돼요. 난이도(힌트 민감도)는 지금 바로 바뀌어요.</div>
   <div class="row"><button class="btn x" id="aClose">닫기</button></div>
 </div>
 
@@ -85,7 +85,8 @@
   const MATCH_MS = 150000, GRAB_R = 5, MAX_T = 60, DEF_T = 10;
   const TIERS = [{ v: 5, w: 0.1 }, { v: 3, w: 0.3 }, { v: 1, w: 0.6 }];   // 금 · 은 · 동
   const RANK_STARS = [5, 3, 2];
-  const DIFFS = [{ n: '쉬움', t: 180000, k: 1.4 }, { n: '보통', t: 150000, k: 1 }, { n: '어려움', t: 120000, k: 0.7 }];
+  const DIFFS = [{ n: '쉬움', k: 1.4 }, { n: '보통', k: 1 }, { n: '어려움', k: 0.7 }];
+  const MAX_MIN = 40;
   const HINTS = ['🌫️ 아주 멀어요', '👣 멀어요', '🔥 가까워요! 주변을 살펴봐요', '✨ 바로 옆이에요! 🪙 캐기 버튼을 누르세요'];
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -113,6 +114,16 @@
   sun.shadow.camera.far = 320; sun.shadow.bias = -0.0005;
   scene.add(sun);
 
+  // 장애물 목록 (나무, 바위, 집, 언덕, 연못은 걸어서 통과할 수 없어요)
+  const OBS = [];
+  const blockedAt = (x, z, pad = 0) => OBS.some(o => Math.hypot(o.x - x, o.z - z) < o.r + PR + pad);
+  const resolveObs = (x, z) => {
+    for (const o of OBS) {
+      const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), m = o.r + PR;
+      if (d < m && d > 1e-4) { x = o.x + dx / d * m; z = o.z + dz / d * m; }
+    }
+    return [x, z];
+  };
   // 잔디 질감 (점무늬 텍스처)
   const grassTex = (() => {
     const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
@@ -134,6 +145,7 @@
   const pondX = -42, pondZ = 24;
   const rim = new THREE.Mesh(new THREE.CylinderGeometry(15.5, 15.5, 0.3, 40), new THREE.MeshStandardMaterial({ color: '#d6d3c4', roughness: 1 }));
   rim.position.set(pondX, 0.15, pondZ); rim.receiveShadow = true; scene.add(rim);
+  OBS.push({ x: pondX, z: pondZ, r: 14.2 });
   const water = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 0.35, 40), new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.2, metalness: 0.1 }));
   water.position.set(pondX, 0.2, pondZ); scene.add(water);
 
@@ -141,7 +153,7 @@
   const hillMat = new THREE.MeshStandardMaterial({ color: '#6aa84f', roughness: 1 });
   [[-80, -55, 16, 6], [70, 50, 20, 7], [85, -20, 13, 5], [-30, 58, 18, 6]].forEach(([x, z, r, h]) => {
     const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), hillMat);
-    hill.scale.y = h / r; hill.position.set(x, 0, z); hill.castShadow = true; hill.receiveShadow = true; scene.add(hill);
+    hill.scale.y = h / r; hill.position.set(x, 0, z); OBS.push({ x, z, r: r * 0.9 }); hill.castShadow = true; hill.receiveShadow = true; scene.add(hill);
   });
 
   // 작은 마을 (집 여러 채)
@@ -153,7 +165,7 @@
     wall.position.y = 1.6; h.add(wall);
     const roof = new THREE.Mesh(new THREE.ConeGeometry(3.8, 2.4, 4), roofMat);
     roof.rotation.y = Math.PI / 4; roof.position.y = 4.4; h.add(roof);
-    h.position.set(x, 0, z); h.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    h.position.set(x, 0, z); OBS.push({ x, z, r: 3.4 }); h.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(h);
   });
 
@@ -178,7 +190,7 @@
     c.position.set(rnd(-MAP_X, MAP_X), rnd(55, 75), rnd(-MAP_Z, MAP_Z)); scene.add(c);
   }
 
-  // 장식: 나무와 바위 (통과할 수 있어요)
+  // 장식: 나무와 바위
   const treeMat = new THREE.MeshStandardMaterial({ color: '#2f7d3a', roughness: 0.9 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#7a4f2a' });
   const rockMat = new THREE.MeshStandardMaterial({ color: '#9ca3af', roughness: 0.95 });
@@ -187,12 +199,15 @@
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2, 6), trunkMat); trunk.position.y = 1; g.add(trunk);
     const top = new THREE.Mesh(new THREE.ConeGeometry(2, 4.5, 8), treeMat); top.position.y = 4; g.add(top);
     g.position.set(rnd(-MAP_X + 4, MAP_X - 4), 0, rnd(-MAP_Z + 4, MAP_Z - 4));
+    OBS.push({ x: g.position.x, z: g.position.z, r: 1.2 });
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     scene.add(g);
   }
-  for (let i = 0; i < 110; i++) {
-    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rnd(0.8, 1.8)), rockMat);
+  for (let i = 0; i < 160; i++) {
+    const rr = rnd(0.9, 2.1);
+    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rr), rockMat);
     r.position.set(rnd(-MAP_X + 3, MAP_X - 3), 0.5, rnd(-MAP_Z + 3, MAP_Z - 3));
+    OBS.push({ x: r.position.x, z: r.position.z, r: rr * 1.0 });
     r.castShadow = true; scene.add(r);
   }
   // 경계 울타리
@@ -226,6 +241,7 @@
   let phase = 'menu';         // menu | wait | play | end
   let treasureN = DEF_T;      // 방장이 입력한 보물 개수
   let diff = 1, fly = false, noclip = false;   // 관리자 설정
+  let matchMs = 180000;                        // 제한 시간 (관리자 설정, 최대 40분)
   const flyHold = { up: false, dn: false };     // 휴대폰 위/아래 버튼
   let pres = {};              // 방 참가자 목록 {sid: {name, av, role}}
   let others = {};            // 다른 사람 캐릭터 {sid: {obj, x, z, r}}
@@ -245,7 +261,7 @@
     while (out.length < n && tries < 5000) {
       tries++;
       const x = rnd(-MAP_X + 8, MAP_X - 8), z = rnd(-MAP_Z + 8, MAP_Z - 8);
-      if (out.some(t => Math.hypot(t.x - x, t.z - z) < 9)) continue;
+      if (out.some(t => Math.hypot(t.x - x, t.z - z) < 9) || blockedAt(x, z, 2)) continue;
       const r = Math.random(); let v = 1, acc = 0;
       for (const T of TIERS) { acc += T.w; if (r < acc) { v = T.v; break; } }
       out.push({ id: 'tr' + out.length, x, z, v, got: false, obj: null });
@@ -316,8 +332,8 @@
       hostPlayers[sid] = { x: o ? o.x : rnd(-MAP_X + 10, MAP_X - 10), z: o ? o.z : rnd(-MAP_Z + 10, MAP_Z - 10), name: m.name, score: 0, lv: -1 };
     });
     setupTreasures(treasureN);
-    const end = Date.now() + DIFFS[diff].t;
-    sendAll({ t: 'start', ms: DIFFS[diff].t, total: treasures.length });
+    const end = Date.now() + matchMs;
+    sendAll({ t: 'start', ms: matchMs, total: treasures.length });
     startLocal(end, treasures.length);
     hostPlayers[mySid] = { x: me.x, z: me.z, name: myName, score: 0, lv: -1 };
     tickN = 0; hostTimer = setInterval(hostTick, 400);
@@ -333,7 +349,10 @@
   /* ---------- 공통 로직 ---------- */
   function startLocal(end, n) {
     phase = 'play'; endAt = end; total = n; left = n; myScore = 0; hintLv = -1; board = [];
-    if (role !== 'none') { me.x = rnd(-MAP_X + 10, MAP_X - 10); me.z = rnd(-MAP_Z + 10, MAP_Z - 10); lastPos = 0; }
+    if (role !== 'none') {
+      for (let i = 0; i < 80; i++) { me.x = rnd(-MAP_X + 10, MAP_X - 10); me.z = rnd(-MAP_Z + 10, MAP_Z - 10); if (!blockedAt(me.x, me.z, 1)) break; }
+      lastPos = 0;
+    }
     setHint(0);
     $('lobbyP').classList.remove('on'); $('over').classList.remove('on');
     updateHud();
@@ -438,7 +457,7 @@
   function startSolo() {
     role = 'solo'; phase = 'wait'; roomCode = '';
     setupTreasures(treasureN);
-    startLocal(Date.now() + DIFFS[diff].t, treasures.length);
+    startLocal(Date.now() + matchMs, treasures.length);
     hostPlayers = { [mySid]: { x: me.x, z: me.z, name: myName, score: 0, lv: -1 } };
     tickN = 0; hostTimer = setInterval(hostTick, 400);
   }
@@ -504,7 +523,10 @@
     $('flyUp').style.display = $('flyDn').style.display = flying ? 'block' : 'none';
     if (Math.hypot(inp.x, inp.z) > 0.01) { me.x += inp.x * SPD * dt; me.z += inp.z * SPD * dt; me.r = Math.atan2(inp.x, inp.z); moved = true; }
     if (flying) { const v = ((K.KeyQ || flyHold.up) ? 1 : 0) - ((K.KeyE || flyHold.dn) ? 1 : 0); me.y = clamp(me.y + v * SPD * dt, 0, 80); if (v) moved = true; } else me.y = 0;
-    if (!nc) { me.x = clamp(me.x, -MAP_X + PR, MAP_X - PR); me.z = clamp(me.z, -MAP_Z + PR, MAP_Z - PR); }
+    if (!nc) {
+      if (me.y < 3) [me.x, me.z] = resolveObs(me.x, me.z);
+      me.x = clamp(me.x, -MAP_X + PR, MAP_X - PR); me.z = clamp(me.z, -MAP_Z + PR, MAP_Z - PR);
+    }
     meObj.position.set(me.x, me.y, me.z); meObj.rotation.y = me.r;
     if (hostPlayers[mySid]) { hostPlayers[mySid].x = me.x; hostPlayers[mySid].z = me.z; }
 
@@ -547,14 +569,14 @@
 
   /* ---------- 관리자 설정 ---------- */
   function openAdmin() {
-    $('tCount').value = treasureN; $('cFly').checked = fly; $('cNoclip').checked = noclip;
+    $('tCount').value = treasureN; $('tMin').value = Math.round(matchMs / 60000); $('cFly').checked = fly; $('cNoclip').checked = noclip;
     refreshDiff(); refreshTp();
     $('lobbyP').classList.remove('on');
     $('admP').classList.add('on');
   }
   function refreshDiff() {
     document.querySelectorAll('[data-d]').forEach(b => { b.classList.toggle('g', +b.dataset.d === diff); });
-    $('diffTxt').textContent = '현재 난이도: ' + DIFFS[diff].n + ' · 제한 ' + Math.round(DIFFS[diff].t / 1000) + '초';
+    $('diffTxt').textContent = '현재 난이도: ' + DIFFS[diff].n + ' · 제한 시간 ' + Math.round(matchMs / 60000) + '분';
   }
   function refreshTp() {
     const sel = $('tpSel'); sel.innerHTML = '';
@@ -581,6 +603,7 @@
   $('aClose').onclick = () => { $('admP').classList.remove('on'); if (role === 'none') showLobby(); };
   document.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => { diff = +b.dataset.d; refreshDiff(); }; });
   $('tCount').onchange = () => { treasureN = clamp(parseInt($('tCount').value, 10) || DEF_T, 1, MAX_T); $('tCount').value = treasureN; };
+  $('tMin').onchange = () => { const v = clamp(parseInt($('tMin').value, 10) || 3, 1, MAX_MIN); matchMs = v * 60000; $('tMin').value = v; refreshDiff(); };
   $('cFly').onchange = () => { fly = $('cFly').checked; };
   $('cNoclip').onchange = () => { noclip = $('cNoclip').checked; };
   $('tpGo').onclick = teleportToSelected;
