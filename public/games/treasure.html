@@ -15,6 +15,7 @@
   .tpanel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#111a33f2;border:3px solid #ffffff33;border-radius:16px;padding:14px;width:min(94vw,440px);max-height:86vh;overflow:auto;display:none;text-align:center}
   .tpanel.on{display:block}
   .tpanel .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:8px 0}
+  .tpanel input[type=checkbox]{width:auto}
   .tpanel input{font-size:16px;padding:8px;border-radius:10px;border:0;width:120px;text-align:center}
   #over{position:absolute;inset:0;z-index:40;background:#000b;display:none;align-items:center;justify-content:center}
   #over.on{display:flex}
@@ -30,8 +31,8 @@
 <div id="lobbyP" class="tpanel">
   <div style="font-weight:900;font-size:17px">💎 보물찾기</div>
   <div id="menuBox">
-    <div id="adminRow" class="row" style="display:none">
-      <label style="font-weight:800">보물 개수 <input id="tCount" type="number" min="1" max="60" value="10" style="width:80px"></label>
+    <div id="adminRow" class="row" style="display:none;flex-direction:column">
+      <button class="btn o" id="bAdm">⚙️ 관리자 설정 (보물 개수 · 난이도)</button>
       <button class="btn g" id="bMake">🛠️ 방 만들기</button>
     </div>
     <div class="row"><input id="codeIn" maxlength="4" inputmode="numeric" placeholder="방 코드 4자리"><button class="btn" id="bJoin">참가</button></div>
@@ -48,6 +49,19 @@
   </div>
   <div class="row"><button class="btn x" id="lClose">닫기</button></div>
 </div>
+
+<div id="admP" class="tpanel">
+  <div style="font-weight:900;font-size:17px">⚙️ 관리자 설정</div>
+  <div class="row"><label style="font-weight:800">보물 개수 <input id="tCount" type="number" min="1" max="60" value="10" style="width:80px"></label></div>
+  <div class="row"><span style="font-weight:800">난이도</span><button class="btn s" data-d="0">쉬움</button><button class="btn s" data-d="1">보통</button><button class="btn s" data-d="2">어려움</button></div>
+  <div id="diffTxt" style="font-size:12px;opacity:.85"></div>
+  <div class="row"><label style="font-weight:800"><input type="checkbox" id="cFly"> ✈️ 날기 (Q 위 · E 아래)</label><label style="font-weight:800"><input type="checkbox" id="cNoclip"> 👻 노클립 (맵 밖으로)</label></div>
+  <div class="row"><select id="tpSel" style="font-size:14px;padding:6px;border-radius:8px;max-width:230px"></select><button class="btn" id="tpGo">🎯 보물로 이동</button></div>
+  <div style="font-size:12px;opacity:.8">보물 개수와 제한 시간은 다음 시작부터 적용돼요. 힌트 난이도는 지금 바로 바뀌어요.</div>
+  <div class="row"><button class="btn x" id="aClose">닫기</button></div>
+</div>
+
+<button id="admBtn" class="btn o" style="position:absolute;right:10px;top:10px;z-index:9;display:none;padding:8px 12px">⚙️ 관리자</button>
 
 <div id="over"><div>
   <div id="ovT" style="font-size:22px;font-weight:900"></div>
@@ -68,6 +82,7 @@
   const MATCH_MS = 150000, GRAB_R = 5, MAX_T = 60, DEF_T = 10;
   const TIERS = [{ v: 5, w: 0.1 }, { v: 3, w: 0.3 }, { v: 1, w: 0.6 }];   // 금 · 은 · 동
   const RANK_STARS = [5, 3, 2];
+  const DIFFS = [{ n: '쉬움', t: 180000, k: 1.4 }, { n: '보통', t: 150000, k: 1 }, { n: '어려움', t: 120000, k: 0.7 }];
   const HINTS = ['🌫️ 아주 멀어요', '👣 멀어요', '🔥 가까워요! 주변을 살펴봐요', '✨ 바로 옆이에요! 🪙 캐기 버튼을 누르세요'];
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -145,9 +160,10 @@
   let role = 'none';          // none | host | player | solo
   let phase = 'menu';         // menu | wait | play | end
   let treasureN = DEF_T;      // 방장이 입력한 보물 개수
+  let diff = 1, fly = false, noclip = false;   // 관리자 설정
   let pres = {};              // 방 참가자 목록 {sid: {name, av, role}}
   let others = {};            // 다른 사람 캐릭터 {sid: {obj, x, z, r}}
-  const me = { x: 0, z: 20, r: 0 };
+  const me = { x: 0, z: 20, r: 0, y: 0 };
   let meObj = null, camX = 0, camZ = 0, camInit = false;
   let myScore = 0, left = 0, total = 0, endAt = 0, hintLv = -1, board = [];
   let hintTxt = '';
@@ -217,7 +233,7 @@
     if (phase !== 'play') return;
     if (Date.now() >= endAt) { hostEnd(); return; }
     Object.keys(hostPlayers).forEach(sid => {
-      const p = hostPlayers[sid], lv = lvlOf(nearestDist(p.x, p.z));
+      const p = hostPlayers[sid], lv = lvlOf(nearestDist(p.x, p.z) / DIFFS[diff].k);
       if (lv !== p.lv) {
         p.lv = lv;
         if (sid === mySid) setHint(lv); else sendAll({ t: 'hint', to: sid, lv });
@@ -234,8 +250,8 @@
       hostPlayers[sid] = { x: o ? o.x : rnd(-MAP_X + 10, MAP_X - 10), z: o ? o.z : rnd(-MAP_Z + 10, MAP_Z - 10), name: m.name, score: 0, lv: -1 };
     });
     setupTreasures(treasureN);
-    const end = Date.now() + MATCH_MS;
-    sendAll({ t: 'start', ms: MATCH_MS, total: treasures.length });
+    const end = Date.now() + DIFFS[diff].t;
+    sendAll({ t: 'start', ms: DIFFS[diff].t, total: treasures.length });
     startLocal(end, treasures.length);
     hostPlayers[mySid] = { x: me.x, z: me.z, name: myName, score: 0, lv: -1 };
     tickN = 0; hostTimer = setInterval(hostTick, 400);
@@ -331,7 +347,6 @@
     updateLobbyBox();
   }
   function createRoom() {
-    treasureN = clamp(parseInt($('tCount').value, 10) || DEF_T, 1, MAX_T);
     roomCode = String(1000 + Math.floor(Math.random() * 9000));
     role = 'host'; phase = 'wait';
     joinChannel(); updateLobbyBox();
@@ -349,15 +364,15 @@
     Object.keys(others).forEach(sid => scene.remove(others[sid].obj)); others = {};
     treasures.forEach(t => { if (t.obj) scene.remove(t.obj); }); treasures = []; hostPlayers = {}; board = [];
     $('hud').style.display = 'none'; $('hint').style.display = 'none';
+    $('admBtn').style.display = 'none';
     $('over').classList.remove('on');
-    me.x = 0; me.z = 20;
+    me.x = 0; me.z = 20; me.y = 0;
     showLobby();
   }
   function startSolo() {
     role = 'solo'; phase = 'wait'; roomCode = '';
-    treasureN = isKimji ? clamp(parseInt($('tCount').value, 10) || DEF_T, 1, MAX_T) : DEF_T;
     setupTreasures(treasureN);
-    startLocal(Date.now() + MATCH_MS, treasures.length);
+    startLocal(Date.now() + DIFFS[diff].t, treasures.length);
     hostPlayers = { [mySid]: { x: me.x, z: me.z, name: myName, score: 0, lv: -1 } };
     tickN = 0; hostTimer = setInterval(hostTick, 400);
   }
@@ -378,6 +393,7 @@
       : '방장이 시작하면 보물찾기가 시작돼요. 기다리는 동안 맵을 둘러봐요';
   }
   function updateHud() {
+    $('admBtn').style.display = isKimji && role !== 'none' ? 'block' : 'none';
     $('info').textContent = '💎 보물찾기' + (role === 'none' ? '' : ' · 코드 ' + (roomCode || '혼자')) + ' · ⭐ ' + save.stars;
     if (phase === 'play') {
       const s = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
@@ -417,9 +433,12 @@
   function frame(now) {
     const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
     const inp = localIn();
+    const K = SBX.keys || {};
+    const flying = isKimji && fly, nc = isKimji && noclip;
     if (Math.hypot(inp.x, inp.z) > 0.01) { me.x += inp.x * SPD * dt; me.z += inp.z * SPD * dt; me.r = Math.atan2(inp.x, inp.z); moved = true; }
-    me.x = clamp(me.x, -MAP_X + PR, MAP_X - PR); me.z = clamp(me.z, -MAP_Z + PR, MAP_Z - PR);
-    meObj.position.set(me.x, 0, me.z); meObj.rotation.y = me.r;
+    if (flying) { const v = (K.KeyQ ? 1 : 0) - (K.KeyE ? 1 : 0); me.y = clamp(me.y + v * SPD * dt, 0, 80); if (v) moved = true; } else me.y = 0;
+    if (!nc) { me.x = clamp(me.x, -MAP_X + PR, MAP_X - PR); me.z = clamp(me.z, -MAP_Z + PR, MAP_Z - PR); }
+    meObj.position.set(me.x, me.y, me.z); meObj.rotation.y = me.r;
     if (hostPlayers[mySid]) { hostPlayers[mySid].x = me.x; hostPlayers[mySid].z = me.z; }
 
     // 캐기 버튼 (누른 순간 한 번만)
@@ -452,17 +471,52 @@
     if (!camInit) { camX = me.x; camZ = me.z; camInit = true; }
     const k = Math.min(1, dt * 8); camX += (me.x - camX) * k; camZ += (me.z - camZ) * k;
     const yaw = SBX.yaw || 0;
-    camera.position.set(camX + Math.sin(yaw) * 14, 8, camZ + Math.cos(yaw) * 14);
-    camera.lookAt(camX, 1.2, camZ);
+    camera.position.set(camX + Math.sin(yaw) * 14, 8 + me.y, camZ + Math.cos(yaw) * 14);
+    camera.lookAt(camX, 1.2 + me.y, camZ);
     renderer.render(scene, camera);
     updateHud();
     requestAnimationFrame(frame);
+  }
+
+  /* ---------- 관리자 설정 ---------- */
+  function openAdmin() {
+    $('tCount').value = treasureN; $('cFly').checked = fly; $('cNoclip').checked = noclip;
+    refreshDiff(); refreshTp();
+    $('lobbyP').classList.remove('on');
+    $('admP').classList.add('on');
+  }
+  function refreshDiff() {
+    document.querySelectorAll('[data-d]').forEach(b => { b.classList.toggle('g', +b.dataset.d === diff); });
+    $('diffTxt').textContent = '현재 난이도: ' + DIFFS[diff].n + ' · 제한 ' + Math.round(DIFFS[diff].t / 1000) + '초';
+  }
+  function refreshTp() {
+    const sel = $('tpSel'); sel.innerHTML = '';
+    treasures.forEach((t, i) => {
+      if (t.got) return;
+      const o = document.createElement('option'); o.value = i; o.textContent = '보물 ' + (i + 1) + ' (' + t.v + '점)'; sel.appendChild(o);
+    });
+    if (!sel.options.length) { const o = document.createElement('option'); o.textContent = '보물 없음 (게임 중에 써요)'; sel.appendChild(o); }
+  }
+  function teleportToSelected() {
+    const t = treasures[+$('tpSel').value];
+    if (!t || t.got || phase !== 'play') { toast('게임 중에 보물을 골라 이동할 수 있어요'); return; }
+    me.x = t.x; me.z = t.z + 1.5; lastPos = 0;
+    $('admP').classList.remove('on');
+    toast('보물 위치로 이동했어요');
   }
 
   /* ---------- 시작 ---------- */
   $('info').onclick = () => { if (phase !== 'play') showLobby(); };
   $('lClose').onclick = () => $('lobbyP').classList.remove('on');
   $('bMake').onclick = createRoom;
+  $('bAdm').onclick = openAdmin;
+  $('admBtn').onclick = openAdmin;
+  $('aClose').onclick = () => { $('admP').classList.remove('on'); if (role === 'none') showLobby(); };
+  document.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => { diff = +b.dataset.d; refreshDiff(); }; });
+  $('tCount').onchange = () => { treasureN = clamp(parseInt($('tCount').value, 10) || DEF_T, 1, MAX_T); $('tCount').value = treasureN; };
+  $('cFly').onchange = () => { fly = $('cFly').checked; };
+  $('cNoclip').onchange = () => { noclip = $('cNoclip').checked; };
+  $('tpGo').onclick = teleportToSelected;
   $('bJoin').onclick = joinRoom;
   $('bSolo').onclick = startSolo;
   $('bStart').onclick = hostStart;
