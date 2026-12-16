@@ -176,3 +176,8 @@ html.light button.ghost{background:rgba(255,255,255,.7);color:var(--text)}
 /* 자동 로그인 체크박스 */
 .keep-row{display:flex;align-items:center;gap:8px;font-size:14px;color:#d1d5db;cursor:pointer;user-select:none}
 .keep-row input{width:18px;height:18px;margin:0;accent-color:#fff}
+
+/* 게임 화면 더보기(☰) 메뉴 */
+#more-menu{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 52px);left:max(8px,env(safe-area-inset-left));z-index:61;display:flex;flex-direction:column;gap:6px;background:#1e2340f2;border:1px solid #3a4270;border-radius:14px;padding:8px;min-width:170px}
+#more-menu button{background:#2b3360;color:#fff;border:0;border-radius:10px;padding:10px 12px;font:800 14px system-ui,sans-serif;text-align:left;cursor:pointer}
+#more-menu button:hover{background:#3a4270}
