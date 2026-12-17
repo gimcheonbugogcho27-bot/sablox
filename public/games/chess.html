@@ -475,6 +475,14 @@
     { label: '🤖 AI 자동 두기: 꺼짐', fn: () => { autoOn = !autoOn; syncAutoBtn(); toast('🤖 AI 자동 두기 ' + (autoOn ? '켜짐' : '꺼짐')); render(); } }
   ]);
 
+  // 관리자만: 빈 곳을 마우스 오른쪽 클릭하면 AI 자동 두기가 켜지고 꺼져요 (화면에 아무 표시도 안 나요)
+  document.addEventListener('contextmenu', e => {
+    if (!window.SBXA || !SBXA.on) return;
+    if (e.target.closest && e.target.closest('#board,button,select,input,textarea,a,#sbxa-btn,#sbxa-panel,#sbxa-toast')) return;
+    e.preventDefault();
+    autoOn = !autoOn; syncAutoBtn(); render();
+  });
+
   /* ---------- 버튼 ---------- */
   $('mkFriend').onclick = () => {
     if (!SUPA) { msg('온라인은 플랫폼 안에서 열면 쓸 수 있어요'); return; }
