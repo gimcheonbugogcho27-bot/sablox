@@ -278,18 +278,83 @@
 
   /* ---------- 선생님 관리자 기능 (관리자 패널에서 써요) ---------- */
   let autoOn = false, autoT = null, autoNow = false;
-  const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
-  function evalSide() { let s = 0; game.board().forEach(row => row.forEach(p => { if (p) s += (p.color === game.turn() ? 1 : -1) * VAL[p.type]; })); return s; }
-  function negamax(d) {
-    if (d === 0 || game.game_over()) return evalSide();
-    const ms = game.moves({ verbose: true }).sort((a, b) => (b.captured ? 1 : 0) - (a.captured ? 1 : 0));
+  const MATV = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+  const PST = {
+    p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5, 0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0],
+    n: [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30, -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
+    b: [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10, -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10, -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20],
+    r: [0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0],
+    q: [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5, 0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
+    k: [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20]
+  };
+  const STOP = { stop: true };
+  let deadline = 0;
+  // 현재 차례인 쪽 기준 점수 (흰-검 합계를 차례에 맞게 뒤집어요)
+  function evalTurn() {
+    let s = 0; const bd = game.board();
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+      const p = bd[i][j]; if (!p) continue;
+      const idx = p.color === 'w' ? i * 8 + j : (7 - i) * 8 + j;
+      const v = MATV[p.type] + PST[p.type][idx];
+      s += p.color === 'w' ? v : -v;
+    }
+    return game.turn() === 'w' ? s : -s;
+  }
+  function orderMoves(ms) {
+    return ms.sort((a, b) => {
+      const sa = (a.captured ? MATV[a.captured] * 10 - MATV[a.piece] : 0) + (a.promotion ? 800 : 0);
+      const sb = (b.captured ? MATV[b.captured] * 10 - MATV[b.piece] : 0) + (b.promotion ? 800 : 0);
+      return sb - sa;
+    });
+  }
+  function qsearch(a, b, ply) {
+    if (Date.now() > deadline) throw STOP;
+    const stand = evalTurn();
+    if (stand >= b) return stand;
+    if (stand > a) a = stand;
+    if (ply > 8) return stand;
+    const caps = orderMoves(game.moves({ verbose: true }).filter(m => m.captured));
+    for (const m of caps) {
+      game.move(m); const v = -qsearch(-b, -a, ply + 1); game.undo();
+      if (v >= b) return v;
+      if (v > a) a = v;
+    }
+    return a;
+  }
+  function alphabeta(d, a, b, ply) {
+    if (Date.now() > deadline) throw STOP;
+    if (game.game_over()) return game.in_checkmate() ? -100000 + ply : 0;
+    if (d === 0) return qsearch(a, b, ply);
+    const ms = orderMoves(game.moves({ verbose: true }));
     let best = -1e9;
-    for (const m of ms) { game.move(m); const v = -negamax(d - 1); game.undo(); if (v > best) best = v; }
+    for (const m of ms) {
+      game.move(m); const v = -alphabeta(d - 1, -b, -a, ply + 1); game.undo();
+      if (v > best) best = v;
+      if (best > a) a = best;
+      if (a >= b) break;
+    }
     return best;
   }
-  function bestMove() {
-    const ms = game.moves({ verbose: true }); let best = null, bv = -1e9;
-    for (const m of ms) { game.move(m); const v = -negamax(1); game.undo(); if (v > bv || (v === bv && Math.random() < 0.3)) { bv = v; best = m; } }
+  // 반복 심화: 시간이 허락하는 만큼 점점 깊게 읽어요 (최대 2.8초)
+  function bestMove(ms0 = 2800) {
+    deadline = Date.now() + ms0;
+    const h0 = game.history().length;
+    let roots = orderMoves(game.moves({ verbose: true }));
+    if (!roots.length) return null;
+    let best = roots[0];
+    for (let d = 1; d <= 8; d++) {
+      let iterBest = null, iterScore = -1e9, scores = [];
+      try {
+        for (const m of roots) {
+          game.move(m); const v = -alphabeta(d - 1, -1e9, 1e9, 1); game.undo();
+          scores.push({ m, v });
+          if (v > iterScore) { iterScore = v; iterBest = m; }
+        }
+      } catch (e) { while (game.history().length > h0) game.undo(); if (e === STOP) break; throw e; }
+      best = iterBest;
+      roots = scores.sort((x, y) => y.v - x.v).map(x => x.m);
+      if (iterScore > 90000 || Date.now() > deadline) break;
+    }
     return best;
   }
   function autoTick() {
