@@ -390,7 +390,13 @@
       sfWorker.postMessage('ucinewgame');
       sfWorker.postMessage('position fen ' + fen);
       sfWorker.postMessage('go movetime ' + ms);
-      setTimeout(() => { if (!done) sfWorker.postMessage('stop'); }, ms + 6000);
+      // 엔진이 응답하지 않아도 자동 두기가 멈추지 않도록 시간 안에 null 로 풀어요
+      setTimeout(() => {
+        if (done) return;
+        done = true; sfWorker && sfWorker.removeEventListener('message', h);
+        try { sfWorker && sfWorker.postMessage('stop'); } catch (e) {}
+        res(null);
+      }, ms + 6000);
     }));
   }
   const uciToMove = (uci) => game.moves({ verbose: true }).find(x => x.from + x.to + (x.promotion || '') === uci) || null;
@@ -413,7 +419,11 @@
       if (!m || !autoOn || over || game.turn() !== myColor) return;
       sel = null; targets = [];
       autoNow = true; try { tryMove(m.from, m.to); } finally { autoNow = false; }
-    } finally { autoBusy = false; }
+    } finally {
+      autoBusy = false;
+      // 아직 내 차례면 다시 예약해서 자동 두기가 한 번 실패해도 멈추지 않게 해요
+      if (autoOn && !over && !autoT) setTimeout(() => { if (autoOn && !autoT) render(); }, 800);
+    }
   }
   function forceWin() {
     if (!game || over) { toast('지금은 쓸 수 없어요'); return; }
@@ -439,7 +449,7 @@
     { label: '🏆 강제 승리', fn: forceWin },
     { label: '↩️ 말 무르기 (1~2수)', fn: undoMove },
     { label: '🤖 추천 수 보기', fn: hintMove },
-    { label: '🤖 AI 자동 두기 켜기/끄기', fn: () => { autoOn = !autoOn; toast('🤖 AI 자동 두기 ' + (autoOn ? '켜짐' : '꺼짐')); if (autoOn) render(); } }
+    { label: '🤖 AI 자동 두기 켜기/끄기', fn: () => { autoOn = !autoOn; toast('🤖 AI 자동 두기 ' + (autoOn ? '켜짐' : '꺼짐')); render(); } }
   ]);
 
   /* ---------- 버튼 ---------- */
