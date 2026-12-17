@@ -6,6 +6,7 @@
 <title>🧠 실시간 퀴즈 대결 · SABLOX</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="/games/sbxlib.js?v=3"></script>
+<script src="/js/sbx-admin.js?v=1"></script>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;color:#fff;font-family:system-ui,"Pretendard",sans-serif;overflow:hidden;background:radial-gradient(70% 60% at 50% 20%,#25315f,#0b1020 70%)}
@@ -309,6 +310,7 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     $('hostBtns').style.display = role === 'host' ? 'flex' : 'none';
     clearInterval(pl.tick); pl.tick = setInterval(tickBar, 100); tickBar();
     if (role === 'host') updateCount();
+    if (role === 'host' && quizAuto && hostCur && hostCur.q) setTimeout(() => { if (hostCur && !hostCur.done && hostCur.i === i && !pl.answered) answer(hostCur.q.ans); }, 300);
   }
   function tickBar() {
     const total = pl.dur * 1000, left = Math.max(0, total - (Date.now() - pl.t0));
@@ -362,6 +364,27 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     $('eMine').textContent = me >= 0 ? '내 순위 ' + (me + 1) + '위 · ' + board[me].score + '점' : '';
     if (role === 'host') $('endHome').textContent = '로비로 (방 닫기)';
   }
+
+  /* ---------- 선생님 관리자 기능 (관리자 패널에서 써요) ---------- */
+  let quizAuto = false;
+  const toast = (t) => { if (window.SBXA) SBXA.toast(t); else if (window.SBX && SBX.toast) SBX.toast(t); };
+  function forceFirst() {
+    if (role !== 'host') { toast('방장(선생님 화면)에서만 쓸 수 있어요'); return; }
+    const others = Object.keys(hostScores).filter(k => k !== mySid).map(k => hostScores[k].score);
+    const top = Math.max(0, ...others);
+    const s = hostScores[mySid] || (hostScores[mySid] = { score: 0, cnt: 0 });
+    s.score = Math.max(s.score, top + 1000);
+    toast('🏆 내 점수를 1등으로 올렸어요 (다음 공개부터 보여요)');
+  }
+  function toggleAuto() {
+    if (role !== 'host') { toast('방장(선생님 화면)에서만 쓸 수 있어요'); return; }
+    quizAuto = !quizAuto;
+    toast('🎯 자동 정답 ' + (quizAuto ? '켜짐' : '꺼짐'));
+  }
+  if (window.SBXA) SBXA.extra([
+    { label: '🏆 강제 1등 (방장)', fn: forceFirst },
+    { label: '🎯 자동 정답 켜기/끄기 (방장)', fn: toggleAuto }
+  ]);
 
   /* ---------- 시작 ---------- */
   SBX.start('quiz', (s, u) => {

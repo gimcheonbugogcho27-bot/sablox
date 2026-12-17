@@ -7,6 +7,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="/games/sbxlib.js?v=3"></script>
+<script src="/js/sbx-admin.js?v=1"></script>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;background:#0f172a;color:#fff;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:auto;user-select:none}
@@ -131,6 +132,7 @@
     if (mode === 'online' && code) info += ' · 방 ' + code;
     $('info').textContent = info;
     $('btnResign').style.display = started && !over ? '' : 'none';
+    if (autoOn && myTurn && !autoT) autoT = setTimeout(autoTick, 700);
   }
 
   function legalFrom(sq) { return game.moves({ square: sq, verbose: true }).map(m => m.to); }
@@ -149,7 +151,8 @@
   function tryMove(from, to) {
     const p = game.get(from);
     let promo;
-    if (p && p.type === 'p' && (to[1] === '8' || to[1] === '1')) {
+    if (p && p.type === 'p' && (to[1] === '8' || to[1] === '1') && autoNow) promo = 'q';
+    else if (p && p.type === 'p' && (to[1] === '8' || to[1] === '1')) {
       const a = (window.prompt('승진할 말을 고르세요 (q 여왕, r 룩, b 비숍, n 나이트)', 'q') || 'q').toLowerCase();
       promo = ['q', 'r', 'b', 'n'].includes(a) ? a : 'q';
     }
@@ -203,6 +206,8 @@
       if (p.clk) clk = { w: +p.clk.w || 0, b: +p.clk.b || 0 };
       lastAt = Date.now(); last = { from: mv ? mv.from : null, to: mv ? mv.to : null };
       render(); checkOver();
+    } else if (p.t === 'sync' && typeof p.fen === 'string') {
+      game.load(p.fen); last = null; sel = null; targets = []; render(); checkOver();
     } else if (p.t === 'rs' && !over) {
       over = true; endGame('win', '상대가 기권했어요.');
     } else if (p.t === 'to' && !over) {
@@ -270,6 +275,55 @@
     m.classList.toggle('on', turn === mine && !over); o.classList.toggle('on', turn === theirs && !over);
     if (!over && rem(turn) <= 0) { over = true; send({ t: 'to', by: turn }); endGame(turn === myColor ? 'lose' : 'win', '시간이 다 됐어요.'); }
   }, 250);
+
+  /* ---------- 선생님 관리자 기능 (관리자 패널에서 써요) ---------- */
+  let autoOn = false, autoT = null, autoNow = false;
+  const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+  function evalSide() { let s = 0; game.board().forEach(row => row.forEach(p => { if (p) s += (p.color === game.turn() ? 1 : -1) * VAL[p.type]; })); return s; }
+  function negamax(d) {
+    if (d === 0 || game.game_over()) return evalSide();
+    const ms = game.moves({ verbose: true }).sort((a, b) => (b.captured ? 1 : 0) - (a.captured ? 1 : 0));
+    let best = -1e9;
+    for (const m of ms) { game.move(m); const v = -negamax(d - 1); game.undo(); if (v > best) best = v; }
+    return best;
+  }
+  function bestMove() {
+    const ms = game.moves({ verbose: true }); let best = null, bv = -1e9;
+    for (const m of ms) { game.move(m); const v = -negamax(1); game.undo(); if (v > bv || (v === bv && Math.random() < 0.3)) { bv = v; best = m; } }
+    return best;
+  }
+  function autoTick() {
+    autoT = null;
+    if (!autoOn || !game || over || aiBusy || !started || game.turn() !== myColor) return;
+    const m = bestMove(); if (!m) return;
+    sel = null; targets = [];
+    autoNow = true; try { tryMove(m.from, m.to); } finally { autoNow = false; }
+  }
+  function forceWin() {
+    if (!game || over) { toast('지금은 쓸 수 없어요'); return; }
+    if (mode === 'online') send({ t: 'rs' });
+    over = true; endGame('win', '선생님이 강제 승리를 줬어요!');
+  }
+  function undoMove() {
+    if (!game || over || game.history().length === 0) { toast('무를 수가 없어요'); return; }
+    let n = 0;
+    do { game.undo(); n++; } while (n < 2 && game.history().length > 0 && game.turn() !== myColor);
+    last = null; sel = null; targets = [];
+    if (mode === 'online') send({ t: 'sync', fen: game.fen() });
+    render();
+    toast('말을 ' + n + '수 무렀어요');
+  }
+  function hintMove() {
+    if (!game || over) return;
+    const m = bestMove(); if (!m) return;
+    toast('🤖 추천 수: ' + m.san + ' (' + m.from + ' → ' + m.to + ')');
+  }
+  if (window.SBXA) SBXA.extra([
+    { label: '🏆 강제 승리', fn: forceWin },
+    { label: '↩️ 말 무르기 (1~2수)', fn: undoMove },
+    { label: '🤖 추천 수 보기', fn: hintMove },
+    { label: '🤖 AI 자동 두기 켜기/끄기', fn: () => { autoOn = !autoOn; toast('🤖 AI 자동 두기 ' + (autoOn ? '켜짐' : '꺼짐')); if (autoOn) render(); } }
+  ]);
 
   /* ---------- 버튼 ---------- */
   $('mkFriend').onclick = () => {
