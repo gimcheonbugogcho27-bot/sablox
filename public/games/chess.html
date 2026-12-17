@@ -132,7 +132,7 @@
     if (mode === 'online' && code) info += ' · 방 ' + code;
     $('info').textContent = info;
     $('btnResign').style.display = started && !over ? '' : 'none';
-    if (autoOn && myTurn && !autoT) autoT = setTimeout(autoTick, 700);
+    autoSchedule();
   }
 
   function legalFrom(sq) { return game.moves({ square: sq, verbose: true }).map(m => m.to); }
@@ -408,10 +408,20 @@
   const uciToMove = (uci) => game.moves({ verbose: true }).find(x => x.from + x.to + (x.promotion || '') === uci) || null;
   const AUTO_MS = 5000, HINT_MS = 3000;
   let autoBusy = false;
+  // 자동 두기 예약: 내 차례이고 아무 작업도 없을 때만 한 번 예약해요
+  function autoSchedule() {
+    if (!autoOn || !game || over || aiBusy || !started || autoBusy || autoT) return;
+    if (game.turn() !== myColor) return;
+    autoT = setTimeout(autoTick, 700);
+  }
+  // 혹시 예약이 빠져도 2초마다 다시 확인해서 멈추지 않게 해요
+  setInterval(autoSchedule, 2000);
   async function pickMove(ms) {
     const fen = game.fen();
+    // 엔진이 너무 오래 걸리면 자체 엔진으로 넘어가요 (멈춤 방지)
+    const limit = new Promise(r => setTimeout(() => r(null), ms + 8000));
     try {
-      const u = await sfBest(fen, ms);
+      const u = await Promise.race([sfBest(fen, ms), limit]);
       if (u && game.fen() === fen) { const m = uciToMove(u); if (m) return m; }
     } catch (e) { /* 엔진을 못 불러오면 아래 자체 엔진으로 */ }
     return bestMove(Math.min(ms, 2800));
@@ -428,7 +438,7 @@
     } finally {
       autoBusy = false;
       // 아직 내 차례면 다시 예약해서 자동 두기가 한 번 실패해도 멈추지 않게 해요
-      if (autoOn && !over && !autoT) setTimeout(() => { if (autoOn && !autoT) render(); }, 800);
+      if (autoOn && !over) setTimeout(autoSchedule, 800);
     }
   }
   function forceWin() {
