@@ -6424,6 +6424,8 @@ function btBase(a, b, sk) {
   return v;
 }
 function btHurt(u, dmg, pierce) {
+  // 관리자 무적: 내 팀(0번) 유닛은 피해를 받지 않아요
+  if (window.SBXA && SBXA.god && bt && bt.side && bt.side[0].list.includes(u)) return { dealt: 0, blocked: 0 };
   let left = Math.max(1, Math.round(dmg)), blocked = 0;
   if (u.shield > 0) {
     if (pierce) u.shield = 0;
