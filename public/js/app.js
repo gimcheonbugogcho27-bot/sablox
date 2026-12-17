@@ -293,8 +293,20 @@
   $('btn-unlock') && ($('btn-unlock').onclick = () => { if (isAdmin()) setLock(false); });
   $('btn-dash') && ($('btn-dash').onclick = () => openDashboard());
   setInterval(checkLock, 20000);
+  /* 특정 게임 잠금 (선생님이 설정, 학생은 플레이 불가) */
+  let gameLocks = {};
+  async function loadGameLocks() {
+    if (!sb) return;
+    try {
+      const { data, error } = await sb.rpc('game_lock_list');
+      if (error) return;
+      const m = {}; (data || []).forEach(r => { m[r.r_game] = true; }); gameLocks = m;
+      if (typeof renderGameCards === 'function' && $('game-list')) renderGameCards($('game-list'));
+    } catch (e) { /* 잠금 목록을 못 받아도 게임은 열어 둬요 */ }
+  }
+  function isGameLocked(key) { return !!gameLocks[key] && !isAdmin(); }
   function renderLobby() {
-    checkLock(); loadLobbyNotice();
+    checkLock(); loadLobbyNotice(); loadGameLocks();
     /* 최신 업데이트 한 줄 (12번) */
     { let nl = document.getElementById('news-line'); if (!nl) { nl = document.createElement('div'); nl.id = 'news-line'; nl.style.cssText = 'margin:6px 12px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.1);font-size:13px;cursor:pointer'; nl.onclick = () => $('btn-news').click(); const h = document.querySelector('#lobby .topbar'); if (h && h.nextSibling) h.parentNode.insertBefore(nl, h.nextSibling); } nl.textContent = '🆕 ' + UPDATES[0][0] + ' · ' + UPDATES[0][1] + ' (눌러서 전체 보기)'; }
     scEnsure();
@@ -332,14 +344,15 @@
     if (!shown.length) { list.innerHTML = '<p style="opacity:.75;margin:8px 4px">검색 결과가 없어요. 다른 단어로 찾아보거나 태그를 \'전체\'로 바꿔 보세요.</p>'; return; }
     shown.forEach(g => {
       const card = document.createElement('button');
-      card.className = 'game-card'; card.dataset.key = g.key;
+      card.className = 'game-card' + (gameLocks[g.key] ? ' locked' : ''); card.dataset.key = g.key;
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
       const img = card.querySelector('img');
       img.src = `/img/${g.key}.jpg?v=5`;
       img.onerror = () => { img.parentElement.classList.add('empty'); img.parentElement.style.background = gameGrad(g.key); img.remove(); };
       card.querySelector('b').textContent = g.title;
       card.querySelector('small').textContent = g.desc;
-      card.onclick = () => openDetail(g);
+      if (gameLocks[g.key]) { const bd = document.createElement('i'); bd.textContent = isAdmin() ? '🔒 잠김 (선생님은 해도 돼요)' : '🔒 선생님이 잠근 게임'; bd.style.cssText = 'font-style:normal;font-size:12px;font-weight:800;color:#fde68a'; card.appendChild(bd); }
+      card.onclick = () => { if (isGameLocked(g.key)) { toast('🔒 선생님이 잠근 게임이에요'); return; } openDetail(g); };
       list.appendChild(card);
     });
   }
@@ -738,6 +751,7 @@
   function countPlay(key) { try { const c = playCounts(); c[key] = (c[key] || 0) + 1; localStorage.setItem('sablox_plays', JSON.stringify(c)); } catch (e) { /* 무시 */ } }
   async function launch(g, room, replayId) {
     if (!g || !g.key) return;
+    if (isGameLocked(g.key)) { toast('🔒 선생님이 잠근 게임이에요'); return; }
     countPlay(g.key);
     if (user && sb) sb.rpc('log_play', { p_game: g.key }).then(() => {}, () => {});
     if (g.key === 'speeddraw' && user) { try { const { data } = await Promise.race([sb.rpc('sd_ban_status'), new Promise(r => setTimeout(() => r({ data: 0 }), 2500))]); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시: 확인이 늦어도 게임은 바로 열어요 */ } }
@@ -1279,6 +1293,20 @@
         const grid = document.createElement('div'); grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px';
         tools.forEach(([label, id]) => grid.append(btn(label, 'btn', () => { box.remove(); const t = $(id); if (t) t.click(); })));
         body.append(grid);
+        body.append(sec('🔒 게임 잠금 (잠그면 학생은 그 게임을 못 해요)'));
+        const lk = await sb.rpc('admin_game_lock_list');
+        const locked = {}; (lk.data || []).forEach(r => { locked[r.r_game] = !!r.r_locked; });
+        GAMES.forEach(g => {
+          const on = !!locked[g.key];
+          const b = btn((on ? '🔒 ' : '🔓 ') + g.title + (on ? '  (잠김 · 누르면 풀어요)' : '  (열림 · 누르면 잠가요)'), on ? 'btn r' : 'btn', async () => {
+            const { error } = await sb.rpc('admin_game_lock_set', { p_game: g.key, p_on: !on });
+            if (error) { toast('바꾸지 못했어요: ' + error.message); return; }
+            toast(!on ? g.title + ' 잠갔어요' : g.title + ' 열었어요');
+            await loadGameLocks(); showTab('tool');
+          });
+          b.style.cssText = 'display:block;width:100%;text-align:left;margin:4px 0';
+          body.append(b);
+        });
       }
     };
     box.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => showTab(b.dataset.tab); });

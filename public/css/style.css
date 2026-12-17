@@ -199,3 +199,4 @@ html.light button.ghost{background:rgba(255,255,255,.7);color:var(--text)}
 #game-btns #more-menu{top:calc(100% + 8px);left:0;min-width:210px}
 #game-btns #more-menu button{width:100%;height:auto;border-radius:10px;opacity:1;display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:15px;padding:11px 12px}
 #game-btns #more-menu #btn-back img{width:20px;height:auto;display:block}
+.game-card.locked{opacity:.6;filter:grayscale(.5)}
