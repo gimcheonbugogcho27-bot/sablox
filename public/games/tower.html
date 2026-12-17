@@ -372,16 +372,46 @@ function flash(){const e=$('flash');e.style.opacity=.45;setTimeout(()=>e.style.o
 const over=(b,x,y,z)=>x+RAD>b.x0&&x-RAD<b.x1&&z+RAD>b.z0&&z-RAD<b.z1&&y+HGT>b.y0&&y<b.y1;
 function near(b){return b.y1>P.y-4&&b.y0<P.y+6}
 let time=0;
-// 관리자 자동 오르기: 위쪽 가까운 발판을 골라 그쪽으로 걸어가고 필요하면 점프
-function autoTarget(){
- let best=null,bs=1e9;
+// 관리자 자동 오르기: 게임 충돌 규칙으로 발판 사이 이동 가능 여부를 보고, 가장 높은 발판까지 길을 찾아요
+const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
+function autoGap(a,b){const gx=Math.max(0,b.x0-a.x1,a.x0-b.x1),gz=Math.max(0,b.z0-a.z1,a.z0-b.z1);return Math.hypot(gx,gz)}
+function autoBlocked(a,b,y){
+ const pax=clampN((b.x0+b.x1)/2,a.x0+RAD,a.x1-RAD),paz=clampN((b.z0+b.z1)/2,a.z0+RAD,a.z1-RAD);
+ const pbx=clampN(pax,b.x0+RAD,b.x1-RAD),pbz=clampN(paz,b.z0+RAD,b.z1-RAD);
+ for(let i=0;i<=12;i++){
+  const t=i/12,x=pax+(pbx-pax)*t,z=paz+(pbz-paz)*t;
+  for(const c of solids){ if(c===a||c===b)continue; if(c.y1-y<.35)continue; if(over(c,x,y,z))return true }
+  // 몸통 높이보다 낮은 가시·용암 줄은 뛰어 넘을 수 있어요
+  for(const k of kills){ if(k.y1<=y+.5)continue; if(k.y0<y+HGT&&x>k.x0-RAD*.5&&x<k.x1+RAD*.5&&z>k.z0-RAD*.5&&z<k.z1+RAD*.5)return true }
+ }
+ return false;
+}
+function autoEdge(a,b){
+ const dy=b.y1-a.y1; if(dy>2.3||dy<-7)return false;
+ const g=autoGap(a,b); if(g>2.2)return false;
+ if(g<=.05&&Math.abs(dy)<=.35)return !autoBlocked(a,b,a.y1+.01);
+ return !autoBlocked(a,b,a.y1+.35);
+}
+// 이 발판 위에 몸을 세울 수 없을 만큼 높은 용암·킬 블록이 있으면 밟지 않아요
+function autoBad(n){return kills.some(k=>k.y1>n.y1+.5&&k.y0<n.y1+HGT&&k.x0<n.x1&&k.x1>n.x0&&k.z0<n.z1&&k.z1>n.z0)}
+function autoSolidUnder(){
+ let best=null,by=-1e9;
  for(const s of solids){
-  if(s.y1<=P.y+.5||s.y1>P.y+4.5)continue;
-  const d=Math.hypot((s.x0+s.x1)/2-P.x,(s.z0+s.z1)/2-P.z);
-  const sc=d+(s.y1-P.y)*.3;
-  if(sc<bs){bs=sc;best=s}
+  if(s.y1>P.y+.35)continue;
+  if(P.x<s.x0-.05||P.x>s.x1+.05||P.z<s.z0-.05||P.z>s.z1+.05)continue;
+  if(s.y1>by){by=s.y1;best=s}
  }
  return best;
+}
+function autoPath(start){
+ const prev=new Map([[start,null]]),q=[start],bad=new Map();
+ for(let i=0;i<q.length;i++){
+  const a=q[i];
+  for(const b of solids){ if(prev.has(b)||!autoEdge(a,b))continue; if(!bad.has(b))bad.set(b,autoBad(b)); if(bad.get(b))continue; prev.set(b,a); q.push(b) }
+ }
+ let goal=start; for(const n of q) if(n.y1>goal.y1) goal=n;
+ const path=[]; for(let n=goal;n;n=prev.get(n)) path.unshift(n);
+ return path;
 }
 function step(dt){
  time+=dt;
@@ -401,15 +431,29 @@ function step(dt){
  let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x,iz=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+joy.y;
  const il=Math.hypot(ix,iz);if(il>1){ix/=il;iz/=il}
  if(ADM.on&&ADM.auto&&!ADM.fly){
-  const t=autoTarget();
-  if(t){
-   const dx=(t.x0+t.x1)/2-P.x,dz=(t.z0+t.z1)/2-P.z,d=Math.hypot(dx,dz)||1;
-   const wx=dx/d,wz=dz/d;
-   // 카메라 회전을 거꾸로 적용해서 월드 방향을 입력 방향으로 바꿔요
-   const sy0=Math.sin(cam.yaw),cy0=Math.cos(cam.yaw);
-   ix=wx*cy0-wz*sy0; iz=wx*sy0+wz*cy0;
-   if(P.on&&d<1.6&&t.y1>P.y+.5)P.jb=.14;
-   // 막혀서 못 움직이면 점프해서 넘어가요
+  if(!ADM.pt||time-ADM.pt>.4){
+   ADM.pt=time;
+   const st=(P.on&&P.ground&&solids.includes(P.ground))?P.ground:autoSolidUnder();
+   ADM.path=st?autoPath(st):[];
+  }
+  const path=ADM.path||[];
+  const cur=(P.on&&P.ground)||null;
+  const idx=path.indexOf(cur);
+  // 지금 서 있는 발판 다음에, 아직 올라가 있지 않은 첫 발판을 목표로 해요
+  const inside=n=>P.x>n.x0-.1&&P.x<n.x1+.1&&P.z>n.z0-.1&&P.z<n.z1+.1;
+  let nxt=null; for(let q=(idx>=0?idx:0)+1;q<path.length;q++){ if(!inside(path[q])){nxt=path[q];break} }
+  if(nxt){
+   const ax=clampN(P.x,nxt.x0+.15,nxt.x1-.15),az=clampN(P.z,nxt.z0+.15,nxt.z1-.15);
+   const dx=ax-P.x,dz=az-P.z,d=Math.hypot(dx,dz);
+   if(d>.02){
+    const wx=dx/d,wz=dz/d;
+    // 카메라 회전을 거꾸로 적용해서 월드 방향을 입력 방향으로 바꿔요
+    const sy0=Math.sin(cam.yaw),cy0=Math.cos(cam.yaw);
+    ix=wx*cy0-wz*sy0; iz=wx*sy0+wz*cy0;
+    // 바로 앞에 낮은 가시·용암 줄이 있으면 뛰어 넘어요
+    if(P.on){for(let f=1.2;f<=2.6;f+=.35){const ahx=P.x+wx*f,ahz=P.z+wz*f;if(kills.some(k=>k.y1<=P.y+.5&&ahx>k.x0-RAD&&ahx<k.x1+RAD&&ahz>k.z0-RAD&&ahz<k.z1+RAD)){P.jb=.14;break}}}
+   }
+   if(P.on&&nxt.y1>P.y+.3&&d<1.4)P.jb=.14;
    if(ADM.px===undefined||Math.hypot(P.x-ADM.px,P.z-ADM.pz)>.12){ADM.px=P.x;ADM.pz=P.z;ADM.stuck=0}else{ADM.stuck=(ADM.stuck||0)+dt;if(ADM.stuck>.45&&P.on){P.jb=.14;ADM.stuck=0}}
   }
  }
