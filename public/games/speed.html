@@ -124,6 +124,7 @@ button.pu{background:#9b4dff;box-shadow:0 3px 0 #5b21a8}
    <button id="adAbuse" class="b">🚨 어드민 어뷰즈 시작</button>
    <button id="adFly" class="x">🕊️ Fly: OFF</button>
    <button id="adNoclip" class="x">👻 Noclip: OFF</button>
+   <button id="adGod" class="x">🛡️ 무적: OFF</button>
    <button id="adTreadOn" class="pu">🟣 어뷰즈 러닝머신 소환</button>
    <button id="adTreadOff" class="x">🗑️ 러닝머신 삭제</button>
    <button id="adTreadTp" class="x">📍 러닝머신으로 이동</button>
@@ -1489,12 +1490,12 @@ function respawn(){
  L.hz.forEach(q=>{const h=HZ[q.t];if(h.reset)h.reset(q)});RAD.v=0;P.skipCp=null;P.airJ=0;P.airCap=0;P.airDash=0;P.lastGroundY=0;ACH.sync();
 }
 function hurt(){
- if(P.inv>0||finished||AD.noclip||XB.inv>0)return;
+ if(P.inv>0||finished||AD.noclip||AD.god||XB.inv>0)return;
  if(P.shield>0){P.shield--;P.inv=1.5;sfx('boss');toast('🛡️ 보호막이 막아줬어요!');burst(P.x,P.y+.8,P.z,'#66ccff',14);return}
  S.deaths++;stageDeaths++;impactShake=.28;sfx('die');burst(P.x,P.y+.8,P.z,'#ff5555',24);respawn();save();
  cv.style.filter='brightness(1.8) saturate(1.5)';setTimeout(()=>cv.style.filter='',120);
 }
-const AD={autoReb:false,abuse:false,unlocked:false,fly:false,noclip:false,tread:false,step:{on:false,mult:10,time:60,left:0},win:{on:false,mult:10,time:60,left:0}};
+const AD={autoReb:false,abuse:false,unlocked:false,fly:false,noclip:false,god:false,tread:false,step:{on:false,mult:10,time:60,left:0},win:{on:false,mult:10,time:60,left:0}};
 function mult(){let m=1;if(S.items.steps2)m*=2;if(S.items.steps3)m*=2;if(S.items.steps8)m*=2;if(S.items.steps16)m*=2;if(S.items.steps32)m*=2;if(S.items.steps64)m*=2;if(S.items.steps128)m*=2;if(S.items.steps256)m*=2;for(const it of ITEMS)if(it.boost&&S.items[it.id])m*=1+it.boost;m*=1+(S.items.rebirthx?.75:.5)*S.rebirths;m*=cosMult();if(AE.lucky>0)m*=20*ADMIN_EVENT_CONFIG.intensity;if(potionT>0)m*=S.items.potion3?4:2;if(ev&&ev.id==='rain')m*=ev.intensity||3;if(AD.abuse&&AD.step.on)m*=AD.step.mult;if(XB.step>0)m*=XB.stepM;m*=((S.rb&&S.rb.step)||1)*(rbBoost()?5:1);return m}
 function naturalSpeed(){return 5.5+7.5*(1-Math.exp(-S.speed/3000))}
 /* 커스텀 속도: 레벨 10마다 최대치 +1 m/s (기본 13 → 최대 300) */
@@ -2051,7 +2052,7 @@ function refreshAdmin(){
  $('adAbuse').className=AD.abuse?'g':'b';
  $('adAbuse').textContent=AD.abuse?'🚨 어뷰즈 진행중 (다시 누르면 종료)':'🚨 어드민 어뷰즈 시작';
  setBtn('adFly',AD.fly,'🕊️ Fly: '+(AD.fly?'ON':'OFF'));
- setBtn('adNoclip',AD.noclip,'👻 Noclip: '+(AD.noclip?'ON':'OFF'));
+ setBtn('adNoclip',AD.noclip,'👻 Noclip: '+(AD.noclip?'ON':'OFF'));setBtn('adGod',AD.god,'🛡️ 무적: '+(AD.god?'ON':'OFF'));
  for(const p in SECS){const s=SECS[p];
   setBtn(p+'On',s.on,(p==='ab'?'⚡ 걸음 배수: ':'🏆 승수 배수: ')+(s.on?'ON ✔':'OFF'));
   $(p+'Val').textContent='x'+s.mult;
@@ -2078,7 +2079,7 @@ function stopAbuse(){AD.abuse=false;AD.step.on=AD.win.on=false;toast('어뷰즈 
 function setAdminAccess(){
  const on=SRV.admin;$('bAdmin').style.display=on?'':'none';
  if(on){AD.unlocked=true}
- else{AD.unlocked=false;adminOpen=false;AD.fly=false;AD.noclip=false;AD.autoReb=false;if(AD.tread){AD.tread=false;removeAdmTread()}
+ else{AD.unlocked=false;adminOpen=false;AD.fly=false;AD.noclip=false;AD.god=false;AD.autoReb=false;if(AD.tread){AD.tread=false;removeAdmTread()}
   if(S.allUnlock||S.noQuiz){S.allUnlock=false;S.noQuiz=false;save()}} // 학생 계정에는 관리자 설정이 남지 않게
  refreshAdmin();
 }
@@ -2127,6 +2128,7 @@ $('adAutoReb').onclick=()=>{AD.autoReb=!AD.autoReb;toast(AD.autoReb?'🔄 자동
 $('adEvBox').innerHTML=AEV.map(e=>'<button class="x" id="ae_'+e[0]+'">'+e[1]+'</button>').join('');
 $('adEvApply').onclick=()=>{const d=Number($('adEvDuration').value),i=Number($('adEvIntensity').value);if(!Number.isFinite(d)||d<.25||d>100||!Number.isFinite(i)||i<.25||i>100){toast('시간과 강도는 0.25~100 범위로 입력하세요');return}ADMIN_EVENT_CONFIG.durationScale=d;ADMIN_EVENT_CONFIG.intensity=i;toast('⚙️ 이벤트 설정 적용 · 시간 x'+d+' · 강도 x'+i)};
 AEV.forEach(e=>{$('ae_'+e[0]).onclick=()=>aeToggle(e[0],e[2])});
+$('adGod').onclick=()=>{AD.god=!AD.god;toast(AD.god?'🛡️ 무적 ON':'무적 OFF');refreshAdmin()};
 $('adFly').onclick=()=>{AD.fly=!AD.fly;if(!AD.fly)P.vy=0;toast(AD.fly?'🕊️ Fly ON · 점프=상승, 대시(Shift/C)=하강':'Fly OFF');refreshAdmin()};
 $('adNoclip').onclick=()=>{AD.noclip=!AD.noclip;toast(AD.noclip?'👻 Noclip ON · 함정/낙사 무시':'Noclip OFF');refreshAdmin()};
 /* 배수 (걸음/승수) */

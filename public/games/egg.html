@@ -2896,7 +2896,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
 // ===== 관리자 패널 (선생님용, 비밀번호로 열기) =====
 (function () {
   const A = G.Admin = { unlocked: false };
-  G.fly = false; G.noclip = false;
+  G.fly = false; G.noclip = false; G.god = false;
   const $ = s => document.querySelector(s);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const LABEL = { money: '돈 지급', double: '돈 2배', speed: '속도 설정', trait: '변이 지급', egg: '알 지급', hatch: '알 즉시 부화' };
@@ -2977,6 +2977,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
           <div class="seg">
             <button id="admFly" class="${G.fly ? 'on' : ''}">비행 ${G.fly ? '끄기' : '켜기'}</button>
             <button id="admNoclip" class="${G.noclip ? 'on' : ''}">벽 통과 ${G.noclip ? '끄기' : '켜기'}</button>
+            <button id="admGod" class="${G.god ? 'on' : ''}">무적 ${G.god ? '끄기' : '켜기'}</button>
           </div>
           <small>비행: 스페이스 위 · Shift 아래 · 벽 통과 중에는 벽·장애물을 무시해요</small>
         </div>
@@ -3000,6 +3001,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     $('#admSpeedMax').onclick = () => send('me', { cmd: 'speed', n: 1e6 });
     $('#admFly').onclick = () => { G.fly = !G.fly; document.body.classList.toggle('flying', G.fly); A.panel(); };
     $('#admNoclip').onclick = () => { G.noclip = !G.noclip; A.panel(); };
+    $('#admGod').onclick = () => { G.god = !G.god; A.panel(); };
     $('#admCuts').querySelectorAll('button').forEach(b => b.onclick = () => send(val('#admTo'), { cmd: 'cut', id: b.dataset.cut, text: val('#admCutTxt') }));
     $('#admRefresh').onclick = () => A.panel();
   };
@@ -3344,11 +3346,12 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   }
   function dropCarry() { const c = P.carry; setCarry(null); return c; }
   G.onBossCatch = (b, nx, nz) => {
+    if (G.god) return; // 관리자 무적
     dropCarry(); knock(nx, nz, 34); P.vy = 15; P.hitT = 1.6; P.tumble = 1.6; G.ui.shake(0.9); G.sfx('hit'); W.emit(P.x, 2, P.z, b.def.e, 40, 10);
     const short = Math.max(0, G.recSpeed(b.z) - S.speed);
     G.ui.toast(`보스 「${b.def.n}」에게 잡혀 알을 빼앗겼어요!` + (short > 0 ? ` 권장 속도까지 ${G.fmt(short)} 남음` : ''), '#ff5a6a');
   };
-  function knock(nx, nz, f) { P.kx = nx * f; P.kz = nz * f; P.vy = 9; P.ground = false; P.hitT = 0.6; }
+  function knock(nx, nz, f) { if (G.god) return; /* 관리자 무적 */ P.kx = nx * f; P.kz = nz * f; P.vy = 9; P.ground = false; P.hitT = 0.6; }
 
   function toBag() {
     const c = P.carry; setCarry(null);

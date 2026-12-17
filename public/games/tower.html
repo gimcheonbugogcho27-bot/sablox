@@ -101,7 +101,7 @@ canvas{display:block;width:100%;height:100%}
  <h3>🛠️ 관리자 패널 <span id="adminWho" style="font-size:13px;opacity:.8"></span><button id="adminX" style="min-height:36px;padding:6px 12px">✕</button></h3>
  <small>⚠️ 관리자 기능을 쓴 도전은 최고 층·기록·클리어가 저장되지 않아요</small>
  <div class="grid">
-  <button id="aFly">🕊️ Fly</button><button id="aNoclip">👻 Noclip</button><button id="aBuild">🧱 Building</button>
+  <button id="aFly">🕊️ Fly</button><button id="aNoclip">👻 Noclip</button><button id="aGod">🛡️ 무적</button><button id="aBuild">🧱 Building</button>
  </div>
  <small>📍 Teleport — 층으로 이동</small>
  <div class="grid g4" id="tpGrid"></div>
@@ -317,7 +317,7 @@ const SPAWN={x:-10.5,y:0,z:28};
 function respawnAt(x,y,z){P.x=x;P.y=y+.05;P.z=z;P.vx=P.vy=P.vz=0;P.on=false;P.ground=null;P.climb=false;for(const fb of fallers)resetFaller(fb)}
 function resetFaller(fb){fb.st=0;fb.t=0;fb.vy=0;setBoxPos(fb.b,fb.cx,fb.cy,fb.cz);fb.b.mesh.visible=true;if(!solids.includes(fb.b))solids.push(fb.b)}
 function die(why){
- if(P.dead>0||won||ADM.noclip)return;P.dead=.55;deathsRun++;S.deaths++;sfx('die');flash();
+ if(P.dead>0||won||ADM.noclip||ADM.god)return;P.dead=.55;deathsRun++;S.deaths++;sfx('die');flash();
  for(let i=0;i<26;i++)particle(P.x,P.y+1,P.z,'#ff3b3b',6);
  toast(why||'💥 탈락!');
  setTimeout(()=>{if(mode==='h'||P.cp<0){respawnAt(SPAWN.x,SPAWN.y,SPAWN.z);cam.yaw=0;if(mode==='h')toast('☠️ 하드 모드: 1층부터 다시!')}else{const c=checkpoints[P.cp];respawnAt(c.x,c.y,c.z)}},450);
@@ -480,20 +480,21 @@ updMenu();
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.KeyW=keys.KeyA=keys.KeyS=keys.KeyD=false;save(true)}});
 addEventListener('beforeunload',()=>save(true));
 /* ================= 🛠️ 관리자 (김지유 계정 전용) ================= */
-const ADM={on:false,fly:false,noclip:false,cheated:false};
+const ADM={on:false,fly:false,noclip:false,god:false,cheated:false};
 const BUILD={on:false,c:0,ghost:null,blocks:[]};
 const BCOLS=['#ef4444','#f97316','#facc15','#22c55e','#06b6d4','#3b82f6','#a855f7','#f8fafc','#78716c','#111827'];
 const MAXB=600;
 function setAdmin(on){ADM.on=!!on;document.body.classList.toggle('admin',ADM.on);
- if(!ADM.on){ADM.fly=ADM.noclip=false;setBuild(false);$('adminP').classList.remove('on');clearBlocks(false)}
+ if(!ADM.on){ADM.fly=ADM.noclip=ADM.god=false;setBuild(false);$('adminP').classList.remove('on');clearBlocks(false)}
  else if(S.builds&&S.builds.length&&!BUILD.blocks.length)rebuildBlocks();
  refreshAdm()}
 function markCheat(){if(!ADM.cheated&&running)toast('🛠️ 관리자 기능 사용 — 이번 도전 기록은 저장되지 않아요');ADM.cheated=true}
-function refreshAdm(){$('aFly').classList.toggle('on',ADM.fly);$('aNoclip').classList.toggle('on',ADM.noclip);$('aBuild').classList.toggle('on',BUILD.on);document.body.classList.toggle('flying',ADM.on&&ADM.fly);$('adminWho').textContent=ADM.on?'김지유 전용':''}
+function refreshAdm(){$('aGod').classList.toggle('on',ADM.god);$('aFly').classList.toggle('on',ADM.fly);$('aNoclip').classList.toggle('on',ADM.noclip);$('aBuild').classList.toggle('on',BUILD.on);document.body.classList.toggle('flying',ADM.on&&ADM.fly);$('adminWho').textContent=ADM.on?'김지유 전용':''}
 $('bAdmin').onclick=()=>{if(!ADM.on)return;const p=$('adminP');p.classList.toggle('on');if(p.classList.contains('on'))fillPlayers()};
 $('adminX').onclick=()=>$('adminP').classList.remove('on');
 $('aFly').onclick=()=>{if(!ADM.on)return;ADM.fly=!ADM.fly;if(!ADM.fly)ADM.noclip=false;if(ADM.fly)markCheat();P.vy=0;toast(ADM.fly?'🕊️ Fly ON — '+(touchMode?'⬆️⬇️ 버튼':'Space 위 · Shift 아래')+'로 날아요':'🕊️ Fly OFF');refreshAdm()};
 $('aNoclip').onclick=()=>{if(!ADM.on)return;ADM.noclip=!ADM.noclip;if(ADM.noclip){ADM.fly=true;markCheat()}toast(ADM.noclip?'👻 Noclip ON — 벽·블록 통과, 탈락 없음 (Fly 자동 켜짐)':'👻 Noclip OFF');refreshAdm()};
+$('aGod').onclick=()=>{if(!ADM.on)return;ADM.god=!ADM.god;toast(ADM.god?'🛡️ 무적 ON':'🛡️ 무적 OFF');refreshAdm()};
 $('aBuild').onclick=()=>{if(!ADM.on)return;setBuild(!BUILD.on);$('adminP').classList.remove('on')};
 /* 📍 텔레포트 */
 function tp(x,y,z,name){if(!ADM.on)return;P.dead=0;respawnAt(x,y,z);markCheat();toast('📍 '+name+'(으)로 이동!');$('adminP').classList.remove('on')}
