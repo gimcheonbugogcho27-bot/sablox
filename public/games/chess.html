@@ -445,11 +445,18 @@
     const m = await pickMove(HINT_MS); if (!m) return;
     toast('🤖 추천 수: ' + m.san + ' (' + m.from + ' → ' + m.to + ')');
   }
+  // 관리자 패널의 자동 두기 버튼을 켜짐/꺼짐 상태에 맞게 색과 글자를 바꿔요
+  function syncAutoBtn() {
+    const el = [...document.querySelectorAll('#sbxa-extra button')].find(b => b.textContent.includes('AI 자동 두기'));
+    if (!el) return;
+    el.classList.toggle('on', autoOn);
+    el.textContent = '🤖 AI 자동 두기: ' + (autoOn ? '켜짐' : '꺼짐');
+  }
   if (window.SBXA) SBXA.extra([
     { label: '🏆 강제 승리', fn: forceWin },
     { label: '↩️ 말 무르기 (1~2수)', fn: undoMove },
     { label: '🤖 추천 수 보기', fn: hintMove },
-    { label: '🤖 AI 자동 두기 켜기/끄기', fn: () => { autoOn = !autoOn; toast('🤖 AI 자동 두기 ' + (autoOn ? '켜짐' : '꺼짐')); render(); } }
+    { label: '🤖 AI 자동 두기: 꺼짐', fn: () => { autoOn = !autoOn; syncAutoBtn(); toast('🤖 AI 자동 두기 ' + (autoOn ? '켜짐' : '꺼짐')); render(); } }
   ]);
 
   /* ---------- 버튼 ---------- */
