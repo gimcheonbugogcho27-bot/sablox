@@ -41,8 +41,10 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
 <button id="exitBtn" class="x">🚪 나가기</button>
 <div id="count"></div>
 <div id="msg"></div>
-<div id="gasB" class="ab2" style="background:#16a34acc;width:96px;height:96px;right:24px;bottom:calc(24px + env(safe-area-inset-bottom))">🚀 가속</div>
-<div id="brkB" class="ab2" style="background:#dc2626cc;width:78px;height:78px;right:138px;bottom:calc(40px + env(safe-area-inset-bottom))">🛑 브레이크</div>
+<button id="autoB" class="ab2" style="background:#16a34acc;width:auto;height:auto;padding:10px 14px;right:20px;top:max(70px,calc(env(safe-area-inset-top) + 60px));border-radius:12px">🚀 자동 가속: 켜짐</button>
+<div id="leftB" class="ab2" style="background:#2563ebcc;width:92px;height:92px;left:20px;bottom:calc(24px + env(safe-area-inset-bottom));font-size:30px">◀</div>
+<div id="rightB" class="ab2" style="background:#2563ebcc;width:92px;height:92px;left:130px;bottom:calc(24px + env(safe-area-inset-bottom));font-size:30px">▶</div>
+<div id="brkB" class="ab2" style="background:#dc2626cc;width:96px;height:96px;right:24px;bottom:calc(24px + env(safe-area-inset-bottom))">🛑 브레이크</div>
 
 <!-- 로비 -->
 <div id="scrLobby" class="scr on">
@@ -88,7 +90,7 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
   const $ = id => document.getElementById(id);
   const SUPA = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; if (c && c.url && c.key) return c; } catch (e) { /* 다른 사이트 */ } return null; })();
   const mySid = 'r' + Math.random().toString(36).slice(2, 10);
-  const HW = 6.5, WALL = 2.5, MAXV = 38, ACC = 22, N = 600, TICK = 125;
+  const HW = 6.5, WALL = 2.5, MAXV = 28, ACC = 16, N = 600, TICK = 125;
   let sb = null, ch = null, myName = '나', myHue = Math.random(), role = 'none', code = '';
   let laps = 3, phase = 'menu', slots = {}, racers = {}, fins = {}, remote = {};
   let t0 = 0, sendTimer = null, endTimer = null, countTimer = null, hostEndTimer = null;
@@ -223,18 +225,19 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
   function progressOf(c) { return c.cross >= 1 ? (c.cross - 1) * N + c.idx : c.idx - N; }
 
   /* ---------- 물리 ---------- */
-  let gasDown = false, brkDown = false;
+  let gasDown = false, brkDown = false, leftDown = false, rightDown = false, autoGas = true, steerCur = 0;
   function step(dt) {
     const K = SBX.keys || {};
-    const gas = gasDown || K.KeyW || K.ArrowUp;
+    const gas = autoGas || gasDown || K.KeyW || K.ArrowUp;
     const brk = brkDown || K.KeyS || K.ArrowDown;
-    let steer = (SBX.in.x || 0) + ((K.KeyD || K.ArrowRight) ? 1 : 0) - ((K.KeyA || K.ArrowLeft) ? 1 : 0);
-    steer = Math.max(-1, Math.min(1, steer));
+    const target = ((rightDown || K.KeyD || K.ArrowRight) ? 1 : 0) - ((leftDown || K.KeyA || K.ArrowLeft) ? 1 : 0);
+    steerCur += (target - steerCur) * Math.min(1, dt * 8);
+    const steer = steerCur;
     if (gas) car.v = Math.min(MAXV, car.v + ACC * dt); else car.v *= Math.max(0, 1 - 0.6 * dt);
     if (brk) car.v = Math.max(car.v - 40 * dt, -10);
     const nd = nearest(car.x, car.z);
     if (nd.d > HW) car.v *= Math.max(0, 1 - 1.2 * dt);
-    const turn = 2.2 * Math.min(1, Math.abs(car.v) / 10) * Math.sign(car.v || 1);
+    const turn = 2.0 * (0.6 + 0.4 * Math.min(1, Math.abs(car.v) / 12)) * Math.sign(car.v || 1);
     car.yaw += steer * turn * dt;
     car.x += Math.sin(car.yaw) * car.v * dt;
     car.z += Math.cos(car.yaw) * car.v * dt;
@@ -378,7 +381,7 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     remote = {};
   }
   function show(id) { ['scrLobby', 'scrRoom', 'scrEnd'].forEach(s => $(s).classList.toggle('on', s === id)); }
-  function hideButtons() { $('gasB').style.display = 'none'; $('brkB').style.display = 'none'; }
+  function hideButtons() { ['leftB', 'rightB', 'brkB', 'autoB'].forEach(id => { $(id).style.display = 'none'; }); }
 
   function showEnd(board, solo) {
     clearInterval(sendTimer); phase = 'done';
@@ -434,13 +437,15 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     const up = () => setter(false);
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up);
   };
-  press($('gasB'), v => { gasDown = v; });
   press($('brkB'), v => { brkDown = v; });
+  press($('leftB'), v => { leftDown = v; });
+  press($('rightB'), v => { rightDown = v; });
+  $('autoB').onclick = () => { autoGas = !autoGas; $('autoB').textContent = '🚀 자동 가속: ' + (autoGas ? '켜짐' : '꺼짐'); };
   function placeButtons() {
     const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-    $('gasB').style.display = $('brkB').style.display = (touch && phase !== 'menu') ? 'flex' : 'none';
-    $('gasB').style.alignItems = $('brkB').style.alignItems = 'center';
-    $('gasB').style.justifyContent = $('brkB').style.justifyContent = 'center';
+    const on = touch && phase !== 'menu';
+    ['leftB', 'rightB', 'brkB'].forEach(id => { $(id).style.display = on ? 'flex' : 'none'; $(id).style.alignItems = 'center'; $(id).style.justifyContent = 'center'; });
+    $('autoB').style.display = phase !== 'menu' ? 'block' : 'none';
   }
 
   /* ---------- 루프 ---------- */
@@ -487,6 +492,7 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     const bt = Object.keys(best).map(k => k + '바퀴 ' + fmt(best[k])).join(' · ');
     $('bestTxt').textContent = bt ? '최고 기록: ' + bt : '';
     SBX.controls([], $('cv'), { jump: false });
+    const joy = document.getElementById('joy'); if (joy) joy.style.display = 'none';
     buildWorld(); resize();
     requestAnimationFrame(frame);
     placeButtons();
