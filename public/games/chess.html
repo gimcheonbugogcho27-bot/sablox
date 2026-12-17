@@ -357,12 +357,63 @@
     }
     return best;
   }
-  function autoTick() {
+  /* 스톡피시 엔진 (CDN에서 가져와 웹워커에서 돌려요. 못 불러오면 자체 엔진으로 대신해요) */
+  const SF_BASE = 'https://cdn.jsdelivr.net/npm/stockfish@16.0.0/src/';
+  let sfWorker = null, sfInitP = null;
+  function sfInit() {
+    if (sfInitP) return sfInitP;
+    sfInitP = (async () => {
+      const js = await fetch(SF_BASE + 'stockfish-nnue-16-single.js').then(r => { if (!r.ok) throw new Error('sf'); return r.text(); });
+      const url = URL.createObjectURL(new Blob([js], { type: 'text/javascript' }));
+      sfWorker = new Worker(url + '#' + encodeURIComponent(SF_BASE + 'stockfish-nnue-16-single.wasm'));
+      await new Promise((res, rej) => {
+        const h = e => { if (String(e.data).startsWith('uciok')) { sfWorker.removeEventListener('message', h); res(); } };
+        sfWorker.addEventListener('message', h);
+        sfWorker.onerror = () => rej(new Error('worker'));
+        sfWorker.postMessage('uci');
+        setTimeout(() => rej(new Error('timeout')), 20000);
+      });
+      sfWorker.postMessage('setoption name Use NNUE value false');
+      sfWorker.postMessage('isready');
+    })().catch(err => { sfWorker = null; sfInitP = null; throw err; });
+    return sfInitP;
+  }
+  // 현재 국면에서 엔진이 고른 수(UCI 문자열, 예: e2e4q)를 돌려줘요
+  function sfBest(fen, ms) {
+    return sfInit().then(() => new Promise(res => {
+      let done = false;
+      const h = e => {
+        const l = String(e.data);
+        if (!done && l.startsWith('bestmove')) { done = true; sfWorker.removeEventListener('message', h); const u = l.split(' ')[1]; res(u && u !== '(none)' ? u : null); }
+      };
+      sfWorker.addEventListener('message', h);
+      sfWorker.postMessage('ucinewgame');
+      sfWorker.postMessage('position fen ' + fen);
+      sfWorker.postMessage('go movetime ' + ms);
+      setTimeout(() => { if (!done) sfWorker.postMessage('stop'); }, ms + 6000);
+    }));
+  }
+  const uciToMove = (uci) => game.moves({ verbose: true }).find(x => x.from + x.to + (x.promotion || '') === uci) || null;
+  const AUTO_MS = 5000, HINT_MS = 3000;
+  let autoBusy = false;
+  async function pickMove(ms) {
+    const fen = game.fen();
+    try {
+      const u = await sfBest(fen, ms);
+      if (u && game.fen() === fen) { const m = uciToMove(u); if (m) return m; }
+    } catch (e) { /* 엔진을 못 불러오면 아래 자체 엔진으로 */ }
+    return bestMove(Math.min(ms, 2800));
+  }
+  async function autoTick() {
     autoT = null;
-    if (!autoOn || !game || over || aiBusy || !started || game.turn() !== myColor) return;
-    const m = bestMove(); if (!m) return;
-    sel = null; targets = [];
-    autoNow = true; try { tryMove(m.from, m.to); } finally { autoNow = false; }
+    if (!autoOn || autoBusy || !game || over || aiBusy || !started || game.turn() !== myColor) return;
+    autoBusy = true;
+    try {
+      const m = await pickMove(AUTO_MS);
+      if (!m || !autoOn || over || game.turn() !== myColor) return;
+      sel = null; targets = [];
+      autoNow = true; try { tryMove(m.from, m.to); } finally { autoNow = false; }
+    } finally { autoBusy = false; }
   }
   function forceWin() {
     if (!game || over) { toast('지금은 쓸 수 없어요'); return; }
@@ -378,9 +429,10 @@
     render();
     toast('말을 ' + n + '수 무렀어요');
   }
-  function hintMove() {
+  async function hintMove() {
     if (!game || over) return;
-    const m = bestMove(); if (!m) return;
+    toast('🤖 엔진이 계산하고 있어요…');
+    const m = await pickMove(HINT_MS); if (!m) return;
     toast('🤖 추천 수: ' + m.san + ' (' + m.from + ' → ' + m.to + ')');
   }
   if (window.SBXA) SBXA.extra([
