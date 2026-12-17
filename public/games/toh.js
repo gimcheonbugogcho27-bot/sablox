@@ -555,12 +555,13 @@ function solidAt(x, y, z) {
 }
 
 function physStep(dt) {
+  const AD = window.SBXA && window.SBXA.on ? window.SBXA : null;
   const g = P.launchT > 0 ? P.launchG : 38 * gravMul();
   const [ix, iy] = inputVec();
   // 카메라 기준 이동 방향
   const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
   let mx = fx * iy + rx * ix, mz = fz * iy + rz * ix;
-  const sp = speedNow();
+  const sp = speedNow() * (AD ? AD.mult() : 1);
   const slip = muHas('slip') || (P.ground && P.ground.kind === 'ice');
   const acc = P.grounded ? (slip ? 4.5 : 70) : 28;
   const tvx = mx * sp, tvz = mz * sp;
@@ -571,7 +572,8 @@ function physStep(dt) {
   let lad = null;
   for (const l of W.ladders) if (Math.abs(P.x - l.x) < l.hx + PW && Math.abs(P.z - l.z) < l.hz + PW && P.y + PH > l.y0 && P.y < l.y1) { lad = l; break; }
   P.climb = false;
-  if (lad && (P.jumpHeld || iy > .3)) { P.climb = true; P.vy = 5.8; }
+  if (AD && AD.fly) { P.vy = AD.vy * 14; P.climb = false; }
+  else if (lad && (P.jumpHeld || iy > .3)) { P.climb = true; P.vy = 5.8; }
   else if (lad && !P.grounded && P.vy < -2.5) P.vy = -2.5;
   else P.vy -= g * dt;
   if (S.charm === 'feather' && !(P.launchT > 0) && P.jumpHeld && !P.grounded && P.vy < -6) P.vy = -6;
@@ -609,6 +611,7 @@ function physStep(dt) {
 function moveX(dx) {
   if (!dx) return;
   P.x += dx;
+  if (window.SBXA && window.SBXA.on && window.SBXA.noclip) return;
   const b = solidAt(P.x, P.y, P.z);
   if (!b) return;
   const top = b.y + b.hy;
@@ -618,6 +621,7 @@ function moveX(dx) {
 function moveZ(dz) {
   if (!dz) return;
   P.z += dz;
+  if (window.SBXA && window.SBXA.on && window.SBXA.noclip) return;
   const b = solidAt(P.x, P.y, P.z);
   if (!b) return;
   const top = b.y + b.hy;

@@ -947,8 +947,10 @@ function playerSpeed() {
   s *= vSpeedMul();
   return s;
 }
+function HALF_MAP_X(){ return ARENA; }
 function updatePlayer(dt) {
   P.t += dt;
+  const AD = window.SBXA && window.SBXA.on ? window.SBXA : null;
   const u = avatar.userData;
   if (P.down) {
     avatar.rotation.x = lerp(avatar.rotation.x, -Math.PI / 2 + .2, dt * 6);
@@ -973,7 +975,7 @@ function updatePlayer(dt) {
     const l = Math.hypot(mx, mz), nx = mx / Math.max(1, l), nz = mz / Math.max(1, l);
     wx = nx * cy + nz * sy;
     wz = -nx * sy + nz * cy;
-    const sp = playerSpeed() * Math.min(1, l);
+    const sp = playerSpeed() * Math.min(1, l) * (AD ? AD.mult() : 1);
     P.vx = lerp(P.vx, wx * sp, Math.min(1, dt * 14));
     P.vz = lerp(P.vz, wz * sp, Math.min(1, dt * 14));
     P.moving = true;
@@ -991,7 +993,8 @@ function updatePlayer(dt) {
     P.x += P.vx * dt;
     P.z += P.vz * dt;
   }
-  pushOut(P, .55);
+  if (!(AD && AD.noclip)) pushOut(P, .55);
+  else { P.x = Math.max(-HALF_MAP_X(), Math.min(HALF_MAP_X(), P.x)); P.z = Math.max(-HALF_MAP_X(), Math.min(HALF_MAP_X(), P.z)); }
   // 조준
   updateAim(dt);
   // 용암

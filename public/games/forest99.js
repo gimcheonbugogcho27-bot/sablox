@@ -2029,6 +2029,7 @@ const joy = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0 };
 const look = { id: -1, x: 0, y: 0, x0: 0, y0: 0, t0: 0 };
 function updatePlayer(dt) {
   P.t += dt;
+  const AD = window.SBXA && window.SBXA.on ? window.SBXA : null;
   P.atkT = Math.max(0, P.atkT - dt);
   P.hurtT = Math.max(0, P.hurtT - dt);
   P.swing = Math.max(0, P.swing - dt);
@@ -2049,6 +2050,7 @@ function updatePlayer(dt) {
     if (cls() === 'ranger') sp *= 1.15;
     if (cls() === 'vampire' && isNight()) sp *= 1.1;
     if (R.hunger <= 0) sp *= .8;
+    if (AD) sp *= AD.mult();
     P.x += wx * sp * dt; P.z += wz * sp * dt;
     if (P.atkT <= 0 || !R.flash) P.face += angDiff(P.face, Math.atan2(wx, wz)) * Math.min(1, dt * 12);
     P.moving = true;
@@ -2058,10 +2060,9 @@ function updatePlayer(dt) {
     if (!busy && (R.flash || R.hand === 'wep')) { const f = camFwd(); P.face += angDiff(P.face, Math.atan2(f.x, f.z)) * Math.min(1, dt * 5); }
   }
   // 점프
-  P.vy -= 24 * dt;
-  P.y += P.vy * dt;
-  if (P.y <= 0) { P.y = 0; P.vy = 0; }
-  collide(P, .45);
+  if (AD && AD.fly) { P.vy = 0; P.y = Math.max(0, Math.min(40, P.y + AD.vy * dt * 10)); }
+  else { P.vy -= 24 * dt; P.y += P.vy * dt; if (P.y <= 0) { P.y = 0; P.vy = 0; } }
+  if (!(AD && AD.noclip)) collide(P, .45);
   // 아바타
   avatar.position.set(P.x, P.y, P.z);
   avatar.rotation.y = P.face + Math.PI;

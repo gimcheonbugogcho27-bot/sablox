@@ -739,6 +739,7 @@ const joy = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0 };
 const look = { id: -1, x: 0, y: 0 };
 function updatePlayer(dt) {
   P.t += dt;
+  const AD = window.SBXA && window.SBXA.on ? window.SBXA : null;
   let mx = 0, mz = 0;
   if (keys.KeyW || keys.ArrowUp) mz -= 1;
   if (keys.KeyS || keys.ArrowDown) mz += 1;
@@ -756,14 +757,15 @@ function updatePlayer(dt) {
     const wx = nx * cy + nz * sy, wz = -nx * sy + nz * cy;
     let sp = P.ride && mainPet ? rideSpeed() : (P.run ? 11 : 7.5);
     if (P.swim) sp *= .55;
-    sp *= Math.min(1, l);
+    sp *= Math.min(1, l) * (AD ? AD.mult() : 1);
     P.x += wx * sp * dt; P.z += wz * sp * dt;
     P.face += angDiff(P.face, Math.atan2(wx, wz)) * Math.min(1, dt * 10);
     P.moving = true;
   } else P.moving = false;
   // 위아래 (날기)
+  if (AD && AD.fly && !P.flying) { P.flying = true; P.y = Math.max(P.y, groundY(P.x, P.z) + .5); }
   if (P.flying) {
-    const up = (keys.Space || P.up ? 1 : 0) - (keys.KeyC || keys.ControlLeft || P.down ? 1 : 0);
+    const up = (keys.Space || P.up ? 1 : 0) - (keys.KeyC || keys.ControlLeft || P.down ? 1 : 0) + (AD && AD.fly ? AD.vy : 0);
     P.y = clamp(P.y + up * 14 * dt, groundY(P.x, P.z), 140);
     P.vy = 0;
     if (P.y <= groundY(P.x, P.z) + .01 && up <= 0 && !P.moving) P.flying = false;
@@ -773,7 +775,7 @@ function updatePlayer(dt) {
     const gy = P.swim ? -.9 : groundY(P.x, P.z);
     if (P.y <= gy) { P.y = gy; P.vy = 0; P.ground = true; } else P.ground = false;
   }
-  if (P.y < 3) collideSolids(P, P.ride ? 1 : .45);
+  if (P.y < 3 && !(AD && AD.noclip)) collideSolids(P, P.ride ? 1 : .45);
   // 걸은 거리 (할 일)
   const moved = Math.hypot(P.x - ox, P.z - oz);
   if (moved < 3) {

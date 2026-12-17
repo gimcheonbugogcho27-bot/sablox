@@ -1416,6 +1416,7 @@ function setHandFood() {
 /* ---------- 걷기 ---------- */
 function updatePlayer(dt) {
   P.t += dt;
+  const AD = window.SBXA && window.SBXA.on ? window.SBXA : null;
   let mx = 0, mz = 0;
   if (keys.KeyW || keys.ArrowUp) mz -= 1;
   if (keys.KeyS || keys.ArrowDown) mz += 1;
@@ -1429,7 +1430,7 @@ function updatePlayer(dt) {
     const l = Math.hypot(mx, mz), nx = mx / Math.max(1, l), nz = mz / Math.max(1, l);
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     const wx = nx * cy + nz * sy, wz = -nx * sy + nz * cy;
-    const sp = (keys.ShiftLeft || keys.ShiftRight ? 14 : 10) * Math.min(1, l);
+    const sp = (keys.ShiftLeft || keys.ShiftRight ? 14 : 10) * Math.min(1, l) * (AD ? AD.mult() : 1);
     P.x += wx * sp * dt;
     P.z += wz * sp * dt;
     P.face += angDiff(P.face, Math.atan2(wx, wz)) * Math.min(1, dt * 12);
@@ -1438,16 +1439,17 @@ function updatePlayer(dt) {
   P.x = clamp(P.x, -55, 55);
   P.z = clamp(P.z, -12, 89);
   // 건물 충돌 (간단)
-  for (const s of [SPOTS.shop, SPOTS.sell, SPOTS.egg]) {
+  for (const s of (AD && AD.noclip ? [] : [SPOTS.shop, SPOTS.sell, SPOTS.egg])) {
     const dx = P.x - s.x, dz = P.z - s.z;
     if (Math.abs(dx) < 2.4 && Math.abs(dz) < 4.2) { if (Math.abs(dx) / 2.4 > Math.abs(dz) / 4.2) P.x = s.x + Math.sign(dx) * 2.4; else P.z = s.z + Math.sign(dz) * 4.2; }
   }
-  {
+  if (!(AD && AD.noclip)) {
     const dx = P.x - SPOTS.reb.x, dz = P.z - SPOTS.reb.z, d = Math.hypot(dx, dz);
     if (d < 4 && d > .01) { P.x = SPOTS.reb.x + dx / d * 4; P.z = SPOTS.reb.z + dz / d * 4; }
   }
   const onStage = dist2(P.x, P.z, STAGE.x, STAGE.z) < 4.6;
   P.y = onStage ? 1.25 : 0;
+  if (AD && AD.fly) { P.fy = Math.max(0, Math.min(30, (P.fy || 0) + AD.vy * dt * 10)); P.y = Math.max(P.y, P.fy); } else P.fy = 0;
   // 그리기
   const u = avatar.userData;
   avatar.position.set(P.x, P.y, P.z);
