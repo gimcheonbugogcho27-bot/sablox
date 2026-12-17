@@ -45,15 +45,17 @@
     const ex = document.createElement('div'); ex.id = 'sbxa-extra'; ex.style.cssText = 'display:flex;flex-direction:column;gap:6px';
     p.append(tog('noclip', '🧱 노클립'), tog('fly', '🕊️ 날기'), ud, tog('speed', '⚡ 스피드 ×2.5'), ex);
     b.onclick = () => p.classList.toggle('open');
-    // 관리자만: 빈 곳을 마우스 왼쪽으로 두 번 클릭하면 패널이 열리고 닫혀요
+    // 관리자만: 빈 곳을 마우스 왼쪽으로 두 번 클릭하면 🛠️ 버튼이 나타나고 다시 두 번 하면 사라져요
     document.addEventListener('dblclick', e => {
       if (!SBXA.on) return;
       if (e.target.closest && e.target.closest('button,select,input,textarea,a,#board,#sbxa-panel,#sbxa-btn')) return;
-      p.classList.toggle('open');
+      const showing = b.style.display === 'block';
+      b.style.display = showing ? 'none' : 'block';
+      if (showing) p.classList.remove('open');
     });
     document.body.append(b, p, t);
     pendingExtra.splice(0).forEach(list => SBXA.extra(list));
-    SBXA.on = true; b.style.display = 'block';
+    SBXA.on = true; b.style.display = 'none';
   }
   // 키보드: Space 위, Shift 아래 (날기 중)
   addEventListener('keydown', e => { if (SBXA.on && SBXA.fly) { if (e.code === 'Space') SBXA.up = true; if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') SBXA.down = true; } });
