@@ -127,7 +127,7 @@
     let info;
     if (!started) info = isHost ? '👥 방 코드 ' + code + ' · 친구를 기다리는 중이에요' : '시작을 기다리는 중이에요';
     else if (over) info = '대국이 끝났어요';
-    else if (aiBusy) info = '🤖 AI가 생각하고 있어요…';
+    else if (aiBusy) info = '친구가 생각하고 있어요…';
     else info = (myTurn ? '✅ 내 차례' : '⏳ 상대 차례') + ' · ' + (myColor === 'w' ? '흰색' : '검정') + '으로 두고 있어요';
     if (mode === 'online' && code) info += ' · 방 ' + code;
     $('info').textContent = info;
