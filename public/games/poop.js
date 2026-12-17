@@ -968,14 +968,15 @@ function gameStep(dt) {
   updEvents(dt); updProduction(dt); updDealers(dt); bizStep(dt); lifeStep(dt);
   updCustomers(dt); updParts(dt); updFloaters(dt);
   // 이동
-  const mv = SBX.move(), sp = 7 * speedMul();
+  const mv = SBX.move(), AD = window.SBXA && window.SBXA.on ? window.SBXA : null, sp = 7 * speedMul() * (AD ? AD.mult() : 1);
   if (!UI.cur && !PIPE.run && $('story').style.display !== 'flex') {
     P.x = clamp(P.x + mv.x * sp * dt, WORLD.x0, WORLD.x1);
     P.z = clamp(P.z + mv.z * sp * dt, WORLD.z0, WORLD.z1);
     if (mv.mag > 0.1) { P.face = Math.atan2(mv.x, mv.z); me.rotation.y = P.face; }
     me.userData.walk(dt, mv.mag * sp);
   }
-  me.position.set(P.x, 0, P.z);
+  if (AD && AD.fly) P.fy = Math.max(0, Math.min(20, (P.fy || 0) + AD.vy * dt * 8)); else P.fy = 0;
+  me.position.set(P.x, P.fy || 0, P.z);
   if (SBX.in.a1) { SBX.in.a1 = false; if (!UI.cur && !PIPE.run) interact(); }
   if (SBX.in.a2) { SBX.in.a2 = false; $('hMenu').onclick(); }
   stallView.forEach(v => { if (v.flash > 0) { v.flash -= dt; if (v.flash <= 0) v.bag.visible = false; } });

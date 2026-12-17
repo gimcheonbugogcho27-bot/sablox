@@ -8,6 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="/games/sbxlib.js?v=3"></script>
 <script src="/js/avatar-items.js?v=9"></script>
+<script src="/js/sbx-admin.js?v=1"></script>
 <style>
   #hud{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:8;background:#0f172acc;border-radius:12px;padding:6px 14px;font-weight:900;font-size:15px;white-space:nowrap;display:none}
   #info{position:absolute;left:10px;top:10px;z-index:8;font-weight:800;font-size:13px;background:#0f172acc;border-radius:10px;padding:5px 9px;max-width:60vw}
@@ -645,13 +646,15 @@
     } else {
       // 로비: 내 캐릭터 움직이기
       const inp = localIn();
-      if (Math.hypot(inp.x, inp.z) > 0.01) { me.x += inp.x * LSPD * dt; me.z += inp.z * LSPD * dt; me.r = Math.atan2(inp.x, inp.z); me.moved = 1; me.target = null; }
+      const AM = window.SBXA && SBXA.on ? SBXA.mult() : 1;
+      if (Math.hypot(inp.x, inp.z) > 0.01) { me.x += inp.x * LSPD * AM * dt; me.z += inp.z * LSPD * AM * dt; me.r = Math.atan2(inp.x, inp.z); me.moved = 1; me.target = null; }
       if (me.target) {
         const tx = me.target.x - me.x, tz = me.target.z - me.z, d = Math.hypot(tx, tz);
-        if (d < 0.3) me.target = null; else { me.x += tx / d * LSPD * dt; me.z += tz / d * LSPD * dt; me.r = Math.atan2(tx, tz); me.moved = 1; }
+        if (d < 0.3) me.target = null; else { me.x += tx / d * LSPD * AM * dt; me.z += tz / d * LSPD * AM * dt; me.r = Math.atan2(tx, tz); me.moved = 1; }
       }
       me.x = Math.max(-LOBBY_X, Math.min(LOBBY_X, me.x)); me.z = Math.max(-LOBBY_Z, Math.min(LOBBY_Z, me.z));
-      meObj.position.set(me.x, 0, me.z); meObj.rotation.y = me.r; meObj.visible = true;
+      me.fy = window.SBXA && SBXA.on && SBXA.fly ? Math.max(0, Math.min(20, (me.fy || 0) + SBXA.vy * dt * 8)) : 0;
+      meObj.position.set(me.x, me.fy || 0, me.z); meObj.rotation.y = me.r; meObj.visible = true;
       if (now - lastPos > 120 && me.moved) { lastPos = now; me.moved = 0; if (ch && !practice) ch.send({ type: 'broadcast', event: 'p', payload: { sid: mySid, x: me.x, z: me.z, r: me.r } }); }
     }
     // 로비의 다른 사람 (경기 중인 사람은 경기 화면에서만 보여요)

@@ -30,6 +30,7 @@ canvas{display:block;width:100%;height:100%}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/avatar-items.js?v=6"></script>
 <script src="/games/sbxlib.js?v=3"></script>
+<script src="/js/sbx-admin.js?v=1"></script>
 <script>
 (function () {
   'use strict';
@@ -132,15 +133,19 @@ canvas{display:block;width:100%;height:100%}
     for (const s of spinners) { const a = s.ang, dx = Math.cos(a) * 1.8, dz = -Math.sin(a) * 1.8; const px = P.x - s.x, pz = P.z - s.z; const l2 = dx * dx + dz * dz; let u = Math.max(-1, Math.min(1, (px * dx + pz * dz) / l2)); const qx = px - u * dx, qz = pz - u * dz; if (qx * qx + qz * qz < 0.55 * 0.55 && P.y < s.y + 1.4 && P.y + 1.6 > s.y + 0.5) return die('💥 막대에 맞았어요'); }
     let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y;
     const m = Math.hypot(ix, iz); if (m > 1) { ix /= m; iz /= m; }
-    const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = ix * cy + iz * sy, wz = -ix * sy + iz * cy, sp = 7.5;
+    const AD = window.SBXA && SBXA.on ? SBXA : null;
+    const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = ix * cy + iz * sy, wz = -ix * sy + iz * cy, sp = 7.5 * (AD ? AD.mult() : 1);
     if (m > 0.05) P.face = Math.atan2(wx, wz); P.spd = m > 0.05 && P.grounded ? sp : 0;
-    const tryMove = (nx, nz) => { if (cornersTop(nx, nz) <= P.y + STEP) { P.x = nx; P.z = nz; } };
+    const tryMove = (nx, nz) => { if ((AD && AD.noclip) || cornersTop(nx, nz) <= P.y + STEP) { P.x = nx; P.z = nz; } };
     tryMove(P.x + wx * sp * dt, P.z); tryMove(P.x, P.z + wz * sp * dt);
     const gh = cornersTop(P.x, P.z);
     P.coyote = P.grounded ? 0.12 : P.coyote - dt;
     if (jmp && P.coyote > 0) { P.vy = 11.5; P.grounded = false; P.coyote = 0; }
-    P.vy -= 30 * dt; const ny = P.y + P.vy * dt;
-    if (P.vy <= 0 && ny <= gh + 0.001 && P.y >= gh - 0.1) { P.y = gh; P.vy = 0; P.grounded = true; } else { P.y = ny; P.grounded = false; }
+    if (AD && AD.fly) { P.vy = AD.vy * 12; P.grounded = false; }
+    else P.vy -= 30 * dt;
+    const ny = P.y + P.vy * dt;
+    if (AD && AD.fly) { P.y = Math.max(0.0, ny); P.grounded = false; }
+    else if (P.vy <= 0 && ny <= gh + 0.001 && P.y >= gh - 0.1) { P.y = gh; P.vy = 0; P.grounded = true; } else { P.y = ny; P.grounded = false; }
     const c = cellAt(P.x, P.z);
     if (c) {
       const top = topOf(c);

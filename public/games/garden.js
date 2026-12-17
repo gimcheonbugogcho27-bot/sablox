@@ -6660,11 +6660,12 @@ function gameStep(dt) {
     updatePets(dt);
     TICK_HOOKS.forEach(f => f(dt));
     // 이동
-    const mv = SBX.move(), sp = 6;
+    const mv = SBX.move(), AD = window.SBXA && window.SBXA.on ? window.SBXA : null, sp = 6 * (AD ? AD.mult() : 1);
     P.x = Math.max(-17, Math.min(17, P.x + mv.x * sp * dt));
     P.z = Math.max(-11, Math.min(11.5, P.z + mv.z * sp * dt));
     if (mv.mag > 0.1) { P.face = Math.atan2(mv.x, mv.z); me.rotation.y = P.face; }
-    me.position.set(P.x, 0, P.z);
+    if (AD && AD.fly) P.fy = Math.max(0, Math.min(20, (P.fy || 0) + AD.vy * dt * 8)); else P.fy = 0;
+    me.position.set(P.x, P.fy || 0, P.z);
     me.userData.walk(dt, mv.mag * sp);
     // 재입고 / UI 갱신
     uiT += dt;

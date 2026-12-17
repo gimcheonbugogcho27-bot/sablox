@@ -106,9 +106,11 @@ pops=pops.filter(q=>(q.l-=dt)>0);pops.forEach(q=>{q.y-=40*dt;g.globalAlpha=Math.
 let last=performance.now();(function L(n){requestAnimationFrame(L);draw(Math.min(.05,(n-last)/1000));last=n})(last);
 checkStuck();
 // IB 이야기 보상·손실에서 쓰는 연결 (줄 정리로 자리가 생기면 게임을 이어 감)
-window.BW={gain:m=>{let n=Math.max(1,Math.round(m)),c=0;for(;n>0;n--){let br=-1,bc=0;grid.forEach((row,r)=>{const k=row.filter(x=>x).length;if(k>bc){bc=k;br=r}});if(br>=0){grid[br].fill(null);c++}}score+=60*c;best=Math.max(best,score);if(over&&hand.some(p=>p&&canAny(p.s)))hideOver();save();return c?'🧹 줄 '+c+'개 정리! +'+(60*c)+'점':''},lose:m=>{const r=Math.min(score,Math.round(60*m));score-=r;save();return r?'점수 -'+r:''},reset};
+window.BW={gain:m=>{let n=Math.max(1,Math.round(m)),c=0;for(;n>0;n--){let br=-1,bc=0;grid.forEach((row,r)=>{const k=row.filter(x=>x).length;if(k>bc){bc=k;br=r}});if(br>=0){grid[br].fill(null);c++}}score+=60*c;best=Math.max(best,score);if(over&&hand.some(p=>p&&canAny(p.s)))hideOver();save();return c?'🧹 줄 '+c+'개 정리! +'+(60*c)+'점':''},lose:m=>{const r=Math.min(score,Math.round(60*m));score-=r;save();return r?'점수 -'+r:''},reset,addScore:n=>{score+=n;best=Math.max(best,score);save()},clear:()=>{grid.forEach(r=>r.fill(null));save()}};
 })();
 </script><script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{BW.reset();}catch(_){}});</script>
+<script src="/js/sbx-admin.js?v=1"></script>
 <script src="/games/iblib.js?v=1"></script>
+<script>if(window.SBXA)SBXA.extra([{label:"💯 점수 +1000",fn:()=>BW.addScore(1000)},{label:"🧹 보드 비우기",fn:()=>BW.clear()}]);</script>
 <script>if(window.SBXIB)SBXIB.mount({game:"blockblast",ib:{gain:m=>BW.gain(m),lose:m=>BW.lose(m)}});</script>
 </body></html>

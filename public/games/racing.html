@@ -7,6 +7,7 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="/games/sbxlib.js?v=3"></script>
+<script src="/js/sbx-admin.js?v=1"></script>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;color:#fff;font-family:system-ui,"Pretendard",sans-serif;background:#8ecae6}
@@ -247,7 +248,8 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     const target = ((rightDown || K.KeyD || K.ArrowRight) ? 1 : 0) - ((leftDown || K.KeyA || K.ArrowLeft) ? 1 : 0);
     steerCur += (target - steerCur) * Math.min(1, dt * 8);
     const steer = steerCur;
-    if (gas) car.v = Math.min(MAXV, car.v + ACC * dt); else car.v *= Math.max(0, 1 - 0.6 * dt);
+    const AD = window.SBXA && SBXA.on ? SBXA : null, VMAX = MAXV * (AD ? AD.mult() : 1);
+    if (gas) car.v = Math.min(VMAX, car.v + ACC * dt); else car.v *= Math.max(0, 1 - 0.6 * dt);
     if (brk) car.v = Math.max(car.v - 40 * dt, -10);
     const nd = nearest(car.x, car.z);
     if (nd.d > HW) car.v *= Math.max(0, 1 - 1.2 * dt);
@@ -256,7 +258,7 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     car.x += Math.sin(car.yaw) * car.v * dt;
     car.z += Math.cos(car.yaw) * car.v * dt;
     const after = nearest(car.x, car.z);
-    if (after.d > HW + WALL) {
+    if (after.d > HW + WALL && !(AD && AD.noclip)) {
       const n = nrm[after.i], s = after.side >= 0 ? 1 : -1;
       car.x = pts[after.i].x + n.x * s * (HW + WALL); car.z = pts[after.i].z + n.z * s * (HW + WALL);
       car.v *= 0.5;

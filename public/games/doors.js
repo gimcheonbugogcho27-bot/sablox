@@ -9803,10 +9803,11 @@ function updatePlayer(dt) {
     return;
   }
   const mv = SBX.move();
-  const sp = 5.2 * speedMul();
+  const AD = window.SBXA && window.SBXA.on ? window.SBXA : null;
+  const sp = 5.2 * speedMul() * (AD ? AD.mult() : 1);
   P.x += mv.x * sp * dt; P.z += mv.z * sp * dt;
   const pp = { x: P.x, z: P.z };
-  SBX.collide(pp, boxes, 0.5);
+  if (!(AD && AD.noclip)) SBX.collide(pp, boxes, 0.5);
   P.x = pp.x; P.z = Math.max(pp.z, Math.max(0, P.cur - 1) * RL + 0.6);
   haltCheck(mv, dt);
   if (mv.mag > 0.1 && !P.crouch) { P.stepT -= dt; if (P.stepT <= 0) { P.stepT = 0.42; Snd.step(); } }

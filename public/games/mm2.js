@@ -4840,8 +4840,9 @@ function setGhostLook(p, on) {
 function updateMe(dt) {
   const canAct = state === 'play' && me.alive;
   const mv = SBX.move();
+  const AD = window.SBXA && window.SBXA.on ? window.SBXA : null;
   if (me.alive) {
-    let sp = (isMurderer(me) ? 6.4 : 6) * curMode.spd * (me.speedT > 0 ? 1.4 : 1) * (1 + 0.03 * perkLv('swift')) * (me.tSpd || 1);
+    let sp = (isMurderer(me) ? 6.4 : 6) * curMode.spd * (me.speedT > 0 ? 1.4 : 1) * (1 + 0.03 * perkLv('swift')) * (me.tSpd || 1) * (AD ? AD.mult() : 1);
     // 얼음 위에서는 속도가 천천히 바뀐다 (미끄러짐)
     if (me.tIce) {
       me.ivx = (me.ivx || 0) + (mv.x * sp - (me.ivx || 0)) * Math.min(1, 1.3 * dt);
@@ -4850,15 +4851,15 @@ function updateMe(dt) {
     let nx = me.x + me.ivx * dt, nz = me.z + me.ivz * dt;
     if (me.dashT > 0) { nx += me.dvx * dt; nz += me.dvz * dt; me.dashT -= dt; }
     const pr = { x: nx, z: nz };
-    SBX.collide(pr, walls, 0.6);
+    if (!(AD && AD.noclip)) SBX.collide(pr, walls, 0.6);
     me.x = Math.max(-AR + 1, Math.min(AR - 1, pr.x));
     me.z = Math.max(-AR + 1, Math.min(AR - 1, pr.z));
     me.spd = mv.mag * sp;
     me.face = SBX.yaw + Math.PI;
     if (mv.mag > 0.1) me.mface = Math.atan2(mv.x, mv.z);
     if (SBX.jumpHeld() && me.y <= 0.01) me.vy = 7.5 * (1 + 0.06 * perkLv('spring'));
-    me.vy -= gravity * dt;
-    me.y = Math.max(0, me.y + me.vy * dt);
+    if (AD && AD.fly) { me.vy = AD.vy * 8; me.y = Math.min(20, Math.max(0, me.y + me.vy * dt)); }
+    else { me.vy -= gravity * dt; me.y = Math.max(0, me.y + me.vy * dt); }
     if (me.y === 0) me.vy = 0;
 
     if (canAct) {
