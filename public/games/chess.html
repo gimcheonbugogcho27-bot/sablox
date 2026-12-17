@@ -358,14 +358,15 @@
     return best;
   }
   /* 스톡피시 엔진 (CDN에서 가져와 웹워커에서 돌려요. 못 불러오면 자체 엔진으로 대신해요) */
-  const SF_BASE = 'https://cdn.jsdelivr.net/npm/stockfish@16.0.0/src/';
+  // 스톡피시 19 (lite, 신경망 내장) 를 우리 서버에서 불러와요 (소스: public/games/sf)
+  const SF_BASE = new URL('/games/sf/', location.href).href;
   let sfWorker = null, sfInitP = null;
   function sfInit() {
     if (sfInitP) return sfInitP;
     sfInitP = (async () => {
-      const js = await fetch(SF_BASE + 'stockfish-nnue-16-single.js').then(r => { if (!r.ok) throw new Error('sf'); return r.text(); });
+      const js = await fetch(SF_BASE + 'stockfish-19-lite-single.js').then(r => { if (!r.ok) throw new Error('sf'); return r.text(); });
       const url = URL.createObjectURL(new Blob([js], { type: 'text/javascript' }));
-      sfWorker = new Worker(url + '#' + encodeURIComponent(SF_BASE + 'stockfish-nnue-16-single.wasm'));
+      sfWorker = new Worker(url + '#' + encodeURIComponent(SF_BASE + 'stockfish-19-lite-single.wasm'));
       await new Promise((res, rej) => {
         const h = e => { if (String(e.data).startsWith('uciok')) { sfWorker.removeEventListener('message', h); res(); } };
         sfWorker.addEventListener('message', h);
@@ -373,7 +374,6 @@
         sfWorker.postMessage('uci');
         setTimeout(() => rej(new Error('timeout')), 20000);
       });
-      sfWorker.postMessage('setoption name Use NNUE value false');
       sfWorker.postMessage('isready');
     })().catch(err => { sfWorker = null; sfInitP = null; throw err; });
     return sfInitP;
