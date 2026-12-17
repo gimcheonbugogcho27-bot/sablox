@@ -45,6 +45,12 @@
     const ex = document.createElement('div'); ex.id = 'sbxa-extra'; ex.style.cssText = 'display:flex;flex-direction:column;gap:6px';
     p.append(tog('noclip', '🧱 노클립'), tog('fly', '🕊️ 날기'), ud, tog('speed', '⚡ 스피드 ×2.5'), ex);
     b.onclick = () => p.classList.toggle('open');
+    // 관리자만: 빈 곳을 마우스 왼쪽으로 두 번 클릭하면 패널이 열리고 닫혀요
+    document.addEventListener('dblclick', e => {
+      if (!SBXA.on) return;
+      if (e.target.closest && e.target.closest('button,select,input,textarea,a,#board,#sbxa-panel,#sbxa-btn')) return;
+      p.classList.toggle('open');
+    });
     document.body.append(b, p, t);
     pendingExtra.splice(0).forEach(list => SBXA.extra(list));
     SBXA.on = true; b.style.display = 'block';
