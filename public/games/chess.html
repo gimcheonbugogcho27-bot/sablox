@@ -221,14 +221,20 @@
     const legal = game.moves({ verbose: true }).map(uciOf);
     const reqId = ++reqN;
     let done = false;
-    const finish = mv => {
-      if (done) return; done = true; delete pend[reqId];
+    // 사람처럼 보이도록 수마다 1~8초 사이로 랜덤하게 생각하는 시간을 둬요 (계산 결과는 그대로)
+    const think = 1000 + Math.random() * 7000, t0 = Date.now();
+    const apply = mv => {
       const pick = legal.includes(mv) ? mv : legal[Math.floor(Math.random() * legal.length)];
       const p = parseUci(pick);
       const m = game.move({ from: p.from, to: p.to, promotion: p.promotion || 'q' });
       aiBusy = false;
       if (m) last = { from: m.from, to: m.to };
       render(); checkOver();
+    };
+    const finish = mv => {
+      if (done) return; done = true; delete pend[reqId];
+      const wait = Math.max(0, think - (Date.now() - t0));
+      setTimeout(() => apply(mv), wait);
     };
     pend[reqId] = r => finish(r && r.ok ? r.move : null);
     setTimeout(() => finish(null), 15000);
