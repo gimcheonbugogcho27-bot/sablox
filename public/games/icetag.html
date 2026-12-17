@@ -11,6 +11,12 @@ canvas{display:block;width:100%;height:100%}
 .pill{background:#000a;border:1px solid #fff4;border-radius:12px;padding:6px 10px;font-weight:800;font-size:14px}
 #buffs{position:fixed;left:10px;top:58px;display:flex;gap:6px;pointer-events:none}
 .buff{background:#000a;border:1px solid #fff4;border-radius:10px;padding:4px 8px;font-size:13px;font-weight:800}
+#adm-btn{position:fixed;right:10px;top:58px;z-index:20;display:none;background:#7c3aed;color:#fff;border:1px solid #fff6;border-radius:12px;padding:7px 11px;font-weight:900;font-size:13px;cursor:pointer}
+#adm-panel{position:fixed;right:10px;top:98px;z-index:21;display:none;flex-direction:column;gap:6px;width:190px;background:#1e1b4bf2;border:1px solid #a78bfa;border-radius:14px;padding:10px;color:#fff}
+#adm-panel.open{display:flex}
+#adm-panel button{background:#334155;color:#fff;border:1px solid #fff4;border-radius:10px;padding:8px;font-weight:800;font-size:14px;cursor:pointer;text-align:left}
+#adm-panel button.on{background:#7c3aed}
+#adm-panel .ud{display:flex;gap:6px}#adm-panel .ud button{flex:1;text-align:center}
 #msg{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:#000b;padding:8px 14px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
 #ijoy{position:fixed;left:18px;bottom:22px;width:130px;height:130px;border-radius:50%;background:#ffffff18;border:2px solid #fff4;touch-action:none}
 #iknob{position:absolute;left:45px;top:45px;width:40px;height:40px;border-radius:50%;background:#ffffffaa}
@@ -38,6 +44,14 @@ canvas{display:block;width:100%;height:100%}
 <div id="msg"></div>
 <div id="ijoy"><div id="iknob"></div></div>
 <div id="panel"><div></div></div>
+<button id="adm-btn">🛠️ 관리자</button>
+<div id="adm-panel">
+  <button id="adm-noclip">🧱 노클립: 꺼짐</button>
+  <button id="adm-speed">⚡ 스피드 ×2.5: 꺼짐</button>
+  <button id="adm-fly">🕊️ 날기: 꺼짐</button>
+  <div class="ud" id="adm-ud" style="display:none"><button id="adm-up">▲ 위</button><button id="adm-down">▼ 아래</button></div>
+  <button id="adm-thaw">🔥 모두 녹이기</button>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/avatar-items.js?v=6"></script>
@@ -283,6 +297,34 @@ canvas{display:block;width:100%;height:100%}
   const K = {}, JOY = { x: 0, y: 0 };
   const amHost = () => !online || ROSTER[0] === mySid;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  /* 선생님 전용 관리자 패널 (로그인한 관리자만 보여요) */
+  const ADM = { on: false, noclip: false, speed: false, fly: false, up: false, down: false };
+  function ensureSb() { if (!sb && SUPA && window.supabase) sb = window.supabase.createClient(SUPA.url, SUPA.key, { realtime: { params: { eventsPerSecond: 30 } } }); return sb; }
+  function checkAdmin() {
+    const c = ensureSb(); if (!c) return;
+    c.rpc('is_admin').then(({ data, error }) => { if (!error && data === true) setupAdmin(); }, () => { /* 관리자가 아니면 아무것도 안 보여요 */ });
+  }
+  function thawAll() {
+    let n = 0;
+    for (const p of Object.values(players)) if (p.fz) { p.fz = false; p.pr = 0; n++; burst(p.dispX, p.dispZ, '#fde047', 10); }
+    announce(n ? '🔥 선생님이 얼음을 모두 녹였어요! (' + n + '명)' : '지금 얼어 있는 친구가 없어요');
+  }
+  function setupAdmin() {
+    ADM.on = true;
+    const b = $('adm-btn'), pn = $('adm-panel');
+    b.style.display = 'block';
+    b.onclick = () => pn.classList.toggle('open');
+    const tog = (id, key, label) => { const el = $(id); el.onclick = () => { ADM[key] = !ADM[key]; el.classList.toggle('on', ADM[key]); el.textContent = label + ': ' + (ADM[key] ? '켜짐' : '꺼짐'); if (key === 'fly') $('adm-ud').style.display = ADM.fly ? 'flex' : 'none'; }; };
+    tog('adm-noclip', 'noclip', '🧱 노클립');
+    tog('adm-speed', 'speed', '⚡ 스피드 ×2.5');
+    tog('adm-fly', 'fly', '🕊️ 날기');
+    const hold = (id, key) => { const el = $(id); const on = e => { e.preventDefault(); ADM[key] = true; }, off = () => { ADM[key] = false; }; el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off); };
+    hold('adm-up', 'up'); hold('adm-down', 'down');
+    $('adm-thaw').onclick = () => {
+      if (online && ch && !amHost()) { ch.send({ type: 'broadcast', event: 'adm', payload: { a: 'thaw' } }); announce('🔥 방장 화면에서 모두 녹이는 중…'); }
+      else thawAll();
+    };
+  }
 
   let mt = 0;
   function say(t, ms) { const m = $('msg'); m.textContent = t; m.style.opacity = 1; clearTimeout(mt); mt = setTimeout(() => { m.style.opacity = 0; }, ms || 1800); }
@@ -549,6 +591,7 @@ canvas{display:block;width:100%;height:100%}
     c.on('presence', { event: 'sync' }, onSync)
       .on('broadcast', { event: 'pos' }, ({ payload }) => onPos(payload))
       .on('broadcast', { event: 'st' }, ({ payload }) => onSt(payload))
+      .on('broadcast', { event: 'adm' }, ({ payload }) => { if (payload && payload.a === 'thaw' && amHost()) thawAll(); })
       .subscribe(status => {
         if (c !== ch) return; // 이전 연결의 알림은 무시
         if (status === 'SUBSCRIBED') { reconTries = 0; try { c.track({ name: myName, av: myAv, t: myJoinT }); } catch (e) { /* 무시 */ } say('방에 연결됐어요'); }
@@ -590,12 +633,19 @@ canvas{display:block;width:100%;height:100%}
       let ix = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0) + JOY.x;
       let iz = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0) + JOY.y;
       const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
-      const sp = (m.it ? 6.2 : 6.8) * (m.bo > 0 ? 1.6 : 1) * (m.sl > 0 ? 0.5 : 1);
+      const sp = (m.it ? 6.2 : 6.8) * (m.bo > 0 ? 1.6 : 1) * (m.sl > 0 ? 0.5 : 1) * (ADM.on && ADM.speed ? 2.5 : 1);
       if (ICE.some(o => m.x > o.x0 && m.x < o.x1 && m.z > o.z0 && m.z < o.z1)) {
         m.vx += (ix * sp - m.vx) * Math.min(1, dt * FRIC); m.vz += (iz * sp - m.vz) * Math.min(1, dt * FRIC);
       } else { m.vx = ix * sp; m.vz = iz * sp; }
     }
-    m.x += m.vx * dt; m.z += m.vz * dt; push(m);
+    m.x += m.vx * dt; m.z += m.vz * dt;
+    if (ADM.on && ADM.noclip) { m.x = Math.max(-HALF, Math.min(HALF, m.x)); m.z = Math.max(-HALF, Math.min(HALF, m.z)); }
+    else push(m);
+    /* 날기: 위아래로 떠요 (Space 위 · Shift 아래) */
+    if (ADM.on && ADM.fly) {
+      const up = (K.Space || ADM.up ? 1 : 0) - (K.ShiftLeft || K.ShiftRight || ADM.down ? 1 : 0);
+      m.fy = Math.max(0, Math.min(8, (m.fy || 0) + up * dt * 6));
+    } else m.fy = Math.max(0, (m.fy || 0) - dt * 10);
   }
 
   /* ---------- 메뉴 · 대기실 · 결과 ---------- */
@@ -702,7 +752,7 @@ canvas{display:block;width:100%;height:100%}
   }
 
   /* ---------- 입력 ---------- */
-  addEventListener('keydown', e => { K[e.code] = 1; if (e.code.startsWith('Arrow')) e.preventDefault(); });
+  addEventListener('keydown', e => { K[e.code] = 1; if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
   addEventListener('keyup', e => { K[e.code] = 0; });
   const jo = $('ijoy'), kn = $('iknob'); let jid = null;
   function jmove(e) {
@@ -736,7 +786,7 @@ canvas{display:block;width:100%;height:100%}
       p.px = p.dispX; p.pz = p.dispZ;
       p.spd = p.spd * 0.8 + (step / Math.max(dt, 1e-3)) * 0.2;
       if (step > 0.0005) p.g.rotation.y = Math.atan2(ddx, ddz);
-      p.g.position.set(p.dispX, 0, p.dispZ);
+      p.g.position.set(p.dispX, p.fy || 0, p.dispZ);
       if (p.g.userData.walk) p.g.userData.walk(dt, p.spd);
       // 얼음 · 술래 연출 (상태가 바뀔 때 한 번씩 효과음·파티클)
       if (p._fz === undefined) { p._fz = p.fz; p._it = p.it; }
@@ -782,6 +832,7 @@ canvas{display:block;width:100%;height:100%}
     ROSTER = [mySid];
     void m;
     showMenu();
+    checkAdmin();
     requestAnimationFrame(frame);
     // 초대 링크(?room=CODE)로 들어왔으면 바로 방에 참가
     const jr = new URLSearchParams(location.search).get('room');
