@@ -1210,6 +1210,9 @@ function update(dt){
   if(keys.KeyW||keys.ArrowUp)mz-=1;if(keys.KeyS||keys.ArrowDown)mz+=1;if(keys.KeyA||keys.ArrowLeft)mx-=1;if(keys.KeyD||keys.ArrowRight)mx+=1;
   mx+=joy.dx;mz+=joy.dy;
   const busy=F.st!=='idle'||anyPanel();
+  const AD=window.SBXA;
+  if(AD&&AD.on&&AD.fly&&AD.vy){P.y=Math.max(0,Math.min(60,P.y+AD.vy*dt*10))}
+  else if(AD&&!GL.on&&!DV.on&&!B.on&&P.y>.3){P.y=Math.max(.3,P.y-dt*12)}
   if(ready){
     if(DV.on){if(!anyPanel())updateDive(dt,mx,mz)}
     else if(GL.on)updateGlide(dt,mx);
@@ -1218,8 +1221,8 @@ function update(dt){
       const l=Math.hypot(mx,mz),nx=mx/Math.max(1,l),nz=mz/Math.max(1,l);
       const sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);
       const wx=nx*cy+nz*sy,wz=-nx*sy+nz*cy;
-      const sp=(onIsland(P.x,P.z)?6.5:5.5)*dt,tx=P.x+wx*sp,tz=P.z+wz*sp;
-      if(allowed(tx,tz)){P.x=tx;P.z=tz}else if(allowed(tx,P.z))P.x=tx;else if(allowed(P.x,tz))P.z=tz;
+      const sp=(onIsland(P.x,P.z)?6.5:5.5)*dt*(AD&&AD.on?AD.mult():1),tx=P.x+wx*sp,tz=P.z+wz*sp;
+      if((AD&&AD.on&&AD.noclip)||allowed(tx,tz)){P.x=tx;P.z=tz}else if(allowed(tx,P.z))P.x=tx;else if(allowed(P.x,tz))P.z=tz;
       P.face=Math.atan2(wx,wz);P.moving=true;
     }else P.moving=false;
   }
@@ -1227,7 +1230,7 @@ function update(dt){
   if(B.on&&!DV.on&&F.st==='idle'&&!SP.on)P.face=B.h;
   // 아바타
   const swim=DV.on;
-  avatar.position.set(P.x,B.on&&!DV.on?.55+waterY(B.x,B.z,clock)*.6:(GL.on||DV.on?P.y:.3),P.z);avatar.rotation.y=P.face+Math.PI;
+  avatar.position.set(P.x,B.on&&!DV.on?.55+waterY(B.x,B.z,clock)*.6:(GL.on||DV.on||(AD&&AD.on&&AD.fly)?P.y:.3),P.z);avatar.rotation.y=P.face+Math.PI;
   avatar.rotation.x=swim?1.2:(GL.on?.9:0);
   const u=avatar.userData,sw=P.moving||swim?Math.sin(P.t*(swim?5:10))*(swim?.9:.7):0;
   u.legL.rotation.x=sw;u.legR.rotation.x=-sw;u.armL.rotation.x=GL.on?-2.6:-sw*.8;
