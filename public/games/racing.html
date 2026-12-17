@@ -53,6 +53,8 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     <div class="muted">카트를 몰아 트랙을 도는 경주예요. 키보드는 W(가속)·S(브레이크)·A/D(좌우), 태블릿은 화면 버튼과 조이스틱을 써요.</div>
     <div class="row"><span class="muted">바퀴 수</span>
       <select id="lLaps" style="width:auto"><option value="1">1바퀴</option><option value="3" selected>3바퀴</option><option value="5">5바퀴</option></select>
+      <span class="muted">맵</span>
+      <select id="lTrack" style="width:auto"><option value="r">🎲 랜덤</option><option value="0">🌾 시골 길</option><option value="1">⛰️ 산길</option><option value="2">🏜️ 사막</option><option value="3">❄️ 설원</option></select>
     </div>
     <button id="bSolo" class="x">⏱️ 혼자 달리기 (기록 도전)</button>
     <button id="bMake" class="g">🛠️ 방 만들기 (최대 8명)</button>
@@ -92,23 +94,29 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
   const mySid = 'r' + Math.random().toString(36).slice(2, 10);
   const HW = 6.5, WALL = 2.5, MAXV = 28, ACC = 16, N = 600, TICK = 125;
   let sb = null, ch = null, myName = '나', myHue = Math.random(), role = 'none', code = '';
-  let laps = 3, phase = 'menu', slots = {}, racers = {}, fins = {}, remote = {};
+  let laps = 3, trackK = 0, phase = 'menu', slots = {}, racers = {}, fins = {}, remote = {};
+  let car = null, carObj = null;
+  const pickTrack = () => { const v = $('lTrack').value; return v === 'r' ? Math.floor(Math.random() * TRACKS.length) : +v; };
   let t0 = 0, sendTimer = null, endTimer = null, countTimer = null, hostEndTimer = null;
   let best = {};
   let renderer = null, scene = null, camera = null, road = null;
-  const pts = [], nrm = [], tan = [], cum = []; let trackLen = 0;
-  let car = null, carObj = null;
-
-  /* ---------- 트랙 만들기 ---------- */
-  for (let i = 0; i < N; i++) {
-    const t = i / N * Math.PI * 2;
-    pts.push({ x: 120 * Math.cos(t) + 18 * Math.cos(3 * t), z: 70 * Math.sin(t) + 10 * Math.sin(2 * t) });
-  }
-  for (let i = 0; i < N; i++) {
-    const a = pts[(i - 1 + N) % N], b = pts[(i + 1) % N];
-    let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    tan.push({ x: dx, z: dz }); nrm.push({ x: -dz, z: dx });
-    cum.push(trackLen); trackLen += Math.hypot(pts[(i + 1) % N].x - pts[i].x, pts[(i + 1) % N].z - pts[i].z);
+  const TRACKS = [
+    { name: '🌾 시골 길', f: t => ({ x: 120 * Math.cos(t) + 18 * Math.cos(3 * t), z: 70 * Math.sin(t) + 10 * Math.sin(2 * t) }), ground: 0x5fae4f, sky: 0x8ecae6, tree: 'tree', leaf: 0x2f8f3f },
+    { name: '⛰️ 산길', f: t => ({ x: 160 * Math.cos(t) + 40 * Math.sin(2 * t), z: 100 * Math.sin(t) + 20 * Math.cos(2 * t) }), ground: 0x4d7a3a, sky: 0xa9d6f5, tree: 'tree', leaf: 0x1f6b3a },
+    { name: '🏜️ 사막', f: t => ({ x: 210 * Math.cos(t) + 30 * Math.cos(2 * t), z: 115 * Math.sin(t) + 8 * Math.sin(3 * t) }), ground: 0xe2b96f, sky: 0xffd9a0, tree: 'cactus', leaf: 0x3d8b37 },
+    { name: '❄️ 설원', f: t => ({ x: 150 * Math.cos(t) + 10 * Math.cos(3 * t), z: 85 * Math.sin(t) + 28 * Math.sin(3 * t) }), ground: 0xeef6ff, sky: 0xbfe3ff, tree: 'snow', leaf: 0xffffff },
+  ];
+  let pts = [], nrm = [], tan = [], cum = []; let trackLen = 0, curTrack = -1, theme = TRACKS[0];
+  function setTrack(k) {
+    const T = TRACKS[k]; theme = T; curTrack = k;
+    pts = []; nrm = []; tan = []; cum = []; trackLen = 0;
+    for (let i = 0; i < N; i++) pts.push(T.f(i / N * Math.PI * 2));
+    for (let i = 0; i < N; i++) {
+      const a = pts[(i - 1 + N) % N], b = pts[(i + 1) % N];
+      let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      tan.push({ x: dx, z: dz }); nrm.push({ x: -dz, z: dx });
+      cum.push(trackLen); trackLen += Math.hypot(pts[(i + 1) % N].x - pts[i].x, pts[(i + 1) % N].z - pts[i].z);
+    }
   }
   function nearest(x, z) {
     let best = 0, bd = Infinity;
@@ -131,16 +139,20 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     g.computeVertexNormals();
     return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color }));
   }
-  function buildWorld() {
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x8ecae6);
-    scene.fog = new THREE.Fog(0x8ecae6, 260, 700);
+  function ensureRenderer() {
+    if (renderer) return;
     camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1200);
     renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: !SBX.lowfx });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  }
+  function buildWorld() {
+    ensureRenderer();
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(theme.sky);
+    scene.fog = new THREE.Fog(theme.sky, 260, 700);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x446644, 0.9));
     const sun = new THREE.DirectionalLight(0xffffff, 0.6); sun.position.set(80, 150, 60); scene.add(sun);
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshLambertMaterial({ color: 0x5fae4f }));
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshLambertMaterial({ color: theme.ground }));
     grass.rotation.x = -Math.PI / 2; scene.add(grass);
     const road_quads = [], kerbA = [], kerbB = [];
     for (let i = 0; i < N; i++) {
@@ -163,16 +175,16 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
       if (q) sl.push(q);
     }
     scene.add(strip(sl, 0xffffff, 0.05));
-    // 주변 나무
-    const trunk = new THREE.CylinderGeometry(0.5, 0.6, 3, 6), top = new THREE.ConeGeometry(3, 7, 7);
-    const tm = new THREE.MeshLambertMaterial({ color: 0x7a4a2a }), gm = new THREE.MeshLambertMaterial({ color: 0x2f8f3f });
+    // 주변 장식 (테마별)
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const dec = new THREE.CylinderGeometry(0.5, 0.6, 3, 6), top = new THREE.ConeGeometry(3, 7, 7), cact = new THREE.CylinderGeometry(0.8, 0.9, 6, 8);
+    const tm = new THREE.MeshLambertMaterial({ color: theme.tree === 'cactus' ? 0x3d8b37 : 0x7a4a2a }), gm = new THREE.MeshLambertMaterial({ color: theme.leaf });
     for (let k = 0; k < 70; k++) {
-      const i = Math.floor(rnd() * N), n = nrm[i], s = (rnd() < 0.5 ? -1 : 1) * (HW + 7 + rnd() * 30);
-      const x = pts[i].x + n.x * s, z = pts[i].z + n.z * s;
+      const i = Math.floor(rnd() * N), n = nrm[i], sd = (rnd() < 0.5 ? -1 : 1) * (HW + 7 + rnd() * 30);
+      const x = pts[i].x + n.x * sd, z = pts[i].z + n.z * sd;
       const g = new THREE.Group();
-      const tr = new THREE.Mesh(trunk, tm); tr.position.y = 1.5; g.add(tr);
-      const tp = new THREE.Mesh(top, gm); tp.position.y = 6.5; g.add(tp);
+      if (theme.tree === 'cactus') { const c = new THREE.Mesh(cact, gm); c.position.y = 3; g.add(c); }
+      else { const tr = new THREE.Mesh(dec, tm); tr.position.y = 1.5; g.add(tr); const tp = new THREE.Mesh(top, gm); tp.position.y = 6.5; g.add(tp); }
       g.position.set(x, 0, z); g.scale.setScalar(0.8 + rnd() * 0.6); scene.add(g);
     }
   }
@@ -202,9 +214,11 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     const p = startPose(slot || 0);
     return { x: p.x, z: p.z, yaw: p.yaw, v: 0, idx: p.idx, cross: 0, laps: 0, fin: null, pr: 0 };
   }
-  function beginRace(slot, lapsN) {
+  function beginRace(slot, lapsN, trackK) {
     show(null); placeButtons();
-    laps = lapsN; car = newCar(slot);
+    laps = lapsN;
+    if (trackK !== curTrack) { setTrack(trackK); buildWorld(); }
+    car = newCar(slot);
     if (carObj) scene.remove(carObj);
     carObj = makeCar(myHue); scene.add(carObj);
     fins = {}; remote = {}; phase = 'count';
@@ -305,7 +319,7 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
   function send(p) { if (ch) ch.send({ type: 'broadcast', event: 'm', payload: p }); }
   function openRoom() {
     $('rCode').textContent = code; $('rStart').style.display = role === 'host' ? '' : 'none';
-    $('rInfo').textContent = laps + '바퀴 경주'; $('rMsg').textContent = ''; $('rStart').disabled = false;
+    $('rInfo').textContent = TRACKS[trackK].name + ' · ' + laps + '바퀴'; $('rMsg').textContent = ''; $('rStart').disabled = false;
     show('scrRoom'); joinChannel();
   }
   function joinChannel() {
@@ -330,15 +344,15 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
         const b = document.createElement('span'); b.textContent = p.role === 'host' ? '방장' : '선수';
         d.append(a, b); L.append(d);
       });
-      $('rInfo').textContent = laps + '바퀴 경주 · 참가 ' + Object.keys(racers).length + '명';
+      $('rInfo').textContent = TRACKS[trackK].name + ' · ' + laps + '바퀴 · 참가 ' + Object.keys(racers).length + '명';
     }
   }
   function onMsg(p) {
     if (p.t === 'p') { onPos(p); return; }
     if (p.t === 'go') {
       if (role !== 'player') return;
-      slots = p.slots || {}; laps = p.laps || 3; phase = 'room';
-      beginRace(slots[mySid] || 0, laps);
+      slots = p.slots || {}; laps = p.laps || 3; trackK = p.track || 0; phase = 'room';
+      beginRace(slots[mySid] || 0, laps, p.track || 0);
     } else if (p.t === 'fin') {
       if (role === 'host') { fins[p.sid] = { sid: p.sid, name: p.name, time: p.time }; checkAllDone(); }
       else fins[p.sid] = { sid: p.sid, name: p.name, time: p.time };
@@ -406,10 +420,10 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
   }
 
   /* ---------- 버튼 ---------- */
-  $('bSolo').onclick = () => { role = 'solo'; laps = +$('lLaps').value; code = ''; phase = 'room'; show('scrLobby'); hideRaceUI(); beginRace(0, laps); };
+  $('bSolo').onclick = () => { role = 'solo'; laps = +$('lLaps').value; code = ''; phase = 'room'; show('scrLobby'); hideRaceUI(); beginRace(0, laps, pickTrack()); };
   $('bMake').onclick = () => {
     if (!SUPA) { $('lobMsg').textContent = '온라인은 플랫폼 안에서 열면 쓸 수 있어요'; return; }
-    role = 'host'; laps = +$('lLaps').value; code = String(1000 + Math.floor(Math.random() * 9000)); phase = 'room';
+    role = 'host'; laps = +$('lLaps').value; trackK = pickTrack(); code = String(1000 + Math.floor(Math.random() * 9000)); phase = 'room';
     openRoom();
   };
   $('bJoin').onclick = () => {
@@ -427,9 +441,9 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     ids.forEach((sid, i) => { sl[sid] = i; });
     if (!sl[mySid]) sl[mySid] = ids.length;
     phase = 'room-started'; $('rStart').disabled = true;
-    send({ t: 'go', laps, slots: sl });
+    send({ t: 'go', laps, slots: sl, track: trackK });
     slots = sl;
-    beginRace(sl[mySid], laps);
+    beginRace(sl[mySid], laps, trackK);
     hostEndTimer = setTimeout(() => { if (role === 'host') finishRace(); }, 150000);
   };
   const press = (el, setter) => {
@@ -493,7 +507,7 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
     $('bestTxt').textContent = bt ? '최고 기록: ' + bt : '';
     SBX.controls([], $('cv'), { jump: false });
     const joy = document.getElementById('joy'); if (joy) joy.style.display = 'none';
-    buildWorld(); resize();
+    setTrack(0); buildWorld(); resize();
     requestAnimationFrame(frame);
     placeButtons();
     show('scrLobby');
