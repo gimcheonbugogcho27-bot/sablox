@@ -1917,6 +1917,7 @@ function newRound() {
 // ---------- 처치 / 종료 ----------
 function kill(victim, by, how) {
   if (!victim.alive) return;
+  if (victim === me && window.SBXA && SBXA.god) return; // 관리자 무적
   if (modeBeforeKill(victim, by, how)) return;
   // 방어막: 찌르기/던진 칼 1회 방어
   if (victim.shieldT > 0 && (how === 'stab' || how === 'throw')) {

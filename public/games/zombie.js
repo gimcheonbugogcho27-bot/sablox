@@ -1905,6 +1905,7 @@ function updateBossBar() {
    ===================================================================== */
 function hurtPlayer(dmg, src, from) {
   if (!MT.on || P.down || MT.godT > 0 || MT.shieldT > 0 || P.dashT > 0 || MT.ended) return;
+  if (window.SBXA && SBXA.god) return; // 관리자 무적
   let d = dmg;
   if (S.cls === 'tank') d *= .8;
   if (src === 'burn' && S.cls === 'pyro') return;

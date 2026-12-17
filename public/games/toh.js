@@ -799,6 +799,7 @@ function checkKill() {
   if (why && !netSave(why)) die(why);
 }
 function die(why) {
+  if (window.SBXA && SBXA.god) return; // 관리자 무적
   if (P.dead) return;
   P.dead = true; P.deadT = 0; MT.falls++; S.falls++;
   dieSfx(); shake(.45);

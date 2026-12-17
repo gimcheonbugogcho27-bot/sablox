@@ -1211,6 +1211,7 @@ function damageMob(m, dmg, noLife) {
   }
 }
 function hurtPlayer(dmg, src) {
+  if (window.SBXA && SBXA.god) return; // 관리자 무적
   if (!R.alive || P.hurtT > 0) return;
   P.hurtT = .35;
   P.sleep = 0;
