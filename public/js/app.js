@@ -142,7 +142,17 @@
 
   /* ---------- 내 정보 ---------- */
   async function loadMe() {
-    const { data: { user: u } } = await sb.auth.getUser();
+    /* 새로고침 직후 저장된 로그인 정보를 다시 확인하는 동안 일시적으로 실패할 수 있어요.
+       저장된 로그인이 있으면 몇 번 더 확인하고, 없을 때만 로그인 화면으로 보내요. */
+    let u = null;
+    for (let i = 0; i < 4 && !u; i++) {
+      try { const { data, error } = await sb.auth.getUser(); if (!error && data && data.user) u = data.user; } catch (e) { /* 다시 시도 */ }
+      if (u) break;
+      let stored = null;
+      try { const { data } = await sb.auth.getSession(); stored = data && data.session; } catch (e) { /* 무시 */ }
+      if (!stored) break;
+      await new Promise(r => setTimeout(r, 1000));
+    }
     user = u || null;
     if (!user) return false;
     const [{ data: p }, { data: a }, { data: ow }] = await Promise.all([
