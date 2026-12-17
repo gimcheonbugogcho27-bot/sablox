@@ -266,7 +266,7 @@
     const admin = isAdmin();
     const lb = $('btn-lock'); if (lb) lb.style.display = admin ? '' : 'none';
     const ub = $('btn-unlock'); if (ub) ub.style.display = admin ? '' : 'none';
-    ['btn-notice', 'btn-notice-stat'].forEach(id => { const b = $(id); if (b) b.style.display = admin ? '' : 'none'; });
+    ['btn-notice', 'btn-notice-stat', 'btn-dash'].forEach(id => { const b = $(id); if (b) b.style.display = admin ? '' : 'none'; });
     const { data } = await sb.from('class_lock').select('locked,message').eq('id', 1).single().catch(() => ({ data: null }));
     if (!data) return;
     lb && (lb.dataset.on = data.locked ? '1' : '0');
@@ -291,9 +291,10 @@
   }
   $('btn-lock') && ($('btn-lock').onclick = () => { if (isAdmin()) setLock(true); });
   $('btn-unlock') && ($('btn-unlock').onclick = () => { if (isAdmin()) setLock(false); });
+  $('btn-dash') && ($('btn-dash').onclick = () => openDashboard());
   setInterval(checkLock, 20000);
   function renderLobby() {
-    checkLock();
+    checkLock(); loadLobbyNotice();
     /* 최신 업데이트 한 줄 (12번) */
     { let nl = document.getElementById('news-line'); if (!nl) { nl = document.createElement('div'); nl.id = 'news-line'; nl.style.cssText = 'margin:6px 12px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.1);font-size:13px;cursor:pointer'; nl.onclick = () => $('btn-news').click(); const h = document.querySelector('#lobby .topbar'); if (h && h.nextSibling) h.parentNode.insertBefore(nl, h.nextSibling); } nl.textContent = '🆕 ' + UPDATES[0][0] + ' · ' + UPDATES[0][1] + ' (눌러서 전체 보기)'; }
     scEnsure();
@@ -738,6 +739,7 @@
   async function launch(g, room, replayId) {
     if (!g || !g.key) return;
     countPlay(g.key);
+    if (user && sb) sb.rpc('log_play', { p_game: g.key }).then(() => {}, () => {});
     if (g.key === 'speeddraw' && user) { try { const { data } = await Promise.race([sb.rpc('sd_ban_status'), new Promise(r => setTimeout(() => r({ data: 0 }), 2500))]); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시: 확인이 늦어도 게임은 바로 열어요 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
@@ -1105,8 +1107,8 @@
     const gname = k => { const g = GAMES.find(x => x.key === k); return g ? g.title : (k ? k : '로비'); };
     list.innerHTML = data.map(m => '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;margin:3px 0;background:#0f172a"><span>' + escRl(m.display_name || m.username) + '</span><span style="opacity:.8;font-size:12px">' + escRl(gname(m.game)) + '</span></div>').join('') || '<div style="text-align:center;opacity:.7;padding:10px">아무도 없어요</div>';
   }
-  /* ---------- 서버 채팅 (게임 화면 💬, 모든 접속자에게 보여요) ---------- */
-  let scChan = null, scLog = [], scLast = 0;
+  /* ---------- 서버 채팅 (게임 화면 💬, 모든 접속자에게 보여요 · 24시간 보관 · 신고 3번이면 잠시 정지) ---------- */
+  let scChan = null, scLog = [], scLast = 0, scLoaded = false;
   function scEnsure() {
     if (scChan || !sb || !user) return;
     scChan = sb.channel('server-chat', { config: { broadcast: { self: true } } });
@@ -1114,22 +1116,58 @@
   }
   function scAdd(p) {
     if (!p || !p.text) return;
+    if (p.id && scLog.some(x => String(x.id) === String(p.id))) return;
     scLog.push(p); if (scLog.length > 60) scLog.shift();
     if ($('srv-chat').classList.contains('hidden')) $('chat-badge').classList.remove('hidden');
     scRender();
   }
   function scRender() {
-    const log = $('sc-log');
-    log.innerHTML = scLog.map(p => '<div style="margin:3px 0"><b style="color:#a5b4fc">' + escRl(p.name || '손님') + '</b> ' + escRl(window.sbxClean(p.text)) + '</div>').join('');
+    const log = $('sc-log'); log.innerHTML = '';
+    scLog.forEach(p => {
+      const row = document.createElement('div'); row.style.cssText = 'margin:4px 0;display:flex;gap:6px;align-items:flex-start';
+      const txt = document.createElement('div'); txt.style.flex = '1';
+      const nm = document.createElement('b'); nm.style.color = '#a5b4fc'; nm.textContent = (p.name || '손님') + ' ';
+      txt.append(nm, document.createTextNode(window.sbxClean(p.text)));
+      row.append(txt);
+      if (user && p.uid && p.uid !== user.id && p.id) {
+        const rb = document.createElement('button'); rb.textContent = '⚑'; rb.title = '신고'; rb.setAttribute('aria-label', '채팅 신고');
+        rb.style.cssText = 'background:none;border:0;color:#fca5a5;font-size:13px;cursor:pointer;padding:0 2px';
+        rb.onclick = () => scReport(p);
+        row.append(rb);
+      }
+      log.append(row);
+    });
     log.scrollTop = log.scrollHeight;
+  }
+  async function scReport(p) {
+    if (!(await ask('이 채팅을 신고할까요? 신고가 3번 쌓이면 이 학생은 10분 동안 채팅이 정지돼요.'))) return;
+    const { error } = await sb.rpc('report_submit', { p_kind: 'chat', p_target: p.uid, p_ref: String(p.id), p_reason: '채팅', p_detail: String(p.text).slice(0, 300) });
+    toast(error ? '신고하지 못했어요: ' + error.message : '신고했어요. 고마워요');
+  }
+  async function scLoad() {
+    if (scLoaded || !sb || !user) return; scLoaded = true;
+    const { data } = await sb.rpc('chat_recent');
+    scLog = (data || []).slice().reverse().map(r => ({ id: r.r_id, uid: r.r_user, name: r.r_name, text: r.r_body, t: new Date(r.r_at).getTime() }));
+    scRender();
+  }
+  async function scState() {
+    if (!sb || !user) return;
+    const { data } = await sb.rpc('chat_state');
+    const s = Array.isArray(data) ? data[0] : data;
+    let text = '';
+    if (s && s.enabled === false) text = '🔇 선생님이 채팅을 껐어요';
+    else if (s && s.muted_until) text = '⏸ 신고로 채팅이 잠시 정지됐어요 (' + new Date(s.muted_until).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + '까지)';
+    const box = $('sc-status'); box.textContent = text; box.style.display = text ? 'block' : 'none';
+    const blocked = !!text;
+    $('sc-in').disabled = blocked; $('sc-form').querySelector('button').disabled = blocked;
   }
   $('btn-chat').onclick = e => {
     e.stopPropagation();
     const open = !$('srv-chat').classList.toggle('hidden');
-    if (open) { $('chat-badge').classList.add('hidden'); scRender(); scEnsure(); $('sc-in').focus(); }
+    if (open) { $('chat-badge').classList.add('hidden'); scEnsure(); scLoad(); scState(); scRender(); $('sc-in').focus(); }
   };
   $('sc-x').onclick = () => $('srv-chat').classList.add('hidden');
-  $('sc-form').onsubmit = e => {
+  $('sc-form').onsubmit = async e => {
     e.preventDefault();
     const inp = $('sc-in'), text = inp.value.trim().slice(0, 120);
     if (!text) return;
@@ -1137,9 +1175,97 @@
     const now = Date.now();
     if (now - scLast < 1200) return toast('조금 천천히 보내 주세요');
     scLast = now; scEnsure();
-    if (scChan) scChan.send({ type: 'broadcast', event: 'msg', payload: { name: (profile && (profile.display_name || profile.username)) || '손님', text, t: now } });
+    const { data: id, error } = await sb.rpc('chat_send', { p_body: text });
+    if (error) {
+      const m = error.message || '';
+      toast(/chat off/.test(m) ? '선생님이 채팅을 껐어요' : /muted/.test(m) ? '신고로 채팅이 잠시 정지됐어요' : '보내지 못했어요: ' + m);
+      scState(); return;
+    }
+    const name = (profile && (profile.display_name || profile.username)) || '손님';
+    if (scChan) scChan.send({ type: 'broadcast', event: 'msg', payload: { id, uid: user.id, name, text, t: now } });
     inp.value = '';
   };
+
+  /* ---------- 로비 상단 공지 줄 ---------- */
+  async function loadLobbyNotice() {
+    if (!sb || !user) return;
+    const { data } = await sb.rpc('lobby_notice_get');
+    let box = document.getElementById('lobby-notice');
+    const text = typeof data === 'string' ? data : '';
+    if (!text) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.id = 'lobby-notice'; box.style.cssText = 'margin:6px 12px;padding:10px 12px;border-radius:12px;background:#facc1526;border:1px solid #facc1566;font-weight:800;font-size:14px'; const lb = $('lobby'); lb && lb.prepend(box); }
+    box.textContent = '📣 ' + text;
+  }
+
+  /* ---------- 선생님 대시보드 (관리자만) ---------- */
+  async function openDashboard() {
+    if (!isAdmin() || !sb) return;
+    const old = document.getElementById('dash'); if (old) old.remove();
+    const box = document.createElement('div'); box.id = 'dash';
+    box.style.cssText = 'position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:100003;padding:10px';
+    box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:18px;padding:16px;width:min(760px,96vw);max-height:92vh;display:flex;flex-direction:column;gap:10px;color:#fff;box-sizing:border-box">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">📊 선생님 대시보드</b><button class="ghost" id="db-x">닫기</button></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-tab="on">🟢 접속 중</button><button class="btn" data-tab="stu">👥 학생 활동</button><button class="btn" data-tab="ann">📣 공지·채팅</button></div>'
+      + '<div id="db-body" style="overflow:auto;flex:1;min-height:260px;font-size:14px"></div></div>';
+    hostEl().appendChild(box);
+    const body = box.querySelector('#db-body');
+    const gname = k => { const g = GAMES.find(x => x.key === k); return g ? g.title : (k || '로비'); };
+    const when = t => t ? new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '없음';
+    const row = (html) => { const d = document.createElement('div'); d.style.cssText = 'display:flex;justify-content:space-between;gap:8px;background:#0f172a;border-radius:10px;padding:8px 10px;margin:4px 0;flex-wrap:wrap'; d.innerHTML = html; return d; };
+    const showTab = async tab => {
+      box.querySelectorAll('[data-tab]').forEach(b => { b.style.background = b.dataset.tab === tab ? '#6d5efc' : ''; });
+      body.innerHTML = '<div style="opacity:.7">불러오는 중…</div>';
+      if (tab === 'on') {
+        const { data, error } = await sb.rpc('admin_online_list');
+        if (error) { body.textContent = '불러오지 못했어요: ' + error.message; return; }
+        const list = data || [];
+        body.innerHTML = '<div style="font-weight:800;margin-bottom:6px">지금 접속 중 ' + list.length + '명 (2분 안에 신호가 온 학생)</div>';
+        if (!list.length) body.insertAdjacentHTML('beforeend', '<div style="opacity:.7">아직 아무도 없어요</div>');
+        list.forEach(r => { const d = row(''); d.innerHTML = '<span><b>' + escRl(r.r_name) + '</b> <span style="opacity:.7">' + escRl(r.r_username || '') + '</span></span><span>' + escRl(gname(r.r_game)) + '</span>'; body.append(d); });
+      } else if (tab === 'stu') {
+        const { data, error } = await sb.rpc('admin_student_activity');
+        if (error) { body.textContent = '불러오지 못했어요: ' + error.message; return; }
+        body.innerHTML = '<div style="font-weight:800;margin-bottom:6px">학생 ' + (data || []).length + '명</div>';
+        (data || []).forEach(r => {
+          const d = row(''); d.innerHTML = '<span><b>' + escRl(r.r_name) + '</b> <span style="opacity:.7">' + escRl(r.r_username || '') + '</span></span><span style="font-size:13px;opacity:.9">마지막 접속 ' + when(r.r_signin) + ' · 마지막 게임 ' + when(r.r_last_play) + ' · 참여 ' + (Number(r.r_plays) || 0) + '회' + (r.r_top ? ' · 제일 많이 한 게임 ' + escRl(gname(r.r_top)) : '') + '</span>';
+          body.append(d);
+        });
+      } else {
+        body.innerHTML = '';
+        const sec = (t) => { const h = document.createElement('div'); h.style.cssText = 'font-weight:900;margin:8px 0 4px'; h.textContent = t; body.append(h); };
+        sec('로비 상단 공지 (학생 로비 맨 위에 보여요)');
+        const inp = document.createElement('input'); inp.maxLength = 120; inp.placeholder = '예: 오늘 보물찾기 대회가 있어요!'; inp.style.cssText = 'width:100%;padding:10px;border-radius:10px;border:0;background:#1e293b;color:#fff;font-size:15px;box-sizing:border-box';
+        const { data: cur } = await sb.rpc('lobby_notice_get'); inp.value = typeof cur === 'string' ? cur : '';
+        const br = document.createElement('div'); br.style.cssText = 'display:flex;gap:8px;margin:6px 0';
+        const save = document.createElement('button'); save.className = 'btn g'; save.textContent = '저장';
+        const clr = document.createElement('button'); clr.className = 'btn x'; clr.textContent = '공지 지우기';
+        save.onclick = async () => { const { error } = await sb.rpc('admin_lobby_notice_set', { p_body: inp.value }); toast(error ? '저장하지 못했어요' : '로비 공지를 바꿨어요'); loadLobbyNotice(); };
+        clr.onclick = async () => { inp.value = ''; const { error } = await sb.rpc('admin_lobby_notice_set', { p_body: '' }); toast(error ? '지우지 못했어요' : '로비 공지를 지웠어요'); loadLobbyNotice(); };
+        br.append(save, clr); body.append(inp, br);
+        sec('채팅');
+        const cs = await sb.rpc('chat_state'); const st = Array.isArray(cs.data) ? cs.data[0] : cs.data; const on = !(st && st.enabled === false);
+        const tg = document.createElement('button'); tg.className = on ? 'btn r' : 'btn g'; tg.textContent = on ? '🔇 서버 채팅 끄기' : '💬 서버 채팅 켜기';
+        tg.onclick = async () => { const { error } = await sb.rpc('admin_chat_set', { p_on: !on }); toast(error ? '바꾸지 못했어요' : (on ? '채팅을 껐어요' : '채팅을 켰어요')); showTab('ann'); };
+        body.append(tg);
+        sec('채팅 신고 (처리 대기)');
+        const rp = await sb.rpc('report_list', { p_status: 'open' });
+        const reps = (rp.data || []).filter(r => r.kind === 'chat');
+        if (!reps.length) body.insertAdjacentHTML('beforeend', '<div style="opacity:.7">신고가 없어요</div>');
+        reps.forEach(r => {
+          const d = row(''); d.innerHTML = '<span style="flex:1"><b>' + escRl(r.target_name || '학생') + '</b>: ' + escRl(r.detail || '') + ' <span style="opacity:.7;font-size:12px">(신고자 ' + escRl(r.reporter_name || '') + ' · ' + when(r.created_at) + ')</span></span>';
+          const ok = document.createElement('button'); ok.className = 'btn r'; ok.textContent = '처리함'; ok.style.padding = '6px 10px';
+          const no = document.createElement('button'); no.className = 'btn x'; no.textContent = '문제 없음'; no.style.padding = '6px 10px';
+          ok.onclick = async () => { await sb.rpc('report_resolve', { p_id: r.id, p_status: 'done', p_note: '' }); showTab('ann'); };
+          no.onclick = async () => { await sb.rpc('report_resolve', { p_id: r.id, p_status: 'dismissed', p_note: '' }); showTab('ann'); };
+          const g = document.createElement('div'); g.style.cssText = 'display:flex;gap:6px'; g.append(ok, no); d.append(g); body.append(d);
+        });
+      }
+    };
+    box.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
+    box.querySelector('#db-x').onclick = () => box.remove();
+    box.onclick = e => { if (e.target === box) box.remove(); };
+    showTab('on');
+  }
   function leaveGame() {
     const fr = $('game-frame');
     try { fr.contentWindow.postMessage({ type: 'sablox-flush' }, '*'); } catch (e) { /* ignore */ }
