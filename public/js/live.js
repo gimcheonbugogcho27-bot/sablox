@@ -178,7 +178,7 @@
   }
 
   /* 로비 맨 위 줄: 한 줄만 남기고(R$ · 아바타 · PLUS) 나머지는 ⋯ 더보기 */
-  const KEEP = ['btn-avatar', 'btn-plus', 'btn-replay'];
+  const KEEP = ['btn-avatar', 'btn-plus', 'btn-replay', 'btn-dash'];
   function organizeTop() {
     const top = document.querySelector('#lobby .top-right'); if (!top) return;
     if (!$('sbx-top-css')) { const s = document.createElement('style'); s.id = 'sbx-top-css'; s.textContent = '#lobby .top-right{flex-wrap:nowrap!important;position:relative}#lobby .top-right>button,#lobby .top-right>.robux{white-space:nowrap;flex:0 0 auto}#top-panel{display:none;position:absolute;right:0;top:calc(100% + 10px);z-index:30;min-width:190px;max-width:80vw;background:#1b2250;border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:10px;gap:8px;flex-direction:column;box-shadow:0 14px 34px rgba(0,0,0,.5)}#top-panel.open{display:flex;max-height:min(70vh,calc(100vh - 110px));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}#top-panel>button{width:100%;text-align:left}#top-panel>button.hidden{display:none}#top-panel>.me{padding:2px 6px 6px;opacity:.85;font-size:13px}@media(max-width:560px){#lobby .topbar{padding:10px 10px;gap:6px}#lobby .brand{font-size:0;gap:0}#lobby .top-right{gap:6px}#lobby .top-right>button,#lobby .top-right>.robux{padding:8px 10px;font-size:14px}}'; document.head.appendChild(s); }
