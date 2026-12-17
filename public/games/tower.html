@@ -101,7 +101,7 @@ canvas{display:block;width:100%;height:100%}
  <h3>🛠️ 관리자 패널 <span id="adminWho" style="font-size:13px;opacity:.8"></span><button id="adminX" style="min-height:36px;padding:6px 12px">✕</button></h3>
  <small>⚠️ 관리자 기능을 쓴 도전은 최고 층·기록·클리어가 저장되지 않아요</small>
  <div class="grid">
-  <button id="aFly">🕊️ Fly</button><button id="aNoclip">👻 Noclip</button><button id="aGod">🛡️ 무적</button><button id="aBuild">🧱 Building</button>
+  <button id="aFly">🕊️ Fly</button><button id="aNoclip">👻 Noclip</button><button id="aGod">🛡️ 무적</button><button id="aAuto">🤖 자동 오르기</button><button id="aBuild">🧱 Building</button>
  </div>
  <small>📍 Teleport — 층으로 이동</small>
  <div class="grid g4" id="tpGrid"></div>
@@ -372,6 +372,17 @@ function flash(){const e=$('flash');e.style.opacity=.45;setTimeout(()=>e.style.o
 const over=(b,x,y,z)=>x+RAD>b.x0&&x-RAD<b.x1&&z+RAD>b.z0&&z-RAD<b.z1&&y+HGT>b.y0&&y<b.y1;
 function near(b){return b.y1>P.y-4&&b.y0<P.y+6}
 let time=0;
+// 관리자 자동 오르기: 위쪽 가까운 발판을 골라 그쪽으로 걸어가고 필요하면 점프
+function autoTarget(){
+ let best=null,bs=1e9;
+ for(const s of solids){
+  if(s.y1<=P.y+.5||s.y1>P.y+4.5)continue;
+  const d=Math.hypot((s.x0+s.x1)/2-P.x,(s.z0+s.z1)/2-P.z);
+  const sc=d+(s.y1-P.y)*.3;
+  if(sc<bs){bs=sc;best=s}
+ }
+ return best;
+}
 function step(dt){
  time+=dt;
  // 움직이는 장치
@@ -389,6 +400,19 @@ function step(dt){
  // 입력
  let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x,iz=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+joy.y;
  const il=Math.hypot(ix,iz);if(il>1){ix/=il;iz/=il}
+ if(ADM.on&&ADM.auto&&!ADM.fly){
+  const t=autoTarget();
+  if(t){
+   const dx=(t.x0+t.x1)/2-P.x,dz=(t.z0+t.z1)/2-P.z,d=Math.hypot(dx,dz)||1;
+   const wx=dx/d,wz=dz/d;
+   // 카메라 회전을 거꾸로 적용해서 월드 방향을 입력 방향으로 바꿔요
+   const sy0=Math.sin(cam.yaw),cy0=Math.cos(cam.yaw);
+   ix=wx*cy0-wz*sy0; iz=wx*sy0+wz*cy0;
+   if(P.on&&d<1.6&&t.y1>P.y+.5)P.jb=.14;
+   // 막혀서 못 움직이면 점프해서 넘어가요
+   if(ADM.px===undefined||Math.hypot(P.x-ADM.px,P.z-ADM.pz)>.12){ADM.px=P.x;ADM.pz=P.z;ADM.stuck=0}else{ADM.stuck=(ADM.stuck||0)+dt;if(ADM.stuck>.45&&P.on){P.jb=.14;ADM.stuck=0}}
+  }
+ }
  if(keys.KeyQ)cam.yaw+=dt*2.2;if(keys.KeyE)cam.yaw-=dt*2.2;
  const sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);
  const wx=ix*cy+iz*sy,wz=-ix*sy+iz*cy,moving=Math.hypot(wx,wz)>.08;
@@ -480,20 +504,21 @@ updMenu();
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.KeyW=keys.KeyA=keys.KeyS=keys.KeyD=false;save(true)}});
 addEventListener('beforeunload',()=>save(true));
 /* ================= 🛠️ 관리자 (김지유 계정 전용) ================= */
-const ADM={on:false,fly:false,noclip:false,god:false,cheated:false};
+const ADM={on:false,fly:false,noclip:false,god:false,auto:false,cheated:false};
 const BUILD={on:false,c:0,ghost:null,blocks:[]};
 const BCOLS=['#ef4444','#f97316','#facc15','#22c55e','#06b6d4','#3b82f6','#a855f7','#f8fafc','#78716c','#111827'];
 const MAXB=600;
 function setAdmin(on){ADM.on=!!on;document.body.classList.toggle('admin',ADM.on);
- if(!ADM.on){ADM.fly=ADM.noclip=ADM.god=false;setBuild(false);$('adminP').classList.remove('on');clearBlocks(false)}
+ if(!ADM.on){ADM.fly=ADM.noclip=ADM.god=ADM.auto=false;setBuild(false);$('adminP').classList.remove('on');clearBlocks(false)}
  else if(S.builds&&S.builds.length&&!BUILD.blocks.length)rebuildBlocks();
  refreshAdm()}
 function markCheat(){if(!ADM.cheated&&running)toast('🛠️ 관리자 기능 사용 — 이번 도전 기록은 저장되지 않아요');ADM.cheated=true}
-function refreshAdm(){$('aGod').classList.toggle('on',ADM.god);$('aFly').classList.toggle('on',ADM.fly);$('aNoclip').classList.toggle('on',ADM.noclip);$('aBuild').classList.toggle('on',BUILD.on);document.body.classList.toggle('flying',ADM.on&&ADM.fly);$('adminWho').textContent=ADM.on?'김지유 전용':''}
+function refreshAdm(){$('aAuto').classList.toggle('on',ADM.auto);$('aGod').classList.toggle('on',ADM.god);$('aFly').classList.toggle('on',ADM.fly);$('aNoclip').classList.toggle('on',ADM.noclip);$('aBuild').classList.toggle('on',BUILD.on);document.body.classList.toggle('flying',ADM.on&&ADM.fly);$('adminWho').textContent=ADM.on?'김지유 전용':''}
 $('bAdmin').onclick=()=>{if(!ADM.on)return;const p=$('adminP');p.classList.toggle('on');if(p.classList.contains('on'))fillPlayers()};
 $('adminX').onclick=()=>$('adminP').classList.remove('on');
 $('aFly').onclick=()=>{if(!ADM.on)return;ADM.fly=!ADM.fly;if(!ADM.fly)ADM.noclip=false;if(ADM.fly)markCheat();P.vy=0;toast(ADM.fly?'🕊️ Fly ON — '+(touchMode?'⬆️⬇️ 버튼':'Space 위 · Shift 아래')+'로 날아요':'🕊️ Fly OFF');refreshAdm()};
 $('aNoclip').onclick=()=>{if(!ADM.on)return;ADM.noclip=!ADM.noclip;if(ADM.noclip){ADM.fly=true;markCheat()}toast(ADM.noclip?'👻 Noclip ON — 벽·블록 통과, 탈락 없음 (Fly 자동 켜짐)':'👻 Noclip OFF');refreshAdm()};
+$('aAuto').onclick=()=>{if(!ADM.on)return;ADM.auto=!ADM.auto;if(!ADM.auto){P.jb=0}toast(ADM.auto?'🤖 자동 오르기 ON':'🤖 자동 오르기 OFF');refreshAdm()};
 $('aGod').onclick=()=>{if(!ADM.on)return;ADM.god=!ADM.god;toast(ADM.god?'🛡️ 무적 ON':'🛡️ 무적 OFF');refreshAdm()};
 $('aBuild').onclick=()=>{if(!ADM.on)return;setBuild(!BUILD.on);$('adminP').classList.remove('on')};
 /* 📍 텔레포트 */
