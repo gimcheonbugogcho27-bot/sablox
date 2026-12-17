@@ -724,8 +724,9 @@
   function playCounts() { try { return JSON.parse(localStorage.getItem('sablox_plays') || '{}'); } catch (e) { return {}; } }
   function countPlay(key) { try { const c = playCounts(); c[key] = (c[key] || 0) + 1; localStorage.setItem('sablox_plays', JSON.stringify(c)); } catch (e) { /* 무시 */ } }
   async function launch(g, room, replayId) {
-    if (g && g.key) countPlay(g.key);
-    if (g.key === 'speeddraw' && user) { try { const { data } = await sb.rpc('sd_ban_status'); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시 */ } }
+    if (!g || !g.key) return;
+    countPlay(g.key);
+    if (g.key === 'speeddraw' && user) { try { const { data } = await Promise.race([sb.rpc('sd_ban_status'), new Promise(r => setTimeout(() => r({ data: 0 }), 2500))]); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시: 확인이 늦어도 게임은 바로 열어요 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
     try { if (user) localStorage.setItem('sablox_last_game_' + user.id, g.key); } catch (e) { /* 저장 불가 */ }
