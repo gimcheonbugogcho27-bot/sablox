@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🏎️ 레이싱 카트 · SABLOX</title>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/games/sbxlib.js?v=3"></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;color:#fff;font-family:system-ui,"Pretendard",sans-serif;background:#8ecae6}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+.scr{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;overflow:auto;background:#0b1020cc;z-index:20}
+.scr.on{display:flex}
+.card{background:#111a33ee;border:2px solid #ffffff22;border-radius:18px;padding:18px;width:min(94vw,520px);display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:22px}
+button{font:800 16px system-ui,sans-serif;border:0;border-radius:12px;padding:12px 16px;color:#fff;background:#4f46e5;cursor:pointer;touch-action:manipulation}
+button.g{background:#16a34a} button.r{background:#dc2626} button.x{background:#334155}
+button:disabled{opacity:.45}
+input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padding:10px;background:#1e293b;color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.muted{opacity:.8;font-size:13px}
+.lb{width:100%;display:flex;flex-direction:column;gap:6px}
+.lbr{display:flex;justify-content:space-between;gap:8px;background:#0f172a;border-radius:10px;padding:8px 12px;font-weight:800}
+.lbr.me{outline:2px solid #fde047}
+#hud{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));z-index:10;display:none;flex-direction:column;gap:6px;pointer-events:none}
+#hud .p{background:#0f172acc;border-radius:12px;padding:6px 12px;font-weight:900;font-size:16px}
+#hudR{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:10;display:none;background:#0f172acc;border-radius:12px;padding:6px 12px;font-weight:900;font-size:16px}
+#exitBtn{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));z-index:12;display:none;padding:10px 14px;font-size:14px;background:#334155cc}
+#count{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:15;font:900 88px system-ui;text-shadow:0 4px 18px #000;display:none;pointer-events:none}
+#msg{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:15;font:900 22px system-ui;background:#0f172acc;border-radius:12px;padding:8px 14px;display:none;white-space:nowrap}
+.ab2{position:fixed;z-index:12;display:none;border-radius:50%;border:2px solid #ffffff66;color:#fff;font:900 15px system-ui;align-items:center;justify-content:center;touch-action:none;user-select:none}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud"><div class="p" id="hLap">랩 1/3</div><div class="p" id="hTime">0:00.00</div></div>
+<div id="hudR">순위 1/1</div>
+<button id="exitBtn" class="x">🚪 나가기</button>
+<div id="count"></div>
+<div id="msg"></div>
+<div id="gasB" class="ab2" style="background:#16a34acc;width:96px;height:96px;right:24px;bottom:calc(24px + env(safe-area-inset-bottom))">🚀 가속</div>
+<div id="brkB" class="ab2" style="background:#dc2626cc;width:78px;height:78px;right:138px;bottom:calc(40px + env(safe-area-inset-bottom))">🛑 브레이크</div>
+
+<!-- 로비 -->
+<div id="scrLobby" class="scr on">
+  <div class="card">
+    <h1>🏎️ 레이싱 카트</h1>
+    <div class="muted">카트를 몰아 트랙을 도는 경주예요. 키보드는 W(가속)·S(브레이크)·A/D(좌우), 태블릿은 화면 버튼과 조이스틱을 써요.</div>
+    <div class="row"><span class="muted">바퀴 수</span>
+      <select id="lLaps" style="width:auto"><option value="1">1바퀴</option><option value="3" selected>3바퀴</option><option value="5">5바퀴</option></select>
+    </div>
+    <button id="bSolo" class="x">⏱️ 혼자 달리기 (기록 도전)</button>
+    <button id="bMake" class="g">🛠️ 방 만들기 (최대 8명)</button>
+    <div class="row"><input id="inCode" maxlength="4" inputmode="numeric" placeholder="방 코드 4자리" style="flex:1"><button id="bJoin">참가</button></div>
+    <div id="lobMsg" class="muted"></div>
+    <div id="bestTxt" class="muted"></div>
+  </div>
+</div>
+
+<!-- 대기실 -->
+<div id="scrRoom" class="scr">
+  <div class="card">
+    <h1>대기실</h1>
+    <div class="muted" style="text-align:center">방 코드</div>
+    <div id="rCode" style="font:900 44px system-ui;letter-spacing:.2em;text-align:center"></div>
+    <div id="rInfo" class="muted" style="text-align:center"></div>
+    <div id="rPlayers" class="lb" style="max-height:34vh;overflow:auto"></div>
+    <div class="row"><button id="rLeave" class="x">나가기</button><button id="rStart" class="g" style="flex:1">▶ 경주 시작</button></div>
+    <div id="rMsg" class="muted"></div>
+  </div>
+</div>
+
+<!-- 결과 -->
+<div id="scrEnd" class="scr">
+  <div class="card">
+    <h1>🏁 결과</h1>
+    <div id="eBoard" class="lb"></div>
+    <div id="eMine" class="muted" style="text-align:center"></div>
+    <div class="row"><button id="eAgain" class="g" style="flex:1">로비로</button></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const SUPA = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; if (c && c.url && c.key) return c; } catch (e) { /* 다른 사이트 */ } return null; })();
+  const mySid = 'r' + Math.random().toString(36).slice(2, 10);
+  const HW = 6.5, WALL = 2.5, MAXV = 38, ACC = 22, N = 600, TICK = 125;
+  let sb = null, ch = null, myName = '나', myHue = Math.random(), role = 'none', code = '';
+  let laps = 3, phase = 'menu', slots = {}, racers = {}, fins = {}, remote = {};
+  let t0 = 0, sendTimer = null, endTimer = null, countTimer = null, hostEndTimer = null;
+  let best = {};
+  let renderer = null, scene = null, camera = null, road = null;
+  const pts = [], nrm = [], tan = [], cum = []; let trackLen = 0;
+  let car = null, carObj = null;
+
+  /* ---------- 트랙 만들기 ---------- */
+  for (let i = 0; i < N; i++) {
+    const t = i / N * Math.PI * 2;
+    pts.push({ x: 120 * Math.cos(t) + 18 * Math.cos(3 * t), z: 70 * Math.sin(t) + 10 * Math.sin(2 * t) });
+  }
+  for (let i = 0; i < N; i++) {
+    const a = pts[(i - 1 + N) % N], b = pts[(i + 1) % N];
+    let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    tan.push({ x: dx, z: dz }); nrm.push({ x: -dz, z: dx });
+    cum.push(trackLen); trackLen += Math.hypot(pts[(i + 1) % N].x - pts[i].x, pts[(i + 1) % N].z - pts[i].z);
+  }
+  function nearest(x, z) {
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < N; i++) { const dx = x - pts[i].x, dz = z - pts[i].z; const d = dx * dx + dz * dz; if (d < bd) { bd = d; best = i; } }
+    const p = pts[best], side = (x - p.x) * nrm[best].x + (z - p.z) * nrm[best].z;
+    return { i: best, d: Math.sqrt(bd), side };
+  }
+  function startPose(slot) {
+    const idx = (N - 6 - slot * 9 + N * 4) % N, p = pts[idx], n = nrm[idx];
+    const off = (slot % 2 === 0 ? -1 : 1) * 2.6;
+    return { x: p.x + n.x * off, z: p.z + n.z * off, yaw: Math.atan2(tan[idx].x, tan[idx].z), idx };
+  }
+
+  /* ---------- 3D 장면 ---------- */
+  function strip(quads, color, y) {
+    const arr = [];
+    quads.forEach(q => { arr.push(q[0].x, y, q[0].z, q[1].x, y, q[1].z, q[2].x, y, q[2].z, q[0].x, y, q[0].z, q[2].x, y, q[2].z, q[3].x, y, q[3].z); });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+    g.computeVertexNormals();
+    return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color }));
+  }
+  function buildWorld() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x8ecae6);
+    scene.fog = new THREE.Fog(0x8ecae6, 260, 700);
+    camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1200);
+    renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: !SBX.lowfx });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x446644, 0.9));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.6); sun.position.set(80, 150, 60); scene.add(sun);
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshLambertMaterial({ color: 0x5fae4f }));
+    grass.rotation.x = -Math.PI / 2; scene.add(grass);
+    const road_quads = [], kerbA = [], kerbB = [];
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N, a = pts[i], b = pts[j], na = nrm[i], nb = nrm[j];
+      const L = (p, n, k) => ({ x: p.x + n.x * k, z: p.z + n.z * k });
+      road_quads.push([L(a, na, -HW), L(a, na, HW), L(b, nb, HW), L(b, nb, -HW)]);
+      const kq = [L(a, na, HW), L(a, na, HW + 1.6), L(b, nb, HW + 1.6), L(b, nb, HW)];
+      const kq2 = [L(a, na, -HW - 1.6), L(a, na, -HW), L(b, nb, -HW), L(b, nb, -HW - 1.6)];
+      ((Math.floor(i / 5) % 2) ? kerbA : kerbB).push(kq, kq2);
+    }
+    road = strip(road_quads, 0x3a3f47, 0.02); scene.add(road);
+    scene.add(strip(kerbA, 0xdc2626, 0.03));
+    scene.add(strip(kerbB, 0xf8fafc, 0.03));
+    // 출발선 체크무늬
+    const sl = [];
+    for (let k = 0; k < 8; k++) {
+      const a = -HW + k * HW * 2 / 8, b = a + HW * 2 / 8, n = nrm[0], t = tan[0], p = pts[0];
+      const P = (s, u) => ({ x: p.x + n.x * s + t.x * u, z: p.z + n.z * s + t.z * u });
+      const q = (k % 2 === 0) ? [P(a, -1.6), P(b, -1.6), P(b, 1.6), P(a, 1.6)] : null;
+      if (q) sl.push(q);
+    }
+    scene.add(strip(sl, 0xffffff, 0.05));
+    // 주변 나무
+    const trunk = new THREE.CylinderGeometry(0.5, 0.6, 3, 6), top = new THREE.ConeGeometry(3, 7, 7);
+    const tm = new THREE.MeshLambertMaterial({ color: 0x7a4a2a }), gm = new THREE.MeshLambertMaterial({ color: 0x2f8f3f });
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let k = 0; k < 70; k++) {
+      const i = Math.floor(rnd() * N), n = nrm[i], s = (rnd() < 0.5 ? -1 : 1) * (HW + 7 + rnd() * 30);
+      const x = pts[i].x + n.x * s, z = pts[i].z + n.z * s;
+      const g = new THREE.Group();
+      const tr = new THREE.Mesh(trunk, tm); tr.position.y = 1.5; g.add(tr);
+      const tp = new THREE.Mesh(top, gm); tp.position.y = 6.5; g.add(tp);
+      g.position.set(x, 0, z); g.scale.setScalar(0.8 + rnd() * 0.6); scene.add(g);
+    }
+  }
+  function makeCar(hue) {
+    const g = new THREE.Group();
+    const color = new THREE.Color().setHSL(hue, 0.8, 0.52);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 4.2), new THREE.MeshLambertMaterial({ color }));
+    body.position.y = 0.9; g.add(body);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.8, 1.8), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+    cab.position.set(0, 1.6, -0.2); g.add(cab);
+    const wm = new THREE.MeshLambertMaterial({ color: 0x111111 });
+    [[-1.25, 1.4], [1.25, 1.4], [-1.25, -1.4], [1.25, -1.4]].forEach(([x, z]) => {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.5, 10), wm);
+      w.rotation.z = Math.PI / 2; w.position.set(x, 0.6, z); g.add(w);
+    });
+    return g;
+  }
+  function resize() {
+    if (!renderer) return;
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+
+  /* ---------- 경주 시작 / 상태 ---------- */
+  function newCar(slot) {
+    const p = startPose(slot || 0);
+    return { x: p.x, z: p.z, yaw: p.yaw, v: 0, idx: p.idx, cross: 0, laps: 0, fin: null, pr: 0 };
+  }
+  function beginRace(slot, lapsN) {
+    show(null); placeButtons();
+    laps = lapsN; car = newCar(slot);
+    if (carObj) scene.remove(carObj);
+    carObj = makeCar(myHue); scene.add(carObj);
+    fins = {}; remote = {}; phase = 'count';
+    $('exitBtn').style.display = 'block'; $('hud').style.display = 'flex'; $('hudR').style.display = 'block';
+    showCount();
+  }
+  function showCount() {
+    const seq = ['3', '2', '1', 'GO!'];
+    let k = 0; const el = $('count'); el.style.display = 'block';
+    const step = () => {
+      if (k >= seq.length) { el.style.display = 'none'; phase = 'race'; t0 = Date.now(); car.t0 = t0; sendTimer = setInterval(sendPos, TICK); return; }
+      el.textContent = seq[k++]; clearTimeout(countTimer); countTimer = setTimeout(step, 800);
+    };
+    step();
+  }
+  function showMsg(t, ms) { const m = $('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(m._t); m._t = setTimeout(() => { m.style.display = 'none'; }, ms || 2200); }
+  const fmt = ms => { const s = Math.floor(ms / 1000), c = Math.floor((ms % 1000) / 10); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + '.' + String(c).padStart(2, '0'); };
+  function progressOf(c) { return c.cross >= 1 ? (c.cross - 1) * N + c.idx : c.idx - N; }
+
+  /* ---------- 물리 ---------- */
+  let gasDown = false, brkDown = false;
+  function step(dt) {
+    const K = SBX.keys || {};
+    const gas = gasDown || K.KeyW || K.ArrowUp;
+    const brk = brkDown || K.KeyS || K.ArrowDown;
+    let steer = (SBX.in.x || 0) + ((K.KeyD || K.ArrowRight) ? 1 : 0) - ((K.KeyA || K.ArrowLeft) ? 1 : 0);
+    steer = Math.max(-1, Math.min(1, steer));
+    if (gas) car.v = Math.min(MAXV, car.v + ACC * dt); else car.v *= Math.max(0, 1 - 0.6 * dt);
+    if (brk) car.v = Math.max(car.v - 40 * dt, -10);
+    const nd = nearest(car.x, car.z);
+    if (nd.d > HW) car.v *= Math.max(0, 1 - 1.2 * dt);
+    const turn = 2.2 * Math.min(1, Math.abs(car.v) / 10) * Math.sign(car.v || 1);
+    car.yaw += steer * turn * dt;
+    car.x += Math.sin(car.yaw) * car.v * dt;
+    car.z += Math.cos(car.yaw) * car.v * dt;
+    const after = nearest(car.x, car.z);
+    if (after.d > HW + WALL) {
+      const n = nrm[after.i], s = after.side >= 0 ? 1 : -1;
+      car.x = pts[after.i].x + n.x * s * (HW + WALL); car.z = pts[after.i].z + n.z * s * (HW + WALL);
+      car.v *= 0.5;
+    }
+    const prev = car.idx, cur = after.i;
+    if (prev > N * 0.9 && cur < N * 0.1) car.cross += 1;
+    else if (prev < N * 0.1 && cur > N * 0.9) car.cross = Math.max(0, car.cross - 1);
+    car.idx = cur;
+    car.laps = Math.max(0, car.cross - 1);
+    car.pr = progressOf(car);
+    if (!car.fin && car.laps >= laps) finishMe();
+  }
+  function finishMe() {
+    const time = Date.now() - t0;
+    car.fin = time;
+    fins[mySid] = { sid: mySid, name: myName, time };
+    showMsg('🏁 완주! ' + fmt(time), 3000);
+    if (role === 'solo') {
+      const key = String(laps);
+      if (!best[key] || time < best[key]) { best[key] = time; saveBest(); $('bestTxt').textContent = '최고 기록 (' + laps + '바퀴): ' + fmt(best[key]); }
+      setTimeout(() => showSoloEnd(time), 1500); return;
+    }
+    send({ t: 'fin', sid: mySid, name: myName, time });
+    if (role === 'host') checkAllDone();
+    setTimeout(() => { if (phase === 'race') { phase = 'waitEnd'; $('exitBtn').style.display = 'block'; showMsg('다른 선수를 기다리는 중…', 4000); } }, 800);
+  }
+  function showSoloEnd(time) {
+    phase = 'done'; clearInterval(sendTimer);
+    $('hud').style.display = 'none'; $('hudR').style.display = 'none'; $('exitBtn').style.display = 'none';
+    showEnd([{ sid: mySid, name: myName, time }], true);
+  }
+  function saveBest() { try { SBX.save({ best }); } catch (e) { /* 무시 */ } }
+
+  /* ---------- 위치 동기화 ---------- */
+  function sendPos() {
+    if (role === 'solo' || !car || phase === 'done') return;
+    send({ t: 'p', sid: mySid, n: myName, h: myHue, x: car.x, z: car.z, yaw: car.yaw, pr: car.pr });
+  }
+  function onPos(p) {
+    if (!p.sid || p.sid === mySid) return;
+    const r = remote[p.sid] || (remote[p.sid] = { obj: null, x: p.x, z: p.z, yaw: p.yaw, pr: p.pr, name: p.n, hue: p.h });
+    r.tx = p.x; r.tz = p.z; r.tyaw = p.yaw; r.pr = p.pr; r.name = p.n;
+    if (!r.obj) { r.obj = makeCar(p.h || 0.5); r.obj.position.set(p.x, 0, p.z); scene.add(r.obj); }
+  }
+  function updateRemotes(dt) {
+    Object.keys(remote).forEach(k => {
+      const r = remote[k]; if (!r.obj) return;
+      const a = Math.min(1, dt * 10);
+      r.obj.position.x += (r.tx - r.obj.position.x) * a;
+      r.obj.position.z += (r.tz - r.obj.position.z) * a;
+      let dy = r.tyaw - r.obj.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      r.obj.rotation.y += dy * a;
+    });
+  }
+  function dropGone() {
+    Object.keys(remote).forEach(k => { if (!racers[k]) { if (remote[k].obj) scene.remove(remote[k].obj); delete remote[k]; } });
+  }
+
+  /* ---------- 방 / 메시지 ---------- */
+  function send(p) { if (ch) ch.send({ type: 'broadcast', event: 'm', payload: p }); }
+  function openRoom() {
+    $('rCode').textContent = code; $('rStart').style.display = role === 'host' ? '' : 'none';
+    $('rInfo').textContent = laps + '바퀴 경주'; $('rMsg').textContent = ''; $('rStart').disabled = false;
+    show('scrRoom'); joinChannel();
+  }
+  function joinChannel() {
+    if (!SUPA || !window.supabase) { $('rMsg').textContent = '온라인은 플랫폼 안에서 열면 쓸 수 있어요'; return; }
+    if (!sb) sb = window.supabase.createClient(SUPA.url, SUPA.key, { realtime: { params: { eventsPerSecond: 30 } } });
+    ch = sb.channel('race-' + code, { config: { presence: { key: mySid }, broadcast: { self: false } } });
+    ch.on('presence', { event: 'sync' }, onSync);
+    ch.on('broadcast', { event: 'm' }, ({ payload }) => onMsg(payload || {}));
+    ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ sid: mySid, name: myName, hue: myHue, role }); });
+  }
+  function onSync() {
+    if (!ch) return;
+    const st = ch.presenceState(); racers = {};
+    Object.keys(st).forEach(k => { const a = st[k]; racers[k] = a[a.length - 1]; });
+    if (role === 'player' && phase !== 'done' && !Object.values(racers).some(p => p.role === 'host')) { leaveRoom('방장이 나가서 방이 닫혔어요'); return; }
+    dropGone();
+    if (phase === 'menu' || phase === 'room') {
+      const L = $('rPlayers'); L.innerHTML = '';
+      Object.values(racers).forEach(p => {
+        const d = document.createElement('div'); d.className = 'lbr' + (p.sid === mySid ? ' me' : '');
+        const a = document.createElement('span'); a.textContent = p.name || '손님';
+        const b = document.createElement('span'); b.textContent = p.role === 'host' ? '방장' : '선수';
+        d.append(a, b); L.append(d);
+      });
+      $('rInfo').textContent = laps + '바퀴 경주 · 참가 ' + Object.keys(racers).length + '명';
+    }
+  }
+  function onMsg(p) {
+    if (p.t === 'p') { onPos(p); return; }
+    if (p.t === 'go') {
+      if (role !== 'player') return;
+      slots = p.slots || {}; laps = p.laps || 3; phase = 'room';
+      beginRace(slots[mySid] || 0, laps);
+    } else if (p.t === 'fin') {
+      if (role === 'host') { fins[p.sid] = { sid: p.sid, name: p.name, time: p.time }; checkAllDone(); }
+      else fins[p.sid] = { sid: p.sid, name: p.name, time: p.time };
+    } else if (p.t === 'end') {
+      if (role === 'player') showEnd(p.board || [], false);
+    }
+  }
+  function checkAllDone() {
+    if (role !== 'host' || phase === 'done') return;
+    const total = Object.keys(racers).length, done = Object.keys(fins).length;
+    if (total > 0 && done >= total) finishRace();
+  }
+  function finishRace() {
+    if (phase === 'done') return;
+    const board = buildBoard();
+    send({ t: 'end', board });
+    showEnd(board, false);
+  }
+  function buildBoard() {
+    const rows = [];
+    const ids = new Set([...Object.keys(racers), ...Object.keys(fins)]);
+    ids.forEach(sid => {
+      const f = fins[sid]; const r = sid === mySid ? { pr: car ? car.pr : 0 } : (remote[sid] || { pr: 0 });
+      const name = f ? f.name : (racers[sid] && racers[sid].name) || (remote[sid] && remote[sid].name) || '손님';
+      rows.push({ sid, name, time: f ? f.time : null, pr: r.pr || 0 });
+    });
+    rows.sort((a, b) => (a.time == null) - (b.time == null) || (a.time || 0) - (b.time || 0) || b.pr - a.pr);
+    return rows;
+  }
+  function leaveRoom(msg) {
+    clearInterval(sendTimer); clearTimeout(countTimer); clearTimeout(hostEndTimer);
+    if (ch) { try { sb.removeChannel(ch); } catch (e) { /* 무시 */ } }
+    ch = null; role = 'none'; phase = 'menu'; racers = {}; fins = {}; remote = {};
+    if (carObj) { scene.remove(carObj); carObj = null; }
+    car = null; hideRaceUI(); show('scrLobby'); $('lobMsg').textContent = msg || '';
+  }
+  function hideRaceUI() {
+    $('hud').style.display = 'none'; $('hudR').style.display = 'none'; $('exitBtn').style.display = 'none'; $('count').style.display = 'none'; hideButtons();
+    Object.keys(remote).forEach(k => { if (remote[k].obj) scene.remove(remote[k].obj); });
+    remote = {};
+  }
+  function show(id) { ['scrLobby', 'scrRoom', 'scrEnd'].forEach(s => $(s).classList.toggle('on', s === id)); }
+  function hideButtons() { $('gasB').style.display = 'none'; $('brkB').style.display = 'none'; }
+
+  function showEnd(board, solo) {
+    clearInterval(sendTimer); phase = 'done';
+    $('hud').style.display = 'none'; $('hudR').style.display = 'none'; $('exitBtn').style.display = 'none'; hideButtons();
+    show('scrEnd');
+    const L = $('eBoard'); L.innerHTML = '';
+    board.forEach((r, k) => {
+      const d = document.createElement('div'); d.className = 'lbr' + (r.sid === mySid ? ' me' : '');
+      const a = document.createElement('span'); a.textContent = (k < 3 && r.time != null ? ['🥇', '🥈', '🥉'][k] + ' ' : '') + (k + 1) + '위 ' + r.name;
+      const b = document.createElement('span'); b.textContent = r.time != null ? fmt(r.time) : '미완주';
+      d.append(a, b); L.append(d);
+    });
+    const idx = board.findIndex(r => r.sid === mySid);
+    if (solo) $('eMine').textContent = '이번 기록 ' + fmt(board[0].time) + ' · 최고 기록 ' + (best[String(laps)] ? fmt(best[String(laps)]) : '-');
+    else $('eMine').textContent = idx >= 0 && board[idx].time != null ? '내 순위 ' + (idx + 1) + '위 · ' + fmt(board[idx].time) : '';
+    if (!solo && role !== 'none' && idx >= 0 && board[idx].time != null) {
+      const rank = board.filter(r => r.time != null).findIndex(r => r.sid === mySid);
+      const prize = rank === 0 ? 3 : rank === 1 ? 2 : 1;
+      try { SBX.award(prize); } catch (e) { /* 무시 */ }
+      $('eMine').textContent += ' · 로벅스 +' + prize;
+    }
+  }
+
+  /* ---------- 버튼 ---------- */
+  $('bSolo').onclick = () => { role = 'solo'; laps = +$('lLaps').value; code = ''; phase = 'room'; show('scrLobby'); hideRaceUI(); beginRace(0, laps); };
+  $('bMake').onclick = () => {
+    if (!SUPA) { $('lobMsg').textContent = '온라인은 플랫폼 안에서 열면 쓸 수 있어요'; return; }
+    role = 'host'; laps = +$('lLaps').value; code = String(1000 + Math.floor(Math.random() * 9000)); phase = 'room';
+    openRoom();
+  };
+  $('bJoin').onclick = () => {
+    const c = $('inCode').value.trim();
+    if (!/^\d{4}$/.test(c)) { $('lobMsg').textContent = '방 코드 4자리를 입력하세요'; return; }
+    role = 'player'; code = c; phase = 'room'; openRoom();
+  };
+  $('inCode').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
+  $('rLeave').onclick = () => leaveRoom('');
+  $('exitBtn').onclick = () => { if (role === 'solo') { hideRaceUI(); phase = 'menu'; show('scrLobby'); if (carObj) { scene.remove(carObj); carObj = null; } } else leaveRoom(''); };
+  $('eAgain').onclick = () => { if (ch) { try { sb.removeChannel(ch); } catch (e) { /* 무시 */ } ch = null; } role = 'none'; phase = 'menu'; if (carObj) { scene.remove(carObj); carObj = null; } hideRaceUI(); show('scrLobby'); $('lobMsg').textContent = ''; };
+  $('rStart').onclick = () => {
+    if (role !== 'host' || phase === 'room-started') return;
+    const ids = Object.keys(racers).sort(); const sl = {};
+    ids.forEach((sid, i) => { sl[sid] = i; });
+    if (!sl[mySid]) sl[mySid] = ids.length;
+    phase = 'room-started'; $('rStart').disabled = true;
+    send({ t: 'go', laps, slots: sl });
+    slots = sl;
+    beginRace(sl[mySid], laps);
+    hostEndTimer = setTimeout(() => { if (role === 'host') finishRace(); }, 150000);
+  };
+  const press = (el, setter) => {
+    el.addEventListener('pointerdown', e => { setter(true); el.setPointerCapture(e.pointerId); e.preventDefault(); });
+    const up = () => setter(false);
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up);
+  };
+  press($('gasB'), v => { gasDown = v; });
+  press($('brkB'), v => { brkDown = v; });
+  function placeButtons() {
+    const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    $('gasB').style.display = $('brkB').style.display = (touch && phase !== 'menu') ? 'flex' : 'none';
+    $('gasB').style.alignItems = $('brkB').style.alignItems = 'center';
+    $('gasB').style.justifyContent = $('brkB').style.justifyContent = 'center';
+  }
+
+  /* ---------- 루프 ---------- */
+  let last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (phase === 'race' || phase === 'waitEnd' || phase === 'count') {
+      if (car && phase !== 'count' && !car.fin) step(dt);
+      if (car && !car.fin && phase === 'race') {
+        const elapsed = Date.now() - t0;
+        $('hTime').textContent = fmt(elapsed);
+        $('hLap').textContent = '랩 ' + Math.min(laps, car.laps + 1) + '/' + laps;
+      } else if (car && car.fin) {
+        $('hTime').textContent = fmt(car.fin);
+      }
+      const all = [car ? { sid: mySid, pr: car.pr } : null].concat(Object.keys(remote).map(k => ({ sid: k, pr: remote[k].pr })));
+      const list = all.filter(Boolean);
+      const rank = 1 + list.filter(x => x.sid !== mySid && x.pr > (car ? car.pr : 0)).length;
+      $('hudR').textContent = '순위 ' + rank + '/' + Math.max(list.length, Object.keys(racers).length || 1);
+      updateRemotes(dt);
+      if (car && carObj) {
+        carObj.position.set(car.x, 0, car.z); carObj.rotation.y = car.yaw;
+        const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+        const cx = car.x - fx * 14, cz = car.z - fz * 14;
+        camera.position.x += (cx - camera.position.x) * Math.min(1, dt * 6);
+        camera.position.z += (cz - camera.position.z) * Math.min(1, dt * 6);
+        camera.position.y += (9 - camera.position.y) * Math.min(1, dt * 6);
+        camera.lookAt(car.x + fx * 6, 1.5, car.z + fz * 6);
+      }
+    } else {
+      updateRemotes(dt);
+      const t = now / 1000;
+      camera.position.set(Math.cos(t * 0.1) * 260, 120, Math.sin(t * 0.1) * 160);
+      camera.lookAt(0, 0, 0);
+    }
+    renderer.render(scene, camera);
+  }
+
+  /* ---------- 시작 ---------- */
+  SBX.start('racing', (s, u) => {
+    myName = (u && (u.name || u.username)) || '나';
+    if (s && s.best) best = s.best;
+    const bt = Object.keys(best).map(k => k + '바퀴 ' + fmt(best[k])).join(' · ');
+    $('bestTxt').textContent = bt ? '최고 기록: ' + bt : '';
+    SBX.controls([], $('cv'), { jump: false });
+    buildWorld(); resize();
+    requestAnimationFrame(frame);
+    placeButtons();
+    show('scrLobby');
+    if (!SUPA) $('lobMsg').textContent = '방 만들기·참가는 플랫폼 안에서 열면 쓸 수 있어요';
+  });
+})();
+</script>
+</body>
+</html>
