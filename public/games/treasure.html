@@ -53,6 +53,8 @@
   <div style="font-weight:900;font-size:17px">⚙️ 관리자 설정</div>
   <div class="row"><label style="font-weight:800">보물 개수 <input id="tCount" type="number" min="1" max="60" value="10" style="width:80px"></label><label style="font-weight:800">제한 시간(분, 최대 40) <input id="tMin" type="number" min="1" max="40" value="3" style="width:80px"></label></div>
   <div class="row"><label style="font-weight:800"><input type="checkbox" id="cFly"> ✈️ 날기 (Q 위 · E 아래)</label><label style="font-weight:800"><input type="checkbox" id="cNoclip"> 👻 노클립 (맵 밖으로)</label></div>
+  <div class="row"><label style="font-weight:800">난이도 <select id="tDiff" style="font-size:14px;padding:6px;border-radius:8px"><option value="normal">보통</option><option value="hard">어려움</option><option value="hell">완전 어려움</option></select></label></div>
+  <div class="row"><select id="specSel" style="font-size:14px;padding:6px;border-radius:8px;max-width:230px"></select><button class="btn o" id="bSpec">👁️ 관전 시작</button></div>
   <div class="row"><select id="tpSel" style="font-size:14px;padding:6px;border-radius:8px;max-width:230px"></select><button class="btn" id="tpGo">🎯 보물로 이동</button></div>
   <div style="font-size:12px;opacity:.8">보물 개수와 제한 시간은 다음 시작부터 적용돼요.</div>
   <div class="row"><button class="btn x" id="aClose">닫기</button></div>
@@ -79,7 +81,13 @@
   const HOST_NAME = 'kimjiyoo0412';          // 방 만들기와 빨간 보물 표시는 이 계정만
   const MAP_X = 220, MAP_Z = 160, PR = 1.1, SPD = 12;
   const MATCH_MS = 150000, GRAB_R = 2.2, MAX_T = 60, DEF_T = 10;
-  const TIERS = [{ v: 5, w: 0.1 }, { v: 3, w: 0.3 }, { v: 1, w: 0.6 }];   // 금 · 은 · 동
+  const TIERS = [{ v: 5, w: 0.1 }, { v: 3, w: 0.3 }, { v: 1, w: 0.6 }];
+  // 난이도: 금 확률·보물 수·이동 속도를 바꿔요
+  const DIFFS = {
+    normal: { tiers: TIERS, mul: 1, speed: 1 },
+    hard: { tiers: [{ v: 5, w: 0.05 }, { v: 3, w: 0.15 }, { v: 1, w: 0.8 }], mul: 1.2, speed: 0.85 },
+    hell: { tiers: [{ v: 5, w: 0.02 }, { v: 3, w: 0.08 }, { v: 1, w: 0.9 }], mul: 1.5, speed: 0.7 }
+  };   // 금 · 은 · 동
   const RANK_STARS = [5, 3, 2];
   const MAX_MIN = 40;
 
@@ -280,6 +288,7 @@
   let phase = 'menu';         // menu | wait | play | end
   let treasureN = DEF_T;      // 방장이 입력한 보물 개수
   let fly = false, noclip = false;             // 관리자 설정
+  let diff = 'normal', spec = null;
   let matchMs = 180000;                        // 제한 시간 (관리자 설정, 최대 40분)
   const flyHold = { up: false, dn: false };     // 휴대폰 위/아래 버튼
   let pres = {};              // 방 참가자 목록 {sid: {name, av, role}}
@@ -301,7 +310,7 @@
       const x = rnd(-MAP_X + 8, MAP_X - 8), z = rnd(-MAP_Z + 8, MAP_Z - 8);
       if (out.some(t => Math.hypot(t.x - x, t.z - z) < 9) || blockedAt(x, z, 2)) continue;
       const r = Math.random(); let v = 1, acc = 0;
-      for (const T of TIERS) { acc += T.w; if (r < acc) { v = T.v; break; } }
+      for (const T of DIFFS[diff].tiers) { acc += T.w; if (r < acc) { v = T.v; break; } }
       out.push({ id: 'tr' + out.length, x, z, v, got: false, obj: null });
     }
     return out;
@@ -336,7 +345,7 @@
   }
   function setupTreasures(n) {
     treasures.forEach(t => { if (t.obj) scene.remove(t.obj); });
-    treasures = genTreasures(n);
+    treasures = genTreasures(Math.round(n * DIFFS[diff].mul));
     total = left = treasures.length;
     if (isKimji) treasures.forEach(addVis);
   }
@@ -383,7 +392,7 @@
     });
     setupTreasures(treasureN);
     const end = Date.now() + matchMs;
-    sendAll({ t: 'start', ms: matchMs, total: treasures.length });
+    sendAll({ t: 'start', ms: matchMs, total: treasures.length, diff });
     startLocal(end, treasures.length);
     hostPlayers[mySid] = { x: me.x, z: me.z, name: myName, score: 0, cnt: 0, lv: -1 };
     tickN = 0; hostTimer = setInterval(hostTick, 400);
@@ -437,7 +446,7 @@
   function sendAll(p) { if (ch) ch.send({ type: 'broadcast', event: 'g', payload: Object.assign({ sid: mySid }, p) }); }
   function onMsg(d) {
     if (role === 'none') return;
-    if (d.t === 'start') { if (role === 'player' && phase !== 'play') startLocal(Date.now() + (d.ms || MATCH_MS), d.total); }
+    if (d.t === 'start') { if (role === 'player' && phase !== 'play') { diff = d.diff || 'normal'; startLocal(Date.now() + (d.ms || MATCH_MS), d.total); } }
     else if (d.t === 'miss') { if (d.to === mySid) toast('보물이 아직 멀어요. 힌트를 따라가요'); }
     else if (d.t === 'got') onGot(d);
     else if (d.t === 'board') onBoard(d.list || []);
@@ -568,7 +577,7 @@
     const K = SBX.keys || {};
     const flying = isKimji && fly, nc = isKimji && noclip;
     $('flyUp').style.display = $('flyDn').style.display = flying ? 'block' : 'none';
-    if (Math.hypot(inp.x, inp.z) > 0.01) { me.x += inp.x * SPD * dt; me.z += inp.z * SPD * dt; me.r = Math.atan2(inp.x, inp.z); moved = true; }
+    if (Math.hypot(inp.x, inp.z) > 0.01) { me.x += inp.x * SPD * DIFFS[diff].speed * dt; me.z += inp.z * SPD * DIFFS[diff].speed * dt; me.r = Math.atan2(inp.x, inp.z); moved = true; }
     if (flying) { const v = ((K.KeyQ || flyHold.up) ? 1 : 0) - ((K.KeyE || flyHold.dn) ? 1 : 0); me.y = clamp(me.y + v * SPD * dt, 0, 80); if (v) moved = true; } else me.y = 0;
     if (!nc) {
       if (me.y < 3) [me.x, me.z] = resolveObs(me.x, me.z);
@@ -609,12 +618,14 @@
       t.obj.visible = Math.hypot(t.x - me.x, t.z - me.z) < 9;
     });
 
-    // 카메라: 내 캐릭터를 뒤에서 따라가요
+    // 카메라: 내 캐릭터를 뒤에서 따라가요 (관리자는 관전 대상을 따라가요)
+    const tgt = (isKimji && spec && others[spec]) ? others[spec] : me;
     if (!camInit) { camX = me.x; camZ = me.z; camInit = true; }
-    const k = Math.min(1, dt * 8); camX += (me.x - camX) * k; camZ += (me.z - camZ) * k;
+    const k = Math.min(1, dt * 8); camX += (tgt.x - camX) * k; camZ += (tgt.z - camZ) * k;
     const yaw = SBX.yaw || 0;
-    camera.position.set(camX + Math.sin(yaw) * 14, 8 + me.y, camZ + Math.cos(yaw) * 14);
-    camera.lookAt(camX, 1.2 + me.y, camZ);
+    const ty = tgt.y || 0;
+    camera.position.set(camX + Math.sin(yaw) * 14, 8 + ty, camZ + Math.cos(yaw) * 14);
+    camera.lookAt(camX, 1.2 + ty, camZ);
     renderer.render(scene, camera);
     updateHud();
     requestAnimationFrame(frame);
@@ -622,7 +633,7 @@
 
   /* ---------- 관리자 설정 ---------- */
   function openAdmin() {
-    $('tCount').value = treasureN; $('tMin').value = Math.round(matchMs / 60000); $('cFly').checked = fly; $('cNoclip').checked = noclip;
+    $('tCount').value = treasureN; $('tMin').value = Math.round(matchMs / 60000); $('cFly').checked = fly; $('cNoclip').checked = noclip; $('tDiff').value = diff; refreshSpec();
     refreshTp();
     $('lobbyP').classList.remove('on');
     $('admP').classList.add('on');
@@ -658,6 +669,22 @@
   $('bAdm').onclick = openAdmin;
   $('admBtn').onclick = openAdmin;
   $('aClose').onclick = () => { $('admP').classList.remove('on'); if (role === 'none') showLobby(); };
+  $('tDiff').onchange = () => { diff = $('tDiff').value; toast('난이도: ' + $('tDiff').selectedOptions[0].textContent); };
+  function refreshSpec() {
+    const sel = $('specSel'); sel.innerHTML = '';
+    Object.keys(others).forEach(sid => {
+      const o = document.createElement('option'); o.value = sid; o.textContent = (others[sid].obj && others[sid].obj.userData.name) || '참가자'; sel.appendChild(o);
+    });
+    if (!sel.options.length) { const o = document.createElement('option'); o.textContent = '관전할 사람이 없어요'; sel.appendChild(o); }
+    $('bSpec').textContent = spec ? '👁️ 관전 끄기' : '👁️ 관전 시작';
+  }
+  // 관리자 전용 관전: 선택한 참가자의 시점으로 카메라를 따라가요
+  $('bSpec').onclick = () => {
+    if (!isKimji) return;
+    if (spec) { spec = null; toast('관전을 껐어요'); refreshSpec(); return; }
+    const v = $('specSel').value;
+    if (v && others[v]) { spec = v; toast('👁️ 관전: ' + ((others[v].obj && others[v].obj.userData.name) || '참가자')); refreshSpec(); }
+  };
   $('tCount').onchange = () => { treasureN = clamp(parseInt($('tCount').value, 10) || DEF_T, 1, MAX_T); $('tCount').value = treasureN; };
   $('tMin').onchange = () => { const v = clamp(parseInt($('tMin').value, 10) || 3, 1, MAX_MIN); matchMs = v * 60000; $('tMin').value = v; };
   $('cFly').onchange = () => { fly = $('cFly').checked; };
