@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const SBXA = window.SBXA = {
-    on: false, noclip: false, fly: false, speed: false, up: false, down: false, vy: 0,
+    on: false, noclip: false, fly: false, speed: false, god: false, up: false, down: false, vy: 0,
     mult() { return this.on && this.speed ? 2.5 : 1; },
     extra(list) {
       if (!list || !list.length) return;
@@ -43,7 +43,7 @@
     const hold = (label, key) => { const el = mkBtn(label, () => {}); const on = e => { e.preventDefault(); SBXA[key] = true; }, off = () => { SBXA[key] = false; }; el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off); return el; };
     ud.append(hold('▲ 위', 'up'), hold('▼ 아래', 'down'));
     const ex = document.createElement('div'); ex.id = 'sbxa-extra'; ex.style.cssText = 'display:flex;flex-direction:column;gap:6px';
-    p.append(tog('noclip', '🧱 노클립'), tog('fly', '🕊️ 날기'), ud, tog('speed', '⚡ 스피드 ×2.5'), ex);
+    p.append(tog('noclip', '🧱 노클립'), tog('fly', '🕊️ 날기'), ud, tog('speed', '⚡ 스피드 ×2.5'), tog('god', '🛡️ 무적'), ex);
     b.onclick = () => p.classList.toggle('open');
     // 관리자만: 빈 곳을 마우스 왼쪽으로 두 번 클릭하면 🛠️ 버튼이 나타나고 다시 두 번 하면 사라져요
     document.addEventListener('dblclick', e => {

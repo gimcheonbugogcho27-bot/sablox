@@ -2894,6 +2894,7 @@ function useCrucifix() {
   return true;
 }
 function hurt(n, msg, lethalType) {
+  if (window.SBXA && SBXA.god) return; // 관리자 무적 모드
   if (P.dead) return;
   if (lethalType && useCrucifix()) return;
   if (!lethalType && P.shield > 0) { P.shield--; emitFlash('#60a5fa'); SBX.toast('🛡️ 방패가 피해를 막았어요!', '#93c5fd'); refreshHud(); return; }
