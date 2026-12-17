@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🧠 실시간 퀴즈 대결 · SABLOX</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/games/sbxlib.js?v=3"></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;color:#fff;font-family:system-ui,"Pretendard",sans-serif;overflow:hidden;background:radial-gradient(70% 60% at 50% 20%,#25315f,#0b1020 70%)}
+.scr{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;overflow:auto}
+.scr.on{display:flex}
+.card{background:#111a33e6;border:2px solid #ffffff22;border-radius:18px;padding:18px;width:min(94vw,540px);display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:22px}
+button{font:800 16px system-ui,sans-serif;border:0;border-radius:12px;padding:12px 16px;color:#fff;background:#4f46e5;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.45;cursor:default}
+button.g{background:#16a34a} button.r{background:#dc2626} button.x{background:#334155}
+input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padding:10px;background:#1e293b;color:#fff;width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.muted{opacity:.8;font-size:13px}
+.qlist{max-height:28vh;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.qitem{background:#0f172a;border-radius:10px;padding:8px 10px;font-size:14px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.lb{width:100%;display:flex;flex-direction:column;gap:6px}
+.lbr{display:flex;justify-content:space-between;gap:8px;background:#0f172a;border-radius:10px;padding:8px 12px;font-weight:800}
+.lbr.me{outline:2px solid #fde047}
+.tag{font-size:13px;padding:3px 10px;border-radius:999px;background:#ffffff22;font-weight:800}
+#qbar{height:14px;background:#ffffff22;border-radius:8px;overflow:hidden;width:min(94vw,640px)}
+#qbarIn{height:100%;width:100%;background:#fde047}
+#qText{font:900 clamp(18px,4vw,28px)/1.35 system-ui;text-align:center;width:min(94vw,640px);margin:6px 0}
+.topbar{display:flex;justify-content:space-between;align-items:center;width:min(94vw,640px);font-weight:800}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(94vw,640px)}
+.opt{border:0;border-radius:16px;padding:20px 14px;font:900 clamp(16px,3.6vw,24px) system-ui;color:#fff;text-align:left;min-height:88px;display:flex;align-items:center;gap:10px}
+.opt b{font-size:1.3em}
+.opt.k0{background:#e11d48}.opt.k1{background:#2563eb}.opt.k2{background:#ca8a04}.opt.k3{background:#16a34a}
+.opt.ok{outline:6px solid #fff}
+.opt.no{opacity:.3}
+#qMsg{font-weight:900;font-size:clamp(16px,3.6vw,22px);min-height:30px;text-align:center}
+#qBoard{width:min(94vw,640px);display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:14px}
+#qBoard div{background:#0f172a;border-radius:8px;padding:5px 10px;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+
+<!-- 로비 -->
+<div id="scrLobby" class="scr on">
+  <div class="card">
+    <h1>🧠 실시간 퀴즈 대결</h1>
+    <div class="muted">선생님이 문제를 내고, 학생들이 빠르게 맞혀요. 빨리 맞힐수록 점수가 높고, 정답을 맞히면 로벅스를 받아요.</div>
+    <button id="bMake" class="g">🛠️ 방 만들기 (선생님)</button>
+    <div class="row"><input id="inCode" maxlength="4" inputmode="numeric" placeholder="방 코드 4자리" style="flex:1"><button id="bJoin">참가</button></div>
+    <div id="lobMsg" class="muted"></div>
+  </div>
+</div>
+
+<!-- 문제 만들기 (선생님) -->
+<div id="scrEdit" class="scr">
+  <div class="card">
+    <h1>문제 만들기</h1>
+    <input id="eQ" maxlength="120" placeholder="문제를 입력하세요">
+    <div class="row"><input id="eA" maxlength="40" placeholder="① 보기" style="flex:1"><input id="eB" maxlength="40" placeholder="② 보기" style="flex:1"></div>
+    <div class="row"><input id="eC" maxlength="40" placeholder="③ 보기" style="flex:1"><input id="eD" maxlength="40" placeholder="④ 보기" style="flex:1"></div>
+    <div class="row">
+      <label class="muted">정답 <select id="eAns" style="width:auto"><option value="0">①</option><option value="1">②</option><option value="2">③</option><option value="3">④</option></select></label>
+      <label class="muted">제한 시간 <select id="eDur" style="width:auto"><option value="10">10초</option><option value="15" selected>15초</option><option value="20">20초</option></select></label>
+      <button id="eAdd" style="margin-left:auto">➕ 문제 추가</button>
+    </div>
+    <div id="eCount" class="muted">0문제 (최대 20문제)</div>
+    <div id="eList" class="qlist"></div>
+    <div class="row"><button id="eBack" class="x">뒤로</button><button id="eOpen" class="g" style="flex:1">🚪 방 열기</button></div>
+    <div id="eMsg" class="muted"></div>
+  </div>
+</div>
+
+<!-- 대기실 -->
+<div id="scrRoom" class="scr">
+  <div class="card">
+    <h1>대기실</h1>
+    <div class="muted" style="text-align:center">방 코드 (학생들이 이 번호를 입력해요)</div>
+    <div id="rCode" style="font:900 44px system-ui;letter-spacing:.2em;text-align:center"></div>
+    <div id="rCount" class="muted" style="text-align:center"></div>
+    <div id="rPlayers" class="lb" style="max-height:34vh;overflow:auto"></div>
+    <div class="row"><button id="rLeave" class="x">나가기</button><button id="rStart" class="g" style="flex:1">▶ 퀴즈 시작</button></div>
+    <div id="rMsg" class="muted"></div>
+  </div>
+</div>
+
+<!-- 문제 화면 -->
+<div id="scrPlay" class="scr">
+  <div class="topbar"><span id="qInfo"></span><span id="qScore" class="tag"></span></div>
+  <div id="qbar"><div id="qbarIn"></div></div>
+  <div id="qText"></div>
+  <div id="opts" class="opts"></div>
+  <div id="qMsg"></div>
+  <div id="qHost" class="muted"></div>
+  <div id="qBoard"></div>
+  <div class="row" id="hostBtns" style="display:none"><button id="qSkip" class="x">⏭ 지금 정답 공개</button><button id="qEnd" class="r">🏁 여기서 끝내기</button></div>
+</div>
+
+<!-- 최종 순위 -->
+<div id="scrEnd" class="scr">
+  <div class="card">
+    <h1>🏆 최종 순위</h1>
+    <div id="eBoard" class="lb"></div>
+    <div id="eMine" class="muted" style="text-align:center"></div>
+    <button id="endHome" class="g">로비로</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const MARK = ['①', '②', '③', '④'];
+  const SUPA = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; if (c && c.url && c.key) return c; } catch (e) { /* 다른 사이트 */ } return null; })();
+  const mySid = 'q' + Math.random().toString(36).slice(2, 10);
+  const DRAFT_KEY = 'quiz_draft_v1';
+  let sb = null, ch = null, myName = '나', role = 'none', code = '';
+  let players = {}, draft = [], qs = [], started = false;
+  let hostCur = null, hostTimer = null, hostNext = null, hostScores = {};
+  let pl = { i: -1, opts: [], dur: 15, t0: 0, answered: false, ans: -1, live: false, score: 0, cnt: 0, tick: null };
+
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const show = id => ['scrLobby', 'scrEdit', 'scrRoom', 'scrPlay', 'scrEnd'].forEach(s => $(s).classList.toggle('on', s === id));
+  const lobMsg = t => { $('lobMsg').textContent = t; };
+  const editMsg = t => { $('eMsg').textContent = t; };
+  const nameOf = sid => (players[sid] && players[sid].name) || '손님';
+
+  /* ---------- 문제 만들기 ---------- */
+  function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch (e) { /* 저장 불가 */ } }
+  function renderDraft() {
+    $('eCount').textContent = draft.length + '문제 (최대 20문제)';
+    const L = $('eList'); L.innerHTML = '';
+    draft.forEach((q, idx) => {
+      const row = el('div', 'qitem');
+      row.append(el('span', '', (idx + 1) + '. ' + q.text + '  [' + MARK[q.ans] + ' · ' + q.dur + '초]'));
+      const del = el('button', 'r', '삭제'); del.style.padding = '6px 10px';
+      del.onclick = () => { draft.splice(idx, 1); saveDraft(); renderDraft(); };
+      row.append(del); L.append(row);
+    });
+  }
+  $('eAdd').onclick = () => {
+    const text = $('eQ').value.trim();
+    const opts = [$('eA'), $('eB'), $('eC'), $('eD')].map(x => x.value.trim());
+    if (!text) return editMsg('문제를 입력하세요');
+    if (opts.some(o => !o)) return editMsg('보기 4개를 모두 입력하세요');
+    if (draft.length >= 20) return editMsg('최대 20문제까지 만들 수 있어요');
+    draft.push({ text, opts, ans: +$('eAns').value, dur: +$('eDur').value });
+    saveDraft(); renderDraft();
+    $('eQ').value = ''; [$('eA'), $('eB'), $('eC'), $('eD')].forEach(x => { x.value = ''; });
+    editMsg('추가했어요'); $('eQ').focus();
+  };
+  $('bMake').onclick = () => { show('scrEdit'); renderDraft(); editMsg(''); };
+  $('eBack').onclick = () => show('scrLobby');
+  $('eOpen').onclick = () => {
+    if (!draft.length) return editMsg('문제를 1개 이상 추가하세요');
+    createRoom();
+  };
+
+  /* ---------- 방 입장 / 나가기 ---------- */
+  function createRoom() {
+    role = 'host'; code = String(1000 + Math.floor(Math.random() * 9000)); qs = draft.slice(); started = false;
+    openRoom();
+  }
+  function joinRoom() {
+    const c = $('inCode').value.trim();
+    if (!/^\d{4}$/.test(c)) return lobMsg('방 코드 4자리를 입력하세요');
+    role = 'player'; code = c; openRoom();
+  }
+  function openRoom() {
+    $('rCode').textContent = code;
+    $('rStart').style.display = role === 'host' ? '' : 'none';
+    $('rMsg').textContent = '';
+    show('scrRoom');
+    joinChannel();
+  }
+  function joinChannel() {
+    if (!SUPA || !window.supabase) { $('rMsg').textContent = '온라인은 플랫폼 안에서 열면 쓸 수 있어요'; return; }
+    if (!sb) sb = window.supabase.createClient(SUPA.url, SUPA.key, { realtime: { params: { eventsPerSecond: 30 } } });
+    ch = sb.channel('quiz-' + code, { config: { presence: { key: mySid }, broadcast: { self: false } } });
+    ch.on('presence', { event: 'sync' }, onSync);
+    ch.on('broadcast', { event: 'm' }, ({ payload }) => onMsg(payload || {}));
+    ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ sid: mySid, name: myName, role }); });
+  }
+  function onSync() {
+    if (!ch) return;
+    const st = ch.presenceState(); players = {};
+    Object.keys(st).forEach(k => { const a = st[k]; players[k] = a[a.length - 1]; });
+    if (role === 'player' && !Object.values(players).some(p => p.role === 'host')) { leaveRoom('방장이 나가서 방이 닫혔어요'); return; }
+    renderRoom();
+    if (role === 'host') updateCount();
+  }
+  function renderRoom() {
+    const L = $('rPlayers'); L.innerHTML = '';
+    const arr = Object.values(players).sort((a, b) => (a.role === 'host' ? -1 : 0) - (b.role === 'host' ? -1 : 0));
+    arr.forEach(p => {
+      const row = el('div', 'lbr' + (p.sid === mySid ? ' me' : ''));
+      row.append(el('span', '', p.name || '손님'), el('span', 'tag', p.role === 'host' ? '선생님' : '학생'));
+      L.append(row);
+    });
+    $('rCount').textContent = '참가 학생 ' + arr.filter(p => p.role === 'player').length + '명 (지금 ' + arr.length + '명)';
+  }
+  function leaveRoom(msg) {
+    clearTimeout(hostTimer); clearTimeout(hostNext); clearInterval(pl.tick);
+    pl.live = false; hostCur = null; hostScores = {}; started = false;
+    if (ch) { try { sb.removeChannel(ch); } catch (e) { /* 무시 */ } }
+    ch = null; role = 'none'; players = {};
+    show('scrLobby'); lobMsg(msg || '');
+  }
+  $('bJoin').onclick = joinRoom;
+  $('rLeave').onclick = () => leaveRoom('');
+  $('endHome').onclick = () => leaveRoom('');
+  $('inCode').onkeydown = e => { if (e.key === 'Enter') joinRoom(); };
+
+  /* ---------- 메시지 처리 ---------- */
+  function send(p) { if (ch) ch.send({ type: 'broadcast', event: 'm', payload: p }); }
+  function onMsg(p) {
+    if (p.t === 's') { if (role === 'player') $('rMsg').textContent = '곧 시작해요! 문제 ' + p.n + '개'; }
+    else if (p.t === 'q') { if (role === 'player') enterPlay(p.i, p.text, p.opts, p.dur, p.n); }
+    else if (p.t === 'a') { if (role === 'host') onAnswer(p); }
+    else if (p.t === 'r') { if (role === 'player') showResult(p.ans, p.got || {}, p.board || []); }
+    else if (p.t === 'e') { if (role === 'player') showEnd(p.board || []); }
+  }
+
+  /* ---------- 선생님(방장) 진행 ---------- */
+  $('rStart').onclick = () => {
+    if (role !== 'host' || started || !qs.length) return;
+    started = true;
+    send({ t: 's', n: qs.length });
+    $('rMsg').textContent = '잠시 후 시작해요';
+    hostNext = setTimeout(() => hostAsk(0), 2000);
+  };
+  function hostAsk(i) {
+    if (role !== 'host' || !ch) return;
+    if (i >= qs.length) return hostEnd();
+    const q = qs[i];
+    hostCur = { i, q, ans: {}, done: false };
+    send({ t: 'q', i, text: q.text, opts: q.opts, dur: q.dur, n: qs.length });
+    enterPlay(i, q.text, q.opts, q.dur, qs.length);
+    clearTimeout(hostTimer); hostTimer = setTimeout(hostReveal, q.dur * 1000 + 400);
+    updateCount();
+  }
+  function onAnswer(p) {
+    if (!hostCur || hostCur.done || p.i !== hostCur.i || hostCur.ans[p.sid]) return;
+    const ms = Math.max(0, Math.min(+p.ms || 0, hostCur.q.dur * 1000));
+    hostCur.ans[p.sid] = { c: +p.c, ms };
+    updateCount();
+  }
+  function updateCount() {
+    if (role !== 'host' || !hostCur || hostCur.done) return;
+    const n = Object.keys(hostCur.ans).length, tot = Object.keys(players).length;
+    $('qHost').textContent = '👥 ' + n + '/' + tot + '명 답함';
+    if (tot > 0 && n >= tot) setTimeout(hostReveal, 700);
+  }
+  function hostReveal() {
+    if (role !== 'host' || !hostCur || hostCur.done) return;
+    hostCur.done = true; clearTimeout(hostTimer);
+    const { i, q } = hostCur, got = {};
+    Object.keys(hostCur.ans).forEach(sid => {
+      const a = hostCur.ans[sid];
+      if (a.c !== q.ans) return;
+      const pts = Math.round(500 + 500 * Math.max(0, 1 - a.ms / (q.dur * 1000)));
+      got[sid] = pts;
+      const s = hostScores[sid] || (hostScores[sid] = { score: 0, cnt: 0 });
+      s.score += pts; s.cnt += 1;
+    });
+    const board = topBoard();
+    send({ t: 'r', i, ans: q.ans, got, board });
+    showResult(q.ans, got, board);
+    clearTimeout(hostNext);
+    hostNext = setTimeout(() => hostAsk(i + 1), 4500);
+  }
+  function hostEnd() {
+    clearTimeout(hostNext); clearTimeout(hostTimer);
+    const board = topBoard();
+    send({ t: 'e', board });
+    showEnd(board);
+  }
+  $('qSkip').onclick = () => { if (role === 'host') hostReveal(); };
+  $('qEnd').onclick = () => { if (role === 'host' && hostCur) { clearTimeout(hostNext); hostEnd(); } };
+  function topBoard() {
+    const ids = new Set(Object.keys(players));
+    Object.keys(hostScores).forEach(k => ids.add(k));
+    const arr = [...ids].map(sid => {
+      const s = hostScores[sid] || { score: 0, cnt: 0 };
+      return { sid, name: nameOf(sid), score: s.score, cnt: s.cnt };
+    });
+    arr.sort((a, b) => b.score - a.score || b.cnt - a.cnt || a.name.localeCompare(b.name));
+    return arr;
+  }
+
+  /* ---------- 문제 화면 (선생님과 학생 공통) ---------- */
+  function enterPlay(i, text, opts, dur, n) {
+    show('scrPlay');
+    clearTimeout(hostNext);
+    pl.i = i; pl.opts = opts; pl.dur = dur; pl.t0 = Date.now(); pl.answered = false; pl.ans = -1; pl.live = true;
+    $('qInfo').textContent = '문제 ' + (i + 1) + (n ? ' / ' + n : '');
+    $('qScore').textContent = '내 점수 ' + pl.score;
+    $('qText').textContent = text;
+    $('qMsg').textContent = '';
+    $('qBoard').innerHTML = '';
+    $('qHost').textContent = '';
+    const box = $('opts'); box.innerHTML = '';
+    opts.forEach((o, k) => {
+      const b = el('button', 'opt k' + k);
+      b.append(el('b', '', MARK[k]), el('span', '', o));
+      b.onclick = () => answer(k);
+      box.append(b);
+    });
+    $('hostBtns').style.display = role === 'host' ? 'flex' : 'none';
+    clearInterval(pl.tick); pl.tick = setInterval(tickBar, 100); tickBar();
+    if (role === 'host') updateCount();
+  }
+  function tickBar() {
+    const total = pl.dur * 1000, left = Math.max(0, total - (Date.now() - pl.t0));
+    $('qbarIn').style.width = (left / total * 100) + '%';
+    if (left <= 0 && pl.live) {
+      clearInterval(pl.tick); pl.live = false; setButtonsDisabled(true);
+      $('qMsg').textContent = pl.answered ? '제출 완료! 결과를 기다려요' : '시간 종료!';
+    }
+  }
+  function setButtonsDisabled(v) { [...$('opts').children].forEach(b => { b.disabled = v; }); }
+  function answer(k) {
+    if (pl.answered || !pl.live) return;
+    pl.answered = true; pl.ans = k; setButtonsDisabled(true);
+    const ms = Math.max(0, Date.now() - pl.t0);
+    $('qMsg').textContent = '제출! 결과를 기다려요…';
+    if (role === 'host') { if (hostCur && !hostCur.done) { hostCur.ans[mySid] = { c: k, ms }; updateCount(); } }
+    else send({ t: 'a', i: pl.i, sid: mySid, c: k, ms });
+  }
+  function showResult(ans, got, board) {
+    pl.live = false; clearInterval(pl.tick);
+    $('qbarIn').style.width = '0%';
+    [...$('opts').children].forEach((b, k) => { b.disabled = true; b.classList.add(k === ans ? 'ok' : 'no'); });
+    const pts = got[mySid] || 0;
+    if (pts > 0) {
+      pl.score += pts; pl.cnt += 1;
+      $('qMsg').textContent = '🎉 정답! +' + pts + '점 · 로벅스 +2';
+      try { SBX.award(2); } catch (e) { /* 무시 */ }
+    } else if (pl.ans < 0) {
+      $('qMsg').textContent = '⏰ 시간 안에 답하지 않았어요';
+    } else {
+      $('qMsg').textContent = '❌ 아쉬워요! 정답은 ' + MARK[ans] + ' ' + (pl.opts[ans] || '');
+    }
+    $('qScore').textContent = '내 점수 ' + pl.score;
+    const B = $('qBoard'); B.innerHTML = '';
+    board.slice(0, 5).forEach((r, k) => {
+      const row = el('div', '', (k + 1) + '위 ' + r.name);
+      row.append(el('span', '', r.score + '점'));
+      B.append(row);
+    });
+  }
+  function showEnd(board) {
+    clearInterval(pl.tick); pl.live = false; clearTimeout(hostNext); clearTimeout(hostTimer);
+    show('scrEnd');
+    const L = $('eBoard'); L.innerHTML = '';
+    board.slice(0, 30).forEach((r, k) => {
+      const row = el('div', 'lbr' + (r.sid === mySid ? ' me' : ''));
+      row.append(el('span', '', (k < 3 ? ['🥇', '🥈', '🥉'][k] + ' ' : '') + (k + 1) + '위 ' + r.name), el('span', '', r.score + '점 · ' + r.cnt + '문제'));
+      L.append(row);
+    });
+    const me = board.findIndex(r => r.sid === mySid);
+    $('eMine').textContent = me >= 0 ? '내 순위 ' + (me + 1) + '위 · ' + board[me].score + '점' : '';
+    if (role === 'host') $('endHome').textContent = '로비로 (방 닫기)';
+  }
+
+  /* ---------- 시작 ---------- */
+  SBX.start('quiz', (s, u) => {
+    myName = (u && (u.name || u.username)) || '나';
+    try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]') || []; } catch (e) { draft = []; }
+    renderDraft();
+    show('scrLobby');
+    if (!SUPA) lobMsg('온라인은 플랫폼 안에서 열면 쓸 수 있어요');
+  });
+})();
+</script>
+</body>
+</html>
