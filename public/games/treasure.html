@@ -294,7 +294,7 @@
   let phase = 'menu';         // menu | wait | play | end
   let treasureN = DEF_T;      // 방장이 입력한 보물 개수
   let fly = false, noclip = false;             // 관리자 설정
-  let diff = 'normal', spec = null, firstName = '';
+  let diff = 'normal', spec = null, firstName = '', finds = [];
   let matchMs = 180000;                        // 제한 시간 (관리자 설정, 최대 40분)
   const flyHold = { up: false, dn: false };     // 휴대폰 위/아래 버튼
   let pres = {};              // 방 참가자 목록 {sid: {name, av, role}}
@@ -415,7 +415,7 @@
 
   /* ---------- 공통 로직 ---------- */
   function startLocal(end, n) {
-    phase = 'play'; endAt = end; total = n; left = n; myScore = 0; myCnt = 0; board = []; firstName = '';
+    phase = 'play'; endAt = end; total = n; left = n; myScore = 0; myCnt = 0; board = []; firstName = ''; finds = [];
     if (role !== 'none') {
       for (let i = 0; i < 80; i++) { me.x = rnd(-MAP_X + 10, MAP_X - 10); me.z = rnd(-MAP_Z + 10, MAP_Z - 10); if (!blockedAt(me.x, me.z, 1)) break; }
       lastPos = 0;
@@ -426,6 +426,7 @@
   function onGot(d) {
     left = d.left;
     if (!firstName) firstName = d.name || '참가자';
+    finds.push({ name: d.name || '참가자', v: d.v });
     if (d.sid === mySid) { myScore += d.v; myCnt++; toast('🪙 보물 +' + d.v + '점!'); }
     updateHud();
   }
@@ -574,6 +575,18 @@
       const b = document.createElement('span'); b.textContent = (p.cnt || 0) + '개 · ' + (p.score || 0) + '점';
       row.appendChild(a); row.appendChild(b); box.appendChild(row);
     });
+    if (finds.length) {
+      const sep = document.createElement('div'); sep.className = 'rt'; sep.style.marginTop = '6px';
+      sep.textContent = '🪙 찾은 순서';
+      box.appendChild(sep);
+      finds.slice(-5).forEach((f, i, arr) => {
+        const row = document.createElement('div'); row.className = 'rr';
+        const n = finds.length - arr.length + i + 1;
+        const a = document.createElement('span'); a.textContent = '#' + n + ' ' + f.name;
+        const b = document.createElement('span'); b.textContent = '+' + f.v + '점';
+        row.appendChild(a); row.appendChild(b); box.appendChild(row);
+      });
+    }
     box.style.display = 'block';
   }
 
