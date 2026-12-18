@@ -63,6 +63,7 @@
 
 <div id="game" style="display:none">
   <div id="info"></div>
+<div id="winp" style="text-align:center;font-size:14px;min-height:20px;padding:2px 8px"></div>
   <div id="board"></div>
   <div id="moves"></div>
   <div class="row" style="justify-content:center;margin-top:8px">
@@ -133,6 +134,7 @@
     if (mode === 'online' && code) info += ' · 방 ' + code;
     $('info').textContent = info;
     $('btnResign').style.display = started && !over ? '' : 'none';
+    updWin();
     autoSchedule();
   }
 
@@ -398,8 +400,11 @@
     return sfInitP;
   }
   // 현재 국면에서 엔진이 고른 수(UCI 문자열, 예: e2e4q)를 돌려줘요
+  let sfQ = Promise.resolve();
+  // 엔진은 한 번에 한 계산만 하도록 줄을 세워요 (수 계산과 승률 계산이 섞이지 않게)
+  function sfQueue(fn) { const r = sfQ.then(() => sfInit()).then(fn); sfQ = r.catch(() => {}); return r; }
   function sfBest(fen, ms) {
-    return sfInit().then(() => new Promise(res => {
+    return sfQueue(() => new Promise(res => {
       let done = false;
       const h = e => {
         const l = String(e.data);
@@ -417,6 +422,38 @@
         res(null);
       }, ms + 6000);
     }));
+  }
+  // 스톡피시 19로 현재 국면의 평가값(흰 기준이 아니라 둘 차례 기준 센티폰)을 구해요
+  function sfEval(fen, ms) {
+    return sfQueue(() => new Promise(res => {
+      let last = null, done = false;
+      const h = e => {
+        const l = String(e.data);
+        const m = l.match(/score (cp|mate) (-?\d+)/);
+        if (m) last = m[1] === 'cp' ? +m[2] : (+m[2] > 0 ? 1 : -1) * 10000;
+        if (!done && l.startsWith('bestmove')) { done = true; sfWorker.removeEventListener('message', h); res(last); }
+      };
+      sfWorker.addEventListener('message', h);
+      sfWorker.postMessage('position fen ' + fen);
+      sfWorker.postMessage('go movetime ' + ms);
+      setTimeout(() => { if (!done) { try { sfWorker && sfWorker.postMessage('stop'); } catch (e) {} } }, ms + 300);
+    })).catch(() => null);
+  }
+  // 승률(0~100): 센티폰 점수를 체스닷컴식 로지스틱으로 바꿔요
+  const winPct = cp => 100 / (1 + Math.pow(10, -cp / 400));
+  let winT = null;
+  function updWin() {
+    const el = $('winp');
+    if (!game || !started || over) { el.textContent = ''; clearTimeout(winT); return; }
+    const fen = game.fen(), mine = myColor;
+    clearTimeout(winT);
+    winT = setTimeout(async () => {
+      const v = await sfEval(fen, 700);
+      if (v === null || game.fen() !== fen) return;
+      const whitePov = game.turn() === 'w' ? v : -v;
+      const mv = mine === 'w' ? whitePov : -whitePov;
+      el.textContent = '📊 나의 승률 약 ' + Math.round(winPct(mv)) + '% (스톡피시 19 예측)';
+    }, 250);
   }
   const uciToMove = (uci) => game.moves({ verbose: true }).find(x => x.from + x.to + (x.promotion || '') === uci) || null;
   const AUTO_MS = 5000, HINT_MS = 3000;
