@@ -534,12 +534,14 @@ function step(dt){
  const playing=!!(ADM.rt&&ADM.rt.i<TOWER_ROUTE.length);
  if(playing){
   const S=ADM.rt,[act,key,arg]=TOWER_ROUTE[S.i];
-  if(!S.started){S.started=true;S.t0=time;if(act==='down'||act==='until'||act==='to')S.held[key]=true;else if(act==='up')S.held[key]=false;else if(act==='tap')P.jb=.14}
+  if(!S.started){S.started=true;S.t0=time;if(act==='down'||act==='until'||act==='to'||act==='jump')S.held[key]=true;else if(act==='up')S.held[key]=false;else if(act==='tap')P.jb=.14}
   // until: 목표 위치(여기선 z)에 닿을 때까지 누르고, 6초가 지나도 못 닿으면 넘어가요
   // to: 위치 기준 — D/A는 x, S/W는 z 좌표가 값에 닿을 때까지 누르고 6초가 지나면 넘어가요
   const ax=(key==='KeyD'||key==='KeyA')?P.x:P.z,dir=(key==='KeyD'||key==='KeyS')?1:-1;
-  const done=act==='to'?(dir*(ax-arg)>=0||time-S.t0>6):act==='until'?(P.z<=arg||time-S.t0>6):(time-S.t0>=arg);
-  if(done){if(act==='until'||act==='to')S.held[key]=false;S.i++;S.started=false;if(S.i>=TOWER_ROUTE.length)S.held={}}
+  // jump: 키를 누른 채 지정 좌표를 지나면 점프하고, 착지하면 넘어가요
+  if(act==='jump'){if(!S.jumped&&P.on&&dir*(ax-arg)>=0){P.jb=.14;S.jumped=true;S.jt=time}}
+  const done=act==='jump'?((S.jumped&&P.on&&time-S.jt>.25)||time-S.t0>6):act==='to'?(dir*(ax-arg)>=0||time-S.t0>6):act==='until'?(P.z<=arg||time-S.t0>6):(time-S.t0>=arg);
+  if(done){if(act==='until'||act==='to'||act==='jump')S.held[key]=false;S.i++;S.started=false;S.jumped=false;if(S.i>=TOWER_ROUTE.length)S.held={}}
  }
  if(ADM.on&&ADM.auto&&!ADM.fly&&!playing){
   if(!ADM.pt||time-ADM.pt>.4){
