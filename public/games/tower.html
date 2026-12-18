@@ -387,8 +387,10 @@ function autoBlocked(a,b,y){
  return false;
 }
 function autoEdge(a,b){
- const dy=b.y1-a.y1; if(dy>2.3||dy<-7)return false;
- const g=autoGap(a,b); if(g>2.2)return false;
+ // 점프대 위에서는 훨씬 높이·멀리 뛰어요 (발사 높이는 약 4칸)
+ const pad=a.pad>0;
+ const dy=b.y1-a.y1; if(dy>(pad?3.4:2.3)||dy<-7)return false;
+ const g=autoGap(a,b); if(g>(pad?5.5:2.2))return false;
  if(g<=.05&&Math.abs(dy)<=.35)return !autoBlocked(a,b,a.y1+.01);
  return !autoBlocked(a,b,a.y1+.35);
 }
@@ -403,11 +405,45 @@ function autoSolidUnder(){
  }
  return best;
 }
-function autoPath(start){
+// 발판 위에 바닥에 붙은 낮은 용암 줄이 있으면 그 줄을 사이에 두고 발판을 둘로 나눠요 (줄을 건너뛰는 점프 경로가 생기도록)
+function autoSplitNodes(){
+ const out=[];
+ for(const s of solids){
+  let pieces=[{x0:s.x0,x1:s.x1,z0:s.z0,z1:s.z1}];
+  for(const k of kills){
+   if(!(k.y1<=s.y1+.5&&k.y0>=s.y1-.1))continue;   // 바닥에 붙은 낮은 용암만
+   const next=[];
+   for(const r of pieces){
+    const ox0=Math.max(r.x0,k.x0),ox1=Math.min(r.x1,k.x1),oz0=Math.max(r.z0,k.z0),oz1=Math.min(r.z1,k.z1);
+    if(ox1-ox0<.05||oz1-oz0<.05){next.push(r);continue}
+    if(ox0-r.x0>.3)next.push({x0:r.x0,x1:ox0,z0:r.z0,z1:r.z1});
+    if(r.x1-ox1>.3)next.push({x0:ox1,x1:r.x1,z0:r.z0,z1:r.z1});
+    if(oz0-r.z0>.3)next.push({x0:ox0,x1:ox1,z0:r.z0,z1:oz0});
+    if(r.z1-oz1>.3)next.push({x0:ox0,x1:ox1,z0:oz1,z1:r.z1});
+   }
+   pieces=next;
+  }
+  for(const r of pieces)out.push({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,y0:s.y0,y1:s.y1,pad:s.pad||0,src:s});
+ }
+ return out;
+}
+function autoNodeUnder(nodes){
+ let best=null,by=-1e9;
+ for(const n of nodes){
+  if(n.y1>P.y+.35)continue;
+  if(P.x<n.x0-.05||P.x>n.x1+.05||P.z<n.z0-.05||P.z>n.z1+.05)continue;
+  if(n.y1>by){by=n.y1;best=n}
+ }
+ return best;
+}
+function autoPath(){
+ const nodes=autoSplitNodes();
+ const start=autoNodeUnder(nodes);
+ if(!start)return [];
  const prev=new Map([[start,null]]),q=[start],bad=new Map();
  for(let i=0;i<q.length;i++){
   const a=q[i];
-  for(const b of solids){ if(prev.has(b)||!autoEdge(a,b))continue; if(!bad.has(b))bad.set(b,autoBad(b)); if(bad.get(b))continue; prev.set(b,a); q.push(b) }
+  for(const b of nodes){ if(prev.has(b)||!autoEdge(a,b))continue; if(!bad.has(b))bad.set(b,autoBad(b)); if(bad.get(b))continue; prev.set(b,a); q.push(b) }
  }
  let goal=start; for(const n of q) if(n.y1>goal.y1) goal=n;
  const path=[]; for(let n=goal;n;n=prev.get(n)) path.unshift(n);
@@ -433,12 +469,10 @@ function step(dt){
  if(ADM.on&&ADM.auto&&!ADM.fly){
   if(!ADM.pt||time-ADM.pt>.4){
    ADM.pt=time;
-   const st=(P.on&&P.ground&&solids.includes(P.ground))?P.ground:autoSolidUnder();
-   ADM.path=st?autoPath(st):[];
+   ADM.path=autoPath();
   }
   const path=ADM.path||[];
-  const cur=(P.on&&P.ground)||null;
-  const idx=path.indexOf(cur);
+  const idx=P.on&&P.ground?path.findIndex(n=>n.src===P.ground&&P.x>=n.x0-.05&&P.x<=n.x1+.05&&P.z>=n.z0-.05&&P.z<=n.z1+.05):-1;
   // 지금 서 있는 발판 다음에, 아직 올라가 있지 않은 첫 발판을 목표로 해요
   const inside=n=>P.x>n.x0-.1&&P.x<n.x1+.1&&P.z>n.z0-.1&&P.z<n.z1+.1;
   let nxt=null; for(let q=(idx>=0?idx:0)+1;q<path.length;q++){ if(!inside(path[q])){nxt=path[q];break} }
