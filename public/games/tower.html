@@ -390,7 +390,7 @@ function autoEdge(a,b){
  // 점프대 위에서는 훨씬 높이·멀리 뛰어요 (발사 높이는 약 4칸)
  const pad=a.pad>0;
  const dy=b.y1-a.y1; if(dy>(pad?3.4:2.3)||dy<-7)return false;
- const g=autoGap(a,b); if(g>(pad?5.5:2.2))return false;
+ const g=autoGap(a,b); if(g>(pad?8.5:2.2))return false;
  if(g<=.05&&Math.abs(dy)<=.35)return !autoBlocked(a,b,a.y1+.01);
  return !autoBlocked(a,b,a.y1+.35);
 }
@@ -405,10 +405,10 @@ function autoSolidUnder(){
  }
  return best;
 }
-// 발판 위에 바닥에 붙은 낮은 용암 줄이 있으면 그 줄을 사이에 두고 발판을 둘로 나눠요 (줄을 건너뛰는 점프 경로가 생기도록)
-function autoSplitNodes(){
+// 발판 위에 바닥에 붙은 낮은 용암 줄이 있으면 그 줄을 사이에 두고 발판을 둘로 나눠요
+function autoSplitNodes(list){
  const out=[];
- for(const s of solids){
+ for(const s of list){
   let pieces=[{x0:s.x0,x1:s.x1,z0:s.z0,z1:s.z1}];
   for(const k of kills){
    if(!(k.y1<=s.y1+.5&&k.y0>=s.y1-.1))continue;   // 바닥에 붙은 낮은 용암만
@@ -436,18 +436,76 @@ function autoNodeUnder(nodes){
  }
  return best;
 }
-function autoPath(){
- const nodes=autoSplitNodes();
- const start=autoNodeUnder(nodes);
- if(!start)return [];
- const prev=new Map([[start,null]]),q=[start],bad=new Map();
- for(let i=0;i<q.length;i++){
-  const a=q[i];
-  for(const b of nodes){ if(prev.has(b)||!autoEdge(a,b))continue; if(!bad.has(b))bad.set(b,autoBad(b)); if(bad.get(b))continue; prev.set(b,a); q.push(b) }
+// 계획용 그래프: 고정 발판 + 사라지는 블록 + 떨어지는 블록 (시간에 따라 있다 없다 해요)
+const TK=.25,HZ=40;   // 0.25초 단위로 최대 10초 앞까지 계획
+let autoG=null;
+function autoGraph(){
+ if(autoG&&time-autoG.t<3)return autoG;
+ const set=new Set([...solids,...vanishes.map(v=>v.b),...fallers.map(f=>f.b)]);
+ autoG={t:time,nodes:autoSplitNodes([...set]),nb:new Map()};
+ return autoG;
+}
+// 사라지는 블록은 step()과 같은 주기로 켜지고 꺼져요
+function autoOnAt(v,t){return ((t+v.ph)%v.per)/v.per<.62}
+function autoAvail(n,t){
+ for(const v of vanishes)if(v.b===n.src)return autoOnAt(v,t);
+ for(const f of fallers)if(f.b===n.src)return f.st===0;
+ return true;
+}
+// 발판에서 다른 발판으로 가는 길: [대상 번호, 걸리는 틱 수]
+function autoNeighbors(G,ai){
+ let L=G.nb.get(ai);
+ if(L)return L;
+ const a=G.nodes[ai]; L=[];
+ G.nodes.forEach((b,bi)=>{
+  if(bi===ai)return;
+  const dy=b.y1-a.y1; if(dy>(a.pad>0?3.4:2.3)||dy<-7)return;
+  if(autoBad(b))return;   // 위에 올라서면 용암·킬에 닿는 발판은 건너뛰어요
+  if(!autoEdge(a,b))return;
+  const g=autoGap(a,b);
+  const travel=Math.max(.35,g/SPD*1.05+(dy>.3?.75:0)+(a.pad>0?.4:0));
+  L.push([bi,Math.max(1,Math.ceil(travel/TK))]);
+ });
+ // 사다리: 아래 발판에서 사다리로 올라가 위 발판까지 갈 수 있어요 (사다리 위에서는 움직이면 7.5로 올라가요)
+ const rd=(n,c)=>{const cx=(c.x0+c.x1)/2,cz=(c.z0+c.z1)/2;const dx=Math.max(n.x0-cx,0,cx-n.x1),dz=Math.max(n.z0-cz,0,cz-n.z1);return Math.hypot(dx,dz)};
+ for(const c of climbs){
+  if(rd(a,c)>1.2||Math.abs(a.y1-c.y0)>.4||a.src===c)continue;
+  G.nodes.forEach((b,bi)=>{
+   if(bi===ai||b.src===c||rd(b,c)>1.2)return;
+   if(b.y1<=c.y0+.5||b.y1>c.y1+.1)return;
+   const travel=Math.max(.6,(b.y1-a.y1)/7.5+.6);
+   L.push([bi,Math.max(1,Math.ceil(travel/TK))]);
+  });
  }
- let goal=start; for(const n of q) if(n.y1>goal.y1) goal=n;
- const path=[]; for(let n=goal;n;n=prev.get(n)) path.unshift(n);
- return path;
+ G.nb.set(ai,L);
+ return L;
+}
+// 시간을 따라가며 찾는 길찾기: 가장 높이 갈 수 있는 곳을 목표로, 기다릴 시간도 함께 돌려줘요
+function autoPlan(){
+ const G=autoGraph(),nodes=G.nodes;
+ const s0=autoNodeUnder(nodes); if(!s0)return {next:null,wait:0};
+ const si=nodes.indexOf(s0);
+ const W=HZ+1,key=(a,t)=>a*W+t;
+ const par=new Map([[key(si,0),null]]),q=[[si,0]];
+ let bestK=key(si,0),bestY=s0.y1,bestT=0;
+ for(let qi=0;qi<q.length;qi++){
+  const [a,t]=q[qi];
+  const an=nodes[a];
+  if(an.y1>bestY+.05||(Math.abs(an.y1-bestY)<=.05&&t<bestT)){bestY=an.y1;bestT=t;bestK=key(a,t)}
+  if(t>=HZ)continue;
+  const push=(b,tt)=>{const k=key(b,tt);if(!par.has(k)){par.set(k,key(a,t));q.push([b,tt])}};
+  if(autoAvail(an,time+(t+1)*TK))push(a,t+1);          // 가만히 기다리기
+  for(const [b,dt] of autoNeighbors(G,a)){
+   const tt=t+dt; if(tt>HZ)continue;
+   if(!autoAvail(nodes[b],time+tt*TK))continue;
+   push(b,tt);
+  }
+ }
+ const seq=[];for(let k=bestK;k!=null;k=par.get(k))seq.push(k);seq.reverse();
+ let j=0; while(j<seq.length&&Math.floor(seq[j]/W)===si)j++;
+ if(j>=seq.length)return {next:null,wait:0};
+ const tDep=seq[j-1]%W;
+ return {next:nodes[Math.floor(seq[j]/W)],wait:tDep*TK};
 }
 function step(dt){
  time+=dt;
@@ -469,17 +527,16 @@ function step(dt){
  if(ADM.on&&ADM.auto&&!ADM.fly){
   if(!ADM.pt||time-ADM.pt>.4){
    ADM.pt=time;
-   ADM.path=autoPath();
+   ADM.plan=autoPlan();
   }
-  const path=ADM.path||[];
-  const idx=P.on&&P.ground?path.findIndex(n=>n.src===P.ground&&P.x>=n.x0-.05&&P.x<=n.x1+.05&&P.z>=n.z0-.05&&P.z<=n.z1+.05):-1;
-  // 지금 서 있는 발판 다음에, 아직 올라가 있지 않은 첫 발판을 목표로 해요
-  const inside=n=>P.x>n.x0-.1&&P.x<n.x1+.1&&P.z>n.z0-.1&&P.z<n.z1+.1;
-  let nxt=null; for(let q=(idx>=0?idx:0)+1;q<path.length;q++){ if(!inside(path[q])){nxt=path[q];break} }
+  const pl=ADM.plan||{next:null,wait:0};
+  const nxt=pl.next;
+  const waiting=pl.wait>.05;   // 다음 발판이 아직 열리지 않았으면 기다려요
   if(nxt){
+   if(waiting){ix=0;iz=0}
    const ax=clampN(P.x,nxt.x0+.15,nxt.x1-.15),az=clampN(P.z,nxt.z0+.15,nxt.z1-.15);
    const dx=ax-P.x,dz=az-P.z,d=Math.hypot(dx,dz);
-   if(d>.02){
+   if(d>.02&&!waiting){
     const wx=dx/d,wz=dz/d;
     // 카메라 회전을 거꾸로 적용해서 월드 방향을 입력 방향으로 바꿔요
     const sy0=Math.sin(cam.yaw),cy0=Math.cos(cam.yaw);
@@ -487,8 +544,8 @@ function step(dt){
     // 바로 앞에 낮은 가시·용암 줄이 있으면 뛰어 넘어요
     if(P.on){for(let f=1.2;f<=2.6;f+=.35){const ahx=P.x+wx*f,ahz=P.z+wz*f;if(kills.some(k=>k.y1<=P.y+.5&&ahx>k.x0-RAD&&ahx<k.x1+RAD&&ahz>k.z0-RAD&&ahz<k.z1+RAD)){P.jb=.14;break}}}
    }
-   if(P.on&&nxt.y1>P.y+.3&&d<1.4)P.jb=.14;
-   if(ADM.px===undefined||Math.hypot(P.x-ADM.px,P.z-ADM.pz)>.12){ADM.px=P.x;ADM.pz=P.z;ADM.stuck=0}else{ADM.stuck=(ADM.stuck||0)+dt;if(ADM.stuck>.45&&P.on){P.jb=.14;ADM.stuck=0}}
+   if(!waiting&&P.on&&nxt.y1>P.y+.3&&d<1.4)P.jb=.14;
+   if(ADM.px===undefined||Math.hypot(P.x-ADM.px,P.z-ADM.pz)>.12){ADM.px=P.x;ADM.pz=P.z;ADM.stuck=0}else{ADM.stuck=(ADM.stuck||0)+dt;if(ADM.stuck>.45&&P.on&&!waiting){P.jb=.14;ADM.stuck=0}}
   }
  }
  if(keys.KeyQ)cam.yaw+=dt*2.2;if(keys.KeyE)cam.yaw-=dt*2.2;
