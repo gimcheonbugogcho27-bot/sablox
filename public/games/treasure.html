@@ -9,6 +9,10 @@
 <script src="/games/sbxlib.js?v=3"></script>
 <script src="/js/avatar-items.js?v=9"></script>
 <style>
+  #rank{position:absolute;left:8px;top:48px;z-index:8;background:#0f172acc;border-radius:12px;padding:8px 10px;color:#fff;font-size:13px;font-weight:800;min-width:190px;display:none}
+  #rank .rt{font-weight:900;font-size:14px;margin-bottom:4px}
+  #rank .rr{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+  #rank .rr.me{color:#fde047}
   #hud{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:8;background:#0f172acc;border-radius:12px;padding:6px 14px;font-weight:900;font-size:15px;white-space:nowrap;display:none}
   #info{position:absolute;left:10px;top:10px;z-index:8;font-weight:800;font-size:13px;background:#0f172acc;border-radius:10px;padding:5px 9px;max-width:60vw;cursor:pointer}
   .tpanel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#111a33f2;border:3px solid #ffffff33;border-radius:16px;padding:14px;width:min(94vw,440px);max-height:86vh;overflow:auto;display:none;text-align:center}
@@ -26,6 +30,7 @@
 <canvas id="cv" style="position:fixed;inset:0;width:100%;height:100%;display:block"></canvas>
 <div id="info">💎 보물찾기</div>
 <div id="hud"></div>
+<div id="rank"></div>
 
 <div id="lobbyP" class="tpanel">
   <div style="font-weight:900;font-size:17px">💎 보물찾기</div>
@@ -54,6 +59,7 @@
   <div class="row"><label style="font-weight:800">보물 개수 <input id="tCount" type="number" min="1" max="60" value="10" style="width:80px"></label><label style="font-weight:800">제한 시간(분, 최대 40) <input id="tMin" type="number" min="1" max="40" value="3" style="width:80px"></label></div>
   <div class="row"><label style="font-weight:800"><input type="checkbox" id="cFly"> ✈️ 날기 (Q 위 · E 아래)</label><label style="font-weight:800"><input type="checkbox" id="cNoclip"> 👻 노클립 (맵 밖으로)</label></div>
   <div class="row"><label style="font-weight:800">난이도 <select id="tDiff" style="font-size:14px;padding:6px;border-radius:8px"><option value="normal">보통</option><option value="hard">어려움</option><option value="hell">완전 어려움</option></select></label></div>
+  <div class="row"><button class="btn" id="bForceEnd" style="background:#dc2626;color:#fff">⏹ 지금 즉시 끝내기</button></div>
   <div class="row"><select id="specSel" style="font-size:14px;padding:6px;border-radius:8px;max-width:230px"></select><button class="btn o" id="bSpec">👁️ 관전 시작</button></div>
   <div class="row"><select id="tpSel" style="font-size:14px;padding:6px;border-radius:8px;max-width:230px"></select><button class="btn" id="tpGo">🎯 보물로 이동</button></div>
   <div style="font-size:12px;opacity:.8">보물 개수와 제한 시간은 다음 시작부터 적용돼요.</div>
@@ -288,7 +294,7 @@
   let phase = 'menu';         // menu | wait | play | end
   let treasureN = DEF_T;      // 방장이 입력한 보물 개수
   let fly = false, noclip = false;             // 관리자 설정
-  let diff = 'normal', spec = null;
+  let diff = 'normal', spec = null, firstName = '';
   let matchMs = 180000;                        // 제한 시간 (관리자 설정, 최대 40분)
   const flyHold = { up: false, dn: false };     // 휴대폰 위/아래 버튼
   let pres = {};              // 방 참가자 목록 {sid: {name, av, role}}
@@ -409,7 +415,7 @@
 
   /* ---------- 공통 로직 ---------- */
   function startLocal(end, n) {
-    phase = 'play'; endAt = end; total = n; left = n; myScore = 0; myCnt = 0; board = [];
+    phase = 'play'; endAt = end; total = n; left = n; myScore = 0; myCnt = 0; board = []; firstName = '';
     if (role !== 'none') {
       for (let i = 0; i < 80; i++) { me.x = rnd(-MAP_X + 10, MAP_X - 10); me.z = rnd(-MAP_Z + 10, MAP_Z - 10); if (!blockedAt(me.x, me.z, 1)) break; }
       lastPos = 0;
@@ -419,6 +425,7 @@
   }
   function onGot(d) {
     left = d.left;
+    if (!firstName) firstName = d.name || '참가자';
     if (d.sid === mySid) { myScore += d.v; myCnt++; toast('🪙 보물 +' + d.v + '점!'); }
     updateHud();
   }
@@ -545,9 +552,29 @@
       t += ' · 💰 ' + myScore;
       if (role === 'host' && board[0]) t += ' · 🏆 ' + board[0].name + ' ' + board[0].score;
       $('hud').textContent = t; $('hud').style.display = 'block';
+      renderRank();
     } else {
       $('hud').style.display = 'none';
+      $('rank').style.display = 'none';
     }
+  }
+  // 실시간 순위판: 누가 먼저 찾았는지, 누가 몇 개 찾았는지
+  function renderRank() {
+    const box = $('rank');
+    if (phase !== 'play') { box.style.display = 'none'; return; }
+    box.textContent = '';
+    const head = document.createElement('div'); head.className = 'rt';
+    head.textContent = '🏁 실시간 순위' + (firstName ? ' · 첫 발견 ' + firstName : '');
+    box.appendChild(head);
+    const list = board.length ? board : [{ sid: mySid, name: myName, score: myScore, cnt: myCnt }];
+    list.slice(0, 6).forEach((p, i) => {
+      const row = document.createElement('div');
+      row.className = 'rr' + (p.sid === mySid ? ' me' : '');
+      const a = document.createElement('span'); a.textContent = (i + 1) + '. ' + (p.name || '참가자');
+      const b = document.createElement('span'); b.textContent = (p.cnt || 0) + '개 · ' + (p.score || 0) + '점';
+      row.appendChild(a); row.appendChild(b); box.appendChild(row);
+    });
+    box.style.display = 'block';
   }
 
   /* ---------- 크기 ---------- */
@@ -686,6 +713,12 @@
     if (spec) { spec = null; toast('관전을 껐어요'); refreshSpec(); return; }
     const v = $('specSel').value;
     if (v && others[v]) { spec = v; toast('👁️ 관전: ' + ((others[v].obj && others[v].obj.userData.name) || '참가자')); refreshSpec(); }
+  };
+  // 관리자: 지금 즉시 끝내기 (방장/혼자 할 때만 가능)
+  $('bForceEnd').onclick = () => {
+    if (phase !== 'play') { toast('진행 중인 게임이 없어요'); return; }
+    if (role === 'host' || role === 'solo') { toast('게임을 끝냈어요'); hostEnd(); }
+    else toast('방장만 끝낼 수 있어요');
   };
   $('tCount').onchange = () => { treasureN = clamp(parseInt($('tCount').value, 10) || DEF_T, 1, MAX_T); $('tCount').value = treasureN; };
   $('tMin').onchange = () => { const v = clamp(parseInt($('tMin').value, 10) || 3, 1, MAX_MIN); matchMs = v * 60000; $('tMin').value = v; };
