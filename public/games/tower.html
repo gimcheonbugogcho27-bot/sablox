@@ -507,6 +507,9 @@ function autoPlan(){
  const tDep=seq[j-1]%W;
  return {next:nodes[Math.floor(seq[j]/W)],wait:tDep*TK};
 }
+// 직접 플레이해서 기록한 조작 (시작 지점 → 용암 3줄을 건너 동쪽 발판까지)
+// [동작, 키, 걸리는 시간(초)]: down=누르고 있기, up=떼기, tap=점프
+const TOWER_ROUTE=[["until","KeyW",9.7],["down","KeyD",0.1],["tap","Space",0.05],["down","KeyD",0.45],["tap","Space",0.1],["up","KeyD",0.35],["down","KeyD",0.1],["tap","Space",0.05],["down","KeyD",0.1],["up","KeyD",1.6]];
 function step(dt){
  time+=dt;
  // 움직이는 장치
@@ -522,9 +525,21 @@ function step(dt){
  // 발판에 실려 이동
  if(P.on&&P.ground){const m=movers.find(q=>q.b===P.ground);if(m){P.x+=m.dx;P.y+=m.dy;P.z+=m.dz}if(P.ground.conv){P.x+=P.ground.conv.x*dt;P.z+=P.ground.conv.z*dt}if(P.ground.mesh&&fallers.length){const fb=fallers.find(q=>q.b===P.ground);if(fb){if(fb.st===0){fb.st=1;fb.t=0}if(fb.st===2)P.y=fb.b.y1}}}
  // 입력
- let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x,iz=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+joy.y;
+ const hk=(ADM.rt&&ADM.rt.held)||{};
+ let ix=((keys.KeyD||hk.KeyD||keys.ArrowRight)?1:0)-((keys.KeyA||hk.KeyA||keys.ArrowLeft)?1:0)+joy.x,iz=((keys.KeyS||hk.KeyS||keys.ArrowDown)?1:0)-((keys.KeyW||hk.KeyW||keys.ArrowUp)?1:0)+joy.y;
  const il=Math.hypot(ix,iz);if(il>1){ix/=il;iz/=il}
- if(ADM.on&&ADM.auto&&!ADM.fly){
+ // 기록된 조작 재생: 죽으면 처음부터 다시 해요
+ if(P.dead>0&&ADM.rt)ADM.rt=null;
+ if(ADM.on&&ADM.auto&&!ADM.fly&&!ADM.rt&&P.x<-9&&P.z>26&&P.on)ADM.rt={i:0,started:false,t0:time,held:{}};
+ const playing=!!(ADM.rt&&ADM.rt.i<TOWER_ROUTE.length);
+ if(playing){
+  const S=ADM.rt,[act,key,arg]=TOWER_ROUTE[S.i];
+  if(!S.started){S.started=true;S.t0=time;if(act==='down'||act==='until')S.held[key]=true;else if(act==='up')S.held[key]=false;else if(act==='tap')P.jb=.14}
+  // until: 목표 위치(여기선 z)에 닿을 때까지 누르고, 6초가 지나도 못 닿으면 넘어가요
+  const done=act==='until'?(P.z<=arg||time-S.t0>6):(time-S.t0>=arg);
+  if(done){if(act==='until')S.held[key]=false;S.i++;S.started=false;if(S.i>=TOWER_ROUTE.length)S.held={}}
+ }
+ if(ADM.on&&ADM.auto&&!ADM.fly&&!playing){
   if(!ADM.pt||time-ADM.pt>.4){
    ADM.pt=time;
    ADM.plan=autoPlan();
