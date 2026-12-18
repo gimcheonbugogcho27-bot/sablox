@@ -509,7 +509,7 @@ function autoPlan(){
 }
 // 직접 플레이해서 기록한 조작 (시작 지점 → 용암 3줄을 건너 동쪽 발판까지)
 // [동작, 키, 걸리는 시간(초)]: down=누르고 있기, up=떼기, tap=점프
-const TOWER_ROUTE=[["until","KeyW",9.7],["down","KeyD",0.1],["tap","Space",0.05],["down","KeyD",0.45],["tap","Space",0.1],["up","KeyD",0.35],["down","KeyD",0.1],["tap","Space",0.05],["down","KeyD",0.1],["up","KeyD",1.6]];
+const TOWER_ROUTE=[["until","KeyW",9.7],["jump","KeyD",-9.6],["to","KeyD",-3.2],["up","KeyD",0.35],["down","KeyD",0.1],["tap","Space",0.05],["down","KeyD",0.1],["up","KeyD",1.6]];
 function step(dt){
  time+=dt;
  // 움직이는 장치
