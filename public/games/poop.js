@@ -876,7 +876,7 @@ function panelSet() {
 function renderPanel() {
   if (!UI.cur) return;
   const body = (LIFE_PANELS[UI.tab] || BIZ_PANELS[UI.tab] || { friends: panelFriends, dealers: panelDealers, upg: panelUpg, quest: panelQuest, ach: panelAch, car: panelCar, set: panelSet }[UI.tab])();
-  const html = `<div class="pnlh"><h2>💩 똥 장사 · ${money(S.money)}</h2><button class="btn r" id="pX" style="padding:6px 12px">✕</button></div><div class="tabs2">` + TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === UI.tab ? 'on' : ''}">${t[1]}</button>`).join('') + '</div>' + body;
+  const html = `<div class="pnlh"><h2>💩 똥 장사 · ${money(S.money)}</h2><button class="btn r" id="pX" style="padding:6px 12px">✕</button></div><div class="tabs2 tabbar">` + TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === UI.tab ? 'on' : ''}">${t[1]}</button>`).join('') + '</div>' + body;
   if (html === UI.html) return;           // 바뀐 게 없으면 다시 그리지 않아요(터치가 씹히는 문제 방지)
   UI.html = html;
   $('pnlBox').innerHTML = html;
@@ -4124,6 +4124,10 @@ TIPS.push(
   '💡 단골이 오르면 손님들이 "승격"을 알려 줘요. 단골이 많을수록 판매 값이 올라요.',
   '💡 축제가 끝나면 똥왕국 마트 소식판에서 확인할 수 있어요.'
 );
+// 메뉴 탭이 22개라서, 폰 가로 화면(낮은 화면)에서는 탭을 한 줄로 가로로 넘겨 보게 해요
+const tabBarCss = document.createElement('style');
+tabBarCss.textContent = '@media (max-height:520px){.tabbar{flex-wrap:nowrap!important;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}.tabbar button{flex:0 0 auto;white-space:nowrap}}';
+document.head.appendChild(tabBarCss);
 
 SBX.start('poop', save => {
   S = mergeSave(save);
