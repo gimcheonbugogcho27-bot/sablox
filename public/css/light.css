@@ -1,24 +1,96 @@
-/* 밝은 테마 전용 스타일 (밝게 버튼을 누르면 이 파일이 켜져요) */
-html.light{--text:#1e1b4b;--muted:#475569;--glass:rgba(255,255,255,.72);--glass-strong:rgba(255,255,255,.8);--edge:rgba(30,27,75,.16)}
-html.light body{background:#eef2ff}
+/* ===== 밝은 테마 전용 UI (밝게 버튼을 누르면 이 파일이 켜져요) =====
+   로그인 · 로비 · 게임 상세 · 아바타 화면까지 모두 밝은 바탕에 맞춰요. */
+
+html.light{--text:#1e1b4b;--muted:#475569;--glass:rgba(255,255,255,.78);--glass-strong:rgba(255,255,255,.9);--edge:rgba(30,27,75,.14);--accent:#2563eb;--accent2:#7c3aed}
+html.light,html.light body{background:#eef2ff;color:var(--text)}
 html.light body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(96,165,250,.22),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(167,139,250,.18),transparent 70%)}
-html.light button.ghost{background:rgba(255,255,255,.7);color:var(--text)}
-/* 밝은 테마: 흰 글씨·어두운 배경으로 만든 곳을 밝은 바탕에 맞춰요 */
-html.light .wordmark{color:var(--text);text-shadow:none}
-html.light .game-card{background:rgba(255,255,255,.82);border-color:rgba(30,27,75,.14);box-shadow:0 10px 30px rgba(30,27,75,.10),inset 0 1px 0 rgba(255,255,255,.9)}
+html.light[data-season="xmas"] body::before{background:url(/img/xmas-bg.svg) center bottom/cover no-repeat,linear-gradient(180deg,#dbeafe,#eef2ff)}
+html.light[data-season="snow"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(186,230,253,.5),transparent 70%),linear-gradient(180deg,#e0f2fe,#eef2ff)}
+html.light[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(249,168,212,.4),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(244,114,182,.25),transparent 70%),linear-gradient(180deg,#fdf2f8,#eef2ff)}
+
+/* 공통 패널: 흰 유리 카드 */
+html.light .glass,
+html.light .card,
+html.light .auth-card,
+html.light .topbar,
+html.light .game-card,
+html.light .av-preview,
+html.light .av-panel,
+html.light .avatar-form,
+html.light .preview,
+html.light .gd-body,
+html.light .gd-row,
+html.light .fr-face,
+html.light .av-card,
+html.light .av-tab,
+html.light .gd-tabs{background:var(--glass);border-color:var(--edge);color:var(--text);box-shadow:0 10px 30px rgba(30,27,75,.10),inset 0 1px 0 rgba(255,255,255,.9)}
 html.light .game-card:hover{box-shadow:0 16px 40px rgba(96,165,250,.28)}
-/* 밝은 테마: 공지·소식 등 인라인 스타일로 어둡게 칠한 카드도 밝게 (글씨는 진하게) */
-html.light [style*="#12162c"]{background:#ffffff !important;color:var(--text) !important;border:1px solid rgba(30,27,75,.12)}
-html.light [style*="#1e2340"]{background:#f8fafc !important;color:var(--text) !important}
-html.light [style*="#334155"]{background:#e2e8f0 !important;color:var(--text) !important}
-html.light [style*="#475569"]{background:#cbd5e1 !important;color:var(--text) !important}
+html.light .game-card b,html.light .gd-info h1,html.light .gd-info h3,html.light h1,html.light h2,html.light h3,html.light .fr-title{color:var(--text)}
+html.light .sub,html.light .me,html.light .game-card small,html.light .av-now,html.light .fr-item small,html.light .gd-sub,html.light label,html.light .auth-switch,html.light .keep-row,html.light .pw-eye{color:var(--muted)}
+html.light .av-now b{color:var(--text)}
+html.light .gd-tabs button{color:var(--muted)}
+html.light .gd-tabs button.on{color:#065f46;background:rgba(0,163,90,.12)}
+
+/* 입력칸 */
+html.light input,html.light select,html.light textarea,html.light .auth-card2 input{background:#ffffff;color:var(--text);border-color:rgba(30,27,75,.2)}
+html.light input::placeholder,html.light textarea::placeholder{color:#94a3b8}
+html.light input:focus,html.light select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.18)}
+
+/* 버튼: 유리(ghost) 버튼은 밝게, 색 버튼은 그대로 */
+html.light button.ghost{background:rgba(255,255,255,.85);color:var(--text);border-color:rgba(30,27,75,.16);box-shadow:0 2px 8px rgba(30,27,75,.08)}
+html.light .btn-outline{color:var(--text);border-color:var(--text)}
+html.light .av-tab{background:rgba(255,255,255,.9)}
+html.light .av-tab.on{color:#fff}
+html.light .av-card{background:rgba(255,255,255,.9)}
+html.light .av-card.on{background:linear-gradient(135deg,rgba(96,165,250,.45),rgba(139,92,246,.4));color:var(--text)}
+html.light .av-chip{border-color:rgba(30,27,75,.25)}
+html.light .av-chip.on{border-color:var(--accent)}
+html.light .gd-row button,html.light .gd-play{color:#fff}
+
+/* 로고·브랜드·잔액 */
+html.light .wordmark{color:var(--text);text-shadow:none}
 html.light .brand{background:linear-gradient(90deg,#1e1b4b,#4f46e5);-webkit-background-clip:text;background-clip:text;color:transparent}
+html.light .logo{background:linear-gradient(90deg,#1e1b4b,#2563eb,#7c3aed);-webkit-background-clip:text;background-clip:text;color:transparent}
 html.light .auth-title{color:var(--text)}
 html.light .robux{background:rgba(22,163,74,.12);border-color:rgba(22,163,74,.45);color:#166534}
-html.light .auth-card2 input{background:#ffffff;color:var(--text);border-color:rgba(30,27,75,.2)}
-html.light .auth-card2 label,html.light .auth-switch,html.light .keep-row,html.light .pw-eye{color:var(--muted)}
-html.light .btn-outline{color:var(--text);border-color:var(--text)}
-/* 계절 배경(크리스마스 등)은 밝은 테마에서도 그대로 보여요 */
-html.light[data-season="xmas"] body::before{background:url(/img/xmas-bg.svg) center bottom/cover no-repeat,linear-gradient(180deg,#0b1b33,#3b5f7e)}
-html.light[data-season="snow"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(186,230,253,.45),transparent 70%),linear-gradient(180deg,#334e78,#1b2550)}
-html.light[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(249,168,212,.45),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(244,114,182,.3),transparent 70%),linear-gradient(180deg,#4a2a5c,#2a1b40)}
+html.light .msg{color:#be123c}
+
+/* 로그인 화면 */
+html.light .auth-card2 label{color:var(--muted)}
+html.light .auth-card2 input:focus{border-color:var(--accent)}
+html.light #login-form button,html.light #auth button{color:#fff}
+
+/* 게임 상세 */
+html.light .gd-thumb{border-color:var(--edge)}
+html.light .gd-ico{background:rgba(255,255,255,.9)}
+
+/* 아바타 */
+html.light .av-wrap .figure{filter:drop-shadow(0 10px 14px rgba(30,27,75,.18))}
+html.light .collage img{border-color:rgba(30,27,75,.12)}
+
+/* 인라인 스타일로 어둡게 칠한 곳 (공지·소식·친구·관리 패널) */
+html.light [style*="#12162c"]{background:#ffffff !important;color:var(--text) !important;border:1px solid rgba(30,27,75,.12)}
+html.light [style*="#1e2340"]{background:#f8fafc !important;color:var(--text) !important;border-color:rgba(30,27,75,.14) !important}
+html.light [style*="#2a2d34"]{background:#ffffff !important;color:var(--text) !important}
+html.light [style*="#111a33"]{background:#ffffff !important;color:var(--text) !important}
+html.light [style*="#2b3360"]{background:#e2e8f0 !important;color:var(--text) !important}
+html.light [style*="#3a4270"]{border-color:rgba(30,27,75,.18) !important}
+html.light [style*="#334155"]{background:#e2e8f0 !important;color:var(--text) !important}
+html.light [style*="#475569"]{background:#cbd5e1 !important;color:var(--text) !important}
+html.light [style*="#1b2550"]{background:#eef2ff !important;color:var(--text) !important}
+
+/* 밝은 바탕에서 안 보이던 흰 글씨 */
+html.light #srv-chat{background:#ffffffee !important;color:var(--text) !important;border-color:rgba(30,27,75,.18) !important}
+html.light #srv-chat #sc-x{color:var(--text)}
+html.light #more-menu button{background:#ffffff;color:var(--text);box-shadow:0 2px 8px rgba(30,27,75,.1)}
+
+/* 로그인 카드: 밝은 흰 카드 */
+html.light .auth-card2{background:rgba(255,255,255,.94);border-color:rgba(30,27,75,.12);box-shadow:0 24px 70px rgba(30,27,75,.22)}
+html.light .auth-card2 .auth-title{color:var(--text)}
+html.light .auth-card2 .auth-logo{filter:none}
+html.light .auth-card2 .msg{color:#be123c}
+html.light .auth-card2 button:not(.ghost){background:linear-gradient(135deg,#60a5fa,#8b5cf6)}
+
+/* 언어 선택 */
+html.light .sbx-lang{background:#ffffff !important;color:var(--text) !important;border:1px solid rgba(30,27,75,.2) !important;border-radius:10px;padding:4px 8px}
+html.light .sbx-lang option{color:#000}
