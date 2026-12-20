@@ -384,6 +384,7 @@
   function applyTheme() {
     let t = 'dark'; try { t = localStorage.getItem('sablox_theme') || 'dark'; } catch (e) { /* 무시 */ }
     document.documentElement.classList.toggle('light', t === 'light');
+    const lk = document.getElementById('light-css'); if (lk) lk.disabled = t !== 'light';
     const b = $('btn-theme'); if (b) b.textContent = t === 'light' ? '🌙 어둡게' : '☀️ 밝게';
   }
   function toggleTheme() {

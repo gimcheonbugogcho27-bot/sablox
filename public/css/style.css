@@ -153,29 +153,6 @@ html[data-season="xmas"] body{background:transparent}
 html[data-season="xmas"] body::before{background:url(/img/xmas-bg.svg) center bottom/cover no-repeat,linear-gradient(180deg,#0b1b33,#3b5f7e)}
 html[data-season="snow"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(186,230,253,.45),transparent 70%),linear-gradient(180deg,#334e78,#1b2550)}
 html[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(249,168,212,.45),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(244,114,182,.3),transparent 70%),linear-gradient(180deg,#4a2a5c,#2a1b40)}
-html.light{--text:#1e1b4b;--muted:#475569;--glass:rgba(255,255,255,.72);--glass-strong:rgba(255,255,255,.8);--edge:rgba(30,27,75,.16)}
-html.light body{background:#eef2ff}
-html.light body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(96,165,250,.22),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(167,139,250,.18),transparent 70%)}
-html.light button.ghost{background:rgba(255,255,255,.7);color:var(--text)}
-/* 밝은 테마: 흰 글씨·어두운 배경으로 만든 곳을 밝은 바탕에 맞춰요 */
-html.light .wordmark{color:var(--text);text-shadow:none}
-html.light .game-card{background:rgba(255,255,255,.82);border-color:rgba(30,27,75,.14);box-shadow:0 10px 30px rgba(30,27,75,.10),inset 0 1px 0 rgba(255,255,255,.9)}
-html.light .game-card:hover{box-shadow:0 16px 40px rgba(96,165,250,.28)}
-/* 밝은 테마: 공지·소식 등 인라인 스타일로 어둡게 칠한 카드도 밝게 (글씨는 진하게) */
-html.light [style*="#12162c"]{background:#ffffff !important;color:var(--text) !important;border:1px solid rgba(30,27,75,.12)}
-html.light [style*="#1e2340"]{background:#f8fafc !important;color:var(--text) !important}
-html.light [style*="#334155"]{background:#e2e8f0 !important;color:var(--text) !important}
-html.light [style*="#475569"]{background:#cbd5e1 !important;color:var(--text) !important}
-html.light .brand{background:linear-gradient(90deg,#1e1b4b,#4f46e5);-webkit-background-clip:text;background-clip:text;color:transparent}
-html.light .auth-title{color:var(--text)}
-html.light .robux{background:rgba(22,163,74,.12);border-color:rgba(22,163,74,.45);color:#166534}
-html.light .auth-card2 input{background:#ffffff;color:var(--text);border-color:rgba(30,27,75,.2)}
-html.light .auth-card2 label,html.light .auth-switch,html.light .keep-row,html.light .pw-eye{color:var(--muted)}
-html.light .btn-outline{color:var(--text);border-color:var(--text)}
-/* 계절 배경(크리스마스 등)은 밝은 테마에서도 그대로 보여요 */
-html.light[data-season="xmas"] body::before{background:url(/img/xmas-bg.svg) center bottom/cover no-repeat,linear-gradient(180deg,#0b1b33,#3b5f7e)}
-html.light[data-season="snow"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(186,230,253,.45),transparent 70%),linear-gradient(180deg,#334e78,#1b2550)}
-html.light[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(249,168,212,.45),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(244,114,182,.3),transparent 70%),linear-gradient(180deg,#4a2a5c,#2a1b40)}
 .av-presets{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .av-prow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .av-plabel{font-size:12px;opacity:.8;min-width:64px}
