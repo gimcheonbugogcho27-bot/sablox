@@ -94,3 +94,18 @@ html.light .auth-card2 button:not(.ghost){background:linear-gradient(135deg,#60a
 /* 언어 선택 */
 html.light .sbx-lang{background:#ffffff !important;color:var(--text) !important;border:1px solid rgba(30,27,75,.2) !important;border-radius:10px;padding:4px 8px}
 html.light .sbx-lang option{color:#000}
+
+/* 공지·소식: 밝은 테마에서는 글자를 검은색으로 */
+html.light #lobby-notice,
+html.light #lobby-notice *,
+html.light #news-box,
+html.light #news-box *,
+html.light #news-line,
+html.light #news-line *,
+html.light #news-det,
+html.light #news-det *,
+html.light #news-ed,
+html.light #news-ed *{color:#000 !important}
+html.light #lobby-notice{background:#fef3c7 !important;border-color:#f59e0b !important}
+html.light #news-box button,
+html.light #news-line{background:#ffffff !important;border:1px solid rgba(30,27,75,.14) !important}
