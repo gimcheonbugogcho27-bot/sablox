@@ -1226,7 +1226,7 @@
     tx.append(nm, document.createTextNode(window.sbxClean ? window.sbxClean(p.text) : p.text));
     bar.append(im, tx);
     bar.style.display = 'flex';
-    clearTimeout(chatBannerT); chatBannerT = setTimeout(() => { bar.style.display = 'none'; }, 6000);
+    clearTimeout(chatBannerT); chatBannerT = setTimeout(() => { bar.style.display = 'none'; }, 7000);
   }
 
   /* ---------- 로비 상단 공지 줄 ---------- */
