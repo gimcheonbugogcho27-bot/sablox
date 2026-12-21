@@ -126,3 +126,9 @@ html.light [style*="#12162c"] b,html.light [style*="#12162c"] strong{color:var(-
 html.light #acct-card{background:#ffffff !important;color:var(--text) !important;border-color:rgba(30,27,75,.14) !important}
 html.light #acct-card button{background:#f1f5f9 !important;color:var(--text) !important}
 html.light #acct-body>#btn-logout,html.light #acct-body>#btn-logout-all{background:#ffffff !important}
+
+/* 2차 리뷰: 라이트 모드 설치 배너·게임 검색 */
+html.light #install-card{background:rgba(255,255,255,.97)!important;color:var(--text)!important;border-color:rgba(30,27,75,.14)!important}
+html.light #install-card svg{color:#1e1b4b}
+html.light #game-filter,html.light #game-filter input{background:rgba(255,255,255,.96)!important;color:var(--text)!important}
+html.light .game-card{background:rgba(255,255,255,.94)}

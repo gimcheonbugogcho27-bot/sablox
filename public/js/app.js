@@ -1527,6 +1527,12 @@
     });
     renderPanel();
   }
+  // 아이템 이름에 맞는 아이콘 (없으면 카테고리 아이콘)
+  function itemIcon(k, name, fallback) {
+    const M = [['왕관', '👑'], ['산타', '🎅'], ['루돌프', '🦌'], ['뿔', '🦌'], ['눈꽃', '❄️'], ['카우보이', '🤠'], ['마법사', '🧙'], ['해적', '🏴‍☠️'], ['야구', '🧢'], ['방울', '🔔'], ['선글라스', '🕶️'], ['안경', '👓'], ['날개', '🪽'], ['검', '⚔️'], ['목도리', '🧣'], ['오라', '✨']];
+    const hit = M.find(([w]) => String(name || '').indexOf(w) >= 0);
+    return hit ? hit[1] : fallback;
+  }
   function renderPanel() {
     const colors = $('av-colors'), designs = $('av-designs');
     colors.innerHTML = ''; designs.innerHTML = '';
@@ -1573,7 +1579,7 @@
       const d = cat.designs[i], cs = AV.colorsOf(cat, d), cx = Math.min(ci, cs.length - 1);
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'av-card' + (cur && cur.d === i ? ' on' : '') + (d.tier ? ' tier-' + d.tier : '');
-      b.innerHTML = `<i class="av-ico" style="background:${cs[cx].hex}">${cat.icon}</i><span></span>`;
+      b.innerHTML = `<i class="av-ico" style="background:${cs[cx].hex}">${itemIcon(tab, d.name, cat.icon)}</i><span></span>`;
       b.querySelector('span').textContent = d.name;
       if (d.price) {
         const t = document.createElement('em');
