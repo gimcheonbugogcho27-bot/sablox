@@ -1135,7 +1135,8 @@
     if (scChan || !sb || !user) return;
     scChan = sb.channel('server-chat', { config: { broadcast: { self: true } } });
     scChan.on('broadcast', { event: 'msg' }, ({ payload }) => { scAdd(payload); chatBanner(payload); })
-      .on('broadcast', { event: 'poll' }, () => { pollDismissed = null; pollLoad(); }).subscribe();
+      .on('broadcast', { event: 'poll' }, () => { pollDismissed = null; pollLoad(); })
+      .on('broadcast', { event: 'kick' }, ({ payload }) => { if (user && payload && payload.uid === user.id && curGame) { toast('선생님이 게임에서 내보냈어요'); leaveGame(); } }).subscribe();
     pollLoad();
   }
   function scAdd(p) {
@@ -1273,11 +1274,9 @@
       const inp = box.querySelector('#an-in'), m = box.querySelector('#an-m'), text = inp.value.trim().slice(0, 120);
       if (!text) return (m.textContent = '내용을 적어 주세요.');
       if (!isAdmin()) return (m.textContent = '관리자만 보낼 수 있어요.');
-      const cmd = text.match(/^\/(ban|go)\s+(.+)$/i);
-      if (cmd) {
-        const who = cmd[2].trim();
+      if (text.startsWith('/')) {
         m.textContent = '처리하는 중...';
-        const ok = cmd[1].toLowerCase() === 'ban' ? await adminBan(who, m) : await adminGo(who, m, close);
+        const ok = await runAdminCmd(text, m, close);
         if (ok === true) inp.value = '';
         return;
       }
@@ -1401,13 +1400,81 @@
     const all = [...((a.data) || []), ...((b.data) || [])];
     return all.find(u => String(u.username || '').toLowerCase() === n.toLowerCase() || String(u.display_name || '') === n) || all[0] || null;
   }
-  async function adminBan(name, m) {
+  const ADMIN_CMDS = [
+    ['/help', '명령어 목록 보기'],
+    ['/ban 이름 [분]', '계정 정지 (기본 30분)'],
+    ['/unban 이름', '계정 정지 풀기'],
+    ['/mute 이름 [분]', '채팅만 막기 (기본 10분)'],
+    ['/unmute 이름', '채팅 막기 풀기'],
+    ['/kick 이름', '지금 하는 게임에서 내보내기'],
+    ['/GO 이름', '그 사람이 하는 게임으로 이동'],
+    ['/who', '지금 접속 중인 사람 보기'],
+    ['/chat on 또는 /chat off', '전체 채팅 켜기·끄기'],
+    ['/lock 게임키 · /unlock 게임키', '게임 잠금·풀기 (예: /lock snow)'],
+  ];
+  async function adminBan(name, m, mins) {
     const u = await findUserByName(name);
-    if (!u) return (m.textContent = '사용자를 찾지 못했어요: ' + name);
-    const { error } = await sb.rpc('acct_ban', { p_user: u.id, p_minutes: 30, p_reason: '관리자 명령(/ban)', p_name: u.display_name || u.username });
-    if (error) return (m.textContent = '정지하지 못했어요: ' + error.message);
-    m.textContent = '🚫 ' + (u.display_name || u.username) + '님을 30분 정지했어요';
+    if (!u) { m.textContent = '사용자를 찾지 못했어요: ' + name; return false; }
+    const { error } = await sb.rpc('acct_ban', { p_user: u.id, p_minutes: mins, p_reason: '관리자 명령(/ban)', p_name: u.display_name || u.username });
+    if (error) { m.textContent = '정지하지 못했어요: ' + error.message; return false; }
+    m.textContent = '🚫 ' + (u.display_name || u.username) + '님을 ' + mins + '분 정지했어요';
     return true;
+  }
+  // 공지 창의 /명령어 처리. 성공하면 true (입력칸을 비움)
+  async function runAdminCmd(line, m, done) {
+    m.style.whiteSpace = '';
+    const body = line.trim(), word = body.split(/\s+/)[0], cmd = word.slice(1).toLowerCase();
+    const arg = body.slice(word.length).trim();
+    const split = s => { const mm = s.match(/^(.*?)\s+(\d+)$/); return mm ? { name: mm[1].trim(), n: Number(mm[2]) } : { name: s.trim(), n: null }; };
+    const need = (ok, usage) => { if (!ok) m.textContent = usage; return ok; };
+    if (cmd === 'help') { m.style.whiteSpace = 'pre-line'; m.textContent = ADMIN_CMDS.map(x => x[0] + '  ' + x[1]).join('\n'); return false; }
+    if (cmd === 'ban') { const { name, n } = split(arg); if (!need(name, '사용법: /ban 이름 [분]')) return false; return adminBan(name, m, n && n > 0 ? n : 30); }
+    if (cmd === 'unban') {
+      if (!need(arg, '사용법: /unban 이름')) return false;
+      const u = await findUserByName(arg); if (!u) { m.textContent = '사용자를 찾지 못했어요: ' + arg; return false; }
+      const { error } = await sb.rpc('acct_unban', { p_user: u.id });
+      if (error) { m.textContent = '풀지 못했어요: ' + error.message; return false; }
+      m.textContent = '✅ ' + (u.display_name || u.username) + '님의 정지를 풀었어요'; return true;
+    }
+    if (cmd === 'mute' || cmd === 'unmute') {
+      const { name, n } = split(arg); const mins = cmd === 'unmute' ? 0 : (n && n > 0 ? n : 10);
+      if (!need(name, cmd === 'mute' ? '사용법: /mute 이름 [분]' : '사용법: /unmute 이름')) return false;
+      const u = await findUserByName(name); if (!u) { m.textContent = '사용자를 찾지 못했어요: ' + name; return false; }
+      const { error } = await sb.rpc('admin_chat_mute', { p_user: u.id, p_minutes: mins });
+      if (error) { m.textContent = '바꾸지 못했어요: ' + error.message; return false; }
+      m.textContent = mins ? '🔇 ' + (u.display_name || u.username) + '님 채팅을 ' + mins + '분 막았어요' : '🔊 ' + (u.display_name || u.username) + '님 채팅 막기를 풀었어요';
+      return true;
+    }
+    if (cmd === 'kick') {
+      if (!need(arg, '사용법: /kick 이름')) return false;
+      const u = await findUserByName(arg); if (!u) { m.textContent = '사용자를 찾지 못했어요: ' + arg; return false; }
+      scEnsure();
+      if (scChan) scChan.send({ type: 'broadcast', event: 'kick', payload: { uid: u.id } });
+      m.textContent = '👢 ' + (u.display_name || u.username) + '님을 게임에서 내보냈어요 (접속 중인 경우)'; return true;
+    }
+    if (cmd === 'go') { return adminGo(arg, m, done); }
+    if (cmd === 'who') {
+      const { data, error } = await sb.rpc('admin_online_list');
+      if (error) { m.textContent = '접속 목록을 불러오지 못했어요'; return false; }
+      const rows = data || [];
+      m.style.whiteSpace = 'pre-line';
+      m.textContent = rows.length ? '👀 접속 중 ' + rows.length + '명\n' + rows.slice(0, 30).map(r => (r.r_name || r.r_username) + ' · ' + (r.r_game ? (GAMES.find(x => x.key === r.r_game) || { title: r.r_game }).title : '로비')).join('\n') : '지금 접속 중인 사람이 없어요';
+      return false;
+    }
+    if (cmd === 'chat') {
+      if (!need(arg === 'on' || arg === 'off', '사용법: /chat on 또는 /chat off')) return false;
+      const { error } = await sb.rpc('admin_chat_set', { p_on: arg === 'on' });
+      if (error) { m.textContent = '바꾸지 못했어요: ' + error.message; return false; }
+      m.textContent = arg === 'on' ? '💬 전체 채팅을 켰어요' : '🔇 전체 채팅을 껐어요'; return true;
+    }
+    if (cmd === 'lock' || cmd === 'unlock') {
+      const g = GAMES.find(x => x.key === arg.toLowerCase()) || GAMES.find(x => x.title === arg);
+      if (!need(g, '사용법: /' + cmd + ' 게임키 (예: /' + cmd + ' snow)')) return false;
+      const { error } = await sb.rpc('admin_game_lock_set', { p_game: g.key, p_on: cmd === 'lock' });
+      if (error) { m.textContent = '바꾸지 못했어요: ' + error.message; return false; }
+      m.textContent = (cmd === 'lock' ? '🔒 ' : '🔓 ') + g.title + ' ' + (cmd === 'lock' ? '잠갔어요' : '풀었어요'); return true;
+    }
+    m.textContent = '알 수 없는 명령어예요. /help 를 입력해 보세요'; return false;
   }
   async function adminGo(name, m, done) {
     const { data, error } = await sb.rpc('admin_online_list');
