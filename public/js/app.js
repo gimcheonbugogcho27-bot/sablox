@@ -1512,7 +1512,7 @@
     if (p.id) { if (fxSeen.has(p.id)) return; fxSeen.add(p.id); }
     if (p.kind === 'abuse' || p.kind === 'chaos') {
       chatBanner({ name: p.name, img: p.img, av: p.av, adm: p.adm, text: p.text });
-      if (p.kind === 'chaos') auroraOn(12000);
+      if (p.kind === 'chaos') auroraOn(40 * 60000);
     } else if (p.kind === 'luck') {
       chatBanner({ name: '🍀 EGG LUCK', av: null, img: null, adm: false, text: p.label + ' (' + p.minutes + '분)' });
       const fr = document.getElementById('game-frame');
