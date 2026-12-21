@@ -1,6 +1,10 @@
 [
   [
     "12/21",
+    "관리자 명령어 /bring, /warn, /classlock, /stats, /clearchat 추가"
+  ],
+  [
+    "12/21",
     "관리자 공지창 명령어 추가 (/help, /ban, /unban, /mute, /unmute, /kick, /GO, /who, /chat, /lock, /unlock)"
   ],
   [
