@@ -1197,12 +1197,13 @@
     if (!sb || !user) return;
     const { data } = await sb.rpc('chat_state');
     const s = Array.isArray(data) ? data[0] : data;
-    let text = '';
-    if (s && s.enabled === false) text = '🔇 선생님이 채팅을 껐어요';
-    else if (s && s.muted_until) text = '⏸ 신고로 채팅이 잠시 정지됐어요 (' + new Date(s.muted_until).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + '까지)';
-    if (!text && !isAdmin()) text = '🔒 메시지는 관리자만 쓸 수 있어요';
+    let text = '', blocked = false;
+    if (!isAdmin()) {
+      if (s && s.enabled === false) { text = '🔇 선생님이 채팅을 껐어요'; blocked = true; }
+      else if (s && s.muted_until) { text = '⏸ 신고로 채팅이 잠시 정지됐어요 (' + new Date(s.muted_until).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + '까지)'; blocked = true; }
+      else if (s && Number(s.slow_sec) > 0) text = '⏳ 메시지는 ' + Number(s.slow_sec) + '초에 한 번 보낼 수 있어요';
+    }
     const box = $('sc-status'); box.textContent = text; box.style.display = text ? 'block' : 'none';
-    const blocked = !!text && !(isAdmin() && !(s && s.enabled === false) && !(s && s.muted_until));
     $('sc-in').disabled = blocked; $('sc-form').querySelector('button').disabled = blocked;
   }
   $('btn-chat').onclick = e => {
@@ -1223,14 +1224,13 @@
       if (ok === true) inp.value = '';
       return;
     }
-    if (!isAdmin()) return toast('메시지는 관리자만 쓸 수 있어요');
     const now = Date.now();
     if (now - scLast < 1200) return toast('조금 천천히 보내 주세요');
     scLast = now; scEnsure();
     const { data: id, error } = await sb.rpc('chat_send', { p_body: text });
     if (error) {
       const m = error.message || '';
-      toast(/chat off/.test(m) ? '선생님이 채팅을 껐어요' : /muted/.test(m) ? '신고로 채팅이 잠시 정지됐어요' : '보내지 못했어요: ' + m);
+      toast(/chat off/.test(m) ? '선생님이 채팅을 껐어요' : /muted/.test(m) ? '신고로 채팅이 잠시 정지됐어요' : /slow/.test(m) ? '잠시 뒤에 다시 보내 주세요 (간격 제한)' : '보내지 못했어요: ' + m);
       scState(); return;
     }
     const pi = personaInfo((profile && (profile.display_name || profile.username)) || '손님');
@@ -1456,6 +1456,23 @@
     pollDismissed = null; await pollLoad();
   }
 
+  /* 학생별 기록 CSV (엑셀에서 열 수 있게 UTF-8 BOM 포함) */
+  function downloadStudentCsv(students, byUser) {
+    const esc = v => { const t = String(v == null ? '' : v); return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const gt = k => ((GAMES.find(x => x.key === k) || {}).title || k || '');
+    const fmt = d => d ? new Date(d).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '';
+    const head = ['아이디', '이름', '첫 접속', '마지막 플레이', '총 플레이', '가장 많이 한 게임', '게임별 횟수'];
+    const rows = students.map(r => {
+      const games = (byUser[r.r_user] || []).slice().sort((a, b) => Number(b.r_count) - Number(a.r_count));
+      return [r.r_username, r.r_name, fmt(r.r_signin), fmt(r.r_last_play), r.r_plays, r.r_top ? gt(r.r_top) : '', games.map(g => gt(g.r_game) + ' ' + g.r_count + '회').join('; ')];
+    });
+    const csv = '\uFEFF' + [head, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.href = url; a.download = '학생별기록_' + new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
   /* 수업 타이머: 모든 화면 아래쪽에 남은 시간 표시 */
   let classTmr = null;
   function showClassTimer(until) {
@@ -1539,6 +1556,7 @@
     ['/timer 분', '모든 화면에 남은 시간 띄우기 (0이면 끄기)'],
     ['/banlist', '계정 정지 중인 사람 목록 보기'],
     ['/polls', '지난 투표 결과 보기 (최근 20개)'],
+    ['/slow 초', '학생 채팅 간격 제한 (기본 5초, 0이면 끄기, 최대 600초)'],
   ];
   async function adminBan(name, m, mins) {
     const u = await findUserByName(name);
@@ -1661,6 +1679,13 @@
       showClassTimer(until);
       m.textContent = n > 0 ? '⏱ 모든 화면에 ' + n + '분 타이머를 띄웠어요' : '⏱ 타이머를 껐어요'; return true;
     }
+    if (cmd === 'slow') {
+      const n = Math.floor(Number(arg));
+      if (!need(Number.isFinite(n) && n >= 0 && n <= 600, '사용법: /slow 초 (0~600, 0이면 끄기)')) return false;
+      const { error } = await sb.rpc('admin_chat_slow', { p_sec: n });
+      if (error) { m.textContent = '바꾸지 못했어요: ' + error.message; return false; }
+      m.textContent = n > 0 ? '⏳ 학생 채팅 간격을 ' + n + '초로 정했어요' : '⏳ 채팅 간격 제한을 껐어요'; return true;
+    }
     if (cmd === 'polls') {
       const { data, error } = await sb.rpc('admin_poll_history');
       if (error) { m.textContent = '목록을 불러오지 못했어요: ' + error.message; return false; }
@@ -1769,6 +1794,9 @@
         const all = (st.data || []);
         const students = all.filter(r => !isAdminName(r.r_username || ''));
         body.append(sec('학생 ' + students.length + '명 · 마지막 접속과 게임별 참여 횟수'));
+        const csvBtn = document.createElement('button'); csvBtn.className = 'btn'; csvBtn.textContent = '⬇️ 학생별 기록 CSV 받기'; csvBtn.style.margin = '4px 0 8px';
+        csvBtn.onclick = () => downloadStudentCsv(students, byUser);
+        body.append(csvBtn);
         const q = document.createElement('input'); q.placeholder = '이름 또는 아이디 검색'; q.style.cssText = 'width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid #3a4270;background:#0f172a;color:#fff;margin-bottom:6px';
         body.append(q);
         const listBox = document.createElement('div'); body.append(listBox);
