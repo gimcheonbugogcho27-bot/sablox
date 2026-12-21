@@ -2065,12 +2065,12 @@
   function frBtn(label, fn, cls) { const b = document.createElement('button'); b.type = 'button'; b.className = cls || 'ghost'; b.textContent = label; b.style.padding = '4px 10px'; b.onclick = fn; return b; }
   function frRow(title, sub, u) {
     const r = document.createElement('div');
-    r.style.cssText = 'display:flex;align-items:center;gap:8px;justify-content:space-between;background:rgba(255,255,255,.08);border-radius:10px;padding:8px 10px';
-    const t = document.createElement('div'); t.style.cssText = 'min-width:0;font-size:13px;flex:1';
+    r.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;background:rgba(255,255,255,.08);border-radius:10px;padding:8px 10px;max-width:100%;box-sizing:border-box';
+    const t = document.createElement('div'); t.style.cssText = 'min-width:120px;flex:1 1 140px;font-size:13px;word-break:keep-all';
     const b = document.createElement('b'); b.textContent = title; t.appendChild(b);
     if (u && u.config) { const th = avatarThumb(u.config); if (th) { const im = document.createElement('img'); im.src = th; im.alt = ''; im.style.cssText = 'width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.12);flex:0 0 auto;object-fit:cover;object-position:50% 20%'; r.appendChild(im); } }
     if (sub) { const s2 = document.createElement('div'); s2.style.cssText = 'font-size:11px;opacity:.8'; s2.textContent = sub; t.appendChild(s2); }
-    const act = document.createElement('div'); act.style.cssText = 'display:flex;gap:6px;flex:0 0 auto';
+    const act = document.createElement('div'); act.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex:0 1 auto;max-width:100%';
     r.appendChild(t); r.appendChild(act); r.act = act; return r;
   }
   async function frMsgAct(promise, okText) {
