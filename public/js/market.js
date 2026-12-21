@@ -53,12 +53,13 @@
         : '<div style="display:flex;gap:6px"><input data-bidin="' + a.id + '" type="number" inputmode="numeric" placeholder="' + R(a.current_bid ? a.current_bid + Math.max(10, Math.ceil(a.current_bid * 0.05)) : a.start_price) + ' 이상" style="' + U().IN + ';flex:1"><button data-bid="' + a.id + '" style="' + U().BTN + '">입찰</button></div>') + '</div>';
     const opts = tradables.map(t => '<option value="' + esc(t.item_id) + '">' + esc(info(t.item_id).icon + ' ' + info(t.item_id).name) + ' (상점가 ' + t.price + ')</option>').join('');
     $('mk-body').innerHTML = '<div style="display:grid;gap:8px">' +
-      (other.length ? other.map(card).join('') : '<p style="opacity:.8">지금 열린 경매가 없어요. 아래에서 첫 경매를 열어 봐요!</p>') +
+      (other.length ? other.map(card).join('') : '<div style="display:grid;gap:6px;justify-items:start"><p style="opacity:.8;margin:0;word-break:keep-all">지금 열린 경매가 없어요.<br>아래에서 첫 경매를 열어 볼까요?</p><div style="display:flex;gap:6px;flex-wrap:wrap"><button data-go="avatar" style="' + U().GH + '">👕 아바타에서 아이템 보기</button><button data-go="shop" style="' + U().GH + '">🛒 상점 보기</button></div></div>') +
       (own.length ? '<b style="margin-top:4px">내가 올린 경매</b>' + own.map(card).join('') : '') +
       '<b style="margin-top:6px">➕ 내 아이템 경매에 올리기</b>' +
       (tradables.length ? '<select id="ac-it" style="' + U().IN + '">' + opts + '</select><div style="display:flex;gap:6px"><input id="ac-p" type="number" inputmode="numeric" min="50" max="20000" placeholder="시작가 (50~20,000)" style="' + U().IN + ';flex:1"><select id="ac-h" style="' + U().IN + ';width:90px"><option value="1">1시간</option><option value="6">6시간</option><option value="24">24시간</option></select></div><button id="ac-go" style="' + U().BTN + '">경매 올리기</button>' : '<p style="opacity:.8">거래할 수 있는 아이템이 없어요. (상점에서 산 아이템만 가능해요)</p>') +
       '<p id="mk-m" class="msg"></p></div>';
     const msg = t => { const m = $('mk-m'); if (m) m.textContent = t; };
+    document.querySelectorAll('[data-go="avatar"]').forEach(b => b.onclick = () => { const a = $('btn-avatar'); if (a) a.click(); });
     document.querySelectorAll('[data-bid]').forEach(b => b.onclick = async () => {
       const v = Number(document.querySelector('[data-bidin="' + b.dataset.bid + '"]').value); b.disabled = true;
       const { data, error } = await sb().rpc('auction_bid', { p_id: Number(b.dataset.bid), p_amount: v });
@@ -106,11 +107,12 @@
   async function inbox() {
     const { data } = await sb().rpc('trade_inbox'); if (tab !== 'in') return;
     const rows = data || []; pendingN = rows.filter(r => !r.mine).length; badge();
-    $('mk-body').innerHTML = '<div style="display:grid;gap:8px">' + (rows.length ? rows.map(r => '<div style="background:#242b52;border-radius:12px;padding:10px;display:grid;gap:6px">' +
+    const recv = rows.filter(r => !r.mine), sent = rows.filter(r => r.mine);
+    $('mk-body').innerHTML = '<div style="display:grid;gap:8px"><b style="font-size:13px">📥 받은 제안</b>' + (recv.length ? recv.map(r => '<div style="background:#242b52;border-radius:12px;padding:10px;display:grid;gap:6px">' +
       '<div style="font-size:13px;opacity:.85">' + (r.mine ? '내가 ' + esc(r.other_name) + '에게 보낸 제안' : esc(r.other_name) + '님의 제안') + '</div>' +
       '<div style="font-size:13px">' + (r.mine ? '내가 줌' : '받음') + ': ' + (side(r.give_items, r.give_robux) || '없음') + '</div>' +
       '<div style="font-size:13px">' + (r.mine ? '받고 싶음' : '내가 줌') + ': ' + (side(r.want_items, r.want_robux) || '없음') + '</div>' +
-      (r.mine ? '<button data-c="' + r.id + '" style="' + U().GH + '">제안 취소</button>' : '<div style="display:flex;gap:6px"><button data-a="' + r.id + '" style="' + U().BTN + ';flex:1">받아들이기</button><button data-d="' + r.id + '" style="' + U().GH + ';flex:1">거절</button></div>') + '</div>').join('') : '<p style="opacity:.8">받은 제안이 없어요.</p>') + '<p id="mk-m" class="msg"></p></div>';
+      (r.mine ? '<button data-c="' + r.id + '" style="' + U().GH + '">제안 취소</button>' : '<div style="display:flex;gap:6px"><button data-a="' + r.id + '" style="' + U().BTN + ';flex:1">받아들이기</button><button data-d="' + r.id + '" style="' + U().GH + ';flex:1">거절</button></div>') + '</div>').join('') : '<p style="opacity:.8;margin:0">받은 제안이 없어요.</p>') + '<b style="font-size:13px;margin-top:6px">📤 보낸 제안</b>' + (sent.length ? sent.map(r => '<div style="background:#242b52;border-radius:12px;padding:10px;display:grid;gap:6px">' + '<div style="font-size:13px;opacity:.85">내가 ' + esc(r.other_name) + '에게 보낸 제안</div>' + '<div style="font-size:13px">내가 줌: ' + (side(r.give_items, r.give_robux) || '없음') + '</div>' + '<div style="font-size:13px">받고 싶음: ' + (side(r.want_items, r.want_robux) || '없음') + '</div>' + '<button data-c="' + r.id + '" style="' + U().GH + '">제안 취소</button></div>').join('') : '<p style="opacity:.8;margin:0">보낸 제안이 없어요.</p>') + '<p id="mk-m" class="msg"></p></div>';
     const act = async (fn, args, ok) => { const { data: r } = await sb().rpc(fn, args); const good = ['ok', 'declined'].includes(r); if (!good) { $('mk-m').textContent = errText(r); return; } U().toast(ok(r)); refreshBal(); inbox(); };
     document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => act('trade_respond', { p_id: Number(b.dataset.a), p_accept: true }, () => '🤝 교환 완료!'));
     document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => act('trade_respond', { p_id: Number(b.dataset.d), p_accept: false }, () => '거절했어요.'));
