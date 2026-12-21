@@ -1220,9 +1220,11 @@
     box.style.cssText = 'position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:100003;padding:10px';
     box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:18px;padding:16px;width:min(820px,96vw);max-height:92vh;display:flex;flex-direction:column;gap:10px;color:#fff;box-sizing:border-box">'
       + '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">📊 선생님 대시보드</b><button class="ghost" id="db-x">닫기</button></div>'
-      + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-tab="home">📈 한눈에</button><button class="btn" data-tab="on">🟢 접속 중</button><button class="btn" data-tab="stu">👥 학생별 기록</button><button class="btn" data-tab="ann">📣 공지·채팅</button><button class="btn" data-tab="tool">🛠️ 관리 도구</button></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-tab="home">📈 한눈에</button><button class="btn" data-tab="on">🟢 접속 중</button><button class="btn" data-tab="stu">👥 학생별 기록</button><button class="btn" data-tab="ann">📣 공지·채팅</button><button class="btn" data-tab="tool">🛠️ 관리 도구</button><button class="btn" id="db-rep" style="background:#0f172a;border:1px solid #3a4270">🚩 신고함</button><button class="btn" id="db-health" style="background:#0f172a;border:1px solid #3a4270">🛡 이상 기록</button></div>'
       + '<div id="db-body" style="overflow:auto;flex:1;min-height:280px;font-size:14px"></div></div>';
     hostEl().appendChild(box);
+    box.querySelector('#db-rep').onclick = () => { const b = $('btn-reports'); if (b) b.click(); };
+    box.querySelector('#db-health').onclick = () => { const b = $('btn-health'); if (b) b.click(); };
     const body = box.querySelector('#db-body');
     const gname = k => { const g = GAMES.find(x => x.key === k); return g ? g.title : (k || '로비'); };
     const when = t => t ? new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '없음';
@@ -1232,7 +1234,7 @@
     const row = html => { const d = document.createElement('div'); d.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0f172a;border-radius:10px;padding:8px 10px;margin:4px 0;flex-wrap:wrap'; d.innerHTML = html; return d; };
     const btn = (label, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = label; b.onclick = fn; return b; };
     const showTab = async tab => {
-      box.querySelectorAll('[data-tab]').forEach(b => { b.style.background = b.dataset.tab === tab ? '#6d5efc' : ''; });
+      box.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === tab; b.style.background = on ? '#6d5efc' : '#0f172a'; b.style.color = on ? '#fff' : '#cbd5e1'; b.style.border = on ? '1px solid #c4b5fd' : '1px solid #3a4270'; b.style.fontWeight = on ? '900' : '600'; });
       body.innerHTML = '<div style="opacity:.7">불러오는 중…</div>';
       if (tab === 'home') {
         const [on, stu, gs, dy] = await Promise.all([sb.rpc('admin_online_list'), sb.rpc('admin_student_activity'), sb.rpc('admin_game_stats'), sb.rpc('admin_daily_plays')]);
