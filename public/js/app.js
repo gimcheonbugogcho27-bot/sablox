@@ -1251,8 +1251,8 @@
     let box = document.getElementById('admin-notice-box');
     if (box) { box.style.display = 'flex'; box.querySelector('input').focus(); return; }
     box = document.createElement('div'); box.id = 'admin-notice-box';
-    box.style.cssText = 'position:fixed;inset:0;z-index:100021;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px;background:#0007;box-sizing:border-box';
-    box.innerHTML = '<div style="width:min(420px,96vw);background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:14px;display:grid;gap:10px;color:#fff;box-sizing:border-box">'
+    box.style.cssText = 'position:fixed;inset:0;z-index:100021;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px;background:#0007;box-sizing:border-box;overflow-y:auto';
+    box.innerHTML = '<div style="width:min(420px,96vw);max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:14px;display:grid;gap:10px;color:#fff;box-sizing:border-box">'
       + '<div style="display:flex;justify-content:space-between;align-items:center"><b>📣 전체 공지 보내기</b><button id="an-x" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer">✕</button></div>'
       + '<label style="font-size:13px;display:flex;align-items:center;gap:8px">보내는 이름 <select id="an-persona" style="flex:1;padding:8px;border-radius:10px;border:0;background:#0f172a;color:#fff"><option value="kim">김지유 관리자</option><option value="emoty">Emoty 관리자</option></select></label>'
       + '<input id="an-in" maxlength="120" placeholder="모든 사용자 화면 상단에 보여요 (120자)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px">'
