@@ -42,10 +42,12 @@
     let cells = '';
     for (let d = 14; d <= 31; d++) {
       const day = '2026-12-' + d, got = claimed.has(day), isT = day === today, past = day < today, big = d === 24 || d === 25;
-      cells += '<div style="padding:8px 2px;border-radius:10px;text-align:center;background:' + (got ? '#1f5f3a' : isT ? '#6d5efc' : '#12162c') + ';opacity:' + (!got && !isT && past ? .45 : 1) + ';border:1px solid ' + (big ? '#fbbf24' : 'transparent') + '"><div style="font-size:12px;opacity:.8">12/' + d + '</div><div style="font-size:20px">' + (got ? '✅' : big ? '🎅' : '🎁') + '</div></div>';
+      const state = got ? '수령 완료' : past ? '놓침' : isT ? '오늘' : '예정';
+      const stCol = got ? '#86efac' : past ? '#fca5a5' : isT ? '#fde68a' : 'rgba(255,255,255,.6)';
+      cells += '<div style="padding:8px 2px;border-radius:10px;text-align:center;background:' + (got ? '#1f5f3a' : isT ? '#6d5efc' : '#12162c') + ';opacity:' + (!got && !isT && past ? .6 : 1) + ';border:1px solid ' + (big ? '#fbbf24' : 'transparent') + '"><div style="font-size:12px;opacity:.85">12/' + d + '</div><div style="font-size:20px">' + (got ? '✅' : past ? '❌' : big ? '🎅' : '🎁') + '</div><div style="font-size:10px;color:' + stCol + ';font-weight:700">' + state + '</div></div>';
     }
     const can = today >= '2026-12-14' && today <= '2026-12-31' && !claimed.has(today);
-    el.innerHTML = '<b>🎄 크리스마스 선물 달력</b><div style="font-size:13px;opacity:.8">12월 31일까지 하루 한 번! 12/24 R$150, 12/25 R$300 특별 선물 🎅</div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">' + cells + '</div><p id="adv-m" class="msg"></p><div style="display:flex;gap:8px"><button id="adv-go" style="' + BTN + (can ? '' : ';opacity:.5') + '">' + (can ? '🎁 오늘 선물 받기' : claimed.has(today) ? '오늘 선물은 받았어요' : '이벤트 기간이 아니에요') + '</button><button id="adv-x" style="' + GH + '">닫기</button></div>';
+    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>🎄 크리스마스 선물 달력</b><button id="adv-x" style="' + GH + '">닫기</button></div><div style="font-size:13px;opacity:.8">12월 31일까지 하루 한 번 받을 수 있어요. 일반 날은 기본 R$ 선물, 12/24 R$150 · 12/25 R$300 특별 선물 🎅</div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">' + cells + '</div><p id="adv-m" class="msg"></p><div style="display:flex;gap:8px"><button id="adv-go" style="' + BTN + (can ? '' : ';opacity:.5') + '">' + (can ? '🎁 오늘 선물 받기' : claimed.has(today) ? '오늘 선물은 받았어요' : '이벤트 기간이 아니에요') + '</button></div>';
     $('adv-x').onclick = () => close('adv-box');
     $('adv-go').onclick = async () => {
       if (!can) return;
