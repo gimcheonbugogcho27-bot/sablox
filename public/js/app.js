@@ -127,6 +127,13 @@
       const g = GAMES.find(x => x.key === b.dataset.game); if (!g) return;
       box.remove(); launch(g, '', b.dataset.rid);
     });
+    // 게임별 필터 + 제목 검색
+    const kinds = [...new Set(data.map(r => r.game))];
+    const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+    bar.innerHTML = '<select id="rp-f" style="flex:1;min-width:120px;padding:8px;border-radius:10px;background:#0003;color:#fff;border:1px solid #fff3"><option value="">전체 게임</option>' + kinds.map(k => '<option value="' + escRl(k) + '">' + escRl((GAMES.find(x => x.key === k) || { title: k }).title) + '</option>').join('') + '</select><input id="rp-q" placeholder="날짜·메모 검색" style="flex:1;min-width:120px;padding:8px;border-radius:10px;background:#0003;color:#fff;border:1px solid #fff3">';
+    body.before(bar);
+    const applyF = () => { const f = bar.querySelector('#rp-f').value, q = bar.querySelector('#rp-q').value.trim().toLowerCase(); body.querySelectorAll('[data-rid]').forEach(btn => { const row = btn.parentElement; const txt = row.textContent.toLowerCase(); row.style.display = ((!f || btn.dataset.game === f) && (!q || txt.includes(q))) ? '' : 'none'; }); };
+    bar.querySelector('#rp-f').onchange = applyF; bar.querySelector('#rp-q').oninput = applyF;
   }
 
   function show(id) {
@@ -764,7 +771,7 @@
     if (g.key === 'speeddraw' && user) { try { const { data } = await Promise.race([sb.rpc('sd_ban_status'), new Promise(r => setTimeout(() => r({ data: 0 }), 2500))]); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시: 확인이 늦어도 게임은 바로 열어요 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
-    try { if (user) localStorage.setItem('sablox_last_game_' + user.id, g.key); } catch (e) { /* 저장 불가 */ }
+    try { if (user && !replayId) localStorage.setItem('sablox_last_game_' + user.id, g.key); } catch (e) { /* 저장 불가 */ }
     joinRoom = null;
     mpInst = 1; mpWant = 1;
     if (g.key === 'speeddraw') { const parts = typeof room === 'string' ? room.split('~') : ['']; const rm = parts[0].replace(/[^a-z0-9]/g, '').slice(0, 6); mpSuffix = rm || 'm3'; joinRoom = rm || null; const w = parseInt(parts[1], 10); if (w > 1 && w <= 30) { mpWant = w; mpInst = w; } }
@@ -791,7 +798,7 @@
     /* 처음 하는 게임이면 조작법을 한 번 자동으로 보여 줌 */
     try {
       const seenKey = 'sablox_help_seen_' + g.key;
-      if (!localStorage.getItem(seenKey)) { localStorage.setItem(seenKey, '1'); setTimeout(() => { if (curGame === g.key) openGameHelp(); }, 2600); }
+      if (!replayId && !localStorage.getItem(seenKey)) { localStorage.setItem(seenKey, '1'); setTimeout(() => { if (curGame === g.key) openGameHelp(); }, 2600); }
     } catch (e) { /* 무시 */ }
   }
   /* 게임 입장 연출: SABLOX 로고가 빙글 돌다가 오른쪽에 SABLOX 글자가 나타남 */
@@ -925,6 +932,8 @@
       try { fr.contentWindow.postMessage({ type: 'sablox-chess-result', reqId: d.reqId, ok: out.ok, move: out.move }, '*'); } catch (err) { /* 무시 */ }
       return;
     }
+    if (d.type === 'sablox-open-replays' && replayMode) { leaveGame(); openReplays(); return; }
+    if (d.type === 'sablox-exit' && curGame) { leaveGame(); return; }
     if (d.type === 'sablox-room') { curRoomCode = String(d.room || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12); updateInvite(); return; }
     if (d.type === 'sablox-mp-state') mpSend(d);
     else if (d.type === 'sablox-mp-event') mpEvent(d);
@@ -1111,7 +1120,7 @@
     box.style.cssText = 'position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:100002;padding:12px';
     box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:22px;padding:26px;width:min(760px,96vw);max-height:90vh;display:flex;flex-direction:column;color:#fff;gap:16px;box-sizing:border-box">' +
       '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:26px">SABLOX 메뉴</b><button class="ghost" id="gm-x" style="font-size:17px;padding:10px 18px">닫기</button></div>' +
-      '<div style="font-weight:800;font-size:19px" id="gm-count">🟢 서버 사람 불러오는 중…</div>' +
+      '<div style="font-weight:800;font-size:19px" id="gm-count">접속자 목록 불러오는 중…</div>' +
       '<div id="gm-list" style="overflow:auto;flex:1;min-height:160px;max-height:56vh;background:#151a33;border-radius:16px;padding:10px;font-size:17px"></div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
       '<button class="btn r" id="gm-leave" style="font-size:19px;padding:18px 10px">🚪 나가기 (로비로)</button><button class="btn" id="gm-respawn" style="font-size:19px;padding:18px 10px">🔄 리스폰</button></div></div>';
@@ -1270,7 +1279,7 @@
     if (!isAdmin() || document.getElementById('admin-notice-btn')) return;
     const b = document.createElement('button');
     b.id = 'admin-notice-btn'; b.type = 'button'; b.textContent = '📣 공지'; b.title = '전체 공지 보내기 (관리자)';
-    b.style.cssText = 'position:fixed;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:100005;padding:7px 14px;border-radius:12px;border:1px solid #fbbf24;background:#111a33f2;color:#fde68a;font:800 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4)';
+    b.style.cssText = 'position:fixed;right:max(8px,env(safe-area-inset-right));bottom:max(96px,calc(env(safe-area-inset-bottom) + 96px));z-index:100005;padding:7px 14px;border-radius:12px;border:1px solid #fbbf24;background:#111a33f2;color:#fde68a;font:800 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4)';
     b.style.touchAction = 'none'; b.title = '눌러서 공지 보내기 · 드래그해서 위치 옮기기';
     // 드래그로 옮긴 위치는 이 기기에 저장돼요
     try { const pos = JSON.parse(localStorage.getItem('sablox_notice_pos') || 'null'); if (pos && isFinite(pos.x) && isFinite(pos.y)) { b.style.left = pos.x + 'px'; b.style.top = pos.y + 'px'; b.style.right = 'auto'; } } catch (e) { /* 무시 */ }
@@ -1891,7 +1900,7 @@
     box.style.cssText = 'position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:100003;padding:10px';
     box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:18px;padding:16px;width:min(820px,96vw);max-height:92vh;display:flex;flex-direction:column;gap:10px;color:#fff;box-sizing:border-box">'
       + '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">📊 선생님 대시보드</b><button class="ghost" id="db-x">닫기</button></div>'
-      + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-tab="home">📈 한눈에</button><button class="btn" data-tab="on">🟢 접속 중</button><button class="btn" data-tab="stu">👥 학생별 기록</button><button class="btn" data-tab="ann">📣 공지·채팅</button><button class="btn" data-tab="tool">🛠️ 관리 도구</button><button class="btn" id="db-rep" style="background:#0f172a;border:1px solid #3a4270">🚩 신고함</button><button class="btn" id="db-health" style="background:#0f172a;border:1px solid #3a4270">🛡 이상 기록</button></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px"><button class="btn" data-tab="home">📈 한눈에</button><button class="btn" data-tab="on">🟢 접속 중</button><button class="btn" data-tab="stu">👥 학생별 기록</button><button class="btn" data-tab="ann">📣 공지·채팅</button><button class="btn" data-tab="tool">🛠️ 관리 도구</button><button class="btn" id="db-rep" style="background:#0f172a;border:1px solid #3a4270">🚩 신고함</button><button class="btn" id="db-health" style="background:#0f172a;border:1px solid #3a4270">🛡 이상 기록</button></div>'
       + '<div id="db-body" style="overflow:auto;flex:1;min-height:280px;font-size:14px"></div></div>';
     hostEl().appendChild(box);
     box.querySelector('#db-rep').onclick = () => { const b = $('btn-reports'); if (b) b.click(); };
@@ -1905,10 +1914,12 @@
     const row = html => { const d = document.createElement('div'); d.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0f172a;border-radius:10px;padding:8px 10px;margin:4px 0;flex-wrap:wrap'; d.innerHTML = html; return d; };
     const btn = (label, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = label; b.onclick = fn; return b; };
     const showTab = async tab => {
+      const my = box._seq = (box._seq || 0) + 1;
       box.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === tab; b.style.background = on ? '#6d5efc' : '#0f172a'; b.style.color = on ? '#fff' : '#cbd5e1'; b.style.border = on ? '1px solid #c4b5fd' : '1px solid #3a4270'; b.style.fontWeight = on ? '900' : '600'; });
       body.innerHTML = '<div style="opacity:.7">불러오는 중…</div>';
       if (tab === 'home') {
         const [on, stu, gs, dy] = await Promise.all([sb.rpc('admin_online_list'), sb.rpc('admin_student_activity'), sb.rpc('admin_game_stats'), sb.rpc('admin_daily_plays')]);
+        if (box._seq !== my) return;
         body.innerHTML = '';
         const onList = on.data || [], students = stu.data || [], games = gs.data || [], days = dy.data || [];
         const total = games.reduce((a, g) => a + Number(g.r_total || 0), 0), week = days.reduce((a, d) => a + Number(d.r_count || 0), 0);
@@ -1926,6 +1937,7 @@
         bars(week7, d => String(d.r_day).slice(5).replace('-', '/'), d => Number(d.r_count), '회').forEach(e => body.append(e));
       } else if (tab === 'on') {
         const { data, error } = await sb.rpc('admin_online_list');
+        if (box._seq !== my) return;
         if (error) { body.textContent = '불러오지 못했어요: ' + error.message; return; }
         const list = data || [];
         body.innerHTML = ''; body.append(sec('지금 접속 중 ' + list.length + '명 (2분 안에 신호가 온 학생)'));

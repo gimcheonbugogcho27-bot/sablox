@@ -439,6 +439,8 @@ function recRound(rows,r,mi){
 function showReplay(f){
   if(!f||typeof f.r!=='number')return;
   replaying=true;mkR(f.r);
+  const oR=$('oRes');oR.style.paddingTop='64px';
+  let rb=$('rpBar');if(!rb){rb=document.createElement('div');rb.id='rpBar';rb.style.cssText='display:flex;gap:8px;justify-content:center;width:100%;margin:0 0 6px';rb.innerHTML='<button id="rpBack" style="padding:8px 14px;border-radius:10px;border:1px solid #475569;background:#1e293b;color:#fff;font-weight:700;cursor:pointer">← 목록으로</button><button id="rpQuit" style="padding:8px 14px;border-radius:10px;border:1px solid #475569;background:#1e293b;color:#fff;font-weight:700;cursor:pointer">나가기</button>';oR.prepend(rb);$('rpBack').onclick=()=>post({type:'sablox-open-replays'});$('rpQuit').onclick=()=>post({type:'sablox-exit'})}
   arts[f.r]={};(f.arts||[]).forEach(a=>{arts[f.r][a.id]={id:a.id,name:a.name,img:a.img}});
   votes[f.r]=f.votes||{};vadj[f.r]=f.adj||{};if(f.top)vtop[f.r]=f.top;
   replayThemes[f.r]=String(f.theme||'');
@@ -448,6 +450,7 @@ function showReplay(f){
 }
 function showResults(){
   const rows=tally(cur.r),pod=$('resPod');pod.innerHTML='';
+  const rb0=$('rpBar');if(rb0)rb0.style.display=replaying?'flex':'none';
   $('resSub').textContent='주제: '+themeOf(cur.r);
   const order=rows.length>=3?[1,0,2]:rows.length===2?[1,0]:[0];
   order.forEach(i=>{const x=rows[i];if(!x)return;const c=document.createElement('div');c.className='card'+(i===0?' p1':'');

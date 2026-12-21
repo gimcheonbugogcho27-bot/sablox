@@ -264,3 +264,12 @@ body>div:not(#acct-modal)[style*="position:fixed"][style*="inset:0"]{z-index:100
 @keyframes aurora-shift{0%{background-position:0% 50%}100%{background-position:100% 50%}}
 #aurora-strip{position:fixed;left:0;right:0;top:0;height:33vh;z-index:100018;pointer-events:none;background:linear-gradient(90deg,#22d3ee,#a78bfa,#34d399,#f0abfc,#60a5fa,#22d3ee);background-size:250% 100%;animation:aurora-shift 8s ease-in-out infinite alternate;opacity:.38;filter:blur(4px);-webkit-mask-image:linear-gradient(to bottom,#000 35%,transparent);mask-image:linear-gradient(to bottom,#000 35%,transparent);transition:opacity .9s}
 #aurora-strip.fade{opacity:0}
+
+/* 다크 톤 커스텀 스크롤바 (친구 목록·다크 모달) */
+*{scrollbar-width:thin;scrollbar-color:#3a4270 transparent}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#3a4270;border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:#4f5a8f}
+/* 좌하단 🌐 언어 버튼이 마지막 카드 설명을 가리지 않도록 하단 여백 */
+body{padding-bottom:64px}
