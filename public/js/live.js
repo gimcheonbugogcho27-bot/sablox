@@ -183,6 +183,7 @@
     ['prof', '👤 프로필', ['btn-nick', 'btn-pw', 'btn-bio']],
     ['app', '🎨 화면 · 앱', ['btn-theme', 'btn-fx', 'btn-install']],
     ['rec', '📋 기록 · 지원', ['btn-robux-log', 'btn-news', 'btn-data', 'btn-bug', 'btn-cache']],
+    ['etc', '🛠 관리자 도구', []],
     ['end', '⚠️ 계정 종료', ['btn-logout-all', 'btn-logout']]
   ];
   function organizeTop() {
@@ -207,14 +208,13 @@
     let acctBtn = $('btn-acct');
     if (!acctBtn) {
       acctBtn = document.createElement('button'); acctBtn.id = 'btn-acct'; acctBtn.className = 'ghost'; acctBtn.textContent = '👤 계정 · 설정';
-      acctBtn.onclick = e => { e.stopPropagation(); acct.style.display = 'flex'; };
+      acctBtn.onclick = e => { e.stopPropagation(); acct.style.display = 'flex'; const bd = $('acct-body'); if (bd) bd.scrollTop = 0; };
     }
     if (acctBtn.parentNode !== top) top.appendChild(acctBtn);
     Array.from(top.children).forEach(c => {
       if (c === acctBtn || c.classList.contains('robux') || c.tagName === 'SPAN' || KEEP.includes(c.id)) return;
       const grp = ACCT_GROUPS.find(g => g[2].includes(c.id));
-      let dest = grp ? $('acct-g-' + grp[0]) : null;
-      if (!dest) { dest = $('acct-g-etc'); if (!dest) { const h = document.createElement('div'); h.className = 'acct-h'; h.textContent = '🛠 관리자 도구'; const g = document.createElement('div'); g.className = 'acct-g'; g.id = 'acct-g-etc'; body.appendChild(h); body.appendChild(g); dest = g; } }
+      const dest = $('acct-g-' + (grp ? grp[0] : 'etc'));
       dest.appendChild(c);
     });
     const lo = $('btn-logout'); if (lo && lo.textContent === '로그아웃') lo.textContent = '🚪 로그아웃';
