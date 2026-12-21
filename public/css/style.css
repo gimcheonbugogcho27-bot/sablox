@@ -221,3 +221,8 @@ html[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15
 #gd-back2{display:none!important}
 /* 더보기 패널이 길어도 로그아웃 버튼은 아래에 고정 */
 #top-panel>#btn-logout,#top-panel>#btn-logout-all{position:sticky;bottom:0;z-index:1;background:#1b2250}
+/* 계정 · 설정 창 */
+#acct-body>button{width:100%;text-align:left}
+#acct-body>#btn-logout,#acct-body>#btn-logout-all{position:sticky;bottom:0;z-index:1;background:#1b2250}
+#acct-body>.me{padding:2px 6px 6px;opacity:.85;font-size:13px}
+#acct-body>button.hidden{display:none}

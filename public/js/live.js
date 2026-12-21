@@ -188,9 +188,22 @@
       more.onclick = e => { e.stopPropagation(); panel.classList.toggle('open'); };
       document.addEventListener('click', e => { if (!panel.contains(e.target) && e.target !== more) panel.classList.remove('open'); });
       panel.addEventListener('click', e => { if (e.target.closest('button')) setTimeout(() => panel.classList.remove('open'), 50); });
+      // 계정·설정 항목은 별도 창(프로필/설정)으로 옮겨요. 패널에는 '계정 · 설정' 버튼만 남겨요.
+      let acct = $('acct-modal');
+      if (!acct) {
+        acct = document.createElement('div'); acct.id = 'acct-modal';
+        acct.style.cssText = 'position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:100002;padding:12px';
+        acct.innerHTML = '<div id="acct-card" style="background:#1b2250;border:1px solid rgba(255,255,255,.25);border-radius:18px;padding:14px;width:min(360px,94vw);max-height:86vh;display:flex;flex-direction:column;gap:8px;color:#fff;box-sizing:border-box"><div style="display:flex;justify-content:space-between;align-items:center"><b>👤 계정 · 설정</b><button id="acct-x" class="ghost">닫기</button></div><div id="acct-body" style="display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:0"></div></div>';
+        document.body.appendChild(acct);
+        acct.addEventListener('click', e => { if (e.target === acct || e.target.id === 'acct-x') acct.style.display = 'none'; });
+      }
+      const acctBtn = document.createElement('button'); acctBtn.id = 'btn-acct'; acctBtn.className = 'ghost'; acctBtn.textContent = '👤 계정 · 설정';
+      acctBtn.onclick = e => { e.stopPropagation(); panel.classList.remove('open'); acct.style.display = 'flex'; };
+      panel.appendChild(acctBtn);
       top.appendChild(more); top.appendChild(panel);
     }
-    Array.from(top.children).forEach(c => { if (c === panel || c === more || c.classList.contains('robux') || KEEP.includes(c.id)) return; panel.appendChild(c); });
+    const body = $('acct-body') || panel;
+    Array.from(top.children).forEach(c => { if (c === panel || c === more || c.classList.contains('robux') || KEEP.includes(c.id) || c.id === 'btn-acct') return; body.appendChild(c); });
     if (top.lastElementChild !== panel) { top.appendChild(more); top.appendChild(panel); }
   }
   function watchTop() { const top = document.querySelector('#lobby .top-right'); if (!top || top.dataset.watch) return; top.dataset.watch = 1; organizeTop(); new MutationObserver(() => setTimeout(organizeTop, 30)).observe(top, { childList: true }); }
