@@ -34,7 +34,7 @@
 
   function badge() {
     const n = Object.values(unreadMap).reduce((a, b) => a + b, 0), bd = $('fr-badge');
-    document.querySelectorAll('[data-dmbtn]').forEach(b => { const c = unreadMap[b.dataset.dmbtn] || 0; b.textContent = c ? '💬 ' + c : '💬'; b.style.background = c ? '#ef4444' : ''; });
+    document.querySelectorAll('[data-dmbtn]').forEach(b => { const c = unreadMap[b.dataset.dmbtn] || 0; b.textContent = c ? '💬 대화 ' + c : '💬 대화'; b.style.background = c ? '#ef4444' : ''; });
     const lb = $('sb-dm'); if (lb) lb.textContent = n ? '💬 ' + n : '💬';
     if (bd && n) { bd.classList.remove('hidden'); bd.textContent = bd.dataset.base ? Number(bd.dataset.base) + n : n; }
   }
