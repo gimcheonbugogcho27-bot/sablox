@@ -1263,7 +1263,24 @@
     const b = document.createElement('button');
     b.id = 'admin-notice-btn'; b.type = 'button'; b.textContent = '📣 공지'; b.title = '전체 공지 보내기 (관리자)';
     b.style.cssText = 'position:fixed;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:100005;padding:7px 14px;border-radius:12px;border:1px solid #fbbf24;background:#111a33f2;color:#fde68a;font:800 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4)';
-    b.onclick = openNoticeBox;
+    b.style.touchAction = 'none'; b.title = '눌러서 공지 보내기 · 드래그해서 위치 옮기기';
+    // 드래그로 옮긴 위치는 이 기기에 저장돼요
+    try { const pos = JSON.parse(localStorage.getItem('sablox_notice_pos') || 'null'); if (pos && isFinite(pos.x) && isFinite(pos.y)) { b.style.left = pos.x + 'px'; b.style.top = pos.y + 'px'; b.style.right = 'auto'; } } catch (e) { /* 무시 */ }
+    let drag = null, moved = false;
+    b.addEventListener('pointerdown', e => { const r = b.getBoundingClientRect(); drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY }; moved = false; try { b.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } });
+    b.addEventListener('pointermove', e => {
+      if (!drag) return;
+      if (!moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
+      moved = true;
+      const x = Math.min(Math.max(0, e.clientX - drag.dx), innerWidth - b.offsetWidth);
+      const y = Math.min(Math.max(0, e.clientY - drag.dy), innerHeight - b.offsetHeight);
+      b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.right = 'auto';
+    });
+    b.addEventListener('pointerup', () => {
+      if (drag && moved) { try { localStorage.setItem('sablox_notice_pos', JSON.stringify({ x: parseInt(b.style.left, 10), y: parseInt(b.style.top, 10) })); } catch (x) { /* 무시 */ } b.dataset.dragged = '1'; }
+      drag = null;
+    });
+    b.onclick = () => { if (b.dataset.dragged === '1') { delete b.dataset.dragged; return; } openNoticeBox(); };
     document.body.appendChild(b);
   }
   function openNoticeBox() {
