@@ -31,9 +31,10 @@
     el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>🗺 나만의 점프맵</b><button id="mp-x" style="' + U().GH + ';padding:6px 12px">닫기</button></div>' +
       '<button id="mp-new" style="' + U().BTN + '">➕ 새 맵 만들기</button>' +
       '<div style="display:flex;gap:6px"><button id="mp-hot" style="' + (sort === 'hot' ? U().BTN : U().GH) + ';padding:7px 14px">🔥 인기</button><button id="mp-new2" style="' + (sort === 'new' ? U().BTN : U().GH) + ';padding:7px 14px">🆕 최신</button></div>' +
-      (list.map(m => '<div style="background:#12162c;border-radius:14px;padding:10px;display:grid;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(m.title) + '</b><span style="font-size:12px;opacity:.8;white-space:nowrap">' + (m.star_n ? '⭐ ' + m.avg : '⭐ -') + '</span></div><div style="font-size:12px;opacity:.75">만든이 ' + esc(m.author_name) + (m.mine ? ' (나)' : '') + ' · 플레이 ' + m.plays + ' · 클리어 ' + m.clears + (m.cleared ? ' · ✅' : '') + '</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button data-p="' + m.id + '" style="' + U().BTN + ';padding:7px 14px">▶ 플레이</button>' + (m.cleared && !m.mine ? [1, 2, 3, 4, 5].map(s => '<button data-s="' + m.id + ':' + s + '" style="' + (m.my_stars === s ? U().BTN : U().GH) + ';padding:7px 9px">' + s + '⭐</button>').join('') : '') + (!m.mine ? '<button data-r="' + m.id + '" style="' + U().GH + ';padding:7px 10px">🚩</button>' : '') + (m.mine || admin ? '<button data-d="' + m.id + '" style="' + U().GH + ';padding:7px 10px">🗑</button>' : '') + '</div></div>').join('') || '<p style="opacity:.7">아직 맵이 없어요. 첫 번째 맵을 만들어 보세요!</p>');
+      (list.map(m => '<div style="background:#12162c;border-radius:14px;padding:10px;display:grid;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(m.title) + '</b><span style="font-size:12px;opacity:.8;white-space:nowrap">' + (m.star_n ? '⭐ ' + m.avg : '⭐ -') + '</span></div><div style="font-size:12px;opacity:.75">만든이 ' + esc(m.author_name) + (m.mine ? ' (나)' : '') + ' · 플레이 ' + m.plays + ' · 클리어 ' + m.clears + (m.cleared ? ' · ✅' : '') + '</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button data-p="' + m.id + '" style="' + U().BTN + ';padding:7px 14px">▶ 플레이</button>' + (C().isAdmin() ? '<button data-ae="' + m.id + '" style="' + U().GH + ';padding:7px 14px">✏️ 관리자 편집</button>' : '') + (m.cleared && !m.mine ? [1, 2, 3, 4, 5].map(s => '<button data-s="' + m.id + ':' + s + '" style="' + (m.my_stars === s ? U().BTN : U().GH) + ';padding:7px 9px">' + s + '⭐</button>').join('') : '') + (!m.mine ? '<button data-r="' + m.id + '" style="' + U().GH + ';padding:7px 10px">🚩</button>' : '') + (m.mine || admin ? '<button data-d="' + m.id + '" style="' + U().GH + ';padding:7px 10px">🗑</button>' : '') + '</div></div>').join('') || '<p style="opacity:.7">아직 맵이 없어요. 첫 번째 맵을 만들어 보세요!</p>');
     $('mp-x').onclick = () => U().close('mp-box'); $('mp-new').onclick = () => editor(); $('mp-hot').onclick = () => home('hot'); $('mp-new2').onclick = () => home('new');
     el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => playById(list.find(m => String(m.id) === b.dataset.p), sort));
+    el.querySelectorAll('[data-ae]').forEach(b => b.onclick = async () => { const m = list.find(x => String(x.id) === b.dataset.ae); const { data } = await C().sb().rpc('map_get', { p_id: m.id }); if (!data || !Array.isArray(data.cells)) return U().toast('맵을 불러오지 못했어요.'); editor({ id: m.id, title: m.title, cells: data.cells, theme: data.theme || 0 }); });
     el.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => { const [id, s] = b.dataset.s.split(':'); const r = await C().sb().rpc('map_rate', { p_id: Number(id), p_stars: Number(s) }); U().toast(r.data === 'ok' ? '⭐ 별점을 남겼어요!' : '별점을 줄 수 없어요.'); home(sort); });
     el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => window.SABLOX_LIVE && SABLOX_LIVE.report({ kind: 'map', ref: b.dataset.r }));
     el.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => { if (!(await C().ask('이 맵을 지울까요?'))) return; await C().sb().rpc('map_delete', { p_id: Number(b.dataset.d) }); home(sort); });
@@ -51,9 +52,9 @@
   /* ---------- 에디터 ---------- */
   function blank() { return Array.from({ length: N * N }, () => ['0', 0, 0]); }
   function sample() { const c = blank(); for (let x = 0; x < N; x++) c[6 * N + x] = ['b', 1, x % 8]; c[6 * N] = ['S', 1, 0]; c[6 * N + 13] = ['F', 1, 0]; c[6 * N + 4] = ['0', 0, 0]; c[6 * N + 8] = ['l', 0, 0]; c[6 * N + 10] = ['b', 2, 3]; return c; }
-  function editor() {
-    let cells, theme = 0; try { const d = JSON.parse(localStorage.getItem(DRAFT)); cells = Array.isArray(d) ? d : d && d.cells; theme = (d && d.theme) || 0; if (!Array.isArray(cells) || cells.length !== N * N) cells = null; } catch (e) { cells = null; } if (!cells) cells = sample();
-    let tool = 'b', h = 1, col = 2, tested = false, down = false;
+  function editor(adm) {
+    let cells, theme = 0; if (adm) { cells = adm.cells; theme = adm.theme || 0; } else try { const d = JSON.parse(localStorage.getItem(DRAFT)); cells = Array.isArray(d) ? d : d && d.cells; theme = (d && d.theme) || 0; if (!Array.isArray(cells) || cells.length !== N * N) cells = null; } catch (e) { cells = null; } if (!cells) cells = sample();
+    let tool = 'b', h = 1, col = 2, tested = !!adm, down = false;
     const el = U().modal('mp-box', '');
     el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>🛠 맵 만들기</b><button id="me-x" style="' + U().GH + ';padding:6px 12px">← 목록</button></div>' +
       '<canvas id="me-c" width="420" height="420" style="width:100%;aspect-ratio:1;background:#0d1124;border-radius:12px;touch-action:none"></canvas>' +
@@ -62,7 +63,7 @@
       '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-size:13px">높이</span><button id="me-hm" style="' + U().GH + ';padding:6px 12px">−</button><b id="me-h">1</b><button id="me-hp" style="' + U().GH + ';padding:6px 12px">＋</button><span style="font-size:13px;margin-left:6px">색</span><span id="me-cols" style="display:flex;gap:4px"></span></div>' +
       '<small style="opacity:.75">칸을 누르거나 쓸어서 그려요. 점프로 올라갈 수 있는 높이 차이는 2칸까지! ▶ 시작은 1개, 🏁 도착은 1~3개. 움직이는 발판·회전 막대는 합쳐서 24개까지예요.</small>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="me-ex" style="' + U().GH + ';padding:8px 12px">📋 예제</button><button id="me-cl" style="' + U().GH + ';padding:8px 12px">🗑 비우기</button><button id="me-test" style="' + U().BTN + ';background:#0ea5e9">🧪 테스트 플레이</button></div>' +
-      '<input id="me-t" maxlength="24" placeholder="맵 이름 (24자)" style="' + U().IN + '"><p id="me-m" class="msg"></p><button id="me-pub" style="' + U().BTN + ';opacity:.5">🚀 올리기 (먼저 테스트 클리어!)</button>';
+      '<input id="me-t" maxlength="24" placeholder="맵 이름 (24자)"' + (adm ? ' value="' + esc(adm.title) + '"' : '') + ' style="' + U().IN + '"><p id="me-m" class="msg"></p><button id="me-pub" style="' + U().BTN + ';opacity:.5">🚀 올리기 (먼저 테스트 클리어!)</button>';
     const cv = $('me-c'), g = cv.getContext('2d'), S = cv.width / N;
     const draw = () => {
       g.clearRect(0, 0, cv.width, cv.height);
@@ -73,7 +74,7 @@
         g.fillText(t === 'l' ? '🔥' : t === 'b' ? c[1] : GLYPH[t] ? GLYPH[t] + c[1] : t + c[1], x + S / 2, y + S / 2 + 1);
       });
     };
-    const markDirty = () => { tested = false; const p = $('me-pub'); p.style.opacity = .5; p.textContent = '🚀 올리기 (먼저 테스트 클리어!)'; try { localStorage.setItem(DRAFT, JSON.stringify({ cells, theme })); } catch (e) { /* 무시 */ } draw(); };
+    const markDirty = () => { tested = !!adm; const p = $('me-pub'); p.style.opacity = adm ? 1 : .5; p.textContent = adm ? '💾 관리자 저장' : '🚀 올리기 (먼저 테스트 클리어!)'; if (!adm) try { localStorage.setItem(DRAFT, JSON.stringify({ cells, theme })); } catch (e) { /* 무시 */ } draw(); };
     const put = e => {
       const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * N), y = Math.floor((e.clientY - r.top) / r.height * N); if (x < 0 || y < 0 || x >= N || y >= N) return;
       const i = y * N + x; let v = tool === '0' ? ['0', 0, 0] : tool === 'l' ? ['l', 0, 0] : [tool, h, col];
@@ -87,11 +88,14 @@
     const need = () => { const s = cells.filter(c => c[0] === 'S').length, f = cells.filter(c => c[0] === 'F').length; return s !== 1 ? '▶ 시작을 1개 놓아 주세요.' : f < 1 || f > 3 ? '🏁 도착을 1~3개 놓아 주세요.' : ''; };
     $('me-test').onclick = () => { const n = need(); if (n) return ($('me-m').textContent = n); $('me-m').textContent = ''; play({ w: N, h: N, theme, cells }, $('me-t').value.trim() || '테스트', 'test', (ms, close) => { tested = true; const p = $('me-pub'); p.style.opacity = 1; p.textContent = '🚀 올리기'; U().toast('🧪 테스트 클리어! 이제 올릴 수 있어요'); setTimeout(close, 1200); }); };
     $('me-pub').onclick = async () => {
-      const m = $('me-m'), t = $('me-t').value.trim(); if (!tested) return (m.textContent = '먼저 🧪 테스트 플레이로 직접 클리어해 주세요.'); if (!t) return (m.textContent = '맵 이름을 적어 주세요.');
+      const m = $('me-m'), t = $('me-t').value.trim();
+      if (adm) { if (!t) return (m.textContent = '맵 이름을 적어 주세요.'); const r0 = await C().sb().rpc('map_admin_edit', { p_id: adm.id, p_title: t, p_data: { w: N, h: N, theme, cells } }); if (r0.error) return (m.textContent = '저장하지 못했어요: ' + r0.error.message); U().toast('✏️ 맵을 고쳤어요'); return home('new'); }
+      if (!tested) return (m.textContent = '먼저 🧪 테스트 플레이로 직접 클리어해 주세요.'); if (!t) return (m.textContent = '맵 이름을 적어 주세요.');
       const r = await C().sb().rpc('map_publish', { p_title: t, p_data: { w: N, h: N, theme, cells } });
       if (r.error) return (m.textContent = /bad title/.test(r.error.message) ? '이름에 쓸 수 없는 말이 있어요.' : /daily/.test(r.error.message) ? '하루에 5개까지 올릴 수 있어요.' : /too many/.test(r.error.message) ? '맵은 30개까지 만들 수 있어요.' : '올리지 못했어요.');
       try { localStorage.removeItem(DRAFT); } catch (e) { /* 무시 */ } U().toast('🗺 맵을 올렸어요!'); home('new');
     };
+    if (adm) { const pb = $('me-pub'); pb.textContent = '💾 관리자 저장'; pb.style.opacity = 1; }
     paint(); draw();
   }
 
