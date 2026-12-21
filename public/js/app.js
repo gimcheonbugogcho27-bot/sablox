@@ -316,6 +316,7 @@
     renderFilterBar();
     renderInstallCard();
     paintAvatarBtn();
+    scEnsure();
     $('me-name').innerHTML = escRl((profile && profile.display_name) || '') + (isAdmin() ? ADMIN_CHECK_HTML() + ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
     refreshPlus();
     setRobux();
@@ -1128,7 +1129,7 @@
   function scEnsure() {
     if (scChan || !sb || !user) return;
     scChan = sb.channel('server-chat', { config: { broadcast: { self: true } } });
-    scChan.on('broadcast', { event: 'msg' }, ({ payload }) => scAdd(payload)).subscribe();
+    scChan.on('broadcast', { event: 'msg' }, ({ payload }) => { scAdd(payload); chatBanner(payload); }).subscribe();
   }
   function scAdd(p) {
     if (!p || !p.text) return;
@@ -1198,9 +1199,33 @@
       scState(); return;
     }
     const name = (profile && (profile.display_name || profile.username)) || '손님';
-    if (scChan) scChan.send({ type: 'broadcast', event: 'msg', payload: { id, uid: user.id, name, text, t: now } });
+    if (scChan) scChan.send({ type: 'broadcast', event: 'msg', payload: { id, uid: user.id, name, text, t: now, av: avatar } });
     inp.value = '';
   };
+
+  /* ---------- 전체 채팅 상단 알림: 모든 화면(로비·게임·맵 만들기)에 회색 바로 보여요 ---------- */
+  let chatBannerT = 0;
+  function chatBanner(p) {
+    if (!p || !p.text) return;
+    let bar = document.getElementById('chat-banner');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'chat-banner';
+      bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:100020;display:none;align-items:center;gap:10px;background:#4b5563;color:#fff;padding:8px 14px;box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer;box-sizing:border-box;font-size:15px';
+      bar.title = '눌러서 닫기';
+      bar.onclick = () => { bar.style.display = 'none'; clearTimeout(chatBannerT); };
+      document.body.appendChild(bar);
+    }
+    let th = null; try { th = avatarThumb(p.av || {}); } catch (e) { th = null; }
+    bar.innerHTML = '';
+    const im = document.createElement('img'); im.alt = ''; im.style.cssText = 'width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.2);object-fit:cover;object-position:50% 20%;flex:0 0 auto';
+    if (th) im.src = th;
+    const tx = document.createElement('div'); tx.style.cssText = 'min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+    const nm = document.createElement('b'); nm.textContent = (p.name || '손님') + '  '; nm.style.color = '#fde68a';
+    tx.append(nm, document.createTextNode(window.sbxClean ? window.sbxClean(p.text) : p.text));
+    bar.append(im, tx);
+    bar.style.display = 'flex';
+    clearTimeout(chatBannerT); chatBannerT = setTimeout(() => { bar.style.display = 'none'; }, 6000);
+  }
 
   /* ---------- 로비 상단 공지 줄 ---------- */
   async function loadLobbyNotice() {
