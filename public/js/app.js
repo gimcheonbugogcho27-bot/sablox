@@ -372,7 +372,7 @@
     card.classList.remove('hidden');
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     const how = ios ? '사파리 하단의 <b>공유(↑)</b> 버튼 → <b>홈 화면에 추가</b>를 누르면 앱처럼 열려요.'
-      : '브라우저 메뉴(⋮)에서 <b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누르면 앱처럼 열려요.';
+      : '브라우저 메뉴(<svg width="12" height="16" viewBox="0 0 4 16" aria-label="메뉴" style="vertical-align:-3px"><circle cx="2" cy="2" r="2" fill="currentColor"/><circle cx="2" cy="8" r="2" fill="currentColor"/><circle cx="2" cy="14" r="2" fill="currentColor"/></svg>)에서 <b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누르면 앱처럼 열려요.';
     card.innerHTML = '<div style="flex:1 1 200px;font-size:14px;line-height:1.5">📲 <b>홈 화면에 추가하면 더 빨리 열려요</b><br><small style="opacity:.85">' + how + '</small></div>' +
       (installEvt ? '<button type="button" id="install-go" class="ghost" style="padding:8px 12px;background:#f0abfc;color:#3b0764;font-weight:800">설치</button>' : '') +
       '<button type="button" id="install-x" class="ghost" style="padding:8px 12px">닫기</button>';
@@ -1673,6 +1673,7 @@
     renderAvatarUI();
     const ok = initPreview();
     $('av-fallback').classList.toggle('hidden', ok);
+    $('av-fig2d').classList.toggle('show', !ok);
     $('av-canvas').classList.toggle('hidden', !ok);
     if (ok) { refreshPreview(); if (!pv.raf) pv.raf = requestAnimationFrame(previewLoop); }
   }

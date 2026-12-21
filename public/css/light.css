@@ -109,3 +109,15 @@ html.light #news-ed *{color:#000 !important}
 html.light #lobby-notice{background:#fef3c7 !important;border-color:#f59e0b !important}
 html.light #news-box button,
 html.light #news-line{background:#ffffff !important;border:1px solid rgba(30,27,75,.14) !important}
+
+/* 상단 더보기 패널: 밝은 바탕에 진한 글씨 */
+html.light #top-panel{background:#ffffff !important;color:var(--text) !important;border:1px solid rgba(30,27,75,.14) !important;box-shadow:0 12px 30px rgba(30,27,75,.18) !important}
+html.light #top-panel *{color:var(--text)}
+html.light #top-panel button{background:#f1f5f9 !important;color:var(--text) !important}
+
+/* 창작 스튜디오·공통 모달 버튼: 흰 배경이면 진한 글씨 */
+html.light button[style*="rgba(255,255,255"],
+html.light button[style*="background:transparent"]{background:#ffffff !important;color:var(--text) !important;border:1px solid rgba(30,27,75,.2) !important}
+html.light [style*="#12162c"] *{color:inherit !important}
+html.light [style*="#12162c"] small,html.light [style*="#12162c"] span{color:var(--muted) !important}
+html.light [style*="#12162c"] b,html.light [style*="#12162c"] strong{color:var(--text) !important}

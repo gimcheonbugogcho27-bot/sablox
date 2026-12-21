@@ -19,7 +19,7 @@
   function snow() {
     const kst = new Date(Date.now() + 9 * 3600e3), m = kst.getUTCMonth() + 1, d = kst.getUTCDate();
     if (!(m === 12 && d >= 14) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';
+    const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.55';
     document.body.appendChild(cv); const g = cv.getContext('2d'); let W = 0, H = 0;
     const fl = Array.from({ length: (document.documentElement.dataset.lite === '1' ? 18 : 36) }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.6, v: .25 + Math.random() * .6, p: Math.random() * 6 }));
     const rs = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; }; rs(); addEventListener('resize', rs);
