@@ -219,3 +219,5 @@ html[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15
 /* 중복 메뉴 정리: 앱 설치는 상단 안내 카드에서만, 게임 상세 하단의 '로비로'는 상단 버튼만 */
 #sb-install{display:none!important}
 #gd-back2{display:none!important}
+/* 더보기 패널이 길어도 로그아웃 버튼은 아래에 고정 */
+#top-panel>#btn-logout,#top-panel>#btn-logout-all{position:sticky;bottom:0;z-index:1;background:#1b2250}
