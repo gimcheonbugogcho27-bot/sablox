@@ -317,6 +317,7 @@
     renderInstallCard();
     paintAvatarBtn();
     scEnsure();
+    mountNoticeBtn();
     $('me-name').innerHTML = escRl((profile && profile.display_name) || '') + (isAdmin() ? ADMIN_CHECK_HTML() + ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
     refreshPlus();
     setRobux();
@@ -1227,6 +1228,47 @@
     bar.append(im, tx);
     bar.style.display = 'flex';
     clearTimeout(chatBannerT); chatBannerT = setTimeout(() => { bar.style.display = 'none'; }, 7000);
+  }
+
+  /* ---------- 관리자 전용 공지 버튼 (모든 화면 상단 가운데) ---------- */
+  function mountNoticeBtn() {
+    if (!isAdmin() || document.getElementById('admin-notice-btn')) return;
+    const b = document.createElement('button');
+    b.id = 'admin-notice-btn'; b.type = 'button'; b.textContent = '📣 공지'; b.title = '전체 공지 보내기 (관리자)';
+    b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:max(8px,env(safe-area-inset-top));z-index:100005;padding:7px 14px;border-radius:12px;border:1px solid #fbbf24;background:#111a33f2;color:#fde68a;font:800 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4)';
+    b.onclick = openNoticeBox;
+    document.body.appendChild(b);
+  }
+  function openNoticeBox() {
+    let box = document.getElementById('admin-notice-box');
+    if (box) { box.style.display = 'flex'; box.querySelector('input').focus(); return; }
+    box = document.createElement('div'); box.id = 'admin-notice-box';
+    box.style.cssText = 'position:fixed;inset:0;z-index:100021;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px;background:#0007;box-sizing:border-box';
+    box.innerHTML = '<div style="width:min(420px,96vw);background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:14px;display:grid;gap:10px;color:#fff;box-sizing:border-box">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center"><b>📣 전체 공지 보내기</b><button id="an-x" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer">✕</button></div>'
+      + '<input id="an-in" maxlength="120" placeholder="모든 사용자 화면 상단에 보여요 (120자)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px">'
+      + '<p id="an-m" style="margin:0;min-height:18px;font-size:13px;color:#fca5a5"></p>'
+      + '<button id="an-go" style="padding:10px;border-radius:10px;border:0;background:#f59e0b;color:#111;font-weight:900;cursor:pointer">보내기</button></div>';
+    document.body.appendChild(box);
+    const close = () => { box.style.display = 'none'; };
+    box.querySelector('#an-x').onclick = close;
+    box.addEventListener('click', e => { if (e.target === box) close(); });
+    const send = async () => {
+      const inp = box.querySelector('#an-in'), m = box.querySelector('#an-m'), text = inp.value.trim().slice(0, 120);
+      if (!text) return (m.textContent = '내용을 적어 주세요.');
+      if (!isAdmin()) return (m.textContent = '관리자만 보낼 수 있어요.');
+      scEnsure();
+      const { data: id, error } = await sb.rpc('chat_send', { p_body: text });
+      if (error) return (m.textContent = '보내지 못했어요: ' + error.message);
+      const name = (profile && (profile.display_name || profile.username)) || '선생님';
+      const payload = { id, uid: user.id, name, text, t: Date.now(), av: avatar };
+      if (scChan) scChan.send({ type: 'broadcast', event: 'msg', payload });
+      chatBanner(payload);
+      inp.value = ''; m.textContent = '보냈어요'; setTimeout(close, 600);
+    };
+    box.querySelector('#an-go').onclick = send;
+    box.querySelector('#an-in').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+    box.querySelector('#an-in').focus();
   }
 
   /* ---------- 로비 상단 공지 줄 ---------- */
