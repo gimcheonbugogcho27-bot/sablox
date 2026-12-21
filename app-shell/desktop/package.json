@@ -1,6 +1,6 @@
 {
   "name": "sablox-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "SABLOX desktop app (loads the SABLOX website)",
   "main": "main.js",
   "author": "SABLOX",
