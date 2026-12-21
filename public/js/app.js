@@ -12,7 +12,7 @@
     { key: 'racing', title: '🏎️ 레이싱 카트', desc: '카트를 몰아 트랙을 도는 경주예요. 혼자 기록 도전 또는 방 코드로 최대 8명이 함께 달려요' },
     { key: 'treasure', title: '💎 보물찾기', desc: '넓은 맵에 숨은 보물을 제한 시간 안에 찾아요. 방 코드로 친구 최대 28명과 점수 겨루기, 순위별 별점' },
     { key: 'speed', title: '스피드 키보드 탈출 3D', desc: '키보드를 누르며 탈출하기' },
-    { key: 'egg', title: '게란을 훔치다', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
+    { key: 'egg', title: '알을 훔쳐라', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
     { key: 'rivals', title: 'RIVALS 3D', desc: '라운드형 3D 대결' },
     { key: 'blockblast', title: '블록 블라스트', desc: '블록 퍼즐' },
     { key: 'tower', title: '아무도 못 깨는 타워', desc: '10층 점프맵' },

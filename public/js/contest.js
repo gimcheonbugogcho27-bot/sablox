@@ -29,7 +29,7 @@
   }
 
   function create() {
-    const el = U().modal('ct-new-box', '<b>➕ 새 그림 대회</b><input id="cn-t" maxlength="40" placeholder="대회 이름 (예: 겨울 그림 대회)" style="' + U().IN + '"><input id="cn-h" maxlength="40" placeholder="주제 (예: 눈사람)" style="' + U().IN + '"><label style="font-size:13px">기간(일) <input id="cn-d" type="number" min="1" max="30" value="3" style="' + U().IN + ';width:90px"></label><p id="cn-m" class="msg"></p><div style="display:flex;gap:8px"><button id="cn-go" style="' + U().BTN + '">열기</button><button id="cn-x" style="' + U().GH + '">취소</button></div>');
+    const el = U().modal('ct-new-box', '<b>➕ 새 그림 대회</b><input id="cn-t" maxlength="40" placeholder="대회 이름 (예: 겨울 그림 대회)" style="' + U().IN + '"><input id="cn-h" maxlength="40" placeholder="주제 (예: 겨울 풍경)" style="' + U().IN + '"><label style="font-size:13px">기간(일) <input id="cn-d" type="number" min="1" max="30" value="3" style="' + U().IN + ';width:90px"></label><p id="cn-m" class="msg"></p><div style="display:flex;gap:8px"><button id="cn-go" style="' + U().BTN + '">열기</button><button id="cn-x" style="' + U().GH + '">취소</button></div>');
     $('cn-x').onclick = () => { U().close('ct-new-box'); };
     $('cn-go').onclick = async () => {
       const t = $('cn-t').value.trim(), h = $('cn-h').value.trim(); if (!t || !h) return ($('cn-m').textContent = '이름과 주제를 적어 주세요.');

@@ -188,7 +188,7 @@
   add('같은 주제를 제한 시간 안에 그리고, 서로 별점 투표로 겨루는 멀티플레이 그림 게임', 'Draw the same theme against the clock, then rate each other’s art with stars (multiplayer)', '同じお題を制限時間内に描き、星で投票し合うマルチプレイお絵かきゲーム', 'Dibuja el mismo tema contra el reloj y califícalo con estrellas (multijugador)');
   add('스피드 키보드 탈출 3D', 'Speed Keyboard Escape 3D', 'スピードキーボード脱出3D', 'Escape de teclado veloz 3D');
   add('키보드를 누르며 탈출하기', 'Escape by pressing keys', 'キーを押して脱出しよう', 'Escapa pulsando teclas');
-  add('게란을 훔치다', 'Steal an Egg', 'たまごを盗め', 'Roba un huevo');
+  add('알을 훔쳐라', 'Steal an Egg', 'たまごを盗め', 'Roba un huevo');
   add('알을 훔치고 부화시켜 키우기 (3D)', 'Steal eggs, hatch and raise them (3D)', '卵を盗んで孵化させて育てよう（3D）', 'Roba huevos, incúbalos y críalos (3D)');
   add('RIVALS 3D', 'RIVALS 3D', 'RIVALS 3D', 'RIVALS 3D');
   add('라운드형 3D 대결', 'Round-based 3D duels', 'ラウンド制3D対戦', 'Duelos 3D por rondas');
