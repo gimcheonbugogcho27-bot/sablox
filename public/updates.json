@@ -1,6 +1,10 @@
 [
   [
     "12/22",
+    "관리자 명령어 추가 (/announce, /lockall, /unlockall, /mutelist, /unmuteall, /whois, /dice, /vote, /quiet, /reset, /event)"
+  ],
+  [
+    "12/22",
     "혼돈 퍼트리기 오로라 지속시간을 12초에서 40분으로 변경"
   ],
   [
