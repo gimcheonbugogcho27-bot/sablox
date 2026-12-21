@@ -1134,7 +1134,9 @@
   function scEnsure() {
     if (scChan || !sb || !user) return;
     scChan = sb.channel('server-chat', { config: { broadcast: { self: true } } });
-    scChan.on('broadcast', { event: 'msg' }, ({ payload }) => { scAdd(payload); chatBanner(payload); }).subscribe();
+    scChan.on('broadcast', { event: 'msg' }, ({ payload }) => { scAdd(payload); chatBanner(payload); })
+      .on('broadcast', { event: 'poll' }, () => { pollDismissed = null; pollLoad(); }).subscribe();
+    pollLoad();
   }
   function scAdd(p) {
     if (!p || !p.text) return;
@@ -1255,7 +1257,14 @@
       + '<label style="font-size:13px;display:flex;align-items:center;gap:8px">보내는 이름 <select id="an-persona" style="flex:1;padding:8px;border-radius:10px;border:0;background:#0f172a;color:#fff"><option value="kim">김지유 관리자</option><option value="emoty">Emoty 관리자</option></select></label>'
       + '<input id="an-in" maxlength="120" placeholder="모든 사용자 화면 상단에 보여요 (120자)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px">'
       + '<p id="an-m" style="margin:0;min-height:18px;font-size:13px;color:#fca5a5"></p>'
-      + '<button id="an-go" style="padding:10px;border-radius:10px;border:0;background:#f59e0b;color:#111;font-weight:900;cursor:pointer">보내기</button></div>';
+      + '<button id="an-go" style="padding:10px;border-radius:10px;border:0;background:#f59e0b;color:#111;font-weight:900;cursor:pointer">보내기</button>'
+      + '<button id="an-polltog" style="padding:10px;border-radius:10px;border:1px solid #fbbf24;background:none;color:#fde68a;font-weight:800;cursor:pointer">📊 투표 만들기</button>'
+      + '<div id="an-poll" style="display:none;gap:8px;flex-direction:column;border-top:1px solid #3a4270;padding-top:10px">'
+      + '<input id="pl-q" maxlength="80" placeholder="투표 질문 (80자)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px">'
+      + '<div id="pl-opts" style="display:grid;gap:6px"></div>'
+      + '<button id="pl-add" style="padding:6px;border-radius:10px;border:1px dashed #3a4270;background:none;color:#cbd5e1;cursor:pointer">+ 선택지 추가 (최대 5개)</button>'
+      + '<label style="font-size:13px;display:flex;align-items:center;gap:8px">투표 시간 <select id="pl-min" style="flex:1;padding:8px;border-radius:10px;border:0;background:#0f172a;color:#fff"><option value="5">5분</option><option value="10" selected>10분</option><option value="30">30분</option><option value="60">1시간</option><option value="180">3시간</option><option value="1440">하루</option></select></label>'
+      + '<button id="pl-go" style="padding:10px;border-radius:10px;border:0;background:#60a5fa;color:#111;font-weight:900;cursor:pointer">투표 시작 (모든 사용자 화면에 표시)</button></div></div>';
     document.body.appendChild(box);
     const close = () => { box.style.display = 'none'; };
     box.querySelector('#an-x').onclick = close;
@@ -1273,10 +1282,101 @@
       chatBanner(payload);
       inp.value = ''; m.textContent = '보냈어요'; setTimeout(close, 600);
     };
+    const inCss = 'width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px';
+    const addOpt = () => { const n = box.querySelectorAll('.pl-opt').length; if (n >= 5) return; const i = document.createElement('input'); i.className = 'pl-opt'; i.maxLength = 40; i.placeholder = '선택지 ' + (n + 1); i.style.cssText = inCss; box.querySelector('#pl-opts').append(i); };
+    addOpt(); addOpt();
+    box.querySelector('#pl-add').onclick = addOpt;
+    box.querySelector('#an-polltog').onclick = () => { const pb = box.querySelector('#an-poll'); pb.style.display = pb.style.display === 'none' ? 'flex' : 'none'; };
+    const pollGo = async () => {
+      const m = box.querySelector('#an-m');
+      const q = box.querySelector('#pl-q').value.trim().slice(0, 80);
+      const opts = [...box.querySelectorAll('.pl-opt')].map(i => i.value.trim()).filter(Boolean);
+      const mins = Number(box.querySelector('#pl-min').value);
+      if (!isAdmin()) return (m.textContent = '관리자만 만들 수 있어요.');
+      if (!q) return (m.textContent = '투표 질문을 적어 주세요.');
+      if (opts.length < 2) return (m.textContent = '선택지는 2개 이상 적어 주세요.');
+      scEnsure();
+      const { data: id, error } = await sb.rpc('poll_create', { p_question: q, p_options: opts, p_minutes: mins });
+      if (error) return (m.textContent = '만들지 못했어요: ' + error.message);
+      if (scChan) scChan.send({ type: 'broadcast', event: 'poll', payload: { id } });
+      pollDismissed = null; await pollLoad();
+      m.textContent = '투표를 시작했어요'; setTimeout(close, 600);
+    };
+    box.querySelector('#pl-go').onclick = pollGo;
     const sel = box.querySelector('#an-persona'); sel.value = adminPersona(); sel.onchange = () => setAdminPersona(sel.value);
     box.querySelector('#an-go').onclick = send;
     box.querySelector('#an-in').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
     box.querySelector('#an-in').focus();
+  }
+
+  /* ---------- 전체 투표 (관리자가 만들고 모든 사용자 화면 상단에 표시) ---------- */
+  let pollCur = null, pollDismissed = null, pollTm = null, pollTick = 0, pollTmEl = null;
+  function pollEl() {
+    let el = document.getElementById('poll-panel');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'poll-panel';
+      el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:58px;width:min(440px,94vw);z-index:100019;display:none;background:#1e2340f5;color:#fff;border:1px solid #fbbf24;border-radius:16px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);box-sizing:border-box;font-size:14px';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+  function pollFmtLeft(ms) { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + '시간 ' : '') + (h || m ? m + '분 ' : '') + x + '초'; }
+  function renderPoll(p) {
+    const el = pollEl();
+    if (!p) { el.style.display = 'none'; pollTmEl = null; return; }
+    el.innerHTML = '';
+    const head = document.createElement('div'); head.style.cssText = 'display:flex;justify-content:space-between;align-items:flex-start;gap:8px';
+    const q = document.createElement('b'); q.style.cssText = 'font-size:16px;line-height:1.4;min-width:0;overflow-wrap:anywhere'; q.textContent = '📊 ' + p.question;
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.title = '닫기'; x.style.cssText = 'background:none;border:0;color:#fff;font-size:16px;cursor:pointer;flex:0 0 auto';
+    x.onclick = () => { pollDismissed = p.id; el.style.display = 'none'; };
+    head.append(q, x);
+    const tm = document.createElement('div'); tm.style.cssText = 'margin:4px 0 10px;color:#fde68a;font-size:12px';
+    const left = p.ends_at_ms - Date.now();
+    tm.textContent = left > 0 ? '남은 시간 ' + pollFmtLeft(left) : '투표가 끝났어요';
+    pollTmEl = tm;
+    const total = Object.values(p.counts || {}).reduce((a, b) => a + Number(b), 0);
+    const list = document.createElement('div'); list.style.cssText = 'display:grid;gap:6px';
+    p.options.forEach((label, i) => {
+      const n = Number((p.counts || {})[String(i)] || 0);
+      const pct = total ? Math.round(n * 100 / total) : 0;
+      const mine = p.my_opt === i;
+      const b = document.createElement('button'); b.type = 'button'; b.disabled = left <= 0;
+      b.style.cssText = 'position:relative;overflow:hidden;text-align:left;padding:9px 12px;border-radius:10px;border:' + (mine ? '2px solid #fbbf24' : '1px solid #3a4270') + ';background:#0f172a;color:#fff;font-weight:700;cursor:pointer';
+      const bar = document.createElement('span'); bar.style.cssText = 'position:absolute;left:0;top:0;bottom:0;width:' + pct + '%;background:#f59e0b40;pointer-events:none';
+      const t = document.createElement('span'); t.style.cssText = 'position:relative'; t.textContent = (mine ? '✔ ' : '') + label + '  ·  ' + n + '표 (' + pct + '%)';
+      b.append(bar, t);
+      b.onclick = () => pollVote(p.id, i);
+      list.append(b);
+    });
+    el.append(head, tm, list);
+    el.style.display = 'block';
+  }
+  function pollStopTick() { clearInterval(pollTm); pollTm = null; }
+  function pollRunTick() {
+    if (pollTm) return;
+    pollTm = setInterval(() => {
+      if (!pollCur) return pollStopTick();
+      const left = pollCur.ends_at_ms - Date.now();
+      if (left <= 0) { pollStopTick(); pollLoad(); return; }
+      if (pollTmEl) pollTmEl.textContent = '남은 시간 ' + pollFmtLeft(left);
+      if (++pollTick % 10 === 0) pollLoad();
+    }, 1000);
+  }
+  async function pollLoad() {
+    if (!sb || !user) return;
+    const { data, error } = await sb.rpc('poll_active');
+    if (error) return;
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || !row.id) { pollCur = null; pollStopTick(); renderPoll(null); return; }
+    pollCur = { id: row.id, question: row.question, options: Array.isArray(row.options) ? row.options : [], ends_at_ms: Date.parse(row.ends_at), my_opt: row.my_opt, counts: row.counts || {} };
+    if (pollDismissed === pollCur.id) { pollEl().style.display = 'none'; } else { renderPoll(pollCur); }
+    pollRunTick();
+  }
+  async function pollVote(id, opt) {
+    if (!sb || !user) return;
+    const { error } = await sb.rpc('poll_vote', { p_poll_id: id, p_opt: opt });
+    if (error) return toast('투표하지 못했어요: ' + error.message);
+    pollDismissed = null; await pollLoad();
   }
 
   /* ---------- 로비 상단 공지 줄 ---------- */
