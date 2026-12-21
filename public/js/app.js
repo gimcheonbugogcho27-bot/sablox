@@ -866,7 +866,7 @@
   window.addEventListener('focus', refreshRobux);
   const ADMIN_USERS = ['kimjiyoo0412', '김화진선생님'];
   function isAdminName(n) { return ADMIN_USERS.includes(String(n || '').toLowerCase()); }
-  function ADMIN_CHECK_HTML() { return '<img src="/img/admin-check.png" alt="관리자 인증" title="관리자 인증" style="display:inline-block;width:0.95em;height:0.95em;vertical-align:-0.1em;margin-left:4px;object-fit:contain;flex:0 0 auto">'; }
+  function ADMIN_CHECK_HTML() { return '<img src="/img/admin-check.png?v=2" alt="관리자 인증" title="관리자 인증" style="display:inline-block;width:0.95em;height:0.95em;vertical-align:-0.1em;margin-left:4px;object-fit:contain;flex:0 0 auto">'; }
   function isAdmin() { return !!(profile && isAdminName(profile.username)); }
   async function sendInit(win) {
     if (!win || !user || !curGame) return;
