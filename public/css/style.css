@@ -253,4 +253,9 @@ html[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15
 body>div:not(#acct-modal)[style*="position:fixed"][style*="inset:0"]{z-index:100010!important}
 /* 학생 활동 목록용 다크 스크롤바 */
 #acct-body,#dash *,.fr-row{scrollbar-color:#4b5575 #0f172a;scrollbar-width:thin}
+/* 휴대폰: 채팅 버튼을 화면 상단 가운데에 (메시지 쓰기는 관리자만) */
+@media (max-width:700px){
+  #btn-chat{position:fixed;left:50%;transform:translateX(-50%);top:max(8px,env(safe-area-inset-top));z-index:63;width:auto;min-width:44px;height:40px;padding:0 12px;border-radius:12px;background:#111a33e6;color:#fff;border:1px solid #3a4270;display:flex;align-items:center;justify-content:center;gap:4px}
+  #srv-chat{left:50%;transform:translateX(-50%)}
+}
 

@@ -1174,8 +1174,9 @@
     let text = '';
     if (s && s.enabled === false) text = '🔇 선생님이 채팅을 껐어요';
     else if (s && s.muted_until) text = '⏸ 신고로 채팅이 잠시 정지됐어요 (' + new Date(s.muted_until).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + '까지)';
+    if (!text && !isAdmin()) text = '🔒 메시지는 관리자만 쓸 수 있어요';
     const box = $('sc-status'); box.textContent = text; box.style.display = text ? 'block' : 'none';
-    const blocked = !!text;
+    const blocked = !!text && !(isAdmin() && !(s && s.enabled === false) && !(s && s.muted_until));
     $('sc-in').disabled = blocked; $('sc-form').querySelector('button').disabled = blocked;
   }
   $('btn-chat').onclick = e => {
@@ -1189,6 +1190,7 @@
     const inp = $('sc-in'), text = inp.value.trim().slice(0, 120);
     if (!text) return;
     if (!user || !sb) return toast('로그인하면 채팅할 수 있어요');
+    if (!isAdmin()) return toast('메시지는 관리자만 쓸 수 있어요');
     const now = Date.now();
     if (now - scLast < 1200) return toast('조금 천천히 보내 주세요');
     scLast = now; scEnsure();
