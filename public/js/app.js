@@ -658,7 +658,7 @@
     const online = friendsCache.filter(u => u.online && u.game === g.key);
     $('gd-friends').textContent = online.length ? '🟢 친구 ' + online.length + '명이 지금 이 게임을 하고 있어요' : '';
     if (detailTab === 'about') {
-      box.innerHTML = '<h3>게임 소개</h3><div></div><h3 style="margin-top:12px">알아두기</h3><div>• 진행 상황은 자동으로 저장돼요.<br>• 게임 화면의 <b>📺 광고 보상</b> 버튼으로 광고를 보면 게임 재화를 받을 수 있어요.<br>• 왼쪽 위 로고 버튼으로 로비에 돌아올 수 있어요.</div>';
+      box.innerHTML = '<h3>게임 소개</h3><div></div><h3 style="margin-top:12px">알아두기</h3><div>• 진행 상황은 자동으로 저장돼요.<br>• 게임 화면의 <b>📺 소개 영상 보고 보상 받기</b> 버튼으로 SABLOX 소개 영상을 끝까지 보면 게임 재화를 받을 수 있어요.<br>• 왼쪽 위 로고 버튼으로 로비에 돌아올 수 있어요.</div>';
       box.firstElementChild.nextElementSibling.textContent = g.desc;
       const ibT = IB_GAME[g.key]; if (ibT) { const d3 = document.createElement('div'); d3.style.marginTop = '12px'; d3.innerHTML = '<h3>🌍 IB 연결</h3><div>이 게임에서 기를 수 있는 학습자상: <b>' + ibT + '</b><br>게임 화면 왼쪽 위 <b>🌍 버튼</b>으로 IB 퀴즈에 도전해 보세요! 퀴즈를 풀고 성찰하면 배지와 게임 보상을 받아요.</div>'; box.appendChild(d3); }
     } else if (detailTab === 'shop') {
@@ -2120,11 +2120,12 @@
     fr.forEach(u => {
       const r = frRow((u.online ? '🟢 ' : '⚪ ') + (u.display_name || u.username), u.online ? `${gameTitle(u.game)} 하는 중${u.room ? ' · ' + u.room : ''}` : '오프라인', u);
       if (u.online && u.game) r.act.appendChild(frBtn('함께하기', () => joinFriend(u), 'primary'));
-      r.act.appendChild(frBtn('🎁', () => giftFriend(u), 'ghost'));
-      r.act.appendChild(frBtn('🪪', () => openProfileCard(u.username), 'ghost'));
+      { const g = frBtn('🎁 선물', () => giftFriend(u), 'ghost'); g.title = '친구에게 R$ 선물하기'; r.act.appendChild(g); }
+      { const p = frBtn('🪪 프로필', () => openProfileCard(u.username), 'ghost'); p.title = '프로필 카드 보기'; r.act.appendChild(p); }
       if (isAdmin()) r.act.appendChild(frBtn('🏷', () => setTitleFor(u), 'ghost'));
-      { const mb = frBtn('💬', () => window.SABLOX_SOCIAL && window.SABLOX_SOCIAL.dm(u), 'ghost'); mb.dataset.dmbtn = u.username; r.act.appendChild(mb); }
-      if (!isAdminName(u.username)) r.act.appendChild(frBtn('🚩', () => window.SABLOX_LIVE && window.SABLOX_LIVE.report({ kind: 'user', ref: u.username }), 'ghost')); r.act.appendChild(frBtn('삭제', () => { if (confirm((u.display_name || u.username) + ' 님을 친구에서 삭제할까요?')) frMsgAct(sb.rpc('friend_remove', { p_username: u.username })); }));
+      { const mb = frBtn('💬 대화', () => window.SABLOX_SOCIAL && window.SABLOX_SOCIAL.dm(u), 'ghost'); mb.dataset.dmbtn = u.username; r.act.appendChild(mb); }
+      if (!isAdminName(u.username)) { const rb = frBtn('🚩 신고', () => window.SABLOX_LIVE && window.SABLOX_LIVE.report({ kind: 'user', ref: u.username }), 'ghost'); rb.title = '신고하기'; r.act.appendChild(rb); }
+      { const db = frBtn('🗑 삭제', () => { if (confirm((u.display_name || u.username) + ' 님을 친구에서 삭제할까요?')) frMsgAct(sb.rpc('friend_remove', { p_username: u.username })); }, 'ghost'); db.title = '친구 삭제'; db.style.color = '#f87171'; db.style.borderColor = '#f87171'; r.act.appendChild(db); }
       cl.appendChild(r);
     });
     out.forEach(u => {

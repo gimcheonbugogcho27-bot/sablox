@@ -49,11 +49,11 @@
     function paint() {
       const l = left();
       if (l > 0) { btn.className = 'cd'; btn.innerHTML = '📺 ' + Math.floor(l / 60) + ':' + String(l % 60).padStart(2, '0'); }
-      else { btn.className = ''; btn.innerHTML = '📺 광고 보상'; }
+      else { btn.className = ''; btn.innerHTML = '📺 소개 영상 보고 보상 받기'; }
     }
     btn.onclick = () => {
       const l = left();
-      if (l > 0) { tell('📺 잠시만요', '다음 광고 보상까지 ' + Math.floor(l / 60) + '분 ' + (l % 60) + '초 남았어요.'); return; }
+      if (l > 0) { tell('📺 잠시만요', '다음 소개 영상 보상까지 ' + Math.floor(l / 60) + '분 ' + (l % 60) + '초 남았어요.'); return; }
       let txt = '';
       try { txt = opt.text(); } catch (e) { txt = '보상'; }
       tell('📺 광고 보고 보상 받기', '약 30초 광고를 끝까지 보면<br><b>' + txt + '</b><br>을(를) 받아요!', () => {
