@@ -1136,7 +1136,18 @@
     scChan = sb.channel('server-chat', { config: { broadcast: { self: true } } });
     scChan.on('broadcast', { event: 'msg' }, ({ payload }) => { scAdd(payload); chatBanner(payload); })
       .on('broadcast', { event: 'poll' }, () => { pollDismissed = null; pollLoad(); })
-      .on('broadcast', { event: 'kick' }, ({ payload }) => { if (user && payload && payload.uid === user.id && curGame) { toast('선생님이 게임에서 내보냈어요'); leaveGame(); } }).subscribe();
+      .on('broadcast', { event: 'kick' }, ({ payload }) => { if (user && payload && payload.uid === user.id && curGame) { toast('선생님이 게임에서 내보냈어요'); leaveGame(); } })
+      .on('broadcast', { event: 'warn' }, ({ payload }) => { if (user && payload && payload.uid === user.id) showWarn(String(payload.text || '')); })
+      .on('broadcast', { event: 'bring' }, ({ payload }) => {
+        if (!user || !payload || payload.uid !== user.id) return;
+        const g = GAMES.find(x => x.key === payload.game); if (!g) return;
+        const rm = String(payload.room || '');
+        if (curGame === g.key && (curRoom() || '') === rm) return;
+        if (curGame) leaveGame();
+        toast('📥 선생님이 불러서 ' + g.title + '(으)로 이동해요');
+        pendingRoom = rm;
+        launch(g, (g.key === 'egg' || g.key === 'speeddraw') ? rm : undefined);
+      }).subscribe();
     pollLoad();
   }
   function scAdd(p) {
@@ -1387,6 +1398,19 @@
     pollDismissed = null; await pollLoad();
   }
 
+  /* 선생님 경고 창 (그 사람 화면에만) */
+  function showWarn(text) {
+    const old = document.getElementById('warn-box'); if (old) old.remove();
+    const box = document.createElement('div'); box.id = 'warn-box';
+    box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100040;padding:12px;box-sizing:border-box';
+    box.innerHTML = '<div style="background:#3b0d0d;border:2px solid #f87171;border-radius:16px;padding:20px;width:min(380px,92vw);color:#fff;display:grid;gap:10px;box-sizing:border-box">'
+      + '<b style="font-size:18px">⚠️ 선생님 경고</b><p id="warn-t" style="margin:0;white-space:pre-wrap;font-size:15px"></p>'
+      + '<button id="warn-ok" style="padding:10px;border-radius:10px;border:0;background:#f87171;color:#111;font-weight:900;cursor:pointer">확인</button></div>';
+    box.querySelector('#warn-t').textContent = text || '선생님이 확인을 요청했어요.';
+    box.querySelector('#warn-ok').onclick = () => box.remove();
+    document.body.appendChild(box);
+  }
+
   /* ---------- 관리자 명령 (공지 창에 입력) ---------- */
   // /ban 이름 : 그 사용자를 30분 계정 정지
   // /GO 이름  : 그 사용자가 지금 하고 있는 게임으로 바로 이동 (접속 중일 때만)
@@ -1411,6 +1435,11 @@
     ['/who', '지금 접속 중인 사람 보기'],
     ['/chat on 또는 /chat off', '전체 채팅 켜기·끄기'],
     ['/lock 게임키 · /unlock 게임키', '게임 잠금·풀기 (예: /lock snow)'],
+    ['/bring 이름', '그 사람을 내 게임으로 불러오기'],
+    ['/warn 이름 메시지', '그 사람 화면에 경고 창 띄우기'],
+    ['/classlock on·off [메시지]', '수업 잠금 켜기·끄기'],
+    ['/stats', '접속자·오늘 플레이 수 보기'],
+    ['/clearchat 확인', '채팅 기록 전부 지우기 (되돌릴 수 없음)'],
   ];
   async function adminBan(name, m, mins) {
     const u = await findUserByName(name);
@@ -1473,6 +1502,46 @@
       const { error } = await sb.rpc('admin_game_lock_set', { p_game: g.key, p_on: cmd === 'lock' });
       if (error) { m.textContent = '바꾸지 못했어요: ' + error.message; return false; }
       m.textContent = (cmd === 'lock' ? '🔒 ' : '🔓 ') + g.title + ' ' + (cmd === 'lock' ? '잠갔어요' : '풀었어요'); return true;
+    }
+    if (cmd === 'bring') {
+      if (!need(arg, '사용법: /bring 이름')) return false;
+      if (!curGame) { m.textContent = '선생님도 게임 안에 있어야 불러올 수 있어요'; return false; }
+      const u = await findUserByName(arg); if (!u) { m.textContent = '사용자를 찾지 못했어요: ' + arg; return false; }
+      scEnsure();
+      if (scChan) scChan.send({ type: 'broadcast', event: 'bring', payload: { uid: u.id, game: curGame, room: String(curRoom() || '').split('~')[0] } });
+      m.textContent = '📥 ' + (u.display_name || u.username) + '님을 내 게임으로 불러왔어요 (접속 중인 경우)'; return true;
+    }
+    if (cmd === 'warn') {
+      const i = arg.indexOf(' ');
+      const who = i < 0 ? arg : arg.slice(0, i), text = i < 0 ? '' : arg.slice(i + 1).trim().slice(0, 120);
+      if (!need(who && text, '사용법: /warn 이름 메시지')) return false;
+      const u = await findUserByName(who); if (!u) { m.textContent = '사용자를 찾지 못했어요: ' + who; return false; }
+      scEnsure();
+      if (scChan) scChan.send({ type: 'broadcast', event: 'warn', payload: { uid: u.id, text } });
+      m.textContent = '⚠️ ' + (u.display_name || u.username) + '님에게 경고를 보냈어요 (접속 중인 경우)'; return true;
+    }
+    if (cmd === 'classlock') {
+      const i = arg.indexOf(' '); const on = (i < 0 ? arg : arg.slice(0, i)).toLowerCase(), msg = i < 0 ? '' : arg.slice(i + 1).trim();
+      if (!need(on === 'on' || on === 'off', '사용법: /classlock on 또는 /classlock off [메시지]')) return false;
+      const { error } = await sb.rpc('class_lock_set', { p_on: on === 'on', p_msg: msg });
+      if (error) { m.textContent = '바꾸지 못했어요: ' + error.message; return false; }
+      m.textContent = on === 'on' ? '🔒 수업 잠금을 켰어요' : '🔓 수업 잠금을 껐어요'; return true;
+    }
+    if (cmd === 'stats') {
+      const [c, d] = await Promise.all([sb.rpc('online_count'), sb.rpc('admin_daily_plays')]);
+      const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+      const rows = Array.isArray(d.data) ? d.data : [];
+      const todayN = Number((rows.find(r => String(r.r_day) === today) || {}).r_count || 0);
+      m.style.whiteSpace = 'pre-line';
+      m.textContent = '👀 지금 접속 ' + (typeof c.data === 'number' ? c.data : '?') + '명\n🎮 오늘 게임 플레이 ' + todayN + '회\n📈 최근 7일 ' + rows.map(r => String(r.r_day).slice(5) + ' ' + r.r_count).join(' · ');
+      return false;
+    }
+    if (cmd === 'clearchat') {
+      if (arg !== '확인') { m.textContent = '채팅 기록을 모두 지워요. 되돌릴 수 없어요. 지우려면 /clearchat 확인 을 입력하세요'; return false; }
+      const { data, error } = await sb.rpc('admin_chat_clear');
+      if (error) { m.textContent = '지우지 못했어요: ' + error.message; return false; }
+      scLog.length = 0; scRender();
+      m.textContent = '🧹 채팅 기록 ' + (data || 0) + '개를 지웠어요'; return true;
     }
     m.textContent = '알 수 없는 명령어예요. /help 를 입력해 보세요'; return false;
   }
