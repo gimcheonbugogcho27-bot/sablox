@@ -1573,7 +1573,7 @@
       const d = cat.designs[i], cs = AV.colorsOf(cat, d), cx = Math.min(ci, cs.length - 1);
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'av-card' + (cur && cur.d === i ? ' on' : '') + (d.tier ? ' tier-' + d.tier : '');
-      b.innerHTML = `<i style="background:${cs[cx].hex}"></i><span></span>`;
+      b.innerHTML = `<i class="av-ico" style="background:${cs[cx].hex}">${cat.icon}</i><span></span>`;
       b.querySelector('span').textContent = d.name;
       if (d.price) {
         const t = document.createElement('em');

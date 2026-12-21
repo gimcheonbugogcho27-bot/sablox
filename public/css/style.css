@@ -226,3 +226,5 @@ html[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15
 #acct-body>#btn-logout,#acct-body>#btn-logout-all{position:sticky;bottom:0;z-index:1;background:#1b2250}
 #acct-body>.me{padding:2px 6px 6px;opacity:.85;font-size:13px}
 #acct-body>button.hidden{display:none}
+/* 아이템 카드: 종류 아이콘을 색 칸 안에 표시 */
+.av-card i.av-ico{flex:0 0 28px;width:28px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;font-size:15px;font-style:normal}
