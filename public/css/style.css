@@ -259,3 +259,8 @@ body>div:not(#acct-modal)[style*="position:fixed"][style*="inset:0"]{z-index:100
   #srv-chat{left:50%;transform:translateX(-50%)}
 }
 
+
+/* 관리자 이벤트: 혼돈 퍼트리기 때 화면 상단에 오로라처럼 반짝이는 띠 */
+@keyframes aurora-shift{0%{background-position:0% 50%}100%{background-position:300% 50%}}
+#aurora-strip{position:fixed;left:0;right:0;top:0;height:10px;z-index:100018;pointer-events:none;background:linear-gradient(90deg,#22d3ee,#a78bfa,#34d399,#f0abfc,#60a5fa,#22d3ee);background-size:300% 100%;animation:aurora-shift 2.4s linear infinite;box-shadow:0 0 18px 4px rgba(167,139,250,.55),0 0 34px 8px rgba(34,211,238,.35);transition:opacity .8s}
+#aurora-strip.fade{opacity:0}

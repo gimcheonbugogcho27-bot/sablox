@@ -1144,6 +1144,7 @@
       .on('broadcast', { event: 'warn' }, ({ payload }) => { if (user && payload && payload.uid === user.id) showWarn(String(payload.text || '')); })
       .on('broadcast', { event: 'lobby' }, ({ payload }) => { if (user && payload && payload.from !== user.id && curGame) { toast('🏠 선생님이 로비로 보냈어요'); leaveGame(); } })
       .on('broadcast', { event: 'timer' }, ({ payload }) => { if (user && payload) showClassTimer(Number(payload.until) || 0); })
+      .on('broadcast', { event: 'fx' }, ({ payload }) => { if (user && payload) handleFx(payload); })
       .on('broadcast', { event: 'bring' }, ({ payload }) => {
         if (!user || !payload || payload.from === user.id) return;
         if (!payload.all && payload.uid !== user.id) return;
@@ -1328,6 +1329,7 @@
       + '<input id="an-in" maxlength="120" placeholder="모든 사용자 화면 상단에 보여요 (120자)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px">'
       + '<p id="an-m" style="margin:0;min-height:18px;font-size:13px;color:#fca5a5"></p>'
       + '<button id="an-go" style="padding:10px;border-radius:10px;border:0;background:#f59e0b;color:#111;font-weight:900;cursor:pointer">보내기</button>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px"><button id="fx-abuse" style="padding:9px 4px;border-radius:10px;border:1px solid #f87171;background:none;color:#fecaca;font-weight:800;cursor:pointer;font-size:13px">⚔️ 관리자남용 시작</button><button id="fx-chaos" style="padding:9px 4px;border-radius:10px;border:1px solid #a78bfa;background:none;color:#ddd6fe;font-weight:800;cursor:pointer;font-size:13px">🌀 혼돈 퍼트리기</button><button id="fx-luck" style="padding:9px 4px;border-radius:10px;border:1px solid #34d399;background:none;color:#a7f3d0;font-weight:800;cursor:pointer;font-size:13px">🍀 EGG LUCK</button></div>'
       + '<button id="an-polltog" style="padding:10px;border-radius:10px;border:1px solid #fbbf24;background:none;color:#fde68a;font-weight:800;cursor:pointer">📊 투표 만들기</button>'
       + '<div id="an-poll" style="display:none;gap:8px;flex-direction:column;border-top:1px solid #3a4270;padding-top:10px">'
       + '<input id="pl-q" maxlength="80" placeholder="투표 질문 (80자)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px">'
@@ -1380,6 +1382,12 @@
       m.textContent = '투표를 시작했어요'; setTimeout(close, 600);
     };
     box.querySelector('#pl-go').onclick = pollGo;
+    box.querySelector('#fx-abuse').onclick = () => { if (sendFx('abuse', { text: '이가 ADMIN ABUSE를 시작했습니다' })) close(); };
+    box.querySelector('#fx-chaos').onclick = () => { if (sendFx('chaos', { text: '이가 하늘에 혼돈을 퍼트리고 있습니다' })) close(); };
+    box.querySelector('#fx-luck').onclick = () => {
+      const b = LUCK_BUFFS[Math.floor(Math.random() * LUCK_BUFFS.length)];
+      if (sendFx('luck', { buff: b.id, label: b.label, minutes: 5, until: Date.now() + 5 * 60000 })) close();
+    };
     const sel = box.querySelector('#an-persona'); sel.value = adminPersona(); sel.onchange = () => setAdminPersona(sel.value);
     box.querySelector('#an-go').onclick = send;
     box.querySelector('#an-in').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
@@ -1473,6 +1481,43 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
+  /* 관리자 이벤트: 관리자남용 / 혼돈 퍼트리기 / EGG LUCK */
+  function auroraOn(ms) {
+    let el = document.getElementById('aurora-strip');
+    if (!el) { el = document.createElement('div'); el.id = 'aurora-strip'; document.body.appendChild(el); }
+    el.classList.remove('fade');
+    clearTimeout(el._t1); clearTimeout(el._t2);
+    el._t1 = setTimeout(() => el.classList.add('fade'), ms);
+    el._t2 = setTimeout(() => el.remove(), ms + 900);
+  }
+  const LUCK_BUFFS = [
+    { id: 'hatch', label: '🥚 부화 2배' },
+    { id: 'rare', label: '✨ 희귀 알 확률 UP' },
+    { id: 'both', label: '🌟 부화 2배 + 희귀 알 UP' },
+  ];
+  const fxSeen = new Set();
+  function handleFx(p) {
+    if (p.id) { if (fxSeen.has(p.id)) return; fxSeen.add(p.id); }
+    if (p.kind === 'abuse' || p.kind === 'chaos') {
+      chatBanner({ name: p.name, img: p.img, av: p.av, adm: p.adm, text: p.text });
+      if (p.kind === 'chaos') auroraOn(12000);
+    } else if (p.kind === 'luck') {
+      chatBanner({ name: '🍀 EGG LUCK', av: null, img: null, adm: false, text: p.label + ' (' + p.minutes + '분)' });
+      const fr = document.getElementById('game-frame');
+      if (curGame === 'egg' && fr && fr.contentWindow) fr.contentWindow.postMessage({ type: 'sablox-luck', until: p.until, buff: p.buff, label: p.label }, '*');
+    }
+  }
+  function sendFx(kind, extra) {
+    if (!sb || !user || !isAdmin()) return toast('관리자만 쓸 수 있어요');
+    scEnsure();
+    const pi = personaInfo((profile && (profile.display_name || profile.username)) || '선생님');
+    const base = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 8), kind, name: pi.name, img: pi.img, av: pi.img ? null : avatar, adm: true };
+    const payload = Object.assign(base, extra || {});
+    if (scChan) scChan.send({ type: 'broadcast', event: 'fx', payload });
+    handleFx(payload);   // 보낸 쪽 화면에도 바로 보여 줘요 (같은 id는 한 번만 처리)
+    return true;
+  }
+
   /* 수업 타이머: 모든 화면 아래쪽에 남은 시간 표시 */
   let classTmr = null;
   function showClassTimer(until) {
