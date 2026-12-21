@@ -1266,20 +1266,30 @@
     b.style.touchAction = 'none'; b.title = '눌러서 공지 보내기 · 드래그해서 위치 옮기기';
     // 드래그로 옮긴 위치는 이 기기에 저장돼요
     try { const pos = JSON.parse(localStorage.getItem('sablox_notice_pos') || 'null'); if (pos && isFinite(pos.x) && isFinite(pos.y)) { b.style.left = pos.x + 'px'; b.style.top = pos.y + 'px'; b.style.right = 'auto'; } } catch (e) { /* 무시 */ }
+    // 휴대폰·PC 모두 되도록 터치/마우스 이벤트를 직접 처리 (일부 휴대폰 브라우저는 포인터 이벤트가 불안정함)
     let drag = null, moved = false;
-    b.addEventListener('pointerdown', e => { const r = b.getBoundingClientRect(); drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY }; moved = false; try { b.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } });
-    b.addEventListener('pointermove', e => {
+    const pt = e => (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+    const start = e => { const p0 = pt(e), r = b.getBoundingClientRect(); drag = { dx: p0.clientX - r.left, dy: p0.clientY - r.top, x0: p0.clientX, y0: p0.clientY }; moved = false; };
+    const move = e => {
       if (!drag) return;
-      if (!moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
-      moved = true;
-      const x = Math.min(Math.max(0, e.clientX - drag.dx), innerWidth - b.offsetWidth);
-      const y = Math.min(Math.max(0, e.clientY - drag.dy), innerHeight - b.offsetHeight);
+      const p0 = pt(e);
+      if (!moved && Math.hypot(p0.clientX - drag.x0, p0.clientY - drag.y0) < 6) return;
+      moved = true; if (e.cancelable) e.preventDefault();
+      const x = Math.min(Math.max(0, p0.clientX - drag.dx), innerWidth - b.offsetWidth);
+      const y = Math.min(Math.max(0, p0.clientY - drag.dy), innerHeight - b.offsetHeight);
       b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.right = 'auto';
-    });
-    b.addEventListener('pointerup', () => {
+    };
+    const end = () => {
       if (drag && moved) { try { localStorage.setItem('sablox_notice_pos', JSON.stringify({ x: parseInt(b.style.left, 10), y: parseInt(b.style.top, 10) })); } catch (x) { /* 무시 */ } b.dataset.dragged = '1'; }
       drag = null;
-    });
+    };
+    b.addEventListener('touchstart', start, { passive: true });
+    b.addEventListener('touchmove', move, { passive: false });
+    b.addEventListener('touchend', end);
+    b.addEventListener('touchcancel', end);
+    b.addEventListener('mousedown', start);
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', end);
     b.onclick = () => { if (b.dataset.dragged === '1') { delete b.dataset.dragged; return; } openNoticeBox(); };
     document.body.appendChild(b);
   }
