@@ -1464,9 +1464,9 @@
     const box = document.createElement('div'); box.id = 'admin-info-box';
     box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100045;padding:12px;box-sizing:border-box';
     box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:18px;width:min(440px,94vw);max-height:80vh;display:flex;flex-direction:column;gap:10px;color:#fff;box-sizing:border-box">'
-      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b id="ai-t" style="font-size:17px"></b><button id="ai-x" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer">✕</button></div>'
-      + '<pre id="ai-b" style="margin:0;overflow:auto;white-space:pre-wrap;word-break:keep-all;font:14px/1.7 system-ui,sans-serif;color:#e2e8f0"></pre>'
-      + '<small style="color:#94a3b8">※ 관리자 명령어는 관리자만 사용할 수 있어요</small></div>';
+      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b id="ai-t" style="font-size:17px;color:inherit"></b><button id="ai-x" style="background:none;border:0;color:inherit;font-size:18px;cursor:pointer">✕</button></div>'
+      + '<pre id="ai-b" style="margin:0;overflow:auto;white-space:pre-wrap;word-break:keep-all;font:14px/1.7 system-ui,sans-serif;color:inherit"></pre>'
+      + '<small style="opacity:.7">※ 관리자 명령어는 관리자만 사용할 수 있어요</small></div>';
     box.querySelector('#ai-t').textContent = title;
     box.querySelector('#ai-b').textContent = text;
     box.querySelector('#ai-x').onclick = () => box.remove();
