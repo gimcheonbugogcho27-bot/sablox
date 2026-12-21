@@ -1223,8 +1223,10 @@
     const im = document.createElement('img'); im.alt = ''; im.style.cssText = 'width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.2);object-fit:cover;object-position:50% 20%;flex:0 0 auto';
     if (th) im.src = th;
     const tx = document.createElement('div'); tx.style.cssText = 'min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
-    const nm = document.createElement('b'); nm.textContent = (p.name || '손님') + '  '; nm.style.color = '#fde68a';
-    tx.append(nm, document.createTextNode(window.sbxClean ? window.sbxClean(p.text) : p.text));
+    const nm = document.createElement('b'); nm.textContent = (p.name || '손님'); nm.style.color = '#fde68a';
+    tx.append(nm);
+    if (p.adm) tx.insertAdjacentHTML('beforeend', ADMIN_CHECK_HTML());
+    tx.append(document.createTextNode('  ' + (window.sbxClean ? window.sbxClean(p.text) : p.text)));
     bar.append(im, tx);
     bar.style.display = 'flex';
     clearTimeout(chatBannerT); chatBannerT = setTimeout(() => { bar.style.display = 'none'; }, 7000);
@@ -1261,7 +1263,7 @@
       const { data: id, error } = await sb.rpc('chat_send', { p_body: text });
       if (error) return (m.textContent = '보내지 못했어요: ' + error.message);
       const name = (profile && (profile.display_name || profile.username)) || '선생님';
-      const payload = { id, uid: user.id, name, text, t: Date.now(), av: avatar };
+      const payload = { id, uid: user.id, name, text, t: Date.now(), av: avatar, adm: isAdmin() };
       if (scChan) scChan.send({ type: 'broadcast', event: 'msg', payload });
       chatBanner(payload);
       inp.value = ''; m.textContent = '보냈어요'; setTimeout(close, 600);
