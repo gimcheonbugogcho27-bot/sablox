@@ -1266,22 +1266,39 @@
     b.style.touchAction = 'none'; b.title = '눌러서 공지 보내기 · 드래그해서 위치 옮기기';
     // 드래그로 옮긴 위치는 이 기기에 저장돼요
     try { const pos = JSON.parse(localStorage.getItem('sablox_notice_pos') || 'null'); if (pos && isFinite(pos.x) && isFinite(pos.y)) { b.style.left = pos.x + 'px'; b.style.top = pos.y + 'px'; b.style.right = 'auto'; } } catch (e) { /* 무시 */ }
-    // 휴대폰·PC 모두 되도록 터치/마우스 이벤트를 직접 처리 (일부 휴대폰 브라우저는 포인터 이벤트가 불안정함)
-    let drag = null, moved = false;
+    // 꾹 누르면(약 0.4초) 옮길 수 있는 상태가 되고, 그 상태에서 끌면 옮겨져요. 살짝 누르면 공지 창이 열려요.
+    b.style.webkitTouchCallout = 'none'; b.style.userSelect = 'none'; b.style.webkitUserSelect = 'none';
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    let hold = null, armed = false, moved = false, sx = 0, sy = 0, odx = 0, ody = 0;
     const pt = e => (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
-    const start = e => { const p0 = pt(e), r = b.getBoundingClientRect(); drag = { dx: p0.clientX - r.left, dy: p0.clientY - r.top, x0: p0.clientX, y0: p0.clientY }; moved = false; };
+    const cancelHold = () => { clearTimeout(hold); hold = null; };
+    const start = e => {
+      const p0 = pt(e), r = b.getBoundingClientRect();
+      sx = p0.clientX; sy = p0.clientY; odx = p0.clientX - r.left; ody = p0.clientY - r.top;
+      armed = false; moved = false;
+      cancelHold();
+      hold = setTimeout(() => {
+        armed = true; hold = null;
+        b.style.outline = '3px dashed #fbbf24'; b.style.outlineOffset = '3px';
+        if (navigator.vibrate) { try { navigator.vibrate(25); } catch (x) { /* 무시 */ } }
+      }, 400);
+    };
     const move = e => {
-      if (!drag) return;
       const p0 = pt(e);
-      if (!moved && Math.hypot(p0.clientX - drag.x0, p0.clientY - drag.y0) < 6) return;
+      if (!armed) { if (hold && Math.hypot(p0.clientX - sx, p0.clientY - sy) > 10) cancelHold(); return; }
       moved = true; if (e.cancelable) e.preventDefault();
-      const x = Math.min(Math.max(0, p0.clientX - drag.dx), innerWidth - b.offsetWidth);
-      const y = Math.min(Math.max(0, p0.clientY - drag.dy), innerHeight - b.offsetHeight);
+      const x = Math.min(Math.max(0, p0.clientX - odx), innerWidth - b.offsetWidth);
+      const y = Math.min(Math.max(0, p0.clientY - ody), innerHeight - b.offsetHeight);
       b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.right = 'auto';
     };
     const end = () => {
-      if (drag && moved) { try { localStorage.setItem('sablox_notice_pos', JSON.stringify({ x: parseInt(b.style.left, 10), y: parseInt(b.style.top, 10) })); } catch (x) { /* 무시 */ } b.dataset.dragged = '1'; }
-      drag = null;
+      cancelHold();
+      if (armed) {
+        try { localStorage.setItem('sablox_notice_pos', JSON.stringify({ x: parseInt(b.style.left, 10) || 0, y: parseInt(b.style.top, 10) || 0 })); } catch (x) { /* 무시 */ }
+        b.dataset.dragged = '1';   // 꾹 누른 뒤에는 공지 창이 열리지 않게
+        b.style.outline = ''; b.style.outlineOffset = '';
+      }
+      armed = false; moved = false;
     };
     b.addEventListener('touchstart', start, { passive: true });
     b.addEventListener('touchmove', move, { passive: false });
