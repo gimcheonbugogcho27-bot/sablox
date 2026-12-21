@@ -5,7 +5,7 @@
   const AV = window.SABLOX_AV;
   const GAMES = [
     { key: 'snow', title: '❄️ 4반의 눈게임', desc: '눈 내리는 마을에서 친구들과 눈싸움 대전! 방 코드로 모여 팀전까지 (3D)' },
-    { key: 'speeddraw', title: '스피드 드로우', desc: '같은 주제를 제한 시간 안에 그리고, 서로 별점 투표로 겨루는 멀티플레이 그림 게임' },
+    { key: 'speeddraw', title: '🎨 스피드 드로우', desc: '같은 주제를 제한 시간 안에 그리고, 서로 별점 투표로 겨루는 멀티플레이 그림 게임' },
     { key: 'chess', title: '♟️ 체스', desc: '방 코드로 같은 반 친구와 시간 제한 대결, 또는 Gemini AI와 두기 (이기면 별점)' },
     { key: 'soccer', title: '⚽ 축구 로비 (6대6)', desc: '3D 운동장 로비를 걸어 다니다 경기 게시판에서 친구와 6대6 축구. 스킬 9종을 상점에서 별점으로 골라요' },
     { key: 'quiz', title: '🧠 실시간 퀴즈 대결', desc: '선생님이 문제를 내고 학생들이 빠르게 맞혀요. 빨리 맞힐수록 점수가 높고, 정답을 맞히면 로벅스를 받아요' },
@@ -258,7 +258,7 @@
         [['all', '전체'], ['3d', '3D'], ['multi', '여러 명'], ['solo', '혼자']].map(([k, t]) => '<button type="button" class="ghost gtag" data-tag="' + k + '" style="padding:8px 12px">' + t + '</button>').join('');
       $('game-list').parentNode.insertBefore(bar, $('game-list'));
       $('game-q').oninput = e => { gFilter.q = e.target.value; renderGameCards($('game-list')); };
-      if (!$('game-sort')) { const sel = document.createElement('select'); sel.id = 'game-sort'; sel.style.cssText = 'padding:9px 10px;border-radius:12px;border:1px solid var(--edge);background:rgba(255,255,255,.1);color:var(--text);font:inherit'; sel.innerHTML = '<option value="default">기본순</option><option value="name">이름순</option><option value="new">최근 추가순</option><option value="play">많이 한 순</option>'; sel.onchange = () => { gSort = sel.value; renderGameCards($('game-list')); }; bar.appendChild(sel); }
+      if (!$('game-sort')) { const sel = document.createElement('select'); sel.id = 'game-sort'; sel.style.cssText = 'padding:9px 30px 9px 10px;border-radius:12px;border:1px solid var(--edge);background:rgba(255,255,255,.1);color:var(--text);font:inherit'; sel.innerHTML = '<option value="default">기본순</option><option value="name">이름순</option><option value="new">최근 추가순</option><option value="play">많이 한 순</option>'; sel.onchange = () => { gSort = sel.value; renderGameCards($('game-list')); }; bar.appendChild(sel); }
       bar.querySelectorAll('.gtag').forEach(b => b.onclick = () => { gFilter.tag = b.dataset.tag; markTag(); renderGameCards($('game-list')); });
     }
     markTag();
@@ -771,6 +771,7 @@
     if (g.key === 'speeddraw' && user) { try { const { data } = await Promise.race([sb.rpc('sd_ban_status'), new Promise(r => setTimeout(() => r({ data: 0 }), 2500))]); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시: 확인이 늦어도 게임은 바로 열어요 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
+    document.body.classList.toggle('bb-mode', g.key === 'blockblast');
     try { if (user && !replayId) localStorage.setItem('sablox_last_game_' + user.id, g.key); } catch (e) { /* 저장 불가 */ }
     joinRoom = null;
     mpInst = 1; mpWant = 1;
@@ -1123,7 +1124,7 @@
       '<div style="font-weight:800;font-size:19px" id="gm-count">접속자 목록 불러오는 중…</div>' +
       '<div id="gm-list" style="overflow:auto;flex:1;min-height:160px;max-height:56vh;background:#151a33;border-radius:16px;padding:10px;font-size:17px"></div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
-      '<button class="btn r" id="gm-leave" style="font-size:19px;padding:18px 10px">🚪 나가기 (로비로)</button><button class="btn" id="gm-respawn" style="font-size:19px;padding:18px 10px">🔄 리스폰</button></div></div>';
+      '<button class="btn r" id="gm-leave" style="font-size:19px;padding:18px 10px">🚪 나가기 (로비로)</button><button class="btn" id="gm-respawn" style="font-size:19px;padding:18px 10px">' + (curGame === 'blockblast' || curGame === 'chess' ? '🔄 다시 시작' : '🔄 리스폰') + '</button></div></div>';
     hostEl().appendChild(box);
     const close = () => box.remove();
     box.onclick = e => { if (e.target === box) close(); };

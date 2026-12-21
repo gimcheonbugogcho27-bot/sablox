@@ -273,3 +273,9 @@ body>div:not(#acct-modal)[style*="position:fixed"][style*="inset:0"]{z-index:100
 ::-webkit-scrollbar-thumb:hover{background:#4f5a8f}
 /* 좌하단 🌐 언어 버튼이 마지막 카드 설명을 가리지 않도록 하단 여백 */
 body{padding-bottom:64px}
+
+/* 게임 화면 상단 버튼: 로고 버튼에 '로비' 라벨, 메뉴의 중복 리스폰 숨김, 블록 블라스트에서는 채팅 패널을 아래쪽에 */
+#game-btns #btn-back{flex-direction:column;justify-content:center;gap:1px}
+#game-btns #btn-back .gb-lbl{font:800 10px system-ui,sans-serif;color:#fff;line-height:1}
+#game-btns #more-menu #btn-respawn{display:none}
+body.bb-mode #srv-chat{top:auto;bottom:max(8px,env(safe-area-inset-bottom))}

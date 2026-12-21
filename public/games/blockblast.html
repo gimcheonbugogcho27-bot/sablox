@@ -89,7 +89,7 @@ if(combo>1)txt('🔥 콤보 x'+combo,20,242,20,'#ff8ac0');
 else{txt('점수',24,32,14,'#b9a8ff');txt(score,24,72,38,'#fff');txt('👑 최고기록',214,32,14,'#b9a8ff');txt(best,214,68,26,'#ffd24d');
 txt('레벨 '+lv+'  ·  다음 레벨까지 '+need+'줄'+(combo>1?'  ·  🔥 콤보 x'+combo:''),24,97,12,'#b9a8ff');
 if(!lines)txt('블록을 끌어 놓고, 가로·세로 한 줄을 채우면 사라져요',200,489,13,'#fff','center')}
-for(const[k,ic]of[['snd',mute?'🔇':'🔊'],['re',t<armT?'❗':'↺']]){const b=B[k];g.fillStyle=k==='re'&&t<armT?'#e11d48':'#ffffff1f';rr(b.x,b.y,b.w,b.h,12);g.fill();txt(ic,b.x+b.w/2,b.y+b.h/2+8,22,'#fff','center')}}
+for(const[k,ic]of[['snd',mute?'🔇':'🔊'],['re',t<armT?'❗':'다시']]){const b=B[k];g.fillStyle=k==='re'&&t<armT?'#e11d48':'#ffffff1f';rr(b.x,b.y,b.w,b.h,12);g.fill();txt(ic,b.x+b.w/2,b.y+b.h/2+8,ic==='다시'?15:22,'#fff','center')}}
 function draw(dt){t+=dt;g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,W,H);g.save();if(shake>0){shake=Math.max(0,shake-dt*30);g.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake)}
 hud();
 g.fillStyle='#0008';rr(BX-8,BY-8,N*CS+16,N*CS+16,16);g.fill();g.strokeStyle='#8a6bff';g.lineWidth=3;g.stroke();

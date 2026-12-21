@@ -76,12 +76,25 @@
     const el = U().modal('hl-box', '<b>🛡 이상 기록 · 오류</b><p>불러오는 중...</p>');
     el.parentElement.style.zIndex = '100004'; // 대시보드(100003) 위에 띄움
     const [c, e] = await Promise.all([C().sb().rpc('cheat_list'), C().sb().rpc('error_list')]);
-    const kn = { award_rate: '로벅스 너무 빠름', award_cap: '하루 한도 도달', award_invalid: '잘못된 지급 요청', rank_jump: '순위 점수 급증', dm_badword: '귓속말 욕설' };
-    el.innerHTML = '<div style="display:flex;justify-content:space-between"><b>🛡 이상 기록 · 오류</b><button id="hl-x" style="' + GH() + '">닫기</button></div><b style="font-size:14px">치팅 의심 (최근 100건)</b>' +
-      ((c.data || []).map(r => '<div style="background:#12162c;border-radius:10px;padding:8px;font-size:12px"><b>' + esc(r.display_name || r.username || '?') + '</b> · ' + (kn[r.kind] || r.kind) + '<br><span style="opacity:.8">' + esc(cheatText(r.detail)) + '</span> · ' + new Date(r.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</div>').join('') || '<small style="opacity:.7">없어요 👍</small>') +
+    const kn = { award_rate: '로벅스 너무 빠름', award_cap: '하루 한도 도달', award_invalid: '잘못된 지급 요청', rank_jump: '순위 점수 급증', dm_badword: '귓속말 욕설', map_fast: '맵 깨기 너무 빠름' };
+    const kindLabel = k => kn[k] || (/^map/.test(String(k)) ? '맵 기록 이상' : String(k || '기타'));
+    const rows = c.data || [];
+    const kinds = [...new Set(rows.map(r => kindLabel(r.kind)))];
+    const tm = t => new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const list = rows.map(r => { const nm = r.display_name || r.username || '?'; return '<div class="hl-row" data-k="' + esc(kindLabel(r.kind)) + '" data-u="' + esc(nm) + '" style="background:#12162c;border-radius:10px;padding:8px;font-size:12px"><b>' + esc(nm) + '</b> · ' + esc(kindLabel(r.kind)) + '<br><span style="opacity:.8">' + esc(cheatText(r.detail)) + '</span> · ' + tm(r.created_at) + '</div>'; }).join('');
+    const IN2 = 'flex:1;min-width:120px;padding:8px;border-radius:10px;background:#0003;color:#fff;border:1px solid #fff3';
+    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>🛡 이상 기록 · 오류</b><button id="hl-x" style="' + GH() + '">닫기</button></div>' +
+      '<b style="font-size:14px">치팅 의심 (최근 100건)</b>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap"><select id="hl-f" style="' + IN2 + '"><option value="">전체 종류</option>' + kinds.map(k => '<option value="' + esc(k) + '">' + esc(k) + '</option>').join('') + '</select><input id="hl-q" placeholder="이름 검색" style="' + IN2 + '"></div>' +
+      '<div id="hl-list" style="display:grid;gap:6px">' + (list || '<small style="opacity:.7">없어요 👍</small>') + '</div>' +
       '<b style="font-size:14px;margin-top:8px">게임 오류 (7일, 많은 순)</b>' +
       ((e.data || []).map(r => '<div style="background:#12162c;border-radius:10px;padding:8px;font-size:12px"><b>' + esc(r.game) + '</b> · ' + r.n + '회 · ' + r.users + '명<br><span style="opacity:.85;word-break:break-all">' + esc(r.msg) + '</span></div>').join('') || '<small style="opacity:.7">없어요 👍</small>');
     $('hl-x').onclick = () => U().close('hl-box');
+    const applyHl = () => {
+      const f = el.querySelector('#hl-f').value, q = el.querySelector('#hl-q').value.trim().toLowerCase();
+      el.querySelectorAll('.hl-row').forEach(r => { r.style.display = ((!f || r.dataset.k === f) && (!q || r.dataset.u.toLowerCase().includes(q))) ? '' : 'none'; });
+    };
+    el.querySelector('#hl-f').onchange = applyHl; el.querySelector('#hl-q').oninput = applyHl;
   }
 
   /* ---------- 소식 · 이벤트 ---------- */
