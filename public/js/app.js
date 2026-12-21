@@ -1249,13 +1249,16 @@
         bars(top, g => gname(g.r_game), g => Number(g.r_week), '회').forEach(e => body.append(e));
         body.append(sec('📅 최근 7일 일별 플레이'));
         if (!days.length) body.insertAdjacentHTML('beforeend', '<div style="opacity:.7">아직 기록이 없어요</div>');
-        bars(days, d => String(d.r_day).slice(5).replace('-', '/'), d => Number(d.r_count), '회').forEach(e => body.append(e));
+        const dayMap = {}; days.forEach(d => { dayMap[String(d.r_day).slice(0, 10)] = Number(d.r_count || 0); });
+        const week7 = [];
+        for (let i = 6; i >= 0; i--) { const dt = new Date(); dt.setDate(dt.getDate() - i); const k = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0'); week7.push({ r_day: k, r_count: dayMap[k] || 0 }); }
+        bars(week7, d => String(d.r_day).slice(5).replace('-', '/'), d => Number(d.r_count), '회').forEach(e => body.append(e));
       } else if (tab === 'on') {
         const { data, error } = await sb.rpc('admin_online_list');
         if (error) { body.textContent = '불러오지 못했어요: ' + error.message; return; }
         const list = data || [];
         body.innerHTML = ''; body.append(sec('지금 접속 중 ' + list.length + '명 (2분 안에 신호가 온 학생)'));
-        if (!list.length) body.insertAdjacentHTML('beforeend', '<div style="opacity:.7">아직 아무도 없어요</div>');
+        if (!list.length) { body.insertAdjacentHTML('beforeend', '<div style="opacity:.7">아직 아무도 없어요</div>'); body.append(btn('🔄 새로고침', 'btn', () => showTab('on'))); }
         list.forEach(r => body.append(row('<span><b>' + escRl(r.r_name) + '</b> <span style="opacity:.7">' + escRl(r.r_username || '') + '</span></span><span>' + escRl(gname(r.r_game)) + '</span>')));
       } else if (tab === 'stu') {
         const [st, sg] = await Promise.all([sb.rpc('admin_student_activity'), sb.rpc('admin_student_games')]);
@@ -1296,9 +1299,11 @@
         br.append(btn('저장', 'btn g', async () => { const { error } = await sb.rpc('admin_lobby_notice_set', { p_body: inp.value }); toast(error ? '저장하지 못했어요' : '로비 공지를 바꿨어요'); loadLobbyNotice(); }),
                   btn('공지 지우기', 'btn x', async () => { inp.value = ''; const { error } = await sb.rpc('admin_lobby_notice_set', { p_body: '' }); toast(error ? '지우지 못했어요' : '로비 공지를 지웠어요'); loadLobbyNotice(); }));
         body.append(inp, br);
-        body.append(sec('서버 채팅'));
         const cs = await sb.rpc('chat_state'); const st = Array.isArray(cs.data) ? cs.data[0] : cs.data; const on2 = !(st && st.enabled === false);
-        body.append(btn(on2 ? '🔇 서버 채팅 끄기' : '💬 서버 채팅 켜기', on2 ? 'btn r' : 'btn g', async () => { const { error } = await sb.rpc('admin_chat_set', { p_on: !on2 }); toast(error ? '바꾸지 못했어요' : (on2 ? '채팅을 껐어요' : '채팅을 켰어요')); showTab('ann'); }));
+        body.append(sec('서버 채팅 · ' + (on2 ? '🟢 켜짐' : '⚪ 꺼짐')));
+        const chatBtn = btn(on2 ? '🔇 서버 채팅 끄기' : '💬 서버 채팅 켜기', on2 ? 'btn' : 'btn g', async () => { const { error } = await sb.rpc('admin_chat_set', { p_on: !on2 }); toast(error ? '바꾸지 못했어요' : (on2 ? '채팅을 껐어요' : '채팅을 켰어요')); showTab('ann'); });
+        if (on2) chatBtn.style.cssText = 'background:#f59e0b;color:#111;font-weight:800';
+        body.append(chatBtn);
         body.append(sec('채팅 신고 (처리 대기)'));
         const rp = await sb.rpc('report_list', { p_status: 'open' });
         const reps = (rp.data || []).filter(r => r.kind === 'chat');
