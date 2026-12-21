@@ -866,6 +866,10 @@
   window.addEventListener('focus', refreshRobux);
   const ADMIN_USERS = ['kimjiyoo0412', '김화진선생님'];
   function isAdminName(n) { return ADMIN_USERS.includes(String(n || '').toLowerCase()); }
+  // 관리자 표시 이름: 김지유 관리자 / Emoty 관리자 (선택한 쪽이 다른 사람 화면에 보여요)
+  function adminPersona() { try { return localStorage.getItem('sablox_admin_persona') === 'emoty' ? 'emoty' : 'kim'; } catch (e) { return 'kim'; } }
+  function setAdminPersona(k) { try { localStorage.setItem('sablox_admin_persona', k === 'emoty' ? 'emoty' : 'kim'); } catch (e) { /* 무시 */ } }
+  function personaInfo(realName) { if (isAdmin() && adminPersona() === 'emoty') return { name: 'Emoty', img: '/img/emoty.png' }; return { name: realName, img: null }; }
   function ADMIN_CHECK_HTML() { return '<img src="/img/admin-check.png?v=2" alt="관리자 인증" title="관리자 인증" style="display:inline-block;width:0.95em;height:0.95em;vertical-align:-0.1em;margin-left:4px;object-fit:contain;flex:0 0 auto">'; }
   function isAdmin() { return !!(profile && isAdminName(profile.username)); }
   async function sendInit(win) {
@@ -1201,8 +1205,8 @@
       toast(/chat off/.test(m) ? '선생님이 채팅을 껐어요' : /muted/.test(m) ? '신고로 채팅이 잠시 정지됐어요' : '보내지 못했어요: ' + m);
       scState(); return;
     }
-    const name = (profile && (profile.display_name || profile.username)) || '손님';
-    if (scChan) scChan.send({ type: 'broadcast', event: 'msg', payload: { id, uid: user.id, name, text, t: now, av: avatar } });
+    const pi = personaInfo((profile && (profile.display_name || profile.username)) || '손님');
+    if (scChan) scChan.send({ type: 'broadcast', event: 'msg', payload: { id, uid: user.id, name: pi.name, text, t: now, av: pi.img ? null : avatar, img: pi.img, adm: isAdmin() } });
     inp.value = '';
   };
 
@@ -1218,7 +1222,7 @@
       bar.onclick = () => { bar.style.display = 'none'; clearTimeout(chatBannerT); };
       document.body.appendChild(bar);
     }
-    let th = null; try { th = avatarThumb(p.av || {}); } catch (e) { th = null; }
+    let th = p.img || null; if (!th) { try { th = avatarThumb(p.av || {}); } catch (e) { th = null; } }
     bar.innerHTML = '';
     const im = document.createElement('img'); im.alt = ''; im.style.cssText = 'width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.2);object-fit:cover;object-position:50% 20%;flex:0 0 auto';
     if (th) im.src = th;
@@ -1248,6 +1252,7 @@
     box.style.cssText = 'position:fixed;inset:0;z-index:100021;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px;background:#0007;box-sizing:border-box';
     box.innerHTML = '<div style="width:min(420px,96vw);background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:14px;display:grid;gap:10px;color:#fff;box-sizing:border-box">'
       + '<div style="display:flex;justify-content:space-between;align-items:center"><b>📣 전체 공지 보내기</b><button id="an-x" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer">✕</button></div>'
+      + '<label style="font-size:13px;display:flex;align-items:center;gap:8px">보내는 이름 <select id="an-persona" style="flex:1;padding:8px;border-radius:10px;border:0;background:#0f172a;color:#fff"><option value="kim">김지유 관리자</option><option value="emoty">Emoty 관리자</option></select></label>'
       + '<input id="an-in" maxlength="120" placeholder="모든 사용자 화면 상단에 보여요 (120자)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px">'
       + '<p id="an-m" style="margin:0;min-height:18px;font-size:13px;color:#fca5a5"></p>'
       + '<button id="an-go" style="padding:10px;border-radius:10px;border:0;background:#f59e0b;color:#111;font-weight:900;cursor:pointer">보내기</button></div>';
@@ -1262,12 +1267,13 @@
       scEnsure();
       const { data: id, error } = await sb.rpc('chat_send', { p_body: text });
       if (error) return (m.textContent = '보내지 못했어요: ' + error.message);
-      const name = (profile && (profile.display_name || profile.username)) || '선생님';
-      const payload = { id, uid: user.id, name, text, t: Date.now(), av: avatar, adm: isAdmin() };
+      const pi = personaInfo((profile && (profile.display_name || profile.username)) || '선생님');
+      const payload = { id, uid: user.id, name: pi.name, text, t: Date.now(), av: pi.img ? null : avatar, img: pi.img, adm: isAdmin() };
       if (scChan) scChan.send({ type: 'broadcast', event: 'msg', payload });
       chatBanner(payload);
       inp.value = ''; m.textContent = '보냈어요'; setTimeout(close, 600);
     };
+    const sel = box.querySelector('#an-persona'); sel.value = adminPersona(); sel.onchange = () => setAdminPersona(sel.value);
     box.querySelector('#an-go').onclick = send;
     box.querySelector('#an-in').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
     box.querySelector('#an-in').focus();
