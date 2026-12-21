@@ -1235,7 +1235,7 @@
     if (!isAdmin() || document.getElementById('admin-notice-btn')) return;
     const b = document.createElement('button');
     b.id = 'admin-notice-btn'; b.type = 'button'; b.textContent = '📣 공지'; b.title = '전체 공지 보내기 (관리자)';
-    b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:max(8px,env(safe-area-inset-top));z-index:100005;padding:7px 14px;border-radius:12px;border:1px solid #fbbf24;background:#111a33f2;color:#fde68a;font:800 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4)';
+    b.style.cssText = 'position:fixed;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:100005;padding:7px 14px;border-radius:12px;border:1px solid #fbbf24;background:#111a33f2;color:#fde68a;font:800 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4)';
     b.onclick = openNoticeBox;
     document.body.appendChild(b);
   }
