@@ -2622,7 +2622,7 @@
       fsm.textContent = u.display_name || u.username;
       // 이름을 ...으로 줄이지 않고 전체 이름을 보여 줘요 (관리자는 체크마크까지 함께)
       fsm.style.cssText = 'max-width:84px;overflow:visible;text-overflow:clip;white-space:normal;word-break:keep-all;text-align:center';
-      if (u.username && isAdminName(u.username)) fsm.insertAdjacentHTML('beforeend', ADMIN_CHECK_HTML());
+      if (u.username && isAdminName(u.username)) { fsm.style.cssText = 'max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap;text-align:center'; fsm.insertAdjacentHTML('beforeend', ADMIN_CHECK_HTML()); }
       b.onclick = () => {
         const nm = u.display_name || u.username;
         if (u.online && u.game) { if (confirm(`${nm} 님이 ${gameTitle(u.game)} 하는 중이에요. 함께할까요?`)) joinFriend(u); }
