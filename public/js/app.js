@@ -1211,7 +1211,7 @@
     if (!user || !sb) return toast('로그인하면 채팅할 수 있어요');
     if (text.startsWith('/') && isAdmin()) {
       // 관리자 명령은 채팅으로 올라가지 않고, 결과만 알림으로 보여 줘요
-      const note = { style: {}, set textContent(v) { toast(String(v)); } };
+      const note = { style: {}, set textContent(v) { if (v) toast(String(v)); } };
       const ok = await runAdminCmd(text, note, () => {});
       if (ok === true) inp.value = '';
       return;
@@ -1458,6 +1458,21 @@
     const all = [...((a.data) || []), ...((b.data) || [])];
     return all.find(u => String(u.username || '').toLowerCase() === n.toLowerCase() || String(u.display_name || '') === n) || all[0] || null;
   }
+  // 여러 줄 결과(/help, /who, /stats)는 별도 창으로 보여 줘요
+  function showAdminPanel(title, text) {
+    const old = document.getElementById('admin-info-box'); if (old) old.remove();
+    const box = document.createElement('div'); box.id = 'admin-info-box';
+    box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100045;padding:12px;box-sizing:border-box';
+    box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:18px;width:min(440px,94vw);max-height:80vh;display:flex;flex-direction:column;gap:10px;color:#fff;box-sizing:border-box">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b id="ai-t" style="font-size:17px"></b><button id="ai-x" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer">✕</button></div>'
+      + '<pre id="ai-b" style="margin:0;overflow:auto;white-space:pre-wrap;word-break:keep-all;font:14px/1.7 system-ui,sans-serif;color:#e2e8f0"></pre>'
+      + '<small style="color:#94a3b8">※ 관리자 명령어는 관리자만 사용할 수 있어요</small></div>';
+    box.querySelector('#ai-t').textContent = title;
+    box.querySelector('#ai-b').textContent = text;
+    box.querySelector('#ai-x').onclick = () => box.remove();
+    box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+    document.body.appendChild(box);
+  }
   const ADMIN_CMDS = [
     ['/help', '명령어 목록 보기'],
     ['/ban 이름 [분]', '계정 정지 (기본 30분)'],
@@ -1490,7 +1505,7 @@
     const arg = body.slice(word.length).trim();
     const split = s => { const mm = s.match(/^(.*?)\s+(\d+)$/); return mm ? { name: mm[1].trim(), n: Number(mm[2]) } : { name: s.trim(), n: null }; };
     const need = (ok, usage) => { if (!ok) m.textContent = usage; return ok; };
-    if (cmd === 'help') { m.style.whiteSpace = 'pre-line'; m.textContent = ADMIN_CMDS.map(x => x[0] + '  ' + x[1]).join('\n'); return false; }
+    if (cmd === 'help') { showAdminPanel('📋 관리자 명령어', ADMIN_CMDS.map(x => x[0] + '\n    ' + x[1]).join('\n\n')); m.textContent = ''; return false; }
     if (cmd === 'ban') { const { name, n } = split(arg); if (!need(name, '사용법: /ban 이름 [분]')) return false; return adminBan(name, m, n && n > 0 ? n : 30); }
     if (cmd === 'unban') {
       if (!need(arg, '사용법: /unban 이름')) return false;
@@ -1520,9 +1535,8 @@
       const { data, error } = await sb.rpc('admin_online_list');
       if (error) { m.textContent = '접속 목록을 불러오지 못했어요'; return false; }
       const rows = data || [];
-      m.style.whiteSpace = 'pre-line';
-      m.textContent = rows.length ? '👀 접속 중 ' + rows.length + '명\n' + rows.slice(0, 30).map(r => (r.r_name || r.r_username) + ' · ' + (r.r_game ? (GAMES.find(x => x.key === r.r_game) || { title: r.r_game }).title : '로비')).join('\n') : '지금 접속 중인 사람이 없어요';
-      return false;
+      showAdminPanel('👀 지금 접속 중 ' + rows.length + '명', rows.length ? rows.slice(0, 40).map(r => (r.r_name || r.r_username) + '  ·  ' + (r.r_game ? (GAMES.find(x => x.key === r.r_game) || { title: r.r_game }).title : '로비')).join('\n') : '지금 접속 중인 사람이 없어요');
+      m.textContent = ''; return false;
     }
     if (cmd === 'chat') {
       if (!need(arg === 'on' || arg === 'off', '사용법: /chat on 또는 /chat off')) return false;
@@ -1566,9 +1580,8 @@
       const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
       const rows = Array.isArray(d.data) ? d.data : [];
       const todayN = Number((rows.find(r => String(r.r_day) === today) || {}).r_count || 0);
-      m.style.whiteSpace = 'pre-line';
-      m.textContent = '👀 지금 접속 ' + (typeof c.data === 'number' ? c.data : '?') + '명\n🎮 오늘 게임 플레이 ' + todayN + '회\n📈 최근 7일 ' + rows.map(r => String(r.r_day).slice(5) + ' ' + r.r_count).join(' · ');
-      return false;
+      showAdminPanel('📊 현황', '👀 지금 접속  ' + (typeof c.data === 'number' ? c.data : '?') + '명\n🎮 오늘 게임 플레이  ' + todayN + '회\n\n📈 최근 7일\n' + (rows.length ? rows.map(r => '  ' + String(r.r_day).slice(5) + '  ' + r.r_count + '회').join('\n') : '  기록 없음'));
+      m.textContent = ''; return false;
     }
     if (cmd === 'clearchat') {
       if (arg !== '확인') { m.textContent = '채팅 기록을 모두 지워요. 되돌릴 수 없어요. 지우려면 /clearchat 확인 을 입력하세요'; return false; }
