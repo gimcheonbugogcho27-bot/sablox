@@ -1,6 +1,10 @@
 [
   [
     "12/22",
+    "사이트 점검 보완 (다시보기 개선, 이상 기록 문구 정리, 공지 버튼 위치 변경, 스크롤바 등)"
+  ],
+  [
+    "12/22",
     "관리자 명령어 추가 (/announce, /lockall, /unlockall, /mutelist, /unmuteall, /whois, /dice, /vote, /quiet, /reset, /event)"
   ],
   [
