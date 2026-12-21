@@ -2,9 +2,11 @@
    로그인 · 로비 · 게임 상세 · 아바타 화면까지 모두 밝은 바탕에 맞춰요. */
 
 html.light{--text:#1e1b4b;--muted:#475569;--glass:rgba(255,255,255,.78);--glass-strong:rgba(255,255,255,.9);--edge:rgba(30,27,75,.14);--accent:#2563eb;--accent2:#7c3aed}
-html.light,html.light body{background:#eef2ff;color:var(--text)}
+html.light{background:#eef2ff;color:var(--text)}
+/* body 배경이 불투명하면 body::before(z-index:-1) 배경을 가리므로 투명하게 */
+html.light body{background:transparent;color:var(--text)}
 html.light body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(96,165,250,.22),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(167,139,250,.18),transparent 70%)}
-html.light[data-season="xmas"] body::before{background:url(/img/xmas-bg.svg) center bottom/cover no-repeat,linear-gradient(180deg,#dbeafe,#eef2ff)}
+html.light[data-season="xmas"] body::before{background:url(/img/xmas-bg.svg) center bottom/cover no-repeat,linear-gradient(180deg,#dbeafe,#eef2ff);opacity:.6;filter:brightness(1.1) saturate(.9)}
 html.light[data-season="snow"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(186,230,253,.5),transparent 70%),linear-gradient(180deg,#e0f2fe,#eef2ff)}
 html.light[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(249,168,212,.4),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(244,114,182,.25),transparent 70%),linear-gradient(180deg,#fdf2f8,#eef2ff)}
 
