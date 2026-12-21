@@ -477,7 +477,8 @@
   /* ---------- 게임 실행 + 게임과 대화 (아바타·저장) ---------- */
   const eggRoom = () => { try { return localStorage.getItem('egg_room') || ''; } catch (e) { return ''; } };
   let mpSuffix = 'm3', joinRoom = null, mpInst = 1, mpWant = 1;
-  const curRoom = () => (curGame === 'egg' ? eggRoom() : curGame === 'speeddraw' ? mpSuffix : '');
+  let privRoom = ''; // 비공개 서버 코드 (PS-…) — 들어가 있을 때만 값이 있어요
+  const curRoom = () => (privRoom || (curGame === 'egg' ? eggRoom() : curGame === 'speeddraw' ? mpSuffix : ''));
   // 친구 초대 링크: 게임이 알려 준 방 코드로 만들어요
   let curRoomCode = '', pendingRoom = '', joinChecked = false;
   function inviteCode() { return curRoomCode || curRoom(); }
@@ -549,6 +550,7 @@
     if (!gk) return;
     history.replaceState(null, '', location.pathname);
     const g = GAMES.find(x => x.key === gk); if (!g) return;
+    if (rm.indexOf('PS-') === 0) { psEnterCheck(rm).then(ok => { if (ok) { pendingRoom = rm; launch(g, rm); } }); return; }
     pendingRoom = rm;
     launch(g, (g.key === 'egg' || g.key === 'speeddraw') ? rm : undefined);
   }
@@ -667,10 +669,15 @@
       renderShopTab(g, box);
     } else {
       box.innerHTML = '<h3>서버</h3>';
+      const psBar = document.createElement('div'); psBar.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px';
+      const psMk = document.createElement('button'); psMk.className = 'ghost'; psMk.textContent = '🔒 비공개 서버 만들기';
+      psMk.onclick = () => openPsModal(g, null);
+      psBar.appendChild(psMk); box.appendChild(psBar);
+      const psMine = document.createElement('div'); box.appendChild(psMine); loadMyPs(g, psMine);
       if (!online.length) { const d = document.createElement('div'); d.textContent = '지금 이 게임을 하는 친구가 없어요. 플레이를 눌러 직접 시작해 보세요!'; box.appendChild(d); }
       online.forEach(u => {
         const r = document.createElement('div'); r.className = 'gd-row';
-        const t = document.createElement('span'); t.textContent = '🟢 ' + (u.display_name || u.username) + (u.room ? ' · ' + u.room : '');
+        const t = document.createElement('span'); t.textContent = '🟢 ' + (u.display_name || u.username) + (u.room ? ' · ' + (u.room.indexOf('PS-') === 0 ? '🔒 비공개 서버' : u.room) : '');
         const b = document.createElement('button'); b.textContent = '함께하기'; b.onclick = () => joinFriend(u);
         const th = u.config && avatarThumb(u.config); if (th) { const im = document.createElement('img'); im.src = th; im.alt = ''; im.style.cssText = 'width:40px;height:40px;border-radius:10px;margin-right:8px;object-fit:cover;object-position:50% 20%;background:rgba(255,255,255,.1)'; r.appendChild(im); t.style.flex = '1'; }
         r.appendChild(t); r.appendChild(b); box.appendChild(r);
@@ -756,6 +763,7 @@
     if (!g || !g.key) return;
     if (isGameLocked(g.key)) { toast('🔒 선생님이 잠근 게임이에요'); return; }
     countPlay(g.key);
+    privRoom = (typeof room === 'string' && room.indexOf('PS-') === 0) ? room : '';
     if (user && sb) sb.rpc('log_play', { p_game: g.key }).then(() => {}, () => {});
     if (g.key === 'speeddraw' && user) { try { const { data } = await Promise.race([sb.rpc('sd_ban_status'), new Promise(r => setTimeout(() => r({ data: 0 }), 2500))]); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시: 확인이 늦어도 게임은 바로 열어요 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
@@ -1679,7 +1687,7 @@
     if (curGame) leaveGame();
     done && done();
     pendingRoom = rm;
-    launch(g, (g.key === 'egg' || g.key === 'speeddraw') ? rm : undefined);
+    launch(g, (g.key === 'egg' || g.key === 'speeddraw' || rm.indexOf('PS-') === 0) ? rm : undefined);
     return true;
   }
 
@@ -2669,11 +2677,98 @@
       box.appendChild(r);
     });
   }
-  function joinFriend(u) {
+  async function joinFriend(u) {
     const g = GAMES.find(x => x.key === u.game);
     if (!g) return msg('fr-msg', '이 게임으로는 이동할 수 없어요.');
+    const isPs = typeof u.room === 'string' && u.room.indexOf('PS-') === 0;
+    if (isPs && !(await psEnterCheck(u.room))) return;
     $('friends-box').style.display = 'none'; clearInterval(frTimer);
+    if (isPs) { pendingRoom = u.room; launch(g, u.room); return; }
     launch(g, g.key === 'egg' || g.key === 'speeddraw' ? (u.room || '') : undefined);
+  }
+
+  /* ---------- 비공개 서버 ---------- */
+  const VIS_LABEL = { owner: '나만', list: '내가 추가한 사용자', friends: '친구만' };
+  function psDenied(m) { toast(/not found/.test(String(m)) ? '없는 비공개 서버예요' : '서버 접근권한이 없습니다. 서버 주인에게 물어보세요'); return false; }
+  async function psEnterCheck(code) {
+    if (!sb || !user) return false;
+    const { error } = await sb.rpc('ps_enter', { p_code: code });
+    if (error) return psDenied(error.message);
+    return true;
+  }
+  async function enterPs(g, code) {
+    if (!(await psEnterCheck(code))) return;
+    pendingRoom = code; launch(g, code);
+  }
+  async function loadMyPs(g, el) {
+    if (!sb || !user) return;
+    const { data, error } = await sb.rpc('ps_list', { p_game: g.key });
+    if (error) { el.textContent = '비공개 서버 목록을 불러오지 못했어요'; return; }
+    const rows = data || [];
+    el.innerHTML = '';
+    if (!rows.length) return;
+    const h = document.createElement('div'); h.style.cssText = 'font-weight:800;margin:6px 0'; h.textContent = '🔐 내 비공개 서버'; el.appendChild(h);
+    rows.forEach(r => {
+      const row = document.createElement('div'); row.className = 'gd-row';
+      const t = document.createElement('span'); t.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere';
+      t.textContent = '🔒 ' + r.r_code + ' · ' + (VIS_LABEL[r.r_vis] || r.r_vis) + (r.r_vis === 'list' && r.r_names ? ' (' + r.r_names + ')' : '');
+      const go = document.createElement('button'); go.textContent = '입장'; go.onclick = () => enterPs(g, r.r_code);
+      const st = document.createElement('button'); st.textContent = '⚙️'; st.title = '권한 설정'; st.onclick = () => openPsModal(g, r);
+      const del = document.createElement('button'); del.textContent = '🗑'; del.title = '삭제';
+      del.onclick = async () => {
+        if (!confirm('이 비공개 서버를 삭제할까요? 지금 들어와 있는 사람은 로비로 나가게 돼요.')) return;
+        const { error: e2 } = await sb.rpc('ps_delete', { p_code: r.r_code });
+        if (e2) return toast('삭제하지 못했어요');
+        toast('비공개 서버를 삭제했어요'); loadMyPs(g, el);
+      };
+      row.append(t, go, st, del); el.appendChild(row);
+    });
+  }
+  function openPsModal(g, existing) {
+    const old = document.getElementById('ps-modal'); if (old) old.remove();
+    const box = document.createElement('div'); box.id = 'ps-modal';
+    box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100041;padding:12px;box-sizing:border-box';
+    box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:18px;width:min(420px,94vw);max-height:85vh;overflow-y:auto;display:grid;gap:10px;color:#fff;box-sizing:border-box">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center"><b id="ps-t" style="font-size:17px;color:inherit"></b><button id="ps-x" style="background:none;border:0;color:inherit;font-size:18px;cursor:pointer">✕</button></div>'
+      + '<label style="font-size:13px">공개 범위 <select id="ps-v" style="width:100%;padding:9px;border-radius:10px;border:0;background:#0f172a;color:#fff;margin-top:4px"><option value="owner">나만</option><option value="list">내가 추가한 사용자</option><option value="friends">친구만</option></select></label>'
+      + '<label id="ps-nl" style="font-size:13px">들어올 사용자 이름 (쉼표로 구분)<textarea id="ps-n" rows="3" placeholder="예: 홍길동, kimjiyoo" style="width:100%;box-sizing:border-box;padding:9px;border-radius:10px;border:0;background:#0f172a;color:#fff;margin-top:4px"></textarea></label>'
+      + '<p id="ps-m" style="margin:0;min-height:18px;font-size:13px;color:#fca5a5"></p>'
+      + '<button id="ps-go" style="padding:10px;border-radius:10px;border:0;background:#60a5fa;color:#111;font-weight:900;cursor:pointer"></button></div>';
+    document.body.appendChild(box);
+    const v = box.querySelector('#ps-v'), nl = box.querySelector('#ps-nl'), nIn = box.querySelector('#ps-n'), m = box.querySelector('#ps-m'), go = box.querySelector('#ps-go');
+    box.querySelector('#ps-t').textContent = existing ? '⚙️ 비공개 서버 권한 설정' : '🔒 비공개 서버 만들기 · ' + g.title;
+    go.textContent = existing ? '저장' : '만들고 입장';
+    v.value = existing ? existing.r_vis : 'owner';
+    if (existing && existing.r_names) nIn.value = existing.r_names;
+    const sync = () => { nl.style.display = v.value === 'list' ? 'grid' : 'none'; };
+    v.onchange = sync; sync();
+    const close = () => box.remove();
+    box.querySelector('#ps-x').onclick = close;
+    box.addEventListener('click', e => { if (e.target === box) close(); });
+    go.onclick = async () => {
+      const vis = v.value;
+      let ids = [];
+      if (vis === 'list') {
+        const names = nIn.value.split(',').map(x => x.trim()).filter(Boolean);
+        if (!names.length) return (m.textContent = '들어올 사용자 이름을 적어 주세요');
+        m.style.color = '#e2e8f0'; m.textContent = '사용자를 찾는 중...';
+        const found = await Promise.all(names.map(n => findUserByName(n)));
+        const miss = names.filter((n, i) => !found[i]);
+        if (miss.length) { m.style.color = '#fca5a5'; return (m.textContent = '찾지 못한 사용자: ' + miss.join(', ')); }
+        ids = found.map(u => u.id);
+      }
+      go.disabled = true; m.textContent = '';
+      if (existing) {
+        const { error } = await sb.rpc('ps_update', { p_code: existing.r_code, p_vis: vis, p_allow: ids });
+        go.disabled = false;
+        if (error) return (m.textContent = '저장하지 못했어요: ' + error.message);
+        toast('권한을 저장했어요'); close(); renderDetailBody(); return;
+      }
+      const { data: code, error } = await sb.rpc('ps_create', { p_game: g.key, p_vis: vis, p_allow: ids });
+      go.disabled = false;
+      if (error) return (m.textContent = '만들지 못했어요: ' + error.message);
+      close(); enterPs(g, code);
+    };
   }
   /* ---------- 업데이트 내역 (최신이 위) ---------- */
   const UPDATES = [
