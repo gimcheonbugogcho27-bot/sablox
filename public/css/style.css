@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 :root{--glass:rgba(255,255,255,.2);--glass-strong:rgba(255,255,255,.18);--edge:rgba(255,255,255,.28);--text:#f5f7ff;--muted:#c8d2f5;--accent:#7dd3fc;--accent2:#a78bfa}
-html,body{margin:0;min-height:100%;font-family:"Pretendard",system-ui,-apple-system,"Malgun Gothic",sans-serif;color:var(--text);background:#1b2550;overflow-x:hidden}
+html,body{word-break:keep-all;overflow-wrap:break-word;margin:0;min-height:100%;font-family:"Pretendard",system-ui,-apple-system,"Malgun Gothic",sans-serif;color:var(--text);background:#1b2550;overflow-x:hidden}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(60% 50% at 15% 0%,rgba(96,165,250,.38),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(167,139,250,.32),transparent 70%),linear-gradient(180deg,#2a3a6b,#1b2550)}
 .hidden{display:none!important}
 .screen{min-height:100vh}
@@ -139,7 +139,7 @@ button.link{background:none;border:0;box-shadow:none;padding:0;color:#4da3ff;fon
 .gd-tabs{display:flex;margin-top:22px;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.07)}
 .gd-tabs button{flex:1;padding:13px;border:0;background:transparent;color:var(--muted);font-weight:800;font-size:15px;cursor:pointer;border-bottom:3px solid transparent}
 .gd-tabs button.on{color:#fff;border-bottom-color:#00a35a}
-.gd-body{margin-top:14px;padding:16px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--edge);line-height:1.7;min-height:120px}
+.gd-body{margin-top:14px;padding:16px;border-radius:14px;background:rgba(18,24,48,.92);border:1px solid var(--edge);line-height:1.7;min-height:120px}
 .gd-body h3{margin:0 0 6px}
 .gd-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--edge)}
 .gd-row button{border:0;border-radius:8px;padding:7px 12px;background:#00a35a;color:#fff;font-weight:800;cursor:pointer}
@@ -243,3 +243,9 @@ html[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15
 /* 눈송이 등 장식은 배경 레이어에만 (움직임 줄이기 설정 존중) */
 @media (prefers-reduced-motion: reduce){#snow-layer,canvas[style*="z-index:0"]{display:none!important}}
 
+
+/* 2차 점검: 언어 선택기 가독성, 푸터 링크 스타일 */
+.sbx-lang{background:rgba(18,24,48,.92)!important;color:#f5f7ff!important;border:1px solid rgba(255,255,255,.35)!important;border-radius:10px;padding:4px 8px}
+.sbx-lang option{color:#000}
+#site-footer a{color:inherit;text-decoration:none;padding:2px 6px;border-radius:6px;opacity:.9}
+#site-footer a:hover{text-decoration:underline;opacity:1}
