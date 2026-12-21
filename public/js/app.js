@@ -651,7 +651,7 @@
     img.style.display = ''; img.src = `/img/${g.key}.jpg?v=5`;
     img.onerror = () => { img.style.display = 'none'; };
     $('gd-play').onclick = () => launch(g);
-    document.querySelectorAll('.gd-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === 'about'); });
+    document.querySelectorAll('.gd-tabs button[data-t]').forEach(b => { b.classList.toggle('on', b.dataset.t === 'about'); });
     renderDetailBody();
     show('gdetail');
     window.scrollTo(0, 0);
@@ -669,10 +669,6 @@
       renderShopTab(g, box);
     } else {
       box.innerHTML = '<h3>서버</h3>';
-      const psBar = document.createElement('div'); psBar.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px';
-      const psMk = document.createElement('button'); psMk.className = 'ghost'; psMk.textContent = '🔒 비공개 서버 만들기';
-      psMk.onclick = () => openPsModal(g, null);
-      psBar.appendChild(psMk); box.appendChild(psBar);
       const psMine = document.createElement('div'); box.appendChild(psMine); loadMyPs(g, psMine);
       if (!online.length) { const d = document.createElement('div'); d.textContent = '지금 이 게임을 하는 친구가 없어요. 플레이를 눌러 직접 시작해 보세요!'; box.appendChild(d); }
       online.forEach(u => {
@@ -2583,7 +2579,8 @@
     $('gd-back').onclick = backToLobby;
     $('gd-back2').onclick = backToLobby;
     document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('gdetail').classList.contains('hidden')) backToLobby(); });
-    document.querySelectorAll('.gd-tabs button').forEach(b => { b.onclick = () => { detailTab = b.dataset.t; document.querySelectorAll('.gd-tabs button').forEach(x => x.classList.toggle('on', x === b)); renderDetailBody(); }; });
+    document.querySelectorAll('.gd-tabs button[data-t]').forEach(b => { b.onclick = () => { detailTab = b.dataset.t; document.querySelectorAll('.gd-tabs button[data-t]').forEach(x => x.classList.toggle('on', x === b)); renderDetailBody(); }; });
+    const gdPs = document.getElementById('gd-ps'); if (gdPs) gdPs.onclick = () => { if (detailGame) openPsModal(detailGame, null); };
     $('btn-respawn').onclick = respawn;
   }
 
