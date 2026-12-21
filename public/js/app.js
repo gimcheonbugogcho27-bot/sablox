@@ -316,7 +316,7 @@
     renderFilterBar();
     renderInstallCard();
     paintAvatarBtn();
-    $('me-name').textContent = ((profile && profile.display_name) || '') + (isAdmin() ? ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
+    $('me-name').innerHTML = escRl((profile && profile.display_name) || '') + (isAdmin() ? ADMIN_CHECK_HTML() + ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
     refreshPlus();
     setRobux();
     claimDaily();
@@ -864,6 +864,7 @@
   window.addEventListener('focus', refreshRobux);
   const ADMIN_USERS = ['kimjiyoo0412', '김화진선생님'];
   function isAdminName(n) { return ADMIN_USERS.includes(String(n || '').toLowerCase()); }
+  function ADMIN_CHECK_HTML() { return '<span title="관리자 인증" style="display:inline-block;margin-left:3px;color:#1d9bf0;font-weight:900">✔</span>'; }
   function isAdmin() { return !!(profile && isAdminName(profile.username)); }
   async function sendInit(win) {
     if (!win || !user || !curGame) return;
@@ -1284,7 +1285,7 @@
             const isA = isAdminName(r.r_username || '');
             const name = r.r_name || r.r_username || '';
             const sameId = !r.r_username || r.r_username === name;
-            const nameHtml = '<b>' + escRl(name) + '</b>' + (isA ? ' <span style="background:#7c3aed;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:800">관리자</span>' : '') + (sameId ? '' : ' <span style="opacity:.7">' + escRl(r.r_username) + '</span>');
+            const nameHtml = '<b>' + escRl(name) + '</b>' + (isA ? ADMIN_CHECK_HTML() : '') + (isA ? ' <span style="background:#7c3aed;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:800">관리자</span>' : '') + (sameId ? '' : ' <span style="opacity:.7">' + escRl(r.r_username) + '</span>');
             const chips = (byUser[r.r_user] || []).sort((x, y) => Number(y.r_count) - Number(x.r_count)).map(x => '<span style="background:#1e293b;border-radius:999px;padding:2px 8px;margin:2px;display:inline-block;font-size:12px">' + escRl(gname(x.r_game)) + ' ' + Number(x.r_count) + '회</span>').join('') || '<span style="opacity:.6;font-size:12px">아직 플레이 기록 없음</span>';
             listBox.append(row('<div style="flex:1;min-width:220px">' + nameHtml + '<div style="font-size:12px;opacity:.85;margin-top:2px">마지막 접속 ' + when(r.r_signin) + ' · 마지막 게임 ' + when(r.r_last_play) + '</div><div style="margin-top:4px">' + chips + '</div></div>'));
           });
@@ -2074,7 +2075,7 @@
       const { error } = await sb.from('profiles').update({ display_name: nv }).eq('id', user.id);
       if (error) return toast('닉네임을 바꾸지 못했어요');
       profile.display_name = nv;
-      $('me-name').textContent = nv + (isAdmin() ? ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
+      $('me-name').innerHTML = escRl(nv) + (isAdmin() ? ADMIN_CHECK_HTML() + ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
       toast('✅ 닉네임을 바꿨어요');
     };
     document.addEventListener('pointerdown', e => { if (navigator.vibrate && e.target.closest && e.target.closest('button') && matchMedia('(pointer:coarse)').matches) navigator.vibrate(8); }, { passive: true });
@@ -2105,6 +2106,7 @@
     r.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;background:rgba(255,255,255,.08);border-radius:10px;padding:8px 10px;max-width:100%;box-sizing:border-box';
     const t = document.createElement('div'); t.style.cssText = 'min-width:120px;flex:1 1 140px;font-size:13px;word-break:keep-all';
     const b = document.createElement('b'); b.textContent = title; t.appendChild(b);
+    if (u && u.username && isAdminName(u.username)) b.insertAdjacentHTML('beforeend', ADMIN_CHECK_HTML());
     if (u && u.config) { const th = avatarThumb(u.config); if (th) { const im = document.createElement('img'); im.src = th; im.alt = ''; im.style.cssText = 'width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.12);flex:0 0 auto;object-fit:cover;object-position:50% 20%'; r.appendChild(im); } }
     if (sub) { const s2 = document.createElement('div'); s2.style.cssText = 'font-size:11px;opacity:.8'; s2.textContent = sub; t.appendChild(s2); }
     const act = document.createElement('div'); act.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex:0 1 auto;max-width:100%';
