@@ -823,7 +823,7 @@
     } catch (e) { /* 연출 실패는 무시 */ }
   }
   function goFullscreen() {
-    const el = $('game'), rq = el.requestFullscreen || el.webkitRequestFullscreen;
+    const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen; /* 게임 영역(#game)만 전체화면하면 공지·투표 바가 가려지므로 페이지 전체를 전체화면으로 */
     try { if (rq && !(document.fullscreenElement || document.webkitFullscreenElement)) { const r = rq.call(el); if (r && r.catch) r.catch(() => {}); } } catch (e) { /* CSS 전체화면으로 대체 */ }
   }
   function exitFullscreen() {
