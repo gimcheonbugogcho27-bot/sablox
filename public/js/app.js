@@ -178,7 +178,7 @@
       plusInfo = data;
       if (data && data.robux != null && !isAdmin()) { profile.robux = data.robux; setRobux(); }
       const b = $('btn-plus'); if (b) b.textContent = data && data.active ? '✨ PLUS 회원' : '✨ PLUS';
-      const nm = $('me-name'); if (nm && data && data.active && nm.textContent.indexOf('PLUS') < 0) nm.textContent += ' ✨PLUS';
+      const nm = $('me-name'); if (nm && data && data.active && nm.textContent.indexOf('PLUS') < 0) nm.insertAdjacentHTML('beforeend', ' ✨PLUS');
       if (data && data.renewed > 0) toast('✨ PLUS 자동 갱신! -R$ 250 / +R$ 500 (' + data.renewed + '회)');
     } catch (err) { console.error('plus_status', err); }
     return plusInfo;
