@@ -216,3 +216,6 @@ html[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15
 #av-fig2d i.head{background:#fcd9b6}
 #av-fig2d i.shirt{background:#3b82f6}
 #av-fig2d i.pants{background:#1e293b}
+/* 중복 메뉴 정리: 앱 설치는 상단 안내 카드에서만, 게임 상세 하단의 '로비로'는 상단 버튼만 */
+#sb-install{display:none!important}
+#gd-back2{display:none!important}

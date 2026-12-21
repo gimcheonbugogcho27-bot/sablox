@@ -165,7 +165,7 @@
     const bar = $('season-bar'); if (!bar) return;
     if (!document.getElementById('sbx-bar-css')) { const s = document.createElement('style'); s.id = 'sbx-bar-css'; s.textContent = '#season-bar.sbx-collapsed [data-more]{display:none!important}'; document.head.appendChild(s); }
     let tg = $('sb-more'); if (!tg) { tg = document.createElement('button'); tg.id = 'sb-more'; tg.style.cssText = U().BTN + ';padding:12px 16px;background:#475569'; tg.onclick = () => { bar.classList.toggle('sbx-collapsed'); label(); }; bar.classList.add('sbx-collapsed'); }
-    const label = () => { tg.textContent = bar.classList.contains('sbx-collapsed') ? '⋯ 더보기' : '▲ 접기'; };
+    const label = () => { tg.textContent = bar.classList.contains('sbx-collapsed') ? '🧩 더 많은 기능' : '▲ 접기'; };
     const btns = Array.from(bar.children).filter(b => b !== tg && b.tagName === 'BUTTON');
     btns.sort((a, b) => { const x = PRI.indexOf(a.id), y = PRI.indexOf(b.id); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y); });
     btns.forEach((b, i) => { b.style.order = i; if (i >= SHOW) b.setAttribute('data-more', ''); else b.removeAttribute('data-more'); });
