@@ -1263,7 +1263,7 @@
       + '<input id="pl-q" maxlength="80" placeholder="투표 질문 (80자)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px">'
       + '<div id="pl-opts" style="display:grid;gap:6px"></div>'
       + '<button id="pl-add" style="padding:6px;border-radius:10px;border:1px dashed #3a4270;background:none;color:#cbd5e1;cursor:pointer">+ 선택지 추가 (최대 5개)</button>'
-      + '<label style="font-size:13px;display:flex;align-items:center;gap:8px">투표 시간 <select id="pl-min" style="flex:1;padding:8px;border-radius:10px;border:0;background:#0f172a;color:#fff"><option value="5">5분</option><option value="10" selected>10분</option><option value="30">30분</option><option value="60">1시간</option><option value="180">3시간</option><option value="1440">하루</option></select></label>'
+      + '<label style="font-size:13px;display:flex;align-items:center;gap:8px">투표 시간 <input id="pl-min" type="number" min="1" max="1440" step="1" value="10" style="flex:1;min-width:0;padding:8px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px"> 분 <span style="color:#94a3b8;font-size:12px">(1~1440)</span></label>'
       + '<button id="pl-go" style="padding:10px;border-radius:10px;border:0;background:#60a5fa;color:#111;font-weight:900;cursor:pointer">투표 시작 (모든 사용자 화면에 표시)</button></div></div>';
     document.body.appendChild(box);
     const close = () => { box.style.display = 'none'; };
@@ -1291,10 +1291,11 @@
       const m = box.querySelector('#an-m');
       const q = box.querySelector('#pl-q').value.trim().slice(0, 80);
       const opts = [...box.querySelectorAll('.pl-opt')].map(i => i.value.trim()).filter(Boolean);
-      const mins = Number(box.querySelector('#pl-min').value);
+      const mins = Math.floor(Number(box.querySelector('#pl-min').value));
       if (!isAdmin()) return (m.textContent = '관리자만 만들 수 있어요.');
       if (!q) return (m.textContent = '투표 질문을 적어 주세요.');
       if (opts.length < 2) return (m.textContent = '선택지는 2개 이상 적어 주세요.');
+      if (!(mins >= 1 && mins <= 1440)) return (m.textContent = '투표 시간은 1분에서 1440분(하루) 사이로 적어 주세요.');
       scEnsure();
       const { data: id, error } = await sb.rpc('poll_create', { p_question: q, p_options: opts, p_minutes: mins });
       if (error) return (m.textContent = '만들지 못했어요: ' + error.message);
