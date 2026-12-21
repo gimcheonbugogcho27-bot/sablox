@@ -230,8 +230,8 @@ html[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15
 .av-card i.av-ico{flex:0 0 28px;width:28px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;font-size:15px;font-style:normal}
 /* 2차 리뷰: 아이템 카드 세로 배치·말줄임·겹침 방지 */
 .av-designs{grid-template-columns:repeat(auto-fill,minmax(124px,1fr))}
-.av-card{flex-direction:column;align-items:flex-start;gap:4px;min-height:92px;padding:10px;white-space:normal}
-.av-card span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all;max-width:100%;line-height:1.3}
+.av-card{flex-direction:column;align-items:flex-start;gap:4px;height:auto;min-height:92px;padding:10px;white-space:normal;overflow:visible}
+.av-card span{flex-shrink:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all;max-width:100%;line-height:1.3}
 .av-card .av-tag{margin-left:0;white-space:normal}
 .av-card .av-buy{position:static;align-self:flex-start;margin-top:auto}
 .av-tab b{display:block;white-space:nowrap}
