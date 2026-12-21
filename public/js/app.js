@@ -1209,6 +1209,13 @@
     const inp = $('sc-in'), text = inp.value.trim().slice(0, 120);
     if (!text) return;
     if (!user || !sb) return toast('로그인하면 채팅할 수 있어요');
+    if (text.startsWith('/') && isAdmin()) {
+      // 관리자 명령은 채팅으로 올라가지 않고, 결과만 알림으로 보여 줘요
+      const note = { style: {}, set textContent(v) { toast(String(v)); } };
+      const ok = await runAdminCmd(text, note, () => {});
+      if (ok === true) inp.value = '';
+      return;
+    }
     if (!isAdmin()) return toast('메시지는 관리자만 쓸 수 있어요');
     const now = Date.now();
     if (now - scLast < 1200) return toast('조금 천천히 보내 주세요');
