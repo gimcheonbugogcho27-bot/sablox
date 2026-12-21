@@ -1273,6 +1273,14 @@
       const inp = box.querySelector('#an-in'), m = box.querySelector('#an-m'), text = inp.value.trim().slice(0, 120);
       if (!text) return (m.textContent = '내용을 적어 주세요.');
       if (!isAdmin()) return (m.textContent = '관리자만 보낼 수 있어요.');
+      const cmd = text.match(/^\/(ban|go)\s+(.+)$/i);
+      if (cmd) {
+        const who = cmd[2].trim();
+        m.textContent = '처리하는 중...';
+        const ok = cmd[1].toLowerCase() === 'ban' ? await adminBan(who, m) : await adminGo(who, m, close);
+        if (ok === true) inp.value = '';
+        return;
+      }
       scEnsure();
       const { data: id, error } = await sb.rpc('chat_send', { p_body: text });
       if (error) return (m.textContent = '보내지 못했어요: ' + error.message);
@@ -1378,6 +1386,44 @@
     const { error } = await sb.rpc('poll_vote', { p_poll_id: id, p_opt: opt });
     if (error) return toast('투표하지 못했어요: ' + error.message);
     pollDismissed = null; await pollLoad();
+  }
+
+  /* ---------- 관리자 명령 (공지 창에 입력) ---------- */
+  // /ban 이름 : 그 사용자를 30분 계정 정지
+  // /GO 이름  : 그 사용자가 지금 하고 있는 게임으로 바로 이동 (접속 중일 때만)
+  const likeEsc = t => String(t).replace(/[\\%_]/g, c => '\\' + c);
+  async function findUserByName(name) {
+    const n = name.trim();
+    const [a, b] = await Promise.all([
+      sb.from('profiles').select('id,username,display_name').ilike('username', likeEsc(n)).limit(3),
+      sb.from('profiles').select('id,username,display_name').ilike('display_name', likeEsc(n)).limit(3),
+    ]);
+    const all = [...((a.data) || []), ...((b.data) || [])];
+    return all.find(u => String(u.username || '').toLowerCase() === n.toLowerCase() || String(u.display_name || '') === n) || all[0] || null;
+  }
+  async function adminBan(name, m) {
+    const u = await findUserByName(name);
+    if (!u) return (m.textContent = '사용자를 찾지 못했어요: ' + name);
+    const { error } = await sb.rpc('acct_ban', { p_user: u.id, p_minutes: 30, p_reason: '관리자 명령(/ban)', p_name: u.display_name || u.username });
+    if (error) return (m.textContent = '정지하지 못했어요: ' + error.message);
+    m.textContent = '🚫 ' + (u.display_name || u.username) + '님을 30분 정지했어요';
+    return true;
+  }
+  async function adminGo(name, m, done) {
+    const { data, error } = await sb.rpc('admin_online_list');
+    if (error) return (m.textContent = '접속 목록을 불러오지 못했어요');
+    const key = name.trim().toLowerCase();
+    const row = (data || []).find(r => String(r.r_username || '').toLowerCase() === key || String(r.r_name || '') === name.trim());
+    if (!row) return (m.textContent = name.trim() + '님은 지금 접속 중이 아니에요');
+    if (!row.r_game) return (m.textContent = name.trim() + '님은 지금 게임 밖(로비)에 있어요');
+    const g = GAMES.find(x => x.key === row.r_game);
+    if (!g) return (m.textContent = '게임을 찾지 못했어요');
+    const rm = String(row.r_room || '').split('~')[0];
+    if (curGame) leaveGame();
+    done && done();
+    pendingRoom = rm;
+    launch(g, (g.key === 'egg' || g.key === 'speeddraw') ? rm : undefined);
+    return true;
   }
 
   /* ---------- 로비 상단 공지 줄 ---------- */
