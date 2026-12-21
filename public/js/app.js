@@ -1262,11 +1262,31 @@
         if (st.error) { body.textContent = '불러오지 못했어요: ' + st.error.message; return; }
         const byUser = {};
         (sg.data || []).forEach(x => { (byUser[x.r_user] = byUser[x.r_user] || []).push(x); });
-        body.innerHTML = ''; body.append(sec('학생 ' + (st.data || []).length + '명 · 마지막 접속과 게임별 참여 횟수'));
-        (st.data || []).forEach(r => {
-          const chips = (byUser[r.r_user] || []).sort((a, b) => Number(b.r_count) - Number(a.r_count)).map(x => '<span style="background:#1e293b;border-radius:999px;padding:2px 8px;margin:2px;display:inline-block;font-size:12px">' + escRl(gname(x.r_game)) + ' ' + Number(x.r_count) + '회</span>').join('') || '<span style="opacity:.6;font-size:12px">아직 플레이 기록 없음</span>';
-          body.append(row('<div style="flex:1;min-width:220px"><b>' + escRl(r.r_name) + '</b> <span style="opacity:.7">' + escRl(r.r_username || '') + '</span><div style="font-size:12px;opacity:.85;margin-top:2px">마지막 접속 ' + when(r.r_signin) + ' · 마지막 게임 ' + when(r.r_last_play) + '</div><div style="margin-top:4px">' + chips + '</div></div>'));
-        });
+        body.innerHTML = '';
+        const all = (st.data || []);
+        const students = all.filter(r => !isAdminName(r.r_username || ''));
+        body.append(sec('학생 ' + students.length + '명 · 마지막 접속과 게임별 참여 횟수'));
+        const q = document.createElement('input'); q.placeholder = '이름 또는 아이디 검색'; q.style.cssText = 'width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid #3a4270;background:#0f172a;color:#fff;margin-bottom:6px';
+        body.append(q);
+        const listBox = document.createElement('div'); body.append(listBox);
+        const draw = () => {
+          const kw = q.value.trim().toLowerCase();
+          const shown = all.filter(r => {
+            if (!kw) return true;
+            return ((r.r_name || '') + ' ' + (r.r_username || '')).toLowerCase().includes(kw);
+          });
+          listBox.innerHTML = '';
+          if (!shown.length) { const e = document.createElement('div'); e.style.cssText = 'opacity:.7;padding:10px'; e.textContent = '검색 결과가 없어요.'; listBox.append(e); }
+          shown.forEach(r => {
+            const isA = isAdminName(r.r_username || '');
+            const name = r.r_name || r.r_username || '';
+            const sameId = !r.r_username || r.r_username === name;
+            const nameHtml = '<b>' + escRl(name) + '</b>' + (isA ? ' <span style="background:#7c3aed;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:800">관리자</span>' : '') + (sameId ? '' : ' <span style="opacity:.7">' + escRl(r.r_username) + '</span>');
+            const chips = (byUser[r.r_user] || []).sort((x, y) => Number(y.r_count) - Number(x.r_count)).map(x => '<span style="background:#1e293b;border-radius:999px;padding:2px 8px;margin:2px;display:inline-block;font-size:12px">' + escRl(gname(x.r_game)) + ' ' + Number(x.r_count) + '회</span>').join('') || '<span style="opacity:.6;font-size:12px">아직 플레이 기록 없음</span>';
+            listBox.append(row('<div style="flex:1;min-width:220px">' + nameHtml + '<div style="font-size:12px;opacity:.85;margin-top:2px">마지막 접속 ' + when(r.r_signin) + ' · 마지막 게임 ' + when(r.r_last_play) + '</div><div style="margin-top:4px">' + chips + '</div></div>'));
+          });
+        };
+        q.oninput = draw; draw();
       } else if (tab === 'ann') {
         body.innerHTML = '';
         body.append(sec('로비 상단 공지 (학생 로비 맨 위에 보여요)'));
@@ -1299,17 +1319,27 @@
         body.append(sec('🔒 게임 잠금 (잠그면 학생은 그 게임을 못 해요)'));
         const lk = await sb.rpc('admin_game_lock_list');
         const locked = {}; (lk.data || []).forEach(r => { locked[r.r_game] = !!r.r_locked; });
-        GAMES.forEach(g => {
-          const on = !!locked[g.key];
-          const b = btn((on ? '🔒 ' : '🔓 ') + g.title + (on ? '  (잠김 · 누르면 풀어요)' : '  (열림 · 누르면 잠가요)'), on ? 'btn r' : 'btn', async () => {
-            const { error } = await sb.rpc('admin_game_lock_set', { p_game: g.key, p_on: !on });
-            if (error) { toast('바꾸지 못했어요: ' + error.message); return; }
-            toast(!on ? g.title + ' 잠갔어요' : g.title + ' 열었어요');
-            await loadGameLocks(); showTab('tool');
+        const lq = document.createElement('input'); lq.placeholder = '게임 이름 검색'; lq.style.cssText = 'width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid #3a4270;background:#0f172a;color:#fff;margin:4px 0 8px';
+        const lg = document.createElement('div'); lg.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px';
+        const drawLocks = () => {
+          const kw = lq.value.trim().toLowerCase(); lg.innerHTML = '';
+          GAMES.filter(g => !kw || g.title.toLowerCase().includes(kw)).forEach(g => {
+            const on = !!locked[g.key];
+            const b = btn((g.title) , on ? 'btn r' : 'btn', async () => {
+              const { error } = await sb.rpc('admin_game_lock_set', { p_game: g.key, p_on: !on });
+              if (error) { toast('바꾸지 못했어요: ' + error.message); return; }
+              toast(!on ? g.title + ' 잠갔어요' : g.title + ' 열었어요');
+              await loadGameLocks(); showTab('tool');
+            });
+            b.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;text-align:left;font-size:13px';
+            const tag = document.createElement('span'); tag.textContent = on ? '잠김' : '열림';
+            tag.style.cssText = 'font-size:11px;font-weight:800;border-radius:6px;padding:2px 6px;background:' + (on ? '#7f1d1d' : '#14532d') + ';color:#fff';
+            b.textContent = ''; b.append(document.createTextNode(g.title + ' ')); b.append(tag);
+            lg.append(b);
           });
-          b.style.cssText = 'display:block;width:100%;text-align:left;margin:4px 0';
-          body.append(b);
-        });
+          if (!lg.children.length) lg.innerHTML = '<div style="opacity:.7">검색 결과가 없어요.</div>';
+        };
+        lq.oninput = drawLocks; body.append(lq); body.append(lg); drawLocks();
       }
     };
     box.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
