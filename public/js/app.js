@@ -1138,8 +1138,11 @@
       .on('broadcast', { event: 'poll' }, () => { pollDismissed = null; pollLoad(); })
       .on('broadcast', { event: 'kick' }, ({ payload }) => { if (user && payload && payload.uid === user.id && curGame) { toast('선생님이 게임에서 내보냈어요'); leaveGame(); } })
       .on('broadcast', { event: 'warn' }, ({ payload }) => { if (user && payload && payload.uid === user.id) showWarn(String(payload.text || '')); })
+      .on('broadcast', { event: 'lobby' }, ({ payload }) => { if (user && payload && payload.from !== user.id && curGame) { toast('🏠 선생님이 로비로 보냈어요'); leaveGame(); } })
+      .on('broadcast', { event: 'timer' }, ({ payload }) => { if (user && payload) showClassTimer(Number(payload.until) || 0); })
       .on('broadcast', { event: 'bring' }, ({ payload }) => {
-        if (!user || !payload || payload.uid !== user.id) return;
+        if (!user || !payload || payload.from === user.id) return;
+        if (!payload.all && payload.uid !== user.id) return;
         const g = GAMES.find(x => x.key === payload.game); if (!g) return;
         const rm = String(payload.room || '');
         if (curGame === g.key && (curRoom() || '') === rm) return;
@@ -1449,6 +1452,27 @@
     pollDismissed = null; await pollLoad();
   }
 
+  /* 수업 타이머: 모든 화면 아래쪽에 남은 시간 표시 */
+  let classTmr = null;
+  function showClassTimer(until) {
+    clearInterval(classTmr); classTmr = null;
+    let el = document.getElementById('class-timer');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'class-timer';
+      el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:100016;background:#111a33f5;color:#fde68a;border:2px solid #fbbf24;border-radius:16px;padding:8px 18px;font:900 20px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45);display:none;cursor:pointer;white-space:nowrap';
+      el.title = '눌러서 닫기';
+      el.onclick = () => { el.style.display = 'none'; clearInterval(classTmr); classTmr = null; };
+      document.body.appendChild(el);
+    }
+    if (!until) { el.style.display = 'none'; return; }
+    const tick = () => {
+      const left = until - Date.now();
+      if (left <= 0) { el.textContent = '⏰ 시간이 끝났어요'; clearInterval(classTmr); classTmr = null; setTimeout(() => { el.style.display = 'none'; }, 5000); return; }
+      const sec = Math.ceil(left / 1000);
+      el.textContent = '⏱ 남은 시간 ' + String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+    };
+    el.style.display = 'block'; tick(); classTmr = setInterval(tick, 500);
+  }
   /* 선생님 경고 창 (그 사람 화면에만) */
   function showWarn(text) {
     const old = document.getElementById('warn-box'); if (old) old.remove();
@@ -1506,6 +1530,10 @@
     ['/classlock on·off [메시지]', '수업 잠금 켜기·끄기'],
     ['/stats', '접속자·오늘 플레이 수 보기'],
     ['/clearchat 확인', '채팅 기록 전부 지우기 (되돌릴 수 없음)'],
+    ['/lobby', '모든 학생을 로비로 보내기'],
+    ['/allbring', '접속 중인 모든 학생을 내 게임으로 불러오기'],
+    ['/timer 분', '모든 화면에 남은 시간 띄우기 (0이면 끄기)'],
+    ['/banlist', '계정 정지 중인 사람 목록 보기'],
   ];
   async function adminBan(name, m, mins) {
     const u = await findUserByName(name);
@@ -1606,6 +1634,35 @@
       if (error) { m.textContent = '지우지 못했어요: ' + error.message; return false; }
       scLog.length = 0; scRender();
       m.textContent = '🧹 채팅 기록 ' + (data || 0) + '개를 지웠어요'; return true;
+    }
+    if (cmd === 'lobby') {
+      scEnsure();
+      if (scChan) scChan.send({ type: 'broadcast', event: 'lobby', payload: { from: user.id } });
+      if (curGame) leaveGame();
+      m.textContent = '🏠 모든 학생을 로비로 보냈어요'; return true;
+    }
+    if (cmd === 'allbring') {
+      if (!curGame) { m.textContent = '선생님도 게임 안에 있어야 불러올 수 있어요'; return false; }
+      scEnsure();
+      if (scChan) scChan.send({ type: 'broadcast', event: 'bring', payload: { all: true, from: user.id, game: curGame, room: String(curRoom() || '').split('~')[0] } });
+      m.textContent = '📥 접속 중인 모든 학생을 불러왔어요'; return true;
+    }
+    if (cmd === 'timer') {
+      const n = Math.floor(Number(arg));
+      if (!need(Number.isFinite(n) && n >= 0 && n <= 180, '사용법: /timer 분 (1~180, 0이면 끄기)')) return false;
+      scEnsure();
+      const until = n > 0 ? Date.now() + n * 60000 : 0;
+      if (scChan) scChan.send({ type: 'broadcast', event: 'timer', payload: { until } });
+      showClassTimer(until);
+      m.textContent = n > 0 ? '⏱ 모든 화면에 ' + n + '분 타이머를 띄웠어요' : '⏱ 타이머를 껐어요'; return true;
+    }
+    if (cmd === 'banlist') {
+      const { data, error } = await sb.rpc('admin_ban_list');
+      if (error) { m.textContent = '목록을 불러오지 못했어요: ' + error.message; return false; }
+      const rows = data || [];
+      const left = u => { if (!u) return '영구'; const mins = Math.max(0, Math.ceil((new Date(u) - Date.now()) / 60000)); return mins >= 60 ? Math.floor(mins / 60) + '시간 ' + (mins % 60) + '분' : mins + '분'; };
+      showAdminPanel('🚫 계정 정지 ' + rows.length + '명', rows.length ? rows.map(r => (r.r_name || '이름 없음') + '  ·  남은 ' + left(r.r_until) + (r.r_reason ? '\n    ' + r.r_reason : '')).join('\n\n') : '지금 정지 중인 사람이 없어요');
+      m.textContent = ''; return false;
     }
     m.textContent = '알 수 없는 명령어예요. /help 를 입력해 보세요'; return false;
   }
