@@ -1510,7 +1510,7 @@
   const fxSeen = new Set();
   function handleFx(p) {
     if (p.id) { if (fxSeen.has(p.id)) return; fxSeen.add(p.id); }
-    if (p.kind === 'abuse' || p.kind === 'chaos') {
+    if (p.kind === 'abuse' || p.kind === 'chaos' || p.kind === 'notice') {
       chatBanner({ name: p.name, img: p.img, av: p.av, adm: p.adm, text: p.text });
       if (p.kind === 'chaos') auroraOn(40 * 60000);
     } else if (p.kind === 'luck') {
@@ -1614,6 +1614,16 @@
     ['/banlist', '계정 정지 중인 사람 목록 보기'],
     ['/polls', '지난 투표 결과 보기 (최근 20개)'],
     ['/slow 초', '학생 채팅 간격 제한 (기본 5초, 0이면 끄기, 최대 600초)'],
+    ['/announce 내용', '채팅창에서 바로 전체 알림 보내기'],
+    ['/lockall · /unlockall', '모든 게임 한 번에 잠그기·풀기'],
+    ['/mutelist', '채팅이 막힌 사람 목록 보기'],
+    ['/unmuteall', '채팅 막기 전부 풀기'],
+    ['/whois 이름', '그 사람이 지금 어느 게임에 있는지 보기'],
+    ['/dice 숫자', '1부터 그 숫자 사이에서 무작위 한 번호를 뽑아 전체 공지'],
+    ['/vote 질문 | 선택1 | 선택2', '10분짜리 투표를 채팅 명령으로 바로 시작'],
+    ['/quiet 분', '쉬는 시간: 수업 잠금 + 타이머 (지정 시간 뒤 자동 해제)'],
+    ['/reset 이름', '그 사람을 로비로 되돌리기 (/kick과 같은 동작)'],
+    ['/event abuse · chaos · luck [hatch|rare|both]', '관리자 이벤트를 명령어로 바로 실행'],
   ];
   async function adminBan(name, m, mins) {
     const u = await findUserByName(name);
@@ -1763,6 +1773,85 @@
       const left = u => { if (!u) return '영구'; const mins = Math.max(0, Math.ceil((new Date(u) - Date.now()) / 60000)); return mins >= 60 ? Math.floor(mins / 60) + '시간 ' + (mins % 60) + '분' : mins + '분'; };
       showAdminPanel('🚫 계정 정지 ' + rows.length + '명', rows.length ? rows.map(r => (r.r_name || '이름 없음') + '  ·  남은 ' + left(r.r_until) + (r.r_reason ? '\n    ' + r.r_reason : '')).join('\n\n') : '지금 정지 중인 사람이 없어요');
       m.textContent = ''; return false;
+    }
+    if (cmd === 'announce') {
+      if (!need(arg, '사용법: /announce 내용')) return false;
+      sendFx('notice', { text: arg.slice(0, 120) });
+      m.textContent = '📣 전체 공지를 보냈어요'; return true;
+    }
+    if (cmd === 'lockall' || cmd === 'unlockall') {
+      const on = cmd === 'lockall'; let bad = 0;
+      for (const g of GAMES) { const { error } = await sb.rpc('admin_game_lock_set', { p_game: g.key, p_on: on }); if (error) bad++; }
+      m.textContent = (on ? '🔒 모든 게임을 잠갔어요' : '🔓 모든 게임을 풀었어요') + (bad ? ' (실패 ' + bad + '개)' : ''); return true;
+    }
+    if (cmd === 'mutelist') {
+      const { data, error } = await sb.rpc('admin_mute_list');
+      if (error) { m.textContent = '목록을 불러오지 못했어요: ' + error.message; return false; }
+      const rows = data || [];
+      const left = u => { const mins = Math.max(0, Math.ceil((new Date(u) - Date.now()) / 60000)); return mins >= 60 ? Math.floor(mins / 60) + '시간 ' + (mins % 60) + '분' : mins + '분'; };
+      showAdminPanel('🔇 채팅 막힌 사람 ' + rows.length + '명', rows.length ? rows.map(r => (r.r_name || '이름 없음') + '  ·  남은 ' + left(r.r_until)).join('\n') : '지금 채팅이 막힌 사람이 없어요');
+      m.textContent = ''; return false;
+    }
+    if (cmd === 'unmuteall') {
+      const { data, error } = await sb.rpc('admin_mute_list');
+      if (error) { m.textContent = '목록을 불러오지 못했어요: ' + error.message; return false; }
+      const rows = data || [];
+      for (const r of rows) await sb.rpc('admin_chat_mute', { p_user: r.r_user, p_minutes: 0 });
+      m.textContent = rows.length ? '🔊 채팅 막기 ' + rows.length + '명을 모두 풀었어요' : '풀 채팅 막기가 없어요'; return true;
+    }
+    if (cmd === 'whois') {
+      if (!need(arg, '사용법: /whois 이름')) return false;
+      const key = arg.trim().toLowerCase();
+      const { data, error } = await sb.rpc('admin_online_list');
+      if (error) { m.textContent = '접속 목록을 불러오지 못했어요'; return false; }
+      const row = (data || []).find(r => String(r.r_name || '').toLowerCase() === key || String(r.r_username || '').toLowerCase() === key);
+      if (!row) { m.textContent = arg + '님은 지금 접속 중이 아니에요'; return false; }
+      const gm = row.r_game ? (GAMES.find(x => x.key === row.r_game) || { title: row.r_game }).title : '로비';
+      showAdminPanel('🔎 ' + (row.r_name || row.r_username), '지금 위치  ' + gm);
+      m.textContent = ''; return false;
+    }
+    if (cmd === 'dice') {
+      const n = Math.floor(Number(arg));
+      if (!need(Number.isFinite(n) && n >= 2 && n <= 999, '사용법: /dice 최대숫자 (2~999, 예: /dice 30)')) return false;
+      const pick = 1 + Math.floor(Math.random() * n);
+      sendFx('notice', { text: '🎲 추첨 결과 ' + pick + ' (1~' + n + ')' });
+      m.textContent = '🎲 ' + pick + ' 을(를) 뽑아 전체에 알렸어요'; return true;
+    }
+    if (cmd === 'vote') {
+      const parts = arg.split('|').map(x => x.trim()).filter(Boolean);
+      const q = parts[0], opts = parts.slice(1, 6);
+      if (!need(q && opts.length >= 2, '사용법: /vote 질문 | 선택1 | 선택2  (선택지 2~5개, 10분 동안)')) return false;
+      scEnsure();
+      const { data: id, error } = await sb.rpc('poll_create', { p_question: q.slice(0, 120), p_options: opts, p_minutes: 10 });
+      if (error) { m.textContent = '만들지 못했어요: ' + error.message; return false; }
+      if (scChan) scChan.send({ type: 'broadcast', event: 'poll', payload: { id } });
+      pollDismissed = null; await pollLoad();
+      m.textContent = '📊 10분짜리 투표를 시작했어요'; return true;
+    }
+    if (cmd === 'quiet') {
+      const n = Math.floor(Number(arg));
+      if (!need(Number.isFinite(n) && n >= 1 && n <= 180, '사용법: /quiet 분 (1~180, 예: /quiet 5)')) return false;
+      const { error } = await sb.rpc('class_lock_set', { p_on: true, p_msg: '쉬는 시간 ' + n + '분 — 잠시 기다려 주세요' });
+      if (error) { m.textContent = '바꾸지 못했어요: ' + error.message; return false; }
+      scEnsure();
+      const until = Date.now() + n * 60000;
+      if (scChan) scChan.send({ type: 'broadcast', event: 'timer', payload: { until } });
+      showClassTimer(until);
+      setTimeout(() => sb.rpc('class_lock_set', { p_on: false, p_msg: '' }), n * 60000);
+      m.textContent = '☕ ' + n + '분 쉬는 시간을 시작했어요. 잠금은 이 화면이 열려 있으면 시간이 지나 자동으로 풀려요 (아니면 /classlock off)'; return true;
+    }
+    if (cmd === 'reset') { return runAdminCmd('/kick ' + arg, m, done); }
+    if (cmd === 'event') {
+      const [kind, sub] = arg.split(/\s+/);
+      if (kind === 'abuse') { sendFx('abuse', { text: '이가 ADMIN ABUSE를 시작했습니다' }); m.textContent = '⚔️ 관리자남용 이벤트를 보냈어요'; return true; }
+      if (kind === 'chaos') { sendFx('chaos', { text: '이가 하늘에 혼돈을 퍼트리고 있습니다' }); m.textContent = '🌀 혼돈 이벤트를 보냈어요'; return true; }
+      if (kind === 'luck') {
+        const b = LUCK_BUFFS.find(x => x.id === (sub || 'both'));
+        if (!b) { m.textContent = '사용법: /event luck hatch | rare | both'; return false; }
+        sendFx('luck', { buff: b.id, label: b.label, minutes: 5, until: Date.now() + 5 * 60000 });
+        m.textContent = '🍀 EGG LUCK (' + b.label + ')을 보냈어요'; return true;
+      }
+      m.textContent = '사용법: /event abuse | chaos | luck [hatch|rare|both]'; return false;
     }
     m.textContent = '알 수 없는 명령어예요. /help 를 입력해 보세요'; return false;
   }
