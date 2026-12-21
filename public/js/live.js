@@ -177,34 +177,47 @@
     new MutationObserver(() => { if (q) return; q = true; setTimeout(() => { q = false; organizeBar(); }, 50); }).observe(bar, { childList: true });
   }
 
-  /* 로비 맨 위 줄: 한 줄만 남기고(R$ · 아바타 · PLUS) 나머지는 ⋯ 더보기 */
+  /* 로비 맨 위 줄: R$ · 아바타 · PLUS 와 '👤 계정 · 설정' 버튼만 남기고, 나머지는 설정 창의 4개 묶음으로 옮겨요 */
   const KEEP = ['btn-avatar', 'btn-plus', 'btn-replay', 'btn-dash'];
+  const ACCT_GROUPS = [
+    ['prof', '👤 프로필', ['btn-nick', 'btn-pw', 'btn-bio']],
+    ['app', '🎨 화면 · 앱', ['btn-theme', 'btn-fx', 'btn-install']],
+    ['rec', '📋 기록 · 지원', ['btn-robux-log', 'btn-news', 'btn-data', 'btn-bug', 'btn-cache']],
+    ['end', '⚠️ 계정 종료', ['btn-logout-all', 'btn-logout']]
+  ];
   function organizeTop() {
     const top = document.querySelector('#lobby .top-right'); if (!top) return;
-    if (!$('sbx-top-css')) { const s = document.createElement('style'); s.id = 'sbx-top-css'; s.textContent = '#lobby .top-right{flex-wrap:nowrap!important;position:relative}#lobby .top-right>button,#lobby .top-right>.robux{white-space:nowrap;flex:0 0 auto}#top-panel{display:none;position:absolute;right:0;top:calc(100% + 10px);z-index:30;min-width:190px;max-width:80vw;background:#1b2250;border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:10px;gap:8px;flex-direction:column;box-shadow:0 14px 34px rgba(0,0,0,.5)}#top-panel.open{display:flex;max-height:min(70vh,calc(100vh - 110px));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}#top-panel>button{width:100%;text-align:left}#top-panel>button.hidden{display:none}#top-panel>.me{padding:2px 6px 6px;opacity:.85;font-size:13px}@media(max-width:560px){#lobby .topbar{padding:10px 10px;gap:6px}#lobby .brand{font-size:0;gap:0}#lobby .top-right{gap:6px}#lobby .top-right>button,#lobby .top-right>.robux{padding:8px 10px;font-size:14px}}'; document.head.appendChild(s); }
-    let panel = $('top-panel'), more = $('btn-top-more');
-    if (!panel) {
-      panel = document.createElement('div'); panel.id = 'top-panel'; more = document.createElement('button'); more.id = 'btn-top-more'; more.className = 'ghost'; more.textContent = '⋯ 더보기';
-      more.onclick = e => { e.stopPropagation(); panel.classList.toggle('open'); };
-      document.addEventListener('click', e => { if (!panel.contains(e.target) && e.target !== more) panel.classList.remove('open'); });
-      panel.addEventListener('click', e => { if (e.target.closest('button')) setTimeout(() => panel.classList.remove('open'), 50); });
-      // 계정·설정 항목은 별도 창(프로필/설정)으로 옮겨요. 패널에는 '계정 · 설정' 버튼만 남겨요.
-      let acct = $('acct-modal');
-      if (!acct) {
-        acct = document.createElement('div'); acct.id = 'acct-modal';
-        acct.style.cssText = 'position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:100002;padding:12px';
-        acct.innerHTML = '<div id="acct-card" style="background:#1b2250;border:1px solid rgba(255,255,255,.25);border-radius:18px;padding:14px;width:min(360px,94vw);max-height:86vh;display:flex;flex-direction:column;gap:8px;color:#fff;box-sizing:border-box"><div style="display:flex;justify-content:space-between;align-items:center"><b>👤 계정 · 설정</b><button id="acct-x" class="ghost">닫기</button></div><div id="acct-body" style="display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:0"></div></div>';
-        document.body.appendChild(acct);
-        acct.addEventListener('click', e => { if (e.target === acct || e.target.id === 'acct-x') acct.style.display = 'none'; });
-      }
-      const acctBtn = document.createElement('button'); acctBtn.id = 'btn-acct'; acctBtn.className = 'ghost'; acctBtn.textContent = '👤 계정 · 설정';
-      acctBtn.onclick = e => { e.stopPropagation(); panel.classList.remove('open'); acct.style.display = 'flex'; };
-      panel.appendChild(acctBtn);
-      top.appendChild(more); top.appendChild(panel);
+    if (!$('sbx-top-css')) { const s = document.createElement('style'); s.id = 'sbx-top-css'; s.textContent = '#lobby .top-right{flex-wrap:nowrap!important;position:relative}#lobby .top-right>button,#lobby .top-right>.robux{white-space:nowrap;flex:0 0 auto}#acct-body .acct-h{font-size:12px;font-weight:800;opacity:.75;margin:6px 2px 2px}#acct-body .acct-g{display:flex;flex-direction:column;gap:6px}#acct-body .acct-g>button{width:100%;text-align:left}#acct-body #btn-logout,#acct-body #btn-logout-all{color:#fecaca!important;border-color:#f87171!important;background:rgba(239,68,68,.18)!important}'; document.head.appendChild(s); }
+    let acct = $('acct-modal');
+    if (!acct) {
+      acct = document.createElement('div'); acct.id = 'acct-modal';
+      acct.style.cssText = 'position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:100002;padding:12px';
+      acct.innerHTML = '<div id="acct-card" style="background:#1b2250;border:1px solid rgba(255,255,255,.25);border-radius:18px;padding:14px;width:min(360px,94vw);max-height:86vh;display:flex;flex-direction:column;gap:8px;color:#fff;box-sizing:border-box"><div style="display:flex;justify-content:space-between;align-items:center"><b>👤 계정 · 설정</b><button id="acct-x" class="ghost">닫기</button></div><div id="acct-body" style="display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-height:0"></div></div>';
+      document.body.appendChild(acct);
+      acct.addEventListener('click', e => { if (e.target === acct || e.target.id === 'acct-x') acct.style.display = 'none'; });
     }
-    const body = $('acct-body') || panel;
-    Array.from(top.children).forEach(c => { if (c === panel || c === more || c.classList.contains('robux') || KEEP.includes(c.id) || c.id === 'btn-acct') return; body.appendChild(c); });
-    if (top.lastElementChild !== panel) { top.appendChild(more); top.appendChild(panel); }
+    const body = $('acct-body');
+    ACCT_GROUPS.forEach(([key, title]) => {
+      if (!$('acct-g-' + key)) {
+        const h = document.createElement('div'); h.className = 'acct-h'; h.textContent = title;
+        const g = document.createElement('div'); g.className = 'acct-g'; g.id = 'acct-g-' + key;
+        body.appendChild(h); body.appendChild(g);
+      }
+    });
+    let acctBtn = $('btn-acct');
+    if (!acctBtn) {
+      acctBtn = document.createElement('button'); acctBtn.id = 'btn-acct'; acctBtn.className = 'ghost'; acctBtn.textContent = '👤 계정 · 설정';
+      acctBtn.onclick = e => { e.stopPropagation(); acct.style.display = 'flex'; };
+    }
+    if (acctBtn.parentNode !== top) top.appendChild(acctBtn);
+    Array.from(top.children).forEach(c => {
+      if (c === acctBtn || c.classList.contains('robux') || c.tagName === 'SPAN' || KEEP.includes(c.id)) return;
+      const grp = ACCT_GROUPS.find(g => g[2].includes(c.id));
+      let dest = grp ? $('acct-g-' + grp[0]) : null;
+      if (!dest) { dest = $('acct-g-etc'); if (!dest) { const h = document.createElement('div'); h.className = 'acct-h'; h.textContent = '🛠 관리자 도구'; const g = document.createElement('div'); g.className = 'acct-g'; g.id = 'acct-g-etc'; body.appendChild(h); body.appendChild(g); dest = g; } }
+      dest.appendChild(c);
+    });
+    const lo = $('btn-logout'); if (lo && lo.textContent === '로그아웃') lo.textContent = '🚪 로그아웃';
   }
   function watchTop() { const top = document.querySelector('#lobby .top-right'); if (!top || top.dataset.watch) return; top.dataset.watch = 1; organizeTop(); new MutationObserver(() => setTimeout(organizeTop, 30)).observe(top, { childList: true }); }
 
