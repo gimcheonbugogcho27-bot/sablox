@@ -2226,10 +2226,11 @@
       } catch (err) { return toast('인터넷 연결을 확인해 주세요'); }
       await sb.auth.signOut();
     };
-    $('btn-news').onclick = () => {
+    $('btn-news').onclick = async () => {
+      const list = await loadUpdates();
       const box = document.createElement('div');
       box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100001;padding:12px';
-      const rows = UPDATES.map(u => '<li style="margin:6px 0"><b>' + escRl(u[0]) + '</b> ' + escRl(u[1]) + '</li>').join('');
+      const rows = list.map(u => '<li style="margin:6px 0"><b>' + escRl(u[0]) + '</b> ' + escRl(u[1]) + '</li>').join('');
       box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:20px;width:min(380px,92vw);max-height:80vh;overflow-y:auto;color:#fff"><b style="font-size:18px">📋 업데이트 내역</b><ul style="padding-left:18px;font-size:14px">' + rows + '</ul><div style="text-align:right"><button class="ghost" id="news-x">닫기</button></div></div>';
       hostEl().appendChild(box);
       box.onclick = e => { if (e.target === box) box.remove(); };
@@ -2401,6 +2402,16 @@
     ['12/15', '비밀번호 변경과 캐시 정리 버튼 추가'],
     ['12/14', '로비 검색·태그 필터, 밝은 테마, 게임 도움말 추가'],
   ];
+  /* 업데이트 내역은 public/updates.json 에서 가져와요 (커밋의 "업데이트:" 줄이 자동으로 추가됨). 실패하면 위 목록을 써요. */
+  async function loadUpdates() {
+    try {
+      const r = await fetch('/updates.json?v=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) throw new Error('bad');
+      const j = await r.json();
+      if (Array.isArray(j) && j.length) return j;
+    } catch (e) { /* 아래 기본 목록 사용 */ }
+    return UPDATES;
+  }
   /* ---------- 프로필 카드 · 선물 · 칭호 ---------- */
   function openProfileCard(username) {
     sb.from('profiles').select('username,display_name,bio,title').eq('username', username).maybeSingle().then(({ data }) => {
