@@ -1538,6 +1538,7 @@
     ['/allbring', '접속 중인 모든 학생을 내 게임으로 불러오기'],
     ['/timer 분', '모든 화면에 남은 시간 띄우기 (0이면 끄기)'],
     ['/banlist', '계정 정지 중인 사람 목록 보기'],
+    ['/polls', '지난 투표 결과 보기 (최근 20개)'],
   ];
   async function adminBan(name, m, mins) {
     const u = await findUserByName(name);
@@ -1659,6 +1660,19 @@
       if (scChan) scChan.send({ type: 'broadcast', event: 'timer', payload: { until } });
       showClassTimer(until);
       m.textContent = n > 0 ? '⏱ 모든 화면에 ' + n + '분 타이머를 띄웠어요' : '⏱ 타이머를 껐어요'; return true;
+    }
+    if (cmd === 'polls') {
+      const { data, error } = await sb.rpc('admin_poll_history');
+      if (error) { m.textContent = '목록을 불러오지 못했어요: ' + error.message; return false; }
+      const rows = data || [];
+      const lines = rows.map(r => {
+        const total = Object.values(r.r_counts || {}).reduce((a, b) => a + Number(b), 0);
+        const ops = (r.r_options || []).map((o, i) => { const n = Number((r.r_counts || {})[String(i)] || 0); return '    ' + o + '  ' + n + '표' + (total ? ' (' + Math.round(n * 100 / total) + '%)' : ''); }).join('\n');
+        const when = new Date(r.r_created).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        return '📊 ' + r.r_question + '  (' + when + ', 총 ' + total + '표)\n' + ops;
+      });
+      showAdminPanel('📊 지난 투표 ' + rows.length + '개', rows.length ? lines.join('\n\n') : '아직 만든 투표가 없어요');
+      m.textContent = ''; return false;
     }
     if (cmd === 'banlist') {
       const { data, error } = await sb.rpc('admin_ban_list');
