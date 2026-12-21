@@ -134,3 +134,11 @@ html.light #install-card{background:rgba(255,255,255,.97)!important;color:var(--
 html.light #install-card svg{color:#1e1b4b}
 html.light #game-filter,html.light #game-filter input{background:rgba(255,255,255,.96)!important;color:var(--text)!important}
 html.light .game-card{background:rgba(255,255,255,.94)}
+
+/* 선생님 대시보드(밝게): 어두운 안쪽 카드·탭·입력칸을 밝게, 글자는 진하게 */
+html.light #dash [style*="#0f172a"]:not(button){background:#ffffff !important;border-color:rgba(30,27,75,.14) !important}
+html.light #dash button[style*="#0f172a"]{background:#f1f5f9 !important;color:var(--text) !important;border:1px solid rgba(30,27,75,.2) !important}
+html.light #dash input{background:#ffffff !important;color:var(--text) !important;border-color:rgba(30,27,75,.2) !important}
+html.light #dash div,html.light #dash span,html.light #dash b,html.light #dash small,html.light #dash h3{color:var(--text)}
+html.light #dash [style*="#6d5efc"],html.light #dash [style*="#6d5efc"] *{color:#fff !important}
+html.light #dash [style*="background:#7f1d1d"],html.light #dash .btn.r{color:#fff !important}
