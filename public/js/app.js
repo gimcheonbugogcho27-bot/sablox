@@ -1385,8 +1385,20 @@
     box.querySelector('#fx-abuse').onclick = () => { if (sendFx('abuse', { text: '이가 ADMIN ABUSE를 시작했습니다' })) close(); };
     box.querySelector('#fx-chaos').onclick = () => { if (sendFx('chaos', { text: '이가 하늘에 혼돈을 퍼트리고 있습니다' })) close(); };
     box.querySelector('#fx-luck').onclick = () => {
-      const b = LUCK_BUFFS[Math.floor(Math.random() * LUCK_BUFFS.length)];
-      if (sendFx('luck', { buff: b.id, label: b.label, minutes: 5, until: Date.now() + 5 * 60000 })) close();
+      // 버프를 직접 고르는 줄을 펼치거나 접어요
+      let pk = box.querySelector('#fx-luck-pick');
+      if (pk) { pk.remove(); return; }
+      pk = document.createElement('div');
+      pk.id = 'fx-luck-pick';
+      pk.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px';
+      pk.innerHTML = LUCK_BUFFS.map(b => '<button type="button" data-b="' + b.id + '" style="padding:8px 4px;border-radius:10px;border:1px solid #34d399;background:none;color:#a7f3d0;font-weight:700;cursor:pointer;font-size:12px">' + b.label + '</button>').join('');
+      box.querySelector('#fx-luck').parentElement.after(pk);
+      pk.querySelectorAll('button[data-b]').forEach(btn => {
+        btn.onclick = () => {
+          const b = LUCK_BUFFS.find(x => x.id === btn.dataset.b);
+          if (b && sendFx('luck', { buff: b.id, label: b.label, minutes: 5, until: Date.now() + 5 * 60000 })) close();
+        };
+      });
     };
     const sel = box.querySelector('#an-persona'); sel.value = adminPersona(); sel.onchange = () => setAdminPersona(sel.value);
     box.querySelector('#an-go').onclick = send;
