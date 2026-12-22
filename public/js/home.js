@@ -38,7 +38,7 @@
       ['🗺 맵 만들기', '나만의 점프맵을 만들어요', () => clickBtn('sb-map')],
       ['⚡ 가벼운 모드: ' + (liteOn() ? '켜짐' : '꺼짐'), '화질을 낮춰 부드럽게 해요', () => { clickBtn('sb-lite'); setTimeout(renderHomeBody, 60); }],
       ['🎨 그림 대회', '그림을 그리고 투표해요', () => clickBtn('sb-contest')],
-      ['🧠 실시간 퀴즈', '선생님 문제를 빨리 맞혀요', () => { const c = core(); if (c && c.launchKey) c.launchKey('quiz'); else toast('퀴즈를 불러오는 중이에요.'); }],
+      ['🧪 창작 스튜디오', '학생이 만든 퀴즈와 맵을 둘러봐요', () => clickBtn('sb-stu')],
       ['🧹 캐시 정리', '임시 파일을 지우고 새로고침해요', () => clickBtn('btn-cache')]
     ];
     const grid = document.createElement('div');
