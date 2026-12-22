@@ -47,34 +47,13 @@
         '<p class="sbx-sub" style="margin:0">학급 친구들과 함께 만들고 즐기는 웹게임 놀이터</p>' +
       '</div>' +
       '<h2 class="sbx-h" style="font-size:22px">🎮 게임 목록</h2>' +
-      '<p class="sbx-sub">게임을 누르면 소개와 시작 화면으로 넘어가요.</p>' +
-      '<div id="sbx-home-games" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-bottom:12px"></div>' +
-      '<div id="sbx-home-all" style="margin-bottom:26px"></div>' +
-      '<h2 class="sbx-h" style="font-size:22px">🧑‍🏫 수업에 쓰는 도구</h2>' +
-      '<p class="sbx-sub">선생님은 학생 현황과 수업 도구를 한 곳에서 관리해요.</p>' +
-      '<div id="sbx-home-tools" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-bottom:26px"></div>' +
-      '<h2 class="sbx-h" style="font-size:22px">🛡 안전하게 쓰기</h2>' +
-      '<div class="sbx-box">' +
-        '<div class="sbx-row"><span>욕설 자동 차단</span><small>채팅에서 나쁜 말은 보낼 수 없어요</small></div>' +
-        '<div class="sbx-row"><span>친구끼리만 대화</span><small>대화는 친구와 친구 그룹에서만 해요</small></div>' +
-        '<div class="sbx-row"><span>신고하기</span><small>문제가 있으면 계정 메뉴에서 신고해요</small></div>' +
-      '</div>' +
-      '<h2 class="sbx-h" style="font-size:22px">📰 최신 소식</h2>' +
-      '<div class="sbx-list" style="margin-bottom:26px"><button type="button" class="sbx-card" id="sbx-home-news"><b>📋 업데이트 내역 보기</b><small>새로 바뀐 기능을 확인해요</small></button></div>' +
+      '<div id="sbx-home-games" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-bottom:26px"></div>' +
       '<footer style="text-align:center;font-size:14px;padding:18px 12px 24px;opacity:.95;line-height:1.7">' +
         '문의: <b>[선생님 이름]</b> · <b>[연락처 입력]</b><br>' +
         '<a href="/terms.html" target="_blank" rel="noopener">이용약관</a> · <a href="/privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a>' +
       '</footer>';
     document.body.appendChild(s);
 
-    $('sbx-home-tools').append(
-      card('📊 선생님 대시보드', '학생 현황과 수업 관리', () => featureClick('선생님 대시보드')),
-      card('✏️ 퀴즈 만들기', '친구들이 풀 퀴즈를 직접 만들어요', () => featureClick('창작 스튜디오', () => { const m = $('stu-make'); if (m) m.click(); })),
-      card('🎨 그림 대회', '주제에 맞춰 그리고 투표해요', () => featureClick('그림 대회')),
-      card('🗺️ 맵 만들기', '나만의 맵을 만들어 친구와 함께 해요', () => featureClick('맵 만들기'))
-    );
-    $('sbx-home-all').append(card('🎮 게임 전체 보기', '모든 게임을 로비에서 골라요', () => showLobby()));
-    $('sbx-home-news').onclick = () => { const b = $('btn-news'); if (b) b.click(); else toast('업데이트 내역은 로그인 후 볼 수 있어요.'); };
     return s;
   }
 
