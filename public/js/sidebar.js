@@ -13,6 +13,7 @@
   const RAIL = [
     { key: 'home', icon: '🏠', label: '홈' },
     { key: 'games', icon: '🎮', label: '게임' },
+    { key: 'features', icon: '✨', label: '기능' },
     { key: 'friends', icon: '👥', label: '친구' },
     { key: 'avatar', icon: '🧍', label: '아바타' },
     { key: 'chat', icon: '💬', label: '채팅' },
@@ -75,6 +76,7 @@
       placeFriendsBox(true);             // 화면 안에 보이게 옮겨요
       return;
     }
+    if (key === 'features') { renderFeatures(); $('sbx-scr-features').classList.remove('hidden'); return; }
     if (key === 'admin') { renderAdmin(); bindCmdAdd(); renderCmds(); $('sbx-scr-admin').classList.remove('hidden'); return; }
     if (key === 'games') { $('sbx-scr-games').classList.remove('hidden'); syncGames(); return; }
     if (key === 'chat') { $('sbx-scr-chat').classList.remove('hidden'); return; }
@@ -104,6 +106,36 @@
     const open = !scr.classList.contains('hidden');
     if (open && gl.parentNode !== grid) grid.appendChild(gl);
     if (!open && gl.parentNode === grid) gamesOrigin.parent.insertBefore(gl, gamesOrigin.next);
+  }
+
+  // ✨ 기능 탭: 예전 로비에 있던 버튼을 모두 모아 보여줘요 (눌러도 기존 기능이 그대로 실행돼요)
+  const FEAT_SKIP = /^(btn-friends|game-q|btn-back|btn-more|btn-chat|btn-respawn|btn-game-av|btn-help|btn-avatar-back)$/;
+  function buildFeatures() {
+    const s = document.createElement('section'); s.id = 'sbx-scr-features'; s.className = 'screen sbx-scr hidden';
+    s.style.cssText = 'max-width:none;display:flex;flex-direction:column;align-items:center;padding:28px 24px 48px 110px;box-sizing:border-box';
+    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">✨ 기능</h1><p class="sbx-sub">예전 로비의 기능을 모두 모았어요. 누르면 그대로 실행돼요.</p><div id="sbx-feat-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;text-align:left"></div></div>';
+    document.body.appendChild(s);
+  }
+  function renderFeatures() {
+    const box = $('sbx-feat-list'); if (!box) return;
+    box.innerHTML = '';
+    const seen = new Set(); let n = 0;
+    document.querySelectorAll('#lobby button, #season-bar button').forEach(orig => {
+      if (!orig.isConnected) return;
+      if (orig.closest('#game-list, #fr-strip, #friends-box, #sbx-side, #sbx-home, .sbx-scr')) return;
+      if (orig.classList.contains('game-card') || orig.classList.contains('gtag') || orig.classList.contains('hidden')) return;
+      if (orig.id && FEAT_SKIP.test(orig.id)) return;
+      if (orig.style.display === 'none') return;
+      const title = (orig.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!title || seen.has(title)) return;
+      seen.add(title); n++;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'sbx-card';
+      b.style.cssText = 'text-align:left;justify-items:start';
+      b.innerHTML = '<b>' + esc(title) + '</b>';
+      b.onclick = () => orig.click();
+      box.appendChild(b);
+    });
+    if (!n) box.innerHTML = '<p class="sbx-sub" style="margin:0">표시할 기능이 아직 없어요. 잠시 뒤 다시 열어 주세요.</p>';
   }
 
   // 관리 탭: 선생님·관리자 도구 (기존 로비 버튼을 그대로 눌러요)
@@ -355,7 +387,7 @@
   }
 
   function init() {
-    buildRail(); buildFriends(); buildChat(); buildAccount(); buildGames(); buildAdmin(); syncAdminRail();
+    buildRail(); buildFriends(); buildChat(); buildAccount(); buildGames(); buildAdmin(); buildFeatures(); syncAdminRail();
     const box = $('friends-box'); if (box) friendsBoxStyle = box.getAttribute('style') || '';
     setInterval(() => { sync(); syncGames(); syncAdminRail(); }, 400); sync();
   }
