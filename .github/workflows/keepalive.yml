@@ -1,0 +1,26 @@
+name: keepalive
+
+# Supabase 무료 프로젝트가 오래 쉬면 일시정지되는 것을 막기 위해 3일마다 가벼운 조회를 보냅니다.
+# 필요한 저장소 Secrets: SUPABASE_URL, SUPABASE_ANON_KEY (service_role 키는 넣지 않습니다)
+
+on:
+  schedule:
+    - cron: '0 3 */3 * *'   # 3일마다 UTC 03:00
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "SUPABASE_URL 또는 SUPABASE_ANON_KEY Secret이 없습니다."; exit 1
+          fi
+          curl -fsS "$SUPABASE_URL/rest/v1/server_chat_state?select=enabled&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -o /dev/null -w "HTTP %{http_code}\n"
