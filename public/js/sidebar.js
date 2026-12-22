@@ -209,7 +209,7 @@
       'html.light #sbx-scr-friends input{color:#111827;background:#ffffff;border-color:#94a3b8}' +
       'html.light #sbx-scr-friends .fr-face{color:#111827}' +
       '#sbx-scr-friends{font-size:17px;color:#fff}' +
-      '#sbx-scr-friends b{font-size:19px!important;opacity:1!important;color:#fde68a}' +
+      '#sbx-scr-friends b{font-size:19px!important;opacity:1!important;color:#fff}' +
       '#sbx-scr-friends input{font-size:17px;padding:14px 16px}' +
       '#sbx-scr-friends button{font-size:16px;padding:12px 18px}' +
       '#sbx-scr-friends .fr-item{width:92px}' +
