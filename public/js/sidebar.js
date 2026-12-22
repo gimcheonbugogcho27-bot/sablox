@@ -75,7 +75,7 @@
       placeFriendsBox(true);             // 화면 안에 보이게 옮겨요
       return;
     }
-    if (key === 'games') { renderGames(); $('sbx-scr-games').classList.remove('hidden'); return; }
+    if (key === 'games') { $('sbx-scr-games').classList.remove('hidden'); syncGames(); return; }
     if (key === 'chat') { $('sbx-scr-chat').classList.remove('hidden'); return; }
     if (key === 'account') { renderAccount(); $('sbx-scr-account').classList.remove('hidden'); }
   }
@@ -86,25 +86,23 @@
     b.onclick = onclick; return b;
   }
 
-  // 게임 화면: 왼쪽 메뉴의 🎮 게임 탭 안에 게임 목록을 보여줘요
+  // 게임 화면: 왼쪽 메뉴의 🎮 게임 탭. 로비의 게임 목록(미리보기 이미지 포함)을 가운데에 옮겨 보여줘요
+  let gamesOrigin = null;
   function buildGames() {
     const s = document.createElement('section'); s.id = 'sbx-scr-games'; s.className = 'screen sbx-scr hidden';
-    s.innerHTML = '<h1 class="sbx-h">🎮 게임</h1><p class="sbx-sub">게임을 누르면 소개와 시작 화면으로 넘어가요.</p><div id="sbx-games-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px"></div>';
+    s.style.cssText = 'max-width:none;display:flex;flex-direction:column;align-items:center;padding:28px 24px 48px 110px;box-sizing:border-box';
+    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">🎮 게임</h1><p class="sbx-sub">게임을 누르면 소개와 시작 화면으로 넘어가요.</p><div id="sbx-games-grid" style="width:100%"></div></div>';
     document.body.appendChild(s);
+    const gl = $('game-list');
+    if (gl && !gamesOrigin) gamesOrigin = { parent: gl.parentNode, next: gl.nextSibling };
   }
-  function renderGames() {
-    const box = $('sbx-games-grid'); if (!box) return;
-    box.innerHTML = '';
-    const c = core();
-    const list = (c && c.games && c.games()) || [];
-    if (!list.length) { box.innerHTML = '<p class="sbx-sub">게임을 불러오는 중이에요...</p>'; return; }
-    list.forEach(g => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'sbx-card';
-      b.style.cssText = 'text-align:left;justify-items:start';
-      b.innerHTML = '<b>' + esc((g.title || g.key || '').toString()) + '</b>' + (g.desc ? '<small>' + esc(String(g.desc)) + '</small>' : '');
-      b.onclick = () => { const cc = core(); if (cc && cc.launchKey) cc.launchKey(g.key); };
-      box.appendChild(b);
-    });
+  // 게임 화면이 열려 있으면 게임 목록을 그 안으로, 아니면 원래 로비 자리로 되돌려요
+  function syncGames() {
+    const gl = $('game-list'), grid = $('sbx-games-grid'), scr = $('sbx-scr-games');
+    if (!gl || !grid || !scr || !gamesOrigin) return;
+    const open = !scr.classList.contains('hidden');
+    if (open && gl.parentNode !== grid) grid.appendChild(gl);
+    if (!open && gl.parentNode === grid) gamesOrigin.parent.insertBefore(gl, gamesOrigin.next);
   }
 
   function buildChat() {
@@ -273,7 +271,7 @@
   function init() {
     buildRail(); buildFriends(); buildChat(); buildAccount(); buildGames();
     const box = $('friends-box'); if (box) friendsBoxStyle = box.getAttribute('style') || '';
-    setInterval(sync, 400); sync();
+    setInterval(() => { sync(); syncGames(); }, 400); sync();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
