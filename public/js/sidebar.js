@@ -39,11 +39,12 @@
     const close = $('fr-close');
     if (inScreen) {
       if (box.parentNode !== scr) scr.appendChild(box);
-      box.setAttribute('style', 'position:static;display:block;background:none;padding:0;z-index:auto;inset:auto;width:100%');
+      box.setAttribute('style', 'position:static;display:block;background:none;padding:0;z-index:auto;inset:auto;width:100%;min-height:calc(100vh - 60px)');
       const inner = box.firstElementChild;
       if (inner && friendsInnerStyle === null) friendsInnerStyle = inner.getAttribute('style') || '';
-      if (inner) inner.setAttribute('style', 'background:transparent;border:0;padding:0;width:100%;max-width:none;max-height:none;overflow:visible;display:grid;gap:14px');
+      if (inner) inner.setAttribute('style', 'background:transparent;border:0;padding:0;width:100%;max-width:none;max-height:none;min-height:calc(100vh - 60px);overflow:visible;display:grid;grid-auto-rows:max-content;align-content:start;gap:14px');
       scr.style.maxWidth = 'none';
+      scr.style.minHeight = '100vh';
       if (close) close.style.display = 'none';
     } else {
       if (box.parentNode !== document.body) document.body.appendChild(box);
@@ -51,6 +52,7 @@
       const inner = box.firstElementChild;
       if (inner && friendsInnerStyle !== null) inner.setAttribute('style', friendsInnerStyle);
       scr.style.maxWidth = '';
+      scr.style.minHeight = '';
       if (close) close.style.display = '';
     }
   }
