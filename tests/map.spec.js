@@ -83,3 +83,63 @@ test('관전: 카메라가 친구를 따라간다', async ({ page }) => {
   await expect.poll(() => frame.evaluate(() => window.__cam.position.toArray())).toEqual([10, 4.5, 27]);
   expect(errors).toEqual([]);
 });
+
+test('맵 41~50 플레이: 순간이동, 사라지는 블록, 물, 배경음·밤·비', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route(/three\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: THREE_JS }));
+  await page.goto(base + '/games/mapplay.html');
+  const out = await page.evaluate(() => {
+    const N = 14, D = window.__dbg, P = D.P;
+    const cells = Array.from({ length: N * N }, () => ['0', 0, 0]);
+    cells[6 * N] = ['S', 1, 0]; cells[6 * N + 13] = ['F', 1, 0];
+    cells[2 * N + 2] = ['t', 1, 3]; cells[9 * N + 9] = ['t', 1, 3];
+    cells[4 * N + 4] = ['v', 1, 0]; cells[11 * N + 2] = ['w', 0, 0];
+    const at = (col, row, y) => Object.assign(P, { x: col * 2 + 1 - 14, z: row * 2 + 1 - 14, y, vy: 0, grounded: true });
+    D.build({ w: N, h: N, cells, music: 1, sky: 2, rain: 1, from: '친구' }); D.tick(2);
+    at(2, 2, 1); D.tick(3); const tp = [P.x, P.z]; D.tick(20); const stay = [P.x, P.z];
+    at(4, 4, 1); D.tick(30); const before = P.y; D.tick(40); const fell = P.y;
+    at(2, 11, 0); D.tick(5); const water = P.y; D.setKeys({ Space: 1 }); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); D.tick(10); const jumped = P.y;
+    return { tp, stay, before, fell, water, jumped, mute: !document.getElementById('mute').hidden };
+  });
+  expect(out.tp).toEqual([5, 5]);
+  expect(out.stay).toEqual([5, 5]);
+  expect(out.before).toBe(1);
+  expect(out.fell).toBeLessThan(0.5);
+  expect(out.water).toBe(0);
+  expect(out.jumped).toBeGreaterThan(1);
+  expect(out.mute).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('맵 41~50 에디터: 설정 고르기, 복사·붙여넣기', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route(/supabase\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: stubScript({ admin: false }) }));
+  await page.route(/three\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: THREE_JS }));
+  await page.route(/\/config\.js/, r => r.fulfill({ contentType: 'application/javascript', body: "window.SABLOX_CONFIG={url:'http://stub.local',key:'stub'};" }));
+  await page.addInitScript(() => localStorage.setItem('sablox_tut_00000000-0000-0000-0000-000000000001', '1'));
+  await page.goto(base + '/');
+  await page.waitForFunction(() => window.SABLOX_MAPS && window.SBX_UI);
+  await page.evaluate(() => window.SABLOX_MAPS.home());
+  await page.locator('#mp-new').click();
+  const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('sablox_mapdraft')));
+  await page.locator('#me-opt button', { hasText: '신나게' }).click();
+  await page.locator('#me-opt button', { hasText: '밤' }).click();
+  await page.locator('#me-opt button', { hasText: '비' }).click();
+  await page.locator('#me-rx').check();
+  expect(await draft()).toMatchObject({ music: 1, sky: 2, rain: 1, remix: true });
+  await page.locator('#me-c').scrollIntoViewIfNeeded();
+  const box = await page.locator('#me-c').boundingBox();
+  const xy = (col, row) => [box.x + (col + .5) * box.width / 14, box.y + (row + .5) * box.height / 14];
+  await page.locator('#me-tools button', { hasText: '복사' }).click();
+  await page.locator('#me-c').scrollIntoViewIfNeeded();
+  const b2 = await page.locator('#me-c').boundingBox(); Object.assign(box, b2);
+  await page.mouse.move(...xy(9, 6)); await page.mouse.down(); await page.mouse.move(...xy(11, 6)); await page.mouse.up();
+  await page.locator('#me-c').scrollIntoViewIfNeeded(); Object.assign(box, await page.locator('#me-c').boundingBox());
+  await page.mouse.click(...xy(2, 9)); // 위쪽은 안내 말풍선이 잠깐 가려요
+  const d = await draft();
+  expect(d.cells[9 * 14 + 2]).toEqual(d.cells[6 * 14 + 9]);
+  expect(d.cells[9 * 14 + 4]).toEqual(d.cells[6 * 14 + 11]);
+  expect(errors).toEqual([]);
+});

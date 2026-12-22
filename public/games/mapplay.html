@@ -22,7 +22,7 @@ canvas{display:block;width:100%;height:100%}
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><b id="time">0.0s</b><b id="title"></b><div style="display:flex;gap:6px"><button id="restart">🔄</button><button id="exit">✖</button></div></div>
+<div id="hud"><b id="time">0.0s</b><b id="title"></b><div style="display:flex;gap:6px"><button id="mute" aria-label="배경음 끄기" hidden>🔊</button><button id="restart">🔄</button><button id="exit">✖</button></div></div>
 <div id="msg"></div>
 <div id="mjoy"><div id="knob"></div></div>
 <button id="jump">JUMP</button>
@@ -51,6 +51,7 @@ canvas{display:block;width:100%;height:100%}
   const P = { x: 0, y: 0, z: 0, vy: 0, grounded: false, coyote: 0, yaw: 0, pitch: 0.45, face: 0 };
   let respawn = { x: 0, y: 0, z: 0 }, startT = 0, done = false, running = false, lastCp = -1;
   // 문·열쇠·말하는 친구·동작 블록
+  let vanish = new Map(), gone = new Set(), lastTp = -1, rainFx = null, music = 0;
   let doorOpen = false, doors = [], keyObjs = [], got = 0, npcs = [], msgs = {}, prog = [], queue = [], qWait = 0, onButton = -1, speedT = 0, jumpT = 0, talking = -1, ivx = 0, ivz = 0;
   function openDoors(msg) { if (doorOpen) return; doorOpen = true; doors.forEach(d => { d.visible = false; }); if (doors.length) toast(msg || '🚪 문이 열렸어요!'); }
   function resetThings() { doorOpen = false; got = 0; doors.forEach(d => { d.visible = true; }); keyObjs.forEach(k => { k.got = false; k.mesh.visible = true; }); queue = []; qWait = 0; onButton = -1; speedT = jumpT = 0; talking = -1; }
@@ -74,14 +75,15 @@ canvas{display:block;width:100%;height:100%}
 
   const cellAt = (x, z) => { const cx = Math.floor((x + OFF) / CS), cz = Math.floor((z + OFF) / CS); if (cx < 0 || cz < 0 || cx >= N || cz >= N) return null; return cells[cz * N + cx]; };
   const DYN = { m: 1, n: 1, u: 1 };
-  const topOf = c => { if (!c || c[0] === '0' || DYN[c[0]]) return -Infinity; if (c[0] === 'l') return 0; const h = Math.max(1, c[1]); return c[0] === 'd' && !doorOpen ? h + 6 : h; };
+  const topOf = c => { if (!c || c[0] === '0' || DYN[c[0]] || gone.has(c)) return -Infinity; if (c[0] === 'l' || c[0] === 'w') return 0; const h = Math.max(1, c[1]); return c[0] === 'd' && !doorOpen ? h + 6 : h; };
   const platTop = (x, z) => { let m = -Infinity; for (const p of plats) if (Math.abs(x - p.x) <= 1 && Math.abs(z - p.z) <= 1 && p.y > m) m = p.y; return m; };
   const cornersTop = (x, z) => Math.max(topOf(cellAt(x - R, z - R)), topOf(cellAt(x + R, z - R)), topOf(cellAt(x - R, z + R)), topOf(cellAt(x + R, z + R)), platTop(x - R, z - R), platTop(x + R, z - R), platTop(x - R, z + R), platTop(x + R, z + R));
 
   function build(map) {
     if (world) { scene.remove(world); world.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
     world = new THREE.Group(); lavaMats = []; plats = []; spinners = []; gt = 0; cells = map.cells; let start = null; doors = []; keyObjs = []; npcs = []; msgs = map.msgs || {}; prog = Array.isArray(map.prog) ? map.prog.slice(0, 8) : [];
-    const TER = ['#4d9e3f', '#e0c27a', '#8b93a3', '#bae6fd'].map(c => new THREE.MeshLambertMaterial({ color: c })); applyTheme(Number(map.theme) || 0);
+    vanish = new Map(); gone = new Set(); lastTp = -1; music = [1, 2, 3].includes(map.music) ? map.music : 0; $('mute').hidden = !music;
+    const TER = ['#4d9e3f', '#e0c27a', '#8b93a3', '#bae6fd'].map(c => new THREE.MeshLambertMaterial({ color: c })); applyTheme(Number(map.theme) || 0); applySky(Number(map.sky) || 0, map.rain === 1);
     const mats = PAL.map(c => new THREE.MeshLambertMaterial({ color: c }));
     const pad = col => new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.35 });
     if (theme === 3) mats.forEach(m => { m.emissive = m.color.clone(); m.emissiveIntensity = 0.4; });
@@ -91,10 +93,13 @@ canvas{display:block;width:100%;height:100%}
       const t = c[0]; if (t === '0') return; const x = i % N, z = (i / N) | 0, cx = x * CS + CS / 2 - OFF, cz = z * CS + CS / 2 - OFF;
       if (DYN[t]) { const h0 = Math.max(1, c[1]); const sl = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.4, CS), slabMat); world.add(sl); plats.push({ kind: t, cx: cx, cz: cz, h: h0, x: cx, z: cz, y: h0, mesh: sl, ph: (i * 0.7) % 6.28 }); sl.position.set(cx, h0 - 0.2, cz); return; }
       if (t === 'l') { const m = new THREE.MeshBasicMaterial({ color: '#ff5a1f' }); lavaMats.push(m); const g = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.2, CS), m); g.position.set(cx, -0.1, cz); world.add(g); return; }
+      if (t === 'w') { const bed = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.2, CS), new THREE.MeshLambertMaterial({ color: '#1e40af' })); bed.position.set(cx, -0.1, cz); world.add(bed); const wat = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.5, CS), new THREE.MeshLambertMaterial({ color: '#38bdf8', transparent: true, opacity: 0.55, depthWrite: false })); wat.position.set(cx, 0.25, cz); world.add(wat); return; }
       const h = Math.max(1, c[1]);
       const b = new THREE.Mesh(new THREE.BoxGeometry(CS, h, CS), t === 'g' ? TER[c[2] % 4] : mats[c[2] % 8]); b.position.set(cx, h / 2, cz); world.add(b);
       if (capMat && (t === 'b' || t === 'k' || t === 'r')) { const cp = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.08, CS), capMat); cp.position.set(cx, h + 0.01, cz); world.add(cp); }
       const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.set(cx, y, cz); world.add(m); return m; };
+      if (t === 'v') { b.material = new THREE.MeshLambertMaterial({ color: PAL[c[2] % 8], transparent: true, opacity: 0.75 }); vanish.set(c, { mesh: b, t: 0 }); }
+      if (t === 't') { add(new THREE.TorusGeometry(0.6, 0.12, 8, 20), pad(PAL[c[2] % 8]), h + 0.16).rotation.x = Math.PI / 2; }
       if (t === 'S') { add(new THREE.BoxGeometry(CS * 0.8, 0.08, CS * 0.8), pad('#22d3ee'), h + 0.04); start = { x: cx, y: h, z: cz }; }
       if (t === 'k') { const sm = new THREE.MeshLambertMaterial({ color: '#cbd5e1' }); for (let a = 0; a < 2; a++) for (let b2 = 0; b2 < 2; b2++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.7, 6), sm); sp.position.set(cx - 0.5 + a, h + 0.35, cz - 0.5 + b2); world.add(sp); } }
       if (t === 'r') { add(new THREE.CylinderGeometry(0.12, 0.12, 1.5, 8), new THREE.MeshLambertMaterial({ color: '#fff' }), h + 0.75); const bar = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.22, 0.22), pad('#ef4444')); bar.position.set(cx, h + 0.8, cz); world.add(bar); spinners.push({ x: cx, z: cz, y: h, mesh: bar, ph: (i * 1.3) % 6.28, ang: 0 }); }
@@ -119,7 +124,29 @@ canvas{display:block;width:100%;height:100%}
       fx = new THREE.Points(g, new THREE.PointsMaterial({ color: th === 1 ? '#ffffff' : '#cfe0ff', size: th === 1 ? 0.28 : 0.35, sizeAttenuation: true })); fx.userData.th = th; scene.add(fx);
     }
   }
-  function reset(full) { Object.assign(P, { x: respawn.x, y: respawn.y + 0.02, z: respawn.z, vy: 0, grounded: true }); ivx = ivz = 0; if (full) { resetThings(); startT = performance.now(); done = false; $('end').style.display = 'none'; } }
+  function applySky(sky, rain) {
+    if (rainFx) { scene.remove(rainFx); rainFx.geometry.dispose(); rainFx = null; }
+    if (sky) { const col = sky === 1 ? '#fb923c' : '#0b1030'; scene.background = new THREE.Color(col); scene.fog.color.set(col); hemi.color.set(sky === 1 ? '#ffd9b0' : '#8aa0ff'); hemi.intensity = sky === 1 ? 0.85 : 0.7; }
+    sun.intensity = sky === 2 ? 0.3 : 0.7;
+    if (rain) {
+      const pos = new Float32Array(300 * 3); for (let i = 0; i < 300; i++) { pos[i * 3] = (Math.random() - 0.5) * 50; pos[i * 3 + 1] = Math.random() * 30; pos[i * 3 + 2] = (Math.random() - 0.5) * 50; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      rainFx = new THREE.Points(g, new THREE.PointsMaterial({ color: '#93c5fd', size: 0.18 })); scene.add(rainFx);
+    }
+  }
+  /* 배경음: 소리 파일 없이 짧은 가락을 반복해요 */
+  const TUNES = [null, { notes: [523, 659, 784, 659, 698, 880, 784, 659], ms: 220, wave: 'square' }, { notes: [392, 0, 494, 0, 587, 0, 494, 0], ms: 420, wave: 'sine' }, { notes: [330, 330, 392, 440, 0, 440, 392, 294], ms: 280, wave: 'triangle' }];
+  let ac = null, beat = 0, muted = false, tuneTimer = null;
+  function startMusic() {
+    clearInterval(tuneTimer); tuneTimer = null; const tune = TUNES[music]; if (!tune || muted) return;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = ac || new AC(); if (ac.state === 'suspended') ac.resume();
+    tuneTimer = setInterval(() => { const f = tune.notes[beat++ % tune.notes.length]; if (!f || document.hidden) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = tune.wave; o.frequency.value = f; g.gain.setValueAtTime(0.04, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + tune.ms / 1000); o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + tune.ms / 1000); }, tune.ms);
+  }
+  addEventListener('pointerdown', () => { if (!tuneTimer) startMusic(); });
+  addEventListener('keydown', () => { if (!tuneTimer) startMusic(); });
+  $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; startMusic(); };
+  function restoreBlocks() { gone.clear(); vanish.forEach(v => { v.t = 0; v.mesh.visible = true; v.mesh.material.opacity = 0.75; }); }
+  function reset(full) { restoreBlocks(); lastTp = -1; Object.assign(P, { x: respawn.x, y: respawn.y + 0.02, z: respawn.z, vy: 0, grounded: true }); ivx = ivz = 0; if (full) { resetThings(); startT = performance.now(); done = false; $('end').style.display = 'none'; } }
   function toast(t) { const m = $('msg'); m.textContent = t; m.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => { m.style.opacity = 0; }, 1400); }
 
   /* 입력 */
@@ -160,14 +187,14 @@ canvas{display:block;width:100%;height:100%}
     let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y;
     const m = Math.hypot(ix, iz); if (m > 1) { ix /= m; iz /= m; }
     const AD = window.SBXA && SBXA.on ? SBXA : null;
-    const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = ix * cy + iz * sy, wz = -ix * sy + iz * cy, sp = 7.5 * (AD ? AD.mult() : 1) * (speedT > 0 ? 1.6 : 1);
+    const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = ix * cy + iz * sy, wz = -ix * sy + iz * cy, inWater = (cellAt(P.x, P.z) || [])[0] === 'w' && P.y < 0.5, sp = 7.5 * (AD ? AD.mult() : 1) * (speedT > 0 ? 1.6 : 1) * (inWater ? 0.5 : 1);
     if (m > 0.05) P.face = Math.atan2(wx, wz); P.spd = m > 0.05 && P.grounded ? sp : 0;
     const tryMove = (nx, nz) => { if ((AD && AD.noclip) || cornersTop(nx, nz) <= P.y + STEP) { P.x = nx; P.z = nz; } };
     const under = cellAt(P.x, P.z), ice = under && under[0] === 'g' && under[2] % 4 === 3 && P.grounded; // 얼음은 미끄러워요
     const grip = ice ? Math.min(1, dt * 2) : 1; ivx += (wx * sp - ivx) * grip; ivz += (wz * sp - ivz) * grip;
     tryMove(P.x + ivx * dt, P.z); tryMove(P.x, P.z + ivz * dt);
     const gh = cornersTop(P.x, P.z);
-    P.coyote = P.grounded ? 0.12 : P.coyote - dt;
+    P.coyote = P.grounded || inWater ? 0.12 : P.coyote - dt;
     if (jmp && P.coyote > 0) { P.vy = jumpT > 0 ? 16 : 11.5; P.grounded = false; P.coyote = 0; }
     if (AD && AD.fly) { P.vy = AD.vy * 12; P.grounded = false; }
     else P.vy -= 30 * dt;
@@ -185,6 +212,16 @@ canvas{display:block;width:100%;height:100%}
       }
       if (c[0] === 'F' && P.y <= top + 0.4 && !done) finish();
     }
+    const here = c && P.grounded ? cells.indexOf(c) : -1;
+    if (here >= 0 && c[0] === 't' && here !== lastTp) {
+      const to = cells.findIndex((o, k) => k !== here && o[0] === 't' && o[2] === c[2]);
+      if (to >= 0) { lastTp = to; Object.assign(P, { x: (to % N) * CS + CS / 2 - OFF, y: Math.max(1, cells[to][1]), z: ((to / N) | 0) * CS + CS / 2 - OFF, vy: 0 }); ivx = ivz = 0; toast('🌀 순간이동!'); }
+    } else if (here >= 0 && c[0] !== 't') lastTp = -1;
+    if (c && c[0] === 'v' && P.grounded && !gone.has(c)) { const v = vanish.get(c); if (v && !v.t) v.t = 0.001; }
+    vanish.forEach((v, cell) => {
+      if (!v.t) return; v.t += dt;
+      if (v.t < 0.7) v.mesh.material.opacity = 0.75 - v.t; else if (v.t < 3.7) { gone.add(cell); v.mesh.visible = false; } else { gone.delete(cell); v.t = 0; v.mesh.visible = true; v.mesh.material.opacity = 0.75; }
+    });
     const bi = c && c[0] === 'a' && P.grounded ? cells.indexOf(c) : -1;
     if (bi >= 0 && bi !== onButton && !queue.length) queue = prog.slice();
     if (P.grounded) onButton = bi;
@@ -209,13 +246,14 @@ canvas{display:block;width:100%;height:100%}
     cam.position.set(cx, cyy, cz); cam.lookAt(P.x, P.y + 1, P.z);
     const t = now / 300; lavaMats.forEach((m, i) => m.color.setHSL(0.04 + 0.02 * Math.sin(t + i), 1, 0.5));
     if (fx) { fx.position.set(P.x, 0, P.z); if (fx.userData.th === 1) { const a = fx.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 3; if (y < 0) y += 30; a.setY(i, y); } a.needsUpdate = true; } }
+    if (rainFx) { rainFx.position.set(P.x, 0, P.z); const a = rainFx.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 18; if (y < 0) y += 30; a.setY(i, y); } a.needsUpdate = true; }
     renderer.render(scene, cam);
   }
   requestAnimationFrame(loop);
 
   addEventListener('message', e => {
     const d = e.data || {}; if (d.type !== 'sablox-map-load' || !d.map || !Array.isArray(d.map.cells) || d.map.cells.length !== N * N) return;
-    if (d.avatar) SBX.setAvatar(d.avatar); title = d.title || ''; mode = d.mode || 'play'; $('title').textContent = (mode === 'test' ? '🧪 ' : '') + title; P.yaw = 0.8; build(d.map); running = true;
+    if (d.avatar) SBX.setAvatar(d.avatar); title = d.title || ''; mode = d.mode || 'play'; $('title').textContent = (mode === 'test' ? '🧪 ' : '') + title + (d.map.from ? ' (원작 ' + String(d.map.from).slice(0, 16) + ')' : ''); P.yaw = 0.8; build(d.map); running = true;
   });
   // 관리자: 🛠️ 관리자 버튼을 처음부터 보여요 (기본은 빈 곳을 두 번 눌러야 나타나요)
   addEventListener('message', e => { const d = e.data || {}; if (d.type === 'sablox-init' && d.user && d.user.isAdmin === true) setTimeout(() => { const b = document.getElementById('sbxa-btn'); if (b) b.style.display = 'block'; }, 80); });
