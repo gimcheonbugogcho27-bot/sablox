@@ -166,6 +166,8 @@
           <button id="av-unequip" type="button" class="ghost">🧹 종류별 해제</button>
           <label class="ghost" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:12px">📏 키 <select id="av-size" style="padding:4px;border-radius:8px"><option value="0.8">아주 작게</option><option value="0.9">작게</option><option value="1">보통</option><option value="1.1">크게</option><option value="1.2">아주 크게</option></select></label>
           <label class="ghost" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:12px">🎨 배경 <input id="av-bg" type="color" style="width:28px;height:24px;border:0;padding:0;background:none;cursor:pointer"></label>
+          <button id="av-photo" type="button" class="ghost">📸 사진 저장</button>
+          <button id="av-looks-btn" type="button" class="ghost">👥 친구 코디</button>
           <button id="av-save" type="button">저장</button>
         </div>
         <div id="av-presets" class="av-presets"></div>
@@ -214,6 +216,7 @@
       <div id="more-menu" class="hidden">
         <button id="btn-respawn" title="리스폰" aria-label="리스폰">🔄 리스폰</button>
         <button id="btn-game-av" title="아바타 바꾸기" aria-label="아바타 바꾸기">👕 아바타 바꾸기</button>
+        <button id="btn-emote" title="감정 표현" aria-label="감정 표현">😄 감정 표현</button>
         <button id="btn-help" title="조작법" aria-label="조작법">❔ 조작법</button>
         <button id="btn-ad" class="hidden" title="SABLOX 소개 영상을 끝까지 보고 보상 받기" aria-label="SABLOX 소개 영상을 끝까지 보고 보상 받기">📺 소개 영상 보고 보상 받기</button>
         <button id="btn-invite" class="hidden" title="친구 초대 링크" aria-label="친구 초대 링크">🔗 친구 초대 링크</button>
@@ -233,7 +236,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/config.js"></script>
   <script src="/js/relay.js?v=1"></script>
-  <script src="/js/avatar-items.js?v=9"></script>
+  <script src="/js/avatar-items.js?v=10"></script>
   <script src="/js/season.js?v=6"></script>
   <script src="/js/i18n.js?v=5"></script>
   <script src="/js/live.js?v=14"></script>
@@ -244,7 +247,7 @@
   <script src="/js/contest.js?v=2"></script>
   <script src="/js/mapmaker.js?v=4"></script>
   <script src="/js/market.js?v=1"></script>
-  <script src="/js/app.js?v=153"></script>
+  <script src="/js/app.js?v=154"></script>
 <div id="cold-msg" style="display:none;position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100050;background:#1e2340;border:1px solid #3a4270;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;max-width:90vw;text-align:center;box-sizing:border-box">서버를 깨우는 중이에요. 처음 접속은 30초쯤 걸릴 수 있어요 ⏳</div>
 <script>(function(){var t0=Date.now(),m=document.getElementById('cold-msg');var iv=setInterval(function(){var g=document.getElementById('game-list');var ok=g&&g.children.length>0;if(ok){m.style.display='none';clearInterval(iv);return}if(Date.now()-t0>6000)m.style.display='block';if(Date.now()-t0>30000)m.textContent='아직 연결 중이에요. 잠시 뒤 새로고침(🔄)해 주세요.';if(Date.now()-t0>120000)clearInterval(iv)},1000)})();</script>
 </body>

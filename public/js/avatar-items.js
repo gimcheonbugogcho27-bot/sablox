@@ -620,6 +620,49 @@
   HAND.push(SD('사탕 지팡이', 'rare', pal([['빨강', '#d7263d'], ['초록', '#1f9d55']]), () => [[.1, 1.1, .1, 0, .55, 0, '#ffffff'], [.11, .12, .11, 0, .15, 0, 'm'], [.11, .12, .11, 0, .4, 0, 'm'], [.11, .12, .11, 0, .65, 0, 'm'], [.11, .12, .11, 0, .9, 0, 'm'], [.32, .1, .1, .11, 1.14, 0, '#ffffff'], [.1, .24, .1, .26, 1.04, 0, 'm']]));
   AURA.push(SD('눈송이 오라', 'legend', PAL.ice, c => [].concat(orbit(6, .95, .25, .16, 'oct', () => 'w', 1.2, { e: 1.4, an: 'twinkle' }, .6), orbit(5, .8, -.45, .12, 'sph', () => 'm', -1.6, { e: 1.6 }, .4))));
 
+  /* ---------- 🐾 따라다니는 펫 (모두 무료) ---------- */
+  const petPal = pal([['갈색', '#b7791f'], ['하양', '#f1f5f9'], ['검정', '#334155'], ['분홍', '#f9a8d4'], ['하늘', '#7dd3fc'], ['노랑', '#facc15']]);
+  const PX = 1.15, PY = -1.3; // 캐릭터 옆 바닥
+  const eyes = (y, z) => [[.06, .07, .03, PX - .09, y, z, '#111827'], [.06, .07, .03, PX + .09, y, z, '#111827']];
+  const feet = () => [[.1, .14, .1, PX - .13, PY - .18, .1, 'm'], [.1, .14, .1, PX + .13, PY - .18, .1, 'm'], [.1, .14, .1, PX - .13, PY - .18, -.18, 'm'], [.1, .14, .1, PX + .13, PY - .18, -.18, 'm']];
+  const PET = [
+    ['강아지', () => [...feet(), [.38, .28, .46, PX, PY, -.05, 'm'], [.36, .34, .32, PX, PY + .28, .2, 'm'], [.1, .24, .12, PX - .22, PY + .28, .18, '#5b3a1a'], [.1, .24, .12, PX + .22, PY + .28, .18, '#5b3a1a'], [.14, .1, .1, PX, PY + .2, .4, '#1f2937'], [.08, .24, .08, PX, PY + .2, -.32, 'm'], ...eyes(PY + .34, .37)]],
+    ['고양이', () => [...feet(), [.34, .28, .44, PX, PY, -.05, 'm'], [.36, .3, .3, PX, PY + .28, .2, 'm'], [.12, .14, .08, PX - .12, PY + .49, .2, 'm', { s: 'pyr' }], [.12, .14, .08, PX + .12, PY + .49, .2, 'm', { s: 'pyr' }], [.06, .42, .06, PX, PY + .28, -.3, 'm'], ...eyes(PY + .32, .36)]],
+    ['토끼', () => [...feet(), [.34, .3, .36, PX, PY, -.03, 'm'], [.34, .3, .3, PX, PY + .28, .14, 'm'], [.09, .42, .07, PX - .09, PY + .62, .12, 'm'], [.09, .42, .07, PX + .09, PY + .62, .12, 'm'], [.16, .16, .16, PX, PY + .05, -.25, '#ffffff', { s: 'sph' }], ...eyes(PY + .32, .3)]],
+    ['병아리', () => [[.06, .14, .06, PX - .1, PY - .2, 0, '#f97316'], [.06, .14, .06, PX + .1, PY - .2, 0, '#f97316'], [.42, .42, .42, PX, PY + .05, 0, 'm', { s: 'sph' }], [.14, .08, .14, PX, PY + .02, .24, '#f97316'], ...eyes(PY + .12, .2)]],
+    ['아기 용', () => [...feet(), [.36, .32, .44, PX, PY, -.05, 'm'], [.34, .3, .34, PX, PY + .3, .18, 'm'], [.06, .18, .06, PX - .1, PY + .52, .14, '#fef3c7', { s: 'cone' }], [.06, .18, .06, PX + .1, PY + .52, .14, '#fef3c7', { s: 'cone' }], [.34, .2, .04, PX - .34, PY + .18, -.1, '#fca5a5'], [.34, .2, .04, PX + .34, PY + .18, -.1, '#fca5a5'], [.1, .1, .3, PX, PY - .02, -.4, 'm'], ...eyes(PY + .36, .36)]],
+    ['로봇', () => [[.4, .34, .34, PX, PY, 0, 'm'], [.34, .26, .28, PX, PY + .34, 0, '#cbd5e1'], [.04, .16, .04, PX, PY + .55, 0, '#64748b'], [.09, .09, .09, PX, PY + .66, 0, '#ef4444', { s: 'sph', e: 1 }], [.22, .07, .03, PX, PY + .36, .15, '#22d3ee', { e: 1.2 }], [.12, .12, .2, PX - .14, PY - .22, 0, '#475569'], [.12, .12, .2, PX + .14, PY - .22, 0, '#475569']]]
+  ].map((p, i) => ({ name: p[0], boxes: p[1], price: 0, tier: '', i }));
+
+  /* ---------- 🏃 움직임과 감정 표현 ---------- */
+  const WALKS = [['basic', '기본'], ['bounce', '통통'], ['march', '행진'], ['ninja', '닌자'], ['zombie', '좀비']];
+  const JUMPS = [['basic', '기본'], ['star', '별 점프'], ['spin', '빙글'], ['hero', '슈퍼히어로']];
+  const EMOTES = [['wave', '👋 인사'], ['dance', '💃 춤'], ['cheer', '🙌 만세'], ['bow', '🙇 꾸벅']];
+  /** 시간 t(초), 걷는 세기 speed(0~1), 공중 여부에 따른 팔다리 각도 [x, z] 와 몸 움직임 */
+  function pose(o) {
+    const t = o.t || 0, p = { legL: [0, 0], legR: [0, 0], armL: [0, 0], armR: [0, 0], y: 0, ry: 0, rx: 0, rz: 0 };
+    const e = o.emote;
+    if (e === 'wave') { p.armR = [0, 2.6 + Math.sin(t * 9) * .35]; }
+    else if (e === 'dance') { const s = Math.sin(t * 8); p.armL = [0, -1.6 - s]; p.armR = [0, 1.6 - s]; p.legL = [0, Math.min(0, s) * .4]; p.legR = [0, Math.max(0, s) * .4]; p.y = Math.abs(s) * .12; p.ry = Math.sin(t * 4) * .5; }
+    else if (e === 'cheer') { p.armL = [0, -2.7]; p.armR = [0, 2.7]; p.y = Math.abs(Math.sin(t * 6)) * .25; }
+    else if (e === 'bow') { p.rx = Math.sin(((t % 1.5) / 1.5) * Math.PI) * .6; }
+    else if (o.air) {
+      const j = o.jump || 'basic';
+      if (j === 'star') { p.armL = [0, -2.2]; p.armR = [0, 2.2]; p.legL = [0, -.6]; p.legR = [0, .6]; }
+      else if (j === 'spin') { p.ry = (t * 10) % (Math.PI * 2); p.armL = [0, -1.4]; p.armR = [0, 1.4]; }
+      else if (j === 'hero') { p.armR = [Math.PI, 0]; p.legL = [.5, 0]; }
+      else { p.armL = [-.6, -.3]; p.armR = [-.6, .3]; p.legL = [.35, 0]; p.legR = [-.35, 0]; }
+    } else if ((o.speed || 0) > .02) {
+      const w = o.walk || 'basic', k = Math.min(1, o.speed), s = Math.sin(t * (w === 'march' ? 9 : 11));
+      const leg = w === 'march' ? 1.25 : .9, arm = w === 'march' ? 1.5 : .9;
+      p.legL = [s * leg * k, 0]; p.legR = [-s * leg * k, 0]; p.armL = [-s * arm * k, 0]; p.armR = [s * arm * k, 0];
+      if (w === 'bounce') p.y = Math.abs(s) * .22 * k;
+      if (w === 'ninja') { p.armL = [.9 * k, -.25]; p.armR = [.9 * k, .25]; p.rx = .28 * k; }
+      if (w === 'zombie') { p.armL = [-1.5, 0]; p.armR = [-1.5, 0]; p.legL = [s * .45 * k, 0]; p.legR = [-s * .45 * k, 0]; p.rz = Math.sin(t * 4) * .12 * k; }
+    }
+    return p;
+  }
+
   /* ---------- 카테고리 표 ---------- */
   const hatC = pick('red', 'yellow', 'green', 'blue', 'pink', 'black');
   const faceC = pick('black', 'red', 'blue', 'pink', 'green', 'gold');
@@ -640,7 +683,8 @@
     { key: 'back', label: '등', icon: '🪽', designs: BACKI, colors: backC },
     { key: 'hand', label: '손', icon: '⚔️', designs: HAND, colors: handC },
     { key: 'neck', label: '목', icon: '🧣', designs: NECK, colors: neckC },
-    { key: 'aura', label: '오라', icon: '✨', designs: AURA, colors: auraC }
+    { key: 'aura', label: '오라', icon: '✨', designs: AURA, colors: auraC },
+    { key: 'pet', label: '펫', icon: '🐾', designs: PET, colors: petPal }
   ];
   const BY = {}; CATS.forEach(c => { BY[c.key] = c; });
   const KEYS = CATS.map(c => c.key);
@@ -669,6 +713,8 @@
     out.hairHex = typeof cfg.hairHex === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.hairHex) ? cfg.hairHex : null; /* 머리색 자유 선택 (23번) */
     out.bg = typeof cfg.bg === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.bg) ? cfg.bg : null; /* 아바타 배경색 (17번) */
     out.skin = SKINS.includes(cfg.skin) ? cfg.skin : (typeof cfg.skin === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.skin) ? cfg.skin : null);
+    out.walk = WALKS.some(w => w[0] === cfg.walk) ? cfg.walk : 'basic';
+    out.jump = JUMPS.some(j => j[0] === cfg.jump) ? cfg.jump : 'basic';
     return out;
   }
   function randomItem(k, owned) {
@@ -877,7 +923,7 @@
     const Bd = rig.body;
     if (Bd) {
       const ctx = { hh: Bd.hh, dd: Bd.dd };
-      ['back', 'neck', 'aura'].forEach(k => { if (it[k]) st.groups.push(addBoxes(THREE, Bd.parent, it[k].design.boxes(ctx), it[k].hex, f, Bd.u, Bd.pos)); });
+      ['back', 'neck', 'aura', 'pet'].forEach(k => { if (it[k]) st.groups.push(addBoxes(THREE, Bd.parent, it[k].design.boxes(ctx), it[k].hex, f, Bd.u, Bd.pos)); });
     }
     if (it.hand && rig.hand) st.groups.push(addBoxes(THREE, rig.hand.parent, it.hand.design.boxes(), it.hand.hex, f, rig.hand.u, rig.hand.pos));
   }
@@ -899,7 +945,7 @@
       hand: { parent: g, pos: [.65, 1.05, .12], u: 1 },
       meshes: { skin: [head, armL, armR], torso: [torso], frontIdx: 4, armsFull: [armL, armR], legs: [legL, legR], hideHair: [h1, h2] }
     };
-    return { root: g, rig };
+    return { root: g, rig, limbs: { legL: [legL, 1.0, 1.0], legR: [legR, 1.0, 1.0], armL: [armL, 2.05, 1.0], armR: [armR, 2.05, 1.0] } };
   }
 
   /* ---------- 21번: 1월 눈·2월 벚꽃 시즌 아이템 (기간이 되면 사고, 끝나면 못 삽니다. 산 뒤에는 계속 사용) ---------- */
@@ -925,5 +971,5 @@
     D('뽀뽀', 'rare', EXC, () => [[.1, .1, .04, 0, 2.25, EZ, 'm', { s: 'sph' }], [.16, .03, .04, -.18, 2.52, EZ, '#1f2937'], [.16, .03, .04, .18, 2.52, EZ, '#1f2937']]),
     D('메롱', 'rare', pal([['혀 분홍', '#f472b6'], ['혀 빨강', '#f87171']]), () => [[.12, .16, .04, .05, 2.16, EZ, 'm'], [.16, .03, .04, -.18, 2.52, EZ, '#1f2937'], [.16, .03, .04, .18, 2.52, EZ, '#1f2937']])
   );
-  root.SABLOX_AV = { TIER_NAME, CATS, KEYS, SKINS, DEFAULT_SKIN, total, designTotal, parse, nameOf, idOf, colorsOf, designKey, normalize, randomItem, apply, makeFigure, shade, _draw: { TOP, BOT, SHOE } };
+  root.SABLOX_AV = { TIER_NAME, CATS, KEYS, SKINS, DEFAULT_SKIN, total, designTotal, parse, nameOf, idOf, colorsOf, designKey, normalize, randomItem, apply, makeFigure, shade, WALKS, JUMPS, EMOTES, pose, _draw: { TOP, BOT, SHOE } };
 })(typeof window !== 'undefined' ? window : globalThis);

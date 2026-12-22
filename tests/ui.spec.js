@@ -71,3 +71,19 @@ test('관리 탭에서 작업 기록을 불러온다', async ({ page }) => {
   await expect(page.locator('#sbx-admin-log')).toContainText('/who');
   expect(errors).toEqual([]);
 });
+
+test('아바타: 펫 탭, 움직임 탭, 친구 코디 좋아요', async ({ page }) => {
+  const errors = await open(page, false);
+  await rail(page, 'avatar').click();
+  await page.locator('#av-tabs button', { hasText: '펫' }).click();
+  await page.locator('#av-designs .av-card', { hasText: '강아지' }).click();
+  await expect(page.locator('#av-now')).toHaveText('갈색 강아지');
+  await page.locator('#av-tabs button', { hasText: '움직임' }).click();
+  await page.locator('#av-designs .av-card', { hasText: '닌자' }).click();
+  await expect(page.locator('#av-designs .av-card.on', { hasText: '닌자' })).toBeVisible();
+  await page.locator('#av-looks-btn').click();
+  await expect(page.locator('#lk-list')).toContainText('[반장] 친구1');
+  await page.locator('#lk-list button').click();
+  await expect(page.locator('#lk-list button')).toHaveText('❤️ 3');
+  expect(errors).toEqual([]);
+});

@@ -636,8 +636,12 @@
     ch.on('broadcast', { event: 's' }, ({ payload }) => {
       if (!payload || payload.id === me || !Array.isArray(payload.p)) return;
       const old = mpPeers[payload.id]; let av = old && old.av;
-      if (payload.av && typeof payload.av === 'object') { av = {}; Object.keys(payload.av).slice(0, 16).forEach(k => { const v = payload.av[k]; if (typeof v === 'string' && v.length <= 40) av[k] = v.replace(/[^\w.#-]/g, ''); else if (v === null) av[k] = null; }); }
-      mpPeers[payload.id] = { id: payload.id, name: String(payload.name || '').slice(0, 14), p: payload.p.slice(0, 4).map(Number), av, seen: Date.now() };
+      if (payload.av && typeof payload.av === 'object') { av = {}; Object.keys(payload.av).slice(0, 24).forEach(k => { const v = payload.av[k]; if (typeof v === 'string' && v.length <= 40) av[k] = v.replace(/[^\w.#-]/g, ''); else if (v === null) av[k] = null; }); }
+      mpPeers[payload.id] = { id: payload.id, name: String(payload.name || '').slice(0, 14), p: payload.p.slice(0, 4).map(Number), av, seen: Date.now(), t: String(payload.t || '').slice(0, 10), em: old && old.em };
+    });
+    ch.on('broadcast', { event: 'em' }, ({ payload }) => {
+      const q = payload && mpPeers[payload.id];
+      if (q && AV.EMOTES.some(e => e[0] === payload.e)) q.em = { e: payload.e, at: Date.now() };
     });
     ch.on('broadcast', { event: 'e' }, ({ payload }) => {
       if (!payload || payload.id === me || !payload.ev || typeof payload.ev !== 'object') return;
@@ -656,7 +660,7 @@
     clearInterval(mpTimer);
     mpTimer = setInterval(() => {
       const now = Date.now(), list = [];
-      for (const id in mpPeers) { if (now - mpPeers[id].seen > 5000) delete mpPeers[id]; else list.push(mpPeers[id]); }
+      for (const id in mpPeers) { if (now - mpPeers[id].seen > 5000) delete mpPeers[id]; else { const q = mpPeers[id]; if (q.em && now - q.em.at > 3000) q.em = null; list.push(q); } }
       try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-peers', peers: list }, '*'); } catch (e) { /* 무시 */ }
     }, 120);
   }
@@ -674,7 +678,7 @@
   function mpSend(d) {
     if (!mpCh || !user || !Array.isArray(d.p)) return;
     const now2 = Date.now();
-    try { mpCh.send({ type: 'broadcast', event: 's', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', p: d.p.slice(0, 4).map(v => Math.round(Number(v) * 20) / 20), av: (now2 - mpAvT > 4000 ? (mpAvT = now2, avatar) : undefined) } }); } catch (e) { /* 무시 */ }
+    try { mpCh.send({ type: 'broadcast', event: 's', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', p: d.p.slice(0, 4).map(v => Math.round(Number(v) * 20) / 20), t: (profile && profile.title) || undefined, av: (now2 - mpAvT > 4000 ? (mpAvT = now2, avatar) : undefined) } }); } catch (e) { /* 무시 */ }
   }
   /* ---------- 게임 상세 화면: 초록 '플레이' 버튼을 눌러야 입장해요 ---------- */
   let friendsCache = [], detailGame = null, detailTab = 'about';
@@ -2270,7 +2274,7 @@
     if ($('av-size')) $('av-size').value = String(avatar.size || 1);
     const tabs = $('av-tabs');
     tabs.innerHTML = '';
-    AV.CATS.concat([{ key: 'skin', label: '피부', icon: '🧑' }]).forEach(c => {
+    AV.CATS.concat([{ key: 'skin', label: '피부', icon: '🧑' }, { key: 'move', label: '움직임', icon: '🏃' }]).forEach(c => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'av-tab' + (c.key === tab ? ' on' : '');
@@ -2289,6 +2293,7 @@
   function renderPanel() {
     const colors = $('av-colors'), designs = $('av-designs');
     colors.innerHTML = ''; designs.innerHTML = '';
+    if (tab === 'move') return renderMove(designs);
     if (tab === 'skin') {
       $('av-now').textContent = avatar.skin ? '선택함' : '기본';
       AV.SKINS.forEach(hex => {
@@ -2351,6 +2356,98 @@
     });
   }
 
+  // 걷기·점프 모션 고르기와 감정 표현 미리보기
+  let demoEmote = null;
+  function renderMove(box) {
+    $('av-now').textContent = '걷기·점프 모션';
+    const head = txt => { const d = document.createElement('div'); d.textContent = txt; d.style.cssText = 'grid-column:1/-1;font-weight:900;margin-top:6px'; box.appendChild(d); };
+    const card = (label, on, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'av-card' + (on ? ' on' : ''); b.textContent = label; b.onclick = fn; box.appendChild(b); };
+    head('🚶 걷기 모션');
+    AV.WALKS.forEach(w => card(w[1], (avatar.walk || 'basic') === w[0], () => { avatar.walk = w[0]; demoEmote = null; renderPanel(); }));
+    head('🦘 점프 모션');
+    AV.JUMPS.forEach(j => card(j[1], (avatar.jump || 'basic') === j[0], () => { avatar.jump = j[0]; demoEmote = null; renderPanel(); }));
+    head('😄 감정 표현 (게임 안에서는 ☰ 메뉴에서 써요)');
+    AV.EMOTES.forEach(e => card(e[1], false, () => { demoEmote = { e: e[0], until: performance.now() + 3000 }; }));
+    const note = document.createElement('p'); note.style.cssText = 'grid-column:1/-1;font-size:13px;opacity:.8';
+    note.textContent = '모션은 여러 명 게임에서 친구들 화면에 보여요. 저장을 눌러야 적용돼요.'; box.appendChild(note);
+  }
+  function animatePreview() {
+    if (!pv.limbs) return;
+    const now = performance.now(), t = now / 1000, em = demoEmote && demoEmote.until > now ? demoEmote.e : null;
+    const show = tab === 'move', air = show && !em && t % 3 > 2.2;
+    const p = AV.pose({ t, emote: show ? em : null, air, speed: show && !air ? 1 : 0, walk: avatar.walk, jump: avatar.jump });
+    Object.keys(pv.limbs).forEach(k => {
+      const [mesh, top, len] = pv.limbs[k], x = p[k][0], z = p[k][1];
+      mesh.rotation.set(x, 0, z);
+      mesh.position.x = (k.endsWith('L') ? -1 : 1) * (k.startsWith('arm') ? .65 : .23) + Math.sin(z) * len / 2;
+      mesh.position.y = top - Math.cos(x) * Math.cos(z) * len / 2;
+      mesh.position.z = -Math.sin(x) * len / 2;
+    });
+    pv.root.position.y = p.y + (air ? Math.sin((t % 3 - 2.2) / .8 * Math.PI) * .7 : 0);
+    pv.root.rotation.x = p.rx; pv.root.rotation.z = p.rz;
+  }
+  // 아바타 사진 저장
+  function takePhoto() {
+    if (!pv) return msg('avatar-msg', '이 기기에서는 사진을 찍을 수 없어요.');
+    pv.renderer.render(pv.scene, pv.camera); // 그린 직후에 읽어야 빈 화면이 안 나와요
+    const src = pv.renderer.domElement, c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+    const g = c.getContext('2d'); g.fillStyle = avatar.bg || '#1e2340'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0);
+    g.fillStyle = '#fff'; g.font = '900 ' + Math.round(c.width / 18) + 'px sans-serif'; g.textAlign = 'center';
+    g.fillText(((profile && profile.title) ? '[' + profile.title + '] ' : '') + ((profile && profile.display_name) || 'SABLOX'), c.width / 2, c.height - c.width / 24);
+    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'SABLOX_avatar.png'; document.body.appendChild(a); a.click(); a.remove();
+    msg('avatar-msg', '📸 아바타 사진을 저장했어요.');
+  }
+  // 친구 코디 구경하고 좋아요 누르기
+  async function openFriendLooks() {
+    let box = $('av-looks'); if (box) box.remove();
+    box = document.createElement('div'); box.id = 'av-looks';
+    box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:70;padding:12px';
+    box.innerHTML = '<div style="background:#1e1b4b;border:1px solid #fff3;border-radius:16px;padding:16px;width:min(94vw,420px);max-height:86vh;overflow:auto;color:#fff"><div style="display:flex;justify-content:space-between;align-items:center"><b>👥 친구 코디</b><button id="lk-x" class="ghost">닫기</button></div><div id="lk-list" style="display:grid;gap:8px;margin-top:10px">불러오는 중…</div></div>';
+    document.body.appendChild(box);
+    box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+    box.querySelector('#lk-x').onclick = () => box.remove();
+    const list = box.querySelector('#lk-list');
+    const { data, error } = await sb.rpc('avatar_friend_looks');
+    if (error) { list.textContent = '불러오지 못했어요.'; return; }
+    list.innerHTML = '';
+    (data || []).forEach(u => {
+      const r = document.createElement('div'); r.style.cssText = 'display:flex;align-items:center;gap:10px;background:#0004;border-radius:12px;padding:8px';
+      const th = u.config && avatarThumb(u.config);
+      if (th) { const im = document.createElement('img'); im.src = th; im.alt = ''; im.style.cssText = 'width:64px;height:64px;border-radius:12px;background:#fff1'; r.appendChild(im); }
+      const n = document.createElement('div'); n.style.flex = '1';
+      n.textContent = (u.me ? '나 · ' : '') + (u.title ? '[' + u.title + '] ' : '') + (u.display_name || u.username);
+      const b = document.createElement('button'); b.className = 'ghost';
+      const paint = () => { b.textContent = (u.liked ? '❤️ ' : '🤍 ') + u.likes; };
+      paint(); b.disabled = !!u.me;
+      b.onclick = async () => {
+        b.disabled = true;
+        const res = await sb.rpc('avatar_like_toggle', { p_username: u.username });
+        b.disabled = false;
+        if (res.error) return;
+        u.liked = !!res.data; u.likes = Math.max(0, u.likes + (u.liked ? 1 : -1)); paint();
+      };
+      r.appendChild(n); r.appendChild(b); list.appendChild(r);
+    });
+    if (!data || !data.length) list.textContent = '아직 보여줄 코디가 없어요. 친구를 추가해 보세요.';
+  }
+  // 게임 안 감정 표현
+  function openEmotes() {
+    let box = $('game-em'); if (box) { box.remove(); return; }
+    box = document.createElement('div'); box.id = 'game-em';
+    box.style.cssText = 'position:fixed;left:50%;bottom:60px;transform:translateX(-50%);display:flex;gap:8px;background:#0f172ae6;border-radius:16px;padding:10px;z-index:70;white-space:nowrap';
+    AV.EMOTES.forEach(e => {
+      const b = document.createElement('button'); b.className = 'ghost'; b.textContent = e[1];
+      b.onclick = () => {
+        box.remove();
+        if (!mpCh || !user) return toast('여러 명이 함께하는 게임에서 쓸 수 있어요');
+        try { mpCh.send({ type: 'broadcast', event: 'em', payload: { id: user.id, e: e[0] } }); } catch (x) { /* 무시 */ }
+        toast(e[1] + ' 친구들에게 보여요');
+      };
+      box.appendChild(b);
+    });
+    hostEl().appendChild(box);
+  }
+
   function initPreview() {
     if (pv) return true;
     if (!window.THREE) return false;
@@ -2373,7 +2470,7 @@
       } catch (e) { /* 그림자 없이 진행 */ }
       const fig = AV.makeFigure(THREE);
       scene.add(fig.root);
-      pv = { renderer, scene, camera, root: fig.root, rig: fig.rig, drag: null, raf: 0 };
+      pv = { renderer, scene, camera, root: fig.root, rig: fig.rig, limbs: fig.limbs, drag: null, raf: 0 };
       canvas.addEventListener('pointerdown', e => { pv.drag = { x: e.clientX }; canvas.setPointerCapture(e.pointerId); });
       canvas.addEventListener('pointermove', e => { if (pv.drag) { pv.root.rotation.y += (e.clientX - pv.drag.x) * 0.012; pv.drag.x = e.clientX; } });
       const end = () => { pv.drag = null; };
@@ -2388,6 +2485,7 @@
     const pr = pv.renderer.getPixelRatio();
     if (c.width !== Math.round(w * pr) || c.height !== Math.round(h * pr)) { pv.renderer.setSize(w, h, false); pv.camera.aspect = w / h; pv.camera.updateProjectionMatrix(); }
     if (!pv.drag) pv.root.rotation.y += 0.008;
+    animatePreview();
     pv.renderer.render(pv.scene, pv.camera);
     pv.raf = requestAnimationFrame(previewLoop);
   }
@@ -2665,6 +2763,9 @@
     if ($('lg-eye')) $('lg-eye').onclick = () => { const p = $('lg-pass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('lg-eye').textContent = show ? '🙈' : '👁'; $('lg-eye').title = show ? '비밀번호 숨기기' : '비밀번호 보기'; $('lg-eye').setAttribute('aria-label', $('lg-eye').title); };
     $('btn-help').onclick = openGameHelp;
     $('btn-game-av').onclick = openGameAvatar;
+    $('btn-emote').onclick = openEmotes;
+    $('av-photo').onclick = takePhoto;
+    $('av-looks-btn').onclick = openFriendLooks;
     $('btn-replay').onclick = openReplays;
     /* 비밀번호 변경: 입력 칸을 가린 창에서 받음 */
     $('btn-pw').onclick = () => {

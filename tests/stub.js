@@ -7,6 +7,7 @@ export function stubScript({ admin }) {
     is_admin: ADMIN, admin_usernames: ADMIN ? ['tester'] : [], claim_daily: -1, online_count: 1,
     news_list: [{ id: 1, kind: 'news', title: { ko: '테스트 소식' }, body: { ko: '본문' }, starts_at: new Date(Date.now() - 1000).toISOString(), ends_at: null, pinned: false }],
     admin_cmd_list: [], friend_list: [],
+    avatar_friend_looks: [{ username: 'friend1', display_name: '친구1', title: '반장', config: {}, likes: 2, liked: false, me: false }], avatar_like_toggle: true,
     admin_action_log: [{ id: 1, actor: 'tester', action: '명령', detail: '/who', created_at: new Date().toISOString() }]
   };
   const q = table => {

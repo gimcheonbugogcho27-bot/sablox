@@ -36,8 +36,8 @@
     const c = document.createElement('canvas'); c.width = 256; c.height = 64;
     const g = c.getContext('2d');
     g.font = '900 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 7; g.strokeStyle = '#000c'; g.strokeText(txt, 128, 32);
-    g.fillStyle = '#fff'; g.fillText(txt, 128, 32);
+    g.lineWidth = 7; g.strokeStyle = '#000c'; g.strokeText(txt, 128, 32, 248);
+    g.fillStyle = '#fff'; g.fillText(txt, 128, 32, 248);
     const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthTest: false }));
     s.scale.set(2.6, .65, 1); s.renderOrder = 20;
     return s;
@@ -55,7 +55,7 @@
     const arms = [-.58, .58].map(x => { const a = new T.Mesh(armGeo, mat('#fcd34d')); a.position.set(x, 1.5, 0); g.add(a); return a; });
     const f = new T.Mesh(BOX, new T.MeshBasicMaterial({ color: '#111' })); f.scale.set(.3, .08, .02); f.position.set(0, 1.86, -.31); g.add(f);
     g.userData = { legL: legs[0], legR: legs[1], armL: arms[0], armR: arms[1], legs, arms, head, body, f };
-    const tag = label(name); tag.position.y = 2.7; g.add(tag);
+    const tag = label(name); tag.position.y = 2.7; g.add(tag); g.userData.tag = tag;
     return g;
   }
   /* 다른 사람이 꾸민 아바타를 그대로 입혀요 (플랫폼의 SABLOX_AV 모듈 사용) */
@@ -63,7 +63,7 @@
     if (window.SABLOX_AV) return cb();
     if (loadAV.q) { loadAV.q.push(cb); return; }
     loadAV.q = [cb];
-    const sc = document.createElement('script'); sc.src = '/js/avatar-items.js?v=6';
+    const sc = document.createElement('script'); sc.src = '/js/avatar-items.js?v=10';
     sc.onload = () => { const q = loadAV.q; loadAV.q = null; q.forEach(f => f()); };
     sc.onerror = () => { loadAV.q = null; };
     document.head.appendChild(sc);
@@ -110,6 +110,13 @@
       let q = peers[p.id];
       if (!q) { q = peers[p.id] = { g: mkGhost(String(p.name || '플레이어').slice(0, 12)), first: true, name: p.name }; root.add(q.g); }
       q.tx = p.p[0]; q.ty = p.p[1]; q.tz = p.p[2]; q.try = p.p[3]; q.seen = now;
+      q.em = p.em || null;
+      const tt = String(p.t || '');
+      if (q.title !== tt) { // 칭호가 있으면 이름표에 함께 표시
+        q.title = tt;
+        const nm = String(p.name || '플레이어').slice(0, 12), old = q.g.userData.tag, tag = label(tt ? '[' + tt + '] ' + nm : nm);
+        tag.position.y = 2.7; q.g.remove(old); q.g.add(tag); q.g.userData.tag = tag;
+      }
       if (p.av && typeof p.av === 'object') {
         const sg = JSON.stringify(p.av);
         if (q.avs !== sg) { q.avs = sg; q.av = p.av; loadAV(() => { if (peers[p.id] === q) dressGhost(q); }); }
@@ -150,12 +157,23 @@
     const k = 1 - Math.exp(-10 * dt);
     for (const id in peers) {
       const q = peers[id], g = q.g;
+      g.position.y -= q.bob || 0; g.rotation.y -= q.spin || 0; q.bob = 0; q.spin = 0;
       const ox = g.position.x, oz = g.position.z;
       g.position.x += (q.tx - g.position.x) * k; g.position.y += (q.ty - g.position.y) * k; g.position.z += (q.tz - g.position.z) * k;
       let da = q.try - g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); g.rotation.y += da * k;
       const sp = Math.hypot(g.position.x - ox, g.position.z - oz) / Math.max(dt, .001);
-      const sw = Math.sin(now / 90) * Math.min(1, sp / 6) * .9, u = g.userData;
-      u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.armL.rotation.x = -sw; u.armR.rotation.x = sw;
+      const u = g.userData, av = q.av || {};
+      if (window.SABLOX_AV && SABLOX_AV.pose) {
+        const air = Math.abs(q.ty - g.position.y) > .25;
+        const p = SABLOX_AV.pose({ t: now / 1000, speed: sp / 6, air, emote: q.em && q.em.e, walk: av.walk, jump: av.jump });
+        ['legL', 'legR', 'armL', 'armR'].forEach(n => u[n].rotation.set(p[n][0], 0, p[n][1]));
+        g.position.y += p.y; q.bob = p.y;
+        g.rotation.y += p.ry; q.spin = p.ry;
+        g.rotation.x = p.rx; g.rotation.z = p.rz;
+      } else {
+        const sw = Math.sin(now / 90) * Math.min(1, sp / 6) * .9;
+        u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.armL.rotation.x = -sw; u.armR.rotation.x = sw;
+      }
     }
   })(performance.now());
   try { parent.postMessage({ type: 'sablox-mp-hello', game }, '*'); } catch (e) { /* 무시 */ }
