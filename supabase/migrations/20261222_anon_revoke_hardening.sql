@@ -1,5 +1,5 @@
--- 보안 강화 (아직 적용 전): 로그인이 필요한 함수와 트리거 함수를 anon(비로그인) 역할에서 실행하지 못하게 합니다.
--- 로그인한 사용자(authenticated)의 권한은 그대로 둡니다. 적용 후 이 주석을 바꿔 주세요.
+-- 보안 강화 (적용 완료: 2026-12-22, Supabase aaqwdvtvrlgvvdnffibr).
+-- 로그인한 사용자(authenticated)의 권한은 그대로 둡니다.
 do $$
 declare
   f text;

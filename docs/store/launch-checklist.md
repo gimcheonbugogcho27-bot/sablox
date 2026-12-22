@@ -17,7 +17,7 @@
 
 ## C. 보안 (Supabase)
 - ✅ 보안 점검(Advisors) 실행: 경고 4종 확인
-- 🟡 `supabase/migrations/20261222_anon_revoke_hardening.sql` 준비됨: 비로그인 역할이 로그인 필요 함수와 트리거 함수를 실행하지 못하게 함 (미적용, 승인 필요)
+- ✅ `20261222_anon_revoke_hardening.sql` 적용: 비로그인 역할이 로그인 필요 함수와 트리거 함수를 실행하지 못함 (확인 완료). 회원가입이 정상인지 한 번 확인할 것
 - ⚠️ `admin_autofriend` 트리거: 새 가입자를 특정 계정과 자동으로 친구로 맺는 코드가 DB에 하드코딩되어 있음. 출시 전 유지할지 결정 필요 (개인정보처리방침과 맞아야 함)
 - 👤 Auth 설정에서 "Leaked password protection"(유출 비밀번호 차단) 켜기 (Supabase 대시보드 → Authentication → Passwords)
 - ℹ️ RLS 정책 없는 테이블 77개(INFO): 클라이언트는 함수로만 접근하므로 설계상 허용. 단 공유 DB의 다른 앱 테이블 포함
