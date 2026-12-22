@@ -62,3 +62,24 @@ test('맵 플레이: 문은 막고, 열쇠를 모으면 열리고, 버튼은 블
   expect(out.afterButton).toBeGreaterThan(-3);
   expect(errors).toEqual([]);
 });
+
+test('관전: 카메라가 친구를 따라간다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route(/three\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: THREE_JS }));
+  const html = body => ({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><body style="margin:0">' + body + '</body>' });
+  await page.route(/\/__watch\.html/, r => r.fulfill(html('<iframe src="/__frame.html" style="width:800px;height:500px;border:0"></iframe>')));
+  await page.route(/\/__frame\.html/, r => r.fulfill(html('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="/js/mp.js"></script>')));
+  await page.goto(base + '/__watch.html');
+  await expect.poll(() => page.frames().some(f => f.url().includes('__frame'))).toBe(true);
+  const frame = page.frames().find(f => f.url().includes('__frame'));
+  await frame.waitForLoadState();
+  await frame.evaluate(() => {
+    const r = new THREE.WebGLRenderer(); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+    const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+    window.__cam = cam; (function draw() { r.render(scene, cam); requestAnimationFrame(draw); })();
+  });
+  await page.evaluate(() => document.querySelector('iframe').contentWindow.postMessage({ type: 'sablox-mp-peers', watch: true, peers: [{ id: 'x', name: '친구', p: [10, 0, 20, 0] }] }, '*'));
+  await expect.poll(() => frame.evaluate(() => window.__cam.position.toArray())).toEqual([10, 4.5, 27]);
+  expect(errors).toEqual([]);
+});

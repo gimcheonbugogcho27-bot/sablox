@@ -127,7 +127,7 @@
     const seen = new Set(); let n = 0;
     document.querySelectorAll('#lobby button, #season-bar button, #acct-body button').forEach(orig => {
       if (!orig.isConnected) return;
-      if (orig.closest('#game-list, #news-box, #fr-strip, #friends-box, #sbx-side, #sbx-home, .sbx-scr')) return;
+      if (orig.closest('#game-list, #dv-bar, #news-box, #fr-strip, #friends-box, #sbx-side, #sbx-home, .sbx-scr')) return;
       if (orig.classList.contains('game-card') || orig.classList.contains('gtag') || orig.classList.contains('hidden')) return;
       if (orig.id && FEAT_SKIP.test(orig.id)) return;
       if (orig.id && (ELSEWHERE.has(orig.id) || ADMIN_TOOLS.some(t => t[0] === orig.id))) return; /* 다른 탭에 있는 기능은 빼요 */

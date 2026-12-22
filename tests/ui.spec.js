@@ -87,3 +87,33 @@ test('아바타: 펫 탭, 움직임 탭, 친구 코디 좋아요', async ({ page
   await expect(page.locator('#lk-list button')).toHaveText('❤️ 3');
   expect(errors).toEqual([]);
 });
+
+test('게임 탭: 거르기, 이주의 게임, 상세의 좋아요·순위, 미션', async ({ page }) => {
+  const errors = await open(page, false);
+  await rail(page, 'games').click();
+  await expect(page.locator('#dv-bar')).toBeVisible();
+  await expect(page.locator('.game-card[data-key="chess"] .dv-tags')).toContainText('이주의 게임');
+  await page.locator('#dv-bar button[data-f="fav"]').click();
+  await expect(page.locator('.game-card:visible')).toHaveCount(1);
+  await page.locator('#dv-bar button[data-f="all"]').click();
+  await page.locator('#dv-bar button[data-a="me"]').click();
+  await expect(page.locator('#dv-box')).toContainText('레벨');
+  await page.locator('#dv-x').click();
+  await page.locator('.game-card[data-key="chess"]').click();
+  await page.locator('#dv-detail button[data-x="up"]').click();
+  await expect(page.locator('#dv-detail button[data-x="up"]')).toHaveText('👍 4');
+  await page.locator('#dv-detail button[data-x="rank"]').click();
+  await expect(page.locator('#dv-rank')).toContainText('1위');
+  expect(errors).toEqual([]);
+});
+
+test('연습 모드는 플레이 기록을 남기지 않는다', async ({ page }) => {
+  const errors = await open(page, false);
+  await rail(page, 'games').click();
+  await page.locator('.game-card[data-key="chess"]').click();
+  await page.locator('#dv-detail button[data-x="solo"]').click();
+  await expect(page.locator('#game')).toBeVisible();
+  const calls = await page.evaluate(() => window.__rpcCalls.map(c => c[0]));
+  expect(calls).not.toContain('log_play');
+  expect(errors).toEqual([]);
+});

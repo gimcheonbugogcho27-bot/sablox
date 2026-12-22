@@ -6,6 +6,8 @@ export function stubScript({ admin }) {
   const rpcData = {
     is_admin: ADMIN, admin_usernames: ADMIN ? ['tester'] : [], claim_daily: -1, online_count: 1,
     news_list: [{ id: 1, kind: 'news', title: { ko: '테스트 소식' }, body: { ko: '본문' }, starts_at: new Date(Date.now() - 1000).toISOString(), ends_at: null, pinned: false }],
+    discover_stats: { week: { chess: 5, speed: 2 }, now: { chess: 1 }, likes: { chess: [3, 0] }, mine: { speed: { fav: true, vote: 0 } }, plays: { speed: { days: 3, last: '2026-01-01T00:00:00Z' } }, recentdays: [['2026-01-01', 'speed']], today: '2026-01-01' },
+    game_rank: [{ name: '테스터', days: 3, plays: 4, me: true }],
     admin_cmd_list: [], friend_list: [],
     avatar_friend_looks: [{ username: 'friend1', display_name: '친구1', title: '반장', config: {}, likes: 2, liked: false, me: false }], avatar_like_toggle: true,
     admin_action_log: [{ id: 1, actor: 'tester', action: '명령', detail: '/who', created_at: new Date().toISOString() }]

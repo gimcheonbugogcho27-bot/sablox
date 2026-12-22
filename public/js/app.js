@@ -595,7 +595,7 @@
     try { const { data } = await sb.rpc('sd_ban_status'); if (data > 0) { toast('🚫 관리자에 의해 스피드 드로우 이용이 정지됐어요 (' + data + '분 남음)'); if (curGame === 'speeddraw') leaveGame(); return true; } } catch (e) { /* 무시 */ }
     return false;
   }
-  function pingPresence() { if (curGame === 'speeddraw') sdBanCheck(); if (user && curGame) sb.rpc('set_presence', { p_game: curGame, p_room: curRoom() + (curGame === 'speeddraw' && mpInst > 1 ? '~' + mpInst : '') }).then(() => {}, () => {}); }
+  function pingPresence() { if (playFlags.practice || playFlags.spectate) return; if (user && curGame) { try { localStorage.setItem('sbx_session_' + user.id, JSON.stringify({ game: curGame, room: curRoom(), at: Date.now() })); } catch (e) { /* 저장 불가 */ } } if (curGame === 'speeddraw') sdBanCheck(); if (user && curGame) sb.rpc('set_presence', { p_game: curGame, p_room: curRoom() + (curGame === 'speeddraw' && mpInst > 1 ? '~' + mpInst : '') }).then(() => {}, () => {}); }
   function startPresence() { clearInterval(presT); pingPresence(); presT = setInterval(pingPresence, 20000); }
   function stopPresence() { mpStop(); clearInterval(presT); presT = null; if (user) sb.rpc('set_presence', { p_game: null, p_room: '' }).then(() => {}, () => {}); }
 
@@ -624,6 +624,7 @@
   }
   function mpStart() {
     mpStop();
+    if (playFlags.practice) return; // 연습은 혼자 해요
     if (!user || !sb || !curGame || curGame === 'blockblast' || curGame === 'egg' || curGame === 'snow') return; // snow는 자체 방 코드 서버 사용
     mpJoin(mpWant > 0 ? mpWant : 1); mpWant = 1;
     if (curGame === 'speeddraw') gJoin();
@@ -661,7 +662,7 @@
     mpTimer = setInterval(() => {
       const now = Date.now(), list = [];
       for (const id in mpPeers) { if (now - mpPeers[id].seen > 5000) delete mpPeers[id]; else { const q = mpPeers[id]; if (q.em && now - q.em.at > 3000) q.em = null; list.push(q); } }
-      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-peers', peers: list }, '*'); } catch (e) { /* 무시 */ }
+      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-peers', peers: list, watch: playFlags.spectate || undefined }, '*'); } catch (e) { /* 무시 */ }
     }, 120);
   }
   function mpEvent(d) {
@@ -676,7 +677,7 @@
   }
   let mpAvT = 0;
   function mpSend(d) {
-    if (!mpCh || !user || !Array.isArray(d.p)) return;
+    if (!mpCh || !user || !Array.isArray(d.p) || playFlags.spectate) return;
     const now2 = Date.now();
     try { mpCh.send({ type: 'broadcast', event: 's', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', p: d.p.slice(0, 4).map(v => Math.round(Number(v) * 20) / 20), t: (profile && profile.title) || undefined, av: (now2 - mpAvT > 4000 ? (mpAvT = now2, avatar) : undefined) } }); } catch (e) { /* 무시 */ }
   }
@@ -795,12 +796,15 @@
   /* 게임별 실행 횟수 (이 기기 기준, 추천·정렬에 씀) */
   function playCounts() { try { return JSON.parse(localStorage.getItem('sablox_plays') || '{}'); } catch (e) { return {}; } }
   function countPlay(key) { try { const c = playCounts(); c[key] = (c[key] || 0) + 1; localStorage.setItem('sablox_plays', JSON.stringify(c)); } catch (e) { /* 무시 */ } }
+  // 연습(혼자·기록 안 함)과 관전(내 위치를 보내지 않음)
+  let playFlags = {}, nextFlags = null;
   async function launch(g, room, replayId) {
     if (!g || !g.key) return;
     if (isGameLocked(g.key)) { toast('🔒 선생님이 잠근 게임이에요'); return; }
-    countPlay(g.key);
+    playFlags = nextFlags || {}; nextFlags = null;
+    if (!playFlags.practice && !playFlags.spectate) countPlay(g.key);
     privRoom = (typeof room === 'string' && room.indexOf('PS-') === 0) ? room : '';
-    if (user && sb) sb.rpc('log_play', { p_game: g.key }).then(() => {}, () => {});
+    if (user && sb && !playFlags.practice && !playFlags.spectate) sb.rpc('log_play', { p_game: g.key }).then(() => {}, () => {});
     if (g.key === 'speeddraw' && user) { try { const { data } = await Promise.race([sb.rpc('sd_ban_status'), new Promise(r => setTimeout(() => r({ data: 0 }), 2500))]); if (data > 0) { toast('🚫 스피드 드로우 이용이 정지된 상태예요 (' + data + '분 남음)'); return; } } catch (e) { /* 무시: 확인이 늦어도 게임은 바로 열어요 */ } }
     if (g.key === 'egg' && typeof room === 'string') { try { localStorage.setItem('egg_room', room); } catch (e) { /* ignore */ } }
     curGame = g.key;
@@ -3291,7 +3295,7 @@
     sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { storage: authStore } });
     try { if ($('lg-keep')) $('lg-keep').checked = autoOn(); } catch (e) { /* 무시 */ }
     if (cfg.relay && window.SABLOX_RELAY_API) window.SABLOX_RELAY_API.install(sb); // 교실 중계 서버로 접속한 경우 멀티플레이는 중계 서버를 사용
-    window.SABLOX_CORE = { runAdminCmd: t => runAdminCmd(t, { style: {}, set textContent(v) { if (v) toast(String(v)); } }, () => {}), isAdmin: () => isAdmin(), avatar: () => avatar, sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } }, teleportAll: k => { if (!isAdmin() || !user) return false; const g = GAMES.find(x => x.key === k); if (!g) return false; scEnsure(); if (scChan) scChan.send({ type: 'broadcast', event: 'bring', payload: { all: true, from: user.id, game: g.key, room: '' } }); if (curGame) leaveGame(); launch(g); return true; } };
+    window.SABLOX_CORE = { updates: () => UPDATES, launchWith: (g, f) => { nextFlags = f; launch(g); }, spectate: u => { const g = GAMES.find(x => x.key === u.game); if (!g) return; nextFlags = { spectate: u.username }; joinFriend(u).then(() => toast('👀 ' + (u.display_name || u.username) + ' 친구를 따라가며 봐요')); }, runAdminCmd: t => runAdminCmd(t, { style: {}, set textContent(v) { if (v) toast(String(v)); } }, () => {}), isAdmin: () => isAdmin(), avatar: () => avatar, sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } }, teleportAll: k => { if (!isAdmin() || !user) return false; const g = GAMES.find(x => x.key === k); if (!g) return false; scEnsure(); if (scChan) scChan.send({ type: 'broadcast', event: 'bring', payload: { all: true, from: user.id, game: g.key, room: '' } }); if (curGame) leaveGame(); launch(g); return true; } };
     bindEvents();
     start();
   }

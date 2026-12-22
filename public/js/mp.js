@@ -9,6 +9,7 @@
   const game = (location.pathname.match(/\/games\/([^./]+)/) || [])[1] || '';
   let main = null;            // { scene, camera, w }
   const peers = {};           // id -> { g, tx,ty,tz,try, name, seen, px,pz }
+  let watch = false;
   let count = 1;
 
   /* 그려지는 큰 화면(장면·카메라)을 알아내요 */
@@ -20,7 +21,7 @@
       r.render = function (scene, camera) {
         try {
           const el = r.domElement;
-          if (el && el.clientWidth > innerWidth * .6 && scene && scene.isScene && camera) main = { scene, camera };
+          if (el && el.clientWidth > innerWidth * .6 && scene && scene.isScene && camera) { main = { scene, camera }; watchCam(camera); }
         } catch (e) { /* 무시 */ }
         return o.apply(r, arguments);
       };
@@ -101,6 +102,7 @@
     if (e.source !== parent) return;
     const d = e.data || {};
     if (d.type !== 'sablox-mp-peers') return;
+    watch = !!d.watch;
     count = (d.peers ? d.peers.length : 0) + 1;
     chip.textContent = '👥 ' + count + '명 접속 중';
     const now = performance.now(), seen = {};
@@ -125,6 +127,17 @@
     }
     for (const id in peers) if (!seen[id]) { root.remove(peers[id].g); delete peers[id]; }
   });
+
+  // 관전: 카메라를 친구 뒤로 옮겨요
+  function watchCam(camera) {
+    if (!watch) return;
+    for (const id in peers) {
+      const q = peers[id], p = q.g.position;
+      camera.position.set(p.x + Math.sin(q.g.rotation.y) * 7, p.y + 4.5, p.z + Math.cos(q.g.rotation.y) * 7);
+      camera.lookAt(p.x, p.y + 1.5, p.z); camera.updateMatrixWorld();
+      return;
+    }
+  }
 
   /* 내 위치 보내기 */
   let lastSent = '', lastT = 0;
