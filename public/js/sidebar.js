@@ -93,6 +93,7 @@
 
   function renderAccount() {
     const s = $('sbx-scr-account'); if (!s) return;
+    setTimeout(loadInfo, 0);
     const p = (core() && core().profile && core().profile()) || {};
     const uname = p.username || '-', nick = p.display_name || p.username || '-';
     s.innerHTML =
@@ -100,9 +101,9 @@
       '<section class="sbx-box"><div class="sbx-box-h">프로필</div>' +
       '<div class="sbx-row"><span>🆔 계정 아이디</span><b>@' + esc(uname) + '</b></div>' +
       '<div class="sbx-row"><span>🙂 닉네임</span><b>' + esc(nick) + '</b></div>' +
-      '<div class="sbx-row"><span>📍 위치</span><small>준비 중 (개인정보 처리방침 반영 후)</small></div>' +
-      '<div class="sbx-row"><span>🌏 국가</span><small>준비 중 (개인정보 처리방침 반영 후)</small></div>' +
-      '<div class="sbx-row"><span>🎂 나이</span><small>준비 중 (개인정보 처리방침 반영 후)</small></div>' +
+      '<div class="sbx-row"><span>📍 지역</span><small id="sbx-v-region">불러오는 중</small></div>' +
+      '<div class="sbx-row"><span>🌏 국가</span><small id="sbx-v-country">불러오는 중</small></div>' +
+      '<div class="sbx-row"><span>🎂 연령대</span><small id="sbx-v-age">불러오는 중</small></div>' +
       '<div class="sbx-list" data-p></div></section>' +
       '<section class="sbx-box"><div class="sbx-box-h">더보기</div><div class="sbx-list" data-m></div></section>';
     const pl = s.querySelector('[data-p]'), ml = s.querySelector('[data-m]');
@@ -110,14 +111,59 @@
       card('✏️ 닉네임 바꾸기', '', () => clickId('btn-nick')),
       card('🔑 비밀번호 바꾸기', '', () => clickId('btn-pw')),
       card('📝 소개글', '', () => clickId('btn-bio')),
+      card('📍 지역 · 국가 · 연령대 수정', '본인만 볼 수 있어요 (선택 입력)', openInfoForm),
       card('🗑 탈퇴', '계정과 데이터를 모두 지워요 (되돌릴 수 없어요)', () => clickId('btn-withdraw'), true)
     );
     ml.append(
       card('✨ 사블록스 PLUS', '', () => clickId('btn-plus')),
-      card('🚩 신고', '버그나 문제를 알려 주세요', () => clickId('btn-bug')),
+      card('🚩 신고', '버그 신고 또는 사용자 신고', openReportChooser),
       card('🗑 계정 삭제', '탈퇴와 같아요', () => clickId('btn-withdraw'), true),
       card('🚪 로그아웃', '', () => clickId('btn-logout'), true)
     );
+  }
+
+  async function loadInfo() {
+    const sb = core() && core().sb && core().sb(); if (!sb) return;
+    const { data, error } = await sb.rpc('profile_info_get');
+    const row = (data && data[0]) || {};
+    const set = (id, v) => { const el = $(id); if (el) el.textContent = error ? '불러오지 못했어요' : (v || '입력 안 함'); };
+    set('sbx-v-region', row.region); set('sbx-v-country', row.country); set('sbx-v-age', row.age_band);
+  }
+
+  function openInfoForm() {
+    const sbx = window.SBX_UI; const sb = core() && core().sb && core().sb(); if (!sbx || !sb) return toast('잠시 후 다시 시도해 주세요');
+    const sel = (id, opts) => '<select id="' + id + '" style="' + sbx.IN + '">' + opts.map(o => '<option value="' + esc(o) + '">' + esc(o || '선택 안 함') + '</option>').join('') + '</select>';
+    const el = sbx.modal('sbx-info-form',
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b>📍 지역 · 국가 · 연령대</b><button id="sbx-if-x" style="' + sbx.GH + ';padding:6px 12px">닫기</button></div>' +
+      '<small style="opacity:.75">선택 입력이에요. 나만 볼 수 있고, 다른 사람에게 보이지 않아요. 연령대는 보호자 동의 기준을 정하는 데만 써요.</small>' +
+      '<label>국가' + sel('sbx-if-country', ['', '대한민국', '미국', '중국', '일본', '베트남', '기타']) + '</label>' +
+      '<label>연령대' + sel('sbx-if-age', ['', '12세 이하', '13~15세', '16~18세', '19세 이상', '답하지 않음']) + '</label>' +
+      '<label>지역 (시·도 정도만, 20자)<input id="sbx-if-region" maxlength="20" placeholder="예: 경기도, 오사카" style="' + sbx.IN + '"></label>' +
+      '<p id="sbx-if-m" class="msg"></p><button id="sbx-if-save" style="' + sbx.BTN + '">저장</button>');
+    $('sbx-if-x').onclick = () => sbx.close('sbx-info-form');
+    sb.rpc('profile_info_get').then(({ data }) => {
+      const r = (data && data[0]) || {};
+      $('sbx-if-country').value = r.country || ''; $('sbx-if-age').value = r.age_band || ''; $('sbx-if-region').value = r.region || '';
+    });
+    $('sbx-if-save').onclick = async () => {
+      const m = $('sbx-if-m');
+      const { error } = await sb.rpc('profile_info_set', { p_country: $('sbx-if-country').value, p_age_band: $('sbx-if-age').value, p_region: $('sbx-if-region').value.trim() });
+      if (error) return (m.textContent = /badword/.test(error.message) ? '나쁜 말이 들어 있어서 저장할 수 없어요.' : '저장하지 못했어요: ' + error.message);
+      sbx.close('sbx-info-form'); toast('저장했어요'); loadInfo();
+    };
+    return el;
+  }
+
+  function openReportChooser() {
+    const sbx = window.SBX_UI; if (!sbx) return toast('잠시 후 다시 시도해 주세요');
+    const el = sbx.modal('sbx-report-pick',
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b>🚩 신고</b><button id="sbx-rp-x" style="' + sbx.GH + ';padding:6px 12px">닫기</button></div>' +
+      '<button id="sbx-rp-bug" style="' + sbx.GH + ';text-align:left">🐞 버그 신고 · 게임이나 화면 문제</button>' +
+      '<button id="sbx-rp-user" style="' + sbx.GH + ';text-align:left">🚩 사용자 신고 · 친구 목록에서 🚩 버튼으로 신고해요</button>');
+    $('sbx-rp-x').onclick = () => sbx.close('sbx-report-pick');
+    $('sbx-rp-bug').onclick = () => { sbx.close('sbx-report-pick'); clickId('btn-bug'); };
+    $('sbx-rp-user').onclick = () => { sbx.close('sbx-report-pick'); go('friends'); };
+    return el;
   }
 
   function buildAccount() {
