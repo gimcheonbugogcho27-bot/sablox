@@ -205,6 +205,10 @@
       rail.appendChild(b);
     });
     side.appendChild(rail);
+    const logo = document.createElement('div'); logo.id = 'sbx-logo';
+    logo.style.cssText = 'margin-top:auto;display:flex;justify-content:center;padding:8px 0 4px';
+    logo.innerHTML = '<img src="/img/logo.svg" alt="SABLOX" width="52" height="52" style="display:block;width:52px;height:52px;object-fit:contain">';
+    side.appendChild(logo);
     document.body.appendChild(side);
   }
 
