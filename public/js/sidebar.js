@@ -237,7 +237,10 @@
       '#sbx-scr-friends .fr-item{width:92px}' +
       '#sbx-scr-friends .fr-item small{font-size:15px;max-width:92px;opacity:1}' +
       '#sbx-scr-friends .fr-face{width:72px;height:72px;font-size:36px}' +
-      '#sbx-scr-friends .msg{font-size:16px}';
+      '#sbx-scr-friends .msg{font-size:16px}' +
+      '#sbx-games-grid .grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;width:100%}' +
+      '#sbx-games-grid .game-card{width:auto;max-width:none;margin:0;position:relative;min-height:0}' +
+      '#sbx-games-grid .game-card .thumb{min-height:120px;display:block}';
     document.head.appendChild(css);
 
     const side = document.createElement('nav'); side.id = 'sbx-side'; side.setAttribute('aria-label', '메뉴');
