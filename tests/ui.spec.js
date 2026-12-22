@@ -117,3 +117,19 @@ test('연습 모드는 플레이 기록을 남기지 않는다', async ({ page }
   expect(calls).not.toContain('log_play');
   expect(errors).toEqual([]);
 });
+
+test('업데이트 내역은 학생에게 보이고 눌러서 열린다', async ({ page }) => {
+  const errors = await open(page, false);
+  await rail(page, 'features').click();
+  await page.locator('#sbx-scr-features button', { hasText: '업데이트 내역' }).click();
+  await expect(page.locator('#news-x')).toBeVisible();
+  await expect(page.locator('#btn-newsedit')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('관리 탭에 소식 쓰기 도구가 있다', async ({ page }) => {
+  const errors = await open(page, true);
+  await rail(page, 'admin').click();
+  await expect(page.locator('#sbx-scr-admin')).toContainText('소식 쓰기');
+  expect(errors).toEqual([]);
+});

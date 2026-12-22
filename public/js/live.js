@@ -255,8 +255,8 @@
   function mountAdmin() {
     const top = document.querySelector('#lobby .top-right'); if (!top) return;
     const mk = (id, txt, fn) => { if ($(id)) return; const b = document.createElement('button'); b.id = id; b.className = 'ghost hidden'; b.textContent = txt; b.onclick = fn; const host = ($('btn-ban') && $('btn-ban').parentNode) || top; host.insertBefore(b, $('btn-ban') && $('btn-ban').parentNode === host ? $('btn-ban') : host.firstChild); };
-    mk('btn-news', '📰 소식', () => newsEditor()); mk('btn-reports', '🚩 신고함', () => adminReports('open')); mk('btn-health', '🛡 이상 기록', () => adminHealth());
-    ['btn-news', 'btn-reports', 'btn-health'].forEach(id => { const b = $(id); if (b) b.classList.toggle('hidden', !C().isAdmin()); });
+    mk('btn-newsedit', '📰 소식', () => newsEditor()); mk('btn-reports', '🚩 신고함', () => adminReports('open')); mk('btn-health', '🛡 이상 기록', () => adminHealth());
+    ['btn-newsedit', 'btn-reports', 'btn-health'].forEach(id => { const b = $(id); if (b) b.classList.toggle('hidden', !C().isAdmin()); });
   }
   function shareBtn() {
     const play = $('gd-play'); if (!play || $('gd-share')) return;
