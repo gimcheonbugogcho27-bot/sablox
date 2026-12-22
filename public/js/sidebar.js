@@ -65,7 +65,7 @@
     if (key !== 'friends') placeFriendsBox(false);
     hideAllScreens();
     setActive(key);
-    if (key === 'home') { const l = $('lobby'); if (l) l.classList.remove('hidden'); return; }
+    if (key === 'home') { if (window.SABLOX_HOME) { window.SABLOX_HOME.show(); return; } const l = $('lobby'); if (l) l.classList.remove('hidden'); return; }
     if (key === 'avatar') { clickId('btn-avatar'); return; }
     if (key === 'friends') {
       $('sbx-scr-friends').classList.remove('hidden');
