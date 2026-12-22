@@ -63,3 +63,11 @@ test('관리자에게만 관리 탭과 도구가 보인다', async ({ page }) =>
   await expect(page.locator('#sbx-admin-list')).toContainText('선생님 대시보드');
   expect(errors).toEqual([]);
 });
+
+test('관리 탭에서 작업 기록을 불러온다', async ({ page }) => {
+  const errors = await open(page, true);
+  await rail(page, 'admin').click();
+  await page.locator('#sbx-log-load').click();
+  await expect(page.locator('#sbx-admin-log')).toContainText('/who');
+  expect(errors).toEqual([]);
+});

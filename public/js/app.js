@@ -1673,6 +1673,7 @@
   }
   // 공지 창의 /명령어 처리. 성공하면 true (입력칸을 비움)
   async function runAdminCmd(line, m, done) {
+    if (isAdmin()) sb.rpc('admin_log_add', { p_detail: line.trim() }).then(() => {}, () => {}); /* 작업 기록 */
     m.style.whiteSpace = '';
     const body = line.trim(), word = body.split(/\s+/)[0], cmd = word.slice(1).toLowerCase();
     const arg = body.slice(word.length).trim();

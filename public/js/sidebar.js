@@ -77,7 +77,7 @@
       return;
     }
     if (key === 'features') { renderFeatures(); $('sbx-scr-features').classList.remove('hidden'); return; }
-    if (key === 'admin') { renderAdmin(); bindCmdAdd(); renderCmds(); $('sbx-scr-admin').classList.remove('hidden'); return; }
+    if (key === 'admin') { renderAdmin(); bindCmdAdd(); renderCmds(); $('sbx-log-load').onclick = renderAdminLog; $('sbx-scr-admin').classList.remove('hidden'); return; }
     if (key === 'games') { $('sbx-scr-games').classList.remove('hidden'); syncGames(); return; }
     if (key === 'chat') { $('sbx-scr-chat').classList.remove('hidden'); return; }
     if (key === 'account') { renderAccount(); $('sbx-scr-account').classList.remove('hidden'); }
@@ -163,7 +163,7 @@
   function buildAdmin() {
     const s = document.createElement('section'); s.id = 'sbx-scr-admin'; s.className = 'screen sbx-scr hidden';
     s.style.cssText = 'max-width:none;display:flex;flex-direction:column;align-items:center;padding:28px 24px 48px 110px;box-sizing:border-box';
-    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">🛠️ 관리</h1><p class="sbx-sub">선생님과 관리자가 쓰는 도구예요.</p><div id="sbx-admin-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;text-align:left"></div><h2 class="sbx-h" style="font-size:22px;margin-top:30px">⚡ 등록된 명령</h2><p class="sbx-sub">자주 쓰는 명령을 등록해 두고 바로 실행해요.</p><div id="sbx-admin-cmd-add" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;text-align:left;margin-bottom:14px"><input id="sbx-cmd-label" maxlength="30" placeholder="이름 (예: 로비로 보내기)" style="padding:12px;border-radius:12px;border:1px solid #3b4a8a;background:rgba(255,255,255,.1);color:inherit;font:inherit"><input id="sbx-cmd-text" maxlength="120" placeholder="명령 (예: /lobby)" style="padding:12px;border-radius:12px;border:1px solid #3b4a8a;background:rgba(255,255,255,.1);color:inherit;font:inherit"><button id="sbx-cmd-add" type="button" style="padding:12px 18px;border-radius:12px;font-weight:800;cursor:pointer">＋ 추가</button></div><div id="sbx-admin-cmds" style="display:grid;gap:10px;text-align:left"></div></div>';
+    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">🛠️ 관리</h1><p class="sbx-sub">선생님과 관리자가 쓰는 도구예요.</p><div id="sbx-admin-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;text-align:left"></div><h2 class="sbx-h" style="font-size:22px;margin-top:30px">⚡ 등록된 명령</h2><p class="sbx-sub">자주 쓰는 명령을 등록해 두고 바로 실행해요.</p><div id="sbx-admin-cmd-add" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;text-align:left;margin-bottom:14px"><input id="sbx-cmd-label" maxlength="30" placeholder="이름 (예: 로비로 보내기)" style="padding:12px;border-radius:12px;border:1px solid #3b4a8a;background:rgba(255,255,255,.1);color:inherit;font:inherit"><input id="sbx-cmd-text" maxlength="120" placeholder="명령 (예: /lobby)" style="padding:12px;border-radius:12px;border:1px solid #3b4a8a;background:rgba(255,255,255,.1);color:inherit;font:inherit"><button id="sbx-cmd-add" type="button" style="padding:12px 18px;border-radius:12px;font-weight:800;cursor:pointer">＋ 추가</button></div><div id="sbx-admin-cmds" style="display:grid;gap:10px;text-align:left"></div><h2 class="sbx-h" style="font-size:22px;margin-top:30px">📜 관리자 작업 기록</h2><p class="sbx-sub">최근 관리 작업 100개까지 보여줘요.</p><button id="sbx-log-load" type="button" style="padding:12px 18px;border-radius:12px;font-weight:800;cursor:pointer;margin-bottom:12px">기록 불러오기</button><div id="sbx-admin-log" style="display:grid;gap:8px;text-align:left"></div></div>';
     document.body.appendChild(s);
   }
   function renderAdmin() {
@@ -202,6 +202,22 @@
       r.append(wrap);
       box.appendChild(r);
     });
+  }
+  // 관리자 작업 기록 보기
+  const LOG_NAMES = { abuse_reports: '신고 처리', account_bans: '계정 정지', chat_mutes: '채팅 막기', class_lock: '수업 잠금', game_locks: '게임 잠금', live_events: '소식·이벤트', lobby_notice: '로비 공지', server_chat_state: '채팅 설정', shutdown_config: '점검·새로고침', robux_ledger: '로벅스 지급', maps: '맵 삭제', map_admin_log: '맵 수정', studio_quizzes: '퀴즈 삭제' };
+  const LOG_OPS = { insert: '추가', update: '변경', delete: '삭제' };
+  async function renderAdminLog() {
+    const box = $('sbx-admin-log'); const c = core(); const sb = c && c.sb && c.sb();
+    if (!box || !sb) return;
+    box.innerHTML = '<p class="sbx-sub" style="margin:0">불러오는 중...</p>';
+    const { data, error } = await sb.rpc('admin_action_log');
+    if (error) { box.innerHTML = '<p class="sbx-sub" style="margin:0">기록을 불러오지 못했어요.</p>'; return; }
+    if (!data || !data.length) { box.innerHTML = '<p class="sbx-sub" style="margin:0">아직 기록이 없어요.</p>'; return; }
+    box.innerHTML = data.map(r => {
+      const [t, op] = String(r.action).split(' ');
+      const name = LOG_NAMES[t] ? LOG_NAMES[t] + ' ' + (LOG_OPS[op] || '') : r.action;
+      return '<div class="sbx-row" style="display:block"><b>' + esc(name) + '</b> · ' + esc(r.actor) + ' · ' + esc(new Date(r.created_at).toLocaleString('ko-KR')) + '<br><small style="word-break:break-all">' + esc(r.detail) + '</small></div>';
+    }).join('');
   }
   function bindCmdAdd() {
     const btn = $('sbx-cmd-add'); if (!btn || btn.dataset.bound) return;
