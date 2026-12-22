@@ -106,12 +106,15 @@
     const open = !scr.classList.contains('hidden');
     if (open && gl.parentNode !== grid) grid.appendChild(gl);
     if (!open && gl.parentNode === grid) gamesOrigin.parent.insertBefore(gl, gamesOrigin.next);
+    // ▶ 이어하기 버튼은 게임 목록 바로 위에 함께 옮겨요
+    const rs = $('btn-resume');
+    if (rs && (rs.parentNode !== gl.parentNode || rs.nextElementSibling !== gl)) gl.parentNode.insertBefore(rs, gl);
   }
 
   // ✨ 기능 탭: 예전 로비에 있던 버튼을 모두 모아 보여줘요 (눌러도 기존 기능이 그대로 실행돼요)
   const FEAT_SKIP = /^(btn-friends|game-q|btn-back|btn-more|btn-chat|btn-respawn|btn-game-av|btn-help|btn-avatar-back|btn-acct|sb-more)$/;
   // 홈·아바타·계정 탭에 이미 있는 버튼 (관리 탭 버튼은 ADMIN_TOOLS 로 걸러요)
-  const ELSEWHERE = new Set(['btn-theme', 'sb-map', 'sb-lite', 'sb-contest', 'sb-stu', 'sb-cache', 'btn-cache', 'btn-avatar', 'btn-nick', 'btn-pw', 'btn-bio', 'btn-withdraw', 'btn-plus', 'btn-bug', 'btn-logout']);
+  const ELSEWHERE = new Set(['btn-theme', 'sb-map', 'sb-lite', 'sb-contest', 'sb-stu', 'sb-cache', 'btn-cache', 'btn-avatar', 'btn-nick', 'btn-pw', 'btn-bio', 'btn-withdraw', 'btn-plus', 'btn-bug', 'btn-logout', 'btn-resume']);
   function buildFeatures() {
     const s = document.createElement('section'); s.id = 'sbx-scr-features'; s.className = 'screen sbx-scr hidden';
     s.style.cssText = 'max-width:none;display:flex;flex-direction:column;align-items:center;padding:28px 24px 48px 110px;box-sizing:border-box';
