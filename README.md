@@ -37,3 +37,13 @@ BlockWorld 2의 게임들을 묶은 통합 플랫폼입니다. 로그인, 로벅
 3. 실행: `npm run test:smoke`
    - 계정 정보가 없으면 로그인 뒤 동선만 건너뛰고, 로그인 화면과 테마 전환은 확인합니다.
    - 실패하면 `playwright-report/` 폴더에서 화면을 볼 수 있습니다.
+
+## DB 백업 (주간 자동)
+- `.github/workflows/backup.yml`이 매주 일요일 DB를 내보내 암호화하고, Actions 아티팩트 `sablox-db-backup`으로 14일 보관합니다.
+- 필요한 Secrets: `SUPABASE_DB_URL`(Session pooler 연결 문자열), `BACKUP_PASSPHRASE`(백업 암호).
+- 복원(로컬에서, 암호는 환경변수로):
+  ```
+  openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE -in sablox-backup-XXXX.sql.gz.enc | gunzip > restore.sql
+  psql "<새 DB 연결 문자열>" -f restore.sql
+  ```
+- 백업 암호를 잃어버리면 백업을 열 수 없습니다. 비밀번호 관리자에 따로 보관하세요.

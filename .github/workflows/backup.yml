@@ -1,0 +1,41 @@
+name: db-backup
+
+# 매주 Supabase DB를 내보내서 암호화한 뒤 Actions 아티팩트로 14일 보관합니다.
+# 필요한 저장소 Secrets:
+#   SUPABASE_DB_URL   : Supabase 대시보드 Connect 화면의 Session pooler 연결 문자열 (비밀번호 포함)
+#   BACKUP_PASSPHRASE : 백업 암호 (길고 무작위로, 비밀번호 관리자에 따로 보관). 잃어버리면 백업을 열 수 없습니다.
+# 공개 저장소라도 아티팩트는 암호화된 상태라서 안전합니다.
+
+on:
+  schedule:
+    - cron: '0 18 * * 0'   # 매주 일요일 UTC 18:00 (한국 시간 월요일 03:00)
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dump and encrypt
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "SUPABASE_DB_URL 또는 BACKUP_PASSPHRASE Secret이 없습니다."; exit 1
+          fi
+          STAMP=$(date -u +%Y%m%d-%H%M)
+          docker run --rm -e SUPABASE_DB_URL="$SUPABASE_DB_URL" postgres:17 \
+            sh -c 'pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges' \
+            | gzip -9 > dump.sql.gz
+          test -s dump.sql.gz   # 빈 백업이면 실패
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:BACKUP_PASSPHRASE \
+            -in dump.sql.gz -out "sablox-backup-$STAMP.sql.gz.enc"
+          rm -f dump.sql.gz
+          ls -lh sablox-backup-*.enc
+      - name: Upload encrypted backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: sablox-db-backup
+          path: sablox-backup-*.sql.gz.enc
+          retention-days: 14
