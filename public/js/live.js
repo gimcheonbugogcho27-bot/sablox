@@ -228,6 +228,13 @@
         body.appendChild(h); body.appendChild(g);
       }
     });
+    if ($('acct-g-end') && !$('btn-withdraw')) {
+      const wb = document.createElement('button'); wb.id = 'btn-withdraw'; wb.className = 'ghost';
+      wb.textContent = '🗑 회원 탈퇴'; wb.title = '계정과 데이터를 모두 지워요 (되돌릴 수 없어요)';
+      wb.style.cssText = 'color:#fecaca;border-color:#f87171;background:rgba(239,68,68,.18)';
+      wb.onclick = () => { if (window.sbxWithdraw) window.sbxWithdraw(); };
+      $('acct-g-end').appendChild(wb);
+    }
     let acctBtn = $('btn-acct');
     if (!acctBtn) {
       acctBtn = document.createElement('button'); acctBtn.id = 'btn-acct'; acctBtn.className = 'ghost'; acctBtn.textContent = '👤 계정 · 설정';

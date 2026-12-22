@@ -2747,6 +2747,19 @@
       const { error } = await sb.rpc('data_request_submit');
       toast(error ? (String(error.message).indexOf('already') >= 0 ? '이미 처리 중인 요청이 있어요' : '요청하지 못했어요') : '📥 요청을 보냈어요. 관리자가 확인할게요');
     };
+    // 회원 탈퇴 (본인 계정 + 본인이 만든 데이터 삭제, 되돌릴 수 없음)
+    window.sbxWithdraw = async () => {
+      if (!user || !sb) return;
+      if (!confirm('정말 탈퇴할까요?\n계정, 게임 기록, 친구, 내가 만든 퀴즈·맵, 채팅 기록이 모두 지워지고 되돌릴 수 없어요.')) return;
+      const word = prompt('탈퇴하려면 아래 칸에 "탈퇴"라고 적어 주세요.');
+      if (word !== '탈퇴') return toast('탈퇴를 취소했어요');
+      const { error } = await sb.rpc('acct_self_delete');
+      if (error) return toast(/admin/.test(error.message || '') ? '관리자 계정은 여기서 탈퇴할 수 없어요. 다른 관리자에게 요청해 주세요.' : '탈퇴하지 못했어요: ' + error.message);
+      try { localStorage.removeItem(BAK); } catch (x) {}
+      toast('탈퇴가 끝났어요. 그동안 고마웠어요');
+      try { await sb.auth.signOut(); } catch (x) {}
+      setTimeout(() => location.reload(), 800);
+    };
     $('btn-logout-all').onclick = async () => {
       if (!user || !sb) return;
       if (!confirm('모든 기기에서 로그아웃할까요? 이 기기도 로그아웃돼요.')) return;
