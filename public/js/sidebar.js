@@ -16,7 +16,10 @@
       { icon: '👕', label: '아바타 꾸미기', id: 'btn-avatar' }
     ] },
     { key: 'chat', icon: '💬', label: '채팅', items: [
-      { icon: '💬', label: '서버 채팅', run: () => {
+      { icon: '🧑‍🤝‍🧑', label: '1:1 대화 (친구)', run: () => window.SABLOX_CHAT ? window.SABLOX_CHAT.dmPick() : toast('아직 준비 중이에요') },
+      { icon: '👥', label: '그룹 만들기', run: () => window.SABLOX_CHAT ? window.SABLOX_CHAT.newGroup() : toast('아직 준비 중이에요') },
+      { icon: '📂', label: '내 그룹 채팅', run: () => window.SABLOX_CHAT ? window.SABLOX_CHAT.groupList() : toast('아직 준비 중이에요') },
+      { icon: '📢', label: '서버 채팅', run: () => {
         const b = document.getElementById('btn-chat');
         if (b && !document.getElementById('game').classList.contains('hidden')) return b.click();
         toast('게임에 들어가면 서버 채팅을 열 수 있어요');
