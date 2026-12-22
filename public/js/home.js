@@ -107,6 +107,12 @@
     });
   }
 
+  function contactLine() {
+    const c = window.SABLOX_SITE || {};
+    const parts = [c.teacherName, c.contact].filter(Boolean).map(v => '<b>' + String(v).replace(/[&<>"]/g, x => '&#' + x.charCodeAt(0) + ';') + '</b>');
+    return parts.length ? '문의: ' + parts.join(' · ') + '<br>' : '';
+  }
+
   function build() {
     const s = document.createElement('section');
     s.id = 'sbx-home';
@@ -121,7 +127,7 @@
         '<div id="sbx-home-news" style="width:100%;display:none;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px"></div>' +
         '<div id="sbx-home-body" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:12px"></div>' +
         '<footer style="font-size:14px;line-height:1.7;opacity:.95;margin-top:8px">' +
-          '문의: <b>[선생님 이름]</b> · <b>[연락처 입력]</b><br>' +
+          contactLine() +
           '<a href="/terms.html" target="_blank" rel="noopener">이용약관</a> · <a href="/privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a>' +
         '</footer>' +
       '</div>';

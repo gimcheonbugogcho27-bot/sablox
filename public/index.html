@@ -2,11 +2,11 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d12">
   <title>사블록스 · SABLOX</title>
-  <link rel="stylesheet" href="/css/style.css?v=105">
-  <link id="light-css" rel="stylesheet" href="/css/light.css?v=3" disabled>
+  <link rel="stylesheet" href="/css/style.css?v=106">
+  <link id="light-css" rel="stylesheet" href="/css/light.css?v=4" disabled>
   <script>try{if(localStorage.getItem('sablox_theme')==='light'){document.documentElement.classList.add('light');document.getElementById('light-css').disabled=false;}}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
 <link rel="manifest" href="/manifest.json">
@@ -27,7 +27,7 @@
       <h1 class="auth-title">SABLOX에 로그인</h1>
       <input id="lg-user" maxlength="16" autocomplete="username" placeholder="아이디 (한글·영문·숫자)">
       <div class="pw-wrap"><input id="lg-pass" type="password" autocomplete="current-password" placeholder="비밀번호"><button type="button" id="lg-eye" class="pw-eye" title="비밀번호 보기" aria-label="비밀번호 보기">👁</button></div>
-      <label class="keep-row"><input type="checkbox" id="lg-keep" checked> 자동 로그인 (이 기기에 계속 로그인)</label>
+      <label class="keep-row"><input type="checkbox" id="lg-keep" checked><span>자동 로그인 (이 기기에 계속 로그인)</span></label>
       <button id="btn-login" type="submit" class="btn-outline">로그인</button>
       <p id="lg-msg" class="msg"></p>
       <p class="auth-switch">계정이 없으신가요? <button type="button" id="to-signup" class="link">가입하기</button></p>
@@ -40,7 +40,7 @@
       <label>닉네임<input id="su-display" maxlength="16" placeholder="친구에게 보일 이름"></label>
       <label>비밀번호<input id="su-pass" type="password" autocomplete="new-password" placeholder="6자 이상"></label>
       <label>비밀번호 확인<input id="su-pass2" type="password" autocomplete="new-password" placeholder="한 번 더 입력"></label>
-      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5;margin:6px 0"><input type="checkbox" id="su-terms" style="width:auto;margin-top:3px"><span><a href="/terms.html" target="_blank" style="color:#7dd3fc">이용약관</a>과 <a href="/privacy.html" target="_blank" style="color:#7dd3fc">개인정보 처리방침</a>에 동의해요 (만 14세 미만은 보호자 동의 필요)</span></label>
+      <label class="keep-row terms-row"><input type="checkbox" id="su-terms"><span><a href="/terms.html" target="_blank" style="color:#7dd3fc">이용약관</a>과 <a href="/privacy.html" target="_blank" style="color:#7dd3fc">개인정보 처리방침</a>에 동의해요 (만 14세 미만은 보호자 동의 필요)</span></label>
       <button id="btn-signup" type="submit" class="btn-solid">회원가입</button>
       <p id="su-msg" class="msg"></p>
       <p class="auth-switch">이미 계정이 있으신가요? <button type="button" id="to-login" class="link">로그인</button></p>
@@ -192,7 +192,7 @@
     <main class="gd-wrap">
       <button id="gd-back2" class="gd-back2">← 로비로 돌아가기</button>
       <div class="gd-top">
-        <div id="gd-thumb" class="gd-thumb"><img id="gd-img" alt=""></div>
+        <div id="gd-thumb" class="gd-thumb"><img id="gd-img" src="/img/logo.svg" alt="게임 미리보기"></div>
         <div class="gd-info">
           <h1 id="gd-title"></h1>
           <p id="gd-sub" class="gd-sub"></p>
@@ -237,19 +237,20 @@
   <script src="/config.js"></script>
   <script src="/js/relay.js?v=1"></script>
   <script src="/js/avatar-items.js?v=10"></script>
-  <script src="/js/season.js?v=6"></script>
+  <script src="/js/season.js?v=7"></script>
   <script src="/js/i18n.js?v=5"></script>
   <script src="/js/live.js?v=15"></script>
   <script src="/js/chat.js?v=1"></script>
-  <script src="/js/sidebar.js?v=27"></script>
-  <script src="/js/home.js?v=14"></script>
+  <script src="/js/sidebar.js?v=28"></script>
+  <script src="/js/home.js?v=15"></script>
   <script src="/js/social.js?v=2"></script>
-  <script src="/js/contest.js?v=2"></script>
+  <script src="/js/contest.js?v=3"></script>
   <script src="/js/mapmaker.js?v=5"></script>
+  <script src="/js/site-config.js?v=1"></script>
   <script src="/js/market.js?v=2"></script>
-  <script src="/js/app.js?v=156"></script>
+  <script src="/js/app.js?v=157"></script>
   <script src="/js/discover.js?v=1"></script>
-<div id="cold-msg" style="display:none;position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100050;background:#1e2340;border:1px solid #3a4270;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;max-width:90vw;text-align:center;box-sizing:border-box">서버를 깨우는 중이에요. 처음 접속은 30초쯤 걸릴 수 있어요 ⏳</div>
-<script>(function(){var t0=Date.now(),m=document.getElementById('cold-msg');var iv=setInterval(function(){var g=document.getElementById('game-list');var ok=g&&g.children.length>0;if(ok){m.style.display='none';clearInterval(iv);return}if(Date.now()-t0>6000)m.style.display='block';if(Date.now()-t0>30000)m.textContent='아직 연결 중이에요. 잠시 뒤 새로고침(🔄)해 주세요.';if(Date.now()-t0>120000)clearInterval(iv)},1000)})();</script>
+<div id="cold-msg" style="display:none;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:100050;background:#1e2340;border:1px solid #3a4270;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;max-width:90vw;text-align:center;box-sizing:border-box">서버를 깨우는 중이에요. 처음 접속은 30초쯤 걸릴 수 있어요 ⏳</div>
+<script>(function(){var t0=Date.now(),m=document.getElementById('cold-msg');var iv=setInterval(function(){var g=document.getElementById('game-list');var a=document.getElementById('auth');var ok=(g&&g.children.length>0)||(window.SABLOX_AUTH_SHOWN&&a&&!a.classList.contains('hidden'));if(ok){m.style.display='none';clearInterval(iv);return}if(Date.now()-t0>6000)m.style.display='block';if(Date.now()-t0>30000)m.textContent='아직 연결 중이에요. 잠시 뒤 새로고침(🔄)해 주세요.';if(Date.now()-t0>120000)clearInterval(iv)},1000)})();</script>
 </body>
 </html>

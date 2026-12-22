@@ -149,6 +149,20 @@
   };
   const validUser = u => /^[a-zA-Z0-9가-힣]{2,16}$/.test(u);
   const msg = (id, text) => { $(id).textContent = text; };
+  /* 가입·로그인 오류는 해당 입력칸 바로 아래에 보여줘요 */
+  function clearFieldErrs() {
+    document.querySelectorAll('.field-err').forEach(e => e.remove());
+    document.querySelectorAll('#auth [aria-invalid]').forEach(e => { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); });
+  }
+  function fieldErr(id, text) {
+    clearFieldErrs(); msg(id.startsWith('su') ? 'su-msg' : 'lg-msg', '');
+    const i = $(id), at = i.closest('.pw-wrap') || i.closest('.keep-row') || i;
+    const e = document.createElement('small'); e.className = 'field-err'; e.id = id + '-err'; e.setAttribute('role', 'alert'); e.textContent = text;
+    at.insertAdjacentElement('afterend', e);
+    i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', e.id); i.focus();
+    i.addEventListener('input', clearFieldErrs, { once: true });
+    const cold = $('cold-msg'); if (cold) cold.style.display = 'none';
+  }
 
   /* ---------- 내 정보 ---------- */
   async function loadMe() {
@@ -384,7 +398,7 @@
       const card = document.createElement('button');
       card.className = 'game-card' + (gameLocks[g.key] ? ' locked' : ''); card.dataset.key = g.key;
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
-      const img = card.querySelector('img');
+      const img = card.querySelector('img'); img.alt = g.title + ' 미리보기';
       img.src = `/img/${g.key}.jpg?v=5`;
       img.onerror = () => { img.parentElement.classList.add('empty'); img.parentElement.style.background = gameGrad(g.key); img.remove(); };
       card.querySelector('b').textContent = g.title;
@@ -1125,7 +1139,7 @@
     ov.querySelector('#adClose').onclick = () => finish(true);
     ov.querySelector('#adSnd').onclick = () => { v.muted = !v.muted; ov.querySelector('#adSnd').textContent = v.muted ? '🔇 소리 켜기' : '🔊 소리 끄기'; };
     const x = document.createElement('button');
-    x.textContent = '✕ 그만 보기';
+    x.textContent = '× 그만 보기';
     x.style.cssText = 'position:absolute;right:10px;top:10px;border:0;border-radius:10px;padding:7px 11px;font-weight:900;background:#ffffff33;color:#fff';
     x.onclick = () => finish(false);
     ov.appendChild(x);
@@ -1370,7 +1384,7 @@
     box = document.createElement('div'); box.id = 'admin-notice-box';
     box.style.cssText = 'position:fixed;inset:0;z-index:100021;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px;background:#0007;box-sizing:border-box;overflow-y:auto';
     box.innerHTML = '<div style="width:min(420px,96vw);max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:14px;display:grid;gap:10px;color:#fff;box-sizing:border-box">'
-      + '<div style="display:flex;justify-content:space-between;align-items:center"><b>📣 전체 공지 보내기</b><button id="an-x" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer">✕</button></div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center"><b>📣 전체 공지 보내기</b><button id="an-x" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer" aria-label="닫기">×</button></div>'
       + '<label style="font-size:13px;display:flex;align-items:center;gap:8px">보내는 이름 <select id="an-persona" style="flex:1;padding:8px;border-radius:10px;border:0;background:#0f172a;color:#fff"><option value="kim">김지유 관리자</option><option value="emoty">Emoty 관리자</option></select></label>'
       + '<input id="an-in" maxlength="120" placeholder="모든 사용자 화면 상단에 보여요 (120자)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px">'
       + '<p id="an-m" style="margin:0;min-height:18px;font-size:13px;color:#fca5a5"></p>'
@@ -1470,7 +1484,7 @@
     el.innerHTML = '';
     const head = document.createElement('div'); head.style.cssText = 'display:flex;justify-content:space-between;align-items:flex-start;gap:8px';
     const q = document.createElement('b'); q.style.cssText = 'font-size:16px;line-height:1.4;min-width:0;overflow-wrap:anywhere'; q.textContent = '📊 ' + p.question;
-    const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.title = '닫기'; x.style.cssText = 'background:none;border:0;color:#fff;font-size:16px;cursor:pointer;flex:0 0 auto';
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', '닫기'); x.title = '닫기'; x.style.cssText = 'background:none;border:0;color:#fff;font-size:16px;cursor:pointer;flex:0 0 auto';
     x.onclick = () => { pollDismissed = p.id; el.style.display = 'none'; };
     head.append(q, x);
     const tm = document.createElement('div'); tm.style.cssText = 'margin:4px 0 10px;color:#fde68a;font-size:12px';
@@ -1629,7 +1643,7 @@
     const box = document.createElement('div'); box.id = 'admin-info-box';
     box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100045;padding:12px;box-sizing:border-box';
     box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:18px;width:min(440px,94vw);max-height:80vh;display:flex;flex-direction:column;gap:10px;color:#fff;box-sizing:border-box">'
-      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b id="ai-t" style="font-size:17px;color:inherit"></b><button id="ai-x" style="background:none;border:0;color:inherit;font-size:18px;cursor:pointer">✕</button></div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b id="ai-t" style="font-size:17px;color:inherit"></b><button id="ai-x" style="background:none;border:0;color:inherit;font-size:18px;cursor:pointer" aria-label="닫기">×</button></div>'
       + '<pre id="ai-b" style="margin:0;overflow:auto;white-space:pre-wrap;word-break:keep-all;font:14px/1.7 system-ui,sans-serif;color:inherit"></pre>'
       + '<small style="opacity:.7">※ 관리자 명령어는 관리자만 사용할 수 있어요</small></div>';
     box.querySelector('#ai-t').textContent = title;
@@ -2087,17 +2101,19 @@
 
   /* ---------- 로그인 · 가입 ---------- */
   function showAuth(which) {
+    window.SABLOX_AUTH_SHOWN = true;
+    clearFieldErrs();
     $('login-form').classList.toggle('hidden', which !== 'login');
     $('signup-form').classList.toggle('hidden', which !== 'signup');
     show('auth');
   }
   async function signUp() {
     const u = $('su-user').value.trim(), pw = $('su-pass').value, dn = $('su-display').value.trim() || u;
-    if (!validUser(u)) return msg('su-msg', '아이디는 한글·영문·숫자 2~16자로 입력하세요.');
-    if (pw.length < 6) return msg('su-msg', '비밀번호는 6자 이상이어야 해요.');
-    if (pw !== $('su-pass2').value) return msg('su-msg', '비밀번호 확인이 달라요.');
-    if (!$('su-terms').checked) return msg('su-msg', '이용약관과 개인정보 처리방침에 동의해 주세요.');
-    msg('su-msg', '계정을 만드는 중...');
+    if (!validUser(u)) return fieldErr('su-user', '아이디는 한글·영문·숫자 2~16자로 입력하세요.');
+    if (pw.length < 6) return fieldErr('su-pass', '비밀번호는 6자 이상이어야 해요.');
+    if (pw !== $('su-pass2').value) return fieldErr('su-pass2', '비밀번호 확인이 달라요.');
+    if (!$('su-terms').checked) return fieldErr('su-terms', '이용약관과 개인정보 처리방침에 동의해 주세요.');
+    clearFieldErrs(); msg('su-msg', '계정을 만드는 중...');
     const r = await fetch('/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: pw, display: dn }) });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) return msg('su-msg', body.error || '가입에 실패했어요.');
@@ -2108,8 +2124,8 @@
   }
   async function logIn() {
     const u = $('lg-user').value.trim(), pw = $('lg-pass').value;
-    if (!validUser(u)) return msg('lg-msg', '아이디를 확인하세요.');
-    msg('lg-msg', '');
+    if (!validUser(u)) return fieldErr('lg-user', '아이디를 확인하세요.');
+    clearFieldErrs(); msg('lg-msg', '');
     try { localStorage.setItem('sablox_auto', $('lg-keep') && !$('lg-keep').checked ? '0' : '1'); } catch (e) { /* 무시 */ }
     const { error } = await sb.auth.signInWithPassword({ email: emailOf(u), password: pw });
     if (error && !/Failed to fetch|NetworkError|network/i.test(error.message || '')) { try { sb.rpc('login_fail_note', { p_username: u }).then(() => {}, () => {}); } catch (e) { /* 무시 */ } }
@@ -3078,7 +3094,7 @@
     const box = document.createElement('div'); box.id = 'ps-modal';
     box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100041;padding:12px;box-sizing:border-box';
     box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:16px;padding:18px;width:min(420px,94vw);max-height:85vh;overflow-y:auto;display:grid;gap:10px;color:#fff;box-sizing:border-box">'
-      + '<div style="display:flex;justify-content:space-between;align-items:center"><b id="ps-t" style="font-size:17px;color:inherit"></b><button id="ps-x" style="background:none;border:0;color:inherit;font-size:18px;cursor:pointer">✕</button></div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center"><b id="ps-t" style="font-size:17px;color:inherit"></b><button id="ps-x" style="background:none;border:0;color:inherit;font-size:18px;cursor:pointer" aria-label="닫기">×</button></div>'
       + '<label style="font-size:13px">공개 범위 <select id="ps-v" style="width:100%;padding:9px;border-radius:10px;border:0;background:#0f172a;color:#fff;margin-top:4px"><option value="owner">나만</option><option value="list">내가 추가한 사용자</option><option value="friends">친구만</option></select></label>'
       + '<label id="ps-nl" style="font-size:13px">들어올 사용자 이름 (쉼표로 구분)<textarea id="ps-n" rows="3" placeholder="예: 홍길동, kimjiyoo" style="width:100%;box-sizing:border-box;padding:9px;border-radius:10px;border:0;background:#0f172a;color:#fff;margin-top:4px"></textarea></label>'
       + '<p id="ps-m" style="margin:0;min-height:18px;font-size:13px;color:#fca5a5"></p>'

@@ -129,6 +129,7 @@
     const seen = new Set(); let n = 0;
     document.querySelectorAll('#lobby button, #season-bar button, #acct-body button').forEach(orig => {
       if (!orig.isConnected) return;
+      if (orig.closest('#install-card, [role="dialog"]')) return; /* 설치 안내·창의 버튼은 기능이 아니에요 */
       if (orig.closest('#game-list, #dv-bar, #news-box, #fr-strip, #friends-box, #sbx-side, #sbx-home, .sbx-scr')) return;
       if (orig.classList.contains('game-card') || orig.classList.contains('gtag') || orig.classList.contains('hidden')) return;
       if (orig.id && FEAT_SKIP.test(orig.id)) return;

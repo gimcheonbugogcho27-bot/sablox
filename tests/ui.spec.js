@@ -160,3 +160,17 @@ test('관리자 계정도 거래소를 열 수 있다', async ({ page }) => {
   await expect(page.locator('#mk-body')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('가입 화면: 낮은 화면에서 안 잘리고, 오류는 칸 아래, 서버 안내와 안 겹침', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 520 });
+  await page.route(/supabase\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: "window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:null}}),getUser:async()=>({data:{user:null}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},rpc:async()=>({data:null}),from:()=>({select:()=>({eq:async()=>({data:[]})})}),channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){}})};" }));
+  await page.route(/\/config\.js/, r => r.fulfill({ contentType: 'application/javascript', body: "window.SABLOX_CONFIG={url:'http://stub.local',key:'stub'};" }));
+  await page.goto(BASE + '/');
+  await expect(page.locator('#login-form')).toBeVisible();
+  await page.locator('#to-signup').click();
+  expect((await page.locator('#signup-form').boundingBox()).y).toBeGreaterThanOrEqual(0);
+  await page.locator('#btn-signup').click();
+  await expect(page.locator('#su-user-err')).toBeVisible();
+  await page.waitForTimeout(7500);
+  await expect(page.locator('#cold-msg')).toBeHidden();
+});

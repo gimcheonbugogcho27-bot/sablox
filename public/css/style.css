@@ -279,3 +279,22 @@ body{padding-bottom:64px}
 #game-btns #btn-back .gb-lbl{font:800 10px system-ui,sans-serif;color:#fff;line-height:1}
 #game-btns #more-menu #btn-respawn{display:none}
 body.bb-mode #srv-chat{top:auto;bottom:max(8px,env(safe-area-inset-bottom))}
+
+/* 로그인·가입: 낮은 화면에서도 카드 위가 잘리지 않아요 */
+#auth{overflow-x:hidden;overflow-y:auto;height:100vh;height:100dvh;min-height:0;box-sizing:border-box;align-items:flex-start}
+#auth .collage{position:fixed}
+#auth::after{position:fixed}
+#auth .auth-card2{margin:auto;flex:0 0 auto}
+/* 체크박스와 글자를 한 줄 가운데에 */
+.auth-card2 label.keep-row{flex-direction:row;align-items:center;gap:10px;min-height:32px;cursor:pointer}
+.auth-card2 label.keep-row input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;margin:0;padding:0}
+.auth-card2 label.terms-row{font-size:13px;line-height:1.5}
+.terms-row a{color:#7dd3fc}
+html.light .terms-row a{color:#1d4ed8}
+/* 입력칸 바로 아래 오류 */
+.field-err{display:block;color:#fda4af;font-size:13px;font-weight:700;margin:-6px 0 0;word-break:keep-all}
+html.light .field-err{color:#be123c}
+.auth-card2 label .field-err{margin:0}
+.auth-card2 [aria-invalid="true"]{border-color:#fb7185}
+/* 눈밭·달·별 장식 위에서 글자가 또렷하게: 왼쪽 메뉴 화면 뒤에 옅은 막 */
+.sbx-scr::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:rgba(5,8,22,.55)}

@@ -142,3 +142,18 @@ html.light #dash input{background:#ffffff !important;color:var(--text) !importan
 html.light #dash div,html.light #dash span,html.light #dash b,html.light #dash small,html.light #dash h3{color:var(--text)}
 html.light #dash [style*="#6d5efc"],html.light #dash [style*="#6d5efc"] *{color:#fff !important}
 html.light #dash [style*="background:#7f1d1d"],html.light #dash .btn.r{color:#fff !important}
+
+/* 왼쪽 메뉴 화면: 카드·프로필도 밝은 바탕에 진한 글씨 */
+html.light .sbx-card{background:#ffffff;border-color:rgba(30,27,75,.18);color:#1e1b4b;box-shadow:0 4px 14px rgba(30,27,75,.08)}
+html.light .sbx-card b{color:#1e1b4b}
+html.light .sbx-card small{color:#475569;opacity:1}
+html.light .sbx-card.danger{border-color:#b91c1c}
+html.light .sbx-card.danger b{color:#991b1b}
+html.light .sbx-box{background:rgba(255,255,255,.92);border-color:rgba(30,27,75,.16);color:#1e1b4b}
+html.light .sbx-box-h{color:#92400e}
+html.light .sbx-row{background:#eef2ff;color:#1e1b4b}
+html.light .sbx-row small{color:#1e3a8a}
+/* 흰 글씨가 올라가는 색 버튼은 더 진하게 (대비 4.5 이상) */
+html.light button:not(.ghost):not(.sbx-card)#av-save,html.light #sbx-cmd-add,html.light #sbx-log-load{background:linear-gradient(135deg,#1d4ed8,#6d28d9)!important;color:#fff!important}
+/* 눈·달 장식 위에서 글자가 또렷하게: 화면 뒤에 옅은 막 */
+html.light .sbx-scr::after{background:rgba(248,250,255,.72)}
