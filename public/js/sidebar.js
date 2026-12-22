@@ -16,6 +16,7 @@
     { key: 'friends', icon: '👥', label: '친구' },
     { key: 'avatar', icon: '🧍', label: '아바타' },
     { key: 'chat', icon: '💬', label: '채팅' },
+    { key: 'admin', icon: '🛠️', label: '관리' },
     { key: 'account', icon: '👤', label: '계정' }
   ];
   let friendsBoxStyle = null, cur = 'home';
@@ -68,13 +69,13 @@
     setActive(key);
     if (key === 'home') { if (window.SABLOX_HOME) { window.SABLOX_HOME.show(); return; } const l = $('lobby'); if (l) l.classList.remove('hidden'); return; }
     if (key === 'avatar') { clickId('btn-avatar'); return; }
-    if (key === 'games') { if (window.SABLOX_HOME) window.SABLOX_HOME.games(); return; }
     if (key === 'friends') {
       $('sbx-scr-friends').classList.remove('hidden');
       clickId('btn-friends');            // 친구 목록을 새로 불러오고
       placeFriendsBox(true);             // 화면 안에 보이게 옮겨요
       return;
     }
+    if (key === 'admin') { renderAdmin(); $('sbx-scr-admin').classList.remove('hidden'); return; }
     if (key === 'games') { $('sbx-scr-games').classList.remove('hidden'); syncGames(); return; }
     if (key === 'chat') { $('sbx-scr-chat').classList.remove('hidden'); return; }
     if (key === 'account') { renderAccount(); $('sbx-scr-account').classList.remove('hidden'); }
@@ -103,6 +104,48 @@
     const open = !scr.classList.contains('hidden');
     if (open && gl.parentNode !== grid) grid.appendChild(gl);
     if (!open && gl.parentNode === grid) gamesOrigin.parent.insertBefore(gl, gamesOrigin.next);
+  }
+
+  // 관리 탭: 선생님·관리자 도구 (기존 로비 버튼을 그대로 눌러요)
+  const ADMIN_TOOLS = [
+    ['btn-dash', '📊 선생님 대시보드', '학생 현황과 수업 관리'],
+    ['btn-lock', '🔒 수업 잠금', '학생들의 게임 시작을 잠가요'],
+    ['btn-unlock', '🔓 수업 잠금 풀기', '잠금을 풀어요'],
+    ['btn-notice', '📣 전체 공지 보내기', '모든 학생에게 공지를 보내요'],
+    ['btn-notice-stat', '📊 공지 읽음 현황', '공지를 누가 읽었는지 봐요'],
+    ['btn-reload-all', '🔄 전체 새로고침', '모든 학생 화면을 새로고침해요'],
+    ['btn-grant', '💰 로벅스 지급', '학생에게 로벅스를 줘요'],
+    ['btn-ban', '🚫 계정 밴', '계정을 정지해요'],
+    ['btn-switch', '🔀 계정 전환', '다른 계정으로 바꿔요']
+  ];
+  function adminAvailable(id) {
+    const el = $(id);
+    return !!el && !el.classList.contains('hidden') && el.style.display !== 'none';
+  }
+  function buildAdmin() {
+    const s = document.createElement('section'); s.id = 'sbx-scr-admin'; s.className = 'screen sbx-scr hidden';
+    s.style.cssText = 'max-width:none;display:flex;flex-direction:column;align-items:center;padding:28px 24px 48px 110px;box-sizing:border-box';
+    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">🛠️ 관리</h1><p class="sbx-sub">선생님과 관리자가 쓰는 도구예요.</p><div id="sbx-admin-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;text-align:left"></div></div>';
+    document.body.appendChild(s);
+  }
+  function renderAdmin() {
+    const box = $('sbx-admin-list'); if (!box) return;
+    box.innerHTML = '';
+    ADMIN_TOOLS.forEach(([id, title, sub]) => {
+      if (!adminAvailable(id)) return;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'sbx-card';
+      b.innerHTML = '<b>' + title + '</b><small>' + sub + '</small>';
+      b.onclick = () => { const o = $(id); if (o) o.click(); };
+      box.appendChild(b);
+    });
+    if (!box.children.length) box.innerHTML = '<p class="sbx-sub" style="margin:0">선생님 또는 관리자 계정에서 쓸 수 있어요.</p>';
+  }
+  // 관리 메뉴는 선생님·관리자에게만 보여요
+  function syncAdminRail() {
+    const btn = document.querySelector('#sbx-rail button[data-key="admin"]');
+    if (!btn) return;
+    const any = ADMIN_TOOLS.some(([id]) => adminAvailable(id));
+    btn.style.display = any ? '' : 'none';
   }
 
   function buildChat() {
@@ -272,9 +315,9 @@
   }
 
   function init() {
-    buildRail(); buildFriends(); buildChat(); buildAccount(); buildGames();
+    buildRail(); buildFriends(); buildChat(); buildAccount(); buildGames(); buildAdmin(); syncAdminRail();
     const box = $('friends-box'); if (box) friendsBoxStyle = box.getAttribute('style') || '';
-    setInterval(() => { sync(); syncGames(); }, 400); sync();
+    setInterval(() => { sync(); syncGames(); syncAdminRail(); }, 400); sync();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
