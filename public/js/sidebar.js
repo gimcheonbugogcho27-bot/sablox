@@ -122,7 +122,7 @@
     const seen = new Set(); let n = 0;
     document.querySelectorAll('#lobby button, #season-bar button, #acct-body button').forEach(orig => {
       if (!orig.isConnected) return;
-      if (orig.closest('#game-list, #fr-strip, #friends-box, #sbx-side, #sbx-home, .sbx-scr')) return;
+      if (orig.closest('#game-list, #news-box, #fr-strip, #friends-box, #sbx-side, #sbx-home, .sbx-scr')) return;
       if (orig.classList.contains('game-card') || orig.classList.contains('gtag') || orig.classList.contains('hidden')) return;
       if (orig.id && FEAT_SKIP.test(orig.id)) return;
       if (orig.style.display === 'none') return;

@@ -20,6 +20,27 @@
     if (btn) btn.click(); else toast('친구 메뉴를 찾지 못했어요.');
   }
 
+  // 소식: 로비에 그려지는 소식 카드를 홈에도 똑같이 보여줘요 (누르면 자세히 보기)
+  let newsSig = null;
+  function syncNews() {
+    const dst = $('sbx-home-news'); if (!dst) return;
+    const cards = Array.from(document.querySelectorAll('#news-box [data-n]'));
+    const sig = cards.map(c => c.dataset.n + c.innerHTML).join('|');
+    if (sig === newsSig) return;
+    newsSig = sig;
+    dst.innerHTML = '';
+    cards.forEach(c => {
+      const n = document.createElement('button');
+      n.type = 'button'; n.className = 'sbx-card';
+      n.style.cssText = 'text-align:left;align-content:start';
+      n.innerHTML = c.innerHTML;
+      n.onclick = () => { const o = document.querySelector('#news-box [data-n="' + c.dataset.n + '"]'); if (o) o.click(); };
+      dst.appendChild(n);
+    });
+    dst.style.display = cards.length ? 'grid' : 'none';
+  }
+  setInterval(syncNews, 400);
+
   // 홈 가운데: 모둠 카드 하나
   function renderHomeBody() {
     const body = $('sbx-home-body'); if (!body) return;
@@ -97,6 +118,7 @@
         '<img src="/img/logo.svg" alt="SABLOX" width="130" height="130" style="width:130px;height:130px;object-fit:contain">' +
         '<h1 class="sbx-h" style="margin:0;font-size:44px;letter-spacing:3px">SABLOX</h1>' +
         '<p class="sbx-sub" style="margin:0">학급 친구들과 함께 만들고 즐기는 웹게임 놀이터</p>' +
+        '<div id="sbx-home-news" style="width:100%;display:none;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px"></div>' +
         '<div id="sbx-home-body" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:12px"></div>' +
         '<footer style="font-size:14px;line-height:1.7;opacity:.95;margin-top:8px">' +
           '문의: <b>[선생님 이름]</b> · <b>[연락처 입력]</b><br>' +
