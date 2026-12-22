@@ -32,6 +32,36 @@
     body.appendChild(b);
   }
 
+  // 선생님·관리자 도구: 로비에 있던 기존 버튼을 그대로 눌러요 (권한에 맞게 보이고 숨겨져요)
+  const ADMIN_TOOLS = [
+    ['btn-dash', '📊 선생님 대시보드', '학생 현황과 수업 관리'],
+    ['btn-lock', '🔒 수업 잠금', '학생들의 게임 시작을 잠가요'],
+    ['btn-unlock', '🔓 수업 잠금 풀기', '잠금을 풀어요'],
+    ['btn-notice', '📣 전체 공지 보내기', '모든 학생에게 공지를 보내요'],
+    ['btn-notice-stat', '📊 공지 읽음 현황', '공지를 누가 읽었는지 봐요'],
+    ['btn-reload-all', '🔄 전체 새로고침', '모든 학생 화면을 새로고침해요'],
+    ['btn-grant', '💰 로벅스 지급', '학생에게 로벅스를 줘요'],
+    ['btn-ban', '🚫 계정 밴', '계정을 정지해요'],
+    ['btn-switch', '🔀 계정 전환', '다른 계정으로 바꿔요']
+  ];
+  function renderAdminTools() {
+    const box = $('sbx-home-admin'); if (!box) return;
+    box.innerHTML = '';
+    let n = 0;
+    ADMIN_TOOLS.forEach(([id, title, sub]) => {
+      const orig = $(id);
+      if (!orig || orig.classList.contains('hidden') || orig.style.display === 'none') return;
+      n++;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'sbx-card';
+      b.style.cssText = 'width:100%;text-align:center;justify-items:center';
+      b.innerHTML = '<b>' + title + '</b><small>' + sub + '</small>';
+      b.onclick = () => orig.click();
+      box.appendChild(b);
+    });
+    box.style.display = n ? 'flex' : 'none';
+  }
+
   function build() {
     const s = document.createElement('section');
     s.id = 'sbx-home';
@@ -42,6 +72,7 @@
         '<img src="/img/logo.svg" alt="SABLOX" width="130" height="130" style="width:130px;height:130px;object-fit:contain">' +
         '<h1 class="sbx-h" style="margin:0;font-size:44px;letter-spacing:3px">SABLOX</h1>' +
         '<p class="sbx-sub" style="margin:0">학급 친구들과 함께 만들고 즐기는 웹게임 놀이터</p>' +
+        '<div id="sbx-home-admin" style="width:100%;display:none;flex-direction:column;gap:12px"></div>' +
         '<div id="sbx-home-body" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:12px"></div>' +
         '<footer style="font-size:14px;line-height:1.7;opacity:.95;margin-top:8px">' +
           '문의: <b>[선생님 이름]</b> · <b>[연락처 입력]</b><br>' +
@@ -88,6 +119,7 @@
     hideAllScreens();
     const lobby = $('lobby'); if (lobby) lobby.classList.add('hidden');
     $('sbx-home').classList.remove('hidden');
+    renderAdminTools();
     renderHomeBody();
     window.scrollTo(0, 0);
   }
