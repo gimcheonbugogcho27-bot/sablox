@@ -22,3 +22,18 @@ BlockWorld 2의 게임들을 묶은 통합 플랫폼입니다. 로그인, 로벅
 ## 실행
 - Build: 없음 (`npm install` 후 `npm start`)
 - Start: `npm start`
+
+
+## 스모크 테스트 (Playwright)
+핵심 동선(로그인 화면 → 테마 전환 → 로비 → 아바타 → 친구 → 게임 상세 → 다시보기)을 확인합니다.
+
+1. 한 번만: `npm install` 후 `npx playwright install chromium`
+2. 테스트 계정은 코드에 넣지 말고 환경변수로 넘깁니다. 로컬에서는 `.env`에 적어 두고 셸에서 불러오세요. (`.env`는 git에 올라가지 않습니다.)
+   ```
+   SABLOX_URL=https://sablox.onrender.com
+   SABLOX_TEST_USER=테스트아이디
+   SABLOX_TEST_PASS=테스트비밀번호
+   ```
+3. 실행: `npm run test:smoke`
+   - 계정 정보가 없으면 로그인 뒤 동선만 건너뛰고, 로그인 화면과 테마 전환은 확인합니다.
+   - 실패하면 `playwright-report/` 폴더에서 화면을 볼 수 있습니다.
