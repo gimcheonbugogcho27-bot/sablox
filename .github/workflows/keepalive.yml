@@ -1,7 +1,7 @@
 name: keepalive
 
-# Supabase 무료 프로젝트가 오래 쉬면 일시정지되는 것을 막기 위해 3일마다 가벼운 조회를 보냅니다.
-# 필요한 저장소 Secrets: SUPABASE_URL, SUPABASE_ANON_KEY (service_role 키는 넣지 않습니다)
+# Supabase 무료 프로젝트가 오래 쉬면 일시정지되는 것을 막기 위해 3일마다 가벼운 요청을 보냅니다.
+# 필요한 저장소 Secrets: SUPABASE_URL, SUPABASE_ANON_KEY (값은 publishable 키 sb_publishable_… 를 넣습니다. service_role 키는 넣지 않습니다)
 
 on:
   schedule:
@@ -20,7 +20,6 @@ jobs:
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
             echo "SUPABASE_URL 또는 SUPABASE_ANON_KEY Secret이 없습니다."; exit 1
           fi
-          curl -fsS "$SUPABASE_URL/rest/v1/server_chat_state?select=enabled&limit=1" \
+          curl -fsS "$SUPABASE_URL/auth/v1/health" \
             -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
             -o /dev/null -w "HTTP %{http_code}\n"
