@@ -28,7 +28,7 @@ canvas{display:block;width:100%;height:100%}
 <button id="jump">JUMP</button>
 <div id="end"><div><b style="font-size:24px">🎉 도착!</b><span id="endt"></span><button id="again">다시 하기</button><button id="out" class="g">나가기</button></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="/js/avatar-items.js?v=6"></script>
+<script src="/js/avatar-items.js?v=10"></script>
 <script src="/games/sbxlib.js?v=3"></script>
 <script src="/js/sbx-admin.js?v=4"></script>
 <script>
@@ -50,16 +50,38 @@ canvas{display:block;width:100%;height:100%}
   const me = SBX.mkChar(0.7, THREE); me.scale.setScalar(0.75); SBX.dress(THREE, me); scene.add(me);
   const P = { x: 0, y: 0, z: 0, vy: 0, grounded: false, coyote: 0, yaw: 0, pitch: 0.45, face: 0 };
   let respawn = { x: 0, y: 0, z: 0 }, startT = 0, done = false, running = false, lastCp = -1;
+  // 문·열쇠·말하는 친구·동작 블록
+  let doorOpen = false, doors = [], keyObjs = [], got = 0, npcs = [], msgs = {}, prog = [], queue = [], qWait = 0, onButton = -1, speedT = 0, jumpT = 0, talking = -1, ivx = 0, ivz = 0;
+  function openDoors(msg) { if (doorOpen) return; doorOpen = true; doors.forEach(d => { d.visible = false; }); if (doors.length) toast(msg || '🚪 문이 열렸어요!'); }
+  function resetThings() { doorOpen = false; got = 0; doors.forEach(d => { d.visible = true; }); keyObjs.forEach(k => { k.got = false; k.mesh.visible = true; }); queue = []; qWait = 0; onButton = -1; speedT = jumpT = 0; talking = -1; }
+  function bubble(txt) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 96); g.fillStyle = '#111827'; g.font = '700 34px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 256, 48, 490);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); s.scale.set(5, 0.94, 1); s.renderOrder = 10; return s;
+  }
+  function runBlocks(dt) {
+    speedT = Math.max(0, speedT - dt); jumpT = Math.max(0, jumpT - dt); qWait -= dt;
+    while (queue.length && qWait <= 0) {
+      const b = queue.shift();
+      if (b.c === 'say') { toast('💬 ' + b.v); qWait = 0.8; }
+      else if (b.c === 'open') openDoors();
+      else if (b.c === 'jump') { jumpT = 8; toast('🦘 높이 점프 8초!'); }
+      else if (b.c === 'speed') { speedT = 8; toast('⚡ 빨리 달리기 8초!'); }
+      else if (b.c === 'wait') qWait = 1;
+      else if (b.c === 'home') { respawn = Object.assign({}, startPos()); lastCp = -1; reset(false); }
+    }
+  }
 
   const cellAt = (x, z) => { const cx = Math.floor((x + OFF) / CS), cz = Math.floor((z + OFF) / CS); if (cx < 0 || cz < 0 || cx >= N || cz >= N) return null; return cells[cz * N + cx]; };
   const DYN = { m: 1, n: 1, u: 1 };
-  const topOf = c => { if (!c || c[0] === '0' || DYN[c[0]]) return -Infinity; if (c[0] === 'l') return 0; return Math.max(1, c[1]); };
+  const topOf = c => { if (!c || c[0] === '0' || DYN[c[0]]) return -Infinity; if (c[0] === 'l') return 0; const h = Math.max(1, c[1]); return c[0] === 'd' && !doorOpen ? h + 6 : h; };
   const platTop = (x, z) => { let m = -Infinity; for (const p of plats) if (Math.abs(x - p.x) <= 1 && Math.abs(z - p.z) <= 1 && p.y > m) m = p.y; return m; };
   const cornersTop = (x, z) => Math.max(topOf(cellAt(x - R, z - R)), topOf(cellAt(x + R, z - R)), topOf(cellAt(x - R, z + R)), topOf(cellAt(x + R, z + R)), platTop(x - R, z - R), platTop(x + R, z - R), platTop(x - R, z + R), platTop(x + R, z + R));
 
   function build(map) {
     if (world) { scene.remove(world); world.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-    world = new THREE.Group(); lavaMats = []; plats = []; spinners = []; gt = 0; cells = map.cells; let start = null; applyTheme(Number(map.theme) || 0);
+    world = new THREE.Group(); lavaMats = []; plats = []; spinners = []; gt = 0; cells = map.cells; let start = null; doors = []; keyObjs = []; npcs = []; msgs = map.msgs || {}; prog = Array.isArray(map.prog) ? map.prog.slice(0, 8) : [];
+    const TER = ['#4d9e3f', '#e0c27a', '#8b93a3', '#bae6fd'].map(c => new THREE.MeshLambertMaterial({ color: c })); applyTheme(Number(map.theme) || 0);
     const mats = PAL.map(c => new THREE.MeshLambertMaterial({ color: c }));
     const pad = col => new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.35 });
     if (theme === 3) mats.forEach(m => { m.emissive = m.color.clone(); m.emissiveIntensity = 0.4; });
@@ -70,12 +92,16 @@ canvas{display:block;width:100%;height:100%}
       if (DYN[t]) { const h0 = Math.max(1, c[1]); const sl = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.4, CS), slabMat); world.add(sl); plats.push({ kind: t, cx: cx, cz: cz, h: h0, x: cx, z: cz, y: h0, mesh: sl, ph: (i * 0.7) % 6.28 }); sl.position.set(cx, h0 - 0.2, cz); return; }
       if (t === 'l') { const m = new THREE.MeshBasicMaterial({ color: '#ff5a1f' }); lavaMats.push(m); const g = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.2, CS), m); g.position.set(cx, -0.1, cz); world.add(g); return; }
       const h = Math.max(1, c[1]);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(CS, h, CS), mats[c[2] % 8]); b.position.set(cx, h / 2, cz); world.add(b);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(CS, h, CS), t === 'g' ? TER[c[2] % 4] : mats[c[2] % 8]); b.position.set(cx, h / 2, cz); world.add(b);
       if (capMat && (t === 'b' || t === 'k' || t === 'r')) { const cp = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.08, CS), capMat); cp.position.set(cx, h + 0.01, cz); world.add(cp); }
       const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.set(cx, y, cz); world.add(m); return m; };
       if (t === 'S') { add(new THREE.BoxGeometry(CS * 0.8, 0.08, CS * 0.8), pad('#22d3ee'), h + 0.04); start = { x: cx, y: h, z: cz }; }
       if (t === 'k') { const sm = new THREE.MeshLambertMaterial({ color: '#cbd5e1' }); for (let a = 0; a < 2; a++) for (let b2 = 0; b2 < 2; b2++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.7, 6), sm); sp.position.set(cx - 0.5 + a, h + 0.35, cz - 0.5 + b2); world.add(sp); } }
       if (t === 'r') { add(new THREE.CylinderGeometry(0.12, 0.12, 1.5, 8), new THREE.MeshLambertMaterial({ color: '#fff' }), h + 0.75); const bar = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.22, 0.22), pad('#ef4444')); bar.position.set(cx, h + 0.8, cz); world.add(bar); spinners.push({ x: cx, z: cz, y: h, mesh: bar, ph: (i * 1.3) % 6.28, ang: 0 }); }
+      if (t === 'd') { const d = add(new THREE.BoxGeometry(CS, 6, CS * 0.98), new THREE.MeshLambertMaterial({ color: '#92400e' }), h + 3); doors.push(d); }
+      if (t === 'y') { const k = add(new THREE.TorusGeometry(0.35, 0.12, 8, 16), pad('#fde047'), h + 1); keyObjs.push({ x: cx, z: cz, y: h, mesh: k, got: false }); }
+      if (t === 'p') { add(new THREE.BoxGeometry(0.6, 0.9, 0.4), pad('#8b5cf6'), h + 0.45); add(new THREE.BoxGeometry(0.55, 0.55, 0.55), new THREE.MeshLambertMaterial({ color: '#fcd34d' }), h + 1.2); const s = bubble(String(msgs[i] || '안녕!').slice(0, 60)); s.position.set(cx, h + 2.3, cz); s.visible = false; world.add(s); npcs.push({ x: cx, z: cz, y: h, s }); }
+      if (t === 'a') { add(new THREE.CylinderGeometry(0.6, 0.7, 0.18, 16), pad('#fb7185'), h + 0.09); }
       if (t === 's') { add(new THREE.CylinderGeometry(0.7, 0.7, 0.2, 14), pad('#4ade80'), h + 0.1); }
       if (t === 'c') { add(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 6), new THREE.MeshLambertMaterial({ color: '#fff' }), h + 0.9); add(new THREE.BoxGeometry(0.8, 0.5, 0.05), pad('#f472b6'), h + 1.5).position.x = cx + 0.4; }
       if (t === 'F') { add(new THREE.BoxGeometry(CS * 0.8, 0.08, CS * 0.8), pad('#fbbf24'), h + 0.04); add(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6), pad('#fbbf24'), h + 1.2); }
@@ -93,7 +119,7 @@ canvas{display:block;width:100%;height:100%}
       fx = new THREE.Points(g, new THREE.PointsMaterial({ color: th === 1 ? '#ffffff' : '#cfe0ff', size: th === 1 ? 0.28 : 0.35, sizeAttenuation: true })); fx.userData.th = th; scene.add(fx);
     }
   }
-  function reset(full) { Object.assign(P, { x: respawn.x, y: respawn.y + 0.02, z: respawn.z, vy: 0, grounded: true }); if (full) { startT = performance.now(); done = false; $('end').style.display = 'none'; } }
+  function reset(full) { Object.assign(P, { x: respawn.x, y: respawn.y + 0.02, z: respawn.z, vy: 0, grounded: true }); ivx = ivz = 0; if (full) { resetThings(); startT = performance.now(); done = false; $('end').style.display = 'none'; } }
   function toast(t) { const m = $('msg'); m.textContent = t; m.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => { m.style.opacity = 0; }, 1400); }
 
   /* 입력 */
@@ -134,13 +160,15 @@ canvas{display:block;width:100%;height:100%}
     let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y;
     const m = Math.hypot(ix, iz); if (m > 1) { ix /= m; iz /= m; }
     const AD = window.SBXA && SBXA.on ? SBXA : null;
-    const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = ix * cy + iz * sy, wz = -ix * sy + iz * cy, sp = 7.5 * (AD ? AD.mult() : 1);
+    const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = ix * cy + iz * sy, wz = -ix * sy + iz * cy, sp = 7.5 * (AD ? AD.mult() : 1) * (speedT > 0 ? 1.6 : 1);
     if (m > 0.05) P.face = Math.atan2(wx, wz); P.spd = m > 0.05 && P.grounded ? sp : 0;
     const tryMove = (nx, nz) => { if ((AD && AD.noclip) || cornersTop(nx, nz) <= P.y + STEP) { P.x = nx; P.z = nz; } };
-    tryMove(P.x + wx * sp * dt, P.z); tryMove(P.x, P.z + wz * sp * dt);
+    const under = cellAt(P.x, P.z), ice = under && under[0] === 'g' && under[2] % 4 === 3 && P.grounded; // 얼음은 미끄러워요
+    const grip = ice ? Math.min(1, dt * 2) : 1; ivx += (wx * sp - ivx) * grip; ivz += (wz * sp - ivz) * grip;
+    tryMove(P.x + ivx * dt, P.z); tryMove(P.x, P.z + ivz * dt);
     const gh = cornersTop(P.x, P.z);
     P.coyote = P.grounded ? 0.12 : P.coyote - dt;
-    if (jmp && P.coyote > 0) { P.vy = 11.5; P.grounded = false; P.coyote = 0; }
+    if (jmp && P.coyote > 0) { P.vy = jumpT > 0 ? 16 : 11.5; P.grounded = false; P.coyote = 0; }
     if (AD && AD.fly) { P.vy = AD.vy * 12; P.grounded = false; }
     else P.vy -= 30 * dt;
     const ny = P.y + P.vy * dt;
@@ -157,6 +185,15 @@ canvas{display:block;width:100%;height:100%}
       }
       if (c[0] === 'F' && P.y <= top + 0.4 && !done) finish();
     }
+    const bi = c && c[0] === 'a' && P.grounded ? cells.indexOf(c) : -1;
+    if (bi >= 0 && bi !== onButton && !queue.length) queue = prog.slice();
+    if (P.grounded) onButton = bi;
+    for (const k of keyObjs) {
+      k.mesh.rotation.y += dt * 3;
+      if (!k.got && Math.abs(P.x - k.x) < 0.9 && Math.abs(P.z - k.z) < 0.9 && Math.abs(P.y - k.y) < 1.5) { k.got = true; k.mesh.visible = false; got++; if (got === keyObjs.length) openDoors('🔑 열쇠를 다 모았어요! 문이 열렸어요'); else toast('🔑 열쇠 ' + got + '/' + keyObjs.length); }
+    }
+    for (const n of npcs) n.s.visible = Math.hypot(P.x - n.x, P.z - n.z) < 3.2 && Math.abs(P.y - n.y) < 2.5;
+    runBlocks(dt);
     if (P.y < -14) { toast('🕳️ 떨어졌어요'); reset(false); }
   }
   function finish() { done = true; const ms = Math.round(performance.now() - startT); $('endt').textContent = (ms / 1000).toFixed(1) + '초'; $('end').style.display = 'flex'; post({ type: 'sablox-map-done', ms }); }

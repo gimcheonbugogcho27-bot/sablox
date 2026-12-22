@@ -6,16 +6,17 @@
   "scripts": {
     "start": "node server.js",
     "test:smoke": "playwright test tests/smoke.spec.js",
-    "test": "bash scripts/check-syntax.sh && playwright test tests/ui.spec.js"
+    "test": "bash scripts/check-syntax.sh && playwright test tests/ui.spec.js tests/map.spec.js"
   },
   "dependencies": {
-    "express": "^4.21.2",
-    "@supabase/supabase-js": "^2.45.4"
+    "@supabase/supabase-js": "^2.45.4",
+    "express": "^4.21.2"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
-    "@playwright/test": "^1.47.0"
+    "@playwright/test": "^1.47.0",
+    "three": "^0.128.0"
   }
 }
