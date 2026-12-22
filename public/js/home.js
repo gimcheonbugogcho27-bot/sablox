@@ -30,6 +30,28 @@
     b.innerHTML = '<b>👥 모둠 열기</b><small>같은 모둠 친구를 찾고 함께 해요</small>';
     b.onclick = openGroups;
     body.appendChild(b);
+
+    // 홈 화면 바로가기: 예전 로비 버튼(맵 만들기·가벼운 모드·그림 대회·퀴즈·캐시 정리)을 여기서도 눌러요
+    const liteOn = () => { try { const v = localStorage.getItem('sablox_lite'); return v === '1' || (v === null && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2))); } catch (e) { return false; } };
+    const clickBtn = id => { const el = $(id); if (el) el.click(); else toast('잠시 후 다시 눌러 주세요.'); };
+    const acts = [
+      ['🗺 맵 만들기', '나만의 점프맵을 만들어요', () => clickBtn('sb-map')],
+      ['⚡ 가벼운 모드: ' + (liteOn() ? '켜짐' : '꺼짐'), '화질을 낮춰 부드럽게 해요', () => { clickBtn('sb-lite'); setTimeout(renderHomeBody, 60); }],
+      ['🎨 그림 대회', '그림을 그리고 투표해요', () => clickBtn('sb-contest')],
+      ['🧠 실시간 퀴즈', '선생님 문제를 빨리 맞혀요', () => { const c = core(); if (c && c.launchKey) c.launchKey('quiz'); else toast('퀴즈를 불러오는 중이에요.'); }],
+      ['🧹 캐시 정리', '임시 파일을 지우고 새로고침해요', () => clickBtn('btn-cache')]
+    ];
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;width:100%';
+    acts.forEach(([title, sub, fn]) => {
+      const c = document.createElement('button');
+      c.type = 'button'; c.className = 'sbx-card';
+      c.style.cssText = 'text-align:left;justify-items:start';
+      c.innerHTML = '<b>' + esc(title) + '</b><small>' + esc(sub) + '</small>';
+      c.onclick = fn;
+      grid.appendChild(c);
+    });
+    body.appendChild(grid);
   }
 
   function build() {
