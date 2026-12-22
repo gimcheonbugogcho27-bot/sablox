@@ -12,6 +12,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const RAIL = [
     { key: 'home', icon: '🏠', label: '홈' },
+    { key: 'games', icon: '🎮', label: '게임' },
     { key: 'friends', icon: '👥', label: '친구' },
     { key: 'avatar', icon: '🧍', label: '아바타' },
     { key: 'chat', icon: '💬', label: '채팅' },
@@ -67,6 +68,7 @@
     setActive(key);
     if (key === 'home') { if (window.SABLOX_HOME) { window.SABLOX_HOME.show(); return; } const l = $('lobby'); if (l) l.classList.remove('hidden'); return; }
     if (key === 'avatar') { clickId('btn-avatar'); return; }
+    if (key === 'games') { if (window.SABLOX_HOME) window.SABLOX_HOME.games(); return; }
     if (key === 'friends') {
       $('sbx-scr-friends').classList.remove('hidden');
       clickId('btn-friends');            // 친구 목록을 새로 불러오고

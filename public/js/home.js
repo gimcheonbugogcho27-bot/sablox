@@ -84,6 +84,35 @@
     return s;
   }
 
+  // 왼쪽 메뉴 🎮 게임: 게임 목록 화면
+  function showGames() {
+    let sc = $('sbx-scr-games');
+    if (!sc) {
+      sc = document.createElement('section');
+      sc.id = 'sbx-scr-games';
+      sc.className = 'screen sbx-scr hidden';
+      sc.innerHTML = '<h1 class="sbx-h">🎮 게임</h1><p class="sbx-sub">게임을 골라 바로 시작해요.</p><div id="sbx-games-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;width:100%"></div>';
+      document.body.appendChild(sc);
+    }
+    const grid = $('sbx-games-grid');
+    grid.innerHTML = '';
+    const c = core();
+    const list = (c && c.games && c.games()) || [];
+    if (!list.length) grid.innerHTML = '<p class="sbx-sub">게임을 불러오는 중이에요...</p>';
+    list.forEach(g => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'sbx-card';
+      b.style.cssText = 'text-align:left;justify-items:start';
+      b.innerHTML = '<b>' + esc((g.title || g.key || '').toString()) + '</b>' + (g.desc ? '<small>' + esc(String(g.desc)) + '</small>' : '');
+      b.onclick = () => { const cc = core(); if (cc && cc.launchKey) cc.launchKey(g.key); };
+      grid.appendChild(b);
+    });
+    hideAllScreens();
+    const lobby = $('lobby'); if (lobby) lobby.classList.add('hidden');
+    sc.classList.remove('hidden');
+    window.scrollTo(0, 0);
+  }
+
   function showHome() {
     if (location.pathname !== '/') history.pushState({}, '', '/');
     if (!$('sbx-home')) build();
@@ -114,7 +143,7 @@
     if (brand) { brand.style.cursor = 'pointer'; brand.title = '홈으로'; brand.onclick = () => showHome(); }
   }
 
-  window.SABLOX_HOME = { show: showHome, lobby: showLobby };
+  window.SABLOX_HOME = { show: showHome, lobby: showLobby, games: showGames };
   watchLobby();
   wireBrand();
 })();
