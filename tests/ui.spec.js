@@ -1,0 +1,65 @@
+// 배포 전 화면 테스트: 가짜 DB로 로그인한 상태를 만들고 메뉴를 하나씩 눌러 봐요.
+import { test, expect } from '@playwright/test';
+import { stubScript } from './stub.js';
+
+const BASE = process.env.SABLOX_URL || 'http://localhost:3000';
+
+async function open(page, admin) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route(/supabase\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: stubScript({ admin }) }));
+  await page.route(/three\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: '' }));
+  await page.route(/\/config\.js/, r => r.fulfill({ contentType: 'application/javascript', body: "window.SABLOX_CONFIG={url:'http://stub.local',key:'stub'};" }));
+  await page.addInitScript(() => { localStorage.setItem('sablox_tut_00000000-0000-0000-0000-000000000001', '1'); });
+  await page.goto(BASE + '/');
+  await expect(page.locator('#sbx-home')).toBeVisible({ timeout: 15000 });
+  return errors;
+}
+const rail = (page, key) => page.locator('#sbx-rail button[data-key="' + key + '"]');
+
+test('홈: 로고, 소식, 로벅스, 테마 버튼', async ({ page }) => {
+  const errors = await open(page, false);
+  await expect(page.locator('#sbx-home-news')).toContainText('테스트 소식');
+  await expect(page.locator('#sbx-home-robux')).toHaveText('100');
+  const before = await page.evaluate(() => document.documentElement.className);
+  await page.locator('#sbx-home-theme').click();
+  expect(await page.evaluate(() => document.documentElement.className)).not.toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test('왼쪽 메뉴의 모든 탭이 열린다 (학생)', async ({ page }) => {
+  const errors = await open(page, false);
+  for (const [key, sel] of [['games', '#sbx-scr-games'], ['features', '#sbx-scr-features'], ['friends', '#sbx-scr-friends'], ['avatar', '#avatar'], ['chat', '#sbx-scr-chat'], ['account', '#sbx-scr-account'], ['home', '#sbx-home']]) {
+    await rail(page, key).click();
+    await expect(page.locator(sel), key).toBeVisible();
+  }
+  await expect(rail(page, 'admin')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('게임 탭에 게임 카드가 있고 누르면 상세가 열린다', async ({ page }) => {
+  const errors = await open(page, false);
+  await rail(page, 'games').click();
+  const cards = page.locator('#sbx-games-grid .game-card');
+  expect(await cards.count()).toBeGreaterThan(10);
+  await cards.first().click();
+  await expect(page.locator('#gdetail')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('기능 탭에는 다른 탭의 버튼이 없다', async ({ page }) => {
+  await open(page, false);
+  await page.waitForTimeout(1500);
+  await rail(page, 'features').click();
+  const text = await page.locator('#sbx-feat-list').innerText();
+  expect(text).toContain('거래소');
+  for (const dup of ['맵 만들기', '그림 대회', '닉네임', '회원 탈퇴', '테스트 소식']) expect(text).not.toContain(dup);
+});
+
+test('관리자에게만 관리 탭과 도구가 보인다', async ({ page }) => {
+  const errors = await open(page, true);
+  await expect(rail(page, 'admin')).toBeVisible();
+  await rail(page, 'admin').click();
+  await expect(page.locator('#sbx-admin-list')).toContainText('선생님 대시보드');
+  expect(errors).toEqual([]);
+});

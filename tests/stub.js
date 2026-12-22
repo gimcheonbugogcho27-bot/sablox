@@ -1,0 +1,32 @@
+// 가짜 Supabase: 실제 DB 없이 로그인한 화면을 띄워 버튼과 메뉴를 점검해요.
+export function stubScript({ admin }) {
+  return `(() => {
+  const ADMIN = ${admin ? 'true' : 'false'};
+  const user = { id: '00000000-0000-0000-0000-000000000001', email: 't@t', user_metadata: {} };
+  const rpcData = {
+    is_admin: ADMIN, admin_usernames: ADMIN ? ['tester'] : [], claim_daily: -1, online_count: 1,
+    news_list: [{ id: 1, kind: 'news', title: { ko: '테스트 소식' }, body: { ko: '본문' }, starts_at: new Date(Date.now() - 1000).toISOString(), ends_at: null, pinned: false }],
+    admin_cmd_list: [], friend_list: [],
+    admin_action_log: [{ id: 1, actor: 'tester', action: '명령', detail: '/who', created_at: new Date().toISOString() }]
+  };
+  const q = table => {
+    const row = table === 'profiles' ? { username: 'tester', display_name: '테스터', robux: 100, bio: '', title: '', terms_ver: 99 } : null;
+    let single = false;
+    const p = new Proxy(function () {}, { get(_, k) {
+      if (k === 'then') return (ok, no) => Promise.resolve({ data: single ? row : [], error: null, count: 0 }).then(ok, no);
+      if (k === 'maybeSingle' || k === 'single') return () => { single = true; return p; };
+      return () => p;
+    } });
+    return p;
+  };
+  const chan = () => { const c = { on: () => c, subscribe: f => { if (f) setTimeout(() => f('SUBSCRIBED'), 0); return c; }, send: async () => 'ok', track: async () => 'ok', untrack: async () => 'ok', unsubscribe: async () => 'ok', presenceState: () => ({}) }; return c; };
+  window.__rpcCalls = [];
+  window.supabase = { createClient: () => ({
+    auth: { getUser: async () => ({ data: { user }, error: null }), getSession: async () => ({ data: { session: { user, access_token: 'x' } }, error: null }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), signOut: async () => ({}), refreshSession: async () => ({ data: {}, error: null }), updateUser: async () => ({ data: {}, error: null }), signInWithPassword: async () => ({ data: { user }, error: null }) },
+    from: q,
+    rpc: async (name, args) => { window.__rpcCalls.push([name, args]); return { data: name in rpcData ? rpcData[name] : null, error: null }; },
+    channel: chan, removeChannel: async () => {}, getChannels: () => [],
+    storage: { from: () => ({ upload: async () => ({ data: null, error: null }), getPublicUrl: () => ({ data: { publicUrl: '' } }), list: async () => ({ data: [], error: null }), remove: async () => ({}), download: async () => ({ data: null, error: null }), createSignedUrl: async () => ({ data: null, error: null }) }) }
+  }) };
+})();`;
+}

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test:smoke": "playwright test tests/smoke.spec.js"
+    "test:smoke": "playwright test tests/smoke.spec.js",
+    "test": "bash scripts/check-syntax.sh && playwright test tests/ui.spec.js"
   },
   "dependencies": {
     "express": "^4.21.2",
