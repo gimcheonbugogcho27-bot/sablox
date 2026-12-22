@@ -1,0 +1,41 @@
+name: storage-backup
+
+# 매주 Supabase Storage 파일을 내려받아 암호화한 뒤 Actions 아티팩트로 14일 보관합니다.
+# 필요한 저장소 Secrets:
+#   SUPABASE_URL              : https://<프로젝트>.supabase.co
+#   SUPABASE_SERVICE_ROLE_KEY : service_role 키 (모든 파일을 읽는 권한. 이 Secret 외에는 어디에도 두지 마세요)
+#   BACKUP_PASSPHRASE         : DB 백업과 같은 암호 사용 가능
+
+on:
+  schedule:
+    - cron: '30 18 * * 0'   # 매주 일요일 UTC 18:30 (DB 백업 직후)
+  workflow_dispatch:
+
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download storage files
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/storage-backup.mjs out/storage
+      - name: Pack and encrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BACKUP_PASSPHRASE" ]; then echo "BACKUP_PASSPHRASE Secret이 없습니다."; exit 1; fi
+          STAMP=$(date -u +%Y%m%d-%H%M)
+          tar -czf storage.tar.gz -C out storage
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:BACKUP_PASSPHRASE \
+            -in storage.tar.gz -out "sablox-storage-$STAMP.tar.gz.enc"
+          rm -f storage.tar.gz
+          ls -lh sablox-storage-*.enc
+      - name: Upload encrypted storage backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: sablox-storage-backup
+          path: sablox-storage-*.tar.gz.enc
+          retention-days: 14
