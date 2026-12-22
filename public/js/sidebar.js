@@ -31,6 +31,7 @@
     document.querySelectorAll('#sbx-rail button').forEach(b => b.classList.toggle('on', b.dataset.key === key));
   }
 
+  let friendsInnerStyle = null;
   // 친구 창을 화면 안으로 옮기거나 원래 자리(모달)로 되돌려요
   function placeFriendsBox(inScreen) {
     const box = $('friends-box'), scr = $('sbx-scr-friends'); if (!box || !scr) return;
@@ -38,11 +39,18 @@
     const close = $('fr-close');
     if (inScreen) {
       if (box.parentNode !== scr) scr.appendChild(box);
-      box.setAttribute('style', 'position:static;display:block;background:none;padding:0;z-index:auto;inset:auto');
+      box.setAttribute('style', 'position:static;display:block;background:none;padding:0;z-index:auto;inset:auto;width:100%');
+      const inner = box.firstElementChild;
+      if (inner && friendsInnerStyle === null) friendsInnerStyle = inner.getAttribute('style') || '';
+      if (inner) inner.setAttribute('style', 'background:transparent;border:0;padding:0;width:100%;max-width:none;max-height:none;overflow:visible;display:grid;gap:14px');
+      scr.style.maxWidth = 'none';
       if (close) close.style.display = 'none';
     } else {
       if (box.parentNode !== document.body) document.body.appendChild(box);
       box.setAttribute('style', friendsBoxStyle);
+      const inner = box.firstElementChild;
+      if (inner && friendsInnerStyle !== null) inner.setAttribute('style', friendsInnerStyle);
+      scr.style.maxWidth = '';
       if (close) close.style.display = '';
     }
   }
