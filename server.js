@@ -45,7 +45,7 @@ app.post('/api/signup', async (req, res) => {
   }
 });
 const BUILD = process.env.RENDER_GIT_COMMIT || String(Date.now());
-// 관리자(kimjiyoo0412, 김화진선생님) 전용: 다른 계정으로 전환할 로그인 토큰 발급
+// 관리자(DB admins 테이블에 등록된 계정) 전용: 다른 계정으로 전환할 로그인 토큰 발급
 app.post('/api/admin-switch', async (req, res) => {
   try {
     const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
@@ -57,7 +57,8 @@ app.post('/api/admin-switch', async (req, res) => {
     const { data: me, error: e1 } = await admin.auth.getUser(token);
     if (e1 || !me?.user) return res.status(401).json({ error: '로그인이 필요해요.' });
     const { data: mp } = await admin.from('profiles').select('username').eq('id', me.user.id).maybeSingle();
-    if (!mp || !['kimjiyoo0412', '김화진선생님'].includes(String(mp.username).toLowerCase())) return res.status(403).json({ error: '관리자만 가능해요.' });
+    const { data: adm } = await admin.from('admins').select('user_id').eq('user_id', me.user.id).maybeSingle();
+    if (!mp || !adm) return res.status(403).json({ error: '관리자만 가능해요.' });
     const target = String(req.body?.username || '').trim();
     const { data: tp } = await admin.from('profiles').select('id,username').eq('username', target).maybeSingle();
     if (!tp) return res.status(404).json({ error: '그런 유저가 없어요.' });

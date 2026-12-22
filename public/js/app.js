@@ -75,6 +75,7 @@
   const EMAIL_DOMAIN = 'sablox.invalid';
 
   let sb = null, user = null, profile = null, avatar = AV.normalize({}), curGame = null;
+  let adminFlag = false, adminNames = new Set(); /* 관리자 여부는 DB(admins 테이블)에서 받아와요 */
   let gameReady = false, readyWatch = null;
   let recFrames = [], replayMode = false, pendingReplay = null;
   /* 경기 장면 저장: 내 기록으로 서버에 보관 (게임당 최근 20개) */
@@ -164,12 +165,16 @@
     }
     user = u || null;
     if (!user) return false;
-    const [{ data: p }, { data: a }, { data: ow }] = await Promise.all([
+    const [{ data: p }, { data: a }, { data: ow }, { data: adm }, { data: names }] = await Promise.all([
       sb.from('profiles').select('username,display_name,robux,bio,title').eq('id', user.id).maybeSingle(),
       sb.from('avatars').select('config').eq('user_id', user.id).maybeSingle(),
-      sb.from('owned_items').select('item_id').eq('user_id', user.id)
+      sb.from('owned_items').select('item_id').eq('user_id', user.id),
+      sb.rpc('is_admin'),
+      sb.rpc('admin_usernames')
     ]);
     profile = p;
+    adminFlag = adm === true;
+    adminNames = new Set((names || []).map(n => String(n).toLowerCase()));
     owned = new Set((ow || []).map(r => r.item_id));
     avatar = AV.normalize(a && a.config);
     return true;
@@ -900,14 +905,13 @@
   setInterval(refreshRobux, 3000);
   document.addEventListener('visibilitychange', refreshRobux);
   window.addEventListener('focus', refreshRobux);
-  const ADMIN_USERS = ['kimjiyoo0412', '김화진선생님'];
-  function isAdminName(n) { return ADMIN_USERS.includes(String(n || '').toLowerCase()); }
+  function isAdminName(n) { return adminNames.has(String(n || '').toLowerCase()); }
   // 관리자 표시 이름: 김지유 관리자 / Emoty 관리자 (선택한 쪽이 다른 사람 화면에 보여요)
   function adminPersona() { try { return localStorage.getItem('sablox_admin_persona') === 'emoty' ? 'emoty' : 'kim'; } catch (e) { return 'kim'; } }
   function setAdminPersona(k) { try { localStorage.setItem('sablox_admin_persona', k === 'emoty' ? 'emoty' : 'kim'); } catch (e) { /* 무시 */ } }
   function personaInfo(realName) { if (isAdmin() && adminPersona() === 'emoty') return { name: 'Emoty', img: '/img/emoty.png' }; return { name: realName, img: null }; }
   function ADMIN_CHECK_HTML() { return '<img src="/img/admin-check.png?v=2" alt="관리자 인증" title="관리자 인증" style="display:inline-block;width:0.95em;height:0.95em;vertical-align:-0.1em;margin-left:4px;object-fit:contain;flex:0 0 auto">'; }
-  function isAdmin() { return !!(profile && isAdminName(profile.username)); }
+  function isAdmin() { return !!adminFlag; }
   async function sendInit(win) {
     if (!win || !user || !curGame) return;
     let save = null;
