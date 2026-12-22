@@ -133,3 +133,21 @@ test('관리 탭에 소식 쓰기 도구가 있다', async ({ page }) => {
   await expect(page.locator('#sbx-scr-admin')).toContainText('소식 쓰기');
   expect(errors).toEqual([]);
 });
+
+test('게임 탭의 이어하기와 거르기 줄은 자리를 바꾸지 않는다', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sablox_last_game_00000000-0000-0000-0000-000000000001', 'speed'));
+  const errors = await open(page, false);
+  await rail(page, 'games').click();
+  await expect(page.locator('#dv-bar')).toBeVisible();
+  await expect(page.locator('#btn-resume')).toBeVisible();
+  await page.waitForTimeout(1500);
+  const moves = await page.evaluate(() => new Promise(done => {
+    let n = 0; const mo = new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(x => { if (x.id === 'btn-resume' || x.id === 'dv-bar') n++; })));
+    mo.observe(document.body, { childList: true, subtree: true });
+    setTimeout(() => { mo.disconnect(); done(n); }, 2500);
+  }));
+  expect(moves).toBe(0);
+  const order = await page.evaluate(() => [...document.getElementById('game-list').parentNode.children].map(e => e.id).filter(i => ['btn-resume', 'dv-bar', 'game-list'].includes(i)));
+  expect(order).toEqual(['btn-resume', 'dv-bar', 'game-list']);
+  expect(errors).toEqual([]);
+});

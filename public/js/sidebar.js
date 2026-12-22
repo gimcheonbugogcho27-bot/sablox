@@ -108,7 +108,9 @@
     if (!open && gl.parentNode === grid) gamesOrigin.parent.insertBefore(gl, gamesOrigin.next);
     // ▶ 이어하기 버튼은 게임 목록 바로 위에 함께 옮겨요
     const rs = $('btn-resume');
-    if (rs && (rs.parentNode !== gl.parentNode || rs.nextElementSibling !== gl)) gl.parentNode.insertBefore(rs, gl);
+    // 거르기 줄(#dv-bar)이 있으면 그 위에 둬요. 서로 같은 자리를 차지하려 하면 계속 깜빡여요
+    const bar = $('dv-bar'), at = bar && bar.parentNode === gl.parentNode ? bar : gl;
+    if (rs && (rs.parentNode !== at.parentNode || rs.nextElementSibling !== at)) at.parentNode.insertBefore(rs, at);
   }
 
   // ✨ 기능 탭: 예전 로비에 있던 버튼을 모두 모아 보여줘요 (눌러도 기존 기능이 그대로 실행돼요)
