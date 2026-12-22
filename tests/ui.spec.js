@@ -151,3 +151,12 @@ test('게임 탭의 이어하기와 거르기 줄은 자리를 바꾸지 않는�
   expect(order).toEqual(['btn-resume', 'dv-bar', 'game-list']);
   expect(errors).toEqual([]);
 });
+
+test('관리자 계정도 거래소를 열 수 있다', async ({ page }) => {
+  const errors = await open(page, true);
+  await page.waitForTimeout(1800); // 거래소 버튼이 늦게 붙어요
+  await rail(page, 'features').click();
+  await page.locator('#sbx-scr-features button', { hasText: '거래소' }).click();
+  await expect(page.locator('#mk-body')).toBeVisible();
+  expect(errors).toEqual([]);
+});

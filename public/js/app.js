@@ -2350,9 +2350,9 @@
         b.appendChild(t);
       }
       b.onclick = () => { setItem(tab, i, cx); };
-      if (d.price && !has(tab, i) && (!d.season || seasonOn(d))) {
+      if (d.price && (isAdmin() ? !owned.has(tab + '.' + i) : !has(tab, i) && (!d.season || seasonOn(d)))) {
         const buy = document.createElement('u');
-        buy.className = 'av-buy'; buy.textContent = '구매';
+        buy.className = 'av-buy'; buy.textContent = isAdmin() ? '받기' : '구매';
         buy.onclick = ev => { ev.stopPropagation(); buyItem(tab, i); };
         b.appendChild(buy);
       }

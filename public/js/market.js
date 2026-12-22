@@ -36,7 +36,6 @@
   }
   function render() { clearInterval(timer); shell('<p>불러오는 중...</p>'); ({ auc, tr, in: inbox })[tab](); }
   async function open() {
-    if (C().isAdmin()) return U().toast('관리자 계정은 거래할 수 없어요. 학생 계정으로 해 보세요.');
     tradables = null; render();
   }
 
@@ -122,7 +121,7 @@
   /* ---------- 알림 ---------- */
   function badge() { const b = $('sb-market'); if (b) b.textContent = '🏪 거래소' + (pendingN ? ' (' + pendingN + ')' : ''); }
   async function tick() {
-    const lobby = $('lobby'); if (!lobby || lobby.classList.contains('hidden') || document.hidden || !C() || !C().user() || C().isAdmin()) return;
+    const lobby = $('lobby'); if (!lobby || lobby.classList.contains('hidden') || document.hidden || !C() || !C().user()) return;
     const { data } = await sb().rpc('trade_inbox'); if (!data) return;
     const inc = data.filter(r => !r.mine); pendingN = inc.length; badge();
     inc.forEach(r => { if (seen.has(r.id)) return; seen.add(r.id); U().toast('🤝 ' + r.other_name + '님이 교환을 제안했어요! 거래소 → 제안함'); });
