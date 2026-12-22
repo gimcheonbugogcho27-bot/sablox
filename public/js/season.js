@@ -26,7 +26,8 @@
     let t0 = 0;
     (function loop(t) {
       requestAnimationFrame(loop);
-      const lob = $('lobby'); if (!lob || lob.classList.contains('hidden') || document.hidden) { if (cv.style.display !== 'none') { cv.style.display = 'none'; } return; }
+      const onScreen = ['lobby', 'sbx-home', 'sbx-scr-games', 'sbx-scr-admin', 'sbx-scr-chat', 'sbx-scr-account', 'sbx-scr-friends'].some(id => { const el = $(id); return el && !el.classList.contains('hidden'); });
+      if (!onScreen || document.hidden) { if (cv.style.display !== 'none') { cv.style.display = 'none'; } return; }
       if (t - t0 < 30) return; cv.style.display = 'block'; const dt = Math.min(50, t - t0) / 16; t0 = t;
       g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(255,255,255,.85)';
       for (const f of fl) { f.y += f.v * dt * .004; f.p += .02 * dt; if (f.y > 1.02) { f.y = -.02; f.x = Math.random(); } g.beginPath(); g.arc((f.x + Math.sin(f.p) * .012) * W, f.y * H, f.r, 0, 6.3); g.fill(); }
