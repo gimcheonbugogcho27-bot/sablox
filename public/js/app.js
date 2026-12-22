@@ -192,6 +192,30 @@
   }
   /* 전체화면(게임 화면) 중에는 전체화면 요소 안에 붙여야 창이 보여요 */
   function hostEl() { return document.fullscreenElement || document.webkitFullscreenElement || document.body; }
+  /* ---------- 모달 닫기: ESC 한 번에 가장 위의 창 하나만, 안드로이드 뒤로가기도 같은 방식 ---------- */
+  const CLOSE_RE = /닫기|취소|나가기|✕|×/;
+  function topModal() {
+    let best = null, bz = -1;
+    document.querySelectorAll('div').forEach(d => {
+      if (d.id === 'admin-notice-btn' || d.id === 'aurora-strip') return;
+      const cs = getComputedStyle(d);
+      if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden') return;
+      const z = Number(cs.zIndex) || 0;
+      if (z < 50 || z < bz) return;
+      const x = [...d.querySelectorAll('button')].find(b => b.offsetParent !== null && (CLOSE_RE.test(b.textContent) || /-x$|-close$|^x$/.test(b.id) || b.hasAttribute('data-mclose')));
+      if (x) { best = x; bz = z; }
+    });
+    return best;
+  }
+  function closeTopModal() { const x = topModal(); if (!x) return false; x.click(); return true; }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && closeTopModal()) e.preventDefault(); });
+  // 뒤로가기(안드로이드 APK·WebView): 열린 창이 있으면 그것만 닫고, 없으면 게임 중이면 로비로
+  try { history.pushState({ sbx: 1 }, ''); } catch (e) { /* 무시 */ }
+  addEventListener('popstate', () => {
+    if (!closeTopModal() && curGame) leaveGame();
+    try { history.pushState({ sbx: 1 }, ''); } catch (e) { /* 무시 */ }
+  });
+
   function toast(msg) { const t = document.createElement('div'); t.textContent = msg; t.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#b45309;color:#fff;font-weight:900;padding:10px 18px;border-radius:14px;z-index:99999;box-shadow:0 6px 20px #0006'; hostEl().appendChild(t); setTimeout(() => t.remove(), 3500); }
   async function openPlus() {
     const info = (await refreshPlus()) || { active: false };

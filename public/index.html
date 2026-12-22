@@ -199,7 +199,7 @@
           <div class="gd-ico"><span>📺<small>소개 영상 보고 보상 받기</small></span></div>
         </div>
       </div>
-      <div class="gd-tabs"><button data-t="about" class="on">소개</button><button data-t="shop">상점</button><button data-t="server">서버</button><button id="gd-ps" type="button" title="이 게임의 비공개 서버 만들기" style="border-color:#fbbf24;color:#fde68a">🔒 비공개 서버</button></div>
+      <div class="gd-tabs"><button data-t="about" class="on">소개</button><button data-t="shop">상점</button><button data-t="server">서버</button><button id="gd-ps" type="button" title="이 게임의 비공개 서버 만들기" style="border-color:#fbbf24;color:#fde68a" aria-label="이 게임의 비공개 서버 만들기">🔒 비공개 서버</button></div>
       <div id="gd-body" class="gd-body"></div>
     </main>
   </section>
@@ -212,12 +212,12 @@
       <button id="btn-more" title="메뉴" aria-label="메뉴"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></button>
       <button id="btn-chat" title="서버 채팅" aria-label="서버 채팅"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.6-4.4A8.5 8.5 0 1 1 20.5 11.5z"/></svg><span id="chat-badge" class="hidden"></span></button>
       <div id="more-menu" class="hidden">
-        <button id="btn-respawn" title="리스폰">🔄 리스폰</button>
-        <button id="btn-game-av" title="아바타 바꾸기">👕 아바타 바꾸기</button>
-        <button id="btn-help" title="조작법">❔ 조작법</button>
-        <button id="btn-ad" class="hidden" title="SABLOX 소개 영상을 끝까지 보고 보상 받기">📺 소개 영상 보고 보상 받기</button>
-        <button id="btn-invite" class="hidden" title="친구 초대 링크">🔗 친구 초대 링크</button>
-        <button id="btn-ib" class="hidden" title="IB 퀴즈">🌍 IB 퀴즈</button>
+        <button id="btn-respawn" title="리스폰" aria-label="리스폰">🔄 리스폰</button>
+        <button id="btn-game-av" title="아바타 바꾸기" aria-label="아바타 바꾸기">👕 아바타 바꾸기</button>
+        <button id="btn-help" title="조작법" aria-label="조작법">❔ 조작법</button>
+        <button id="btn-ad" class="hidden" title="SABLOX 소개 영상을 끝까지 보고 보상 받기" aria-label="SABLOX 소개 영상을 끝까지 보고 보상 받기">📺 소개 영상 보고 보상 받기</button>
+        <button id="btn-invite" class="hidden" title="친구 초대 링크" aria-label="친구 초대 링크">🔗 친구 초대 링크</button>
+        <button id="btn-ib" class="hidden" title="IB 퀴즈" aria-label="IB 퀴즈">🌍 IB 퀴즈</button>
       </div>
     </div>
 
@@ -241,6 +241,8 @@
   <script src="/js/contest.js?v=2"></script>
   <script src="/js/mapmaker.js?v=4"></script>
   <script src="/js/market.js?v=1"></script>
-  <script src="/js/app.js?v=147"></script>
+  <script src="/js/app.js?v=148"></script>
+<div id="cold-msg" style="display:none;position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100050;background:#1e2340;border:1px solid #3a4270;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;max-width:90vw;text-align:center;box-sizing:border-box">서버를 깨우는 중이에요. 처음 접속은 30초쯤 걸릴 수 있어요 ⏳</div>
+<script>(function(){var t0=Date.now(),m=document.getElementById('cold-msg');var iv=setInterval(function(){var g=document.getElementById('game-list');var ok=g&&g.children.length>0;if(ok){m.style.display='none';clearInterval(iv);return}if(Date.now()-t0>6000)m.style.display='block';if(Date.now()-t0>30000)m.textContent='아직 연결 중이에요. 잠시 뒤 새로고침(🔄)해 주세요.';if(Date.now()-t0>120000)clearInterval(iv)},1000)})();</script>
 </body>
 </html>
