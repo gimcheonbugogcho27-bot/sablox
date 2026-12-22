@@ -38,6 +38,7 @@
     s.className = 'screen sbx-scr hidden';
     s.style.cssText = 'min-height:100vh;max-width:none;display:flex;align-items:center;justify-content:center;padding:32px 24px;box-sizing:border-box';
     s.innerHTML =
+      '<div style="position:absolute;top:18px;right:22px"><span class="robux">R$ <b id="sbx-home-robux">0</b></span></div>' +
       '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:22px;width:min(760px,100%)">' +
         '<img src="/img/logo.svg" alt="SABLOX" width="130" height="130" style="width:130px;height:130px;object-fit:contain">' +
         '<h1 class="sbx-h" style="margin:0;font-size:44px;letter-spacing:3px">SABLOX</h1>' +
@@ -111,6 +112,12 @@
     const brand = document.querySelector('#lobby .brand');
     if (brand) { brand.style.cursor = 'pointer'; brand.title = '홈으로'; brand.onclick = () => showHome(); }
   }
+
+  // 상단 R$: 로비에서 쓰는 로벅스 표시를 그대로 따라 보여줘요
+  setInterval(() => {
+    const src = $('robux'), dst = $('sbx-home-robux');
+    if (src && dst && dst.textContent !== src.textContent) dst.textContent = src.textContent;
+  }, 400);
 
   window.SABLOX_HOME = { show: showHome, lobby: showLobby, games: showGames };
   watchLobby();
