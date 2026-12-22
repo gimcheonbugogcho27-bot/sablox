@@ -1,4 +1,4 @@
-/* 사블록스 홈페이지: "/" 에서 보이는 화면. 로고와 탭(모둠·게임)을 화면 가운데에 두고, 게임 탭에서 게임 목록을 보여줘요. 게임 로비는 "/play" 에서 그대로 쓸 수 있어요. */
+/* 사블록스 홈페이지: "/" 에서 보이는 화면. 로고와 모둠을 화면 가운데에 두고, 게임은 왼쪽 메뉴의 🎮 게임에서 보여줘요. 게임 로비는 "/play" 에서 그대로 쓸 수 있어요. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -20,42 +20,16 @@
     if (btn) btn.click(); else toast('친구 메뉴를 찾지 못했어요.');
   }
 
-  function tabStyle(on) {
-    return 'padding:12px 26px;border-radius:14px;font-size:17px;font-weight:900;cursor:pointer;border:2px solid ' +
-      (on ? '#818cf8' : '#3b4a8a') + ';background:' + (on ? '#3730a3' : 'rgba(30,38,86,.72)') + ';color:#fff';
-  }
-
-  let activeTab = 'games';
-  function renderTab(which) {
-    activeTab = which;
-    const tabs = $('sbx-home-tabs'); const body = $('sbx-home-body');
-    if (!tabs || !body) return;
-    tabs.querySelectorAll('button').forEach(b => { b.style.cssText = tabStyle(b.dataset.tab === which); });
+  // 홈 가운데: 모둠 카드 하나
+  function renderHomeBody() {
+    const body = $('sbx-home-body'); if (!body) return;
     body.innerHTML = '';
-    if (which === 'groups') {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'sbx-card';
-      b.style.cssText = 'width:100%;text-align:center;justify-items:center';
-      b.innerHTML = '<b>👥 모둠 열기</b><small>같은 모둠 친구를 찾고 함께 해요</small>';
-      b.onclick = openGroups;
-      body.appendChild(b);
-      return;
-    }
-    // 게임 탭: 게임 목록
-    const c = core();
-    const list = (c && c.games && c.games()) || [];
-    if (!list.length) { body.innerHTML = '<p class="sbx-sub" style="margin:0">게임을 불러오는 중이에요...</p>'; return; }
-    const grid = document.createElement('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;width:100%';
-    list.forEach(g => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'sbx-card';
-      b.style.cssText = 'text-align:left;justify-items:start';
-      b.innerHTML = '<b>' + esc((g.title || g.key || '').toString()) + '</b>' + (g.desc ? '<small>' + esc(String(g.desc)) + '</small>' : '');
-      b.onclick = () => { const cc = core(); if (cc && cc.launchKey) cc.launchKey(g.key); };
-      grid.appendChild(b);
-    });
-    body.appendChild(grid);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sbx-card';
+    b.style.cssText = 'width:100%;text-align:center;justify-items:center';
+    b.innerHTML = '<b>👥 모둠 열기</b><small>같은 모둠 친구를 찾고 함께 해요</small>';
+    b.onclick = openGroups;
+    body.appendChild(b);
   }
 
   function build() {
@@ -68,10 +42,6 @@
         '<img src="/img/logo.svg" alt="SABLOX" width="130" height="130" style="width:130px;height:130px;object-fit:contain">' +
         '<h1 class="sbx-h" style="margin:0;font-size:44px;letter-spacing:3px">SABLOX</h1>' +
         '<p class="sbx-sub" style="margin:0">학급 친구들과 함께 만들고 즐기는 웹게임 놀이터</p>' +
-        '<div id="sbx-home-tabs" style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">' +
-          '<button type="button" data-tab="groups">👥 모둠</button>' +
-          '<button type="button" data-tab="games">🎮 게임</button>' +
-        '</div>' +
         '<div id="sbx-home-body" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:12px"></div>' +
         '<footer style="font-size:14px;line-height:1.7;opacity:.95;margin-top:8px">' +
           '문의: <b>[선생님 이름]</b> · <b>[연락처 입력]</b><br>' +
@@ -79,8 +49,7 @@
         '</footer>' +
       '</div>';
     document.body.appendChild(s);
-    s.querySelectorAll('#sbx-home-tabs button').forEach(b => { b.onclick = () => renderTab(b.dataset.tab); });
-    renderTab('games');
+    renderHomeBody();
     return s;
   }
 
@@ -119,7 +88,7 @@
     hideAllScreens();
     const lobby = $('lobby'); if (lobby) lobby.classList.add('hidden');
     $('sbx-home').classList.remove('hidden');
-    renderTab(activeTab);
+    renderHomeBody();
     window.scrollTo(0, 0);
   }
 

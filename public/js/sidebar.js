@@ -75,6 +75,7 @@
       placeFriendsBox(true);             // 화면 안에 보이게 옮겨요
       return;
     }
+    if (key === 'games') { renderGames(); $('sbx-scr-games').classList.remove('hidden'); return; }
     if (key === 'chat') { $('sbx-scr-chat').classList.remove('hidden'); return; }
     if (key === 'account') { renderAccount(); $('sbx-scr-account').classList.remove('hidden'); }
   }
@@ -83,6 +84,27 @@
     const b = document.createElement('button'); b.type = 'button'; b.className = 'sbx-card' + (danger ? ' danger' : '');
     b.innerHTML = '<b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '');
     b.onclick = onclick; return b;
+  }
+
+  // 게임 화면: 왼쪽 메뉴의 🎮 게임 탭 안에 게임 목록을 보여줘요
+  function buildGames() {
+    const s = document.createElement('section'); s.id = 'sbx-scr-games'; s.className = 'screen sbx-scr hidden';
+    s.innerHTML = '<h1 class="sbx-h">🎮 게임</h1><p class="sbx-sub">게임을 누르면 소개와 시작 화면으로 넘어가요.</p><div id="sbx-games-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px"></div>';
+    document.body.appendChild(s);
+  }
+  function renderGames() {
+    const box = $('sbx-games-grid'); if (!box) return;
+    box.innerHTML = '';
+    const c = core();
+    const list = (c && c.games && c.games()) || [];
+    if (!list.length) { box.innerHTML = '<p class="sbx-sub">게임을 불러오는 중이에요...</p>'; return; }
+    list.forEach(g => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'sbx-card';
+      b.style.cssText = 'text-align:left;justify-items:start';
+      b.innerHTML = '<b>' + esc((g.title || g.key || '').toString()) + '</b>' + (g.desc ? '<small>' + esc(String(g.desc)) + '</small>' : '');
+      b.onclick = () => { const cc = core(); if (cc && cc.launchKey) cc.launchKey(g.key); };
+      box.appendChild(b);
+    });
   }
 
   function buildChat() {
@@ -249,7 +271,7 @@
   }
 
   function init() {
-    buildRail(); buildFriends(); buildChat(); buildAccount();
+    buildRail(); buildFriends(); buildChat(); buildAccount(); buildGames();
     const box = $('friends-box'); if (box) friendsBoxStyle = box.getAttribute('style') || '';
     setInterval(sync, 400); sync();
   }
