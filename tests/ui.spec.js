@@ -174,3 +174,23 @@ test('가입 화면: 낮은 화면에서 안 잘리고, 오류는 칸 아래, �
   await page.waitForTimeout(7500);
   await expect(page.locator('#cold-msg')).toBeHidden();
 });
+
+test('편의 설정: 글자 크기·색 구분·쉬는 알림·둘러보기', async ({ page }) => {
+  const errors = await open(page, false);
+  await page.waitForTimeout(1800);
+  await rail(page, 'features').click();
+  await page.locator('#sbx-scr-features button', { hasText: '편의 설정' }).click();
+  await page.locator('.cf-card button[data-k="fontsize"][data-v="1"]').click();
+  await page.locator('.cf-card button[data-k="cvd"][data-v="1"]').click();
+  await expect(page.locator('html')).toHaveClass(/fs-1/);
+  await expect(page.locator('html')).toHaveClass(/cvd/);
+  await page.locator('.cf-card button[data-k="restmin"][data-v="20"]').click();
+  await page.evaluate(() => window.SABLOX_COMFORT.tick(1200));
+  await expect(page.locator('.cf-card')).toContainText('20분 동안 놀았어요');
+  await page.locator('.cf-card [data-x]').click();
+  await page.locator('#sbx-scr-features button', { hasText: '편의 설정' }).click();
+  await page.locator('.cf-card [data-tour]').click();
+  for (let i = 0; i < 6; i++) await page.locator('.cf-card [data-next]').click();
+  await expect(page.locator('.cf-card')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
