@@ -203,7 +203,15 @@
       '.sbx-box{background:rgba(30,38,86,.72);border:1px solid #3b4a8a;border-radius:18px;padding:18px;margin:0 0 20px;display:grid;gap:12px}' +
       '.sbx-box-h{font-weight:900;font-size:19px;color:#fde68a}' +
       '.sbx-row{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;background:rgba(0,0,0,.22);border-radius:12px;font-size:18px;font-weight:700}' +
-      '.sbx-row small{opacity:.95;text-align:right;font-size:17px;color:#bfdbfe}';
+      '.sbx-row small{opacity:.95;text-align:right;font-size:17px;color:#bfdbfe}' +
+      '#sbx-scr-friends{font-size:17px;color:#fff}' +
+      '#sbx-scr-friends b{font-size:19px!important;opacity:1!important;color:#fde68a}' +
+      '#sbx-scr-friends input{font-size:17px;padding:14px 16px}' +
+      '#sbx-scr-friends button{font-size:16px;padding:12px 18px}' +
+      '#sbx-scr-friends .fr-item{width:92px}' +
+      '#sbx-scr-friends .fr-item small{font-size:15px;max-width:92px;opacity:1}' +
+      '#sbx-scr-friends .fr-face{width:72px;height:72px;font-size:36px}' +
+      '#sbx-scr-friends .msg{font-size:16px}';
     document.head.appendChild(css);
 
     const side = document.createElement('nav'); side.id = 'sbx-side'; side.setAttribute('aria-label', '메뉴');
