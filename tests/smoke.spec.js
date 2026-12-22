@@ -15,18 +15,11 @@ test('로그인 화면이 뜬다', async ({ page }) => {
   await expect(page.locator('#btn-login')).toBeVisible();
 });
 
-test('다크/라이트 테마를 바꿀 수 있다', async ({ page }) => {
-  const before = await page.evaluate(() => document.documentElement.className);
-  await page.locator('#btn-theme').click();
-  const after = await page.evaluate(() => document.documentElement.className);
-  expect(after).not.toBe(before);
-});
-
 test.describe('로그인 후 동선', () => {
   test.skip(!USER || !PASS, 'SABLOX_TEST_USER / SABLOX_TEST_PASS 가 없으면 건너뜁니다');
 
   test.beforeEach(async ({ page }) => {
-    await page.locator('#login-form input').first().fill(USER);
+    await page.locator('#lg-user').fill(USER);
     await page.locator('#lg-pass').fill(PASS);
     await page.locator('#btn-login').click();
     await expect(page.locator('#lobby')).toBeVisible({ timeout: 60000 });
@@ -36,10 +29,18 @@ test.describe('로그인 후 동선', () => {
     await expect(page.locator('#game-list').locator('> *').first()).toBeVisible();
   });
 
-  test('아바타 화면을 열고 닫을 수 있다', async ({ page }) => {
+  test('다크/라이트 테마를 바꿀 수 있다', async ({ page }) => {
+    const before = await page.evaluate(() => document.documentElement.className);
+    await page.locator('#btn-theme').click();
+    const after = await page.evaluate(() => document.documentElement.className);
+    expect(after).not.toBe(before);
+  });
+
+  test('아바타 화면을 열고 로비로 돌아올 수 있다', async ({ page }) => {
     await page.locator('#btn-avatar').click();
     await expect(page.locator('#avatar')).toBeVisible();
-    await page.keyboard.press('Escape');
+    await page.locator('#btn-avatar-back').click();
+    await expect(page.locator('#lobby')).toBeVisible();
   });
 
   test('친구 창을 열 수 있다', async ({ page }) => {

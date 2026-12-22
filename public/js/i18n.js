@@ -438,7 +438,11 @@
   }
   function mount() {
     const st = document.createElement('style'); st.textContent = 'body:has(#game:not(.hidden)) .sbx-lang{display:none!important}'; document.head.appendChild(st);
-    if (!document.querySelector('.sbx-lang')) { const p = picker(); p.style.cssText += ';position:fixed;bottom:22px;left:10px;z-index:9000'; document.body.appendChild(p); }
+    if (!document.querySelector('.sbx-lang')) {
+      const p = picker(); const foot = document.getElementById('site-footer');
+      if (foot) { p.style.cssText += ';margin:10px auto 0;display:block'; foot.appendChild(p); }   // 푸터 안: 카드 설명을 가리지 않음
+      else { p.style.cssText += ';position:fixed;bottom:22px;left:10px;z-index:9000'; document.body.appendChild(p); }
+    }
   }
   window.I18N = { lang: cur, set, tr, LANGS, add, picker };
   const go = () => { mount(); document.documentElement.lang = cur; run(); };
