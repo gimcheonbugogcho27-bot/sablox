@@ -89,7 +89,7 @@
       $('mk-go').onclick = async () => {
         keep();
         if (!title.trim()) return say('제목을 적어 주세요.');
-        if (!qs.length) return say('문제를 1개 이상 추가해 주세요.');
+        if (qs.length < 3) return say('퀴즈는 최소 3문제부터 올릴 수 있어요. (지금 ' + qs.length + '문제)');
         for (const q of qs) if (!q.q.trim() || q.a.some(a => !a.trim())) return say('빈 칸이 있어요. 문제와 보기 4개를 모두 채워 주세요.');
         const r = await C().sb().rpc('studio_publish', { p_title: title.trim(), p_emoji: emo, p_q: qs.map(q => ({ q: q.q.trim(), a: q.a.map(a => a.trim()), c: q.c })) });
         if (r.error) return say(r.error.message.replace(/^.*?:\s*/, ''));
