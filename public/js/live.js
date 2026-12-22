@@ -183,7 +183,7 @@
     mk('sb-install', '📲 앱 설치', async () => { if (installEv) { installEv.prompt(); try { await installEv.userChoice; } catch (e) { /* 무시 */ } installEv = null; $('sb-install').style.display = 'none'; } else U().toast('브라우저 메뉴의 "홈 화면에 추가"를 눌러요'); }, !installEv && !/iphone|ipad/i.test(navigator.userAgent));
   }
   /* 로비 버튼바: 자주 쓰는 3개만 보이고 나머지는 "더보기" */
-  const PRI = ['sb-adv', 'sb-stu', 'sb-contest', 'sb-map', 'sb-market', 'sb-help', 'sb-lite', 'sb-install'], SHOW = 5;
+  const PRI = ['sb-map', 'sb-lite', 'sb-contest', 'sb-stu', 'sb-adv', 'sb-market', 'sb-help', 'sb-install'], SHOW = 5;
   function organizeBar() {
     const bar = $('season-bar'); if (!bar) return;
     if (!document.getElementById('sbx-bar-css')) { const s = document.createElement('style'); s.id = 'sbx-bar-css'; s.textContent = '#season-bar.sbx-collapsed [data-more]{display:none!important}'; document.head.appendChild(s); }
