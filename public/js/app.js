@@ -3185,7 +3185,7 @@
     sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { storage: authStore } });
     try { if ($('lg-keep')) $('lg-keep').checked = autoOn(); } catch (e) { /* 무시 */ }
     if (cfg.relay && window.SABLOX_RELAY_API) window.SABLOX_RELAY_API.install(sb); // 교실 중계 서버로 접속한 경우 멀티플레이는 중계 서버를 사용
-    window.SABLOX_CORE = { avatar: () => avatar, sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } } };
+    window.SABLOX_CORE = { avatar: () => avatar, sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } }, teleportAll: k => { if (!isAdmin() || !user) return false; const g = GAMES.find(x => x.key === k); if (!g) return false; scEnsure(); if (scChan) scChan.send({ type: 'broadcast', event: 'bring', payload: { all: true, from: user.id, game: g.key, room: '' } }); if (curGame) leaveGame(); launch(g); return true; } };
     bindEvents();
     start();
   }

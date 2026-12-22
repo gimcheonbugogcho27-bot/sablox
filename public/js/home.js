@@ -52,6 +52,38 @@
       grid.appendChild(c);
     });
     body.appendChild(grid);
+
+    // 관리자 전용: 게임을 고르면 접속 중인 모든 학생을 그 게임으로 불러와요
+    const core0 = core();
+    if (core0 && core0.isAdmin && core0.isAdmin()) {
+      const tp = document.createElement('button');
+      tp.id = 'sbx-tp-btn'; tp.type = 'button'; tp.className = 'sbx-card';
+      tp.style.cssText = 'width:100%;text-align:center;justify-items:center;border-color:#fbbf24';
+      tp.innerHTML = '<b>🌍 전체 텔레포트 (관리자)</b><small>게임을 골라 모든 학생을 그 게임으로 불러와요</small>';
+      tp.onclick = openTeleport;
+      body.appendChild(tp);
+    }
+  }
+
+  function openTeleport() {
+    const c = core(); if (!c || !c.teleportAll) return toast('잠시 후 다시 눌러 주세요.');
+    let box = $('tp-modal'); if (box) box.remove();
+    box = document.createElement('div'); box.id = 'tp-modal';
+    box.style.cssText = 'position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:100003;padding:12px';
+    const games = (c.games && c.games()) || [];
+    box.innerHTML = '<div style="background:#1b2250;border:1px solid rgba(255,255,255,.25);border-radius:18px;padding:16px;width:min(420px,94vw);max-height:86vh;overflow:auto;color:#fff;box-sizing:border-box;display:flex;flex-direction:column;gap:8px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b>🌍 전체 텔레포트</b><button id="tp-x" style="padding:6px 12px">닫기</button></div>' +
+      '<p style="margin:0;font-size:13px;opacity:.85">고른 게임으로 접속 중인 모든 학생을 불러와요.</p>' +
+      games.map((g, i) => '<button data-i="' + i + '" style="text-align:left;padding:10px 12px">' + esc(g.title || g.key) + '</button>').join('') + '</div>';
+    document.body.appendChild(box);
+    box.addEventListener('click', e => { if (e.target === box || e.target.id === 'tp-x') box.remove(); });
+    box.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
+      const g = games[Number(b.dataset.i)]; if (!g) return;
+      if (!(await c.ask('접속 중인 모든 학생을 「' + (g.title || g.key) + '」(으)로 불러올까요?'))) return;
+      box.remove();
+      if (c.teleportAll(g.key)) toast('📥 모든 학생을 ' + (g.title || g.key) + '(으)로 불러왔어요');
+      else toast('불러오지 못했어요.');
+    });
   }
 
   function build() {
@@ -139,6 +171,8 @@
   setInterval(() => {
     const src = $('robux'), dst = $('sbx-home-robux');
     if (src && dst && dst.textContent !== src.textContent) dst.textContent = src.textContent;
+    // 관리자 로그인이 끝난 뒤에 전체 텔레포트 버튼을 보여 줘요
+    const c = core(); if (c && c.isAdmin && c.isAdmin() && !$('sbx-tp-btn') && $('sbx-home') && !$('sbx-home').classList.contains('hidden')) renderHomeBody();
   }, 400);
 
   window.SABLOX_HOME = { show: showHome, lobby: showLobby, games: showGames };
