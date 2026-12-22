@@ -182,17 +182,17 @@
       '#sbx-rail button.on{background:#1e2a5a;color:#fff;border-color:#6366f1}' +
       '#sbx-rail button:hover{background:#16204a}' +
       'body.sbx-on #lobby,body.sbx-on #avatar,body.sbx-on #gdetail,body.sbx-on .sbx-scr{padding-left:98px!important;box-sizing:border-box}' +
-      '.sbx-scr{position:relative;z-index:1;min-height:100vh;padding:28px 24px 48px 110px;box-sizing:border-box;color:#fff;max-width:960px;background:linear-gradient(180deg,#0b1030 0%,#121a44 100%)}' +
-      '.sbx-h{font-size:30px;font-weight:900;margin:6px 0 8px;text-shadow:0 2px 8px #0008}' +
+      '.sbx-scr{position:relative;z-index:1;min-height:100vh;padding:28px 24px 48px 110px;box-sizing:border-box;color:#fff;max-width:960px}' +
+      '.sbx-h{font-size:28px;font-weight:900;margin:6px 0 8px}' +
       '.sbx-sub{opacity:.95;margin:0 0 22px;font-size:17px;line-height:1.5;color:#e2e8f0}' +
       '.sbx-list{display:grid;gap:14px}' +
-      '.sbx-card{background:#1b2452;border:2px solid #3b4a8a;color:#fff;border-radius:18px;padding:20px 22px;text-align:left;display:grid;gap:6px;cursor:pointer;font:inherit;box-shadow:0 4px 14px #0005}' +
+      '.sbx-card{background:#1b2452;border:1px solid #3b4a8a;color:#fff;border-radius:16px;padding:18px 20px;text-align:left;display:grid;gap:6px;cursor:pointer;font:inherit}' +
       '.sbx-card:hover{border-color:#6366f1}' +
       '.sbx-card b{font-size:21px;font-weight:900}.sbx-card small{opacity:.92;font-size:16px;line-height:1.4;color:#dbe4ff}' +
       '.sbx-card.danger{border-color:#b91c1c}.sbx-card.danger b{color:#fecaca}' +
-      '.sbx-box{background:#151d4a;border:2px solid #3b4a8a;border-radius:18px;padding:18px;margin:0 0 20px;display:grid;gap:12px}' +
+      '.sbx-box{background:rgba(30,38,86,.72);border:1px solid #3b4a8a;border-radius:18px;padding:18px;margin:0 0 20px;display:grid;gap:12px}' +
       '.sbx-box-h{font-weight:900;font-size:19px;color:#fde68a}' +
-      '.sbx-row{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;background:#0b1030;border-radius:12px;font-size:18px;font-weight:700}' +
+      '.sbx-row{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;background:rgba(0,0,0,.22);border-radius:12px;font-size:18px;font-weight:700}' +
       '.sbx-row small{opacity:.95;text-align:right;font-size:17px;color:#bfdbfe}';
     document.head.appendChild(css);
 
