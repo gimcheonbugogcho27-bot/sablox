@@ -75,7 +75,7 @@
       placeFriendsBox(true);             // 화면 안에 보이게 옮겨요
       return;
     }
-    if (key === 'admin') { renderAdmin(); $('sbx-scr-admin').classList.remove('hidden'); return; }
+    if (key === 'admin') { renderAdmin(); bindCmdAdd(); renderCmds(); $('sbx-scr-admin').classList.remove('hidden'); return; }
     if (key === 'games') { $('sbx-scr-games').classList.remove('hidden'); syncGames(); return; }
     if (key === 'chat') { $('sbx-scr-chat').classList.remove('hidden'); return; }
     if (key === 'account') { renderAccount(); $('sbx-scr-account').classList.remove('hidden'); }
@@ -125,7 +125,7 @@
   function buildAdmin() {
     const s = document.createElement('section'); s.id = 'sbx-scr-admin'; s.className = 'screen sbx-scr hidden';
     s.style.cssText = 'max-width:none;display:flex;flex-direction:column;align-items:center;padding:28px 24px 48px 110px;box-sizing:border-box';
-    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">🛠️ 관리</h1><p class="sbx-sub">선생님과 관리자가 쓰는 도구예요.</p><div id="sbx-admin-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;text-align:left"></div></div>';
+    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">🛠️ 관리</h1><p class="sbx-sub">선생님과 관리자가 쓰는 도구예요.</p><div id="sbx-admin-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;text-align:left"></div><h2 class="sbx-h" style="font-size:22px;margin-top:30px">⚡ 등록된 명령</h2><p class="sbx-sub">자주 쓰는 명령을 등록해 두고 바로 실행해요.</p><div id="sbx-admin-cmd-add" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;text-align:left;margin-bottom:14px"><input id="sbx-cmd-label" maxlength="30" placeholder="이름 (예: 로비로 보내기)" style="padding:12px;border-radius:12px;border:1px solid #3b4a8a;background:rgba(255,255,255,.1);color:inherit;font:inherit"><input id="sbx-cmd-text" maxlength="120" placeholder="명령 (예: /lobby)" style="padding:12px;border-radius:12px;border:1px solid #3b4a8a;background:rgba(255,255,255,.1);color:inherit;font:inherit"><button id="sbx-cmd-add" type="button" style="padding:12px 18px;border-radius:12px;font-weight:800;cursor:pointer">＋ 추가</button></div><div id="sbx-admin-cmds" style="display:grid;gap:10px;text-align:left"></div></div>';
     document.body.appendChild(s);
   }
   function renderAdmin() {
@@ -140,11 +140,51 @@
     });
     if (!box.children.length) box.innerHTML = '<p class="sbx-sub" style="margin:0">선생님 또는 관리자 계정에서 쓸 수 있어요.</p>';
   }
+  // 등록된 명령: 목록 보기·추가·실행·삭제 (DB에 저장, 관리자만 사용)
+  async function renderCmds() {
+    const box = $('sbx-admin-cmds'); const c = core(); const sb = c && c.sb && c.sb();
+    if (!box || !sb) return;
+    box.innerHTML = '<p class="sbx-sub" style="margin:0">불러오는 중...</p>';
+    const { data, error } = await sb.rpc('admin_cmd_list');
+    if (error) { box.innerHTML = '<p class="sbx-sub" style="margin:0">명령 목록을 불러오지 못했어요.</p>'; return; }
+    box.innerHTML = '';
+    if (!data || !data.length) { box.innerHTML = '<p class="sbx-sub" style="margin:0">아직 등록된 명령이 없어요. 위에서 추가해 주세요.</p>'; return; }
+    data.forEach(row => {
+      const r = document.createElement('div'); r.className = 'sbx-row';
+      r.style.cssText = 'align-items:center';
+      r.innerHTML = '<span><b>' + esc(row.label) + '</b><br><small>' + esc(row.command) + '</small></span>';
+      const run = document.createElement('button'); run.type = 'button'; run.textContent = '▶ 실행';
+      run.style.cssText = 'padding:10px 14px;border-radius:12px;font-weight:800;cursor:pointer';
+      run.onclick = async () => { const ok = await c.ask('"' + row.command + '" 명령을 실행할까요?'); if (ok) await c.runAdminCmd(row.command); };
+      const del = document.createElement('button'); del.type = 'button'; del.textContent = '🗑';
+      del.style.cssText = 'padding:10px 14px;border-radius:12px;cursor:pointer';
+      del.onclick = async () => { const ok = await c.ask('"' + row.label + '" 명령을 지울까요?'); if (!ok) return; const { error: e } = await sb.rpc('admin_cmd_delete', { p_id: row.id }); if (e) toast('지우지 못했어요'); renderCmds(); };
+      const wrap = document.createElement('span'); wrap.style.cssText = 'display:flex;gap:8px';
+      wrap.append(run, del);
+      r.append(wrap);
+      box.appendChild(r);
+    });
+  }
+  function bindCmdAdd() {
+    const btn = $('sbx-cmd-add'); if (!btn || btn.dataset.bound) return;
+    btn.dataset.bound = '1';
+    btn.onclick = async () => {
+      const c = core(); const sb = c && c.sb && c.sb();
+      const label = ($('sbx-cmd-label').value || '').trim(), text = ($('sbx-cmd-text').value || '').trim();
+      if (!label || !text) return toast('이름과 명령을 모두 적어 주세요');
+      if (!text.startsWith('/')) return toast('명령은 / 로 시작해야 해요 (예: /lobby)');
+      const { error } = await sb.rpc('admin_cmd_add', { p_label: label, p_command: text });
+      if (error) return toast('추가하지 못했어요');
+      $('sbx-cmd-label').value = ''; $('sbx-cmd-text').value = '';
+      toast('명령을 추가했어요');
+      renderCmds();
+    };
+  }
   // 관리 메뉴는 선생님·관리자에게만 보여요
   function syncAdminRail() {
     const btn = document.querySelector('#sbx-rail button[data-key="admin"]');
     if (!btn) return;
-    const any = ADMIN_TOOLS.some(([id]) => adminAvailable(id));
+    const c = core(); const any = !!(c && c.isAdmin && c.isAdmin()) || ADMIN_TOOLS.some(([id]) => adminAvailable(id));
     btn.style.display = any ? '' : 'none';
   }
 
