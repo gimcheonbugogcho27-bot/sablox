@@ -180,10 +180,11 @@
     mk('sb-help', '❓ 도움말', () => tutorial(true));
     const liteOn = () => { try { const v = localStorage.getItem('sablox_lite'); return v === '1' || (v === null && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2))); } catch (e) { return false; } };
     mk('sb-lite', liteOn() ? '⚡ 가벼운 모드: 켜짐' : '⚡ 가벼운 모드: 꺼짐', () => { const n = !liteOn(); try { localStorage.setItem('sablox_lite', n ? '1' : '0'); } catch (e) { /* 무시 */ } $('sb-lite').textContent = n ? '⚡ 가벼운 모드: 켜짐' : '⚡ 가벼운 모드: 꺼짐'; U().toast(n ? '⚡ 다음 게임부터 화질을 낮춰 부드럽게 해요' : '다음 게임부터 원래 화질로 해요'); });
+    mk('sb-cache', '🧹 캐시 정리', () => { const c = $('btn-cache'); if (c) c.click(); else U().toast('잠시 후 다시 눌러 주세요'); });
     mk('sb-install', '📲 앱 설치', async () => { if (installEv) { installEv.prompt(); try { await installEv.userChoice; } catch (e) { /* 무시 */ } installEv = null; $('sb-install').style.display = 'none'; } else U().toast('브라우저 메뉴의 "홈 화면에 추가"를 눌러요'); }, !installEv && !/iphone|ipad/i.test(navigator.userAgent));
   }
   /* 로비 버튼바: 자주 쓰는 3개만 보이고 나머지는 "더보기" */
-  const PRI = ['sb-map', 'sb-lite', 'sb-contest', 'sb-stu', 'sb-adv', 'sb-market', 'sb-help', 'sb-install'], SHOW = 5;
+  const PRI = ['sb-map', 'sb-lite', 'sb-contest', 'sb-stu', 'sb-cache', 'sb-adv', 'sb-market', 'sb-help', 'sb-install'], SHOW = 6;
   function organizeBar() {
     const bar = $('season-bar'); if (!bar) return;
     if (!document.getElementById('sbx-bar-css')) { const s = document.createElement('style'); s.id = 'sbx-bar-css'; s.textContent = '#season-bar.sbx-collapsed [data-more]{display:none!important}'; document.head.appendChild(s); }
