@@ -549,7 +549,7 @@
     p.querySelector('#rc-in').onkeydown = e => { if (e.key === 'Enter') rcSend(); };
   }
   /* 채팅 욕설 자동 가리기 (54번): 화면에 보여줄 때 금칙어를 ***로 바꿔요 (서버 검사와 함께 써요) */
-  const BAD_WORDS = ['바보', '멍청이', '병신', '씨발', '시발', '개새끼', '꺼져', '닥쳐', '미친놈', '죽어버려', 'fuck', 'shit', 'idiot'];
+  const BAD_WORDS = ['바보', '멍청이', '병신', '씨발', '시발', '개새끼', '꺼져', '닥쳐', '미친놈', '죽어버려', '느금마', '지랄', '좆', '섹스', '자살해', 'fuck', 'shit', 'bitch', 'nigger', 'porn', 'idiot'];
   const BAD_RE = new RegExp(BAD_WORDS.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
   window.sbxClean = t => String(t == null ? '' : t).replace(BAD_RE, m => '*'.repeat(m.length));
   function rcAdd(p) {
@@ -1265,7 +1265,7 @@
     const { data: id, error } = await sb.rpc('chat_send', { p_body: text });
     if (error) {
       const m = error.message || '';
-      toast(/chat off/.test(m) ? '선생님이 채팅을 껐어요' : /muted/.test(m) ? '신고로 채팅이 잠시 정지됐어요' : /slow/.test(m) ? '잠시 뒤에 다시 보내 주세요 (간격 제한)' : '보내지 못했어요: ' + m);
+      toast(/chat off/.test(m) ? '선생님이 채팅을 껐어요' : /muted/.test(m) ? '신고로 채팅이 잠시 정지됐어요' : /slow/.test(m) ? '잠시 뒤에 다시 보내 주세요 (간격 제한)' : /badword/.test(m) ? '나쁜 말이 들어 있어서 보낼 수 없어요.' : '보내지 못했어요: ' + m);
       scState(); return;
     }
     const pi = personaInfo((profile && (profile.display_name || profile.username)) || '손님');
@@ -1387,7 +1387,7 @@
       }
       scEnsure();
       const { data: id, error } = await sb.rpc('chat_send', { p_body: text });
-      if (error) return (m.textContent = '보내지 못했어요: ' + error.message);
+      if (error) return (m.textContent = /badword/.test(error.message || '') ? '나쁜 말이 들어 있어서 보낼 수 없어요.' : '보내지 못했어요: ' + error.message);
       const pi = personaInfo((profile && (profile.display_name || profile.username)) || '선생님');
       const payload = { id, uid: user.id, name: pi.name, text, t: Date.now(), av: pi.img ? null : avatar, img: pi.img, adm: isAdmin() };
       if (scChan) scChan.send({ type: 'broadcast', event: 'msg', payload });
