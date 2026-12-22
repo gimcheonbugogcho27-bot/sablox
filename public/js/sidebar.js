@@ -110,10 +110,12 @@
 
   // ✨ 기능 탭: 예전 로비에 있던 버튼을 모두 모아 보여줘요 (눌러도 기존 기능이 그대로 실행돼요)
   const FEAT_SKIP = /^(btn-friends|game-q|btn-back|btn-more|btn-chat|btn-respawn|btn-game-av|btn-help|btn-avatar-back|btn-acct|sb-more)$/;
+  // 홈·아바타·계정 탭에 이미 있는 버튼 (관리 탭 버튼은 ADMIN_TOOLS 로 걸러요)
+  const ELSEWHERE = new Set(['btn-theme', 'sb-map', 'sb-lite', 'sb-contest', 'sb-stu', 'sb-cache', 'btn-cache', 'btn-avatar', 'btn-nick', 'btn-pw', 'btn-bio', 'btn-withdraw', 'btn-plus', 'btn-bug', 'btn-logout']);
   function buildFeatures() {
     const s = document.createElement('section'); s.id = 'sbx-scr-features'; s.className = 'screen sbx-scr hidden';
     s.style.cssText = 'max-width:none;display:flex;flex-direction:column;align-items:center;padding:28px 24px 48px 110px;box-sizing:border-box';
-    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">✨ 기능</h1><p class="sbx-sub">예전 로비의 기능을 모두 모았어요. 누르면 그대로 실행돼요.</p><div id="sbx-feat-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;text-align:left"></div></div>';
+    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">✨ 기능</h1><p class="sbx-sub">다른 탭에 없는 기능만 모았어요. 누르면 그대로 실행돼요.</p><div id="sbx-feat-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;text-align:left"></div></div>';
     document.body.appendChild(s);
   }
   function renderFeatures() {
@@ -125,6 +127,7 @@
       if (orig.closest('#game-list, #news-box, #fr-strip, #friends-box, #sbx-side, #sbx-home, .sbx-scr')) return;
       if (orig.classList.contains('game-card') || orig.classList.contains('gtag') || orig.classList.contains('hidden')) return;
       if (orig.id && FEAT_SKIP.test(orig.id)) return;
+      if (orig.id && (ELSEWHERE.has(orig.id) || ADMIN_TOOLS.some(t => t[0] === orig.id))) return; /* 다른 탭에 있는 기능은 빼요 */
       if (orig.style.display === 'none') return;
       const title = (orig.textContent || '').replace(/\s+/g, ' ').trim();
       if (!title || seen.has(title)) return;
