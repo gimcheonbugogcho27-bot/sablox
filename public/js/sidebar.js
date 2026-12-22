@@ -109,7 +109,7 @@
   }
 
   // ✨ 기능 탭: 예전 로비에 있던 버튼을 모두 모아 보여줘요 (눌러도 기존 기능이 그대로 실행돼요)
-  const FEAT_SKIP = /^(btn-friends|game-q|btn-back|btn-more|btn-chat|btn-respawn|btn-game-av|btn-help|btn-avatar-back)$/;
+  const FEAT_SKIP = /^(btn-friends|game-q|btn-back|btn-more|btn-chat|btn-respawn|btn-game-av|btn-help|btn-avatar-back|btn-acct|sb-more)$/;
   function buildFeatures() {
     const s = document.createElement('section'); s.id = 'sbx-scr-features'; s.className = 'screen sbx-scr hidden';
     s.style.cssText = 'max-width:none;display:flex;flex-direction:column;align-items:center;padding:28px 24px 48px 110px;box-sizing:border-box';
@@ -120,7 +120,7 @@
     const box = $('sbx-feat-list'); if (!box) return;
     box.innerHTML = '';
     const seen = new Set(); let n = 0;
-    document.querySelectorAll('#lobby button, #season-bar button').forEach(orig => {
+    document.querySelectorAll('#lobby button, #season-bar button, #acct-body button').forEach(orig => {
       if (!orig.isConnected) return;
       if (orig.closest('#game-list, #fr-strip, #friends-box, #sbx-side, #sbx-home, .sbx-scr')) return;
       if (orig.classList.contains('game-card') || orig.classList.contains('gtag') || orig.classList.contains('hidden')) return;
