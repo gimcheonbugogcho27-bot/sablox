@@ -1,5 +1,5 @@
 -- 회원 탈퇴: 본인 계정과 본인이 만든 데이터를 삭제합니다 (되돌릴 수 없음)
--- 적용 상태: Supabase 콘솔/MCP에서 아직 적용 전 (적용 후 이 주석을 지워 주세요)
+-- 적용 완료: 2026-12-22 (Supabase aaqwdvtvrlgvvdnffibr). user_settings(bigint)는 다른 앱 테이블이라 제외.
 create or replace function public.acct_self_delete()
 returns void
 language plpgsql
@@ -22,7 +22,6 @@ begin
   delete from public.poll_votes where user_id = uid;
   delete from public.private_server_allow where user_id = uid;
   delete from public.game_plays where user_id = uid;
-  delete from public.user_settings where user_id = uid;
   delete from public.season_claims where user_id = uid;
   delete from public.data_requests where user_id = uid;
   delete from auth.users where id = uid;
