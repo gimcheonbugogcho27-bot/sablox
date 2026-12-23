@@ -109,7 +109,7 @@
 
   function contactLine() {
     const c = window.SABLOX_SITE || {};
-    const parts = [c.teacherName, c.contact].filter(Boolean).map(v => '<b>' + String(v).replace(/[&<>"]/g, x => '&#' + x.charCodeAt(0) + ';') + '</b>');
+    const parts = [[c.teacherName, c.also].filter(Boolean).join(', '), c.contact].filter(Boolean).map(v => '<b>' + String(v).replace(/[&<>"]/g, x => '&#' + x.charCodeAt(0) + ';') + '</b>');
     return parts.length ? '문의: ' + parts.join(' · ') + '<br>' : '';
   }
 

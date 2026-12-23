@@ -224,3 +224,35 @@ test('함께 놀기: 친구 머리 위 말풍선과 함께 사진', async ({ pag
   await post({ type: 'sablox-mp-shot' });
   await page.waitForFunction(() => window.got.some(d => d && d.type === 'sablox-mp-photo' && d.url.startsWith('data:image/jpeg')));
 });
+
+test('우리 반 이벤트: 목표 게이지·보물·숨은 장소·불꽃놀이, 홈 문의 줄', async ({ page }) => {
+  const errors = await open(page, false);
+  await expect(page.locator('#sbx-home footer')).toContainText('김화진 선생님, 김지유');
+  await expect(page.locator('#sbx-home footer')).toContainText('gimcheonbugogcho27@gmail.com');
+  await page.waitForTimeout(1800);
+  const where = await page.evaluate(() => window.SABLOX_EVENTS.place());
+  const key = { '#sbx-home': 'home', '#sbx-scr-games': 'games', '#sbx-scr-features': 'features', '#sbx-scr-chat': 'chat', '#sbx-scr-account': 'account' }[where[0]];
+  await rail(page, key).click();
+  await page.locator('#ev-gem').click();
+  await expect(page.locator('#ev-gem')).toHaveCount(0);
+  await rail(page, 'games').click();
+  for (let i = 0; i < 5; i++) await page.locator('#sbx-scr-games .sbx-h').click();
+  await rail(page, 'features').click();
+  await page.locator('#sbx-scr-features button', { hasText: '우리 반 이벤트' }).click();
+  await expect(page.locator('#ev-box')).toContainText('보물 1개 · 숨은 장소 1 / 3');
+  await expect(page.locator('#ev-box')).not.toContainText('선생님 설정');
+  await page.locator('#ev-fw').click();
+  await expect(page.locator('#ev-fx')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('우리 반 이벤트: 선생님은 목표를 정할 수 있다', async ({ page }) => {
+  const errors = await open(page, true);
+  await page.evaluate(() => window.SABLOX_EVENTS.open());
+  await page.locator('#ev-box summary').click();
+  await page.locator('#ev-g').fill('100');
+  await page.locator('#ev-gs').click();
+  const call = await page.evaluate(() => window.__rpcCalls.find(c => c[0] === 'event_set_goal'));
+  expect(call[1].p_goal).toBe(100);
+  expect(errors).toEqual([]);
+});
