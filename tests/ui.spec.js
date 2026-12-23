@@ -275,3 +275,46 @@ test('나의 성장: 연속 출석, 배지, 저금 목표, 활동 앨범', async
   await expect(page.locator('#gr-out img')).toHaveAttribute('src', /^data:image\/png/);
   expect(errors).toEqual([]);
 });
+
+test('안전·관리: 차단, 채팅 끄기, 보호자 요약, 지운 맵 되살리기, 학급 약속 동의', async ({ page }) => {
+  const errors = await open(page, false);
+  await page.evaluate(() => {
+    const sb = window.SABLOX_CORE.sb(), rpc = sb.rpc;
+    const data = {
+      block_list: [{ id: 'u2', name: '친구2' }], block_set: 'ok', trash_restore: 'ok', trash_list: [{ id: 7, title: '지운맵', author_name: '테스터' }], map_pending: [],
+      safety_state: { map_review: false, rules: '서로 존중하기', rules_ver: 1, agreed: false },
+      my_growth: { today: '2026-12-23', days: ['2026-12-23'], month_days: 1, month_games: 2, maps_made: 0, cards_sent: 0, cards_got: 0 }
+    };
+    sb.rpc = async (n, a) => { window.__rpcCalls.push([n, a]); return n in data ? { data: data[n], error: null } : rpc(n, a); };
+    window.SABLOX_SAFETY.askRules();
+  });
+  await expect(page.locator('#sf-rules-ask')).toContainText('서로 존중하기');
+  await page.locator('#sf-agree').click();
+  await page.evaluate(() => window.SABLOX_SAFETY.open());
+  await expect(page.locator('#sf-box')).toContainText('친구2');
+  await expect(page.locator('#sf-save')).toHaveCount(0);
+  expect(await page.evaluate(() => [window.SABLOX_SAFETY.hidden('u2'), window.SABLOX_SAFETY.hidden('u3')])).toEqual([true, false]);
+  await page.locator('#sf-chat').check();
+  expect(await page.evaluate(() => [window.SABLOX_SAFETY.hidden('u3'), window.SABLOX_SAFETY.hidden('t', true)])).toEqual([true, false]);
+  await page.locator('#sf-sum').click();
+  await expect(page.locator('#sf-out')).toContainText('최근 7일 중 게임한 날: 1일');
+  await page.locator('[data-re="7"]').click();
+  await expect.poll(() => page.evaluate(() => window.__rpcCalls.map(c => c[0]))).toContain('trash_restore');
+  expect(errors).toEqual([]);
+});
+
+test('안전·관리: 선생님은 승인 설정을 저장하고 맵을 승인한다', async ({ page }) => {
+  const errors = await open(page, true);
+  await page.evaluate(() => {
+    const sb = window.SABLOX_CORE.sb(), rpc = sb.rpc;
+    const data = { safety_set: 'ok', map_approve: 'ok', map_pending: [{ id: 3, title: '새맵', author_name: '학생1' }] };
+    sb.rpc = async (n, a) => { window.__rpcCalls.push([n, a]); return n in data ? { data: data[n], error: null } : rpc(n, a); };
+    window.SABLOX_SAFETY.open();
+  });
+  await page.locator('#sf-rv').check();
+  await page.locator('#sf-save').click();
+  await expect.poll(() => page.evaluate(() => window.__rpcCalls.find(c => c[0] === 'safety_set'))).toEqual(['safety_set', { p_map_review: true, p_rules: '' }]);
+  await page.locator('[data-ok="3"]').click();
+  await expect.poll(() => page.evaluate(() => window.__rpcCalls.map(c => c[0]))).toContain('map_approve');
+  expect(errors).toEqual([]);
+});

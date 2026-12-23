@@ -656,7 +656,7 @@
     });
     ch.on('broadcast', { event: 'qc' }, ({ payload }) => {
       const q = payload && mpPeers[payload.id], text = payload && Number.isInteger(payload.i) ? quickText(payload.i) : '';
-      if (!q || !text) return;
+      if (!q || !text || (window.SABLOX_SAFETY && window.SABLOX_SAFETY.hidden(payload.id))) return;
       q.say = { t: text, ping: payload.i === -1, at: Date.now() };
       toast(q.name + ': ' + text);
     });
@@ -1205,7 +1205,7 @@
   function scEnsure() {
     if (scChan || !sb || !user) return;
     scChan = sb.channel('server-chat', { config: { broadcast: { self: true } } });
-    scChan.on('broadcast', { event: 'msg' }, ({ payload }) => { scAdd(payload); chatBanner(payload); })
+    scChan.on('broadcast', { event: 'msg' }, ({ payload }) => { scAdd(payload); if (!(window.SABLOX_SAFETY && payload && window.SABLOX_SAFETY.hidden(payload.uid, payload.adm))) chatBanner(payload); })
       .on('broadcast', { event: 'poll' }, () => { pollDismissed = null; pollLoad(); })
       .on('broadcast', { event: 'kick' }, ({ payload }) => { if (user && payload && payload.uid === user.id && curGame) { toast('선생님이 게임에서 내보냈어요'); leaveGame(); } })
       .on('broadcast', { event: 'warn' }, ({ payload }) => { if (user && payload && payload.uid === user.id) showWarn(String(payload.text || '')); })
@@ -1235,6 +1235,7 @@
   function scRender() {
     const log = $('sc-log'); log.innerHTML = '';
     scLog.forEach(p => {
+      if (window.SABLOX_SAFETY && window.SABLOX_SAFETY.hidden(p.uid, true)) return; // 차단한 사람은 숨겨요
       const row = document.createElement('div'); row.style.cssText = 'margin:4px 0;display:flex;gap:6px;align-items:flex-start';
       const txt = document.createElement('div'); txt.style.flex = '1';
       const nm = document.createElement('b'); nm.style.color = '#a5b4fc'; nm.textContent = (p.name || '손님') + ' ';
@@ -1245,6 +1246,10 @@
         rb.style.cssText = 'background:none;border:0;color:#fca5a5;font-size:13px;cursor:pointer;padding:0 2px';
         rb.onclick = () => scReport(p);
         row.append(rb);
+        const hb = document.createElement('button'); hb.textContent = '🙈'; hb.title = '차단'; hb.setAttribute('aria-label', '이 사람 차단');
+        hb.style.cssText = 'background:none;border:0;font-size:13px;cursor:pointer;padding:0 2px';
+        hb.onclick = async () => { if (window.SABLOX_SAFETY && await ask('이 사람을 차단할까요? 🛡 안전·관리에서 다시 풀 수 있어요.') && await window.SABLOX_SAFETY.block(p.uid, null, true)) { toast('🙈 차단했어요'); scRender(); } };
+        row.append(hb);
       }
       log.append(row);
     });
