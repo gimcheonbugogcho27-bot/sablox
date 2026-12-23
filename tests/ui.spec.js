@@ -194,3 +194,33 @@ test('편의 설정: 글자 크기·색 구분·쉬는 알림·둘러보기', as
   await expect(page.locator('.cf-card')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('함께 놀기: 빠른 말·위치·사진 버튼, 카드 보내기와 카드함', async ({ page }) => {
+  const errors = await open(page, false);
+  await page.evaluate(() => document.getElementById('btn-emote').click());
+  for (const t of ['👋 인사', '💬 같이 하자!', '📍 여기야!', '📸 함께 사진']) await expect(page.locator('#game-em')).toContainText(t);
+  await page.evaluate(() => { document.getElementById('game-em').remove(); window.SABLOX_CARDS.send({ username: 'friend1', display_name: '친구1' }); });
+  await page.locator('#cd-box button[data-m="1"]').click();
+  await page.locator('#cd-box button[data-w="2"]').click();
+  await page.locator('#cd-go').click();
+  const call = await page.evaluate(() => window.__rpcCalls.find(c => c[0] === 'card_send'));
+  expect(call[1]).toEqual({ p_to: 'friend1', p_msg: 1, p_wrap: 2 });
+  await page.evaluate(() => window.SABLOX_CARDS.inbox());
+  await expect(page.locator('#cd-box')).toContainText('아직 받은 카드가 없어요');
+  expect(errors).toEqual([]);
+});
+
+test('함께 놀기: 친구 머리 위 말풍선과 함께 사진', async ({ page }) => {
+  const fs = await import('fs');
+  await page.route(/\/__mp\.html/, r => r.fulfill({ contentType: 'text/html', body: '<iframe id="f" src="/games/__child.html" style="width:600px;height:400px"></iframe><script>window.got=[];addEventListener("message",e=>got.push(e.data))</script>' }));
+  await page.route(/three\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync('node_modules/three/build/three.min.js', 'utf8') }));
+  await page.route(/\/games\/__child\.html/, r => r.fulfill({ contentType: 'text/html', body: '<style>body{margin:0}</style><body><script src="/x/three.min.js"></script><script src="/js/mp.js"></script><script>const R=new THREE.WebGLRenderer();R.setSize(innerWidth,innerHeight);document.body.appendChild(R.domElement);const s=new THREE.Scene(),c=new THREE.PerspectiveCamera(60,1.5,.1,100);c.position.set(0,3,8);window.scn=s;(function l(){requestAnimationFrame(l);R.render(s,c)})()</script>' }));
+  await page.goto(BASE + '/__mp.html');
+  await page.waitForFunction(() => window.got.some(d => d && d.type === 'sablox-mp-hello'));
+  const post = m => page.evaluate(x => document.getElementById('f').contentWindow.postMessage(x, '*'), m);
+  await post({ type: 'sablox-mp-peers', peers: [{ id: 'a', name: '친구', p: [0, 0, 0, 0], say: { t: '📍 여기야!', ping: true } }] });
+  const child = page.frames().find(f => f.url().includes('__child'));
+  await child.waitForFunction(() => window.scn.getObjectByName('sbx-say'));
+  await post({ type: 'sablox-mp-shot' });
+  await page.waitForFunction(() => window.got.some(d => d && d.type === 'sablox-mp-photo' && d.url.startsWith('data:image/jpeg')));
+});

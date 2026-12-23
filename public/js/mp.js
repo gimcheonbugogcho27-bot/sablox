@@ -11,6 +11,7 @@
   const peers = {};           // id -> { g, tx,ty,tz,try, name, seen, px,pz }
   let watch = false;
   let count = 1;
+  let shot = false; // 함께 사진: 다음 화면을 그린 직후에 담아요
 
   /* 그려지는 큰 화면(장면·카메라)을 알아내요 */
   const Orig = T.WebGLRenderer;
@@ -23,7 +24,13 @@
           const el = r.domElement;
           if (el && el.clientWidth > innerWidth * .6 && scene && scene.isScene && camera) { main = { scene, camera }; watchCam(camera); }
         } catch (e) { /* 무시 */ }
-        return o.apply(r, arguments);
+        const out = o.apply(r, arguments);
+        if (shot && main && main.camera === camera) {
+          shot = false; let url = '';
+          try { url = r.domElement.toDataURL('image/jpeg', .9); } catch (e) { /* 무시 */ }
+          try { parent.postMessage({ type: 'sablox-mp-photo', url }, '*'); } catch (e) { /* 무시 */ }
+        }
+        return out;
       };
       return r;
     };
@@ -101,6 +108,7 @@
   window.addEventListener('message', e => {
     if (e.source !== parent) return;
     const d = e.data || {};
+    if (d.type === 'sablox-mp-shot') { shot = true; return; }
     if (d.type !== 'sablox-mp-peers') return;
     watch = !!d.watch;
     count = (d.peers ? d.peers.length : 0) + 1;
@@ -113,6 +121,16 @@
       if (!q) { q = peers[p.id] = { g: mkGhost(String(p.name || '플레이어').slice(0, 12)), first: true, name: p.name }; root.add(q.g); }
       q.tx = p.p[0]; q.ty = p.p[1]; q.tz = p.p[2]; q.try = p.p[3]; q.seen = now;
       q.em = p.em || null;
+      const say = p.say ? String(p.say.t || '').slice(0, 20) : '';
+      if ((q.said || '') !== say) { // 말풍선과 위치 표시
+        q.said = say;
+        if (q.bubble) { q.g.remove(q.bubble); q.bubble = null; }
+        if (say) {
+          const b = new T.Group(), s = label(say); s.position.y = 3.45; s.scale.set(3.4, .85, 1); b.add(s);
+          if (p.say.ping) { const beam = new T.Mesh(BOX, new T.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: .55, depthTest: false })); beam.scale.set(.18, 12, .18); beam.position.y = 9.8; b.add(beam); }
+          b.name = 'sbx-say'; q.bubble = b; q.g.add(b);
+        }
+      }
       const tt = String(p.t || '');
       if (q.title !== tt) { // 칭호가 있으면 이름표에 함께 표시
         q.title = tt;

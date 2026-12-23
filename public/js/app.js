@@ -652,7 +652,13 @@
       if (!payload || payload.id === me || !Array.isArray(payload.p)) return;
       const old = mpPeers[payload.id]; let av = old && old.av;
       if (payload.av && typeof payload.av === 'object') { av = {}; Object.keys(payload.av).slice(0, 24).forEach(k => { const v = payload.av[k]; if (typeof v === 'string' && v.length <= 40) av[k] = v.replace(/[^\w.#-]/g, ''); else if (v === null) av[k] = null; }); }
-      mpPeers[payload.id] = { id: payload.id, name: String(payload.name || '').slice(0, 14), p: payload.p.slice(0, 4).map(Number), av, seen: Date.now(), t: String(payload.t || '').slice(0, 10), em: old && old.em };
+      mpPeers[payload.id] = { id: payload.id, name: String(payload.name || '').slice(0, 14), p: payload.p.slice(0, 4).map(Number), av, seen: Date.now(), t: String(payload.t || '').slice(0, 10), em: old && old.em, say: old && old.say };
+    });
+    ch.on('broadcast', { event: 'qc' }, ({ payload }) => {
+      const q = payload && mpPeers[payload.id], text = payload && Number.isInteger(payload.i) ? quickText(payload.i) : '';
+      if (!q || !text) return;
+      q.say = { t: text, ping: payload.i === -1, at: Date.now() };
+      toast(q.name + ': ' + text);
     });
     ch.on('broadcast', { event: 'em' }, ({ payload }) => {
       const q = payload && mpPeers[payload.id];
@@ -675,7 +681,7 @@
     clearInterval(mpTimer);
     mpTimer = setInterval(() => {
       const now = Date.now(), list = [];
-      for (const id in mpPeers) { if (now - mpPeers[id].seen > 5000) delete mpPeers[id]; else { const q = mpPeers[id]; if (q.em && now - q.em.at > 3000) q.em = null; list.push(q); } }
+      for (const id in mpPeers) { if (now - mpPeers[id].seen > 5000) delete mpPeers[id]; else { const q = mpPeers[id]; if (q.em && now - q.em.at > 3000) q.em = null; if (q.say && now - q.say.at > 4500) q.say = null; list.push(q); } }
       try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-peers', peers: list, watch: playFlags.spectate || undefined }, '*'); } catch (e) { /* 무시 */ }
     }, 120);
   }
@@ -988,6 +994,7 @@
     if (d.type === 'sablox-room') { curRoomCode = String(d.room || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12); updateInvite(); return; }
     if (d.type === 'sablox-mp-state') mpSend(d);
     else if (d.type === 'sablox-mp-event') mpEvent(d);
+    else if (d.type === 'sablox-mp-photo') showPhoto(d.url);
     else if (d.type === 'sablox-mp-data') mpData(d);
     else if (d.type === 'sablox-mp-gdata') gSend(d);
     else if (d.type === 'sablox-sd-ban' && curGame === 'speeddraw' && user && isAdmin()) {
@@ -2451,10 +2458,38 @@
     if (!data || !data.length) list.textContent = '아직 보여줄 코디가 없어요. 친구를 추가해 보세요.';
   }
   // 게임 안 감정 표현
+  /* 게임 안에서 함께 놀기: 정해진 말만 보내요 (자유 입력 없음) */
+  const QUICK = ['안녕!', '같이 하자!', '잘했어!', '고마워', '미안해', '기다려 줘', '도와줘!', '화이팅!', '다음에 또 하자'];
+  const PING = '📍 여기야!';
+  let lastQuick = 0;
+  function quickText(i) { return i === -1 ? PING : QUICK[i] || ''; }
+  function sendQuick(i) {
+    if (!mpCh || !user) return toast('여러 명이 함께하는 게임에서 쓸 수 있어요');
+    if (Date.now() - lastQuick < 1500) return toast('조금 천천히 보내요');
+    lastQuick = Date.now();
+    try { mpCh.send({ type: 'broadcast', event: 'qc', payload: { id: user.id, i } }); } catch (x) { /* 무시 */ }
+    toast('나: ' + quickText(i));
+  }
+  function showPhoto(url) {
+    if (typeof url !== 'string' || url.indexOf('data:image/') !== 0) return toast('사진을 찍지 못했어요');
+    const old = $('game-photo'); if (old) old.remove();
+    const box = document.createElement('div'); box.id = 'game-photo'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '함께 찍은 사진');
+    box.style.cssText = 'position:fixed;inset:0;z-index:100030;background:#000c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px';
+    const im = document.createElement('img'); im.src = url; im.alt = '함께 찍은 사진'; im.style.cssText = 'max-width:100%;max-height:70vh;border-radius:12px;border:4px solid #fff';
+    const save = document.createElement('a'); save.href = url; save.download = 'sablox-photo.jpg'; save.textContent = '💾 저장하기'; save.className = 'ghost'; save.style.cssText = 'color:#fff;font-weight:900;font-size:18px';
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'ghost'; x.textContent = '닫기'; x.style.color = '#fff'; x.onclick = () => box.remove();
+    box.append(im, save, x); hostEl().appendChild(box);
+  }
+  function takePhoto() {
+    if (!mpCh) return toast('여러 명이 함께하는 3D 게임에서 쓸 수 있어요');
+    toast('📸 셋, 둘, 하나…');
+    setTimeout(() => { try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-shot' }, '*'); } catch (e) { /* 무시 */ } }, 2000);
+  }
+
   function openEmotes() {
     let box = $('game-em'); if (box) { box.remove(); return; }
     box = document.createElement('div'); box.id = 'game-em';
-    box.style.cssText = 'position:fixed;left:50%;bottom:60px;transform:translateX(-50%);display:flex;gap:8px;background:#0f172ae6;border-radius:16px;padding:10px;z-index:70;white-space:nowrap';
+    box.style.cssText = 'position:fixed;left:50%;bottom:60px;transform:translateX(-50%);display:flex;gap:8px;background:#0f172ae6;border-radius:16px;padding:10px;z-index:70;flex-wrap:wrap;justify-content:center;width:min(520px,94vw);box-sizing:border-box';
     AV.EMOTES.forEach(e => {
       const b = document.createElement('button'); b.className = 'ghost'; b.textContent = e[1];
       b.onclick = () => {
@@ -2465,6 +2500,10 @@
       };
       box.appendChild(b);
     });
+    const extra = (label, fn) => { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = label; b.onclick = () => { box.remove(); fn(); }; box.appendChild(b); };
+    QUICK.forEach((t, i) => extra('💬 ' + t, () => sendQuick(i)));
+    extra(PING, () => sendQuick(-1));
+    extra('📸 함께 사진', takePhoto);
     hostEl().appendChild(box);
   }
 
@@ -3015,6 +3054,7 @@
       const r = frRow((u.online ? '🟢 ' : '⚪ ') + (u.display_name || u.username), u.online ? `${gameTitle(u.game)} 하는 중${u.room ? ' · ' + u.room : ''}` : '오프라인', u);
       if (u.online && u.game) r.act.appendChild(frBtn('함께하기', () => joinFriend(u), 'primary'));
       { const g = frBtn('🎁 선물', () => giftFriend(u), 'ghost'); g.title = '친구에게 R$ 선물하기'; r.act.appendChild(g); }
+      { const c = frBtn('💌 카드', () => window.SABLOX_CARDS && window.SABLOX_CARDS.send(u), 'ghost'); c.title = '칭찬 카드 보내기'; r.act.appendChild(c); }
       { const p = frBtn('🪪 프로필', () => openProfileCard(u.username), 'ghost'); p.title = '프로필 카드 보기'; r.act.appendChild(p); }
       if (isAdmin()) r.act.appendChild(frBtn('🏷', () => setTitleFor(u), 'ghost'));
       { const mb = frBtn('💬 대화', () => window.SABLOX_SOCIAL && window.SABLOX_SOCIAL.dm(u), 'ghost'); mb.dataset.dmbtn = u.username; r.act.appendChild(mb); }
