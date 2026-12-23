@@ -119,7 +119,7 @@
     s.className = 'screen sbx-scr hidden';
     s.style.cssText = 'min-height:100vh;max-width:none;display:flex;align-items:center;justify-content:center;padding:32px 24px;box-sizing:border-box';
     s.innerHTML =
-      '<div style="position:absolute;top:18px;right:22px;display:flex;gap:8px;align-items:center"><button type="button" id="sbx-home-theme" class="ghost" style="padding:8px 14px">☀️ 밝게</button><span class="robux">R$ <b id="sbx-home-robux">0</b></span></div>' +
+      '<div style="position:absolute;top:18px;right:22px;display:flex;gap:8px;align-items:center"><button type="button" id="sbx-home-theme" class="ghost" style="padding:8px 14px">☀️ 밝게</button><span class="robux">♦ <b id="sbx-home-robux">0</b></span></div>' +
       '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:22px;width:min(760px,100%)">' +
         '<img src="/img/logo.svg" alt="SABLOX" width="130" height="130" style="width:130px;height:130px;object-fit:contain">' +
         '<h1 class="sbx-h" style="margin:0;font-size:44px;letter-spacing:3px">SABLOX</h1>' +
@@ -195,7 +195,7 @@
     if (brand) { brand.style.cursor = 'pointer'; brand.title = '홈으로'; brand.onclick = () => showHome(); }
   }
 
-  // 상단 R$·밝게/어둡게: 로비의 값과 버튼을 그대로 따라요
+  // 상단 ♦·밝게/어둡게: 로비의 값과 버튼을 그대로 따라요
   document.addEventListener('click', e => { if (e.target && e.target.id === 'sbx-home-theme') { const tb = $('btn-theme'); if (tb) tb.click(); } });
   setInterval(() => {
     const src = $('robux'), dst = $('sbx-home-robux');

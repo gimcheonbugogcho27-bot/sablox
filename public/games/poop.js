@@ -1,6 +1,6 @@
 /* ============================================================
    💩 똥 장사 타이쿤 — 데이터 / 저장
-   하수구에서 친구들이 똥을 싸면 모아서 창고에 넣고, 상인이 팔아 부가티를 사요!
+   하수구에서 친구들이 똥을 싸면 모아서 창고에 넣고, 상인이 팔아 슈퍼카를 사요!
    ============================================================ */
 'use strict';
 const T = THREE;
@@ -89,21 +89,21 @@ const ACHS = [
   { id: 'g1', n: '황금 똥!', d: '황금 똥 1개 찾기', k: 'golds', v: 1, r: 400 },
   { id: 'g25', n: '황금 손', d: '황금 똥 25개 찾기', k: 'golds', v: 25, r: 8000 },
   { id: 'ev10', n: '사건 사고', d: '이벤트 10번 겪기', k: 'events', v: 10, r: 600 },
-  { id: 'car', n: '부가티 오너', d: '부가티 구입', k: 'car', v: 1, r: 100000 }
+  { id: 'car', n: '슈퍼카 오너', d: '슈퍼카 구입', k: 'car', v: 1, r: 100000 }
 ];
 
 const STORY_START = [
   '🕴️ 조폭: "어이, 너! 이 동네에서 장사하려면 신고식을 해야지."',
-  '🕴️ 조폭: "내 부가티가 얼마나 멋진지 아냐? 너 같은 꼬마는 평생 못 사."',
-  '🧒 나: "두고 보세요. 똥을 팔아서라도 부가티를 사고 말 거예요!"',
-  '🚽 하수구로 내려가 친구들을 고용하고, 똥을 모아 팔아 보세요. 💰 $1,000,000을 모으면 부가티를 살 수 있어요!'
+  '🕴️ 조폭: "내 슈퍼카가 얼마나 멋진지 아냐? 너 같은 꼬마는 평생 못 사."',
+  '🧒 나: "두고 보세요. 똥을 팔아서라도 슈퍼카를 사고 말 거예요!"',
+  '🚽 하수구로 내려가 친구들을 고용하고, 똥을 모아 팔아 보세요. 💰 $1,000,000을 모으면 슈퍼카를 살 수 있어요!'
 ];
 const STORY_END = [
-  '🕴️ 조폭이 갑자기 나타났어요. "그게… 부가티냐?"',
-  '🧒 나: "네. 파란색이에요." (파란 부가티를 보여 준다)',
+  '🕴️ 조폭이 갑자기 나타났어요. "그게… 슈퍼카냐?"',
+  '🧒 나: "네. 파란색이에요." (파란 슈퍼카를 보여 준다)',
   '🕴️ 조폭이 버튼 하나를 가져와요. "그럼 내 건 이렇게 해야지."',
-  '💥 "펑!" 조폭의 부가티가 폭발했어요…',
-  '🏆 똥 장사로 부가티를 산 전설이 되었어요!'
+  '💥 "펑!" 조폭의 슈퍼카가 폭발했어요…',
+  '🏆 똥 장사로 슈퍼카를 산 전설이 되었어요!'
 ];
 
 function defSave() {
@@ -147,7 +147,7 @@ function persist() {
   SBX.save(S);
 }
 /* ============================================================
-   💩 장면: 하수구 · 창고 · 시장 · 부가티 전시장
+   💩 장면: 하수구 · 창고 · 시장 · 슈퍼카 전시장
    ============================================================ */
 const renderer = new T.WebGLRenderer({ canvas: $('cv'), antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.6));
@@ -245,7 +245,7 @@ mk(BOX, 0xe2e8f0, 14, 0.45, 7, 0, -0.18, -14);             // 전시장 바닥
   spots.forEach(p => { mk(CYL, 0x7c4a21, 0.3, 2, 0.3, p[0], 1, p[1]); mk(SPH, 0x3da35a, 1.5, 1.4, 1.5, p[0], 2.8, p[1]); });
 })();
 
-// ---------- 부가티 전시장 ----------
+// ---------- 슈퍼카 전시장 ----------
 const CAR = new T.Group();
 (function showroom() {
   mk(BOX, 0xfef3c7, 14, 0.3, 7, 0, 0.05, -14);
@@ -257,7 +257,7 @@ const CAR = new T.Group();
   mk(BOX, 0xfde047, 0.2, 0.18, 1.2, 1.95, 0.95, 0, CAR);
   CAR.position.set(0, 0.3, -14);
   scene.add(CAR);
-  const sign = textSprite('🏎️ 부가티 ' + money(CAR_PRICE), '#7dd3fc', 5); sign.position.set(0, 4.2, -14); scene.add(sign);
+  const sign = textSprite('🏎️ 슈퍼카 ' + money(CAR_PRICE), '#7dd3fc', 5); sign.position.set(0, 4.2, -14); scene.add(sign);
 })();
 const cloth = mk(BOX, 0x777777, 4.6, 2.4, 2.6, 0, 1.7, -14);   // 안 샀을 때 덮개
 cloth.material = new T.MeshLambertMaterial({ color: 0x777777, transparent: true, opacity: 0.92 });
@@ -608,7 +608,7 @@ function nearestAction() {
   STALL_POS.forEach((p, i) => test(p.x, p.z + (i < 3 ? 2.2 : -2.2), 3, { t: 'stall', stall: i, label: dealerAt(i) ? '🧑‍💼 상인 관리(E)' : '➕ 상인 고용(E)' }));
   test(-5, 8, 3, { t: 'board', label: '📋 모집 · 강화(E)' });
   test(5, 8, 3, { t: 'desk', label: '🛠️ 강화 책상(E)' });
-  test(0, -11.8, 4, { t: 'car', label: '🏎️ 부가티(E)' });
+  test(0, -11.8, 4, { t: 'car', label: '🏎️ 슈퍼카(E)' });
   test(6, -10.5, 2.5, { t: 'gang', label: '🕴️ 말 걸기(E)' });
   bizActions(test);
   lifeActions(test);
@@ -763,7 +763,7 @@ function buyCar() {
   SBX.award(5);
   persist();
   closePanel();
-  showStory(STORY_END, () => { SBX.banner('🏆 부가티 오너!<br><small style="font-size:15px">환생하면 판매 값이 영구적으로 +25%예요</small>', 4000); });
+  showStory(STORY_END, () => { SBX.banner('🏆 슈퍼카 오너!<br><small style="font-size:15px">환생하면 판매 값이 영구적으로 +25%예요</small>', 4000); });
   return true;
 }
 function rebirth() {
@@ -815,7 +815,7 @@ function openPanel(tab, arg) {
   $('pnl').style.display = 'flex';
   renderPanel();
 }
-const TABS = [['friends', '🧒 친구'], ['dealers', '🧑‍💼 상인'], ['upg', '🛠️ 강화'], ['quest', '📋 의뢰'], ['ach', '🏅 업적'], ['car', '🏎️ 부가티'], ['set', '⚙️ 설정']];
+const TABS = [['friends', '🧒 친구'], ['dealers', '🧑‍💼 상인'], ['upg', '🛠️ 강화'], ['quest', '📋 의뢰'], ['ach', '🏅 업적'], ['car', '🏎️ 슈퍼카'], ['set', '⚙️ 설정']];
 function panelFriends() {
   let h = `<p style="font-size:12px;opacity:.85;margin:4px 0">친구가 하수구에서 똥을 싸요. 자리를 골라 모집하세요! (자리 ${S.friends.length}/${SLOTS}) · 기질 ${traitTallyText()}</p>`;
   for (let i = 0; i < SLOTS; i++) {
@@ -863,9 +863,9 @@ function panelAch() {
   }).join('');
 }
 function panelCar() {
-  let h = `<div class="rw"><div class="em">🏎️</div><div class="tx"><b>파란 부가티</b><small>${money(CAR_PRICE)} · 가지고 있는 돈 ${money(S.money)}</small><div class="pb"><i style="width:${Math.min(100, S.money / CAR_PRICE * 100)}%"></i></div></div></div>`;
-  if (!S.car) h += `<button class="btn ${S.money >= CAR_PRICE ? 'g' : ''}" data-car="1" style="width:100%;margin-top:6px;${S.money >= CAR_PRICE ? '' : 'opacity:.5'}">🏎️ 부가티 사기!</button>`;
-  else h += `<p style="text-align:center">✅ 부가티를 가지고 있어요!</p><button class="btn o" data-reb="1" style="width:100%">🔄 환생하기 (진행 초기화 · 도감·유물·연구 유지 · 판매 값 영구 +25%) · 지금 환생 ${S.prestige}번</button><button class="btn" data-end="1" style="width:100%;margin-top:6px">🎬 엔딩 다시 보기</button>`;
+  let h = `<div class="rw"><div class="em">🏎️</div><div class="tx"><b>파란 슈퍼카</b><small>${money(CAR_PRICE)} · 가지고 있는 돈 ${money(S.money)}</small><div class="pb"><i style="width:${Math.min(100, S.money / CAR_PRICE * 100)}%"></i></div></div></div>`;
+  if (!S.car) h += `<button class="btn ${S.money >= CAR_PRICE ? 'g' : ''}" data-car="1" style="width:100%;margin-top:6px;${S.money >= CAR_PRICE ? '' : 'opacity:.5'}">🏎️ 슈퍼카 사기!</button>`;
+  else h += `<p style="text-align:center">✅ 슈퍼카를 가지고 있어요!</p><button class="btn o" data-reb="1" style="width:100%">🔄 환생하기 (진행 초기화 · 도감·유물·연구 유지 · 판매 값 영구 +25%) · 지금 환생 ${S.prestige}번</button><button class="btn" data-end="1" style="width:100%;margin-top:6px">🎬 엔딩 다시 보기</button>`;
   return h;
 }
 function panelSet() {
@@ -1060,7 +1060,7 @@ const SMAP = {}; SNACKS.forEach(s => { SMAP[s.id] = s; });
 const LOVE_STEPS = [0, 15, 45, 100, 190, 320];
 const LOVE_NAMES = ['처음 만난 사이', '아는 사이', '친한 사이', '단짝', '가족 같은 사이', '영원한 동료'];
 const LOVE_TALK = {
-  kid: ['안녕… 여기 냄새 나.', '오늘도 힘낼게!', '형아랑 있으면 재밌어.', '우리 부가티 타고 학교 가자!'],
+  kid: ['안녕… 여기 냄새 나.', '오늘도 힘낼게!', '형아랑 있으면 재밌어.', '우리 슈퍼카 타고 학교 가자!'],
   dog: ['멍?', '멍멍!', '멍멍멍! (꼬리 살랑)', '월월! (배를 보여 준다)'],
   pig: ['꿀…', '꿀꿀! 밥 줘!', '꿀꿀꿀~ 기분 좋아', '네가 제일 좋아 꿀!'],
   ele: ['뿌…', '뿌우! 반가워', '코로 하이파이브!', '내 등에 타도 돼 뿌우~'],
@@ -3641,7 +3641,7 @@ const GOALS = [
   { id: 'mkt1', n: '똥왕국 마트 손님 뺏기 (점유율 60%)', h: '📋 메뉴 → 🏬 마트에서 가격 정책을 골라요', r: 6000, at: () => RIVAL_AT, ok: () => M().share >= 0.6 },
   { id: 'craft1', n: '공방 짓고 특산품 만들기', h: '시장 옆 🏺 공방에서 건설비 $12,000로 지어요', r: 9000, at: () => CRAFT_AT, ok: () => CR().made >= 1 },
   { id: 'mkt2', n: '똥 시장 점령 (점유율 80%)', h: '싼값 세일과 홍보 캠페인으로 손님을 모아요', r: 20000, at: () => RIVAL_AT, ok: () => M().share >= 0.8 },
-  { id: 'car', n: '파란 부가티 사기', h: '돈을 $1,000,000 모으면 전시장에서 살 수 있어요', r: 0, at: () => ({ x: 0, z: -11.8 }), ok: () => !!S.car }
+  { id: 'car', n: '파란 슈퍼카 사기', h: '돈을 $1,000,000 모으면 전시장에서 살 수 있어요', r: 0, at: () => ({ x: 0, z: -11.8 }), ok: () => !!S.car }
 ];
 GOALS.splice(GOALS.length - 1, 0,
   { id: 'dealer3', n: '상인 3명 고용하기', h: '가판대 여러 곳에 상인을 고용해요. 상인마다 스타일이 달라요', r: 5000, at: () => STALL_POS[2], ok: () => S.dealers.length >= 3 },
@@ -3673,7 +3673,7 @@ function updGoals(dt) {
 }
 function panelGoal() {
   const cur = curGoal(), done = GOALS.filter(g => S.goals[g.id]).length;
-  let h = note(`처음 하는 분을 위한 목표예요. 순서대로 하면 부가티까지 갈 수 있어요. 달성 ${done}/${GOALS.length}`);
+  let h = note(`처음 하는 분을 위한 목표예요. 순서대로 하면 슈퍼카까지 갈 수 있어요. 달성 ${done}/${GOALS.length}`);
   h += row('🎁', '오늘의 선물', giftReady() ? `받으면 ${money(giftValue())} · 하루에 한 번 받을 수 있어요` : '오늘은 이미 받았어요. 내일 또 오세요', btn('data-gift="1"', '받기', giftReady()));
   h += GOALS.map(g => {
     const got = !!S.goals[g.id], isCur = !!cur && cur.id === g.id;

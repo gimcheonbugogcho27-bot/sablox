@@ -63,7 +63,7 @@
     P('turkey', '칠면조', '🦃', 3, 'farm', 'bird', { c: '#78350f', c2: '#ef4444', crest: 1 }),
     P('goose', '황금 거위', '🪿', 3, 'farm', 'bird', { c: '#facc15', c2: '#f97316', glow: 1 }),
     P('pegasus', '페가수스', '🪽', 4, 'farm', 'quad', { c: '#f8fafc', c2: '#93c5fd', ears: 'pointy', tail: 'fluffy', mane: 1, wings: 'feather', legs: 'long' }),
-    // 로벅스 전용
+    // 루비 전용
     P('shadowdragon', '그림자 드래곤', '🖤', 4, 'rb', 'dragon', { c: '#1e1b4b', c2: '#a855f7', wings: 'bat', horn: 'twin', glow: 1 }),
     P('batdragon', '박쥐 드래곤', '🦇', 4, 'rb', 'dragon', { c: '#4c1d95', c2: '#fbbf24', wings: 'bat', horn: 'twin', ears: 'pointy' }),
     P('frostdragon', '서리 드래곤', '❄️', 4, 'rb', 'dragon', { c: '#7dd3fc', c2: '#f8fafc', wings: 'bat', horn: 'twin', glow: 1 }),
@@ -138,7 +138,7 @@
     { id: 'party',   n: '파티 모자',  em: '🥳', price: 300 }
   ];
 
-  // 로벅스 상점
+  // 루비 상점
   const RBSHOP = [
     { id: 'ride1',  g: '🧪 포션', n: '🏇 탈것 포션',  t: '펫 1마리를 탈 수 있게 해요', rb: 25, k: 'inv', v: 'ride' },
     { id: 'fly1',   g: '🧪 포션', n: '🕊️ 날기 포션',  t: '펫 1마리와 하늘을 날아요', rb: 35, k: 'inv', v: 'fly' },

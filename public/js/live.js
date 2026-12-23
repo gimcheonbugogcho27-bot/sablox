@@ -76,7 +76,7 @@
     const el = U().modal('hl-box', '<b>🛡 이상 기록 · 오류</b><p>불러오는 중...</p>');
     el.parentElement.style.zIndex = '100004'; // 대시보드(100003) 위에 띄움
     const [c, e] = await Promise.all([C().sb().rpc('cheat_list'), C().sb().rpc('error_list')]);
-    const kn = { award_rate: '로벅스 너무 빠름', award_cap: '하루 한도 도달', award_invalid: '잘못된 지급 요청', rank_jump: '순위 점수 급증', dm_badword: '귓속말 욕설', map_fast: '맵 깨기 너무 빠름' };
+    const kn = { award_rate: '루비 너무 빠름', award_cap: '하루 한도 도달', award_invalid: '잘못된 지급 요청', rank_jump: '순위 점수 급증', dm_badword: '귓속말 욕설', map_fast: '맵 깨기 너무 빠름' };
     const kindLabel = k => kn[k] || (/^map/.test(String(k)) ? '맵 기록 이상' : String(k || '기타'));
     const rows = c.data || [];
     const kinds = [...new Set(rows.map(r => kindLabel(r.kind)))];
@@ -157,7 +157,7 @@
     ['🎮', '게임 고르기', '로비에서 마음에 드는 게임을 눌러 보세요. 소개를 보고 ▶ 플레이를 누르면 시작해요.'],
     ['🧑‍🎤', '아바타 꾸미기', '위쪽 "아바타"에서 모자·옷·날개를 입혀 나만의 캐릭터를 만들어요. 게임 속에서도 그대로 보여요.'],
     ['👫', '친구와 함께', '"친구 추가"로 친구를 찾으면, 접속 중인 친구의 게임에 바로 "함께하기"로 들어갈 수 있어요.'],
-    ['🪙', '로벅스 모으기', '출석, 선물 달력, 퀴즈 풀기, 게임 플레이로 R$를 모아 아이템을 사요.'],
+    ['🪙', '루비 모으기', '출석, 선물 달력, 퀴즈 풀기, 게임 플레이로 루비를 모아 아이템을 사요.'],
     ['🛡️', '안전하게 놀기', '이상한 말이나 그림을 보면 🚩 신고를 눌러요. 개인정보(전화번호·주소)는 절대 말하지 않아요.']
   ];
   function tutorial(force) {
@@ -201,7 +201,7 @@
     new MutationObserver(() => { if (q) return; q = true; setTimeout(() => { q = false; organizeBar(); }, 50); }).observe(bar, { childList: true });
   }
 
-  /* 로비 맨 위 줄: R$ · 아바타 · PLUS 와 '👤 계정 · 설정' 버튼만 남기고, 나머지는 설정 창의 4개 묶음으로 옮겨요 */
+  /* 로비 맨 위 줄: ♦ · 아바타 · PLUS 와 '👤 계정 · 설정' 버튼만 남기고, 나머지는 설정 창의 4개 묶음으로 옮겨요 */
   const KEEP = ['btn-avatar', 'btn-plus', 'btn-replay', 'btn-dash'];
   const ACCT_GROUPS = [
     ['prof', '👤 프로필', ['btn-nick', 'btn-pw', 'btn-bio']],

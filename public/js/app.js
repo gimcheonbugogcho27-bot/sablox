@@ -1,4 +1,4 @@
-// SABLOX 플랫폼: 로그인 · 로비 · 아바타 · 로벅스 · 게임 저장
+// SABLOX 플랫폼: 로그인 · 로비 · 아바타 · 루비 · 게임 저장
 (function () {
   const $ = id => document.getElementById(id);
   const cfg = window.SABLOX_CONFIG || {};
@@ -8,24 +8,24 @@
     { key: 'speeddraw', title: '🎨 스피드 드로우', desc: '같은 주제를 제한 시간 안에 그리고, 서로 별점 투표로 겨루는 멀티플레이 그림 게임' },
     { key: 'chess', title: '♟️ 체스', desc: '방 코드로 같은 반 친구와 시간 제한 대결, 또는 Gemini AI와 두기 (이기면 별점)' },
     { key: 'soccer', title: '⚽ 축구 로비 (6대6)', desc: '3D 운동장 로비를 걸어 다니다 경기 게시판에서 친구와 6대6 축구. 스킬 9종을 상점에서 별점으로 골라요' },
-    { key: 'quiz', title: '🧠 실시간 퀴즈 대결', desc: '선생님이 문제를 내고 학생들이 빠르게 맞혀요. 빨리 맞힐수록 점수가 높고, 정답을 맞히면 로벅스를 받아요' },
+    { key: 'quiz', title: '🧠 실시간 퀴즈 대결', desc: '선생님이 문제를 내고 학생들이 빠르게 맞혀요. 빨리 맞힐수록 점수가 높고, 정답을 맞히면 루비를 받아요' },
     { key: 'racing', title: '🏎️ 레이싱 카트', desc: '카트를 몰아 트랙을 도는 경주예요. 혼자 기록 도전 또는 방 코드로 최대 8명이 함께 달려요' },
     { key: 'treasure', title: '💎 보물찾기', desc: '넓은 맵에 숨은 보물을 제한 시간 안에 찾아요. 방 코드로 친구 최대 28명과 점수 겨루기, 순위별 별점' },
-    { key: 'speed', title: '스피드 키보드 탈출 3D', desc: '키보드를 누르며 탈출하기' },
-    { key: 'egg', title: '알을 훔쳐라', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
-    { key: 'rivals', title: 'RIVALS 3D', desc: '라운드형 3D 대결' },
-    { key: 'blockblast', title: '블록 블라스트', desc: '블록 퍼즐' },
+    { key: 'speed', title: '키보드 질주 탈출 3D', desc: '키보드를 누르며 탈출하기' },
+    { key: 'egg', title: '알 지키기 대작전', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
+    { key: 'rivals', title: '아레나 3D', desc: '라운드형 3D 대결' },
+    { key: 'blockblast', title: '블록 팡 퍼즐', desc: '블록 퍼즐' },
     { key: 'tower', title: '아무도 못 깨는 타워', desc: '10층 점프맵' },
-    { key: 'fisch', title: '피쉬 낚시왕', desc: '낚싯대를 던져 물고기를 잡고 팔아 성장하기 (3D)' },
+    { key: 'fisch', title: '바다 낚시왕', desc: '낚싯대를 던져 물고기를 잡고 팔아 성장하기 (3D)' },
     { key: 'petride', title: '펫 타기 월드', desc: '알을 부화해 펫을 키우고 타고 날아요 (3D)' },
-    { key: 'forest99', title: '99일의 밤 (99 Nights)', desc: '모닥불을 지키며 숲에서 99번의 밤 버티기 (3D)' },
+    { key: 'forest99', title: '숲속 생존 캠프', desc: '모닥불을 지키며 숲에서 99번의 밤 버티기 (3D)' },
     { key: 'feedthrow', title: '동물에게 먹이 던지기', desc: '먹이를 멀리 던져 동물을 모으고 돈 벌기 (3D)' },
     { key: 'zombie', title: '좀비 아레나', desc: '웨이브마다 몰려오는 좀비와 보스를 막아내요 (3D)' },
-    { key: 'toh', title: '지옥의 탑', desc: '매번 새로 생기는 탑을 시간 안에 꼭대기까지! (3D)' },
-    { key: 'mm2', title: '머더 미스터리', desc: '살인자·보안관·시민! 정체를 숨기고 끝까지 살아남기 (3D)' },
-    { key: 'doors', title: '도어즈', desc: '방을 지나 100번째 문까지! 괴물이 오면 옷장에 숨어요 (3D)' },
+    { key: 'toh', title: '무지개 탑', desc: '매번 새로 생기는 탑을 시간 안에 꼭대기까지! (3D)' },
+    { key: 'mm2', title: '숨은 범인 찾기', desc: '술래·보안관·시민! 정체를 숨기고 끝까지 살아남기 (3D)' },
+    { key: 'doors', title: '100개의 문', desc: '방을 지나 100번째 문까지! 괴물이 오면 옷장에 숨어요 (3D)' },
     { key: 'garden', title: '정원 가꾸기', desc: '씨앗을 심고 키워 수확해 팔고 밭을 넓혀요 (3D)' },
-    { key: 'poop', title: '똥 장사 타이쿤', desc: '하수구 친구들의 똥을 모아 팔고 부가티를 사요 (3D)' },
+    { key: 'poop', title: '똥 장사 타이쿤', desc: '하수구 친구들의 똥을 모아 팔고 슈퍼카를 사요 (3D)' },
     { key: 'fashion', title: '👗 패션쇼', desc: '주제에 맞게 코디하고 런웨이를 걸어요 (3D)' },
     { key: 'icetag', title: '🧊 얼음땡', desc: '술래에게 잡히면 얼어요! 친구를 곁에 머물러 녹이고 3라운드 점수를 겨뤄요 (3D)' }
   ];
@@ -205,7 +205,7 @@
       if (data && data.robux != null && !isAdmin()) { profile.robux = data.robux; setRobux(); }
       const b = $('btn-plus'); if (b) b.textContent = data && data.active ? '✨ PLUS 회원' : '✨ PLUS';
       const nm = $('me-name'); if (nm && data && data.active && nm.textContent.indexOf('PLUS') < 0) nm.insertAdjacentHTML('beforeend', ' ✨PLUS');
-      if (data && data.renewed > 0) toast('✨ PLUS 자동 갱신! -R$ 250 / +R$ 500 (' + data.renewed + '회)');
+      if (data && data.renewed > 0) toast('✨ PLUS 자동 갱신! -♦ 250 / +♦ 500 (' + data.renewed + '회)');
     } catch (err) { console.error('plus_status', err); }
     return plusInfo;
   }
@@ -251,21 +251,21 @@
       let status, btns = '';
       if (i.admin) status = '👑 관리자는 기본 PLUS 회원이에요! (요금 없음)';
       else if (i.active) {
-        status = '✅ PLUS 회원 · 다음 갱신일 <b>' + exp + '</b><br>' + (i.auto_renew ? '자동 갱신 켜짐 (매달 R$ 250 결제, 500 지급)' : '자동 갱신 꺼짐 — ' + exp + ' 에 해지돼요');
+        status = '✅ PLUS 회원 · 다음 갱신일 <b>' + exp + '</b><br>' + (i.auto_renew ? '자동 갱신 켜짐 (매달 ♦ 250 결제, 500 지급)' : '자동 갱신 꺼짐 — ' + exp + ' 에 해지돼요');
         btns = '<button id="plus-tog" style="width:100%;padding:12px;margin-top:10px;border:0;border-radius:12px;font-weight:900;background:#475569;color:#fff;cursor:pointer">' + (i.auto_renew ? '자동 갱신 끄기 (해지 예약)' : '자동 갱신 다시 켜기') + '</button>';
       } else {
-        status = '아직 PLUS 회원이 아니에요.<br>내 로벅스 R$ ' + ((profile && profile.robux) || 0).toLocaleString('ko-KR');
-        btns = '<button id="plus-join" style="width:100%;padding:13px;margin-top:10px;border:0;border-radius:12px;font-weight:900;font-size:16px;background:#fbbf24;color:#451a03;cursor:pointer">✨ 가입하기 (R$ 250)</button>';
+        status = '아직 PLUS 회원이 아니에요.<br>내 루비 ♦ ' + ((profile && profile.robux) || 0).toLocaleString('ko-KR');
+        btns = '<button id="plus-join" style="width:100%;padding:13px;margin-top:10px;border:0;border-radius:12px;font-weight:900;font-size:16px;background:#fbbf24;color:#451a03;cursor:pointer">✨ 가입하기 (♦ 250)</button>';
       }
-      card.innerHTML = '<h2 style="margin:0 0 6px">✨ SABLOX PLUS</h2><p style="margin:6px 0;line-height:1.55">매달 <b>R$ 250</b>를 내면 매달 <b>R$ 500</b>을 돌려받아요!<br>(한 달에 순수익 +R$ 250)<br>잔액이 부족해 결제하지 못하면 <b>자동 해지</b>돼요.<br>이름 옆에 ✨PLUS 표시도 붙어요.</p><div style="background:#0004;border-radius:12px;padding:10px;margin:10px 0;line-height:1.5">' + status + '</div>' + btns + '<div id="plus-msg" style="margin-top:8px;font-weight:700"></div><button id="plus-x" style="width:100%;padding:11px;margin-top:8px;border:0;border-radius:12px;font-weight:900;background:#334155;color:#fff;cursor:pointer">닫기</button>';
+      card.innerHTML = '<h2 style="margin:0 0 6px">✨ SABLOX PLUS</h2><p style="margin:6px 0;line-height:1.55">매달 <b>♦ 250</b>를 내면 매달 <b>♦ 500</b>을 돌려받아요!<br>(한 달에 순수익 +♦ 250)<br>잔액이 부족해 결제하지 못하면 <b>자동 해지</b>돼요.<br>이름 옆에 ✨PLUS 표시도 붙어요.</p><div style="background:#0004;border-radius:12px;padding:10px;margin:10px 0;line-height:1.5">' + status + '</div>' + btns + '<div id="plus-msg" style="margin-top:8px;font-weight:700"></div><button id="plus-x" style="width:100%;padding:11px;margin-top:8px;border:0;border-radius:12px;font-weight:900;background:#334155;color:#fff;cursor:pointer">닫기</button>';
       card.querySelector('#plus-x').onclick = close;
       const j = card.querySelector('#plus-join'), t = card.querySelector('#plus-tog');
       if (j) j.onclick = async () => {
         j.disabled = true;
         const { data, error } = await sb.rpc('plus_join');
-        if (error) { msgBox().textContent = /not enough/.test(error.message) ? '로벅스가 부족해요 (R$ 250 필요)' : '가입에 실패했어요. 잠시 뒤 다시 해 주세요.'; j.disabled = false; return; }
+        if (error) { msgBox().textContent = /not enough/.test(error.message) ? '루비가 부족해요 (♦ 250 필요)' : '가입에 실패했어요. 잠시 뒤 다시 해 주세요.'; j.disabled = false; return; }
         plusInfo = data; profile.robux = data.robux; setRobux(); refreshPlus(); draw();
-        msgBox().textContent = '🎉 가입 완료! R$ 250 결제, R$ 500 지급!';
+        msgBox().textContent = '🎉 가입 완료! ♦ 250 결제, ♦ 500 지급!';
       };
       if (t) t.onclick = async () => {
         t.disabled = true;
@@ -399,7 +399,7 @@
       card.className = 'game-card' + (gameLocks[g.key] ? ' locked' : ''); card.dataset.key = g.key;
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
       const img = card.querySelector('img'); img.alt = g.title + ' 미리보기';
-      img.src = `/img/${g.key}.jpg?v=5`;
+      img.src = `/img/${g.key}.jpg?v=6`;
       img.onerror = () => { img.parentElement.classList.add('empty'); img.parentElement.style.background = gameGrad(g.key); img.remove(); };
       card.querySelector('b').textContent = g.title;
       card.querySelector('small').textContent = g.desc;
@@ -447,7 +447,7 @@
 
   async function enterLobby() { renderLobby(); show('lobby'); ensureAdminChannel(); handleJoinLink(); }
 
-  /* ---------- 로벅스 내역 ---------- */
+  /* ---------- 루비 내역 ---------- */
   const escRl = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function reasonLabel(r) {
     const s = String(r || ''); const i = s.indexOf(':'); const p = i < 0 ? s : s.slice(0, i); const k = i < 0 ? '' : s.slice(i + 1);
@@ -469,7 +469,7 @@
       box = document.createElement('div'); box.id = 'robux-log';
       box.style.cssText = 'position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:50;padding:12px';
       box.innerHTML = '<div style="background:#1e1b4b;border:1px solid #fff3;border-radius:16px;padding:16px;width:min(94vw,420px);max-height:80vh;overflow:auto;color:#fff">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center"><b>📜 로벅스 내역</b><button id="rl-x" class="ghost">닫기</button></div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center"><b>📜 루비 내역</b><button id="rl-x" class="ghost">닫기</button></div>' +
         '<div id="rl-list" style="margin-top:10px;font-size:14px;display:grid;gap:4px">불러오는 중…</div></div>';
       hostEl().appendChild(box);
       box.addEventListener('click', e => { if (e.target === box) box.remove(); });
@@ -709,7 +709,7 @@
     $('gd-title').textContent = g.title;
     $('gd-sub').textContent = g.desc;
     const img = $('gd-img');
-    img.style.display = ''; img.src = `/img/${g.key}.jpg?v=5`;
+    img.style.display = ''; img.src = `/img/${g.key}.jpg?v=6`;
     img.onerror = () => { img.style.display = 'none'; };
     $('gd-play').onclick = () => launch(g);
     document.querySelectorAll('.gd-tabs button[data-t]').forEach(b => { b.classList.toggle('on', b.dataset.t === 'about'); });
@@ -761,7 +761,7 @@
     }, wait + i * 1200));
     send(rows, 4500);
   }
-  /* ---------- 게임 상세 > 상점 탭: 로벅스로 살 수 있는 아이템 ---------- */
+  /* ---------- 게임 상세 > 상점 탭: 루비로 살 수 있는 아이템 ---------- */
   async function renderShopTab(g, box) {
     box.innerHTML = '<h3>상점</h3><div>불러오는 중…</div>';
     let items = [], mine = [];
@@ -771,16 +771,16 @@
       if (r1.error) throw r1.error;
       items = r1.data || []; mine = r2.data || [];
     } catch (err) {
-      if (detailGame === g && detailTab === 'shop') box.innerHTML = '<h3>로벅스 상점</h3><div>상점을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</div>';
+      if (detailGame === g && detailTab === 'shop') box.innerHTML = '<h3>루비 상점</h3><div>상점을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</div>';
       return;
     }
     if (detailGame !== g || detailTab !== 'shop') return;
     box.innerHTML = '';
-    const h = document.createElement('h3'); h.textContent = '로벅스 상점'; box.appendChild(h);
+    const h = document.createElement('h3'); h.textContent = '루비 상점'; box.appendChild(h);
     const info = document.createElement('div');
-    info.innerHTML = '내 로벅스 <b>R$ ' + (isAdmin() ? '∞' : ((profile && profile.robux) || 0).toLocaleString('ko-KR')) + '</b><br><small style="color:var(--muted)">여기서 산 아이템은 이 게임에 들어가면 자동으로 지급돼요.</small>';
+    info.innerHTML = '내 루비 <b>♦ ' + (isAdmin() ? '∞' : ((profile && profile.robux) || 0).toLocaleString('ko-KR')) + '</b><br><small style="color:var(--muted)">여기서 산 아이템은 이 게임에 들어가면 자동으로 지급돼요.</small>';
     box.appendChild(info);
-    if (!items.length) { const d = document.createElement('div'); d.style.marginTop = '10px'; d.textContent = '이 게임에는 로벅스 전용 상품이 없어요.'; box.appendChild(d); return; }
+    if (!items.length) { const d = document.createElement('div'); d.style.marginTop = '10px'; d.textContent = '이 게임에는 루비 전용 상품이 없어요.'; box.appendChild(d); return; }
     const bought = {}, waiting = {};
     mine.forEach(r => { bought[r.item_id] = true; if (!r.claimed_at) waiting[r.item_id] = (waiting[r.item_id] || 0) + 1; });
     const nWait = Object.values(waiting).reduce((a, b) => a + b, 0);
@@ -795,14 +795,14 @@
       const btn = document.createElement('button');
       if (it.once && bought[it.item_id]) { btn.textContent = waiting[it.item_id] ? '지급 대기' : '구매함'; btn.disabled = true; btn.style.background = '#475569'; }
       else {
-        btn.textContent = 'R$ ' + it.price.toLocaleString('ko-KR'); btn.style.background = '#8b5cf6';
+        btn.textContent = '♦ ' + it.price.toLocaleString('ko-KR'); btn.style.background = '#8b5cf6';
         btn.onclick = async () => {
-          if (!confirm(it.name + '을(를) R$ ' + it.price.toLocaleString('ko-KR') + '에 살까요?')) return;
+          if (!confirm(it.name + '을(를) ♦ ' + it.price.toLocaleString('ko-KR') + '에 살까요?')) return;
           btn.disabled = true;
           const { data, error } = await sb.rpc('shop_buy', { p_game: g.key, p_item: it.item_id });
           if (error) {
             btn.disabled = false;
-            alert(/not enough/.test(error.message) ? '로벅스가 부족해요.' : /already/.test(error.message) ? '이미 산 아이템이에요.' : '구매에 실패했어요: ' + error.message);
+            alert(/not enough/.test(error.message) ? '루비가 부족해요.' : /already/.test(error.message) ? '이미 산 아이템이에요.' : '구매에 실패했어요: ' + error.message);
             return;
           }
           if (!isAdmin()) { profile.robux = data; setRobux(); }
@@ -911,7 +911,7 @@
       await sb.from('leaderboard').upsert({ user_id: user.id, game_key: game, room: String(room || '').slice(0, 30), name: nm, n1, n2, n3, updated_at: new Date().toISOString() });
     } catch (err) { /* 다음에 다시 */ }
   }
-  /* ---------- 로벅스 즉시 동기화 (관리자 지급 등) ---------- */
+  /* ---------- 루비 즉시 동기화 (관리자 지급 등) ---------- */
   function pushRobux() {
     const fr = $('game-frame');
     if (fr && fr.contentWindow && curGame) { try { fr.contentWindow.postMessage({ type: 'sablox-robux', balance: (profile && profile.robux) || 0, admin: isAdmin() }, '*'); } catch (x) {} }
@@ -925,7 +925,7 @@
       if (data && typeof data.robux === 'number' && data.robux !== profile.robux) {
         const gain = data.robux - (profile.robux || 0);
         profile.robux = data.robux; setRobux(); pushRobux();
-        if (gain > 0 && !isAdmin()) { const t = document.createElement('div'); t.textContent = '🎁 R$ ' + gain.toLocaleString('ko-KR') + ' 받았어요!'; t.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#16a34a;color:#fff;font-weight:900;padding:10px 18px;border-radius:14px;z-index:99999;box-shadow:0 6px 20px #0006'; hostEl().appendChild(t); setTimeout(() => t.remove(), 3200); }
+        if (gain > 0 && !isAdmin()) { const t = document.createElement('div'); t.textContent = '🎁 ♦ ' + gain.toLocaleString('ko-KR') + ' 받았어요!'; t.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#16a34a;color:#fff;font-weight:900;padding:10px 18px;border-radius:14px;z-index:99999;box-shadow:0 6px 20px #0006'; hostEl().appendChild(t); setTimeout(() => t.remove(), 3200); }
       }
     } catch (x) {}
     robuxBusy = false;
@@ -2067,7 +2067,7 @@
         });
       } else {
         body.innerHTML = ''; body.append(sec('기존 관리 도구 (눌러서 바로 열어요)'));
-        const tools = [['🔒 수업 잠금', 'btn-lock'], ['🔓 수업 잠금 풀기', 'btn-unlock'], ['📣 전체 공지 보내기', 'btn-notice'], ['📊 공지 읽음 현황', 'btn-notice-stat'], ['🚫 계정 밴', 'btn-ban'], ['🎁 로벅스 지급', 'btn-grant'], ['🔁 계정 전환', 'btn-switch'], ['🔄 전체 새로고침', 'btn-reload-all']];
+        const tools = [['🔒 수업 잠금', 'btn-lock'], ['🔓 수업 잠금 풀기', 'btn-unlock'], ['📣 전체 공지 보내기', 'btn-notice'], ['📊 공지 읽음 현황', 'btn-notice-stat'], ['🚫 계정 밴', 'btn-ban'], ['🎁 루비 지급', 'btn-grant'], ['🔁 계정 전환', 'btn-switch'], ['🔄 전체 새로고침', 'btn-reload-all']];
         const grid = document.createElement('div'); grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px';
         tools.forEach(([label, id]) => grid.append(btn(label, 'btn', () => { box.remove(); const t = $(id); if (t) t.click(); })));
         body.append(grid);
@@ -2243,7 +2243,7 @@
       const u = abSel(); if (!u) return;
       const reason = $('ab-reason').value.trim(), mins = Number($('ab-min').value), wipe = $('ab-wipe').checked;
       if (!reason) return msg('ab-msg', '사유를 적어 주세요.');
-      if (!(await ask(u.display_name + ' 계정을 ' + ($('ab-min').selectedOptions[0].textContent) + ' 밴할까요?' + (wipe ? '\n\n⚠️ 이 계정의 게임 저장·순위·아이템·아바타·로벅스가 영구 삭제돼요. 되돌릴 수 없어요.' : '')))) return;
+      if (!(await ask(u.display_name + ' 계정을 ' + ($('ab-min').selectedOptions[0].textContent) + ' 밴할까요?' + (wipe ? '\n\n⚠️ 이 계정의 게임 저장·순위·아이템·아바타·루비가 영구 삭제돼요. 되돌릴 수 없어요.' : '')))) return;
       msg('ab-msg', '처리 중...');
       let r = await sb.rpc('acct_ban', { p_user: u.id, p_minutes: mins, p_reason: reason, p_name: u.display_name || u.username });
       if (r.error) return msg('ab-msg', '밴 실패: ' + r.error.message);
@@ -2258,7 +2258,7 @@
     };
     $('ab-wipe-only').onclick = async () => {
       const u = abSel(); if (!u) return;
-      if (!(await ask(u.display_name + ' 계정의 게임 저장·순위·아이템·아바타·로벅스를 영구 삭제할까요?\n되돌릴 수 없어요. (계정과 친구 목록은 유지)'))) return;
+      if (!(await ask(u.display_name + ' 계정의 게임 저장·순위·아이템·아바타·루비를 영구 삭제할까요?\n되돌릴 수 없어요. (계정과 친구 목록은 유지)'))) return;
       const r = await sb.rpc('acct_wipe', { p_user: u.id }); if (!r.error) await wipeArtFiles(u.id);
       msg('ab-msg', r.error ? '삭제 실패: ' + r.error.message : u.display_name + ' 데이터를 삭제했어요.');
     };
@@ -2282,16 +2282,16 @@
   const setRobux = () => { $('robux').textContent = isAdmin() ? '∞' : ((profile && profile.robux) || 0).toLocaleString('ko-KR'); const e = $('av-robux'); if (e) e.textContent = $('robux').textContent; };
   async function buyItem(k, d) {
     const cat = AV.CATS.find(c => c.key === k), des = cat.designs[d];
-    if (!isAdmin() && !confirm(`${des.name} (${AV.TIER_NAME[des.tier]}) 을(를) R$ ${des.price.toLocaleString('ko-KR')} 에 구매할까요?`)) return;
+    if (!isAdmin() && !confirm(`${des.name} (${AV.TIER_NAME[des.tier]}) 을(를) ♦ ${des.price.toLocaleString('ko-KR')} 에 구매할까요?`)) return;
     const { data, error } = await sb.rpc('buy_item', { p_item: k + '.' + d });
-    if (error) { msg('avatar-msg', /not enough/.test(error.message) ? '로벅스가 부족해요.' : '구매 실패: ' + error.message); return; }
+    if (error) { msg('avatar-msg', /not enough/.test(error.message) ? '루비가 부족해요.' : '구매 실패: ' + error.message); return; }
     profile.robux = data; owned.add(k + '.' + d); setRobux();
     msg('avatar-msg', `${des.name} 구매 완료! 이제 입을 수 있어요.`); renderPanel();
   }
   async function claimDaily() {
     const { data, error } = await sb.rpc('claim_daily');
     if (error) return;
-    if (data >= 0) { profile.robux = data; setRobux(); const m = $('daily-msg'); if (m) m.textContent = '출석 보너스 +R$ 50!'; }
+    if (data >= 0) { profile.robux = data; setRobux(); const m = $('daily-msg'); if (m) m.textContent = '출석 보너스 +♦ 50!'; }
   }
   let tab = 'hat';
   const colorPick = {};
@@ -2375,7 +2375,7 @@
       if (d.price) {
         const t = document.createElement('em');
         t.className = 'av-tag';
-        t.textContent = has(tab, i) ? (owned.has(tab + '.' + i) ? (d.season ? '🎄 보유' : '보유') : AV.TIER_NAME[d.tier]) : (d.season && !seasonOn(d) ? '🎄 판매 종료' : `${d.season ? '🎄 ' : '🔒 '}R$ ${d.price.toLocaleString('ko-KR')}${d.season ? ' · 12/31까지' : ''}`);
+        t.textContent = has(tab, i) ? (owned.has(tab + '.' + i) ? (d.season ? '🎄 보유' : '보유') : AV.TIER_NAME[d.tier]) : (d.season && !seasonOn(d) ? '🎄 판매 종료' : `${d.season ? '🎄 ' : '🔒 '}♦ ${d.price.toLocaleString('ko-KR')}${d.season ? ' · 12/31까지' : ''}`);
         b.appendChild(t);
       }
       b.onclick = () => { setItem(tab, i, cx); };
@@ -2791,7 +2791,7 @@
       sel.innerHTML = '';
       gUsers.filter(u => !q || (u.username || '').toLowerCase().includes(q) || (u.display_name || '').toLowerCase().includes(q)).forEach(u => {
         const o = document.createElement('option');
-        o.value = u.username; o.textContent = `${u.display_name || u.username} (${u.username}) · R$ ${(u.robux || 0).toLocaleString('ko-KR')}`;
+        o.value = u.username; o.textContent = `${u.display_name || u.username} (${u.username}) · ♦ ${(u.robux || 0).toLocaleString('ko-KR')}`;
         if (u.username === keep) o.selected = true;
         sel.appendChild(o);
       });
@@ -2808,7 +2808,7 @@
       const n = parseInt($('grant-amt').value, 10);
       if (!n) return msg('grant-msg', '금액을 입력하세요.');
       if (Math.abs(n) > 10000) return msg('grant-msg', '한 사람당 ±10,000 이하로 입력하세요.');
-      if (!confirm(`관리자를 뺀 모든 학생에게 각각 R$ ${n.toLocaleString('ko-KR')} ${n > 0 ? '지급' : '회수'}할까요?`)) return;
+      if (!confirm(`관리자를 뺀 모든 학생에게 각각 ♦ ${n.toLocaleString('ko-KR')} ${n > 0 ? '지급' : '회수'}할까요?`)) return;
       const { data, error } = await sb.rpc('admin_grant_all', { p_amount: n, p_note: $('grant-note').value.trim() || 'admin' });
       if (error) return msg('grant-msg', /invalid/.test(error.message) ? '금액은 0이 아니고 ±10,000 이하여야 해요.' : '실패: ' + error.message);
       msg('grant-msg', `학생 ${data}명에게 ${n > 0 ? '+' : ''}${n.toLocaleString('ko-KR')} 처리 완료`);
@@ -2822,7 +2822,7 @@
       if (!n) return msg('grant-msg', '금액을 입력하세요.');
       const { data, error } = await sb.rpc('admin_grant_by_username', { p_username: u, p_amount: n, p_note: $('grant-note').value.trim() || 'admin' });
       if (error) return msg('grant-msg', /no such user/.test(error.message) ? '그런 아이디가 없어요.' : /admin only/.test(error.message) ? '관리자만 가능해요.' : /invalid/.test(error.message) ? '금액은 0이 아니고 ±100,000 이하여야 해요.' : '실패: ' + error.message);
-      msg('grant-msg', `${u} 에게 ${n > 0 ? '+' : ''}${n.toLocaleString('ko-KR')} 처리 완료 (잔액 R$ ${data.toLocaleString('ko-KR')})`);
+      msg('grant-msg', `${u} 에게 ${n > 0 ? '+' : ''}${n.toLocaleString('ko-KR')} 처리 완료 (잔액 ♦ ${data.toLocaleString('ko-KR')})`);
       if (profile && profile.username && u.toLowerCase() === profile.username.toLowerCase()) { profile.robux = data; setRobux(); }
       $('grant-amt').value = '';
       const g = gUsers.find(x => x.username === u); if (g) { g.robux = data; fillUsers(); }
@@ -3091,7 +3091,7 @@
     fr.forEach(u => {
       const r = frRow((u.online ? '🟢 ' : '⚪ ') + (u.display_name || u.username), u.online ? `${gameTitle(u.game)} 하는 중${u.room ? ' · ' + u.room : ''}` : '오프라인', u);
       if (u.online && u.game) r.act.appendChild(frBtn('함께하기', () => joinFriend(u), 'primary'));
-      { const g = frBtn('🎁 선물', () => giftFriend(u), 'ghost'); g.title = '친구에게 R$ 선물하기'; r.act.appendChild(g); }
+      { const g = frBtn('🎁 선물', () => giftFriend(u), 'ghost'); g.title = '친구에게 ♦ 선물하기'; r.act.appendChild(g); }
       { const c = frBtn('💌 카드', () => window.SABLOX_CARDS && window.SABLOX_CARDS.send(u), 'ghost'); c.title = '칭찬 카드 보내기'; r.act.appendChild(c); }
       { const p = frBtn('🪪 프로필', () => openProfileCard(u.username), 'ghost'); p.title = '프로필 카드 보기'; r.act.appendChild(p); }
       if (isAdmin()) r.act.appendChild(frBtn('🏷', () => setTitleFor(u), 'ghost'));
@@ -3234,12 +3234,12 @@
     ['12/18', '💎 보물찾기: 실시간 순위판, 보물 찾은 순서 표시, 관리자 즉시 끝내기'],
     ['12/18', '🏗️ 타워봇: 위치 기준 점프와 직접 플레이한 조작 재생 추가'],
     ['12/17', '🏎️ 레이싱 카트 추가: 혼자 기록 도전 또는 방 코드로 최대 8명이 함께 경주, 바퀴 수 선택'],
-    ['12/17', '🧠 실시간 퀴즈 대결 추가: 선생님이 방 코드로 문제를 내고 학생들이 실시간으로 맞혀요, 정답자에게 로벅스 지급'],
+    ['12/17', '🧠 실시간 퀴즈 대결 추가: 선생님이 방 코드로 문제를 내고 학생들이 실시간으로 맞혀요, 정답자에게 루비 지급'],
     ['12/16', '💎 보물찾기 추가: 방 코드로 최대 28명이 넓은 맵에서 보물 찾기, 순위 리더보드와 별점'],
     ['12/16', '⚽ 축구 로비 6대6 전면 개편: 3D 운동장 로비, 경기 게시판, 스킬 9종 상점'],
     ['12/16', '🛡️ 김화진선생님 계정 최고 관리자 권한 추가'],
     ['12/15', '자동그리기 AI 장면 추가, 더보기 패널 스크롤, 크리스마스 배경'],
-    ['12/15', '소개글·칭호·로벅스 선물(하루 600)·시즌 테마·화질 자동 낮춤'],
+    ['12/15', '소개글·칭호·루비 선물(하루 600)·시즌 테마·화질 자동 낮춤'],
     ['12/15', '비밀번호 변경과 캐시 정리 버튼 추가'],
     ['12/14', '로비 검색·태그 필터, 밝은 테마, 게임 도움말 추가'],
   ];
@@ -3271,15 +3271,15 @@
     });
   }
   async function giftFriend(u) {
-    const v = prompt('선물할 로벅스 (하루 최대 600)', '100');
+    const v = prompt('선물할 루비 (하루 최대 600)', '100');
     if (v === null) return;
     const n = Math.floor(Number(v));
     if (!(n > 0)) return toast('1 이상의 숫자를 입력해 주세요');
-    if (!confirm('R$ ' + n.toLocaleString('ko-KR') + '을 ' + (u.display_name || u.username) + '님에게 선물할까요? 되돌릴 수 없어요.')) return;
+    if (!confirm('♦ ' + n.toLocaleString('ko-KR') + '을 ' + (u.display_name || u.username) + '님에게 선물할까요? 되돌릴 수 없어요.')) return;
     const { data, error } = await sb.rpc('gift_robux', { p_username: u.username, p_amount: n });
     if (error) {
       const m = String(error.message || '');
-      return toast(m.indexOf('limit') >= 0 ? '오늘 선물 한도(600)를 넘었어요' : m.indexOf('not enough') >= 0 ? '로벅스가 부족해요' : '선물하지 못했어요');
+      return toast(m.indexOf('limit') >= 0 ? '오늘 선물 한도(600)를 넘었어요' : m.indexOf('not enough') >= 0 ? '루비가 부족해요' : '선물하지 못했어요');
     }
     if (!isAdmin()) { profile.robux = data; setRobux(); }
     toast('🎁 선물을 보냈어요!');

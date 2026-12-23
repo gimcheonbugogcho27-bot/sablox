@@ -48,13 +48,13 @@
       cells += '<div style="padding:8px 2px;border-radius:10px;text-align:center;background:' + (got ? '#1f5f3a' : isT ? '#6d5efc' : '#12162c') + ';opacity:' + (!got && !isT && past ? .6 : 1) + ';border:1px solid ' + (big ? '#fbbf24' : 'transparent') + '"><div style="font-size:12px;opacity:.85">12/' + d + '</div><div style="font-size:20px">' + (got ? '✅' : past ? '❌' : big ? '🎅' : '🎁') + '</div><div style="font-size:10px;color:' + stCol + ';font-weight:700">' + state + '</div></div>';
     }
     const can = today >= '2026-12-14' && today <= '2026-12-31' && !claimed.has(today);
-    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>🎄 크리스마스 선물 달력</b><button id="adv-x" style="' + GH + '">닫기</button></div><div style="font-size:13px;opacity:.8">12월 31일까지 하루 한 번 받을 수 있어요. 일반 날은 기본 R$&nbsp;선물, <span style="white-space:nowrap">12/24 R$&nbsp;150</span> · <span style="white-space:nowrap">12/25 R$&nbsp;300</span> 특별 선물 🎅</div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">' + cells + '</div><p id="adv-m" class="msg"></p><div style="display:flex;gap:8px"><button id="adv-go" style="' + BTN + (can ? '' : ';opacity:.5') + '">' + (can ? '🎁 오늘 선물 받기' : claimed.has(today) ? '오늘 선물은 받았어요' : '이벤트 기간이 아니에요') + '</button></div>';
+    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>🎄 크리스마스 선물 달력</b><button id="adv-x" style="' + GH + '">닫기</button></div><div style="font-size:13px;opacity:.8">12월 31일까지 하루 한 번 받을 수 있어요. 일반 날은 기본 ♦&nbsp;선물, <span style="white-space:nowrap">12/24 ♦&nbsp;150</span> · <span style="white-space:nowrap">12/25 ♦&nbsp;300</span> 특별 선물 🎅</div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">' + cells + '</div><p id="adv-m" class="msg"></p><div style="display:flex;gap:8px"><button id="adv-go" style="' + BTN + (can ? '' : ';opacity:.5') + '">' + (can ? '🎁 오늘 선물 받기' : claimed.has(today) ? '오늘 선물은 받았어요' : '이벤트 기간이 아니에요') + '</button></div>';
     $('adv-x').onclick = () => close('adv-box');
     $('adv-go').onclick = async () => {
       if (!can) return;
       const r = await C().sb().rpc('season_claim');
       if (r.error || !r.data || !r.data.ok) return toast('이미 받았거나 받을 수 없어요.');
-      C().setBalance(r.data.balance); toast('🎁 R$ ' + r.data.amount + ' 받았어요!'); advent();
+      C().setBalance(r.data.balance); toast('🎁 ♦ ' + r.data.amount + ' 받았어요!'); advent();
     };
   }
 
@@ -65,7 +65,7 @@
     const { data, error } = await C().sb().rpc('studio_list', { p_sort: sort });
     if (error) { el.innerHTML = '<b>🧪 창작 스튜디오</b><p>불러오지 못했어요: ' + esc(error.message) + '</p><button style="' + GH + '" id="stu-x">닫기</button>'; $('stu-x').onclick = () => close('stu-box'); return; }
     const rows = (data || []).filter(q => !onlyMine || q.mine).map(q => '<div style="background:#12162c;border-radius:12px;padding:10px;display:grid;gap:6px"><div><span style="font-size:22px">' + esc(q.emoji) + '</span> <b>' + esc(q.title) + '</b></div><div style="font-size:12px;opacity:.75">' + esc(q.author_name) + ' · ' + q.n + '문제 · ▶ ' + q.plays + '</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button data-play="' + q.id + '" style="' + BTN + ';padding:7px 12px">' + (q.done ? '다시 풀기' : '풀기') + '</button><button data-like="' + q.id + '" style="' + GH + ';padding:7px 12px">' + (q.liked ? '❤️' : '🤍') + ' ' + q.likes + '</button>' + (q.mine || C().isAdmin() ? '<button data-del="' + q.id + '" style="margin-left:auto;background:#7f1d1d;color:#fff;border:1px solid #f87171;border-radius:10px;padding:7px 12px;font:inherit;font-weight:700;cursor:pointer">삭제</button>' : '') + (!q.mine ? '<button data-rep="' + q.id + '" data-au="' + q.author + '" style="' + GH + ';padding:7px 12px">🚩</button>' : '') + '</div></div>').join('') || '<p style="opacity:.7">아직 퀴즈가 없어요. 첫 번째 퀴즈를 만들어 보세요!</p>';
-    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>🧪 창작 스튜디오</b><button id="stu-x" style="' + GH + '">닫기</button></div><div style="font-size:13px;opacity:.8">친구들이 만든 퀴즈를 처음 풀면 보상을 받아요(풀이 후 금액 표시). 내 퀴즈를 누가 풀면 R$ 3을 받아요!</div><div style="display:flex;gap:6px"><button id="stu-new" style="' + (sort === 'new' ? BTN : GH) + '">최신</button><button id="stu-hot" style="' + (sort === 'hot' ? BTN : GH) + '">🔥 인기</button><button id="stu-mine" style="' + (onlyMine ? BTN : GH) + '">👤 내 퀴즈</button><button id="stu-make" style="' + BTN + ';margin-left:auto;background:#16a34a">＋ 퀴즈 만들기</button></div><div style="display:grid;gap:8px">' + rows + '</div>';
+    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>🧪 창작 스튜디오</b><button id="stu-x" style="' + GH + '">닫기</button></div><div style="font-size:13px;opacity:.8">친구들이 만든 퀴즈를 처음 풀면 보상을 받아요(풀이 후 금액 표시). 내 퀴즈를 누가 풀면 ♦ 3을 받아요!</div><div style="display:flex;gap:6px"><button id="stu-new" style="' + (sort === 'new' ? BTN : GH) + '">최신</button><button id="stu-hot" style="' + (sort === 'hot' ? BTN : GH) + '">🔥 인기</button><button id="stu-mine" style="' + (onlyMine ? BTN : GH) + '">👤 내 퀴즈</button><button id="stu-make" style="' + BTN + ';margin-left:auto;background:#16a34a">＋ 퀴즈 만들기</button></div><div style="display:grid;gap:8px">' + rows + '</div>';
     $('stu-x').onclick = () => close('stu-box'); $('stu-new').onclick = () => { sort = 'new'; studio(); }; $('stu-hot').onclick = () => { sort = 'hot'; studio(); }; $('stu-mine').onclick = () => { onlyMine = !onlyMine; studio(); }; $('stu-make').onclick = make;
     el.querySelectorAll('[data-play]').forEach(b => b.onclick = () => play(Number(b.dataset.play)));
     el.querySelectorAll('[data-like]').forEach(b => b.onclick = async () => { await C().sb().rpc('studio_like', { p_id: Number(b.dataset.like) }); studio(); });
@@ -124,7 +124,7 @@
       const r = await C().sb().rpc('studio_finish', { p_id: id, p_score: score });
       const d = r.data, m = $('pl-r'); if (!m) return;
       if (d && d.balance != null) C().setBalance(d.balance);
-      m.textContent = d && d.first ? (d.gain > 0 ? '🎁 R$ ' + d.gain + ' 받았어요!' : '처음 푼 퀴즈예요!') : '이미 푼 퀴즈라 보상은 없어요.';
+      m.textContent = d && d.first ? (d.gain > 0 ? '🎁 ♦ ' + d.gain + ' 받았어요!' : '처음 푼 퀴즈예요!') : '이미 푼 퀴즈라 보상은 없어요.';
     };
     step();
   }

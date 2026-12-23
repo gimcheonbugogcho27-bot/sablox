@@ -76,8 +76,8 @@
     const el = U().modal('rk-box', '<b>🏆 친구 순위</b><p>불러오는 중...</p>');
     const { data } = await C().sb().rpc('friend_rank');
     const medal = ['🥇', '🥈', '🥉'];
-    el.innerHTML = '<div style="display:flex;justify-content:space-between"><b>🏆 친구 순위</b><button id="rk-x" style="' + U().GH + ';padding:6px 12px">닫기</button></div><small style="opacity:.7">로벅스 많은 순 · ⭐ 스피드 드로우 별</small>' +
-      ((data || []).map((r, i) => '<div style="display:flex;gap:8px;align-items:center;background:' + (r.me ? '#2b2f66' : '#12162c') + ';border-radius:12px;padding:9px 12px"><span style="width:28px">' + (medal[i] || (i + 1)) + '</span><b style="flex:1">' + esc(r.display_name || r.username) + (r.me ? ' (나)' : '') + '</b><span>R$ ' + Number(r.robux).toLocaleString() + '</span><span style="opacity:.8">⭐' + r.sd_stars + '</span></div>').join('') || '<p>친구가 없어요.</p>');
+    el.innerHTML = '<div style="display:flex;justify-content:space-between"><b>🏆 친구 순위</b><button id="rk-x" style="' + U().GH + ';padding:6px 12px">닫기</button></div><small style="opacity:.7">루비 많은 순 · ⭐ 스피드 드로우 별</small>' +
+      ((data || []).map((r, i) => '<div style="display:flex;gap:8px;align-items:center;background:' + (r.me ? '#2b2f66' : '#12162c') + ';border-radius:12px;padding:9px 12px"><span style="width:28px">' + (medal[i] || (i + 1)) + '</span><b style="flex:1">' + esc(r.display_name || r.username) + (r.me ? ' (나)' : '') + '</b><span>♦ ' + Number(r.robux).toLocaleString() + '</span><span style="opacity:.8">⭐' + r.sd_stars + '</span></div>').join('') || '<p>친구가 없어요.</p>');
     $('rk-x').onclick = () => U().close('rk-box');
   }
 

@@ -417,7 +417,7 @@ input,select{font:600 15px system-ui,sans-serif;border-radius:10px;border:0;padd
       const rank = board.filter(r => r.time != null).findIndex(r => r.sid === mySid);
       const prize = rank === 0 ? 3 : rank === 1 ? 2 : 1;
       try { SBX.award(prize); } catch (e) { /* 무시 */ }
-      $('eMine').textContent += ' · 로벅스 +' + prize;
+      $('eMine').textContent += ' · 루비 +' + prize;
     }
   }
 

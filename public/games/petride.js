@@ -684,7 +684,7 @@ function refreshPets() {
 }
 function mount() {
   if (!mainPet) return toast('🐾 먼저 펫을 꺼내요 (🐾 펫 메뉴)');
-  if (!mainPet.p.ride) return toast('🏇 탈것 포션이 필요해요! 펫 상점이나 💎 R$ 상점에서 사서 펫에게 써요');
+  if (!mainPet.p.ride) return toast('🏇 탈것 포션이 필요해요! 펫 상점이나 💎 루비 상점에서 사서 펫에게 써요');
   P.ride = true;
   P.flying = false;
   mainPet.x = P.x; mainPet.z = P.z;
@@ -1455,7 +1455,7 @@ function renderShop() {
       const odds = d.odds.map((o, i) => o ? `<span style="color:${RAR[i].c}">${RAR[i].n} ${o}%</span>` : '').filter(Boolean).join(' · ');
       const pool = PETS.filter(p => p.egg !== 'rb' && (d.pool === 'all' || p.egg === d.pool)).map(p => p.em).join('');
       h += `<div class="row"><div class="em">${d.em}</div><div class="tx"><b>${d.n}</b><small>${odds}<br>${pool.length > 40 ? '모든 알의 펫이 나와요' : pool} · 부화 ${Math.round(d.hatch * (S.perk.hatch2 ? .5 : 1))}초</small></div>
-        <div style="display:flex;flex-direction:column;gap:4px">${d.rbOnly ? '' : `<button data-egg="${d.id}" class="${S.bucks >= d.price ? '' : 'dis'}">💰 ${fmt(d.price)}</button>`}${d.rb ? `<button class="rb" data-rbk="${d.id === 'royal' ? 'royal' : 'legend'}">R$ ${d.rb}</button>` : ''}</div></div>`;
+        <div style="display:flex;flex-direction:column;gap:4px">${d.rbOnly ? '' : `<button data-egg="${d.id}" class="${S.bucks >= d.price ? '' : 'dis'}">💰 ${fmt(d.price)}</button>`}${d.rb ? `<button class="rb" data-rbk="${d.id === 'royal' ? 'royal' : 'legend'}">♦ ${d.rb}</button>` : ''}</div></div>`;
     });
   } else if (shopKind === 'acc') {
     $('shopTitle').textContent = '🎩 펫 액세서리';
@@ -1522,7 +1522,7 @@ function renderMap() {
 function renderDex() {
   const got = Object.keys(S.dex).length;
   let h = `<p style="text-align:center">${got}/${PETS.length}종 발견</p>`;
-  const groups = [['basic', '🥚 기본 알'], ['farm', '🐣 농장 알'], ['safari', '🦁 사파리 알'], ['jungle', '🌴 정글 알'], ['rb', '💎 로벅스 전용']];
+  const groups = [['basic', '🥚 기본 알'], ['farm', '🐣 농장 알'], ['safari', '🦁 사파리 알'], ['jungle', '🌴 정글 알'], ['rb', '💎 루비 전용']];
   groups.forEach(([g, n]) => {
     h += `<h3>${n}</h3><div class="pgrid">`;
     PETS.filter(p => p.egg === g).forEach(p => {
@@ -1539,13 +1539,13 @@ function renderRank() {
   try { parent.postMessage({ type: 'sablox-rank-request', game: 'petride', name: user && user.name, stats: rankStats() }, '*'); } catch (e) { /* 무시 */ }
 }
 function renderRb() {
-  let h = `<p style="text-align:center;font-size:13px">내 로벅스 <b>${RBADMIN ? '∞' : 'R$ ' + fmt(RB)}</b> · ${inFrame ? '로벅스로만 살 수 있는 상품' : '사블록스에서 접속해야 살 수 있어요'}</p>`;
+  let h = `<p style="text-align:center;font-size:13px">내 루비 <b>${RBADMIN ? '∞' : '♦ ' + fmt(RB)}</b> · ${inFrame ? '루비로만 살 수 있는 상품' : '사블록스에서 접속해야 살 수 있어요'}</p>`;
   let g = '';
   RBSHOP.forEach(it => {
     if (it.g !== g) { g = it.g; h += `<h3>${g}</h3>`; }
     const own = it.k === 'perk' && S.perk[it.id];
     const cnt = it.k === 'inv' ? ' · 보유 ' + (S.inv[it.v] || 0) : it.k === 'pet' ? ' · 보유 ' + S.pets.filter(p => p.k === it.v).length : '';
-    h += `<div class="row"><div class="tx"><b>${it.n}</b><small>${it.t}${cnt}</small></div>${own ? '<button class="dis">보유</button>' : `<button class="rb" data-rbk="${it.id}">R$ ${it.rb}</button>`}</div>`;
+    h += `<div class="row"><div class="tx"><b>${it.n}</b><small>${it.t}${cnt}</small></div>${own ? '<button class="dis">보유</button>' : `<button class="rb" data-rbk="${it.id}">♦ ${it.rb}</button>`}</div>`;
   });
   $('rbBody').innerHTML = h;
   $('rbBody').querySelectorAll('[data-rbk]').forEach(b => { b.onclick = () => rbBuy(b.dataset.rbk); });
@@ -1557,8 +1557,8 @@ function rbBuy(id) {
   if (!it) return;
   if (it.k === 'perk' && S.perk[it.id]) return;
   if (it.k === 'egg' && S.eggs.length >= eggSlots()) return toast('🥚 부화 칸이 가득 찼어요');
-  if (!inFrame) return toast('로벅스 상품은 사블록스에서 접속해야 살 수 있어요');
-  if (!RBADMIN && !window.__sbxGrant && RB < it.rb) return toast('로벅스가 부족해요 (R$ ' + it.rb + ' 필요)');
+  if (!inFrame) return toast('루비 상품은 사블록스에서 접속해야 살 수 있어요');
+  if (!RBADMIN && !window.__sbxGrant && RB < it.rb) return toast('루비가 부족해요 (♦ ' + it.rb + ' 필요)');
   const rq = ++rbSeq;
   rbPend[rq] = { it, t: setTimeout(() => { if (rbPend[rq]) { delete rbPend[rq]; toast('응답이 없어요. 다시 시도해 주세요'); } }, 8000) };
   try { parent.postMessage({ type: 'sablox-spend', game: 'petride', item: id, amount: it.rb, reqId: rq }, '*'); } catch (e) { toast('결제 실패'); }
@@ -1944,7 +1944,7 @@ window.addEventListener('message', e => {
     if (!p) return;
     clearTimeout(p.t);
     delete rbPend[d.reqId];
-    if (!d.ok) return toast(d.error === 'not enough' ? '로벅스가 부족해요' : '결제 실패: ' + d.error);
+    if (!d.ok) return toast(d.error === 'not enough' ? '루비가 부족해요' : '결제 실패: ' + d.error);
     RB = d.balance | 0;
     if (d.admin) RBADMIN = true;
     rbApply(p.it);

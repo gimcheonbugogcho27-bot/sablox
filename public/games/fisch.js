@@ -898,17 +898,17 @@ function dailyClaim(idx){
   const rw=Math.round((m.i+1)*400*(1+S.lv*.08));S.coins+=rw;S.st.earned+=rw;m.done=1;S.items.crate2=(S.items.crate2||0)+1;S.cnt.daily++;sfx(1300,.25);toast('🎁 일일 미션 완료! 🪙 '+fmt(rw)+' + 고급 미끼 상자',2500);checkTitles();afterEco();
 }
 
-/* ================= 로벅스(R$) 전용 상점 ================= */
+/* ================= 루비(♦) 전용 상점 ================= */
 const rbPend={};let rbSeq=0;
 function rbSpend(item,price,ok){
-  if(!inFrame)return toast('💎 로벅스 상품은 사블록스에서 접속해야 살 수 있어요');
-  if(!RBADMIN&&!window.__sbxGrant&&RB<price)return toast('로벅스가 부족해요 (R$ '+fmt(price)+' 필요)');
+  if(!inFrame)return toast('💎 루비 상품은 사블록스에서 접속해야 살 수 있어요');
+  if(!RBADMIN&&!window.__sbxGrant&&RB<price)return toast('루비가 부족해요 (♦ '+fmt(price)+' 필요)');
   const id=++rbSeq;rbPend[id]={ok,t:setTimeout(()=>{if(rbPend[id]){delete rbPend[id];toast('응답이 없어요. 다시 시도해 주세요')}},8000)};
   try{parent.postMessage({type:'sablox-spend',game:'fisch',item,amount:price,reqId:id},'*')}catch(e){toast('결제 실패')}
 }
 function rbDone(m){
   const p=rbPend[m.reqId];if(!p)return;clearTimeout(p.t);delete rbPend[m.reqId];
-  if(!m.ok){toast(m.error==='not enough'?'로벅스가 부족해요':'결제 실패: '+m.error);return}
+  if(!m.ok){toast(m.error==='not enough'?'루비가 부족해요':'결제 실패: '+m.error);return}
   RB=m.balance|0;if(m.admin)RBADMIN=true;p.ok();sfx(1600,.3);setTimeout(()=>sfx(2000,.3),100);saveNow();setUi();setCtx();if($('ovShop').classList.contains('on'))renderShop();
 }
 const RB_ITEMS=()=>{
@@ -917,7 +917,7 @@ const RB_ITEMS=()=>{
   BOATS.forEach((r,i)=>{if(r.rb)L.push({k:'boat'+i,g:'⛵ 전용 배',n:r.n,t:`속도 ${r.sp} · 조향 ${r.st} · 통발 ${r.cg}개`,pr:r.rb,own:S.boats.includes(i),ap:()=>{S.boats.push(i);S.boat=i}})});
   SPEARS.forEach((r,i)=>{if(r.rb)L.push({k:'sp'+i,g:'🔱 전용 작살',n:r.n,t:`비밀 등급까지 · 사거리 ${r.range}m · 쿨 ${r.cd}s · 가치 ×${r.val}`,pr:r.rb,own:S.spears.includes(i),ap:()=>{S.spears.push(i);S.spear=i}})});
   BOBS.forEach((r,i)=>{if(r.rb)L.push({k:'bob'+i,g:'🔴 전용 찌',n:r.n,t:'빛나는 꾸미기 찌',pr:r.rb,own:S.bobs.includes(i),ap:()=>{S.bobs.push(i);S.bob=i}})});
-  TITLES.forEach(t=>{if(t.rb)L.push({k:'ttl'+t.id,g:'🏷️ 전용 칭호',n:t.n,t:'로벅스 전용 칭호',pr:t.rb,own:S.titles.includes(t.id),ap:()=>{S.titles.push(t.id);S.title=t.id}})});
+  TITLES.forEach(t=>{if(t.rb)L.push({k:'ttl'+t.id,g:'🏷️ 전용 칭호',n:t.n,t:'루비 전용 칭호',pr:t.rb,own:S.titles.includes(t.id),ap:()=>{S.titles.push(t.id);S.title=t.id}})});
   const perk=(k,n,t,pr)=>L.push({k:'perk'+k,g:'♾️ 영구 혜택',n,t,pr,own:!!S.perk[k],ap:()=>{S.perk[k]=1}});
   perk('sell','💰 판매 +20% 영구','모든 물고기 판매가 영구 +20%',500);
   perk('luck','🍀 행운 +25% 영구','낚시 행운이 영구 +25%',800);
@@ -935,11 +935,11 @@ const RB_ITEMS=()=>{
   return L;
 };
 function rbHtml(){
-  let h=`<div class="row" style="background:#1e1b4b"><div class="em">💎</div><div class="tx"><b>내 로벅스: ${RBADMIN?'∞':'R$ '+fmt(RB)}</b><small>${inFrame?'로벅스는 게임에서 잡거나 출석·관리자 지급으로 받아요':'사블록스에서 접속하면 살 수 있어요'}</small></div></div>`;
+  let h=`<div class="row" style="background:#1e1b4b"><div class="em">💎</div><div class="tx"><b>내 루비: ${RBADMIN?'∞':'♦ '+fmt(RB)}</b><small>${inFrame?'루비는 게임에서 잡거나 출석·관리자 지급으로 받아요':'사블록스에서 접속하면 살 수 있어요'}</small></div></div>`;
   let g='';
   for(const it of RB_ITEMS()){
     if(it.g!==g){g=it.g;h+=`<p style="margin:10px 0 2px;font-weight:900;color:#c4b5fd">${g}</p>`}
-    h+=`<div class="row"><div class="tx"><b>${it.n}</b><small>${it.t}</small></div>${it.own?'<button class="dis">보유</button>':`<button data-rbk="${it.k}" class="${RBADMIN||RB>=it.pr?'':'dis'}" style="background:#8b5cf6;color:#fff">R$ ${fmt(it.pr)}</button>`}</div>`;
+    h+=`<div class="row"><div class="tx"><b>${it.n}</b><small>${it.t}</small></div>${it.own?'<button class="dis">보유</button>':`<button data-rbk="${it.k}" class="${RBADMIN||RB>=it.pr?'':'dis'}" style="background:#8b5cf6;color:#fff">♦ ${fmt(it.pr)}</button>`}</div>`;
   }
   return h;
 }
@@ -1012,7 +1012,7 @@ function fishRow(it,i,sellBtn){
 const rodLine=r=>`행운 ${Math.round(r.luck*100)}% · 조작 ${Math.round(r.ctl*100)} · 입질 ${Math.round((1/r.lure-1)*100)}% · 사거리 ${r.rng}m · 한계 ${r.maxkg==null?'∞':fmtKg(r.maxkg)}`;
 function buyBtn(price,attrs,ok){return `<button ${attrs} class="${(ok===undefined?S.coins>=price:ok)?'':'dis'}">🪙 ${fmt(price)}</button>`}
 function renderShop(){
-  const tabs=[['sell','판매'],['rod','🎣 낚싯대'],['bait','🪱 미끼'],['totem','🗿 토템'],['boat','⛵ 배'],['gear','🎒 장비'],['pot','🧪 포션'],['spear','🔱 작살'],['bob','🔴 찌'],['altar','🔮 제단'],['rb','💎 R$ 상점'],['npc','🧑 NPC'],['daily','📅 일일'],['quest','📜 낚시꾼']];
+  const tabs=[['sell','판매'],['rod','🎣 낚싯대'],['bait','🪱 미끼'],['totem','🗿 토템'],['boat','⛵ 배'],['gear','🎒 장비'],['pot','🧪 포션'],['spear','🔱 작살'],['bob','🔴 찌'],['altar','🔮 제단'],['rb','💎 루비 상점'],['npc','🧑 NPC'],['daily','📅 일일'],['quest','📜 낚시꾼']];
   $('shopTabs').innerHTML=tabs.map(([k,n])=>`<button data-t="${k}" class="${k===shopTab?'on':''}">${n}</button>`).join('');
   $('shopTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{shopTab=b.dataset.t;renderShop()});
   const body=$('shopBody');let h='';

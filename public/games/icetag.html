@@ -730,7 +730,7 @@ canvas{display:block;width:100%;height:100%}
     else if (amHost()) btns = '<button id="go" class="big" ' + (ROSTER.length < 2 ? 'disabled' : '') + '>다시 하기</button><button id="lv" class="big gh">나가기</button>';
     else btns = '<span>방장이 다시 시작할 때까지 기다려요</span><button id="lv" class="big gh">나가기</button>';
     bindSettings('<b style="font-size:22px">🏁 얼음땡 끝!</b><div class="list">' + rows + '</div>' +
-      '<span>내 점수 ' + (mine ? Math.floor(mine.sc) : 0) + '점' + (reward ? ' · 로벅스 약 R$ ' + reward + ' 지급 요청' : '') + '</span>' + btns);
+      '<span>내 점수 ' + (mine ? Math.floor(mine.sc) : 0) + '점' + (reward ? ' · 루비 약 ♦ ' + reward + ' 지급 요청' : '') + '</span>' + btns);
     if ($('go')) $('go').onclick = () => { if (!online) { R.ph = 'play'; startGame(); } else if (amHost() && ROSTER.length >= 2) startGame(); };
     $('lv').onclick = () => { if (SBX.isReplay) $('panel').classList.add('hide'); else if (online) leaveRoom(); else showMenu(); };
   }

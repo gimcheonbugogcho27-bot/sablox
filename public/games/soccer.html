@@ -39,7 +39,7 @@
 
 <div id="shopP" class="panel">
   <div style="font-weight:900;font-size:17px">🛒 축구 스킬 상점</div>
-  <div style="font-size:13px;opacity:.85">⭐ 별점으로 사거나 🪙 로벅스로 사요. 경기에서 쓸 스킬 2개를 장착해요.</div>
+  <div style="font-size:13px;opacity:.85">⭐ 별점으로 사거나 🪙 루비로 사요. 경기에서 쓸 스킬 2개를 장착해요.</div>
   <div id="shopList"></div>
   <div class="row"><button class="btn x" id="sClose">닫기</button></div>
 </div>
@@ -64,7 +64,7 @@
   const LOBBY_X = 84, LOBBY_Z = 27;
   const BOARD = { x: -72, z: 0 }, SHOP = { x: 72, z: 0 };
 
-  /* ---------- 스킬 (★ 별점 / 🪙 로벅스 전용) ---------- */
+  /* ---------- 스킬 (★ 별점 / 🪙 루비 전용) ---------- */
   const SK = {
     follow:   { n: '공 따라가기', ic: '🎯', p: 3, cd: 14, dur: '5초 동안 공을 몰고 다녀요' },
     backheel: { n: '뒤꿈치 차기', ic: '🦵', p: 4, cd: 8, dur: '점프 중 공을 뒤로 빠르게 차요' },
@@ -569,10 +569,10 @@
     const box = $('shopList'); let h = '';
     SKEYS.forEach(k => {
       const c = SK[k], own = owns(k), eq = (save.eq || []).includes(k);
-      const price = c.r ? '🪙 ' + c.r + ' 로벅스' : '⭐ ' + c.p;
+      const price = c.r ? '🪙 ' + c.r + ' 루비' : '⭐ ' + c.p;
       h += '<div class="card"><div>' + c.ic + ' ' + c.n + ' <span style="opacity:.7;font-size:12px">' + price + '</span></div><div class="sub">' + c.dur + ' · 쿨타임 ' + c.cd + '초</div><div class="row">' +
         (own ? (eq ? '<button class="btn s x" data-un="' + k + '">장착 해제</button>' : '<button class="btn s g" data-eq="' + k + '">장착</button>')
-             : (c.r ? '<button class="btn s" data-rb="' + k + '">🪙 로벅스로 사기</button>' : '<button class="btn s" data-buy="' + k + '">⭐ 별점으로 사기</button>')) +
+             : (c.r ? '<button class="btn s" data-rb="' + k + '">🪙 루비로 사기</button>' : '<button class="btn s" data-buy="' + k + '">⭐ 별점으로 사기</button>')) +
         '</div></div>';
     });
     box.innerHTML = h;
@@ -597,7 +597,7 @@
     if (d.type !== 'sablox-spend-result' || !rbPend[d.reqId]) return;
     const k = rbPend[d.reqId]; delete rbPend[d.reqId];
     if (d.ok) { save.own[k] = true; saveNow(); renderShop(); toast(SK[k].n + ' 구매 완료!'); }
-    else toast(d.error === 'not enough' ? '로벅스가 부족해요' : '결제 실패: ' + (d.error || ''));
+    else toast(d.error === 'not enough' ? '루비가 부족해요' : '결제 실패: ' + (d.error || ''));
   });
   function equip(k) {
     if (!owns(k)) return;

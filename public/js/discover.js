@@ -1,5 +1,5 @@
 /* 게임 찾기와 기록: 인기·추천·즐겨찾기·최근·장르, 좋아요, 배지·순위·미션·레벨, 연습·관전, 버튼 위치, 게임패드.
-   로벅스는 주지 않아요. 기록은 '게임에 들어간 것'을 기준으로 세요. */
+   루비는 주지 않아요. 기록은 '게임에 들어간 것'을 기준으로 세요. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id), C = () => window.SABLOX_CORE;
@@ -113,7 +113,7 @@
     const badges = C().games().filter(g => badge(g.key)).map(g => badge(g.key) + ' ' + esc(g.title)).join('<br>');
     modal('🎯 미션·레벨', '<div class="dv-line"><b>레벨 ' + p.level + '</b> · 경험치 ' + p.xp + ' / ' + p.next + '</div><progress max="' + p.next + '" value="' + p.xp + '" style="width:100%"></progress>' +
       '<b>오늘의 미션</b>' + p.daily.map(line).join('') + '<b>주간 도전</b>' + p.weekly.map(line).join('') +
-      '<b>게임 배지</b><div class="dv-line">' + (badges || '같은 게임을 3일 하면 🥉, 10일 🥈, 30일 🥇 배지를 받아요.') + '</div><small>미션과 레벨은 기록용이에요. 로벅스는 주지 않아요.</small>');
+      '<b>게임 배지</b><div class="dv-line">' + (badges || '같은 게임을 3일 하면 🥉, 10일 🥈, 30일 🥇 배지를 받아요.') + '</div><small>미션과 레벨은 기록용이에요. 루비는 주지 않아요.</small>');
   }
   function openMade() {
     const box = modal('🏗 학생 작품', '<button type="button" data-m="map">🗺 친구들이 만든 점프맵</button><button type="button" data-m="studio">🎨 창작 스튜디오 (퀴즈·작품)</button><button type="button" data-m="contest">🖼 그림 대회</button>');

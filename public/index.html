@@ -58,12 +58,12 @@
         <button id="btn-ban" class="ghost hidden">계정 밴</button>
         <button id="btn-back-admin" class="ghost hidden">관리자로 복귀</button>
         <button id="btn-plus" class="ghost" style="font-weight:900;color:#fbbf24;border-color:#fbbf24">✨ PLUS</button>
-        <span class="robux">R$ <b id="robux">0</b></span>
+        <span class="robux">♦ <b id="robux">0</b></span>
         <button id="btn-dash" class="ghost" style="display:none;font-weight:900;white-space:nowrap">📊 선생님 대시보드</button>
-        <button id="btn-grant" class="ghost hidden">로벅스 지급</button>
+        <button id="btn-grant" class="ghost hidden">루비 지급</button>
         <button id="btn-avatar" class="ghost">아바타</button>
         <button id="btn-replay" class="ghost">🎬 다시보기</button>
-        <button id="btn-robux-log" class="ghost">📜 로벅스 내역</button>
+        <button id="btn-robux-log" class="ghost">📜 루비 내역</button>
         <button id="btn-theme" class="ghost">☀️ 밝게</button>
         <button id="btn-nick" class="ghost">✏️ 닉네임</button>
         <button id="btn-pw" class="ghost">🔑 비밀번호</button>
@@ -126,7 +126,7 @@
       <select id="ab-user" size="7" style="width:100%;border-radius:10px;padding:6px;background:#12162c;color:#fff;border:1px solid var(--edge)"></select>
       <select id="ab-min" style="padding:8px;border-radius:10px;background:#12162c;color:#fff;border:1px solid var(--edge)"><option value="10">10분</option><option value="60">1시간</option><option value="1440" selected>1일</option><option value="10080">7일</option><option value="43200">30일</option><option value="0">영구</option></select>
       <input id="ab-reason" placeholder="밴 사유 (필수, 학생에게 보여요)" maxlength="100" autocomplete="off">
-      <label style="font-size:14px"><input type="checkbox" id="ab-wipe"> 밴하면서 영구 데이터(저장·순위·아이템·아바타·로벅스)도 삭제</label>
+      <label style="font-size:14px"><input type="checkbox" id="ab-wipe"> 밴하면서 영구 데이터(저장·순위·아이템·아바타·루비)도 삭제</label>
       <p id="ab-msg" class="msg"></p>
       <div style="border-top:1px solid var(--edge);padding-top:10px;display:grid;gap:8px">
         <b>⏰ 셧다운 설정 (한국시간, 관리자 제외)</b>
@@ -139,7 +139,7 @@
   </div>
   <div id="grant-box" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center">
     <form id="grant-form" class="card" style="background:#1e2340;border:1px solid var(--edge);border-radius:16px;padding:20px;width:min(340px,90vw);display:grid;gap:10px">
-      <b>로벅스 지급 (관리자)</b>
+      <b>루비 지급 (관리자)</b>
       <input id="grant-find" placeholder="유저 검색 (이름·아이디)" autocomplete="off">
       <select id="grant-user" size="6" style="width:100%;border-radius:10px;padding:6px;background:#12162c;color:#fff;border:1px solid var(--edge)"></select>
       <input id="grant-amt" type="number" placeholder="금액 (마이너스는 회수)" inputmode="numeric">
@@ -153,7 +153,7 @@
   <section id="avatar" class="screen hidden">
     <header class="topbar">
       <div class="brand">아바타 꾸미기</div>
-      <div class="top-right"><span class="robux">R$ <b id="av-robux">0</b></span><span id="av-count" class="robux"></span><button id="btn-avatar-back" class="ghost">로비로</button></div>
+      <div class="top-right"><span class="robux">♦ <b id="av-robux">0</b></span><span id="av-count" class="robux"></span><button id="btn-avatar-back" class="ghost">로비로</button></div>
     </header>
     <main class="av-wrap">
       <div class="av-preview">
@@ -236,26 +236,26 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/config.js"></script>
   <script src="/js/relay.js?v=1"></script>
-  <script src="/js/avatar-items.js?v=11"></script>
-  <script src="/js/season.js?v=7"></script>
-  <script src="/js/i18n.js?v=5"></script>
-  <script src="/js/live.js?v=15"></script>
+  <script src="/js/avatar-items.js?v=12"></script>
+  <script src="/js/season.js?v=8"></script>
+  <script src="/js/i18n.js?v=6"></script>
+  <script src="/js/live.js?v=16"></script>
   <script src="/js/chat.js?v=1"></script>
-  <script src="/js/sidebar.js?v=29"></script>
-  <script src="/js/home.js?v=16"></script>
-  <script src="/js/social.js?v=2"></script>
-  <script src="/js/contest.js?v=3"></script>
-  <script src="/js/mapmaker.js?v=9"></script>
+  <script src="/js/sidebar.js?v=30"></script>
+  <script src="/js/home.js?v=17"></script>
+  <script src="/js/social.js?v=3"></script>
+  <script src="/js/contest.js?v=4"></script>
+  <script src="/js/mapmaker.js?v=10"></script>
   <script src="/js/site-config.js?v=4"></script>
-  <script src="/js/market.js?v=2"></script>
-  <script src="/js/app.js?v=161"></script>
-  <script src="/js/discover.js?v=1"></script>
-  <script src="/js/comfort.js?v=1"></script>
-  <script src="/js/cards.js?v=1"></script>
+  <script src="/js/market.js?v=3"></script>
+  <script src="/js/app.js?v=162"></script>
+  <script src="/js/discover.js?v=2"></script>
+  <script src="/js/comfort.js?v=2"></script>
+  <script src="/js/cards.js?v=2"></script>
   <script src="/js/events.js?v=1"></script>
-  <script src="/js/growth.js?v=1"></script>
+  <script src="/js/growth.js?v=2"></script>
   <script src="/js/safety.js?v=1"></script>
-  <script src="/js/youtube.js?v=2"></script>
+  <script src="/js/youtube.js?v=3"></script>
   <script src="/games/studio3d.js?v=2"></script>
   <script src="/js/studio.js?v=2"></script>
 <div id="cold-msg" style="display:none;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:100050;background:#1e2340;border:1px solid #3a4270;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;max-width:90vw;text-align:center;box-sizing:border-box">서버를 깨우는 중이에요. 처음 접속은 30초쯤 걸릴 수 있어요 ⏳</div>

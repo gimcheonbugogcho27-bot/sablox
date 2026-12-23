@@ -43,12 +43,12 @@
     const el = U().modal('ct-box', '<b>' + esc(c.title) + '</b><p>불러오는 중...</p>');
     const { data } = await C().sb().rpc('contest_entries', { p_id: c.id }), list = data || [], um = await urls(list.map(e => e.path));
     el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><button id="cv-b" style="' + U().GH + ';padding:6px 12px">← 목록</button><button id="ct-x" style="' + U().GH + ';padding:6px 12px">닫기</button></div><b style="font-size:18px">' + esc(c.title) + '</b><div style="font-size:14px">주제: <b>' + esc(c.theme) + '</b> · ' + (c.active ? '~' + fmt(c.ends_at) + ' 마감' : '마감됨') + '</div>' +
-      (c.active ? '<div style="font-size:12px;opacity:.75">참가하면 R$ 20, 1등은 R$ 200! 투표는 한 대회에 한 번만 (바꿀 수 있어요). 득표수는 마감 후에 공개돼요.</div><button id="cv-draw" style="' + U().BTN + '">🖌️ ' + (c.joined ? '다시 그려서 제출' : '그림 그리기') + '</button>' : '') +
+      (c.active ? '<div style="font-size:12px;opacity:.75">참가하면 ♦ 20, 1등은 ♦ 200! 투표는 한 대회에 한 번만 (바꿀 수 있어요). 득표수는 마감 후에 공개돼요.</div><button id="cv-draw" style="' + U().BTN + '">🖌️ ' + (c.joined ? '다시 그려서 제출' : '그림 그리기') + '</button>' : '') +
       (c.active && C().isAdmin() ? '<button id="cv-end" style="' + U().GH + '">⏹ 지금 마감 (관리자)</button>' : '') +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + (list.map((e, i) => '<div style="background:#12162c;border-radius:12px;overflow:hidden;display:grid"><img alt="대회 출품작" src="' + (um[e.path] || '') + '" style="width:100%;aspect-ratio:4/3;object-fit:cover;display:block"><div style="padding:6px 8px;font-size:12px;display:grid;gap:5px"><b>' + (!c.active && i < 3 && e.votes > 0 ? ['🥇 ', '🥈 ', '🥉 '][i] : '') + esc(e.name) + (e.mine ? ' (나)' : '') + '</b>' + (c.active ? (e.can_vote ? '<button data-v="' + e.id + '" style="' + (e.voted ? U().BTN : U().GH) + ';padding:5px">' + (e.voted ? '👍 투표함' : '👍 투표') + '</button>' : '') : '<span>👍 ' + e.votes + '</span>') + (!e.mine ? '<button data-r="' + e.id + '" style="' + U().GH + ';padding:3px;font-size:11px">🚩 신고</button>' : '') + '</div></div>').join('') || '<p style="opacity:.7;grid-column:1/3">아직 작품이 없어요. 첫 번째로 도전해 보세요!</p>') + '</div>';
     $('ct-x').onclick = () => U().close('ct-box'); $('cv-b').onclick = home;
     if ($('cv-draw')) $('cv-draw').onclick = () => draw(c);
-    if ($('cv-end')) $('cv-end').onclick = async () => { if (!(await C().ask('지금 마감하고 우승자에게 R$ 200을 줄까요?'))) return; await C().sb().rpc('contest_end_now', { p_id: c.id }); home(); };
+    if ($('cv-end')) $('cv-end').onclick = async () => { if (!(await C().ask('지금 마감하고 우승자에게 ♦ 200을 줄까요?'))) return; await C().sb().rpc('contest_end_now', { p_id: c.id }); home(); };
     el.querySelectorAll('[data-v]').forEach(b => b.onclick = async () => { const r = await C().sb().rpc('contest_vote', { p_entry: Number(b.dataset.v) }); if (r.data === 'ok') { U().toast('👍 투표했어요!'); view(c); } else U().toast('투표할 수 없어요.'); });
     el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => window.SABLOX_LIVE && SABLOX_LIVE.report({ kind: 'drawing', ref: 'contest:' + c.id + ':' + b.dataset.r }));
   }
@@ -135,7 +135,7 @@
       if (upl.error) return (m.textContent = '올리지 못했어요: ' + upl.error.message);
       const r = await C().sb().rpc('contest_submit', { p_id: c.id, p_name: (C().profile() && (C().profile().display_name || C().profile().username)) || '', p_path: path });
       if (r.error || r.data === 'closed') return (m.textContent = '이미 마감된 대회예요.');
-      U().toast(r.data === 'new' ? '🎨 제출 완료! R$ 20을 받았어요' : '🎨 다시 제출했어요'); c.joined = true; view(c);
+      U().toast(r.data === 'new' ? '🎨 제출 완료! ♦ 20을 받았어요' : '🎨 다시 제출했어요'); c.joined = true; view(c);
     };
     ui();
     window.__ct = { L, ctx, get act() { return act; }, set tool(v) { tool = v; ui(); }, set col(v) { col = v; ui(); } };

@@ -160,7 +160,7 @@
     ['btn-notice-stat', '📊 공지 읽음 현황', '공지를 누가 읽었는지 봐요'],
     ['btn-newsedit', '📰 소식 쓰기', '홈에 보이는 소식을 쓰고 고쳐요'],
     ['btn-reload-all', '🔄 전체 새로고침', '모든 학생 화면을 새로고침해요'],
-    ['btn-grant', '💰 로벅스 지급', '학생에게 로벅스를 줘요'],
+    ['btn-grant', '💰 루비 지급', '학생에게 루비를 줘요'],
     ['btn-ban', '🚫 계정 밴', '계정을 정지해요'],
     ['btn-switch', '🔀 계정 전환', '다른 계정으로 바꿔요']
   ];
@@ -212,7 +212,7 @@
     });
   }
   // 관리자 작업 기록 보기
-  const LOG_NAMES = { abuse_reports: '신고 처리', account_bans: '계정 정지', chat_mutes: '채팅 막기', class_lock: '수업 잠금', game_locks: '게임 잠금', live_events: '소식·이벤트', lobby_notice: '로비 공지', server_chat_state: '채팅 설정', shutdown_config: '점검·새로고침', robux_ledger: '로벅스 지급', maps: '맵 삭제', map_admin_log: '맵 수정', studio_quizzes: '퀴즈 삭제' };
+  const LOG_NAMES = { abuse_reports: '신고 처리', account_bans: '계정 정지', chat_mutes: '채팅 막기', class_lock: '수업 잠금', game_locks: '게임 잠금', live_events: '소식·이벤트', lobby_notice: '로비 공지', server_chat_state: '채팅 설정', shutdown_config: '점검·새로고침', robux_ledger: '루비 지급', maps: '맵 삭제', map_admin_log: '맵 수정', studio_quizzes: '퀴즈 삭제' };
   const LOG_OPS = { insert: '추가', update: '변경', delete: '삭제' };
   async function renderAdminLog() {
     const box = $('sbx-admin-log'); const c = core(); const sb = c && c.sb && c.sb();

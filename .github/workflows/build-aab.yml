@@ -1,0 +1,62 @@
+# Google Play에 올리는 AAB 만들기. 저장소 Secrets에 업로드 키를 넣은 뒤 Actions에서 직접 실행해요.
+name: Build Google Play AAB
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: '버전 번호 (올릴 때마다 1씩 크게)'
+        required: true
+        default: '1'
+      test_only:
+        description: '빌드 시험만 하기 (임시 키, 파일 저장 안 함)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    env:
+      KEY_B64: ${{ secrets.PLAY_KEYSTORE_BASE64 }}
+      KEY_PASS: ${{ secrets.PLAY_KEYSTORE_PASSWORD }}
+      VERSION_CODE: ${{ inputs.version_code }}
+      TEST_ONLY: ${{ inputs.test_only }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 업로드 키 확인
+        run: |
+          [ "$TEST_ONLY" = "true" ] || test -n "$KEY_B64" -a -n "$KEY_PASS" || { echo "::error::Secrets PLAY_KEYSTORE_BASE64, PLAY_KEYSTORE_PASSWORD 를 먼저 넣어 주세요"; exit 1; }
+          [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || { echo "::error::버전 번호는 숫자여야 해요"; exit 1; }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: AAB 빌드
+        working-directory: app-shell/mobile
+        run: |
+          npm install
+          npx cap add android
+          pip install pillow
+          python3 make_icons.py ../icon.png android/app/src/main/res
+          sed -i 's/targetSdkVersion = .*/targetSdkVersion = 35/;s/compileSdkVersion = .*/compileSdkVersion = 35/' android/variables.gradle
+          sed -i "s/versionCode [0-9]*/versionCode $VERSION_CODE/;s/versionName \".*\"/versionName \"1.0.$VERSION_CODE\"/" android/app/build.gradle
+          if [ "$TEST_ONLY" = "true" ]; then
+            export KEY_PASS="$(openssl rand -hex 16)"
+            keytool -genkeypair -storetype PKCS12 -keystore android/app/upload.keystore -alias upload -keyalg RSA -keysize 2048 -validity 30 -dname CN=test -storepass:env KEY_PASS -keypass:env KEY_PASS
+          else
+            printf '%s' "$KEY_B64" | base64 -d > android/app/upload.keystore
+          fi
+          cat >> android/app/build.gradle <<'G'
+          android {
+              signingConfigs { play { storeFile file("upload.keystore"); storePassword System.getenv("KEY_PASS"); keyAlias "upload"; keyPassword System.getenv("KEY_PASS") } }
+              buildTypes { release { signingConfig signingConfigs.play } }
+          }
+          G
+          cd android && ./gradlew bundleRelease --no-daemon
+          cp app/build/outputs/bundle/release/app-release.aab ../SABLOX.aab
+          rm ../android/app/upload.keystore
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.test_only }}
+        with:
+          name: SABLOX-aab
+          path: app-shell/mobile/SABLOX.aab

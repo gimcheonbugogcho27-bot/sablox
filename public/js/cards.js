@@ -1,4 +1,4 @@
-/* 칭찬 카드 · 선물 포장 카드: 친구에게 정해진 말을 예쁘게 포장해 보내요 (로벅스는 오가지 않아요) */
+/* 칭찬 카드 · 선물 포장 카드: 친구에게 정해진 말을 예쁘게 포장해 보내요 (루비는 오가지 않아요) */
 (function () {
   'use strict';
   const C = () => window.SABLOX_CORE, U = () => window.SBX_UI, $ = id => document.getElementById(id);

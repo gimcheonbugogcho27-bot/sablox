@@ -253,7 +253,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       '<div><b style="font-size:20px">' + score.total + '점</b><div class="sub">주제에 맞는 옷 ' + score.m + '개 / 입은 옷 ' + score.n + '개</div></div>' +
       '<div style="text-align:left;display:grid;gap:6px">' + judgeLines(score).map(t => '<div class="sub">💬 ' + t + '</div>').join('') + '</div>' +
       '<div class="row" style="justify-content:center;flex-wrap:wrap">' + awardsOf(score).map(a => '<span class="pill">' + a + '</span>').join('') + '</div>' +
-      (reward ? '<div class="sub">로벅스 약 R$ ' + reward + ' 지급 요청</div>' : '') +
+      (reward ? '<div class="sub">루비 약 ♦ ' + reward + ' 지급 요청</div>' : '') +
       (grade === 'S' ? '<div class="sub">🏆 S 등급! 칭호 "패션 스타" 후보예요</div>' : '') +
       '<button id="again" class="big">다시 코디하기</button><button id="pickT" class="big gh">주제 바꾸기</button>';
     $('again').onclick = startCoord;

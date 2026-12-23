@@ -66,7 +66,7 @@ const RELICS = [
   { id: 'helmet', n: '안전모', e: '⛑️', set: 'worker', w: 16, floor: 1, d: '아직도 튼튼해요' },
   { id: 'wrench', n: '녹슨 스패너', e: '🔧', set: 'worker', w: 14, floor: 2, d: '전설의 배관공이 쓰던 것' },
   { id: 'shell', n: '반짝 조개', e: '🐚', set: 'sea', w: 14, floor: 1, d: '바다까지 이어진 증거' },
-  { id: 'bottle', n: '편지 든 병', e: '🍾', set: 'sea', w: 11, floor: 2, d: '"부가티를 꼭 사렴" 이라고 적혀 있다' },
+  { id: 'bottle', n: '편지 든 병', e: '🍾', set: 'sea', w: 11, floor: 2, d: '"슈퍼카를 꼭 사렴" 이라고 적혀 있다' },
   { id: 'anchor', n: '작은 닻', e: '⚓', set: 'sea', w: 9, floor: 3, d: '하수도에 배가 다녔다고?' },
   { id: 'coinold', n: '옛날 동전', e: '🪙', set: 'king', w: 9, floor: 2, d: '똥 장사의 조상이 남긴 돈' },
   { id: 'ring', n: '왕의 반지', e: '💍', set: 'king', w: 6, floor: 3, d: '왕도 하수구에 빠뜨렸어요' },

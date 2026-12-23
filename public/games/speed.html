@@ -3,7 +3,7 @@
 <head><script src="/js/lite.js?v=1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>스피드 키보드 탈출 3D · Ultimate Edition</title>
+<title>키보드 질주 탈출 3D · Ultimate Edition</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:radial-gradient(ellipse at 50% 0%,#33205a 0%,#10091f 72%);font-family:"Pretendard","Malgun Gothic",system-ui,sans-serif;color:#fff;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
@@ -2672,7 +2672,7 @@ function showShop(){
  openModal('🛒 상점',h);
 }
 
-/* ============ 로벅스(R$) 전용 상점 ============ */
+/* ============ 루비(♦) 전용 상점 ============ */
 let RB=0,RBADMIN=false;const rbPend={};let rbSeq=0;
 function rbItems(){
  const rb=S.rb||(S.rb={own:{}});rb.own=rb.own||{};const L=[];
@@ -2691,18 +2691,18 @@ function rbItems(){
  return L;
 }
 function rbShopHtml(){
- let h=`<div class="row" style="background:#2e1a5a"><div>💎 <b>R$ 전용 상점</b> · 내 로벅스 <b>${RBADMIN?'∞':'R$ '+fmt(RB)}</b><small>${parent!==window?'영구 혜택은 한 번만 사면 계속돼요 (계정에 저장)':'사블록스에서 접속하면 살 수 있어요'}</small></div></div>`;
+ let h=`<div class="row" style="background:#2e1a5a"><div>💎 <b>루비 전용 상점</b> · 내 루비 <b>${RBADMIN?'∞':'♦ '+fmt(RB)}</b><small>${parent!==window?'영구 혜택은 한 번만 사면 계속돼요 (계정에 저장)':'사블록스에서 접속하면 살 수 있어요'}</small></div></div>`;
  let g='';
  for(const it of rbItems()){
   if(it.g!==g){g=it.g;h+=`<h3 style="margin:10px 0 4px;color:#c4b5fd">${g}</h3>`}
-  h+=`<div class="row"><div><b>${it.n}</b><small>${it.t}</small></div><button class="${it.own?'x':'g'}" ${it.own?'disabled':''} data-a="rbbuy" data-k="${it.k}" style="${it.own?'':'background:#8b5cf6;color:#fff'}">${it.own?'보유중':'R$ '+fmt(it.pr)}</button></div>`;
+  h+=`<div class="row"><div><b>${it.n}</b><small>${it.t}</small></div><button class="${it.own?'x':'g'}" ${it.own?'disabled':''} data-a="rbbuy" data-k="${it.k}" style="${it.own?'':'background:#8b5cf6;color:#fff'}">${it.own?'보유중':'♦ '+fmt(it.pr)}</button></div>`;
  }
  return h;
 }
 function rbBuy(k){
  const it=rbItems().find(x=>x.k===k);if(!it||it.own)return;
- if(parent===window){toast('로벅스 상품은 사블록스에서 접속해야 살 수 있어요');return}
- if(!RBADMIN&&!window.__sbxGrant&&RB<it.pr){toast('로벅스가 부족해요 (R$ '+fmt(it.pr)+')');return}
+ if(parent===window){toast('루비 상품은 사블록스에서 접속해야 살 수 있어요');return}
+ if(!RBADMIN&&!window.__sbxGrant&&RB<it.pr){toast('루비가 부족해요 (♦ '+fmt(it.pr)+')');return}
  const id=++rbSeq;rbPend[id]={it,t:setTimeout(()=>{if(rbPend[id]){delete rbPend[id];toast('응답이 없어요. 다시 시도해 주세요')}},8000)};
  try{parent.postMessage({type:'sablox-spend',game:'speed',item:k,amount:it.pr,reqId:id},'*')}catch(e){toast('결제 실패')}
 }
@@ -2719,7 +2719,7 @@ addEventListener('message',e=>{
  else if(d.type==='sablox-grant'){const m=/^(step|coin|win)(\d+)$/.exec(d.item);if(m&&!rbItems().find(x=>x.k===d.item)){const rb=S.rb||(S.rb={own:{}});rb[m[1]]=Math.max(+rb[m[1]]||1,+m[2]);save();rbCloudSave();try{updateHud()}catch(e){}try{parent.postMessage({type:'sablox-grant-done',game:'speed',item:d.item},'*')}catch(e){}toast('🎁 구매한 아이템이 지급됐어요!')}else{window.__sbxGrant=true;try{rbBuy(d.item)}finally{window.__sbxGrant=false}}}
   else if(d.type==='sablox-spend-result'){
   const p=rbPend[d.reqId];if(!p)return;clearTimeout(p.t);delete rbPend[d.reqId];
-  if(!d.ok){toast(d.error==='not enough'?'로벅스가 부족해요':'결제 실패: '+d.error);return}
+  if(!d.ok){toast(d.error==='not enough'?'루비가 부족해요':'결제 실패: '+d.error);return}
   RB=d.balance|0;if(d.admin)RBADMIN=true;ACH.grace(1.5);p.it.ap();sfx('buy');save();rbCloudSave();updateHud();toast('💎 구매 완료! '+p.it.n);if($('modal').style.display==='flex')showShop();
  }
 });

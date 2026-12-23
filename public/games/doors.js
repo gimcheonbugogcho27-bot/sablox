@@ -1,5 +1,5 @@
 /* ============================================================
-   🚪 도어즈 — 설정 / 데이터 / 저장 / 사운드
+   🚪 100개의 문 — 설정 / 데이터 / 저장 / 사운드
    ============================================================ */
 'use strict';
 const T = THREE;
@@ -4055,7 +4055,7 @@ function showResult(win, msg, info) {
 function showLobby() {
   UI.cur = 'lobby'; UI.panel.style.display = 'flex';
   const nm = Object.keys(RUN.mods).filter(k => RUN.mods[k] && MODS[k]).length;
-  let h = '<div style="text-align:center"><h2 style="margin:0 0 2px">🚪 도어즈</h2>';
+  let h = '<div style="text-align:center"><h2 style="margin:0 0 2px">🚪 100개의 문</h2>';
   h += '<div style="font-size:12px;opacity:.75;margin-bottom:6px">칭호: <b>' + curTitle() + '</b> · 최고 방 ' + S.best + ' · 💰 ' + SBX.fmt(S.gold) + '</div>';
   h += '<div style="display:flex;gap:6px;margin:6px 0">' + Object.keys(MODES).map(k => '<button class="btn ' + (RUN.mode === k ? 'g' : '') + '" data-mode="' + k + '" style="flex:1;font-size:13px">' + MODES[k].n + '</button>').join('') + '</div>';
   h += '<div style="font-size:11px;opacity:.7;margin-bottom:6px">' + MODES[RUN.mode].desc + '</div>';
@@ -10609,7 +10609,7 @@ function arrangeLobby() {
   if (!main || !document.getElementById('bGo')) return;
   const q = s => box.querySelector(s), all = s => Array.from(box.querySelectorAll(s));
   const div = (cls, kids, html) => { const d = el('div', { className: cls }, html); (kids || []).forEach(k => { if (k) d.appendChild(k); }); return d; };
-  const head_ = div('', [], '<div style="display:flex;align-items:baseline;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:8px"><span style="font-size:22px;font-weight:900">🚪 도어즈</span>' +
+  const head_ = div('', [], '<div style="display:flex;align-items:baseline;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:8px"><span style="font-size:22px;font-weight:900">🚪 100개의 문</span>' +
     '<span style="font-size:12px;opacity:.8">' + curTitle() + ' · 최고 방 ' + S.best + ' · 💰 ' + SBX.fmt(S.gold) + '</span><span style="font-size:12px;color:#fde047">' + lobbyGoal() + '</span></div>');
   const go = q('#bGo');
   go.style.cssText = 'width:100%;font-size:19px;min-height:50px;margin-bottom:6px';

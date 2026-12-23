@@ -1,4 +1,4 @@
-/* 로벅스 거래소: 아이템 경매 · 친구와 교환 · 제안함 */
+/* 루비 거래소: 아이템 경매 · 친구와 교환 · 제안함 */
 (function () {
   'use strict';
   const C = () => window.SABLOX_CORE, U = () => window.SBX_UI, AV = () => window.SABLOX_AV;
@@ -6,15 +6,15 @@
   const ID = 'mk-box';
   const ERR = {
     login: '로그인이 필요해요.', admin: '관리자 계정은 거래할 수 없어요.', nouser: '그런 친구가 없어요.', not_friend: '친구끼리만 거래할 수 있어요.',
-    robux_range: '로벅스는 0~5,000 사이로 적어 주세요.', too_many: '아이템은 5개까지, 경매는 3개까지 올릴 수 있어요.', empty: '주고받을 것을 골라 주세요.',
+    robux_range: '루비는 0~5,000 사이로 적어 주세요.', too_many: '아이템은 5개까지, 경매는 3개까지 올릴 수 있어요.', empty: '주고받을 것을 골라 주세요.',
     nothing_given: '내가 줄 것도 하나는 있어야 해요.', dup: '같은 아이템이 겹쳤어요.', not_yours: '내가 가진 아이템이 아니에요.', not_theirs: '친구가 가진 아이템이 아니에요.',
     too_many_pending: '보낸 제안이 너무 많아요. 몇 개를 취소해 주세요.', slow: '잠깐 쉬었다가 다시 해요.', gone: '이미 끝난 거래예요.', giver_missing: '상대가 그 아이템을 더 이상 갖고 있지 않아요.',
-    already_owned: '이미 가진 아이템이에요.', you_missing: '내가 그 아이템을 갖고 있지 않아요.', giver_has: '상대가 이미 그 아이템을 갖고 있어요.', giver_poor: '상대 로벅스가 부족해요.',
-    you_poor: '내 로벅스가 부족해요.', hours: '시간을 다시 골라 주세요.', price_range: '가격은 50~20,000 로벅스 사이예요.', ended: '이미 끝난 경매예요.', own: '내 경매에는 입찰할 수 없어요.',
-    already_leading: '이미 내가 가장 높은 입찰자예요.', poor: '로벅스가 부족해요.', has_bid: '입찰이 있어서 취소할 수 없어요.'
+    already_owned: '이미 가진 아이템이에요.', you_missing: '내가 그 아이템을 갖고 있지 않아요.', giver_has: '상대가 이미 그 아이템을 갖고 있어요.', giver_poor: '상대 루비가 부족해요.',
+    you_poor: '내 루비가 부족해요.', hours: '시간을 다시 골라 주세요.', price_range: '가격은 50~20,000 루비 사이예요.', ended: '이미 끝난 경매예요.', own: '내 경매에는 입찰할 수 없어요.',
+    already_leading: '이미 내가 가장 높은 입찰자예요.', poor: '루비가 부족해요.', has_bid: '입찰이 있어서 취소할 수 없어요.'
   };
-  const errText = r => r && r.indexOf('low:') === 0 ? '최소 R$ ' + Number(r.slice(4)).toLocaleString('ko-KR') + ' 이상으로 입찰해 주세요.' : (ERR[r] || '실패했어요: ' + r);
-  const R = n => 'R$ ' + Number(n || 0).toLocaleString('ko-KR');
+  const errText = r => r && r.indexOf('low:') === 0 ? '최소 ♦ ' + Number(r.slice(4)).toLocaleString('ko-KR') + ' 이상으로 입찰해 주세요.' : (ERR[r] || '실패했어요: ' + r);
+  const R = n => '♦ ' + Number(n || 0).toLocaleString('ko-KR');
   let tab = 'auc', timer = null, pendingN = 0, seen = new Set(), tradables = null;
 
   function info(id) {
@@ -27,7 +27,7 @@
   const sb = () => C().sb();
 
   function shell(body) {
-    const el = U().modal(ID, '<div style="display:flex;justify-content:space-between;align-items:center"><b>🏪 로벅스 거래소</b><button id="mk-x" style="' + U().GH + ';padding:6px 12px">닫기</button></div>' +
+    const el = U().modal(ID, '<div style="display:flex;justify-content:space-between;align-items:center"><b>🏪 루비 거래소</b><button id="mk-x" style="' + U().GH + ';padding:6px 12px">닫기</button></div>' +
       '<div style="display:flex;gap:6px">' + [['auc', '🔨 경매'], ['tr', '🤝 교환'], ['in', '📥 제안함' + (pendingN ? ' ' + pendingN : '')]].map(t => '<button data-t="' + t[0] + '" style="' + (tab === t[0] ? U().BTN : U().GH) + ';flex:1;padding:8px 4px">' + t[1] + '</button>').join('') + '</div>' +
       '<div style="font-size:12px;opacity:.75">경매 판매 수수료 10% · 교환은 친구끼리만 · 상점에서 산 아이템만 거래돼요</div><div id="mk-body">' + body + '</div>');
     $('mk-x').onclick = () => { clearInterval(timer); U().close(ID); };
@@ -89,8 +89,8 @@
       const [a, b] = await Promise.all([sb().rpc('my_tradables'), sb().rpc('friend_tradables', { p_username: u })]);
       const mine = a.data || [], theirs = b.data || [];
       const list = (arr, name) => arr.length ? '<div style="display:grid;gap:4px;max-height:150px;overflow:auto">' + arr.map(t => '<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-' + name + '="' + esc(t.item_id) + '"> ' + esc(info(t.item_id).icon + ' ' + info(t.item_id).name) + ' <span style="opacity:.6;font-size:12px">(' + t.price + ')</span></label>').join('') + '</div>' : '<div style="font-size:13px;opacity:.7">거래할 아이템이 없어요</div>';
-      $('tr-d').innerHTML = '<div style="display:grid;gap:8px"><b>내가 줄 것</b>' + list(mine, 'give') + '<input id="tr-gr" type="number" inputmode="numeric" min="0" max="5000" placeholder="내가 줄 로벅스 (0~5,000)" style="' + U().IN + '">' +
-        '<b>받고 싶은 것</b>' + list(theirs, 'want') + '<input id="tr-wr" type="number" inputmode="numeric" min="0" max="5000" placeholder="받을 로벅스 (0~5,000)" style="' + U().IN + '">' +
+      $('tr-d').innerHTML = '<div style="display:grid;gap:8px"><b>내가 줄 것</b>' + list(mine, 'give') + '<input id="tr-gr" type="number" inputmode="numeric" min="0" max="5000" placeholder="내가 줄 루비 (0~5,000)" style="' + U().IN + '">' +
+        '<b>받고 싶은 것</b>' + list(theirs, 'want') + '<input id="tr-wr" type="number" inputmode="numeric" min="0" max="5000" placeholder="받을 루비 (0~5,000)" style="' + U().IN + '">' +
         '<button id="tr-go" style="' + U().BTN + '">제안 보내기</button><p id="mk-m" class="msg"></p></div>';
       $('tr-go').onclick = async () => {
         const give = [...document.querySelectorAll('[data-give]:checked')].map(x => x.dataset.give), want = [...document.querySelectorAll('[data-want]:checked')].map(x => x.dataset.want);

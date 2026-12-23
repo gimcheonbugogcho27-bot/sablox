@@ -2027,7 +2027,7 @@ function offlineEarn() {
   setTimeout(() => {
     $('catchCard').innerHTML = `<div class="big">🌙</div><h2>다시 왔군요!</h2>
       <p style="font-size:15px">자리를 비운 <b>${fmtTime(away)}</b> 동안<br>동물들이 <b style="color:#fef08a;font-size:20px">${money(g)}</b> 를 벌었어요!</p>
-      <p style="font-size:12px;opacity:.8">최대 ${+(cap / 3600).toFixed(1)}시간까지 쌓여요${S.perk.offline ? '' : ' (💎 R$ 상점에서 24시간으로 늘릴 수 있어요)'}</p>
+      <p style="font-size:12px;opacity:.8">최대 ${+(cap / 3600).toFixed(1)}시간까지 쌓여요${S.perk.offline ? '' : ' (💎 루비 상점에서 24시간으로 늘릴 수 있어요)'}</p>
       <button class="btn g" id="offOk">받기!</button>`;
     $('ovInfo').classList.add('on');
     $('offOk').onclick = () => { $('ovInfo').classList.remove('on'); coinSfx(); };
@@ -2223,7 +2223,7 @@ function checkAch() {
 }
 
 /* =====================================================================
-   16. 창 (상점 · 기지 · 알 · 도감 · 퀘스트 · 메뉴 · R$)
+   16. 창 (상점 · 기지 · 알 · 도감 · 퀘스트 · 메뉴 · ♦)
    ===================================================================== */
 function anyPanel() { return !!document.querySelector('.ov.on'); }
 function closeAll() { document.querySelectorAll('.ov.on').forEach(o => o.classList.remove('on')); }
@@ -2294,7 +2294,7 @@ function renderShop() {
     h += `<div class="row"><div class="em">🏡</div><div class="tx"><b>기지 칸 ${cap}칸</b><small>동물 ${S.animals.length}/${cap} · 보관함 ${S.store.length}/${STORE_CAP}</small></div></div>`;
     if (S.slotUp < SLOT_MAX_UP) h += `<div class="row"><div class="em">➕</div><div class="tx"><b>기지 +2칸 (${S.slotUp + 1}/${SLOT_MAX_UP})</b><small>동물을 더 많이 두면 수입이 늘어요</small></div><button data-plot="1" class="${S.money >= slotUpPrice() ? '' : 'dis'}">${money(slotUpPrice())}</button></div>`;
     else h += '<p style="text-align:center">🏡 기지를 최대로 넓혔어요!</p>';
-    if (!S.perk.slots) h += '<div class="row"><div class="em">💎</div><div class="tx"><b>기지 +10칸</b><small>R$ 상점 영구 패스</small></div><button class="rb" data-gorb="1">R$ 보기</button></div>';
+    if (!S.perk.slots) h += '<div class="row"><div class="em">💎</div><div class="tx"><b>기지 +10칸</b><small>루비 상점 영구 패스</small></div><button class="rb" data-gorb="1">♦ 보기</button></div>';
   }
   $('shopBody').innerHTML = h;
   const q = s => $('shopBody').querySelectorAll(s);
@@ -2481,10 +2481,10 @@ function renderEgg() {
     const lock = e.a > S.bestArea;
     h += `<div class="row" style="${lock ? 'opacity:.5' : ''}"><div class="em">🥚</div><div class="tx"><b>${AREAS[e.a].em} ${e.n}</b><small>${ANIMALS[e.a].map(x => x.em).join('')}</small></div>${lock ? '<button class="dis">🔒</button>' : `<button data-egg="${e.id}" class="${S.money >= e.price ? '' : 'dis'}">${money(e.price)}</button>`}</div>`;
   });
-  h += '<h3>💎 특별한 알 (로벅스)</h3>';
+  h += '<h3>💎 특별한 알 (루비)</h3>';
   RBEGGS.forEach(e => {
     const own = S.eggs[e.id] || 0;
-    h += `<div class="row"><div class="em">${e.id === 'lucky' ? '🍀' : '🌈'}</div><div class="tx"><b>${e.n}</b><small>${e.t}${own ? ' · 보유 ' + own + '개' : ''}</small></div><div style="display:flex;flex-direction:column;gap:4px">${own ? `<button class="eq" data-open="${e.id}">열기</button>` : ''}<button class="rb" data-rbk="${e.id}">R$ ${e.rb}</button></div></div>`;
+    h += `<div class="row"><div class="em">${e.id === 'lucky' ? '🍀' : '🌈'}</div><div class="tx"><b>${e.n}</b><small>${e.t}${own ? ' · 보유 ' + own + '개' : ''}</small></div><div style="display:flex;flex-direction:column;gap:4px">${own ? `<button class="eq" data-open="${e.id}">열기</button>` : ''}<button class="rb" data-rbk="${e.id}">♦ ${e.rb}</button></div></div>`;
   });
   $('eggBody').innerHTML = h;
   const q = s => $('eggBody').querySelectorAll(s);
@@ -2612,7 +2612,7 @@ function renderMenu() {
   const canReb = S.bestArea >= REB_AREA + Math.min(S.reb, NA - REB_AREA - 1) && S.money >= rebCost();
   let h = `<div class="stats"><span>🐾 잡은 동물 ${fmtInt(S.caught)}</span><span>🥕 던진 횟수 ${fmtInt(S.throws)}</span><span>🎯 완벽 ${fmtInt(S.perfects)}</span><span>📏 최고 ${fmtInt(S.best)} 스터드</span><span>💵 총 수입 ${money(S.earned)}</span><span>💪 운동 ${fmtInt(S.reps)}회</span></div>`;
   h += `<h3>🌀 환생 (${S.reb}회)</h3>
-    <p style="font-size:13px;line-height:1.6;margin:0">돈·동물·레벨·먹이·철봉·기지 확장이 처음으로 돌아가요.<br>대신 <b>수입 +50%</b>, <b>철봉 경험치 +10%</b>, <b>행운 +10%</b>가 영원히 쌓여요! (도감·업적·로벅스 패스는 그대로)</p>
+    <p style="font-size:13px;line-height:1.6;margin:0">돈·동물·레벨·먹이·철봉·기지 확장이 처음으로 돌아가요.<br>대신 <b>수입 +50%</b>, <b>철봉 경험치 +10%</b>, <b>행운 +10%</b>가 영원히 쌓여요! (도감·업적·루비 패스는 그대로)</p>
     <div class="row"><div class="em">🌀</div><div class="tx"><b>다음 환생 조건</b><small>${AREAS[Math.min(NA - 1, REB_AREA + Math.min(S.reb, NA - REB_AREA - 1))].em} ${AREAS[Math.min(NA - 1, REB_AREA + Math.min(S.reb, NA - REB_AREA - 1))].n}까지 던지기 + ${money(rebCost())}</small></div><button id="doReb" class="${canReb ? 'red' : 'dis'}">환생</button></div>`;
   h += `<h3>⚙️ 설정</h3>
     <div class="row"><div class="em">🔊</div><div class="tx"><b>소리</b></div><button id="setSnd" class="eq">${S.set.sound ? '켜짐' : '꺼짐'}</button></div>
@@ -2698,16 +2698,16 @@ function confirmReb() {
   };
   $('rbN').onclick = () => $('ovInfo').classList.remove('on');
 }
-/* ---------- 로벅스 상점 ---------- */
+/* ---------- 루비 상점 ---------- */
 function renderRb() {
-  let h = `<p style="text-align:center;font-size:13px">내 로벅스 <b>${RBADMIN ? '∞' : 'R$ ' + fmtInt(RB)}</b> · ${inFrame ? '로벅스로만 살 수 있는 상품' : '사블록스에서 접속해야 살 수 있어요'}</p>`;
+  let h = `<p style="text-align:center;font-size:13px">내 루비 <b>${RBADMIN ? '∞' : '♦ ' + fmtInt(RB)}</b> · ${inFrame ? '루비로만 살 수 있는 상품' : '사블록스에서 접속해야 살 수 있어요'}</p>`;
   if (S.luckUntil > Date.now()) h += `<p style="text-align:center;color:#a7f3d0">🍀 행운 ×${S.luckMul} · ${fmtTime((S.luckUntil - Date.now()) / 1000)} 남음</p>`;
   let g = '';
   RBSHOP.forEach(it => {
     if (it.g !== g) { g = it.g; h += `<h3>${g}</h3>`; }
     const own = it.k === 'perk' && S.perk[it.id];
     const extra = it.k === 'egg' && S.eggs[it.id] ? ' · 보유 ' + S.eggs[it.id] : it.k === 'cash' ? ' (지금 ' + money(incomePerSec() * it.v) + ')' : '';
-    h += `<div class="row"><div class="tx"><b>${it.n}</b><small>${it.t}${extra}</small></div>${own ? '<button class="dis">보유</button>' : `<button class="rb" data-rbk="${it.id}">R$ ${it.rb}</button>`}</div>`;
+    h += `<div class="row"><div class="tx"><b>${it.n}</b><small>${it.t}${extra}</small></div>${own ? '<button class="dis">보유</button>' : `<button class="rb" data-rbk="${it.id}">♦ ${it.rb}</button>`}</div>`;
   });
   $('rbBody').innerHTML = h;
   $('rbBody').querySelectorAll('[data-rbk]').forEach(b => { b.onclick = () => rbBuy(b.dataset.rbk); });
@@ -2718,8 +2718,8 @@ function rbBuy(id) {
   const it = RBSHOP.find(x => x.id === id);
   if (!it) return;
   if (it.k === 'perk' && S.perk[it.id]) return;
-  if (!inFrame) return toast('로벅스 상품은 사블록스에서 접속해야 살 수 있어요');
-  if (!RBADMIN && !window.__sbxGrant && RB < it.rb) return toast('로벅스가 부족해요 (R$ ' + it.rb + ' 필요)');
+  if (!inFrame) return toast('루비 상품은 사블록스에서 접속해야 살 수 있어요');
+  if (!RBADMIN && !window.__sbxGrant && RB < it.rb) return toast('루비가 부족해요 (♦ ' + it.rb + ' 필요)');
   const rq = ++rbSeq;
   rbPend[rq] = { it, t: setTimeout(() => { if (rbPend[rq]) { delete rbPend[rq]; toast('응답이 없어요. 다시 시도해 주세요'); } }, 8000) };
   try { parent.postMessage({ type: 'sablox-spend', game: 'feedthrow', item: id, amount: it.rb, reqId: rq }, '*'); } catch (e) { toast('결제 실패'); }
@@ -2964,7 +2964,7 @@ function renderHelpers() {
     const own = (S.hown || {})[x.id], on = (S.helpers || []).includes(x.id);
     h += `<div class="row"><div class="em">${x.em}</div><div class="tx"><b>${x.n}</b><small>${x.d}</small></div>${own ? `<button class="${on ? 'red' : 'eq'}" data-hq="${x.id}">${on ? '빼기' : '데려가기'}</button>` : `<button data-hb="${x.id}" class="${S.money >= x.price ? '' : 'dis'}">${money(x.price)}</button>`}</div>`;
   });
-  if (!S.perk.helper3) h += '<div class="row"><div class="em">💎</div><div class="tx"><b>도우미 칸 +1</b><small>R$ 상점</small></div><button class="rb" data-gorb="1">R$ 보기</button></div>';
+  if (!S.perk.helper3) h += '<div class="row"><div class="em">💎</div><div class="tx"><b>도우미 칸 +1</b><small>루비 상점</small></div><button class="rb" data-gorb="1">♦ 보기</button></div>';
   return h;
 }
 function bindHelpers(root) {
@@ -4349,7 +4349,7 @@ function updateHud(force) {
   if (!force && hudT > 0) return;
   hudT = .15;
   const ips = incomePerSec();
-  $('money').innerHTML = '💵 ' + money(S.money) + `<small>+${money(ips)}/초 · 🏡 ${S.animals.length}/${slotCap()}${inFrame ? ' · 💎 R$ ' + (RBADMIN ? '∞' : fmtInt(RB)) : ''}</small>`;
+  $('money').innerHTML = '💵 ' + money(S.money) + `<small>+${money(ips)}/초 · 🏡 ${S.animals.length}/${slotCap()}${inFrame ? ' · 💎 ♦ ' + (RBADMIN ? '∞' : fmtInt(RB)) : ''}</small>`;
   const need = xpNeed(S.lvl);
   $('lvl').innerHTML = `💪 Lv.${fmtInt(S.lvl)} · ${fmtInt(throwPower())}~${fmtInt(throwPower() + 20)} 스터드<small>${BARS[S.bar].n} · 다음 레벨 ${fmtN(Math.max(0, need - S.xp))}XP · ${wxName()} ${WX.wind >= 0 ? '+' : ''}${WX.wind}</small><div class="xp"><i style="width:${clamp(S.xp / need * 100, 0, 100)}%"></i></div>`;
   const f = FOODS[S.food];
@@ -4419,7 +4419,7 @@ window.addEventListener('message', e => {
     if (!p) return;
     clearTimeout(p.t);
     delete rbPend[d.reqId];
-    if (!d.ok) return toast(d.error === 'not enough' ? '로벅스가 부족해요' : '결제 실패: ' + d.error);
+    if (!d.ok) return toast(d.error === 'not enough' ? '루비가 부족해요' : '결제 실패: ' + d.error);
     RB = d.balance | 0;
     if (d.admin) RBADMIN = true;
     rbApply(p.it);
@@ -4554,7 +4554,7 @@ function labSkip() {
   const c = S.lab.cur;
   if (!c) return;
   const p = labSkipPrice(c);
-  if (RB < p) return toast('💎 R$ 가 부족해요 (' + p + ' 필요)');
+  if (RB < p) return toast('💎 루비 가 부족해요 (' + p + ' 필요)');
   if (!inFrame) return toast('💎 플랫폼에서만 쓸 수 있어요');
   c.until = Date.now();
   labFinish();
@@ -4826,7 +4826,7 @@ const TIPS = [
   { k: 'dex', t: '한 지역의 도감을 모두 채우면 모든 수익이 영구적으로 5% 올라요.' },
   { k: 'dex', t: '도감을 채우면 보상을 받을 수 있어요. 도감 창에서 확인하세요.' },
   { k: 'egg', t: '알은 지역마다 달라요. 지금 가장 먼 지역의 알이 제일 좋은 동물을 줘요.' },
-  { k: 'egg', t: '무지개 알과 행운의 알은 R$ 상점이나 원정, 이벤트에서 얻어요.' },
+  { k: 'egg', t: '무지개 알과 행운의 알은 루비 상점이나 원정, 이벤트에서 얻어요.' },
   { k: 'reb', t: '환생하면 수입 +50%, 운동 +10%, 행운 +10%가 영구적으로 생겨요.' },
   { k: 'reb', t: '환생 직전에는 돈을 아끼지 말고 쓰는 게 좋아요. 어차피 처음으로 돌아가요.' },
   { k: 'lab', t: '🔬 연구소 연구는 꺼져 있어도 진행돼요. 접속을 끝내기 전에 하나 시작해 두세요.' },
@@ -4877,7 +4877,7 @@ function updateTips(dt) {
 /* =====================================================================
    55. 🗺️ 모험 수첩 — 공통 (저장 · 보너스 · 창)
    - 텃밭, 부엌, 주문, 경주, 사냥(거인·보물), 꾸미기, 숙련, 기록을 한 창에 모았어요
-   - 보상은 돈·별·재료·유물뿐이에요 (로벅스는 주지 않아요)
+   - 보상은 돈·별·재료·유물뿐이에요 (루비는 주지 않아요)
    ===================================================================== */
 const { CROPS, WILDING, RECIPES, BUFFN, CLIENTS, REPS, TRACKS, LEAGUES, GIANTS, RELICSETS, DECOS, MASTERY, ADVACH } = D.ADV;
 const CROP_MAP = {};
@@ -7039,7 +7039,7 @@ function updateWildlife(dt) {
 /* =====================================================================
    73. 🏘️ 동물 마을 — 공통 (저장 · 보너스 · 창)
    - 새총 퍼즐, 화석 발굴, 동물원, 아기 둥지를 한 창에 모았어요
-   - 보상은 게임 안의 돈·별·티켓·뼛가루뿐이에요 (로벅스는 주지 않아요)
+   - 보상은 게임 안의 돈·별·티켓·뼛가루뿐이에요 (루비는 주지 않아요)
    ===================================================================== */
 const ZOO_HALL_COST = [0, 40, 150, 400, 900, 2000];
 const ZOO_SLOT = 3;
@@ -8971,7 +8971,7 @@ function renderCup() {
   const c = S.aim.cup;
   let h = `<div class="stats"><span>🏆 최고 ${c.best}점</span><span>참가 ${c.played}번</span>${AIM.MEDALS.map(m => `<span>${m.em} ${c.medals[m.id] | 0}</span>`).join('')}</div>`;
   h += `<p style="font-size:13px;text-align:center;line-height:1.6">${CUP_N}번 던져요. 명당 명중 100~160점, 연속이면 한 번에 +15%, 완벽 +20점.<br>명당은 3개씩 나와요. 상은 하루에 한 번, 처음 메달을 딸 때 받아요.</p>`;
-  h += AIM.MEDALS.map(m => `<div class="row"><div class="em">${m.em}</div><div class="tx"><b>${m.n} · ${m.v}점</b><small>💵 수입 ${fmtTime(m.sec)}치 · 🧵 ${m.thread}${m.rb ? ' · 💎 R$ ' + m.rb : ''}</small></div></div>`).join('');
+  h += AIM.MEDALS.map(m => `<div class="row"><div class="em">${m.em}</div><div class="tx"><b>${m.n} · ${m.v}점</b><small>💵 수입 ${fmtTime(m.sec)}치 · 🧵 ${m.thread}${m.rb ? ' · 💎 ♦ ' + m.rb : ''}</small></div></div>`).join('');
   h += '<h3>오늘의 상대</h3>';
   h += cupRivals().sort((a, b) => b.score - a.score).map(r => `<div class="row"><div class="em">${r.em}</div><div class="tx"><b>${r.name}</b></div><b>${r.score}점</b></div>`).join('');
   h += `<button class="btn ${CUP.on ? 'r' : 'y'}" id="cupGo">${CUP.on ? '대회 그만하기' : c.day === today() ? '다시 도전 (오늘 상 받음)' : '대회 시작!'}</button>`;

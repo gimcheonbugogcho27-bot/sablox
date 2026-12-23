@@ -1940,7 +1940,7 @@ function playerDown() {
     setTimeout(() => revivePlayer('😇 자가 부활!'), 1500);
     return;
   }
-  // 부활 토큰 (로벅스)
+  // 부활 토큰 (루비)
   if (S.revives > 0) {
     $('downBox').style.display = 'flex';
     $('downTxt').innerHTML = `😇 부활 토큰 <b>${S.revives}</b>개 있어요`;
@@ -2984,7 +2984,7 @@ function claimMission(i) {
   S.gems += def.gem[m.tier];
   jingle();
   toast('💎 +' + def.gem[m.tier] + ' 보석!');
-  if (S.miss.list.every(x => x.claimed)) { S.gems += 25; award(2); toast('🎉 오늘 미션 모두 완료! 💎 +25 · R$ +2'); }
+  if (S.miss.list.every(x => x.claimed)) { S.gems += 25; award(2); toast('🎉 오늘 미션 모두 완료! 💎 +25 · ♦ +2'); }
   saveNow();
   renderLobby();
 }
@@ -3492,7 +3492,7 @@ const LOBBY_GROUPS = [
   { id: 'gear', n: '장비', em: '🔫', tabs: [['cls', '🧑 클래스'], ['arm', '🔫 무기고'], ['upg', '⬆️ 강화'], ['lab', '⚗️ 연구실'], ['work', '🔧 작업장'], ['pet', '🐶 펫']] },
   { id: 'town', n: '마을', em: '🏘️', tabs: [['base', '🏕️ 기지'], ['trap', '🪤 함정'], ['craft', '🍳 제작대'], ['vil', '🏘️ 마을']] },
   { id: 'goal', n: '도전', em: '🏅', tabs: [['miss', '📜 미션'], ['pass', '🎟️ 패스'], ['trial', '🎖 시련'], ['ach', '🏅 업적'], ['dex', '📖 도감']] },
-  { id: 'more', n: '더보기', em: '⚙️', tabs: [['stats', '📊 기록'], ['rank', '🏆 순위'], ['rb', '💎 R$ 상점'], ['set', '⚙️ 설정']] }
+  { id: 'more', n: '더보기', em: '⚙️', tabs: [['stats', '📊 기록'], ['rank', '🏆 순위'], ['rb', '💎 루비 상점'], ['set', '⚙️ 설정']] }
 ];
 const groupLast = {};
 function openGroup(id) {
@@ -3572,7 +3572,7 @@ function lobbyClass() {
     let btn;
     if (S.cls === c.id) btn = '<button class="eq">✅ 사용 중</button>';
     else if (own) btn = `<button data-cls="${c.id}">고르기</button>`;
-    else if (c.rb) btn = `<button class="rb" data-rbgo="c_${c.id}">R$ ${c.rb}</button>`;
+    else if (c.rb) btn = `<button class="rb" data-rbgo="c_${c.id}">♦ ${c.rb}</button>`;
     else btn = `<button data-buycls="${c.id}" class="${S.gems < c.gem ? 'dis' : ''}">💎 ${c.gem}</button>`;
     h += `<div class="row"><div class="em">${c.em}</div><div class="tx"><b>${esc(c.n)}</b><small>${esc(c.d)}<br>시작 무기: ${WMAP[c.start].em} ${esc(WMAP[c.start].n)}</small></div>${btn}</div>`;
   }
@@ -3584,7 +3584,7 @@ function lobbyArmory() {
   for (const w of WEAPONS) {
     const own = S.wepOwn[w.id];
     const sel = S.load === w.id || S.melee === w.id;
-    h += `<div class="ac ${own ? '' : 'lock'} ${armSel === w.id ? 'sel' : ''}" data-arm="${w.id}"><div class="e">${w.em}</div><b>${esc(w.n)}</b><small>${own ? '숙련 Lv.' + mastLv(w.id) : w.rb ? '💎R$ 전용' : '💎 ' + WGEM[w.tier]}</small>${sel ? '<span class="tag">✅</span>' : ''}</div>`;
+    h += `<div class="ac ${own ? '' : 'lock'} ${armSel === w.id ? 'sel' : ''}" data-arm="${w.id}"><div class="e">${w.em}</div><b>${esc(w.n)}</b><small>${own ? '숙련 Lv.' + mastLv(w.id) : w.rb ? '💎루비 전용' : '💎 ' + WGEM[w.tier]}</small>${sel ? '<span class="tag">✅</span>' : ''}</div>`;
   }
   h += '</div>';
   const w = WMAP[armSel];
@@ -3593,7 +3593,7 @@ function lobbyArmory() {
     h += `<div class="detail"><h3>${w.em} ${esc(w.n)} <span class="tier t${w.tier}">${'★'.repeat(w.tier + 1)}</span></h3>
       <div class="stats"><span>💥 ${w.dmg}${w.pellets > 1 ? '×' + w.pellets : ''}</span>${w.melee ? `<span>📏 ${w.melee}</span>` : `<span>🔫 ${w.mag}발</span><span>⏱️ ${(1 / w.rate).toFixed(1)}/초</span><span>📏 ${w.range}</span>`}</div>
       <p class="hint">숙련도: ${fmtInt(S.mastery[w.id] | 0)} 처치${mastNext(w.id) ? ' · 다음 레벨까지 ' + fmtInt(mastNext(w.id) - (S.mastery[w.id] | 0)) : ' · 최고!'}</p>`;
-    if (!own) h += w.rb ? `<button class="btn p" data-rbgo="w_${w.id}">💎 R$ 상점에서 사기</button>` : `<button class="btn y" data-unlock="${w.id}" ${S.gems < WGEM[w.tier] ? 'disabled style="opacity:.5"' : ''}>💎 ${WGEM[w.tier]} 해금</button>`;
+    if (!own) h += w.rb ? `<button class="btn p" data-rbgo="w_${w.id}">💎 루비 상점에서 사기</button>` : `<button class="btn y" data-unlock="${w.id}" ${S.gems < WGEM[w.tier] ? 'disabled style="opacity:.5"' : ''}>💎 ${WGEM[w.tier]} 해금</button>`;
     else if (w.melee) h += `<button class="btn ${S.melee === w.id ? '' : 'g'}" data-setmelee="${w.id}">${S.melee === w.id ? '✅ 근접 무기로 사용 중' : '근접 무기로 고르기'}</button>`;
     else h += `<button class="btn ${S.load === w.id ? '' : 'g'}" data-setload="${w.id}">${S.load === w.id ? '✅ 시작 무기로 사용 중' : '시작 무기로 고르기'}</button>`;
     if (own) {
@@ -3620,7 +3620,7 @@ function lobbyUpg() {
 }
 function lobbyMiss() {
   ensureMissions();
-  let h = '<p class="hint">매일 새로운 미션 3개! 모두 끝내면 💎 25 + R$ 2 보너스</p>';
+  let h = '<p class="hint">매일 새로운 미션 3개! 모두 끝내면 💎 25 + ♦ 2 보너스</p>';
   S.miss.list.forEach((m, i) => {
     const def = MISSIONS.find(x => x.k === m.k);
     const goal = def.goal[m.tier], done = m.p >= goal;
@@ -3751,16 +3751,16 @@ function requestRank() {
 }
 
 /* =====================================================================
-   27. 로벅스 상점
+   27. 루비 상점
    ===================================================================== */
 const rbPend = {};
 function lobbyRb() {
-  let h = `<div class="stats"><span>💎 내 로벅스: <b>R$ ${RBADMIN ? '∞ (관리자)' : fmtInt(RB)}</b></span><span>😇 부활 토큰 ${S.revives}개</span></div>`;
+  let h = `<div class="stats"><span>💎 내 루비: <b>♦ ${RBADMIN ? '∞ (관리자)' : fmtInt(RB)}</b></span><span>😇 부활 토큰 ${S.revives}개</span></div>`;
   let grp = '';
   for (const it of RBSHOP) {
     if (it.g !== grp) { grp = it.g; h += '<h3>' + grp + '</h3>'; }
     const owned = (it.k === 'pet' && S.petOwn[it.v]) || (it.k === 'perk' && S.rbp[it.id]) || (it.k === 'weapon' && S.wepOwn[it.v]) || (it.k === 'class' && S.clsOwn[it.v]);
-    h += `<div class="row"><div class="tx"><b>${esc(it.n)}</b><small>${esc(it.t)}</small></div>${owned ? '<button class="dis">✅ 보유</button>' : `<button class="rb" data-rb="${it.id}">R$ ${it.rb}</button>`}</div>`;
+    h += `<div class="row"><div class="tx"><b>${esc(it.n)}</b><small>${esc(it.t)}</small></div>${owned ? '<button class="dis">✅ 보유</button>' : `<button class="rb" data-rb="${it.id}">♦ ${it.rb}</button>`}</div>`;
   }
   return h;
 }
@@ -3768,7 +3768,7 @@ function rbBuy(id) {
   const it = RBSHOP.find(x => x.id === id);
   if (!it) return;
   if (!inFrame) { toast('사블록스에서만 살 수 있어요'); return; }
-  if (!RBADMIN && !window.__sbxGrant && RB < it.rb) { errSfx(); toast('로벅스가 부족해요'); return; }
+  if (!RBADMIN && !window.__sbxGrant && RB < it.rb) { errSfx(); toast('루비가 부족해요'); return; }
   const rq = 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   rbPend[rq] = { it, t: setTimeout(() => { delete rbPend[rq]; toast('응답이 없어요. 다시 해 봐요'); }, 12000) };
   try { parent.postMessage({ type: 'sablox-spend', game: 'zombie', item: id, amount: it.rb, reqId: rq }, '*'); } catch (e) { toast('결제 실패'); }
@@ -4023,7 +4023,7 @@ const WHEEL = [
   { n: '💎 100', k: 'gem', v: 100, w: 4, col: '#ef4444' },
   { n: '⭐ 경험치', k: 'xp', v: 300, w: 20, col: '#f97316' },
   { n: '🎨 위장', k: 'camo', v: 1, w: 8, col: '#14b8a6' },
-  { n: 'R$ 2', k: 'rb', v: 2, w: 2, col: '#8b5cf6' }
+  { n: '♦ 2', k: 'rb', v: 2, w: 2, col: '#8b5cf6' }
 ];
 let wheelAng = 0, wheelSpin = null;
 function openWheel() {
@@ -4271,7 +4271,7 @@ function lobbyPets() {
     const own = S.petOwn[p.id], lv = S.petLv[p.id] | 0, eq = S.pet === p.id;
     const upC = 80 * (lv + 1) * (lv + 1);
     let btn;
-    if (!own) btn = p.rb ? `<button class="rb" data-rb="p_${p.id}">R$ 400</button>` : `<button data-petbuy="${p.id}" class="${S.gems < p.gem ? 'dis' : ''}">💎 ${p.gem}</button>`;
+    if (!own) btn = p.rb ? `<button class="rb" data-rb="p_${p.id}">♦ 400</button>` : `<button data-petbuy="${p.id}" class="${S.gems < p.gem ? 'dis' : ''}">💎 ${p.gem}</button>`;
     else btn = `<button data-petEq="${p.id}" class="${eq ? 'eq' : ''}">${eq ? '✅ 함께' : '데려가기'}</button>${lv < 4 ? `<button data-petup="${p.id}" class="${S.gems < upC ? 'dis' : ''}">⬆️ 💎 ${upC}</button>` : '<button class="dis">MAX</button>'}`;
     h += `<div class="row"><div class="em">${p.em}</div><div class="tx"><b>${esc(p.n)}${own ? ' <small>Lv.' + (lv + 1) + '/5</small>' : ''}</b><small>${esc(p.d)}</small></div>${btn}</div>`;
   }
@@ -4457,7 +4457,7 @@ function lobbyChallenge() {
   const c = dailyChallenge();
   const M = MAPS.find(m => m.id === c.map), w = WMAP[c.wep];
   const done = S.chDone === c.day;
-  return `<div class="detail" style="margin-top:10px"><h3>🗓️ 오늘의 도전</h3><p class="hint">${M.em} ${esc(M.n)}에서 ${w.em} ${esc(w.n)}만 가지고 <b>${c.goal}웨이브</b> 버티기!<br>성공하면 💎 120 + R$ 3</p>
+  return `<div class="detail" style="margin-top:10px"><h3>🗓️ 오늘의 도전</h3><p class="hint">${M.em} ${esc(M.n)}에서 ${w.em} ${esc(w.n)}만 가지고 <b>${c.goal}웨이브</b> 버티기!<br>성공하면 💎 120 + ♦ 3</p>
     ${done ? '<button class="btn" disabled>✅ 오늘 도전 완료!</button>' : '<button class="btn p" id="chStart">🗓️ 도전하기</button>'}</div>
     <button class="btn" id="prStart">🎯 연습장 (무기 시험하기)</button>`;
 }
@@ -4483,7 +4483,7 @@ function challengeCheck() {
     S.gems += 120;
     award(3);
     bigJingle();
-    banner('🗓️ 도전 성공!', '#fde047', 3000, '💎 120 + R$ 3');
+    banner('🗓️ 도전 성공!', '#fde047', 3000, '💎 120 + ♦ 3');
     saveNow();
   }
 }
@@ -4595,7 +4595,7 @@ const TIPS = [
   '💡 엔지니어는 포탑을 5개까지 놓을 수 있어요',
   '💡 닌자의 순간이동 베기는 지나가는 길의 좀비를 모두 베어요',
   '💡 수류탄은 3웨이브마다 1개씩 보급돼요',
-  '💡 오늘의 도전을 깨면 💎 120 + R$ 3!',
+  '💡 오늘의 도전을 깨면 💎 120 + ♦ 3!',
   '💡 하루 한 번 🎡 행운의 룰렛을 무료로 돌릴 수 있어요',
   '💡 로비 ⚙️ 설정에서 코드를 입력해 봐요'
 ];
@@ -4739,7 +4739,7 @@ window.addEventListener('message', e => {
     if (!p) return;
     clearTimeout(p.t);
     delete rbPend[d.reqId];
-    if (!d.ok) return toast(d.error === 'not enough' ? '로벅스가 부족해요' : '결제 실패: ' + d.error);
+    if (!d.ok) return toast(d.error === 'not enough' ? '루비가 부족해요' : '결제 실패: ' + d.error);
     RB = d.balance | 0;
     if (d.admin) RBADMIN = true;
     rbApply(p.it);
@@ -5280,7 +5280,7 @@ function nextGoalHint() {
 /* =====================================================================
    40. 🔩 고철 · 통계 · 훈장
    - 고철은 좀비와 임무에서 나오는 로비 재료예요 (작업장 · 기지에서 써요)
-   - 훈장은 보석만 한 번씩 줘요 (로벅스는 주지 않아요)
+   - 훈장은 보석만 한 번씩 줘요 (루비는 주지 않아요)
    ===================================================================== */
 const { CARDS, CARD_RAR, GADGETS, SLOTS, PARTS, FACILITIES, EXPEDITIONS, OBJECTIVES, DEVICES, MEDALS, SYNERGIES } = D;
 const CARDMAP = {};

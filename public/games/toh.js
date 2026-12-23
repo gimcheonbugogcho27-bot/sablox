@@ -1,5 +1,5 @@
 /* =====================================================================
-   지옥의 탑 (Tower of Hell) — SABLOX
+   무지개 도전 탑 — SABLOX
    - 매 라운드 새로 만들어지는 탑을 시간 안에 꼭대기까지!
    - 체크포인트 없음 · 떨어지면 처음부터 (연습 모드는 구간마다 저장)
    - 구간 32종 · 탑 4종 + 훈련장 · 용암 추격 · 쉼터 제단 · 흐름 · 부적 · 펫 · 돌발 이벤트 · 도감 · 주간 도전
@@ -1125,7 +1125,7 @@ function checkAch() {
    12. 로비
    ===================================================================== */
 let lobbyTab = 'play';
-const TABS = [['play', '🎮 플레이'], ['tower', '🗼 탑'], ['adv', '🧭 모험'], ['hub', '🏟️ 광장'], ['craft', '🔧 공방'], ['pet', '🐾 동료'], ['codex', '📖 도감'], ['log', '📊 기록·보상'], ['shop', '🛒 상점'], ['upg', '💪 강화'], ['miss', '📋 미션'], ['ach', '🏅 업적'], ['rank', '🏆 순위'], ['rb', '💎 R$'], ['set', '⚙️ 설정']];
+const TABS = [['play', '🎮 플레이'], ['tower', '🗼 탑'], ['adv', '🧭 모험'], ['hub', '🏟️ 광장'], ['craft', '🔧 공방'], ['pet', '🐾 동료'], ['codex', '📖 도감'], ['log', '📊 기록·보상'], ['shop', '🛒 상점'], ['upg', '💪 강화'], ['miss', '📋 미션'], ['ach', '🏅 업적'], ['rank', '🏆 순위'], ['rb', '💎 ♦'], ['set', '⚙️ 설정']];
 function toLobby() {
   MT.on = false; MT.state = 'idle'; window.SBXIB_HOLD = false; resetInput(); resetFlow(); MT.bless = []; TUT.on = false; tutRender(); advCleanup(); $('kitChip').style.display = 'none'; clearBots(); clearEvent(); removeGhost(); vend = null; $('vendBox').style.display = 'none'; $('splitTxt').textContent = '';
   $('hud').style.display = 'none'; $('deathBox').style.display = 'none'; $('ovResult').classList.remove('on');
@@ -1140,7 +1140,7 @@ function toLobby() {
 function renderLobby() {
   $('lbCoins').textContent = '🪙 ' + fmtInt(S.coins);
   $('lbLvl').innerHTML = `⭐ Lv.${S.lvl} <span class="pbar" style="display:inline-block;width:60px;vertical-align:middle;margin:0 0 0 4px"><b style="width:${Math.floor(S.xp / xpNeed(S.lvl) * 100)}%"></b></span>`;
-  $('lbRb').textContent = '💎 R$ ' + (RBADMIN ? '∞' : fmtInt(RB));
+  $('lbRb').textContent = '💎 ♦ ' + (RBADMIN ? '∞' : fmtInt(RB));
   renderTabs();
   const body = $('lbBody');
   body.innerHTML = ({ hub: lobbyHub, adv: lobbyAdv, craft: lobbyCraft, tower: lobbyTower, pet: lobbyPet, codex: lobbyCodex, log: lobbyLog, play: lobbyPlay, shop: lobbyShop, upg: lobbyUpg, miss: lobbyMiss, ach: lobbyAch, rank: lobbyRank, rb: lobbyRb, set: lobbySet }[lobbyTab])();
@@ -1201,12 +1201,12 @@ function lobbySet() {
 }
 const rbPend = {};
 function lobbyRb() {
-  let h = `<div class="stats"><span>💎 내 로벅스: <b>R$ ${RBADMIN ? '∞ (관리자)' : fmtInt(RB)}</b></span><span>🔁 되돌리기 토큰 ${S.tokens}개</span></div>`;
+  let h = `<div class="stats"><span>💎 내 루비: <b>♦ ${RBADMIN ? '∞ (관리자)' : fmtInt(RB)}</b></span><span>🔁 되돌리기 토큰 ${S.tokens}개</span></div>`;
   let grp = '';
   for (const it of RBSHOP) {
     if (it.g !== grp) { grp = it.g; h += '<h3>' + grp + '</h3>'; }
     const owned = (it.k === 'perk' && S.rbp[it.id]) || (it.k === 'trail' && S.own.trail[it.v]) || (it.k === 'title' && S.own.title[it.v]);
-    h += `<div class="row"><div class="tx"><b>${esc(it.n)}</b><small>${esc(it.t)}</small></div>${owned ? '<button class="dis">✅ 보유</button>' : `<button class="rb" data-rb="${it.id}">R$ ${it.rb}</button>`}</div>`;
+    h += `<div class="row"><div class="tx"><b>${esc(it.n)}</b><small>${esc(it.t)}</small></div>${owned ? '<button class="dis">✅ 보유</button>' : `<button class="rb" data-rb="${it.id}">♦ ${it.rb}</button>`}</div>`;
   }
   return h;
 }
@@ -1214,7 +1214,7 @@ function rbBuy(id) {
   const it = RBSHOP.find(x => x.id === id);
   if (!it) return;
   if (!inFrame) { toast('사블록스에서만 살 수 있어요'); return; }
-  if (!RBADMIN && !window.__sbxGrant && RB < it.rb) { errSfx(); toast('로벅스가 부족해요'); return; }
+  if (!RBADMIN && !window.__sbxGrant && RB < it.rb) { errSfx(); toast('루비가 부족해요'); return; }
   const rq = 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   rbPend[rq] = { it, t: setTimeout(() => { delete rbPend[rq]; toast('응답이 없어요. 다시 해 봐요'); }, 12000) };
   try { parent.postMessage({ type: 'sablox-spend', game: 'toh', item: id, amount: it.rb, reqId: rq }, '*'); } catch (e) { toast('결제 실패'); }
@@ -4970,7 +4970,7 @@ function mergePlus(s, d) {
   /* 이미 여러 판 한 사람에게는 첫 등반 안내를 띄우지 않아요 */
   s.tut = d.tut || num(d.rounds) >= 3 ? 1 : 0;
 }
-/* 로벅스 보상은 종류마다 하루 한 번 (저장부터 하고 지급) */
+/* 루비 보상은 종류마다 하루 한 번 (저장부터 하고 지급) */
 function dailyRobux(key, n) {
   if (S.rbDay.day !== today()) S.rbDay = { day: today(), got: {} };
   if (S.rbDay.got[key]) return false;
@@ -5226,7 +5226,7 @@ window.addEventListener('message', e => {
   } else if (d.type === 'sablox-avatar') applyAvatar(d.avatar);
   else if (d.type === 'sablox-robux') {
     RB = d.balance | 0; if (d.admin) RBADMIN = true;
-    if ($('lobby').style.display !== 'none') { $('lbRb').textContent = '💎 R$ ' + (RBADMIN ? '∞' : fmtInt(RB)); if (lobbyTab === 'rb') renderLobby(); }
+    if ($('lobby').style.display !== 'none') { $('lbRb').textContent = '💎 ♦ ' + (RBADMIN ? '∞' : fmtInt(RB)); if (lobbyTab === 'rb') renderLobby(); }
   } else if (d.type === 'sablox-flush') saveNow();
   else if (d.type === 'sablox-respawn') { if (MT.on && !P.dead) die('fall'); }
   else if (d.type === 'sablox-grant') { window.__sbxGrant = true; try { rbBuy(d.item); } finally { window.__sbxGrant = false; } }
@@ -5234,7 +5234,7 @@ window.addEventListener('message', e => {
     const p = rbPend[d.reqId];
     if (!p) return;
     clearTimeout(p.t); delete rbPend[d.reqId];
-    if (!d.ok) return toast(d.error === 'not enough' ? '로벅스가 부족해요' : '결제 실패: ' + d.error);
+    if (!d.ok) return toast(d.error === 'not enough' ? '루비가 부족해요' : '결제 실패: ' + d.error);
     RB = d.balance | 0; if (d.admin) RBADMIN = true;
     rbApply(p.it);
   } else if (d.type === 'sablox-rank' && d.game === 'toh') {

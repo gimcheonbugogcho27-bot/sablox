@@ -1,5 +1,5 @@
 /* =====================================================================
-   99 Nights in the Forest — SABLOX 리메이크
+   Forest Survival Camp — SABLOX 리메이크
    - 99번의 밤을 버티는 숲 생존 게임
    - 모닥불 · 제작대 · 사슴 괴물 · 늑대/곰/컬트 · 아이 구출 · 클래스
    ===================================================================== */
@@ -2336,9 +2336,9 @@ function showLobby() {
   enterHub();
 }
 function renderLobby() {
-  const tabs = [['play', '🔥 시작'], ['cls', '🧑 클래스'], ['more', '📚 더보기'], ['rb', '💎 R$ 상점'], ['rank', '🏆 순위'], ['help', '❓ 방법']];
-  let h = `<div class="logo">🌲 99일의 밤 🌲</div><div class="sub">99 Nights in the Forest · 숲에서 99번의 밤을 버텨요</div>${xTitleHtml()}
-    <div class="stats"><span>🏅 최고 ${S.best}밤</span><span>🧒 구한 아이 ${S.kids}</span><span>💎 ${fmt(S.dia)}</span><span>🪶 토템 ${S.totems}</span>${inFrame ? `<span>💠 R$ ${RBADMIN ? '∞' : fmt(RB)}</span>` : ''}</div>
+  const tabs = [['play', '🔥 시작'], ['cls', '🧑 클래스'], ['more', '📚 더보기'], ['rb', '💎 루비 상점'], ['rank', '🏆 순위'], ['help', '❓ 방법']];
+  let h = `<div class="logo">🌲 숲속 생존 🌲</div><div class="sub">Forest Survival Camp · 숲에서 99번의 밤을 버텨요</div>${xTitleHtml()}
+    <div class="stats"><span>🏅 최고 ${S.best}밤</span><span>🧒 구한 아이 ${S.kids}</span><span>💎 ${fmt(S.dia)}</span><span>🪶 토템 ${S.totems}</span>${inFrame ? `<span>💠 ♦ ${RBADMIN ? '∞' : fmt(RB)}</span>` : ''}</div>
     <div class="tabs">${tabs.map(([k, n]) => `<button data-lt="${k}" class="${k === lobbyTab ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   if (lobbyTab === 'play') {
     const c = CLASSES.find(x => x.id === S.sel) || CLASSES[0];
@@ -2351,18 +2351,18 @@ function renderLobby() {
   } else if (lobbyTab === 'cls') {
     h += '<div class="grid">' + CLASSES.map(c => {
       const own = !!S.cls[c.id], on = S.sel === c.id;
-      const pr = own ? `<span class="pr ok">${on ? '선택됨' : '보유'}</span>` : c.rb ? `<span class="pr rb">R$ ${c.rb}</span>` : `<span class="pr">💎 ${c.dia}</span>`;
+      const pr = own ? `<span class="pr ok">${on ? '선택됨' : '보유'}</span>` : c.rb ? `<span class="pr rb">♦ ${c.rb}</span>` : `<span class="pr">💎 ${c.dia}</span>`;
       return `<div class="cls ${on ? 'on' : ''}" data-cls="${c.id}"><div class="e">${c.em}</div><b>${c.n}</b>${c.d}<br>${pr}</div>`;
     }).join('') + '</div><p style="text-align:center;font-size:12px;opacity:.8">💎 다이아는 밤을 버티거나 아이를 구하고, 금 상자에서 얻어요</p>';
   } else if (lobbyTab === 'more') {
     h += moreHtml();
   } else if (lobbyTab === 'rb') {
-    h += `<p style="text-align:center;font-size:12px;opacity:.85">${inFrame ? '로벅스로만 살 수 있는 상품이에요' : '사블록스에서 접속해야 살 수 있어요'}</p>`;
+    h += `<p style="text-align:center;font-size:12px;opacity:.85">${inFrame ? '루비로만 살 수 있는 상품이에요' : '사블록스에서 접속해야 살 수 있어요'}</p>`;
     let g = '';
     RBSHOP.forEach(it => {
       if (it.g !== g) { g = it.g; h += `<h3>${g}</h3>`; }
       const own = it.k === 'perk' && S.perk[it.id];
-      h += `<div class="row"><div class="tx"><b>${it.n}</b><small>${it.t}${it.k === 'totem' ? ' · 보유 ' + S.totems : ''}</small></div>${own ? '<button class="dis">보유</button>' : `<button class="rb" data-rb="${it.id}">R$ ${it.rb}</button>`}</div>`;
+      h += `<div class="row"><div class="tx"><b>${it.n}</b><small>${it.t}${it.k === 'totem' ? ' · 보유 ' + S.totems : ''}</small></div>${own ? '<button class="dis">보유</button>' : `<button class="rb" data-rb="${it.id}">♦ ${it.rb}</button>`}</div>`;
     });
   } else if (lobbyTab === 'rank') {
     h += '<div id="rankBody"><p style="text-align:center;opacity:.8">불러오는 중…</p></div>';
@@ -2408,7 +2408,7 @@ function requestRank() {
   try { parent.postMessage({ type: 'sablox-rank-request', game: 'forest99', name: user && user.name, stats: rankStats() }, '*'); } catch (e) { /* 무시 */ }
 }
 
-/* ---------------- 로벅스 결제 ---------------- */
+/* ---------------- 루비 결제 ---------------- */
 const rbPend = {};
 let rbSeq = 0;
 function rbBuy(id) {
@@ -2427,8 +2427,8 @@ function rbBuy(id) {
     };
     if (it.k === 'perk' && S.perk[it.id]) return;
   } else return;
-  if (!inFrame) return toast('로벅스 상품은 사블록스에서 접속해야 살 수 있어요');
-  if (!RBADMIN && !window.__sbxGrant && RB < price) return toast('로벅스가 부족해요 (R$ ' + price + ' 필요)');
+  if (!inFrame) return toast('루비 상품은 사블록스에서 접속해야 살 수 있어요');
+  if (!RBADMIN && !window.__sbxGrant && RB < price) return toast('루비가 부족해요 (♦ ' + price + ' 필요)');
   const rq = ++rbSeq;
   rbPend[rq] = { apply, t: setTimeout(() => { if (rbPend[rq]) { delete rbPend[rq]; toast('응답이 없어요. 다시 시도해 주세요'); } }, 8000) };
   try { parent.postMessage({ type: 'sablox-spend', game: 'forest99', item: id, amount: price, reqId: rq }, '*'); } catch (e) { toast('결제 실패'); }
@@ -2637,7 +2637,7 @@ window.addEventListener('message', e => {
     if (!p) return;
     clearTimeout(p.t);
     delete rbPend[d.reqId];
-    if (!d.ok) return toast(d.error === 'not enough' ? '로벅스가 부족해요' : '결제 실패: ' + d.error);
+    if (!d.ok) return toast(d.error === 'not enough' ? '루비가 부족해요' : '결제 실패: ' + d.error);
     RB = d.balance | 0;
     if (d.admin) RBADMIN = true;
     p.apply();

@@ -3,7 +3,7 @@
 <head><script src="/js/lite.js?v=1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>알을 훔쳐라</title>
+<title>알 지키기 대작전</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
 <style>
@@ -354,7 +354,7 @@ body.flying #btnLock { display: none; }
 <div id="title">
   <div class="tbox">
     <div class="eggs"><i style="--c:#c9d1d9"></i><i style="--c:#38bdf8"></i><i style="--c:#fbbf24"></i><i style="--c:#c084fc"></i><i style="--c:#ff3860"></i><i style="--c:#2ef2d6"></i><i style="--c:#fff3b0"></i></div>
-    <h1>STEAL AN EGG<small>알을 훔쳐라</small></h1>
+    <h1>EGG ADVENTURE<small>알 지키기 대작전</small></h1>
     <p>희귀한 알을 훔쳐 보스를 피해 로비까지 달려오세요! 친구들과 같은 세상에서 함께 놀아요.</p>
     <input id="nickIn" maxlength="16" placeholder="닉네임">
     <input id="roomIn0" maxlength="12" placeholder="반 코드 (선택, 예: 4-4)">
@@ -1504,7 +1504,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     // 입구 아치
     const arch = new T.Group();
     for (const x of [-14.5, 14.5]) { const p = new T.Mesh(M.geo.box, M.mat('#ffcf3a', { r: 0.4 })); p.scale.set(1.6, 10, 1.6); p.position.set(x, 5, 0); p.castShadow = true; arch.add(p); }
-    const sign = M.signPlane('STEAL AN EGG\n알을 훔쳐라!', 30, 5.5, '#ff5a3c', '#fff6c8', 82); sign.position.set(0, 10.5, 0); sign.rotation.y = Math.PI; arch.add(sign);
+    const sign = M.signPlane('EGG ADVENTURE\n알 지키기 대작전!', 30, 5.5, '#ff5a3c', '#fff6c8', 82); sign.position.set(0, 10.5, 0); sign.rotation.y = Math.PI; arch.add(sign);
     const sign2 = sign.clone(); sign2.rotation.y = 0; sign2.position.z = 0.05; arch.add(sign2);
     scene.add(arch);
     // 랭킹 보드
@@ -2583,7 +2583,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     open('상점', '', 'shop');
     const render = () => {
       S = G.S();
-      let h = `<div class="tabs"><button data-t="trait" class="${tab === 'trait' ? 'on' : ''}">변이 (알·펫에 바르기)</button><button data-t="trail" class="${tab === 'trail' ? 'on' : ''}">트레일</button><button data-t="rb" class="${tab === 'rb' ? 'on' : ''}" style="background:#6d28d9;color:#fff">💎 R$</button></div>${money()}`;
+      let h = `<div class="tabs"><button data-t="trait" class="${tab === 'trait' ? 'on' : ''}">변이 (알·펫에 바르기)</button><button data-t="trail" class="${tab === 'trail' ? 'on' : ''}">트레일</button><button data-t="rb" class="${tab === 'rb' ? 'on' : ''}" style="background:#6d28d9;color:#fff">💎 ♦</button></div>${money()}`;
       if (tab === 'trait') {
         h += `<p class="hint">구매한 변이는 <b>펫</b> 버튼에서 펫에 바를 수 있어요. 한 마리에 최대 3개, 배수는 곱해져요.<br><b>최종 수익 = 기본 수익 × 변이 배수 × 크기 배수</b></p><div class="grid">`;
         G.TRAITS.forEach((T, i) => {
@@ -2592,9 +2592,9 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
           h += `<div class="card"><div class="orb" style="background:${bg}"></div><b>${esc(T.n)}</b><small>수익 ×${T.m}</small><small>보유 ${S.inv[i]}개</small><button class="buy" data-i="${i}" ${S.money < T.cost ? 'disabled' : ''}>$${G.fmt(T.cost)}</button></div>`;
         });
       } else if (tab === 'rb') {
-        h += `<div class="wallet" style="color:#c4b5fd">내 로벅스 <b>${G.RBADMIN ? '∞' : 'R$ ' + G.fmt(G.RB)}</b></div><p class="hint">로벅스는 사블록스 로비에서 확인해요. 영구 혜택은 한 번만 사면 계속돼요.</p>`;
+        h += `<div class="wallet" style="color:#c4b5fd">내 루비 <b>${G.RBADMIN ? '∞' : '♦ ' + G.fmt(G.RB)}</b></div><p class="hint">루비는 사블록스 로비에서 확인해요. 영구 혜택은 한 번만 사면 계속돼요.</p>`;
         let gname = '';
-        G.rbItems().forEach(it => { if (it.g !== gname) { gname = it.g; h += `<p class="hint" style="margin:10px 0 2px;font-weight:bold;color:#c4b5fd">${gname}</p>`; } h += `<div class="penRow"><span><b>${esc(it.n)}</b><br><small>${esc(it.t)}</small></span>${it.own ? '<button class="buy" disabled>보유</button>' : `<button class="buy rbb" data-k="${it.k}" style="background:#8b5cf6;color:#fff">R$ ${G.fmt(it.pr)}</button>`}</div>`; });
+        G.rbItems().forEach(it => { if (it.g !== gname) { gname = it.g; h += `<p class="hint" style="margin:10px 0 2px;font-weight:bold;color:#c4b5fd">${gname}</p>`; } h += `<div class="penRow"><span><b>${esc(it.n)}</b><br><small>${esc(it.t)}</small></span>${it.own ? '<button class="buy" disabled>보유</button>' : `<button class="buy rbb" data-k="${it.k}" style="background:#8b5cf6;color:#fff">♦ ${G.fmt(it.pr)}</button>`}</div>`; });
         h += '<div>';
       } else {
         h += `<p class="hint">트레일은 달릴 때 뒤에 남는 빛이에요. 이동 속도 보너스도 있어요.</p><div class="grid">`;
@@ -3821,7 +3821,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
 
   // ---------- 상점/퓨즈/판매 동작 (UI에서 호출) ----------
 
-  // ---------- 로벅스(R$) 전용 상점 ----------
+  // ---------- 루비(♦) 전용 상점 ----------
   G.RB = 0; G.RBADMIN = false;
   const rbPend = {}; let rbSeq = 0;
   G.rbItems = () => {
@@ -3840,8 +3840,8 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
   };
   G.rbBuy = (k, cb) => {
     const it = G.rbItems().find(x => x.k === k); if (!it || it.own) return;
-    if (window.parent === window) return G.ui.toast('로벅스 상품은 사블록스에서 접속해야 살 수 있어요', '#ff5a6a');
-    if (!G.RBADMIN && !window.__sbxGrant && G.RB < it.pr) { G.sfx('no'); return G.ui.toast('로벅스가 부족해요 (R$ ' + G.fmt(it.pr) + ')', '#ff5a6a'); }
+    if (window.parent === window) return G.ui.toast('루비 상품은 사블록스에서 접속해야 살 수 있어요', '#ff5a6a');
+    if (!G.RBADMIN && !window.__sbxGrant && G.RB < it.pr) { G.sfx('no'); return G.ui.toast('루비가 부족해요 (♦ ' + G.fmt(it.pr) + ')', '#ff5a6a'); }
     const id = ++rbSeq; rbPend[id] = { it, cb, t: setTimeout(() => { if (rbPend[id]) { delete rbPend[id]; G.ui.toast('응답이 없어요. 다시 시도해 주세요', '#ff5a6a'); } }, 8000) };
     try { window.parent.postMessage({ type: 'sablox-spend', game: 'egg', item: k, amount: it.pr, reqId: id }, '*'); } catch (e) { G.ui.toast('결제 실패', '#ff5a6a'); }
   };
@@ -3856,7 +3856,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     else if (d.type === 'sablox-grant') { window.__sbxGrant = true; try { G.rbBuy(d.item); } finally { window.__sbxGrant = false; } }
     else if (d.type === 'sablox-spend-result') {
       const p = rbPend[d.reqId]; if (!p) return; clearTimeout(p.t); delete rbPend[d.reqId];
-      if (!d.ok) { G.ui.toast(d.error === 'not enough' ? '로벅스가 부족해요' : '결제 실패: ' + d.error, '#ff5a6a'); return; }
+      if (!d.ok) { G.ui.toast(d.error === 'not enough' ? '루비가 부족해요' : '결제 실패: ' + d.error, '#ff5a6a'); return; }
       G.RB = d.balance | 0; if (d.admin) G.RBADMIN = true; p.it.ap(); G.sfx('buy'); G.ui.toast('💎 구매 완료! ' + p.it.n, '#c4b5fd'); G.saveNow(); if (p.cb) p.cb();
     }
   });

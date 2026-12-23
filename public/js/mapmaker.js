@@ -59,7 +59,7 @@
       const r = await C().sb().rpc('map_finish', { p_id: m.id, p_ms: ms });
       const g = r.data || 0;
       let best = 0; try { best = Number(localStorage.getItem('sablox_best_' + m.id)) || 0; if (!best || ms < best) localStorage.setItem('sablox_best_' + m.id, String(ms)); } catch (e) { /* 무시 */ }
-      U().toast((best && ms < best ? '🏅 내 최고 기록! ' + (ms / 1000).toFixed(1) + '초 · ' : '') + (g > 0 ? '🎉 클리어! R$ ' + g + '을 받았어요' : '🎉 클리어!'));
+      U().toast((best && ms < best ? '🏅 내 최고 기록! ' + (ms / 1000).toFixed(1) + '초 · ' : '') + (g > 0 ? '🎉 클리어! ♦ ' + g + '을 받았어요' : '🎉 클리어!'));
       if (g > 0 && C().setBalance) { try { C().setBalance(); } catch (e) { /* 무시 */ } }
       setTimeout(() => { close(); home(sort); }, 1800);
     });

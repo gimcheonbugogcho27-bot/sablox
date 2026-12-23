@@ -17,7 +17,7 @@ async function open(page, admin) {
 }
 const rail = (page, key) => page.locator('#sbx-rail button[data-key="' + key + '"]');
 
-test('홈: 로고, 소식, 로벅스, 테마 버튼', async ({ page }) => {
+test('홈: 로고, 소식, 루비, 테마 버튼', async ({ page }) => {
   const errors = await open(page, false);
   await expect(page.locator('#sbx-home-news')).toContainText('테스트 소식');
   await expect(page.locator('#sbx-home-robux')).toHaveText('100');

@@ -55,7 +55,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0f172a;color:#fff;fon
 #toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:#0f172af0;border:2px solid #ffffff44;border-radius:12px;padding:8px 16px;font-weight:800;z-index:99;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90vw;text-align:center}
 </style></head><body>
 <div id="app">
- <div id="hud"><span id="phase" style="display:none">준비</span><span id="theme">주제를 기다리는 중…</span><span id="timer">--</span><button id="btnUp" style="display:none;background:#16a34a;font-weight:900">📤 올리기</button><button id="btnTime" style="display:none;font-size:12px">⏱️ 로벅스로 시간추가 +1분 · 15R$</button><span id="pc">👥 1</span><button id="btnAdm" title="관리자 패널" style="display:none">🛡️</button><button id="btnMenu" title="메뉴">☰</button></div>
+ <div id="hud"><span id="phase" style="display:none">준비</span><span id="theme">주제를 기다리는 중…</span><span id="timer">--</span><button id="btnUp" style="display:none;background:#16a34a;font-weight:900">📤 올리기</button><button id="btnTime" style="display:none;font-size:12px">⏱️ 루비로 시간추가 +1분 · 15♦</button><span id="pc">👥 1</span><button id="btnAdm" title="관리자 패널" style="display:none">🛡️</button><button id="btnMenu" title="메뉴">☰</button></div>
  <div id="main">
   <div id="tools"></div>
   <div id="view"><canvas id="cv" width="800" height="600"></canvas><canvas id="ov" width="800" height="600"></canvas></div>
@@ -564,7 +564,7 @@ $('btnUp').onclick=()=>{if(cur.ph!=='draw')return;if(!inked){toast('먼저 그�
 function palSw(k){const c=PALS[k];return c?'<div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:4px">'+c.map(x=>'<i style="width:14px;height:14px;border-radius:4px;background:'+x+';border:1px solid #0005;display:inline-block"></i>').join('')+'</div>':''}
 function rbBuy(k){if(!SHOP[k]||!inFrame)return;const id='r'+Date.now()+Math.random();pendBuy={id,k};post({type:'sablox-spend',game:'speeddraw',item:k,amount:SHOP[k][2],reqId:id})}
 function onSpend(d){if(!pendBuy||d.reqId!==pendBuy.id)return;const pb=pendBuy,k=pb.k;pendBuy=null;
-  if(!d.ok){toast('로벅스가 부족하거나 결제에 실패했어요','#f87171');return}
+  if(!d.ok){toast('루비가 부족하거나 결제에 실패했어요','#f87171');return}
   if(k==='time'){doAddTime(pb.r);return}
   if(k==='theme'){if(pb.r>cur.r||(pb.r===cur.r&&cur.ph==='lob'))applyTheme(pb.r,pb.t);else toast('시간이 지나 다음 라운드로 미뤄졌어요');return}
   if(k==='coins1000'){S.coins+=1000}else S.owned[k]=1;save();buildPal();toast('✅ '+SHOP[k][0]+' 적용!','#4ade80');if(menuOpen)renderMenu()}
@@ -576,9 +576,9 @@ function renderMenu(){
   const m=$('mbody');
   if(mtab==='theme'){
     const md=modeOf(S.mode),mine=custom[SL(nextTarget())]&&custom[SL(nextTarget())][ME.id];
-    m.innerHTML='<b>✍️ 다음 라운드 주제 정하기</b><div class="sub" style="text-align:left;margin:4px 0">'+(md.priv||ME.admin?'비공개 방(또는 관리자)에서는 <b>무료</b>예요!':'공개 서버에서는 <b>R$ 35</b>가 들어요. (비공개 방에서는 무료)')+'<br>모두가 다음 라운드에 이 주제로 그려요. 여러 명이 정하면 한 명의 주제가 뽑혀요. 20자 이하, 바르고 고운 말만 써요.</div>'+
+    m.innerHTML='<b>✍️ 다음 라운드 주제 정하기</b><div class="sub" style="text-align:left;margin:4px 0">'+(md.priv||ME.admin?'비공개 방(또는 관리자)에서는 <b>무료</b>예요!':'공개 서버에서는 <b>♦ 35</b>가 들어요. (비공개 방에서는 무료)')+'<br>모두가 다음 라운드에 이 주제로 그려요. 여러 명이 정하면 한 명의 주제가 뽑혀요. 20자 이하, 바르고 고운 말만 써요.</div>'+
       (customOf(nextTarget())?'<div class="row"><span>예약된 다음 주제</span><b>'+customOf(nextTarget())+'</b></div>':'')+
-      '<input id="thIn" maxlength="20" placeholder="예) 우리 학교 급식" style="width:100%;padding:11px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff;font-size:15px;margin-top:8px"><button class="btn g" id="thGo" style="width:100%;margin:8px 0 0" '+(mine?'disabled':'')+'>'+(mine?'이번 라운드는 이미 정했어요':(md.priv||ME.admin||!inFrame?'다음 주제로 정하기 (무료)':'다음 주제로 정하기 (R$ 35)'))+'</button>';
+      '<input id="thIn" maxlength="20" placeholder="예) 우리 학교 급식" style="width:100%;padding:11px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff;font-size:15px;margin-top:8px"><button class="btn g" id="thGo" style="width:100%;margin:8px 0 0" '+(mine?'disabled':'')+'>'+(mine?'이번 라운드는 이미 정했어요':(md.priv||ME.admin||!inFrame?'다음 주제로 정하기 (무료)':'다음 주제로 정하기 (♦ 35)'))+'</button>';
     $('thGo').onclick=()=>reserveTheme($('thIn').value);
   }else if(mtab==='rank'){
     m.innerHTML='<div class="sub">순위를 불러오는 중…</div>';fetchRank();
@@ -595,7 +595,7 @@ function renderMenu(){
     pv.querySelector('#pcGo').onclick=()=>{const v=pv.querySelector('#pcIn').value.trim().toLowerCase();if(/^p[360][a-z0-9]{4}$/.test(v))goRoom(v);else toast('코드를 다시 확인해 주세요 (예: P3AB12)','#f87171')};
     m.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;save();announceRoom();lastPhaseKey='';peers=[];toast('서버를 옮겼어요: '+modeOf(S.mode).n);renderMenu()});
   }else if(mtab==='shop'){
-    m.innerHTML='<div>내 코인 🪙 '+S.coins.toLocaleString('ko-KR')+'</div>'+Object.keys(SHOP).map(k=>{const [n,d,p]=SHOP[k],own=k!=='coins1000'&&has(k);return '<div class="row"><span><b>'+n+'</b><br><small>'+d+'</small>'+palSw(k)+'</span><button class="btn y" data-b="'+k+'" '+(own?'disabled':'')+'>'+(own?'보유 중':'R$ '+p)+'</button></div>'}).join('')+'<div class="sub" style="margin-top:6px">로벅스(R$)로 구매해요. 관리자는 모두 열려 있어요.</div>';
+    m.innerHTML='<div>내 코인 🪙 '+S.coins.toLocaleString('ko-KR')+'</div>'+Object.keys(SHOP).map(k=>{const [n,d,p]=SHOP[k],own=k!=='coins1000'&&has(k);return '<div class="row"><span><b>'+n+'</b><br><small>'+d+'</small>'+palSw(k)+'</span><button class="btn y" data-b="'+k+'" '+(own?'disabled':'')+'>'+(own?'보유 중':'♦ '+p)+'</button></div>'}).join('')+'<div class="sub" style="margin-top:6px">루비(♦)로 구매해요. 관리자는 모두 열려 있어요.</div>';
     m.querySelectorAll('button[data-b]').forEach(b=>b.onclick=()=>rbBuy(b.dataset.b));
   }else if(mtab==='me'){
     m.innerHTML='<div class="row"><span>등급</span><b>'+tierOf(S.stars)+'</b></div><div class="row"><span>누적 별</span><b>⭐ '+S.stars+'</b></div><div class="row"><span>참여한 라운드</span><b>'+S.played+'</b></div><div class="row"><span>1위 횟수</span><b>🥇 '+S.wins+'</b></div><div class="row"><span>최고 평균 별점</span><b>'+(S.bestAvg?S.bestAvg.toFixed(2):'-')+'</b></div><div class="row"><span>코인</span><b>🪙 '+S.coins+'</b></div><div class="sub" style="margin-top:6px">등급: '+TIERS.map(t=>t[0]+'('+t[1]+')').join(' → ')+'</div>';

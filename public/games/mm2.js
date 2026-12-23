@@ -1,5 +1,5 @@
 /* ============================================================
-   🔪 머더 미스터리 — 설정 / 데이터 / 저장 / 사운드
+   🔪 숨은 범인 찾기 — 설정 / 데이터 / 저장 / 사운드
    ============================================================ */
 'use strict';
 const T = THREE;
@@ -42,8 +42,8 @@ const MAPS = [
 
 // ---------- 게임 모드 ----------
 const MODES = [
-  { id: 'classic', n: '클래식', w: 70, mu: 1, sh: 1, time: 150, spd: 1, desc: '살인자 1 · 보안관 1' },
-  { id: 'double', n: '더블 살인자', w: 15, mu: 2, sh: 2, time: 170, spd: 1, desc: '살인자 2 · 보안관 2' },
+  { id: 'classic', n: '클래식', w: 70, mu: 1, sh: 1, time: 150, spd: 1, desc: '술래 1 · 보안관 1' },
+  { id: 'double', n: '더블 술래', w: 15, mu: 2, sh: 2, time: 170, spd: 1, desc: '술래 2 · 보안관 2' },
   { id: 'rush', n: '속도전', w: 15, mu: 1, sh: 1, time: 110, spd: 1.35, desc: '모두 빠르게! 시간도 짧아요' }
 ];
 
@@ -62,7 +62,7 @@ const QUEST_POOL = [
   { id: 'kill5', t: '5명 처치하기', k: 'kills', n: 5, r: 90 },
   { id: 'round5', t: '5라운드 플레이', k: 'rounds', n: 5, r: 50 },
   { id: 'surv3', t: '시민으로 3번 생존', k: 'survive', n: 3, r: 70 },
-  { id: 'sheriff2', t: '보안관으로 살인자 2번 잡기', k: 'hero', n: 2, r: 120 },
+  { id: 'sheriff2', t: '보안관으로 술래 2번 잡기', k: 'hero', n: 2, r: 120 },
   { id: 'power6', t: '파워업 6개 먹기', k: 'power', n: 6, r: 60 }
 ];
 const ACHIEVEMENTS = [
@@ -71,7 +71,7 @@ const ACHIEVEMENTS = [
   { id: 'a_win50', t: '50승 달성', test: s => s.wins >= 50, r: 400 },
   { id: 'a_kill20', t: '20명 처치', test: s => s.kills >= 20, r: 120 },
   { id: 'a_kill100', t: '100명 처치', test: s => s.kills >= 100, r: 500 },
-  { id: 'a_hero', t: '영웅 (보안관으로 살인자 처치 5회)', test: s => s.heroKills >= 5, r: 200 },
+  { id: 'a_hero', t: '영웅 (보안관으로 술래 처치 5회)', test: s => s.heroKills >= 5, r: 200 },
   { id: 'a_round50', t: '50라운드 플레이', test: s => s.rounds >= 50, r: 150 },
   { id: 'a_lvl10', t: '레벨 10 도달', test: s => levelOf(s.xp).lvl >= 10, r: 250 }
 ];
@@ -366,13 +366,13 @@ const TITLES = [
   { n: '부자', cond: '누적 코인 5,000', test: s => s.totalCoins >= 5000 },
   { n: '추적자', cond: '처치 30', test: s => s.kills >= 30 },
   { n: '학살자', cond: '처치 200', test: s => s.kills >= 200 },
-  { n: '정의의 총잡이', cond: '살인자 처치 10', test: s => s.heroKills >= 10 },
+  { n: '정의의 총잡이', cond: '술래 처치 10', test: s => s.heroKills >= 10 },
   { n: '명사수', cond: '총 발사 맞히기 25', test: s => s.shots >= 25 },
   { n: '칼잡이', cond: '찌르기 50', test: s => s.stabs >= 50 },
   { n: '투척의 달인', cond: '던진 칼 적중 20', test: s => s.throwHits >= 20 },
   { n: '연승왕', cond: '5연승', test: s => s.bestStreak >= 5 },
   { n: '불패', cond: '10연승', test: s => s.bestStreak >= 10 },
-  { n: '살인마', cond: '살인자로 20승', test: s => s.roleStats.mu.w >= 20 },
+  { n: '살인마', cond: '술래로 20승', test: s => s.roleStats.mu.w >= 20 },
   { n: '보안관', cond: '보안관으로 15승', test: s => s.roleStats.sh.w >= 15 },
   { n: '생존왕', cond: '시민으로 30승', test: s => s.roleStats.in.w >= 30 },
   { n: '고수', cond: '레벨 10', test: s => levelOf(s.xp).lvl >= 10 },
@@ -463,7 +463,7 @@ const PERKS = [
   },
   {
     id: 'instinct', e: '👁️', n: '육감',
-    desc: lv => '살인자가 ' + (6 + lv * 1.5) + 'm 안이면 경고',
+    desc: lv => '술래가 ' + (6 + lv * 1.5) + 'm 안이면 경고',
     cost: lv => 450 + lv * 500
   },
   {
@@ -611,7 +611,7 @@ QUEST_POOL.push(
   { id: 'kill10', t: '10명 처치하기', k: 'kills', n: 10, r: 170 },
   { id: 'round10', t: '10라운드 플레이', k: 'rounds', n: 10, r: 100 },
   { id: 'surv6', t: '시민으로 6번 생존', k: 'survive', n: 6, r: 130 },
-  { id: 'hero4', t: '살인자 4번 처치', k: 'hero', n: 4, r: 220 },
+  { id: 'hero4', t: '술래 4번 처치', k: 'hero', n: 4, r: 220 },
   { id: 'power12', t: '파워업 12개 먹기', k: 'power', n: 12, r: 110 },
   { id: 'emote8', t: '이모트 8번 쓰기', k: 'emote', n: 8, r: 50 },
   { id: 'stab6', t: '찌르기 6번 성공', k: 'stab', n: 6, r: 80 },
@@ -632,7 +632,7 @@ ACHIEVEMENTS.push(
   { id: 'a_throw30', t: '던진 칼 30회 적중', test: s => s.throwHits >= 30, r: 350 },
   { id: 'a_coins2k', t: '누적 코인 2,000', test: s => s.totalCoins >= 2000, r: 250 },
   { id: 'a_coins20k', t: '누적 코인 20,000', test: s => s.totalCoins >= 20000, r: 1200 },
-  { id: 'a_mu10', t: '살인자로 10승', test: s => s.roleStats.mu.w >= 10, r: 300 },
+  { id: 'a_mu10', t: '술래로 10승', test: s => s.roleStats.mu.w >= 10, r: 300 },
   { id: 'a_sh10', t: '보안관으로 10승', test: s => s.roleStats.sh.w >= 10, r: 300 },
   { id: 'a_in20', t: '시민으로 20승', test: s => s.roleStats.in.w >= 20, r: 300 },
   { id: 'a_perk5', t: '퍽 하나 최대 강화', test: s => PERKS.some(p => (s.perks[p.id] | 0) >= PERK_MAX), r: 400 },
@@ -1609,7 +1609,7 @@ function updatePet(p, dt, t) {
   g.visible = p.alive;
 }
 
-// ---------- 손에 든 무기 (살인자: 칼 / 총 가진 사람: 총) ----------
+// ---------- 손에 든 무기 (술래: 칼 / 총 가진 사람: 총) ----------
 function applyWeapon(p) {
   disposeGroup(p.weaponG);
   p.weaponG = null;
@@ -1908,7 +1908,7 @@ function newRound() {
   refreshRoleUi();
   const r = me.role;
   const intro = modeIntroText();
-  SBX.banner((r === 'mu' ? '🔪 당신은 <span style="color:#f87171">살인자</span>!' : r === 'sh' ? '🔫 당신은 <span style="color:#60a5fa">보안관</span>!' : '😇 당신은 <span style="color:#86efac">시민</span>')
+  SBX.banner((r === 'mu' ? '🔪 당신은 <span style="color:#f87171">술래</span>!' : r === 'sh' ? '🔫 당신은 <span style="color:#60a5fa">보안관</span>!' : '😇 당신은 <span style="color:#86efac">시민</span>')
     + '<br><small style="font-size:14px">' + MAPS[mapIndex].n + ' · ' + curMode.n + '</small>'
     + (intro ? '<br><small style="font-size:12px;opacity:.85">' + intro + '</small>' : ''), 3800);
   Snd.power();
@@ -2153,14 +2153,14 @@ function updateProjectiles(dt) {
    ============================================================ */
 MODES.length = 0;
 MODES.push(
-  { id: 'classic', n: '클래식', w: 40, mu: 1, sh: 1, time: 150, spd: 1, desc: '살인자 1 · 보안관 1', rules: {} },
-  { id: 'double', n: '더블 살인자', w: 10, mu: 2, sh: 2, time: 170, spd: 1, desc: '살인자 2 · 보안관 2', rules: {} },
+  { id: 'classic', n: '클래식', w: 40, mu: 1, sh: 1, time: 150, spd: 1, desc: '술래 1 · 보안관 1', rules: {} },
+  { id: 'double', n: '더블 술래', w: 10, mu: 2, sh: 2, time: 170, spd: 1, desc: '술래 2 · 보안관 2', rules: {} },
   { id: 'rush', n: '속도전', w: 10, mu: 1, sh: 1, time: 110, spd: 1.35, desc: '모두 빠르게! 시간도 짧아요', rules: {} },
-  { id: 'infect', n: '🧟 감염', w: 8, mu: 1, sh: 1, time: 140, spd: 1, desc: '살인자에게 찔리면 감염! 보안관이 막아요', rules: { infect: true }, special: true },
+  { id: 'infect', n: '🧟 감염', w: 8, mu: 1, sh: 1, time: 140, spd: 1, desc: '술래에게 찔리면 감염! 보안관이 막아요', rules: { infect: true }, special: true },
   { id: 'dark', n: '🌑 정전', w: 7, mu: 1, sh: 1, time: 150, spd: 1, desc: '불이 꺼졌어요… 가까운 곳만 보여요', rules: { dark: true }, special: true },
   { id: 'lowg', n: '🌙 저중력', w: 7, mu: 1, sh: 1, time: 140, spd: 1, desc: '둥실둥실! 점프가 아주 높아요', rules: { lowg: true }, special: true },
   { id: 'coinrush', n: '🪙 코인 러시', w: 6, mu: 0, sh: 0, time: 80, spd: 1.1, desc: '싸움 금지! 코인을 가장 많이 모으면 승리', rules: { coinGoal: true, noKill: true }, special: true },
-  { id: 'arena', n: '⚔️ 난투', w: 6, mu: 0, sh: 0, time: 120, spd: 1.1, desc: '모두가 살인자! 마지막 1명이 승리', rules: { ffa: true }, special: true },
+  { id: 'arena', n: '⚔️ 난투', w: 6, mu: 0, sh: 0, time: 120, spd: 1.1, desc: '모두가 술래! 마지막 1명이 승리', rules: { ffa: true }, special: true },
   { id: 'bomb', n: '💣 폭탄 돌리기', w: 6, mu: 0, sh: 0, time: 150, spd: 1.05, desc: '폭탄을 든 사람에게서 도망쳐요. 닿으면 폭탄이 넘어가요!', rules: { bomb: true, noKill: true }, special: true }
 );
 function rule(name) { return !!(curMode && curMode.rules && curMode.rules[name]); }
@@ -2211,7 +2211,7 @@ function modeCoinTarget() { return rule('coinGoal') ? 40 : 12; }
 function modeBeforeKill(victim, by, how) {
   if (rule('noKill') && how !== 'bomb' && how !== 'lava' && how !== 'laser' && how !== 'meteor') return true;
   if (rule('infect') && how === 'stab' && by && isMurderer(by) && !isMurderer(victim)) {
-    // 감염: 죽는 대신 살인자 편이 된다
+    // 감염: 죽는 대신 술래 편이 된다
     if (victim.shieldT > 0) return false; // 방어막이면 원래 로직(방어)
     victim.role = 'mu';
     victim.infected = true;
@@ -2222,7 +2222,7 @@ function modeBeforeKill(victim, by, how) {
     Snd.infect();
     camShake(0.4, 0.3);
     if (victim.isMe) {
-      SBX.banner('🧟 감염되었어요!<br><small style="font-size:14px">이제 당신도 살인자예요</small>', 2400);
+      SBX.banner('🧟 감염되었어요!<br><small style="font-size:14px">이제 당신도 술래예요</small>', 2400);
       refreshRoleUi();
     }
     applyWeapon(victim);
@@ -2367,10 +2367,10 @@ function modeHudText() {
 // ---------- 모드 설명 카드 (라운드 시작 배너에 사용) ----------
 function modeIntroText() {
   const tips = {
-    classic: '살인자를 찾아요! 코인을 모으며 눈치껏 움직여요.',
-    double: '살인자가 둘이에요. 서로 정체를 알아요.',
+    classic: '술래를 찾아요! 코인을 모으며 눈치껏 움직여요.',
+    double: '술래가 둘이에요. 서로 정체를 알아요.',
     rush: '모두 빨라요! 거리를 넉넉히 두세요.',
-    infect: '찔린 사람은 감염되어 살인자 편이 돼요.',
+    infect: '찔린 사람은 감염되어 술래 편이 돼요.',
     dark: '시야가 좁아요. 소리와 미니맵을 믿으세요.',
     lowg: '점프로 장애물 위를 넘나들 수 있어요.',
     coinrush: '누가 먼저 ' + ModeState.coinTarget + '개를 모을까요?',
@@ -2437,7 +2437,7 @@ function moveBot(p, tx, tz, sp, dt) {
   if (p.y <= 0.01 && Math.random() < 0.004) p.vy = 7;
 }
 
-// ---------- 살인자 ----------
+// ---------- 술래 ----------
 function botMurderer(p, dt) {
   const df = diffDef();
   let others = alivePlayers().filter(o => o !== p && !isMurderer(o) && !o.hidden);
@@ -2447,7 +2447,7 @@ function botMurderer(p, dt) {
   if (!n.o) return;
   const per = p.persona || PERSONAS[0];
 
-  // 음흉한 살인자: 주변에 다른 사람이 없을 때만 달려든다
+  // 음흉한 술래: 주변에 다른 사람이 없을 때만 달려든다
   if (per.id === 'sneaky' && !rule('ffa')) {
     const witnesses = others.filter(o => o !== n.o && Math.hypot(o.x - n.o.x, o.z - n.o.z) < 9).length;
     if (witnesses > 0 && n.d > 4) {
@@ -2717,7 +2717,7 @@ function clearEventsNow() {
   if (EventState.fogBase) { scene.fog.near = EventState.fogBase.near; scene.fog.far = EventState.fogBase.far; EventState.fogBase = null; }
 }
 /* ============================================================
-   살인자 스킬 — 세 번째 버튼(Q)에 장착하는 기술
+   술래 스킬 — 세 번째 버튼(Q)에 장착하는 기술
    대시 · 순간이동 · 기척 감지 · 연막탄 · 덫
    레벨이 오르면 하나씩 열려요. 메뉴 ➜ 🧰 스킬·숙련 에서 고릅니다.
    ============================================================ */
@@ -3136,7 +3136,7 @@ function buildSummary(result) {
   const survivors = list.filter(p => p.alive && p.role !== 'mu');
   if (survivors.length) awards.push({ e: '😇', t: '끝까지 생존', who: survivors.map(p => p.name).join(', '), v: '' });
   const mu = list.filter(p => p.role === 'mu');
-  if (mu.length) awards.push({ e: '🔪', t: '살인자', who: mu.map(p => p.name).join(', '), v: '' });
+  if (mu.length) awards.push({ e: '🔪', t: '술래', who: mu.map(p => p.name).join(', '), v: '' });
   const sh = list.filter(p => p.role === 'sh');
   if (sh.length) awards.push({ e: '🔫', t: '보안관', who: sh.map(p => p.name).join(', '), v: '' });
   // MVP: 점수 = 처치*5 + 코인 + 생존 보너스 + 승리 편 보너스
@@ -3196,7 +3196,7 @@ function buildHud() {
   hud.appendChild(bar);
   UI.modeHud = el('div', { className: 'chip', style: 'left:50%;top:84px;transform:translateX(-50%);display:none;font-size:13px;background:#7c2d12d9' }, '');
   hud.appendChild(UI.modeHud);
-  UI.warn = el('div', { className: 'chip', style: 'left:50%;top:120px;transform:translateX(-50%);display:none;font-size:15px;background:#991b1bd9' }, '⚠️ 살인자가 가까워요!');
+  UI.warn = el('div', { className: 'chip', style: 'left:50%;top:120px;transform:translateX(-50%);display:none;font-size:15px;background:#991b1bd9' }, '⚠️ 술래가 가까워요!');
   hud.appendChild(UI.warn);
 
   // 미니맵
@@ -3225,7 +3225,7 @@ function showScoreboard() {
     const role = p.role === 'mu' ? '🔪' : p.role === 'sh' ? '🔫' : '😇';
     return `<tr style="${p.me ? 'background:#a16207aa' : ''}"><td>${role} ${p.name}</td><td>${p.alive ? '생존' : '사망'}</td><td>${p.kills}</td><td>${p.coins}</td></tr>`;
   }).join('');
-  UI.panelBox.innerHTML = `<div style="text-align:center;font-size:22px;font-weight:900">${r.winner === 'mu' ? '🔪 살인자 승리!' : r.winner === 'in' ? '😇 시민 승리!' : '🏆 ' + (r.who || '승자 없음') + ' 승리!'}</div><div style="text-align:center;margin:4px 0 8px">${r.won ? '🏆 승리' : '😢 패배'} · 🪙 +${r.got} · XP +${r.xp}</div><div style="text-align:center;font-size:12px;opacity:.7;margin-bottom:6px">${r.map} · ${r.mode}</div><table style="width:100%;font-size:14px;text-align:center"><tr style="opacity:.7"><td>이름</td><td>상태</td><td>처치</td><td>코인</td></tr>${rows}</table>${r.sum || ''}<div style="text-align:center;margin-top:8px"><button class="btn" id="pX">닫기</button></div>`;
+  UI.panelBox.innerHTML = `<div style="text-align:center;font-size:22px;font-weight:900">${r.winner === 'mu' ? '🔪 술래 승리!' : r.winner === 'in' ? '😇 시민 승리!' : '🏆 ' + (r.who || '승자 없음') + ' 승리!'}</div><div style="text-align:center;margin:4px 0 8px">${r.won ? '🏆 승리' : '😢 패배'} · 🪙 +${r.got} · XP +${r.xp}</div><div style="text-align:center;font-size:12px;opacity:.7;margin-bottom:6px">${r.map} · ${r.mode}</div><table style="width:100%;font-size:14px;text-align:center"><tr style="opacity:.7"><td>이름</td><td>상태</td><td>처치</td><td>코인</td></tr>${rows}</table>${r.sum || ''}<div style="text-align:center;margin-top:8px"><button class="btn" id="pX">닫기</button></div>`;
   UI.panel.style.display = 'flex'; UI.cur = 'score';
   bindClose();
 }
@@ -3233,7 +3233,7 @@ function showScoreboard() {
 // ---------- HUD 갱신 ----------
 function refreshRoleUi() {
   const r = me.role;
-  UI.role.textContent = r === 'mu' ? '🔪 살인자 — 모두를 처치하세요' : r === 'sh' ? '🔫 보안관 — 살인자를 찾아 쏘세요 (오발 주의)' : '😇 시민 — 살아남고 코인을 모으세요';
+  UI.role.textContent = r === 'mu' ? '🔪 술래 — 모두를 처치하세요' : r === 'sh' ? '🔫 보안관 — 술래를 찾아 쏘세요 (오발 주의)' : '😇 시민 — 살아남고 코인을 모으세요';
   UI.role.style.background = r === 'mu' ? '#7f1d1dd9' : r === 'sh' ? '#1e3a8ad9' : '#14532dd9';
   const b1 = document.getElementById('btnA1'), b2 = document.getElementById('btnA2'), b3 = document.getElementById('btnA3');
   if (b1) b1.innerHTML = r === 'mu' ? '🔪<br>찌르기' : (r === 'sh' || me.hero) ? '🔫<br>발사' : '—';
@@ -3266,7 +3266,7 @@ function drawMinimap() {
   EventState.crates.forEach(c => { g.fillStyle = '#fbbf24'; g.fillRect((c.x + AR) * k - 3, (c.z + AR) * k - 3, 6, 6); });
   players.forEach(p => {
     if (!p.alive) return;
-    // 살인자는 본인에게만 다른 살인자 표시 (더블 모드)
+    // 술래는 본인에게만 다른 술래 표시 (더블 모드)
     g.fillStyle = p.isMe ? '#22d3ee' : (me.role === 'mu' && isMurderer(p)) ? '#f87171' : (EventState.pingT > 0 && me.role === 'mu' && p.role === 'sh') ? '#60a5fa' : '#e5e7eb';
     g.beginPath(); g.arc((p.x + AR) * k, (p.z + AR) * k, p.isMe ? 3.5 : 2.2, 0, 7); g.fill();
   });
@@ -3500,11 +3500,11 @@ function renderStats() {
   h += '<div style="font-size:18px;font-weight:900">Lv.' + lv.lvl + ' <small style="opacity:.7">' + titleName() + '</small></div>' + bar(lv.cur / lv.need * 100, '#a78bfa') + '<small style="opacity:.7">XP ' + lv.cur + ' / ' + lv.need + '</small>';
   const rows = [
     ['🏆 승리', S.wins], ['🎮 라운드', S.rounds], ['📈 승률', winRate + '%'], ['🔥 현재 연승', S.streak], ['🔥 최고 연승', S.bestStreak],
-    ['🔪 처치', S.kills], ['🦸 살인자 처치', S.heroKills], ['🗡️ 찌르기 성공', S.stabs], ['🔫 총 명중', S.shots], ['🗡️ 던진 칼 적중', S.throwHits],
+    ['🔪 처치', S.kills], ['🦸 술래 처치', S.heroKills], ['🗡️ 찌르기 성공', S.stabs], ['🔫 총 명중', S.shots], ['🗡️ 던진 칼 적중', S.throwHits],
     ['💀 사망', S.deaths], ['🪙 한 판 최다 코인', S.best.coins], ['🪙 누적 코인', SBX.fmt(S.totalCoins)], ['⏱️ 플레이 시간', Math.floor(S.playSec / 60) + '분']
   ];
   h += '<table style="width:100%;margin-top:8px;font-size:14px;line-height:1.8">' + rows.map(r => '<tr><td>' + r[0] + '</td><td style="text-align:right">' + r[1] + '</td></tr>').join('') + '</table>';
-  h += '<hr style="opacity:.2"><b>🎭 역할별 승률</b><table style="width:100%;font-size:14px;line-height:1.8"><tr><td>🔪 살인자</td><td style="text-align:right">' + winPct(S.roleStats.mu) + '</td></tr><tr><td>🔫 보안관</td><td style="text-align:right">' + winPct(S.roleStats.sh) + '</td></tr><tr><td>😇 시민</td><td style="text-align:right">' + winPct(S.roleStats.in) + '</td></tr></table>';
+  h += '<hr style="opacity:.2"><b>🎭 역할별 승률</b><table style="width:100%;font-size:14px;line-height:1.8"><tr><td>🔪 술래</td><td style="text-align:right">' + winPct(S.roleStats.mu) + '</td></tr><tr><td>🔫 보안관</td><td style="text-align:right">' + winPct(S.roleStats.sh) + '</td></tr><tr><td>😇 시민</td><td style="text-align:right">' + winPct(S.roleStats.in) + '</td></tr></table>';
   h += '<hr style="opacity:.2"><b>🗺️ 맵별 승률</b><table style="width:100%;font-size:13px;line-height:1.7">' + MAPS.map(m => S.mapStats[m.id] ? '<tr><td>' + m.n + '</td><td style="text-align:right">' + winPct(S.mapStats[m.id]) + '</td></tr>' : '').join('') + '</table>';
   h += '<hr style="opacity:.2"><b>🎲 모드별 승률</b><table style="width:100%;font-size:13px;line-height:1.7">' + MODES.map(m => S.modeStats[m.id] ? '<tr><td>' + m.n + '</td><td style="text-align:right">' + winPct(S.modeStats[m.id]) + '</td></tr>' : '').join('') + '</table>';
   UI.panelBox.innerHTML = h;
@@ -3529,11 +3529,11 @@ function renderHistory() {
 const HELP_PAGES = [
   {
     t: '🎯 기본 규칙',
-    body: '매 라운드 역할이 정해져요.<br>🔪 <b>살인자</b>: 모두를 처치하면 승리<br>🔫 <b>보안관</b>: 살인자를 쏴서 잡으면 승리 (무고한 사람을 쏘면 같이 죽어요!)<br>😇 <b>시민</b>: 시간이 끝날 때까지 살아남기. 보안관이 죽으면 떨어진 총을 주워 싸울 수 있어요.'
+    body: '매 라운드 역할이 정해져요.<br>🔪 <b>술래</b>: 모두를 처치하면 승리<br>🔫 <b>보안관</b>: 술래를 쏴서 잡으면 승리 (무고한 사람을 쏘면 같이 죽어요!)<br>😇 <b>시민</b>: 시간이 끝날 때까지 살아남기. 보안관이 죽으면 떨어진 총을 주워 싸울 수 있어요.'
   },
   {
     t: '🕹️ 조작',
-    body: '이동: 조이스틱 / WASD<br>시점: 화면 드래그<br>E 또는 첫째 버튼: 찌르기 · 발사<br>F: 칼 던지기 (살인자)<br>Q: 대시 (살인자)<br>Space: 점프<br>1~6: 이모트 · 😀 버튼: 이모트 휠'
+    body: '이동: 조이스틱 / WASD<br>시점: 화면 드래그<br>E 또는 첫째 버튼: 찌르기 · 발사<br>F: 칼 던지기 (술래)<br>Q: 대시 (술래)<br>Space: 점프<br>1~6: 이모트 · 😀 버튼: 이모트 휠'
   },
   {
     t: '🗺️ 지형',
@@ -3699,7 +3699,7 @@ let loadTab = 'skill';
 function renderLoadout() {
   let h = panelHead('🧰 스킬·숙련');
   h += '<div style="display:flex;gap:6px;margin-bottom:8px">' +
-    [['skill', '💨 살인자 스킬'], ['mast', '🎖️ 무기 숙련']].map(t =>
+    [['skill', '💨 술래 스킬'], ['mast', '🎖️ 무기 숙련']].map(t =>
       '<button class="btn ' + (loadTab === t[0] ? 'g' : '') + '" data-lt="' + t[0] + '" style="flex:1;padding:8px 4px">' + t[1] + '</button>').join('') + '</div>';
   h += loadTab === 'skill' ? skillTabHtml() : masteryTabHtml();
   UI.panelBox.innerHTML = h;
@@ -3714,7 +3714,7 @@ function renderLoadout() {
 }
 function skillTabHtml() {
   const lv = levelOf(S.xp).lvl, cur = currentSkill();
-  let h = '<div style="font-size:13px;opacity:.85;margin-bottom:6px">살인자일 때 세 번째 버튼(💨 자리)에 장착돼요. 지금 레벨 <b>Lv.' + lv + '</b></div>';
+  let h = '<div style="font-size:13px;opacity:.85;margin-bottom:6px">술래일 때 세 번째 버튼(💨 자리)에 장착돼요. 지금 레벨 <b>Lv.' + lv + '</b></div>';
   SKILLS.forEach(s => {
     const ok = lv >= s.lvl, on = cur.id === s.id;
     h += '<div style="display:flex;align-items:center;gap:10px;margin:6px 0;padding:8px;border-radius:10px;background:' + (on ? '#14532d' : '#1e293b') + ';opacity:' + (ok ? 1 : 0.55) + '">' +
@@ -3853,7 +3853,7 @@ const TUT_STEPS = [
   { t: '3/6 · 둘러보기', body: '화면을 끌어서(PC는 마우스) 카메라 방향을 돌려 보세요.', done: tc => tc.turned > 1.2 },
   { t: '4/6 · 메뉴 열기', body: '오른쪽 위 ☰ 메뉴를 눌러 상점, 퀘스트, 도감을 구경해요. 확인했으면 닫아도 돼요.', done: tc => tc.menuOpened },
   { t: '5/6 · 연습 경기', body: '초록 발판(🤖 연습)에 올라서면 봇과 한 판 해볼 수 있어요. 파란 발판은 친구와 방을 만드는 곳이에요.', done: tc => state === 'play' },
-  { t: '6/6 · 역할 알기', body: '🔪 살인자는 모두를 처치하고, 🔫 보안관은 살인자를 쏘고, 😇 시민은 살아남아요. 코인을 모으면 보상이 커져요!', done: tc => tc.roundSec > 12 }
+  { t: '6/6 · 역할 알기', body: '🔪 술래는 모두를 처치하고, 🔫 보안관은 술래를 쏘고, 😇 시민은 살아남아요. 코인을 모으면 보상이 커져요!', done: tc => tc.roundSec > 12 }
 ];
 const TutState = { on: false, i: 0, moved: 0, jumped: false, turned: 0, menuOpened: false, roundSec: 0, lx: 0, lz: 0, lyaw: 0, ready: false, box: null };
 
@@ -3916,18 +3916,18 @@ const TIPS = {
     '스킬은 메뉴 ➜ 🧰 스킬·숙련 에서 바꿔요. 레벨이 오르면 새 스킬이 열려요.'
   ],
   sh: [
-    '살인자가 확실하지 않으면 쏘지 마세요. 무고한 사람을 쏘면 나도 죽어요!',
+    '술래가 확실하지 않으면 쏘지 마세요. 무고한 사람을 쏘면 나도 죽어요!',
     '총은 한 발 쏘고 장전해야 해요. 신중하게 노려요.',
-    '이모트로 살인자를 찾은 척 시민들을 모아도 좋아요.',
-    '코인을 모으면서 이동하면 살인자를 만날 확률이 늘어요.',
-    '시민에게 가까이 붙어 다니면 살인자가 쉽게 다가오지 못해요.'
+    '이모트로 술래를 찾은 척 시민들을 모아도 좋아요.',
+    '코인을 모으면서 이동하면 술래를 만날 확률이 늘어요.',
+    '시민에게 가까이 붙어 다니면 술래가 쉽게 다가오지 못해요.'
   ],
   in: [
     '코인을 모으면 보상이 커져요. 하지만 한곳에 오래 머물지 마세요.',
     '파워업(⚡🛡️👻)을 챙기면 살아남기 쉬워요.',
     '보안관이 쓰러지면 총이 떨어져요! 주우면 영웅이 돼요.',
-    '살인자는 가까이 오면 갑자기 움직여요. 거리를 두세요.',
-    '육감 퍽을 올리면 살인자가 가까울 때 경고가 떠요.',
+    '술래는 가까이 오면 갑자기 움직여요. 거리를 두세요.',
+    '육감 퍽을 올리면 술래가 가까울 때 경고가 떠요.',
     '벽 모서리에 몸을 붙이면 멀리서 잘 안 보여요.'
   ],
   gen: [
@@ -4015,12 +4015,12 @@ const CHALLENGE_POOL = [
   { id: 'c_win2', t: '2번 승리하기', k: 'wins', n: 2, r: 100 },
   { id: 'c_round6', t: '6라운드 플레이', k: 'rounds', n: 6, r: 70 },
   { id: 'c_surv4', t: '시민으로 4번 생존', k: 'survive', n: 4, r: 110 },
-  { id: 'c_hero2', t: '살인자 2번 처치', k: 'hero', n: 2, r: 130 },
+  { id: 'c_hero2', t: '술래 2번 처치', k: 'hero', n: 2, r: 130 },
   { id: 'c_power8', t: '파워업 8개 먹기', k: 'power', n: 8, r: 70 },
   { id: 'c_stab5', t: '찌르기 5번 성공', k: 'stab', n: 5, r: 90 },
   { id: 'c_shot3', t: '총으로 3번 명중', k: 'shot', n: 3, r: 100 },
   { id: 'c_throw2', t: '던진 칼로 2번 처치', k: 'throw', n: 2, r: 120 },
-  { id: 'c_skill8', t: '살인자 스킬 8번 쓰기', k: 'skill', n: 8, r: 80 },
+  { id: 'c_skill8', t: '술래 스킬 8번 쓰기', k: 'skill', n: 8, r: 80 },
   { id: 'c_trap3', t: '덫으로 3번 잡기', k: 'trap', n: 3, r: 100 },
   { id: 'c_special3', t: '특별 모드 3판', k: 'special', n: 3, r: 90 },
   { id: 'c_hill1', t: '왕관 언덕에서 1승', k: 'hillwin', n: 1, r: 150 },
@@ -4164,7 +4164,7 @@ const NEWS = [
     body: '방장이 방을 만들고 로비에 있는 사람에게 초대를 보내요. 누가 수락하면 15초 카운트다운이 시작되고, 방에 있는 사람들이 같은 맵·같은 역할 배정으로 함께 해요.' },
   { v: '3.0', d: '맵 투표', t: '🗳️ 방 안에서 맵 투표',
     body: '방에 들어가면 가고 싶은 맵에 투표할 수 있어요. 가장 많이 받은 맵으로 시작하고, 표가 없으면 무작위예요.' },
-  { v: '3.0', d: '살인자 스킬', t: '💨 살인자 스킬 5종',
+  { v: '3.0', d: '술래 스킬', t: '💨 술래 스킬 5종',
     body: '대시 · 순간이동 · 기척 감지 · 연막탄 · 덫. 레벨이 오르면 하나씩 열려요. 연막탄과 덫은 연습 경기에서만 쓸 수 있어요.' },
   { v: '3.0', d: '무기 숙련', t: '🎖️ 무기 숙련도',
     body: '칼과 총마다 처치 수가 쌓여서 10단계까지 올라요. 칼은 사거리, 총은 장전 속도가 좋아져요.' },
@@ -4187,7 +4187,7 @@ let newsSeen = 0;
 function newsUnread() { return Math.max(0, NEWS.length - (S.newsSeen | 0)); }
 function renderNews() {
   let h = panelHead('📰 업데이트 소식');
-  h += '<div style="font-size:12px;opacity:.7;margin-bottom:6px">머더 미스터리 ' + NEWS[0].v + ' 버전 · 새 소식 ' + NEWS.length + '개</div>';
+  h += '<div style="font-size:12px;opacity:.7;margin-bottom:6px">숨은 범인 찾기 ' + NEWS[0].v + ' 버전 · 새 소식 ' + NEWS.length + '개</div>';
   NEWS.forEach((n, i) => {
     const fresh = i >= (S.newsSeen | 0);
     h += '<div style="margin:7px 0;padding:8px 10px;border-radius:10px;background:' + (fresh ? '#1e3a5f' : '#1e293b') + '"><b>' + n.t + '</b>' + (fresh ? ' <span style="color:#fde047;font-size:11px">NEW</span>' : '') +
@@ -4599,7 +4599,7 @@ function beginNetRound(info) {
   refreshRoleUi();
   const intro = modeIntroText();
   const r = me.role;
-  SBX.banner((r === 'mu' ? '🔪 당신은 <span style="color:#f87171">살인자</span>!' : r === 'sh' ? '🔫 당신은 <span style="color:#60a5fa">보안관</span>!' : '😇 당신은 <span style="color:#86efac">시민</span>') +
+  SBX.banner((r === 'mu' ? '🔪 당신은 <span style="color:#f87171">술래</span>!' : r === 'sh' ? '🔫 당신은 <span style="color:#60a5fa">보안관</span>!' : '😇 당신은 <span style="color:#86efac">시민</span>') +
     '<br><small style="font-size:14px">' + MAPS[mapIndex].n + ' · ' + curMode.n + ' · 👥 ' + n + '명</small>' +
     (intro ? '<br><small style="font-size:12px;opacity:.85">' + intro + '</small>' : ''), 3800);
   Snd.power();
@@ -4872,7 +4872,7 @@ function updateMe(dt) {
       if (SBX.eat('a3') && isMurderer(me) && me.cd3 <= 0) useSkill(me);
       if (gunDrop && me.role === 'in' && !me.hero && Math.hypot(gunDrop.x - me.x, gunDrop.z - me.z) < 1.6) {
         me.hero = true; scene.remove(gunDrop.m); gunDrop = null; netGunPicked();
-        SBX.toast('🔫 총을 주웠어요! 살인자를 쏘세요'); refreshRoleUi();
+        SBX.toast('🔫 총을 주웠어요! 술래를 쏘세요'); refreshRoleUi();
       }
     } else { SBX.in.a1 = SBX.in.a2 = SBX.in.a3 = false; }
   } else { SBX.in.a1 = SBX.in.a2 = SBX.in.a3 = false; }
@@ -4952,7 +4952,7 @@ SBX.start('mm2', save => {
   enterHub();
   refreshCoinUi();
   if (!S.tutDone && S.rounds === 0) setTimeout(() => tutStart(false), 4300);
-  SBX.banner('🔪 머더 미스터리<br><small style="font-size:15px">🏠 파란 발판에서 방을 만들거나 🤖 초록 발판에서 연습해요</small>', 3600);
+  SBX.banner('🔪 숨은 범인 찾기<br><small style="font-size:15px">🏠 파란 발판에서 방을 만들거나 🤖 초록 발판에서 연습해요</small>', 3600);
   if (S.set.hints && S.rounds === 0) setTimeout(() => SBX.toast('💡 우측 상단 🛒 상점 · 📜 퀘스트 · 📊 기록 · ⚙️ 설정'), 3600);
 
   let slow = 0, musicT = 0;
@@ -5004,7 +5004,7 @@ SBX.start('mm2', save => {
   });
 });
 
-// ---------- 육감 퍽: 살인자가 가까우면 경고 ----------
+// ---------- 육감 퍽: 술래가 가까우면 경고 ----------
 function refreshInstinct() {
   const lv = perkLv('instinct');
   let near = false;
@@ -5091,7 +5091,7 @@ function renderRank() {
     '<small style="opacity:.75">' + S.rp + ' RP · 최고 ' + S.rpBest + ' RP</small></div>';
   h += ri.need ? bar(ri.cur / ri.need * 100, ri.r.col) + '<small style="opacity:.7">다음 단계까지 ' + (ri.need - ri.cur) + ' RP</small>' : '<small style="opacity:.8">최고 등급이에요! 점수는 계속 쌓여요</small>';
   h += '<hr style="opacity:.2"><b>📋 점수 규칙</b><div style="font-size:13px;line-height:1.7;opacity:.9;margin-top:4px">' +
-    '이기면 +22 (보안관 +26 · 살인자 +28), 연승 보너스(최대 +15)와 처치 보너스가 붙어요.<br>지면 -13 (살인자·보안관은 -10), 살아남았거나 처치하면 덜 깎여요.<br>다이아 이상은 더 많이 깎이고, 마스터 이상은 점수가 20% 줄어요.<br>새 등급에 처음 오르면 🪙 150 × 등급 번호를 받아요.</div>';
+    '이기면 +22 (보안관 +26 · 술래 +28), 연승 보너스(최대 +15)와 처치 보너스가 붙어요.<br>지면 -13 (술래·보안관은 -10), 살아남았거나 처치하면 덜 깎여요.<br>다이아 이상은 더 많이 깎이고, 마스터 이상은 점수가 20% 줄어요.<br>새 등급에 처음 오르면 🪙 150 × 등급 번호를 받아요.</div>';
   h += '<hr style="opacity:.2"><b>📜 최근 점수 변화</b>';
   if (!S.rpHist.length) h += '<p style="opacity:.7;font-size:13px">아직 랭크 경기가 없어요</p>';
   h += S.rpHist.map(r => '<div style="display:flex;justify-content:space-between;margin:3px 0;font-size:13px"><span>' + (r.won ? '🏆 승리' : '💀 패배') + '</span><span style="color:' + (r.d >= 0 ? '#86efac' : '#fca5a5') + '">' + (r.d >= 0 ? '+' : '') + r.d + ' → ' + r.rp + '</span></div>').join('');
@@ -5115,7 +5115,7 @@ const WEEK_GOALS = [
   { id: 'w_round', t: '이번 주 30라운드 플레이', k: 'rounds', n: 30, r: 400, s: 150 },
   { id: 'w_kill', t: '이번 주 40명 처치', k: 'kills', n: 40, r: 450, s: 150 },
   { id: 'w_coin', t: '이번 주 코인 900개 모으기', k: 'coins', n: 900, r: 450, s: 150 },
-  { id: 'w_mu', t: '살인자로 4번 이기기', k: 'muWin', n: 4, r: 350, s: 120 },
+  { id: 'w_mu', t: '술래로 4번 이기기', k: 'muWin', n: 4, r: 350, s: 120 },
   { id: 'w_sh', t: '보안관으로 3번 이기기', k: 'shWin', n: 3, r: 350, s: 120 },
   { id: 'w_in', t: '시민으로 6번 이기기', k: 'inWin', n: 6, r: 350, s: 120 },
   { id: 'w_streak', t: '이번 주 3연승 달성', k: 'streak', n: 3, r: 400, s: 130 }
@@ -5343,7 +5343,7 @@ function insightAdvice(d) {
   if (wr < .35) tips.push('😇 시민일 때는 한 곳에 오래 머물지 말고 코인을 모으며 자주 움직여 보세요.');
   if (wr >= .6) tips.push('🔥 승률이 높아요! 랭크 점수를 노려 볼 만해요.');
   if (d.surv / d.n < .4) tips.push('🛡️ 살아남은 판이 적어요. 방어막이나 투명화 파워업을 일부러 챙겨 보세요.');
-  if (d.kills < 0.8 && d.roles.mu) tips.push('🔪 살인자일 때는 던진 칼로 멀리 있는 사람부터 노려 보세요.');
+  if (d.kills < 0.8 && d.roles.mu) tips.push('🔪 술래일 때는 던진 칼로 멀리 있는 사람부터 노려 보세요.');
   if (d.coins < 12) tips.push('🪙 코인이 적게 모여요. 코인 비 같은 이벤트를 놓치지 마세요.');
   if (d.worstMap) { const m = MAPS.find(x => x.id === d.worstMap.id); if (m && d.worstMap.wr < .3) tips.push('🗺️ ' + m.n + '에서 자주 졌어요. 지형을 외워 두면 좋아요.'); }
   if (!tips.length) tips.push('👍 고르게 잘하고 있어요. 새 스킬이나 모드에 도전해 보세요.');
@@ -5495,7 +5495,7 @@ function renderPresets() {
 }
 
 // ---------- 역할 숙련 (역할별 승리 수로 단계가 올라가요) ----------
-const ROLE_META = { mu: { em: '🔪', n: '살인자' }, sh: { em: '🔫', n: '보안관' }, in: { em: '😇', n: '시민' } };
+const ROLE_META = { mu: { em: '🔪', n: '술래' }, sh: { em: '🔫', n: '보안관' }, in: { em: '😇', n: '시민' } };
 const ROLE_STEPS = [3, 8, 15, 25, 40, 60, 90, 130];
 const ROLE_PRIZE = [100, 200, 350, 500, 800, 1200, 1800, 3000];
 function roleWins(r) { return S.roleStats[r] ? S.roleStats[r].w | 0 : 0; }
@@ -5585,7 +5585,7 @@ renderMenu = function () {
   UI.panelBox.querySelectorAll('[data-m]').forEach(b => { if (mark[b.dataset.m]) b.insertAdjacentHTML('beforeend', ' <span style="color:#f87171">●</span>'); });
 };
 ACHIEVEMENTS.push(
-  { id: 'a_role_mu', t: '살인자 숙련 4단계', test: s => (s.roleLv.mu | 0) >= 4, r: 500 },
+  { id: 'a_role_mu', t: '술래 숙련 4단계', test: s => (s.roleLv.mu | 0) >= 4, r: 500 },
   { id: 'a_role_sh', t: '보안관 숙련 4단계', test: s => (s.roleLv.sh | 0) >= 4, r: 500 },
   { id: 'a_role_in', t: '시민 숙련 4단계', test: s => (s.roleLv.in | 0) >= 4, r: 500 },
   { id: 'a_role_all', t: '모든 역할 숙련 8단계', test: s => ['mu', 'sh', 'in'].every(r => (s.roleLv[r] | 0) >= 8), r: 5000 },
@@ -5908,7 +5908,7 @@ function detWitnessKill(victim, by) {
 function detTestimony(p) {
   const others = alivePlayers().filter(o => o !== p && !o.isMe);
   if (isMurderer(p)) {
-    // 살인자는 거짓말을 해요: 엉뚱한 사람을 의심하게 만들어요
+    // 술래는 거짓말을 해요: 엉뚱한 사람을 의심하게 만들어요
     const goat = others.filter(o => !isMurderer(o))[0] || others[0];
     return { text: goat ? '“' + goat.name + '이(가) 수상하게 두리번거렸어요.”' : '“난 아무것도 못 봤어요.”', fact: false };
   }
@@ -5972,8 +5972,8 @@ function detCycleMark(name) {
    가까이 가면 아래쪽에 큰 버튼이 나타나요 (키보드는 R)
    ============================================================ */
 const DEVICES = [
-  { id: 'closet', e: '🚪', n: '옷장', c: 0x92400e, size: [1.3, 2.4, 0.9], cd: 14, act: '숨기', help: '잠깐 숨어요. 살인자가 가까이서 보면 소용없어요' },
-  { id: 'bell', e: '🔔', n: '비상종', c: 0xfacc15, size: [0.7, 2.0, 0.7], cd: 45, act: '종 울리기', help: '살인자의 위치가 6초 동안 드러나고 모두가 경계해요' },
+  { id: 'closet', e: '🚪', n: '옷장', c: 0x92400e, size: [1.3, 2.4, 0.9], cd: 14, act: '숨기', help: '잠깐 숨어요. 술래가 가까이서 보면 소용없어요' },
+  { id: 'bell', e: '🔔', n: '비상종', c: 0xfacc15, size: [0.7, 2.0, 0.7], cd: 45, act: '종 울리기', help: '술래의 위치가 6초 동안 드러나고 모두가 경계해요' },
   { id: 'breaker', e: '⚡', n: '두꺼비집', c: 0x64748b, size: [1.0, 1.4, 0.5], cd: 50, act: '불 끄기', help: '7초 동안 정전! 봇들이 허둥대요' },
   { id: 'vent', e: '🌀', n: '환풍구', c: 0x334155, size: [1.4, 0.35, 1.4], cd: 18, act: '들어가기', help: '다른 환풍구로 순식간에 이동해요' },
   { id: 'box', e: '🧰', n: '비품함', c: 0x16a34a, size: [1.1, 0.8, 0.8], cd: 999, act: '열기', help: '도구 1회분이나 코인이 들어 있어요 (한 판에 한 번)' }
@@ -6026,7 +6026,7 @@ function hideEnter(dv) {
   me.dashT = 0;
   me.mesh.visible = false;
   S.det.stat.hides++;
-  SBX.toast(seen ? '😰 살인자가 숨는 걸 봤어요!' : '🤫 숨었어요. 버튼을 다시 누르면 나와요', seen ? '#fca5a5' : '#86efac');
+  SBX.toast(seen ? '😰 술래가 숨는 걸 봤어요!' : '🤫 숨었어요. 버튼을 다시 누르면 나와요', seen ? '#fca5a5' : '#86efac');
 }
 function hideExit() {
   if (!Det.hide) return;
@@ -6162,8 +6162,8 @@ const GADGETS = [
   { id: 'vest', e: '🦺', n: '방검 조끼', price: 5, d: '15초 동안 칼을 한 번 막아요' },
   { id: 'radar', e: '📡', n: '탐지기', price: 4, d: '위험한 상대의 머리 위에 6초 표시' },
   { id: 'marble', e: '🔮', n: '구슬 주머니', price: 3, d: '바닥에 뿌려 가까운 봇을 느리게 해요' },
-  { id: 'decoy', e: '🧸', n: '미끼 인형', price: 6, d: '살인자 봇이 8초 동안 인형을 쫓아가요' },
-  { id: 'horn', e: '📣', n: '확성기', price: 3, d: '살인자가 아닌 봇들이 잠시 내 곁으로 모여요' }
+  { id: 'decoy', e: '🧸', n: '미끼 인형', price: 6, d: '술래 봇이 8초 동안 인형을 쫓아가요' },
+  { id: 'horn', e: '📣', n: '확성기', price: 3, d: '술래가 아닌 봇들이 잠시 내 곁으로 모여요' }
 ];
 function gadDef(id) { return GADGETS.find(g => g.id === id); }
 function gadCount(id) { return S.det.inv[id] | 0; }
@@ -6356,7 +6356,7 @@ const CASES = [
   { n: '마지막 난투', map: 'castle', mode: 'arena', role: 'mu', diff: 1, g: [['kills', 3], ['nogad']], s: '모두가 칼을 들었어요. 맨손의 실력을 증명하세요.' },
   { n: '시한폭탄 학교', map: 'school', mode: 'bomb', role: 'in', diff: 1, g: [['coins', 10], ['fast', 120]], s: '복도에 째깍거리는 소리. 폭탄에서 멀어지세요.' },
   { n: '정전의 저택', map: 'mansion', mode: 'dark', role: 'sh', diff: 2, g: [['clues', 2], ['accuse']], s: '다시 돌아온 저택. 어둠 속에서 확신이 설 때만 방아쇠를 당겨요.' },
-  { n: '연구소의 이중생활', map: 'lab', mode: 'double', role: 'mu', diff: 2, g: [['erase', 2], ['alive']], s: '동료 살인자와 함께. 증거를 남기지 마세요.' },
+  { n: '연구소의 이중생활', map: 'lab', mode: 'double', role: 'mu', diff: 2, g: [['erase', 2], ['alive']], s: '동료 술래와 함께. 증거를 남기지 마세요.' },
   { n: '그랜드 미스터리', map: 'castle', mode: 'double', role: 'in', diff: 2, g: [['accuse'], ['mission']], s: '모든 수사 기술이 필요한 마지막 사건이에요.' }
 ];
 function caseStars(i) { return S.det.cases[i] | 0; }
@@ -6630,7 +6630,7 @@ function detSuspects() {
 function renderNote() {
   let h = panelHead('📓 수사 수첩');
   if (!Det.on || !detCanInvestigate()) {
-    UI.panelBox.innerHTML = h + '<p style="font-size:14px">수사는 연습 경기나 사건 파일에서 살인자가 아닐 때 할 수 있어요.</p>';
+    UI.panelBox.innerHTML = h + '<p style="font-size:14px">수사는 연습 경기나 사건 파일에서 술래가 아닐 때 할 수 있어요.</p>';
     bindClose();
     return;
   }
@@ -6696,7 +6696,7 @@ function officeRecords() {
   return h + '<hr style="opacity:.2"><b style="font-size:13px">최근 수사</b>' + S.det.log.map(l => '<div style="font-size:12px;margin:2px 0">' + (l.won ? '🏆' : '💀') + ' ' + escapeHtml(l.t) + ' · ' + escapeHtml(l.map) + (l.case ? ' · 사건 ' + (l.case | 0) : '') + ' · 단서 ' + (l.found | 0) + ' · 🔎 +' + (l.tok | 0) + '</div>').join('');
 }
 function officeGuide() {
-  let h = '<div style="font-size:13px;line-height:1.7">🔎 <b>단서</b>: 빛나는 고리 위에 잠시 서 있으면 조사해요. 살인자라면 지워져요.<br>💬 <b>탐문</b>: 사람 가까이에서 버튼을 눌러요. 살인자의 말은 믿지 마세요.<br>📓 <b>지목</b>: 맞히면 범인에게 표시, 틀리면 잠깐 느려져요.<br>📌 <b>비밀 임무</b>: 왼쪽 초록 칩에서 확인해요.<br>⌨️ R 상호작용 · G 도구 · N 수첩<br>🌐 방 경기에서는 수사 기능이 꺼져요.</div><hr style="opacity:.2">';
+  let h = '<div style="font-size:13px;line-height:1.7">🔎 <b>단서</b>: 빛나는 고리 위에 잠시 서 있으면 조사해요. 술래라면 지워져요.<br>💬 <b>탐문</b>: 사람 가까이에서 버튼을 눌러요. 술래의 말은 믿지 마세요.<br>📓 <b>지목</b>: 맞히면 범인에게 표시, 틀리면 잠깐 느려져요.<br>📌 <b>비밀 임무</b>: 왼쪽 초록 칩에서 확인해요.<br>⌨️ R 상호작용 · G 도구 · N 수첩<br>🌐 방 경기에서는 수사 기능이 꺼져요.</div><hr style="opacity:.2">';
   h += DEVICES.map(d => '<div style="font-size:13px;margin:4px 0">' + d.e + ' <b>' + d.n + '</b> · ' + d.help + '</div>').join('');
   return h + officeOptions();
 }
@@ -6749,7 +6749,7 @@ TITLES.push(
 );
 TIPS.gen.push(
   '🕵️ 메뉴의 탐정 사무소에서 사건 파일 18건에 도전해 보세요.',
-  '🚪 옷장은 살인자가 멀리 있을 때 들어가야 안전해요.',
+  '🚪 옷장은 술래가 멀리 있을 때 들어가야 안전해요.',
   '📓 단서가 모이면 수첩에서 범인을 지목할 수 있어요.'
 );
 NEWS.unshift({ v: '3.1', d: '탐정 확장', t: '🕵️ 탐정 사무소가 문을 열었어요',
@@ -9899,10 +9899,10 @@ ACHIEVEMENTS.push(
 TITLES.push({ n: '별장의 그림자', cond: '2장 모든 임무 성공', test: s => SS_MISSIONS.every(m => s.ss.stars[m.id] & 1) });
 
 /* ============================================================
-   🗣️ 추리 회의 — 쓰러진 사람을 발견하면 모여서 말하고, 투표로 살인자를 찾아요
-   연습 경기 전용 모드. 봇은 실제로 본 것만 기억하고(살인자는 거짓말), 내 말도 투표에 영향을 줘요
+   🗣️ 추리 회의 — 쓰러진 사람을 발견하면 모여서 말하고, 투표로 술래를 찾아요
+   연습 경기 전용 모드. 봇은 실제로 본 것만 기억하고(술래는 거짓말), 내 말도 투표에 영향을 줘요
    ============================================================ */
-MODES.push({ id: 'meet', n: '🗣️ 추리 회의', w: 9, mu: 1, sh: 1, time: 210, spd: 1, desc: '쓰러진 사람을 발견하면 회의! 말을 듣고 투표로 살인자를 찾아요', rules: { meeting: true }, special: true });
+MODES.push({ id: 'meet', n: '🗣️ 추리 회의', w: 9, mu: 1, sh: 1, time: 210, spd: 1, desc: '쓰러진 사람을 발견하면 회의! 말을 듣고 투표로 술래를 찾아요', rules: { meeting: true }, special: true });
 const MEET_SIGHT = 14, MEET_COIN = 40;
 const Meet = {
   force: false, open: false, t: 0, bodies: [], deaths: 0, acc: 0, cd: 0, bell: true, box: null,
@@ -10210,7 +10210,7 @@ function meetEject(out, r) {
     gunDrop = { m, x: out.x, z: out.z };
   }
   if (r.mu) {
-    // 한 판에 한 번만: 살인자가 추방되면 경기가 바로 끝나요
+    // 한 판에 한 번만: 술래가 추방되면 경기가 바로 끝나요
     S.meet.caught++;
     if (r.mine === out && !isMurderer(me)) {
       S.coins += MEET_COIN;
@@ -10262,7 +10262,7 @@ function meetRender() {
   let right = '';
   if (r) {
     right = r.votes.map(([who, list]) => '<div class="ml"><b>' + (who ? meetName(who) : '⏭️ 건너뛰기') + '</b> ' + '🗳️'.repeat(list.length) + '<div style="font-size:11px;opacity:.7">' + list.map(meetName).join(', ') + '</div></div>').join('');
-    right += '<div class="ml" style="background:' + (r.mu ? '#166534' : '#7f1d1d') + ';font-size:15px">' + (r.out ? meetName(r.out) + ' 님을 추방했어요. ' + (r.mu ? '🎉 살인자였어요!' : '😢 살인자가 아니었어요…') : '🤝 의견이 갈려 아무도 추방하지 않았어요') + '</div>' +
+    right += '<div class="ml" style="background:' + (r.mu ? '#166534' : '#7f1d1d') + ';font-size:15px">' + (r.out ? meetName(r.out) + ' 님을 추방했어요. ' + (r.mu ? '🎉 술래였어요!' : '😢 술래가 아니었어요…') : '🤝 의견이 갈려 아무도 추방하지 않았어요') + '</div>' +
       '<button class="btn g" id="mtGo" style="width:100%;min-height:48px">▶ 계속하기</button>';
   } else if (!me.alive) {
     right = '<p style="font-size:13px">쓰러진 사람은 말도 투표도 할 수 없어요. 지켜봐 주세요.</p><button class="btn g" id="mtGo" style="width:100%" ' + (Meet.shown < Meet.lines.length ? 'disabled' : '') + '>투표 결과 보기</button>';
@@ -10272,7 +10272,7 @@ function meetRender() {
     right = '<div style="font-size:13px;margin-bottom:5px">💬 나는 뭐라고 말할까요?</div><div class="mg">' + others.map(p => '<button class="btn r" data-say="' + players.indexOf(p) + '">🤨 ' + escapeHtml(p.name) + ' 수상해</button>' +
       '<button class="btn g" data-back="' + players.indexOf(p) + '">🤝 ' + escapeHtml(p.name) + ' 같이 있었어</button>').join('') + '</div><button class="btn" id="mtQuiet" style="width:100%;margin-top:6px">🤐 듣기만 할게요</button>';
   } else {
-    right = '<div style="font-size:13px;margin-bottom:5px">🗳️ 누가 살인자일까요? <small>가장 많은 표를 받으면 추방돼요</small></div><div class="mg">' + others.map(p => {
+    right = '<div style="font-size:13px;margin-bottom:5px">🗳️ 누가 술래일까요? <small>가장 많은 표를 받으면 추방돼요</small></div><div class="mg">' + others.map(p => {
       const said = Meet.lines.filter(l => l.sus === p).length;
       return '<button class="btn o" data-vote="' + players.indexOf(p) + '">' + escapeHtml(p.name) + (said ? ' <small>· 지목 ' + said + '</small>' : '') + '</button>';
     }).join('') + '</div><button class="btn" id="mtPass" style="width:100%;margin-top:6px;min-height:44px">⏭️ 건너뛰기 (확실하지 않아요)</button>';
@@ -10340,7 +10340,7 @@ updateMe = function (dt) {
     me.spd = 0;
     return;
   }
-  // 살인자가 아니면 두 번째 버튼은 신고, 세 번째는 긴급 회의
+  // 술래가 아니면 두 번째 버튼은 신고, 세 번째는 긴급 회의
   if (meetOn() && me.alive && !isMurderer(me)) {
     if (SBX.eat('a2')) meetReport();
     if (SBX.eat('a3')) meetBell();
@@ -10371,9 +10371,9 @@ function meetStartRound() {
 function renderMeet() {
   const s = S.meet;
   let h = panelHead('🗣️ 추리 회의');
-  h += '<div style="font-size:13px;line-height:1.7">① 돌아다니며 <b>누가 어디에 있는지</b> 봐 둬요<br>② 쓰러진 사람 곁에서 <b>📢 신고</b> (또는 한 판에 한 번 <b>🔔 회의</b>)<br>③ 모두의 말을 듣고 앞뒤가 맞는지 따져요<br>④ 투표! 살인자를 추방하면 시민 승리, 정확한 표는 🪙 ' + MEET_COIN + '<br><span style="color:#fde047">살인자는 거짓말을 해요. 직접 본 것인지 느낌인지 구별해 보세요.</span></div>';
+  h += '<div style="font-size:13px;line-height:1.7">① 돌아다니며 <b>누가 어디에 있는지</b> 봐 둬요<br>② 쓰러진 사람 곁에서 <b>📢 신고</b> (또는 한 판에 한 번 <b>🔔 회의</b>)<br>③ 모두의 말을 듣고 앞뒤가 맞는지 따져요<br>④ 투표! 술래를 추방하면 시민 승리, 정확한 표는 🪙 ' + MEET_COIN + '<br><span style="color:#fde047">술래는 거짓말을 해요. 직접 본 것인지 느낌인지 구별해 보세요.</span></div>';
   h += '<button class="btn g" id="mtStart" style="width:100%;margin:10px 0;min-height:48px;font-size:16px">▶ 회의 경기 시작</button>';
-  const rows = [['참가한 판', s.rounds], ['열린 회의', s.meetings], ['내가 신고', s.reports], ['정확한 표 / 틀린 표', s.right + ' / ' + s.wrong], ['연속 정답 (최고)', s.streak + ' (' + s.best + ')'], ['살인자 추방', s.caught], ['누명 씌우기 성공', s.framed]];
+  const rows = [['참가한 판', s.rounds], ['열린 회의', s.meetings], ['내가 신고', s.reports], ['정확한 표 / 틀린 표', s.right + ' / ' + s.wrong], ['연속 정답 (최고)', s.streak + ' (' + s.best + ')'], ['술래 추방', s.caught], ['누명 씌우기 성공', s.framed]];
   h += '<table style="width:100%;font-size:13px">' + rows.map(r => '<tr><td style="opacity:.75">' + r[0] + '</td><td style="text-align:right"><b>' + r[1] + '</b></td></tr>').join('') + '</table>';
   UI.panelBox.innerHTML = h;
   bindClose();
@@ -10383,7 +10383,7 @@ function renderMeet() {
 function meetTruthHtml() {
   if (!rule('meeting') || netRound || !Meet.truth.length) return '';
   const who = players.filter(p => p.startRole === 'mu').map(meetName).join(', ');
-  return '<hr style="opacity:.2"><b style="font-size:13px">🔍 사건의 진실 · 살인자는 ' + who + '</b>' +
+  return '<hr style="opacity:.2"><b style="font-size:13px">🔍 사건의 진실 · 술래는 ' + who + '</b>' +
     Meet.truth.map(d => '<div style="font-size:12px;margin:2px 0">' + d.t + '초 · ' + d.z + ' · ' + escapeHtml(d.v) + (d.k ? ' ← ' + escapeHtml(d.k) : '') + '</div>').join('') +
     '<div style="font-size:12px;opacity:.75">회의 ' + Meet.count + '번 열었어요</div>';
 }
@@ -10402,12 +10402,12 @@ ACHIEVEMENTS.push(
   { id: 'a_meet1', t: '첫 회의에서 정확한 표', test: s => s.meet.right >= 1, r: 80 },
   { id: 'a_meet10', t: '정확한 표 10번', test: s => s.meet.right >= 10, r: 350 },
   { id: 'a_meet_row', t: '연속 정답 5번', test: s => s.meet.best >= 5, r: 400 },
-  { id: 'a_meet_frame', t: '살인자로서 누명 씌우기 3번', test: s => s.meet.framed >= 3, r: 200 }
+  { id: 'a_meet_frame', t: '술래로서 누명 씌우기 3번', test: s => s.meet.framed >= 3, r: 200 }
 );
 TITLES.push({ n: '회의의 달인', cond: '회의에서 정확한 표 15번', test: s => s.meet.right >= 15 });
-TIPS.gen.push('🗣️ 추리 회의 모드에서는 "봤어요"와 "느낌인데"를 구별하세요.', '🗣️ 살인자도 말을 해요. 알리바이가 서로 맞는지 살펴봐요.');
+TIPS.gen.push('🗣️ 추리 회의 모드에서는 "봤어요"와 "느낌인데"를 구별하세요.', '🗣️ 술래도 말을 해요. 알리바이가 서로 맞는지 살펴봐요.');
 NEWS.unshift({ v: '3.4', d: '추리 회의 · 별장', t: '🗣️ 추리 회의와 🏰 괴도의 별장',
-  body: '쓰러진 사람을 신고하고 투표로 살인자를 찾는 추리 회의, 잠입 2장 6곳(김 배관·환풍구·드론), 막힐 때 쓰는 🧭 길잡이가 생겼어요.' });
+  body: '쓰러진 사람을 신고하고 투표로 술래를 찾는 추리 회의, 잠입 2장 6곳(김 배관·환풍구·드론), 막힐 때 쓰는 🧭 길잡이가 생겼어요.' });
 
 /* ============================================================
    🧹 화면 정리 — 로비 간판 · 버튼 · 낮은 화면 배치 · 시야를 가리는 물건 · 메뉴 묶음
@@ -10424,7 +10424,7 @@ function addHubSign(x, y, z) {
   g.textAlign = 'center';
   g.fillStyle = '#fde047';
   g.font = 'bold 66px sans-serif';
-  g.fillText('🔪 머더 미스터리', 384, 92);
+  g.fillText('🔪 숨은 범인 찾기', 384, 92);
   g.fillStyle = '#fff';
   g.font = 'bold 36px sans-serif';
   g.fillText('MURDER MYSTERY', 384, 152);
