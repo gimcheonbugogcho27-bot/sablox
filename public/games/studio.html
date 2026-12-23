@@ -11,17 +11,21 @@
   #jump{position:fixed;right:28px;bottom:36px;width:86px;height:86px;border-radius:50%;border:2px solid #fff8;background:#4f46e5cc;color:#fff;font-weight:900;font-size:18px}
   #end{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000a}
   #end div{background:#1e1b4b;border-radius:18px;padding:22px;text-align:center;display:grid;gap:10px;min-width:220px}
+  #off{position:fixed;right:126px;bottom:50px;padding:12px 16px;border-radius:14px;border:2px solid #fff8;background:#be123ccc;color:#fff;font-weight:900}
+  #party{position:fixed;right:8px;top:52px;background:#0f172ac0;border-radius:12px;padding:6px 12px;font-weight:900;text-align:right;pointer-events:none}
+  #ranks{margin:0;padding:0;list-style:none;font-size:14px;line-height:1.7}
   button{font:inherit;cursor:pointer} #end button{padding:12px;border:0;border-radius:12px;background:#22c55e;color:#052e16;font-weight:900}
 </style></head>
 <body>
 <canvas id="c"></canvas>
 <div id="hud">불러오는 중…</div><div id="msg"></div>
-<div id="stick"><div id="knob"></div></div><button id="jump">점프</button>
-<div id="end"><div><b id="end-t" style="font-size:22px"></b><span id="end-s"></span><button id="again">다시 하기</button></div></div>
+<div id="stick"><div id="knob"></div></div><button id="jump">점프</button><button id="off" style="display:none">내리기</button>
+<div id="party" style="display:none"></div>
+<div id="end"><div><b id="end-t" style="font-size:22px"></b><span id="end-s"></span><ol id="ranks"></ol><button id="again">다시 하기</button></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/avatar-items.js?v=11"></script>
 <script src="/games/sbxlib.js?v=3"></script>
-<script src="/games/studio3d.js?v=1"></script>
+<script src="/games/studio3d.js?v=2"></script>
 <!-- 여럿이 함께: 화면을 만들기 전에 불러와야 친구가 보여요 (테스트 플레이 때는 빼요) -->
 <script>if (!/[?&]test=1/.test(location.search)) document.write('<script src="/js/mp.js?v=8"><\/script>');</script>
 <script>
@@ -38,16 +42,17 @@
   const me = SBX.mkChar(.6, THREE); me.scale.setScalar(.75); SBX.dress(THREE, me); scene.add(me);
   const P = { x: 0, y: 1, z: 0, vy: 0, on: false, yaw: 0, pitch: .42, face: Math.PI, boost: 0, coyote: 0 };
   const R = .35, H = 1.5;
+  let have = {}, ride = null, rideCool = 0, grace = 0, lamp = null;
   let map = null, parts = [], root = null, respawn = null, coins = 0, total = 0, keys = 0, time = 0, over = false, lastTp = null, msgT = 0;
   const say = (t, s) => { $('msg').textContent = t; $('msg').style.display = 'block'; msgT = s || 2.5; };
 
   function load(data, title) {
-    map = data; if (root) scene.clear(); scene.add(me);
+    map = data; mode = map.mode === 'tag' || map.mode === 'team' ? map.mode : 'solo'; it = false; roundNo = -1; lamp = null; ride = null; if (root) scene.clear(); scene.add(me);
     root = STUDIO.world(THREE, scene, map);
     parts = (map.parts || []).slice(0, STUDIO.MAX).map(p => {
       const o = STUDIO.mesh(THREE, p); scene.add(o);
       const q = (p.ry || 0) % 180 !== 0;
-      return { p, o, hw: (q ? p.d : p.w) / 2, hd: (q ? p.w : p.d) / 2, x: p.x, y: p.y, z: p.z, dx: 0, dy: 0, dz: 0, gone: 0, stood: 0, got: false };
+      return { p, o, hw: (q ? p.d : p.w) / 2, hd: (q ? p.w : p.d) / 2, x: p.x, y: p.y, z: p.z, dx: 0, dy: 0, dz: 0, gone: 0, stood: 0, got: false, off: false, fired: false };
     });
     total = parts.filter(s => s.p.k === 'coin').length;
     document.title = title || document.title; restart();
@@ -57,12 +62,69 @@
     const s = parts.find(x => x.p.k === 'spawn');
     respawn = s ? { x: s.x, y: s.y + s.p.h, z: s.z } : { x: 0, y: 1, z: 0 };
     coins = 0; keys = 0; time = 0; over = false; lastTp = null; $('end').style.display = 'none';
-    parts.forEach(q => { q.got = false; q.gone = 0; q.stood = 0; q.o.visible = true; });
+    have = {}; dismount(); $('ranks').textContent = ''; if (lamp) lamp.intensity = 0;
+    const shown = new Set(parts.filter(q => q.p.k === 'button' && q.p.act === 'show').map(q => q.p.g || 1));
+    parts.forEach(q => { q.got = false; q.gone = 0; q.stood = 0; q.fired = false; q.wait = false; q.off = !!q.p.g && q.p.k !== 'button' && shown.has(q.p.g); q.o.visible = !q.off; q.x = q.p.x; q.z = q.p.z; q.o.position.set(q.p.x, q.p.y, q.p.z); });
     revive();
   }
-  function revive() { P.x = respawn.x; P.y = respawn.y + .05; P.z = respawn.z; P.vy = 0; P.boost = 0; }
+  function revive() { grace = 2; dismount(); parts.forEach(q => { if (q.p.k === 'monster') { q.x = q.p.x; q.z = q.p.z; q.o.position.set(q.x, q.y, q.z); } }); P.x = respawn.x; P.y = respawn.y + .05; P.z = respawn.z; P.vy = 0; P.boost = 0; }
   const SOLID = { block: 1, spawn: 1, checkpoint: 1, finish: 1, spring: 1, boost: 1, mover: 1, vanish: 1, tp: 1, door: 1 };
-  const solid = q => SOLID[q.p.k] && !q.gone && !(q.p.k === 'door' && keys > 0);
+  SOLID.button = 1;
+  const solid = q => SOLID[q.p.k] && !q.gone && !q.off && !(q.p.k === 'door' && keys > 0);
+  /* 탈것 */
+  function dismount() {
+    if (!ride) return;
+    me.remove(ride.mesh); ride.q.off = false; ride.q.wait = true; // 한 번 떨어졌다가 다시 닿으면 타요
+    ride.q.o.visible = true; ride = null; rideCool = 1.5; $('off').style.display = 'none';
+  }
+  function mount(q) {
+    const mesh = STUDIO.mesh(THREE, Object.assign({}, q.p, { x: 0, y: 0, z: 0, ry: 0 })); mesh.scale.setScalar(1 / .75); me.add(mesh);
+    ride = { q, mesh, k: q.p.k }; q.off = true; q.o.visible = false; $('off').style.display = 'block'; say(q.p.k === 'car' ? '🚗 출발!' : '🛹 점프를 꾹 누르면 날아요', 2);
+  }
+  /* 코딩 버튼 */
+  function fire(b) {
+    b.fired = true; const p = b.p, g = p.g || 1, act = p.act || 'hide';
+    if (act === 'hide' || act === 'show') parts.forEach(q => { if (q !== b && q.p.g === g && q.p.k !== 'button') { q.off = act === 'hide'; q.o.visible = !q.off && !q.got; } });
+    say(p.text || (act === 'hide' ? '🧩 무언가 사라졌어요' : act === 'show' ? '🧩 무언가 나타났어요' : '🧩'), 2.5);
+    if (act === 'win' && !over && mode !== 'tag') win();
+  }
+  /* 술래잡기·팀 대결: 서로의 상태를 1초마다 주고받아요 */
+  const sid = Math.random().toString(36).slice(2, 10), others = {};
+  let mode = 'solo', it = false, roundNo = -1, sent = 0;
+  const ROUND = 120000;
+  function known() { const now = Date.now(); for (const k in others) if (now - others[k].at > 4000) delete others[k]; return [sid].concat(Object.keys(others).map(k => others[k].sid)).sort(); }
+  function party(dt) {
+    const el = $('party');
+    if (mode === 'solo') { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    const list = known(), now = Date.now(), r = Math.floor(now / ROUND), left = Math.ceil((ROUND - now % ROUND) / 1000);
+    if (r !== roundNo) { roundNo = r; it = false; if (mode === 'team') parts.forEach(q => { if (q.p.k === 'coin') { q.got = false; q.o.visible = !q.off; } }); if (mode === 'team') coins = 0; }
+    const peersNow = Object.values(others).filter(o => o.r === r);
+    if (mode === 'tag') {
+      if (list.length < 2) { it = false; el.textContent = '🏃 술래잡기: 친구를 기다려요'; }
+      else {
+        const inRound = now % ROUND;
+        if (inRound > 2500 && !it && !peersNow.some(o => o.it) && list[r % list.length] === sid) { it = true; say('👹 당신이 술래예요! 친구를 잡으세요', 3); }
+        if (!it && inRound > 5000) for (const id in others) {
+          const o = others[id]; if (!o.it || o.r !== r) continue;
+          const q = window.__sbxPeerPos && window.__sbxPeerPos(id);
+          if (q && Math.hypot(q.x - P.x, q.z - P.z) < 1.4 && Math.abs(q.y - P.y) < 1.8) { it = true; say('👹 잡혔어요! 이제 술래예요', 3); }
+        }
+        const n = peersNow.filter(o => o.it).length + (it ? 1 : 0);
+        el.textContent = (it ? '👹 술래' : '🏃 도망') + ' · 남은 사람 ' + Math.max(0, list.length - n) + ' · ' + left + '초';
+      }
+    } else {
+      const team = list.indexOf(sid) % 2, sum = [0, 0]; sum[team] += coins;
+      peersNow.forEach(o => { sum[list.indexOf(o.sid) % 2] += o.coins; });
+      el.textContent = (team ? '내 팀 🔵' : '내 팀 🔴') + ' · 🔴 ' + sum[0] + ' : ' + sum[1] + ' 🔵 · ' + left + '초';
+    }
+    sent -= dt; if (sent <= 0) { sent = 1; post({ type: 'sablox-mp-data', d: JSON.stringify({ sg: 1, sid, r, it, coins }) }); }
+  }
+  function hear(from, text) {
+    let s; try { s = JSON.parse(text); } catch (e) { return; }
+    if (!s || s.sg !== 1 || typeof s.sid !== 'string') return;
+    others[from] = { sid: s.sid.slice(0, 12), r: s.r, it: s.it === true, coins: Math.max(0, Math.min(999, Number(s.coins) || 0)), at: Date.now() };
+  }
   const over2 = (q, x, z, r) => {
     if (q.p.k === 'block' && (q.p.s === 'cyl' || q.p.s === 'ball')) { const a = (x - q.x) / (q.hw + r), b = (z - q.z) / (q.hd + r); return a * a + b * b < 1; }
     return Math.abs(x - q.x) < q.hw + r && Math.abs(z - q.z) < q.hd + r;
@@ -87,15 +149,28 @@
   }
   function win() {
     over = true; $('end').style.display = 'flex'; $('end-t').textContent = '🎉 성공!'; $('end-s').textContent = '걸린 시간 ' + time.toFixed(1) + '초';
-    post({ type: 'sg-clear', ms: Math.round(time * 1000) });
+    post({ type: 'sg-clear', id, ms: Math.round(time * 1000) });
   }
   function step(dt) {
     if (!map) return;
     if (!over) time += dt;
     // 움직이는 조각
     let carry = null;
+    grace = Math.max(0, grace - dt); rideCool = Math.max(0, rideCool - dt);
     parts.forEach(q => {
       const p = q.p;
+      if (p.k === 'monster' && !q.off) {
+        const dx = P.x - q.x, dz = P.z - q.z, d = Math.hypot(dx, dz), near = d < (p.range || 10) && Math.abs(P.y - q.y) < 4 && !grace && !over && mode !== 'tag';
+        const tx = near ? dx : p.x - q.x, tz = near ? dz : p.z - q.z, len = Math.hypot(tx, tz);
+        if (len > .1) {
+          const v = Math.min(len, (p.spd || 4) * dt), nx = q.x + tx / len * v, nz = q.z + tz / len * v;
+          if (!parts.some(w => w !== q && solid(w) && over2(w, nx, nz, .4) && q.y + .6 < w.y + w.p.h && q.y + p.h > w.y)) { q.x = nx; q.z = nz; q.o.position.set(nx, q.y, nz); }
+          q.o.rotation.y = Math.atan2(tx, tz);
+        }
+        if (near && d < .5 + p.w / 2 && Math.abs(P.y - q.y) < p.h) { say('👾 몬스터에게 잡혔어요'); revive(); }
+      }
+      if (p.k === 'npc') { const dx = P.x - q.x, dz = P.z - q.z; if (Math.hypot(dx, dz) < 3.5 && Math.abs(P.y - q.y) < 2 && !q.off) { q.o.rotation.y = Math.atan2(dx, dz); if (!msgT) say('🙂 ' + (p.text || '안녕!'), 2.5); } }
+      if (p.k === 'button' && !q.fired) { if ((p.when === 'coins' && coins >= (p.n || 1)) || (p.when === 'time' && time >= (p.n || 5))) fire(q); }
       if (p.k === 'mover') {
         const o = Math.sin(gt * (p.spd || 1)) * (p.dist || 3), ax = p.ax || 'x';
         const nx = p.x + (ax === 'x' ? o : 0), ny = p.y + (ax === 'y' ? o : 0), nz = p.z + (ax === 'z' ? o : 0);
@@ -107,18 +182,20 @@
       }
       if (p.k === 'spinner' && q.o.userData.bar) q.o.userData.bar.rotation.y = gt * (p.spd || 1.6);
       if (p.k === 'coin' || p.k === 'key') q.o.rotation.y += dt * 2;
-      if (p.k === 'door') q.o.visible = keys === 0;
+      if (p.k === 'door') q.o.visible = keys === 0 && !q.off;
     });
     // 입력
     let ix = stick.x, iz = stick.y;
     if (down.a || down.arrowleft) ix -= 1; if (down.d || down.arrowright) ix += 1; if (down.w || down.arrowup) iz -= 1; if (down.s || down.arrowdown) iz += 1;
     const l = Math.hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; }
-    const s = Math.sin(P.yaw), c = Math.cos(P.yaw), sp = (P.boost > 0 ? 13 : 7) * (over ? 0 : 1);
+    const s = Math.sin(P.yaw), c = Math.cos(P.yaw), sp = (ride && ride.k === 'car' ? 16 : ride ? 12 : P.boost > 0 ? 13 : have.shoes ? 11 : it ? 8 : 7) * (over ? 0 : 1);
     const mx = (ix * c + iz * s) * sp * dt, mz = (-ix * s + iz * c) * sp * dt;
     if (Math.hypot(mx, mz) > .001) P.face = Math.atan2(mx, mz);
     move(mx, mz); P.boost = Math.max(0, P.boost - dt);
-    if ((down[' '] || jumpHeld) && (P.on || P.coyote > 0) && !over) { P.vy = 10.5; P.on = false; P.coyote = 0; }
+    const up = (down[' '] || jumpHeld) && !over, fly = ride && ride.k === 'board';
+    if (up && !fly && (P.on || P.coyote > 0)) { P.vy = ride ? 7 : have.coil ? 16 : 10.5; P.on = false; P.coyote = 0; }
     P.vy = Math.max(-30, P.vy - 28 * dt);
+    if (fly) { if (up && P.y < 45) { P.vy = 7; P.on = false; } else P.vy = Math.max(-4, P.vy); }
     let ny = P.y + P.vy * dt; const was = P.on; P.on = false;
     if (P.vy <= 0) {
       let top = -Infinity, hit = null;
@@ -134,7 +211,8 @@
       if (k === 'spring') { P.vy = carry.p.power || 18; P.on = false; }
       if (k === 'boost') P.boost = 1.6;
       if (k === 'checkpoint') { const n = { x: carry.x, y: carry.y + carry.p.h, z: carry.z }; if (Math.hypot(n.x - respawn.x, n.z - respawn.z) > .1) { respawn = n; say('🚩 체크포인트 저장'); } }
-      if (k === 'finish' && map.goal === 'finish' && !over) win();
+      if (k === 'finish' && map.goal === 'finish' && !over && mode !== 'tag') win();
+      if (k === 'button' && !carry.fired && (carry.p.when || 'step') === 'step') fire(carry);
       if (k === 'tp' && lastTp !== carry) {
         const to = parts.find(q => q !== carry && q.p.k === 'tp' && (q.p.pair || 1) === (carry.p.pair || 1));
         if (to) { lastTp = to; P.x = to.x; P.z = to.z; P.y = to.y + to.p.h + .05; say('🌀 순간이동!', 1.2); }
@@ -144,11 +222,18 @@
     // 닿으면 일어나는 일
     parts.forEach(q => {
       const p = q.p;
-      if ((p.k === 'coin' || p.k === 'key') && !q.got && Math.hypot(P.x - q.x, P.z - q.z) < .7 + p.w / 2 && P.y < q.y + p.h + .5 && P.y + H > q.y) {
-        q.got = true; q.o.visible = false;
-        if (p.k === 'coin') { coins++; if (map.goal === 'coins' && coins >= total && !over) win(); } else { keys++; say('🔑 문이 열렸어요!'); }
+      if (q.off && p.k !== 'coin') return;
+      const touch = () => Math.hypot(P.x - q.x, P.z - q.z) < .5 + p.w / 2 && P.y < q.y + p.h + .3 && P.y + H > q.y;
+      if ((p.k === 'coil' || p.k === 'shoes' || p.k === 'torch') && !q.got && touch()) {
+        q.got = true; q.o.visible = false; have[p.k] = true; say(p.k === 'coil' ? '🌀 점프가 높아졌어요' : p.k === 'shoes' ? '👟 빨라졌어요' : '🔦 손전등을 켰어요');
+        if (p.k === 'torch') { if (!lamp || lamp.parent !== scene) { lamp = new THREE.PointLight('#fff2c4', 0, 22); scene.add(lamp); } lamp.intensity = 1.4; }
       }
-      if (p.k === 'coin' || p.k === 'key') q.o.visible = !q.got;
+      if (p.k === 'car' || p.k === 'board') { if (q.wait) { if (!touch()) q.wait = false; } else if (!ride && !rideCool && touch()) mount(q); }
+      if ((p.k === 'coin' || p.k === 'key') && !q.got && !q.off && Math.hypot(P.x - q.x, P.z - q.z) < .7 + p.w / 2 && P.y < q.y + p.h + .5 && P.y + H > q.y) {
+        q.got = true; q.o.visible = false;
+        if (p.k === 'coin') { coins++; if (map.goal === 'coins' && coins >= total && !over && mode === 'solo') win(); } else { keys++; say('🔑 문이 열렸어요!'); }
+      }
+      if (p.k === 'coin' || p.k === 'key') q.o.visible = !q.got && !q.off;
       if (p.k === 'lava' && over2(q, P.x, P.z, 0) && P.y <= q.y + p.h + .05 && P.y + H > q.y) { say('🔥 앗 뜨거워!'); revive(); }
       if (p.k === 'spinner') {
         const a = gt * (p.spd || 1.6) + (p.ry || 0) * Math.PI / 180, rx = P.x - q.x, rz = P.z - q.z, u = rx * Math.cos(a) - rz * Math.sin(a), v = rx * Math.sin(a) + rz * Math.cos(a);
@@ -186,14 +271,22 @@
     me.position.set(P.x, P.y, P.z); me.rotation.y = P.face;
     if (me.userData.walk) me.userData.walk(dt, stick.x || stick.y || down.w || down.a || down.s || down.d ? 7 : 0);
     const d = 9; cam.position.set(P.x + Math.sin(P.yaw) * Math.cos(P.pitch) * d, P.y + 1.2 + Math.sin(P.pitch) * d, P.z + Math.cos(P.yaw) * Math.cos(P.pitch) * d); cam.lookAt(P.x, P.y + 1.2, P.z);
-    if (map) $('hud').textContent = '⏱ ' + time.toFixed(1) + (total ? '  🪙 ' + coins + '/' + total : '') + (keys ? '  🔑' : '');
+    if (map) $('hud').textContent = '⏱ ' + time.toFixed(1) + (total ? '  🪙 ' + coins + '/' + total : '') + (keys ? '  🔑' : '') + (have.coil ? ' 🌀' : '') + (have.shoes ? ' 👟' : '') + (have.torch ? ' 🔦' : '');
+    if (lamp) lamp.position.set(P.x, P.y + 3, P.z);
+    party(dt);
     renderer.render(scene, cam);
   }
   window.SBX_POS = () => map ? [P.x, P.y, P.z, P.face] : null; // 여럿이 함께할 때 내 위치
-  window.__studio = { P, step, get state() { return { coins, total, over, keys }; } };
+  $('off').onclick = dismount;
+  window.__studio = { P, step, party, hear, get state() { return { coins, total, over, keys, have, ride: ride && ride.k, it, mode, off: parts.filter(q => q.off).length }; } };
   addEventListener('message', e => {
     if (e.source !== parent) return; const d = e.data || {};
     if (d.type === 'sg-load' && d.data && Array.isArray(d.data.parts)) load(d.data, d.title);
+    if (d.type === 'sablox-mp-data' && typeof d.d === 'string') hear(String(d.from), d.d);
+    if (d.type === 'sg-rank' && d.data) {
+      $('end-s').textContent = '걸린 시간 ' + time.toFixed(1) + '초 · 내 최고 ' + (d.data.best / 1000).toFixed(1) + '초 · ' + d.data.rank + '위';
+      $('ranks').textContent = ''; (d.data.top || []).forEach((r, i) => { const li = document.createElement('li'); li.textContent = (['🥇', '🥈', '🥉'][i] || (i + 1) + '.') + ' ' + r.name + ' — ' + (r.ms / 1000).toFixed(1) + '초'; $('ranks').appendChild(li); });
+    }
     if (d.type === 'sg-error') $('hud').textContent = d.text || '게임을 불러오지 못했어요';
     if ((d.type === 'sablox-init' || d.type === 'sablox-avatar') && d.avatar) SBX.setAvatar(d.avatar);
   });

@@ -28,11 +28,11 @@ test('스튜디오: 예전 맵 만들기는 이전 안내, 3D 에디터로 놓�
   await page.locator('#mv-go').click();
   const scr = page.locator('#sbx-scr-studio');
   await expect(scr).toBeVisible();
-  await expect(scr.locator('[data-tpl]')).toHaveCount(6);
+  await expect(scr.locator('[data-tpl]')).toHaveCount(8);
   await expect(scr).toContainText('도착이 막혔어요');
   await scr.locator('[data-tpl="0"]').click();
   const ed = page.frameLocator('#sg-editor');
-  await expect(ed.locator('#palette button')).toHaveCount(18);
+  await expect(ed.locator('#palette button')).toHaveCount(26);
   const frame = () => page.frames().find(f => f.url().includes('studio-edit'));
   const count = () => frame().evaluate(() => window.__editor.map.parts.length);
   await expect.poll(count).toBe(2);
@@ -175,4 +175,62 @@ test('스튜디오 예제: 끝까지 깰 수 있다', async ({ page }) => {
     return res;
   });
   expect(out).toMatchObject({ tower: true, maze: true, village: true, sky: true, safe: true });
+});
+
+test('스튜디오 2: 몬스터·아이템·탈것·코딩 버튼·술래잡기', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route(/three\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: THREE_JS }));
+  await page.goto(base + '/games/studio.html?test=1');
+  await page.waitForFunction(() => window.STUDIO && window.__studio);
+  const out = await page.evaluate(() => {
+    const S = window.__studio, P = S.P, res = {};
+    const run = n => { for (let i = 0; i < n; i++) S.step(1 / 60); };
+    const load = data => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'sg-load', data }, source: window })); run(60); };
+    const key = (k, v) => dispatchEvent(new KeyboardEvent(v ? 'keydown' : 'keyup', { key: k }));
+    const at = (x, z, y = 0) => Object.assign(P, { x, y, z, vy: 0 });
+    const base = extra => ({ v: 1, sky: 0, ground: 0, goal: 'free', parts: [STUDIO.part('spawn', 0, 0, 20)].concat(extra) });
+    // 몬스터: 가만히 있으면 잡혀서 시작으로
+    load(base([STUDIO.part('monster', 0, 0, 0, { spd: 4, range: 10 })])); at(0, 6); run(240); res.monster = Math.abs(P.z - 20) < .5;
+    // 아이템과 탈것
+    load(base([STUDIO.part('shoes', 5, 0, 0), STUDIO.part('coil', 8, 0, 0), STUDIO.part('car', -6, 0, 0), STUDIO.part('board', -12, 0, 0)]));
+    at(5, 0); run(5); at(8, 0); run(5); res.items = !!(S.state.have.shoes && S.state.have.coil);
+    at(-6, 0); run(5); res.car = S.state.ride; document.getElementById('off').click();
+    run(120); at(-12, 0); run(5); res.board = S.state.ride; key(' ', true); run(90); key(' ', false); res.flew = P.y > 5;
+    // 코딩 버튼: 문이 사라지고 다리가 나타나요 (예제 8)
+    load(STUDIO.TEMPLATES[7][2]()); res.hidden = S.state.off;
+    at(4, 4, 1.4); run(10); at(-4, 2, 1.4); run(10); res.after = S.state.off;
+    at(0, 3, 1.1); run(30); key('w', true); run(260); key('w', false); res.solved = S.state.over;
+    // 술래잡기: 둘 이상이면 한 명이 술래
+    const real = Date.now; let now = Math.floor(real() / 120000) * 120000 + 6000; Date.now = () => now;
+    load(Object.assign(base([]), { mode: 'tag' })); res.mode = S.state.mode;
+    window.__sbxPeerPos = () => ({ x: P.x + .5, y: P.y, z: P.z });
+    S.hear('u2', JSON.stringify({ sg: 1, sid: 'zzzz', r: Math.floor(now / 120000), it: true, coins: 0 })); S.party(.1);
+    res.tagged = S.state.it; res.hud = document.getElementById('party').textContent;
+    Date.now = real;
+    return res;
+  });
+  expect(out).toMatchObject({ monster: true, items: true, car: 'car', board: 'board', flew: true, hidden: 1, after: 1, solved: true, mode: 'tag', tagged: true });
+  expect(out.hud).toContain('술래');
+  expect(errors).toEqual([]);
+});
+
+test('스튜디오 2: 완주하면 순위표와 배지가 나온다', async ({ page }) => {
+  const errors = await open(page, false, {
+    sg_list: [{ id: 5, title: '달리기', descr: '달려요', author_name: '민수', plays: 0 }],
+    sg_get: { title: '달리기', descr: '달려요', data: MAP }, sg_badges: 5,
+    sg_clear: { best: 2100, rank: 1, top: [{ name: '테스터', ms: 2100 }, { name: '민수', ms: 3000 }] }
+  });
+  await page.evaluate(() => window.SBX_GO('studio'));
+  await expect(page.locator('#sg-badge')).toContainText('🥈 도전가');
+  await expect.poll(() => page.evaluate(() => window.SABLOX_CORE.games().some(g => g.key === 'ug_5')), { timeout: 10000 }).toBe(true);
+  await page.evaluate(() => window.SBX_GO('games'));
+  await page.locator('#game-list').getByText('🧱 달리기').click();
+  await page.locator('#gd-play').click();
+  const play = () => page.frames().find(f => f.url().includes('studio.html?id=5'));
+  await expect.poll(async () => !!play() && await play().evaluate(() => !!(window.SBX_POS && window.SBX_POS()))).toBe(true);
+  await play().evaluate(() => { dispatchEvent(new KeyboardEvent('keydown', { key: 'w' })); for (let i = 0; i < 400; i++) window.__studio.step(1 / 60); });
+  await expect(page.frameLocator('#game-frame').locator('#ranks li')).toHaveCount(2);
+  expect((await calls(page, 'sg_clear'))[0].p_id).toBe(5);
+  expect(errors).toEqual([]);
 });

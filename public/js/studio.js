@@ -30,7 +30,7 @@
   let ed = null, edStart = null;
   function openEditor(start) {
     closeEditor(); edStart = start;
-    ed = document.createElement('iframe'); ed.id = 'sg-editor'; ed.src = '/games/studio-edit.html?v=1'; ed.title = '사블록스 스튜디오';
+    ed = document.createElement('iframe'); ed.id = 'sg-editor'; ed.src = '/games/studio-edit.html?v=2'; ed.title = '사블록스 스튜디오';
     ed.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:10001;background:#0b1020';
     document.body.appendChild(ed);
   }
@@ -59,6 +59,12 @@
       }
       return;
     }
+    if (d.type === 'sg-clear') {
+      const f = $('game-frame'); if (!f || e.source !== f.contentWindow || !d.id) return;
+      const { data } = await rpc('sg_clear', { p_id: Number(d.id), p_ms: Math.round(Number(d.ms)) || 0 });
+      if (data) f.contentWindow.postMessage({ type: 'sg-rank', data }, '*');
+      return;
+    }
     if (d.type !== 'sg-ready') return;
     if (pv && e.source === pv.contentWindow) return pv.contentWindow.postMessage({ type: 'sg-load', data: pvData.data, title: pvData.title }, '*');
     const gf = $('game-frame');
@@ -81,6 +87,7 @@
   const row = (title, sub, btns) => '<div class="sbx-row" style="align-items:center;flex-wrap:wrap"><span><b>' + title + '</b><br><small>' + sub + '</small></span><span style="display:flex;gap:6px;flex-wrap:wrap">' + btns + '</span></div>';
   const btn = (attr, text) => '<button type="button" ' + attr + ' style="padding:9px 12px;border-radius:10px;font-weight:800;cursor:pointer">' + text + '</button>';
 
+  const badge = n => '<h3 style="margin:0">🏅 완주 배지</h3><p class="sbx-sub" id="sg-badge">완주한 게임 ' + n + '개 · ' + [[1, '🥉 첫 완주'], [5, '🥈 도전가'], [10, '🥇 정복자']].map(([need, name]) => (n >= need ? name : '🔒 ' + need + '개')).join(' · ') + '</p>';
   async function render() {
     screen(); const box = $('sg-body');
     let draft = null; try { draft = JSON.parse(localStorage.getItem(DRAFT)); } catch (e) { /* 없음 */ }
@@ -90,11 +97,12 @@
     box.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => openEditor({ template: Number(b.dataset.tpl) }));
     const dr = box.querySelector('[data-draft]'); if (dr) dr.onclick = () => openEditor({ draft: true });
     const admin = C().isAdmin();
-    const [mine, pend, pub] = await Promise.all([rpc('sg_mine'), admin ? rpc('sg_pending') : { data: [] }, admin ? rpc('sg_list') : { data: [] }]);
+    const [mine, pend, pub, clears] = await Promise.all([rpc('sg_mine'), admin ? rpc('sg_pending') : { data: [] }, admin ? rpc('sg_list') : { data: [] }, rpc('sg_badges')]);
     const L = $('sg-lists'); if (!L) return;
     L.style.cssText = 'display:grid;gap:10px';
     L.innerHTML = (admin ? '<h3 style="margin:0">🔎 검토 대기 ' + list(pend.data).length + '개</h3>' + (list(pend.data).map(g => row(esc(g.title), '만든이 ' + esc(g.author_name) + ' · ' + esc(g.descr), btn('data-play="' + g.id + '"', '▶ 해 보기') + btn('data-ok="' + g.id + '"', '✅ 승인') + btn('data-no="' + g.id + '"', '↩ 반려'))).join('') || '<p class="sbx-sub">기다리는 게임이 없어요.</p>') +
         (list(pub.data).length ? '<h3 style="margin:0">🌍 공개 중인 게임</h3>' + list(pub.data).map(g => row(esc(g.title), '만든이 ' + esc(g.author_name) + ' · 플레이 ' + g.plays, btn('data-hide="' + g.id + '"', '⛔ 공개 중지'))).join('') : '') : '') +
+      badge(Number(clears.data) || 0) +
       '<h3 style="margin:0">📦 내가 올린 게임</h3>' + (list(mine.data).map(g => row(esc(g.title), STATUS[g.status] + (g.note ? ' · ' + esc(g.note) : '') + ' · 플레이 ' + g.plays, btn('data-edit="' + g.id + '"', '✏️ 고치기') + btn('data-del="' + g.id + '"', '🗑 삭제'))).join('') || '<p class="sbx-sub">아직 올린 게임이 없어요.</p>');
     const get = async id => { const r = await rpc('sg_get', { p_id: Number(id) }); if (!r.data) U().toast('게임을 불러오지 못했어요.'); return r.data; };
     const review = async (id, ok, note) => { const r = await rpc('sg_review', { p_id: Number(id), p_ok: ok, p_note: note || '' }); U().toast(r.data === 'ok' ? (ok ? '✅ 게임 목록에 공개했어요' : '↩ 돌려보냈어요') : '처리하지 못했어요.'); await sync(true); render(); };
