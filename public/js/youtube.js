@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const url = () => { const u = (window.SABLOX_SITE || {}).youtube || ''; return /^https:\/\/(www\.)?youtube\.com\//.test(u) ? u : ''; };
+  const url = () => { const u = (window.SABLOX_SITE || {}).youtube || ''; return /^https:\/\/(www\.|m\.)?youtube\.com\//.test(u) ? u : ''; };
   const RED = 'display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:12px;background:#c00;color:#fff;font-weight:900;text-decoration:none;box-sizing:border-box';
   function link(cls, text) {
     const a = document.createElement('a'); a.className = cls; a.href = url(); a.target = '_blank'; a.rel = 'noopener noreferrer';
