@@ -332,3 +332,20 @@ test('아바타 꾸미기: 체형·옷 색·발자국·이름표·배경', async
   expect(out).toEqual([1.15, '#ff0000', 'spark', 'flower', 'stars', null, 'white', true]);
   expect(errors).toEqual([]);
 });
+
+test('유튜브 구독: 홈 버튼, 게임 메뉴, 게임 뒤 안내는 하루 한 번', async ({ page }) => {
+  const errors = await open(page, false);
+  const home = page.locator('#yt-home a');
+  await expect(home).toHaveAttribute('href', 'https://youtube.com/@sablox-admin', { timeout: 6000 });
+  await expect(home).toHaveAttribute('target', '_blank');
+  await page.evaluate(() => { const d = document.createElement('div'); d.id = 'gmenu'; d.innerHTML = '<div><button id="gm-leave">나가기</button></div>'; document.body.appendChild(d); });
+  await expect(page.locator('#gmenu a.yt-sub')).toHaveCount(1);
+  await page.evaluate(() => document.getElementById('gmenu').remove());
+  const flip = hidden => page.evaluate(h => document.getElementById('game').classList.toggle('hidden', h), hidden);
+  await flip(false); await page.waitForTimeout(1200); await flip(true);
+  await expect(page.locator('#yt-after')).toBeVisible({ timeout: 4000 });
+  await page.locator('#yt-after button').click();
+  await flip(false); await page.waitForTimeout(1200); await flip(true); await page.waitForTimeout(1500);
+  await expect(page.locator('#yt-after')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
