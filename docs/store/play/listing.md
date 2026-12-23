@@ -46,3 +46,4 @@ SABLOX는 직접 만들고 함께 노는 학급용 3D 게임 공간입니다.
 ## 링크
 - 개인정보처리방침: https://sablox.onrender.com/privacy.html
 - 지원 이메일: gimcheonbugogcho27@gmail.com
+- 계정 삭제 요청 URL: https://sablox.onrender.com/delete-account.html
