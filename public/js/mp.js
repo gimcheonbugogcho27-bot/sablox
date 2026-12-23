@@ -40,12 +40,12 @@
   }
 
   const BOX = new T.BoxGeometry(1, 1, 1);
-  function label(txt) {
+  function label(txt, color) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 64;
     const g = c.getContext('2d');
     g.font = '900 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 7; g.strokeStyle = '#000c'; g.strokeText(txt, 128, 32, 248);
-    g.fillStyle = '#fff'; g.fillText(txt, 128, 32, 248);
+    g.fillStyle = color || '#fff'; g.fillText(txt, 128, 32, 248);
     const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthTest: false }));
     s.scale.set(2.6, .65, 1); s.renderOrder = 20;
     return s;
@@ -66,12 +66,32 @@
     const tag = label(name); tag.position.y = 2.7; g.add(tag); g.userData.tag = tag;
     return g;
   }
+  const TAG_COLOR = { yellow: '#fde047', sky: '#7dd3fc', pink: '#f9a8d4', lime: '#bef264' };
+  const TAG_DECO = { star: '⭐', flower: '🌸', bolt: '⚡', clover: '🍀' };
+  const TRAIL = { spark: '✨', steps: '👣', heart: '💖', star: '⭐' };
+  /* 걸을 때 남는 반짝이·발자국: 잠깐 보였다가 사라져요 */
+  const bits = [], bitTex = {}, lastBit = {};
+  let mine = '';
+  function drop(key, ch, x, y, z) {
+    const l = lastBit[key];
+    if (!l) { lastBit[key] = { x, z }; return; }
+    const d = Math.hypot(x - l.x, z - l.z);
+    if (d < .7) return;
+    l.x = x; l.z = z;
+    if (d > 6 || bits.length >= 120) return; // 순간이동이나 너무 많을 때는 건너뛰어요
+    if (!bitTex[ch]) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.font = '48px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 32, 36); bitTex[ch] = new T.CanvasTexture(c); }
+    const s = new T.Sprite(new T.SpriteMaterial({ map: bitTex[ch], transparent: true, depthWrite: false }));
+    s.name = 'sbx-bit'; s.scale.set(.45, .45, 1); s.position.set(x, y + .25, z); root.add(s); bits.push({ s, life: 1.2 });
+  }
+  function fade(dt) {
+    for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.life -= dt; b.s.material.opacity = Math.max(0, Math.min(1, b.life)); if (b.life <= 0) { root.remove(b.s); b.s.material.dispose(); bits.splice(i, 1); } }
+  }
   /* 다른 사람이 꾸민 아바타를 그대로 입혀요 (플랫폼의 SABLOX_AV 모듈 사용) */
   function loadAV(cb) {
     if (window.SABLOX_AV) return cb();
     if (loadAV.q) { loadAV.q.push(cb); return; }
     loadAV.q = [cb];
-    const sc = document.createElement('script'); sc.src = '/js/avatar-items.js?v=10';
+    const sc = document.createElement('script'); sc.src = '/js/avatar-items.js?v=11';
     sc.onload = () => { const q = loadAV.q; loadAV.q = null; q.forEach(f => f()); };
     sc.onerror = () => { loadAV.q = null; };
     document.head.appendChild(sc);
@@ -89,6 +109,7 @@
         if (u.f) u.f.visible = false;
       }
       SABLOX_AV.apply(T, q.rig, q.av);
+      const n = SABLOX_AV.normalize(q.av); g.scale.set(n.size * n.wide, n.size, n.size * n.wide); // 키와 체형
     } catch (e) { /* 기본 모습 */ }
   }
   const root = new T.Group();
@@ -111,6 +132,7 @@
     if (d.type === 'sablox-mp-shot') { shot = true; return; }
     if (d.type !== 'sablox-mp-peers') return;
     watch = !!d.watch;
+    mine = TRAIL[d.mine] || '';
     count = (d.peers ? d.peers.length : 0) + 1;
     chip.textContent = '👥 ' + count + '명 접속 중';
     const now = performance.now(), seen = {};
@@ -131,10 +153,12 @@
           b.name = 'sbx-say'; q.bubble = b; q.g.add(b);
         }
       }
-      const tt = String(p.t || '');
-      if (q.title !== tt) { // 칭호가 있으면 이름표에 함께 표시
-        q.title = tt;
-        const nm = String(p.name || '플레이어').slice(0, 12), old = q.g.userData.tag, tag = label(tt ? '[' + tt + '] ' + nm : nm);
+      const tt = String(p.t || ''), pav = p.av || q.av || {};
+      const color = TAG_COLOR[pav.tagColor] || '', deco = TAG_DECO[pav.tagDeco] || '';
+      const sig = tt + '|' + color + '|' + deco;
+      if ((q.title || '||') !== sig) { // 칭호·이름표 꾸미기
+        q.title = sig;
+        const nm = String(p.name || '플레이어').slice(0, 12), old = q.g.userData.tag, tag = label((deco ? deco + ' ' : '') + (tt ? '[' + tt + '] ' : '') + nm, color);
         tag.position.y = 2.7; q.g.remove(old); q.g.add(tag); q.g.userData.tag = tag;
       }
       if (p.av && typeof p.av === 'object') {
@@ -186,8 +210,11 @@
     root.visible = !window.SBX_MP_HIDE;
     if (main && root.parent !== main.scene) { if (root.parent) root.parent.remove(root); main.scene.add(root); }
     const k = 1 - Math.exp(-10 * dt);
+    fade(dt);
+    if (mine && window.SBX_POS) { const p = myPos(); if (p) drop('me', mine, p[0], p[1], p[2]); }
     for (const id in peers) {
       const q = peers[id], g = q.g;
+      if (q.av && TRAIL[q.av.trail]) drop(id, TRAIL[q.av.trail], g.position.x, g.position.y, g.position.z);
       g.position.y -= q.bob || 0; g.rotation.y -= q.spin || 0; q.bob = 0; q.spin = 0;
       const ox = g.position.x, oz = g.position.z;
       g.position.x += (q.tx - g.position.x) * k; g.position.y += (q.ty - g.position.y) * k; g.position.z += (q.tz - g.position.z) * k;

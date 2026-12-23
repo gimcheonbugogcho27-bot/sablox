@@ -221,6 +221,9 @@ test('함께 놀기: 친구 머리 위 말풍선과 함께 사진', async ({ pag
   await post({ type: 'sablox-mp-peers', peers: [{ id: 'a', name: '친구', p: [0, 0, 0, 0], say: { t: '📍 여기야!', ping: true } }] });
   const child = page.frames().find(f => f.url().includes('__child'));
   await child.waitForFunction(() => window.scn.getObjectByName('sbx-say'));
+  // 발자국: 움직이면 잠깐 남아요
+  for (const x of [0, 2, 4]) { await post({ type: 'sablox-mp-peers', peers: [{ id: 'a', name: '친구', p: [x, 0, 0, 0], av: { trail: 'star', tagColor: 'pink', tagDeco: 'flower', wide: 1.15 } }] }); await page.waitForTimeout(400); }
+  await child.waitForFunction(() => window.scn.getObjectByName('sbx-bit'));
   await post({ type: 'sablox-mp-shot' });
   await page.waitForFunction(() => window.got.some(d => d && d.type === 'sablox-mp-photo' && d.url.startsWith('data:image/jpeg')));
 });
@@ -316,5 +319,16 @@ test('안전·관리: 선생님은 승인 설정을 저장하고 맵을 승인�
   await expect.poll(() => page.evaluate(() => window.__rpcCalls.find(c => c[0] === 'safety_set'))).toEqual(['safety_set', { p_map_review: true, p_rules: '' }]);
   await page.locator('[data-ok="3"]').click();
   await expect.poll(() => page.evaluate(() => window.__rpcCalls.map(c => c[0]))).toContain('map_approve');
+  expect(errors).toEqual([]);
+});
+
+test('아바타 꾸미기: 체형·옷 색·발자국·이름표·배경', async ({ page }) => {
+  const errors = await open(page, false);
+  await page.evaluate(() => window.SABLOX_CORE && document.getElementById('btn-avatar').click());
+  await page.locator('#av-tabs button', { hasText: '꾸미기' }).click();
+  for (const name of ['통통하게', '✨ 반짝이', '🌸', '별밤']) await page.locator('#av-designs button', { hasText: name }).first().click();
+  await expect(page.locator('#av-designs button', { hasText: '별밤' })).toHaveAttribute('aria-pressed', 'true');
+  const out = await page.evaluate(() => { const n = window.SABLOX_AV.normalize({ wide: 1.15, topHex: '#ff0000', trail: 'spark', tagDeco: 'flower', bgStyle: 'stars', hatHex: 'red' }); return [n.wide, n.topHex, n.trail, n.tagDeco, n.bgStyle, n.hatHex, n.tagColor, !!window.SABLOX_AV.bgCss(n)]; });
+  expect(out).toEqual([1.15, '#ff0000', 'spark', 'flower', 'stars', null, 'white', true]);
   expect(errors).toEqual([]);
 });

@@ -651,7 +651,7 @@
     ch.on('broadcast', { event: 's' }, ({ payload }) => {
       if (!payload || payload.id === me || !Array.isArray(payload.p)) return;
       const old = mpPeers[payload.id]; let av = old && old.av;
-      if (payload.av && typeof payload.av === 'object') { av = {}; Object.keys(payload.av).slice(0, 24).forEach(k => { const v = payload.av[k]; if (typeof v === 'string' && v.length <= 40) av[k] = v.replace(/[^\w.#-]/g, ''); else if (v === null) av[k] = null; }); }
+      if (payload.av && typeof payload.av === 'object') { av = {}; Object.keys(payload.av).slice(0, 40).forEach(k => { const v = payload.av[k]; if (typeof v === 'string' && v.length <= 40) av[k] = v.replace(/[^\w.#-]/g, ''); else if (typeof v === 'number' && isFinite(v)) av[k] = v; else if (v === null) av[k] = null; }); }
       mpPeers[payload.id] = { id: payload.id, name: String(payload.name || '').slice(0, 14), p: payload.p.slice(0, 4).map(Number), av, seen: Date.now(), t: String(payload.t || '').slice(0, 10), em: old && old.em, say: old && old.say };
     });
     ch.on('broadcast', { event: 'qc' }, ({ payload }) => {
@@ -682,7 +682,7 @@
     mpTimer = setInterval(() => {
       const now = Date.now(), list = [];
       for (const id in mpPeers) { if (now - mpPeers[id].seen > 5000) delete mpPeers[id]; else { const q = mpPeers[id]; if (q.em && now - q.em.at > 3000) q.em = null; if (q.say && now - q.say.at > 4500) q.say = null; list.push(q); } }
-      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-peers', peers: list, watch: playFlags.spectate || undefined }, '*'); } catch (e) { /* 무시 */ }
+      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-peers', peers: list, watch: playFlags.spectate || undefined, mine: (avatar && avatar.trail) || undefined }, '*'); } catch (e) { /* 무시 */ }
     }, 120);
   }
   function mpEvent(d) {
@@ -2306,7 +2306,7 @@
     if ($('av-size')) $('av-size').value = String(avatar.size || 1);
     const tabs = $('av-tabs');
     tabs.innerHTML = '';
-    AV.CATS.concat([{ key: 'skin', label: '피부', icon: '🧑' }, { key: 'move', label: '움직임', icon: '🏃' }]).forEach(c => {
+    AV.CATS.concat([{ key: 'skin', label: '피부', icon: '🧑' }, { key: 'move', label: '움직임', icon: '🏃' }, { key: 'deco', label: '꾸미기', icon: '🎀' }]).forEach(c => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'av-tab' + (c.key === tab ? ' on' : '');
@@ -2326,6 +2326,7 @@
     const colors = $('av-colors'), designs = $('av-designs');
     colors.innerHTML = ''; designs.innerHTML = '';
     if (tab === 'move') return renderMove(designs);
+    if (tab === 'deco') return renderDeco(designs);
     if (tab === 'skin') {
       $('av-now').textContent = avatar.skin ? '선택함' : '기본';
       AV.SKINS.forEach(hex => {
@@ -2403,6 +2404,31 @@
     const note = document.createElement('p'); note.style.cssText = 'grid-column:1/-1;font-size:13px;opacity:.8';
     note.textContent = '모션은 여러 명 게임에서 친구들 화면에 보여요. 저장을 눌러야 적용돼요.'; box.appendChild(note);
   }
+  function renderDeco(box) {
+    $('av-now').textContent = '체형 · 색 · 이름표 · 배경';
+    const head = txt => { const d = document.createElement('div'); d.textContent = txt; d.style.cssText = 'grid-column:1/-1;font-weight:900;margin-top:6px'; box.appendChild(d); };
+    const card = (label, on, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'av-card' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on); b.textContent = label; b.onclick = fn; box.appendChild(b); return b; };
+    const set = (k, v) => () => { avatar[k] = v; renderPanel(); refreshPreview(); };
+    head('🧍 체형');
+    AV.WIDES.forEach(w => card(w[1], (avatar.wide || 1) === w[0], set('wide', w[0])));
+    head('🖌 옷 색 직접 고르기 (입고 있는 옷에만)');
+    AV.TINTS.forEach(([key, cat, label]) => {
+      const cur = AV.parse(avatar[cat]);
+      const l = document.createElement('label'); l.className = 'av-card'; l.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:6px';
+      const i = document.createElement('input'); i.type = 'color'; i.dataset.tint = key; i.value = avatar[key] || (cur && cur.hex) || '#3b82f6'; i.disabled = !cur; i.style.cssText = 'width:34px;height:30px;padding:0;border:0';
+      i.onchange = () => { avatar[key] = i.value; renderPanel(); refreshPreview(); };
+      l.append(label, i); box.appendChild(l);
+      if (avatar[key]) card(label + ' 원래 색', false, set(key, null));
+    });
+    head('👣 걸을 때 남는 것 (여러 명 게임에서 보여요)');
+    AV.TRAILS.forEach(t => card(t[1], (avatar.trail || 'none') === t[0], set('trail', t[0])));
+    head('🏷 이름표 글자색');
+    AV.TAG_COLORS.forEach(t => { const b = card(t[1], (avatar.tagColor || 'white') === t[0], set('tagColor', t[0])); b.style.color = t[2]; b.style.background = '#111827'; });
+    head('🏷 이름표 장식');
+    AV.TAG_DECOS.forEach(t => card(t[1], (avatar.tagDeco || 'none') === t[0], set('tagDeco', t[0])));
+    head('🖼 프로필 배경');
+    AV.BG_STYLES.forEach(t => { const b = card(t[1], (avatar.bgStyle || 'plain') === t[0], set('bgStyle', t[0])); if (t[2]) { b.style.background = t[2]; b.style.color = '#fff'; b.style.textShadow = '0 1px 3px #000'; } });
+  }
   function animatePreview() {
     if (!pv.limbs) return;
     const now = performance.now(), t = now / 1000, em = demoEmote && demoEmote.until > now ? demoEmote.e : null;
@@ -2423,7 +2449,14 @@
     if (!pv) return msg('avatar-msg', '이 기기에서는 사진을 찍을 수 없어요.');
     pv.renderer.render(pv.scene, pv.camera); // 그린 직후에 읽어야 빈 화면이 안 나와요
     const src = pv.renderer.domElement, c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
-    const g = c.getContext('2d'); g.fillStyle = avatar.bg || '#1e2340'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0);
+    const g = c.getContext('2d'); g.fillStyle = avatar.bg || '#1e2340'; g.fillRect(0, 0, c.width, c.height);
+    const bs = AV.BG_STYLES.find(b => b[0] === avatar.bgStyle);
+    if (bs && bs[2]) {
+      const hex = bs[2].match(/#[0-9a-f]{6}/gi) || [];
+      if (bs[2].startsWith('linear')) { const gr = g.createLinearGradient(0, 0, 0, c.height); hex.forEach((h, i) => gr.addColorStop(i / Math.max(1, hex.length - 1), h)); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height); }
+      else { g.fillStyle = hex[0] || '#111638'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#ffffff88'; for (let y = 20; y < c.height; y += 40) for (let x = 20; x < c.width; x += 40) { g.beginPath(); g.arc(x, y, avatar.bgStyle === 'stars' ? 2 : 7, 0, Math.PI * 2); g.fill(); } }
+    }
+    g.drawImage(src, 0, 0);
     g.fillStyle = '#fff'; g.font = '900 ' + Math.round(c.width / 18) + 'px sans-serif'; g.textAlign = 'center';
     g.fillText(((profile && profile.title) ? '[' + profile.title + '] ' : '') + ((profile && profile.display_name) || 'SABLOX'), c.width / 2, c.height - c.width / 24);
     const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'SABLOX_avatar.png'; document.body.appendChild(a); a.click(); a.remove();
@@ -2445,7 +2478,7 @@
     (data || []).forEach(u => {
       const r = document.createElement('div'); r.style.cssText = 'display:flex;align-items:center;gap:10px;background:#0004;border-radius:12px;padding:8px';
       const th = u.config && avatarThumb(u.config);
-      if (th) { const im = document.createElement('img'); im.src = th; im.alt = ''; im.style.cssText = 'width:64px;height:64px;border-radius:12px;background:#fff1'; r.appendChild(im); }
+      if (th) { const im = document.createElement('img'); im.src = th; im.alt = ''; im.style.cssText = 'width:64px;height:64px;border-radius:12px;background:#fff1'; if (AV.bgCss(u.config)) im.style.background = AV.bgCss(u.config); r.appendChild(im); }
       const n = document.createElement('div'); n.style.flex = '1';
       n.textContent = (u.me ? '나 · ' : '') + (u.title ? '[' + u.title + '] ' : '') + (u.display_name || u.username);
       const b = document.createElement('button'); b.className = 'ghost';
@@ -2542,7 +2575,7 @@
       return true;
     } catch (err) { pv = null; return false; }
   }
-  function refreshPreview() { const cv = $('av-canvas'); if (cv) cv.style.background = avatar.bg || ''; if (pv) AV.apply(THREE, pv.rig, avatar); }
+  function refreshPreview() { const cv = $('av-canvas'); if (cv) cv.style.background = AV.bgCss(avatar); if (pv) AV.apply(THREE, pv.rig, avatar); }
   function previewLoop() {
     if (!pv || $('avatar').classList.contains('hidden')) { if (pv) pv.raf = 0; return; }
     const c = $('av-canvas'), w = c.clientWidth, h = c.clientHeight;

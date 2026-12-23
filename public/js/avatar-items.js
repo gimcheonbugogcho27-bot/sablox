@@ -706,6 +706,17 @@
   const total = () => CATS.reduce((a, c) => a + c.designs.reduce((b, d) => b + colorsOf(c, d).length, 0), 0);
   const designTotal = () => CATS.reduce((a, c) => a + c.designs.length, 0);
   const SIZES = [0.8, 0.9, 1, 1.1, 1.2];
+  /* 꾸미기: 체형 · 옷 색 직접 고르기 · 발자국 · 이름표 · 배경 무늬 */
+  const WIDES = [[0.85, '날씬하게'], [1, '보통'], [1.15, '통통하게']];
+  const TINTS = [['hatHex', 'hat', '🎩 모자'], ['topHex', 'top', '👕 상의'], ['bottomHex', 'bottom', '👖 하의'], ['shoesHex', 'shoes', '👟 신발']];
+  const TRAILS = [['none', '없음', ''], ['spark', '✨ 반짝이', '✨'], ['steps', '👣 발자국', '👣'], ['heart', '💖 하트', '💖'], ['star', '⭐ 별', '⭐']];
+  const TAG_COLORS = [['white', '하양', '#ffffff'], ['yellow', '노랑', '#fde047'], ['sky', '하늘', '#7dd3fc'], ['pink', '분홍', '#f9a8d4'], ['lime', '연두', '#bef264']];
+  const TAG_DECOS = [['none', '없음', ''], ['star', '⭐', '⭐'], ['flower', '🌸', '🌸'], ['bolt', '⚡', '⚡'], ['clover', '🍀', '🍀']];
+  const BG_STYLES = [['plain', '한 가지 색', ''], ['grad', '노을', 'linear-gradient(160deg,#1e3a8a,#9d174d,#f59e0b)'], ['stars', '별밤', 'radial-gradient(#fff 1.5px,transparent 2px) 0 0/34px 34px,#111638'],
+    ['dots', '물방울', 'radial-gradient(#ffffff55 6px,transparent 7px) 0 0/40px 40px,#0e7490'], ['rainbow', '무지개', 'linear-gradient(180deg,#b91c1c,#c2410c,#a16207,#15803d,#1d4ed8,#6d28d9)']];
+  const bgCss = cfg => { const b = BG_STYLES.find(x => x[0] === (cfg && cfg.bgStyle)); return (b && b[2]) || (cfg && /^#[0-9a-f]{6}$/i.test(cfg.bg) ? cfg.bg : ''); };
+  const hexOk = v => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+  const oneOf = (list, v) => (list.some(x => x[0] === v) ? v : list[0][0]);
   function normalize(cfg) {
     const out = {}; cfg = cfg || {};
     KEYS.forEach(k => { out[k] = parse(cfg[k]) ? cfg[k] : null; });
@@ -713,6 +724,9 @@
     out.hairHex = typeof cfg.hairHex === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.hairHex) ? cfg.hairHex : null; /* 머리색 자유 선택 (23번) */
     out.bg = typeof cfg.bg === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.bg) ? cfg.bg : null; /* 아바타 배경색 (17번) */
     out.skin = SKINS.includes(cfg.skin) ? cfg.skin : (typeof cfg.skin === 'string' && /^#[0-9a-f]{6}$/i.test(cfg.skin) ? cfg.skin : null);
+    out.wide = WIDES.some(w => w[0] === +cfg.wide) ? +cfg.wide : 1;
+    TINTS.forEach(t => { out[t[0]] = hexOk(cfg[t[0]]); });
+    out.trail = oneOf(TRAILS, cfg.trail); out.tagColor = oneOf(TAG_COLORS, cfg.tagColor); out.tagDeco = oneOf(TAG_DECOS, cfg.tagDeco); out.bgStyle = oneOf(BG_STYLES, cfg.bgStyle);
     out.walk = WALKS.some(w => w[0] === cfg.walk) ? cfg.walk : 'basic';
     out.jump = JUMPS.some(j => j[0] === cfg.jump) ? cfg.jump : 'basic';
     return out;
@@ -871,8 +885,9 @@
     const setVis = (o, v) => { if (!o) return; if (!st.vis.has(o)) st.vis.set(o, o.visible); o.visible = v; };
 
     cfg = normalize(cfg);
-    if (rig.root) rig.root.scale.setScalar(cfg.size || 1);
+    if (rig.root) rig.root.scale.set((cfg.size || 1) * cfg.wide, cfg.size || 1, (cfg.size || 1) * cfg.wide);
     const it = {}; KEYS.forEach(k => { it[k] = parse(cfg[k]); });
+    TINTS.forEach(t => { if (it[t[1]] && cfg[t[0]]) it[t[1]] = Object.assign({}, it[t[1]], { hex: cfg[t[0]] }); });
     if (!KEYS.some(k => it[k]) && !cfg.skin) return;
     const M = rig.meshes || {}, f = rig.front || 1, skin = cfg.skin || DEFAULT_SKIN;
 
@@ -971,5 +986,5 @@
     D('뽀뽀', 'rare', EXC, () => [[.1, .1, .04, 0, 2.25, EZ, 'm', { s: 'sph' }], [.16, .03, .04, -.18, 2.52, EZ, '#1f2937'], [.16, .03, .04, .18, 2.52, EZ, '#1f2937']]),
     D('메롱', 'rare', pal([['혀 분홍', '#f472b6'], ['혀 빨강', '#f87171']]), () => [[.12, .16, .04, .05, 2.16, EZ, 'm'], [.16, .03, .04, -.18, 2.52, EZ, '#1f2937'], [.16, .03, .04, .18, 2.52, EZ, '#1f2937']])
   );
-  root.SABLOX_AV = { TIER_NAME, CATS, KEYS, SKINS, DEFAULT_SKIN, total, designTotal, parse, nameOf, idOf, colorsOf, designKey, normalize, randomItem, apply, makeFigure, shade, WALKS, JUMPS, EMOTES, pose, _draw: { TOP, BOT, SHOE } };
+  root.SABLOX_AV = { WIDES, TINTS, TRAILS, TAG_COLORS, TAG_DECOS, BG_STYLES, bgCss, TIER_NAME, CATS, KEYS, SKINS, DEFAULT_SKIN, total, designTotal, parse, nameOf, idOf, colorsOf, designKey, normalize, randomItem, apply, makeFigure, shade, WALKS, JUMPS, EMOTES, pose, _draw: { TOP, BOT, SHOE } };
 })(typeof window !== 'undefined' ? window : globalThis);
