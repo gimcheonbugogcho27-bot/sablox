@@ -256,3 +256,22 @@ test('우리 반 이벤트: 선생님은 목표를 정할 수 있다', async ({ 
   expect(call[1].p_goal).toBe(100);
   expect(errors).toEqual([]);
 });
+
+test('나의 성장: 연속 출석, 배지, 저금 목표, 활동 앨범', async ({ page }) => {
+  const errors = await open(page, false);
+  // 2026-12-21(월) · 18(금) · 17(목): 주말을 건너 3일 연속
+  expect(await page.evaluate(() => window.SABLOX_GROWTH.streak(['2026-12-21', '2026-12-18', '2026-12-17', '2026-12-15'], '2026-12-22'))).toBe(3);
+  await page.evaluate(() => {
+    const sb = window.SABLOX_CORE.sb(), rpc = sb.rpc;
+    sb.rpc = async (n, a) => n === 'my_growth' ? { data: { today: '2026-12-23', days: ['2026-12-23', '2026-12-22'], total_days: 2, total_games: 5, month_days: 2, month_games: 5, month_top: 'chess', maps_made: 0, maps_cleared: 1, cards_got: 0, cards_sent: 0, cards_from: 0 }, error: null } : rpc(n, a);
+    window.SABLOX_GROWTH.open();
+  });
+  await expect(page.locator('#gr-box')).toContainText('연속 출석 2일');
+  await expect(page.locator('#gr-box')).toContainText('배지 2 / 7');
+  await page.locator('#gr-goal').fill('200');
+  await page.locator('#gr-gs').click();
+  await expect(page.locator('#gr-box')).toContainText('50% 모았어요');
+  await page.locator('#gr-al').click();
+  await expect(page.locator('#gr-out img')).toHaveAttribute('src', /^data:image\/png/);
+  expect(errors).toEqual([]);
+});
