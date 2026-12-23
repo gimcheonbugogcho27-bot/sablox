@@ -30,13 +30,13 @@
     const { data, error } = await C().sb().rpc('map_list', { p_sort: sort });
     if (error) { el.innerHTML = '<b>🗺 나만의 점프맵</b><p>불러오지 못했어요.</p><button id="mp-x" style="' + U().GH + '">닫기</button>'; $('mp-x').onclick = () => U().close('mp-box'); return; }
     const list = data || [], admin = C().isAdmin();
-    const rx = await C().sb().rpc('map_remixable'), remixable = new Set((Array.isArray(rx.data) ? rx.data : []).map(String));
+    const rx = await C().sb().rpc('map_remixable'), remixable = new Set(); // 새 2D 맵은 더 만들지 않아요
+    void rx;
     const pd = await C().sb().rpc('map_pending'), waiting = new Set((Array.isArray(pd.data) ? pd.data : []).map(x => String(x.id)));
-    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>🗺 나만의 점프맵</b><button id="mp-x" style="' + U().GH + ';padding:6px 12px">닫기</button></div>' +
-      '<button id="mp-new" style="' + U().BTN + ';background:#4338ca;color:#fff;font-weight:900">➕ 새 맵 만들기</button>' +
+    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>🗺 예전 점프맵</b><button id="mp-x" style="' + U().GH + ';padding:6px 12px">닫기</button></div>' +
       '<div style="display:flex;gap:6px"><button id="mp-hot" style="' + (sort === 'hot' ? U().BTN : U().GH) + ';padding:7px 14px">🔥 인기</button><button id="mp-new2" style="' + (sort === 'new' ? U().BTN : U().GH) + ';padding:7px 14px">🆕 최신</button></div>' +
       (list.map(m => '<div style="background:#12162c;border-radius:14px;padding:10px;display:grid;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(m.title) + (waiting.has(String(m.id)) ? ' <small>⏳ 승인 전</small>' : '') + '</b><span style="font-size:12px;opacity:.8;white-space:nowrap">' + (m.star_n ? '⭐ ' + m.avg : '⭐ -') + '</span></div><div style="font-size:12px;opacity:.75">만든이 ' + esc(m.author_name) + (m.mine ? ' (나)' : '') + ' · 플레이 ' + m.plays + ' · 클리어 ' + m.clears + (m.cleared ? ' · ✅' : '') + '</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button data-p="' + m.id + '" style="' + U().BTN + ';padding:7px 14px">▶ 플레이</button><button data-k="' + m.id + '" style="' + U().GH + ';padding:7px 10px">🏆 순위</button>' + (remixable.has(String(m.id)) && !m.mine ? '<button data-x="' + m.id + '" style="' + U().GH + ';padding:7px 10px">🔁 리믹스</button>' : '') + (C().isAdmin() ? '<button data-ae="' + m.id + '" style="' + U().GH + ';padding:7px 14px">✏️ 관리자 편집</button>' : '') + (m.cleared && !m.mine ? '<div style="display:inline-flex;gap:3px;background:#0003;border-radius:10px;padding:3px">' + [1, 2, 3, 4, 5].map(s => '<button data-s="' + m.id + ':' + s + '" style="' + (m.my_stars === s ? U().BTN : U().GH) + ';padding:7px 9px">' + s + '⭐</button>').join('') + '</div>' : '') + (!m.mine ? '<button data-r="' + m.id + '" style="' + U().GH + ';padding:7px 10px;margin-left:auto">🚩</button>' : '') + (m.mine || admin ? '<button data-d="' + m.id + '" style="' + U().GH + ';padding:7px 10px;color:#fca5a5;border-color:#7f1d1d">🗑</button>' : '') + '</div><div data-rank="' + m.id + '" style="font-size:13px"></div></div>').join('') || '<p style="opacity:.7">아직 맵이 없어요. 첫 번째 맵을 만들어 보세요!</p>');
-    $('mp-x').onclick = () => U().close('mp-box'); $('mp-new').onclick = () => editor(); $('mp-hot').onclick = () => home('hot'); $('mp-new2').onclick = () => home('new');
+    $('mp-x').onclick = () => U().close('mp-box'); $('mp-hot').onclick = () => home('hot'); $('mp-new2').onclick = () => home('new');
     el.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
       const box = el.querySelector('[data-rank="' + b.dataset.k + '"]'); if (box.textContent) return (box.textContent = '');
       const r = await C().sb().rpc('map_rank', { p_id: Number(b.dataset.k) });
@@ -226,10 +226,18 @@
     paint(); paintProg(); draw();
   }
 
+  /* 맵 만들기는 사블록스 스튜디오의 '게임 만들기'로 옮겼어요 */
+  function moved() {
+    U().modal('mp-moved', '<b>📦 맵 만들기 기능은 사블록스 스튜디오로 이전되었어요</b><p style="margin:0">이제 3D 에디터에서 <b>게임 만들기</b>를 해요.</p><button type="button" id="mv-go" style="' + U().BTN + '">🧱 스튜디오에서 게임 만들기</button><button type="button" id="mv-old" style="' + U().GH + '">예전에 올린 점프맵 하기</button><button type="button" id="mv-x" style="' + U().GH + '">닫기</button>');
+    $('mv-x').onclick = () => U().close('mp-moved');
+    $('mv-go').onclick = () => { U().close('mp-moved'); window.SBX_GO('studio'); };
+    $('mv-old').onclick = () => { U().close('mp-moved'); home(); };
+  }
+
   function mount() {
     const bar = $('season-bar'); if (!bar || $('sb-map')) return;
-    const b = document.createElement('button'); b.id = 'sb-map'; b.textContent = '🗺 맵 만들기'; b.style.cssText = U().BTN + ';padding:12px 16px;background:#0d9488'; b.onclick = () => home(); bar.appendChild(b);
+    const b = document.createElement('button'); b.id = 'sb-map'; b.textContent = '🗺 맵 만들기'; b.style.cssText = U().BTN + ';padding:12px 16px;background:#0d9488'; b.onclick = () => moved(); bar.appendChild(b);
   }
   let n = 0; const iv = setInterval(() => { if (window.SBX_UI && $('season-bar')) { mount(); clearInterval(iv); } else if (++n > 240) clearInterval(iv); }, 500);
-  window.SABLOX_MAPS = { home };
+  window.SABLOX_MAPS = { moved, editor, home };
 })();

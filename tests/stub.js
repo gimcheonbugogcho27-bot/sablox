@@ -1,5 +1,5 @@
 // 가짜 Supabase: 실제 DB 없이 로그인한 화면을 띄워 버튼과 메뉴를 점검해요.
-export function stubScript({ admin }) {
+export function stubScript({ admin, rpc = {} }) {
   return `(() => {
   const ADMIN = ${admin ? 'true' : 'false'};
   const user = { id: '00000000-0000-0000-0000-000000000001', email: 't@t', user_metadata: {} };
@@ -10,7 +10,8 @@ export function stubScript({ admin }) {
     game_rank: [{ name: '테스터', days: 3, plays: 4, me: true }],
     admin_cmd_list: [], friend_list: [],
     avatar_friend_looks: [{ username: 'friend1', display_name: '친구1', title: '반장', config: {}, likes: 2, liked: false, me: false }], avatar_like_toggle: true,
-    admin_action_log: [{ id: 1, actor: 'tester', action: '명령', detail: '/who', created_at: new Date().toISOString() }]
+    admin_action_log: [{ id: 1, actor: 'tester', action: '명령', detail: '/who', created_at: new Date().toISOString() }],
+    ...${JSON.stringify(rpc)}
   };
   const q = table => {
     const row = table === 'profiles' ? { username: 'tester', display_name: '테스터', robux: 100, bio: '', title: '', terms_ver: 99 } : null;

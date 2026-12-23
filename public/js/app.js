@@ -838,7 +838,7 @@
     startPresence();
     mpStart();
     replayMode = !!replayId; pendingReplay = replayId || null; recFrames = [];
-    const frameSrc = `/games/${g.key}.html?v=${Date.now()}` + (pendingRoom ? '&room=' + encodeURIComponent(pendingRoom) : '') + (replayId ? '&replay=' + encodeURIComponent(replayId) : '');
+    const frameSrc = (g.ugc ? `/games/studio.html?id=${g.ugc}&v=${Date.now()}` : `/games/${g.key}.html?v=${Date.now()}`) + (pendingRoom ? '&room=' + encodeURIComponent(pendingRoom) : '') + (replayId ? '&replay=' + encodeURIComponent(replayId) : '');
     pendingRoom = ''; curRoomCode = ''; updateInvite();
     $('game-frame').src = 'about:blank';
     setTimeout(() => { if (curGame === g.key) $('game-frame').src = frameSrc; }, 1900); // 로고 연출이 끝난 뒤 게임 로딩 시작 (버벅임 방지)
@@ -3389,7 +3389,7 @@
     sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { storage: authStore } });
     try { if ($('lg-keep')) $('lg-keep').checked = autoOn(); } catch (e) { /* 무시 */ }
     if (cfg.relay && window.SABLOX_RELAY_API) window.SABLOX_RELAY_API.install(sb); // 교실 중계 서버로 접속한 경우 멀티플레이는 중계 서버를 사용
-    window.SABLOX_CORE = { updates: () => UPDATES, launchWith: (g, f) => { nextFlags = f; launch(g); }, spectate: u => { const g = GAMES.find(x => x.key === u.game); if (!g) return; nextFlags = { spectate: u.username }; joinFriend(u).then(() => toast('👀 ' + (u.display_name || u.username) + ' 친구를 따라가며 봐요')); }, runAdminCmd: t => runAdminCmd(t, { style: {}, set textContent(v) { if (v) toast(String(v)); } }, () => {}), isAdmin: () => isAdmin(), avatar: () => avatar, sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } }, teleportAll: k => { if (!isAdmin() || !user) return false; const g = GAMES.find(x => x.key === k); if (!g) return false; scEnsure(); if (scChan) scChan.send({ type: 'broadcast', event: 'bring', payload: { all: true, from: user.id, game: g.key, room: '' } }); if (curGame) leaveGame(); launch(g); return true; } };
+    window.SABLOX_CORE = { refreshGames: () => { const l = $('game-list'); if (l && l.children.length) renderGameCards(l); }, updates: () => UPDATES, launchWith: (g, f) => { nextFlags = f; launch(g); }, spectate: u => { const g = GAMES.find(x => x.key === u.game); if (!g) return; nextFlags = { spectate: u.username }; joinFriend(u).then(() => toast('👀 ' + (u.display_name || u.username) + ' 친구를 따라가며 봐요')); }, runAdminCmd: t => runAdminCmd(t, { style: {}, set textContent(v) { if (v) toast(String(v)); } }, () => {}), isAdmin: () => isAdmin(), avatar: () => avatar, sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } }, teleportAll: k => { if (!isAdmin() || !user) return false; const g = GAMES.find(x => x.key === k); if (!g) return false; scEnsure(); if (scChan) scChan.send({ type: 'broadcast', event: 'bring', payload: { all: true, from: user.id, game: g.key, room: '' } }); if (curGame) leaveGame(); launch(g); return true; } };
     bindEvents();
     start();
   }

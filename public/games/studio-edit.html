@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>SABLOX 스튜디오</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;color:#fff;font:14px system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+  #app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);height:100%}
+  #top,#tools{display:flex;gap:6px;padding:6px;background:#141a33;align-items:center;overflow-x:auto}
+  #top{flex-wrap:wrap}
+  button,select,input,textarea{font:inherit;color:#fff;background:#27306a;border:1px solid #3d4890;border-radius:10px;min-height:38px;padding:6px 10px}
+  button{cursor:pointer;font-weight:800;white-space:nowrap} button.on{background:#f59e0b;color:#111;border-color:#fde68a} button:disabled{opacity:.4}
+  .go{background:#15803d;border-color:#22c55e}
+  #mid{position:relative;min-height:0} #c{display:block;width:100%;height:100%;touch-action:none}
+  #hint{position:absolute;left:8px;top:8px;background:#0f172ac0;border-radius:10px;padding:5px 10px;font-size:13px;pointer-events:none;max-width:70%}
+  #panel{position:absolute;right:6px;top:6px;bottom:6px;width:230px;overflow:auto;background:#141a33f2;border-radius:12px;padding:10px;display:none;touch-action:pan-y}
+  #panel h4{margin:8px 0 4px} .row{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:3px 0} .row>span{min-width:48px}
+  .row input[type=color]{width:46px;padding:2px} .sw{width:28px;min-height:28px;padding:0;border-radius:8px}
+  #palette{display:flex;gap:6px;padding:6px;background:#101530;overflow-x:auto}
+  .modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:5;padding:12px}
+  .modal>div{background:#1e1b4b;border-radius:16px;padding:16px;width:min(420px,100%);display:grid;gap:8px;max-height:92vh;overflow:auto}
+  #test{position:fixed;inset:0;z-index:6;display:none;background:#000} #test iframe{width:100%;height:100%;border:0} #test button{position:absolute;right:8px;top:8px}
+  @media (max-width:560px){#panel{left:6px;width:auto;top:auto;max-height:46%}}
+</style></head>
+<body>
+<div id="app">
+  <div id="top">
+    <button id="exit">← 나가기</button>
+    <button id="undo">↶ 되돌리기</button><button id="redo">↷ 다시</button>
+    <button id="world">🌍 맵 설정</button>
+    <span style="flex:1"></span>
+    <button id="test-go">▶ 테스트</button>
+    <button id="pub" class="go">🚀 올리기</button>
+  </div>
+  <div id="mid"><canvas id="c"></canvas><div id="hint"></div><div id="panel"></div></div>
+  <div>
+    <div id="tools">
+      <button data-tool="place" class="on">➕ 놓기</button><button data-tool="select">👆 선택</button><button data-tool="erase">🗑 지우기</button><button data-tool="paint">🎨 칠하기</button>
+      <input id="color" type="color" value="#3b82f6" aria-label="색">
+      <button id="snap">눈금 1</button><button id="up" aria-label="시점 위로">⬆ 시점</button><button id="down" aria-label="시점 아래로">⬇ 시점</button>
+    </div>
+    <div id="palette"></div>
+  </div>
+</div>
+<div id="test"><button id="test-x">✕ 테스트 끝내기</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/games/studio3d.js?v=1"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id), S = STUDIO;
+  const post = o => { try { parent.postMessage(o, '*'); } catch (e) { /* 무시 */ } };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const DRAFT = 'sablox_studio_draft';
+  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .5, 500), ray = new THREE.Raycaster();
+  let map = S.empty(), meta = { id: null, title: '', desc: '' }, objs = [], ground = null, grid = null, box = null;
+  let tool = 'place', kind = 'block', shape = 'box', sel = -1, snap = 1, undo = [], redo = [], dirty = true;
+  const view = { x: 0, y: 0, z: 0, yaw: .6, pitch: .8, dist: 40 };
+
+  function hint(t) { $('hint').textContent = t || { place: '바닥이나 블록을 눌러 놓아요 · 끌면 시점 돌리기 · 두 손가락/휠로 확대', select: '조각을 눌러 고르고 오른쪽에서 고쳐요', erase: '지울 조각을 눌러요', paint: '색을 입힐 조각을 눌러요' }[tool]; }
+  function save() { try { localStorage.setItem(DRAFT, JSON.stringify({ meta, map })); } catch (e) { /* 무시 */ } post({ type: 'sg-draft' }); }
+  function rebuild() {
+    scene.clear(); ground = S.world(THREE, scene, map);
+    grid = new THREE.GridHelper(120, 120, '#1e293b', '#64748b'); grid.position.y = .02; grid.material.transparent = true; grid.material.opacity = .35; scene.add(grid);
+    objs = map.parts.map((p, i) => { const o = S.mesh(THREE, p); o.userData.i = i; scene.add(o); return o; });
+    mark();
+  }
+  function mark() {
+    if (box) { scene.remove(box); box = null; }
+    if (sel >= 0 && objs[sel]) { box = new THREE.BoxHelper(objs[sel], 0xfde047); scene.add(box); }
+    dirty = true;
+  }
+  /* 바꾸기 전에 지금 모습을 기억해요 */
+  function change(fn) {
+    undo.push(JSON.stringify(map)); if (undo.length > 80) undo.shift(); redo = [];
+    fn(); rebuild(); paintPanel(); save();
+  }
+  function back(from, to) { if (!from.length) return; to.push(JSON.stringify(map)); map = JSON.parse(from.pop()); sel = -1; rebuild(); paintPanel(); save(); }
+  const snapv = v => Math.round(v / snap) * snap;
+  const clampP = p => { const c = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)) * 100) / 100; p.x = c(p.x, -60, 60); p.z = c(p.z, -60, 60); p.y = c(p.y, -10, 60); p.w = c(p.w, .5, 40); p.h = c(p.h, .2, 40); p.d = c(p.d, .2, 40); };
+
+  function pick(e) {
+    const r = $('c').getBoundingClientRect();
+    ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, cam);
+    const hit = ray.intersectObjects(objs, true)[0];
+    if (hit) { let o = hit.object; while (o && o.userData.i === undefined) o = o.parent; const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0); return { i: o.userData.i, p: hit.point, n }; }
+    if (map.ground !== 3) { const g = ray.intersectObjects(ground.children.filter(c => c.userData.ground))[0]; if (g) return { i: -1, p: g.point, n: new THREE.Vector3(0, 1, 0) }; }
+    const t = -ray.ray.origin.y / ray.ray.direction.y; // 하늘 맵은 높이 0 평면에 놓아요
+    return t > 0 ? { i: -1, p: ray.ray.at(t, new THREE.Vector3()), n: new THREE.Vector3(0, 1, 0) } : null;
+  }
+  function place(h) {
+    if (map.parts.length >= S.MAX) return hint('조각은 ' + S.MAX + '개까지예요.');
+    const extra = { c: kind === 'block' ? $('color').value : S.KINDS[kind][1] };
+    if (kind === 'block' && shape !== 'box') extra.s = shape;
+    if (kind === 'mover') Object.assign(extra, { ax: 'x', dist: 3, spd: 1 });
+    if (kind === 'sign') extra.text = '안녕!';
+    if (kind === 'tp') { const n = {}; map.parts.filter(p => p.k === 'tp').forEach(p => { n[p.pair || 1] = (n[p.pair || 1] || 0) + 1; }); let k = 1; while (n[k] >= 2) k++; extra.pair = k; }
+    const p = S.part(kind, 0, 0, 0, extra), a = h.p, n = h.n;
+    if (Math.abs(n.y) > .5) { p.x = snapv(a.x); p.z = snapv(a.z); p.y = n.y > 0 ? Math.round(a.y * 4) / 4 : Math.round((a.y - p.h) * 4) / 4; }
+    else { // 옆면을 누르면 옆에 붙여요
+      const t = map.parts[h.i]; p.y = t.y; p.x = snapv(a.x + Math.sign(Math.round(n.x)) * p.w / 2); p.z = snapv(a.z + Math.sign(Math.round(n.z)) * p.d / 2);
+      if (Math.abs(n.x) > .5) p.x = a.x + Math.sign(n.x) * p.w / 2; else p.z = a.z + Math.sign(n.z) * p.d / 2;
+    }
+    clampP(p);
+    change(() => { if (kind === 'spawn') map.parts = map.parts.filter(q => q.k !== 'spawn'); map.parts.push(p); sel = -1; });
+  }
+  function tap(e) {
+    const h = pick(e); if (!h) return;
+    if (tool === 'place') return place(h);
+    if (tool === 'select') { sel = h.i; mark(); paintPanel(); return; }
+    if (h.i < 0) return;
+    if (tool === 'erase') change(() => { map.parts.splice(h.i, 1); sel = -1; });
+    if (tool === 'paint') change(() => { map.parts[h.i].c = $('color').value; });
+  }
+
+  /* 고른 조각 고치기 */
+  function paintPanel() {
+    const P = $('panel'), p = map.parts[sel];
+    if (!p) { sel = -1; P.style.display = 'none'; return; }
+    P.style.display = 'block';
+    const row = (label, html) => '<div class="row"><span>' + label + '</span>' + html + '</div>';
+    const pm = (key, label, val) => row(label, '<button data-pm="' + key + '" data-d="-1">−</button><b>' + val + '</b><button data-pm="' + key + '" data-d="1">＋</button>');
+    const opt = (id, list, cur) => '<select id="' + id + '">' + list.map((n, i) => { const v = Array.isArray(n) ? n[0] : i, t = Array.isArray(n) ? n[1] : n; return '<option value="' + v + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select>';
+    P.innerHTML = '<div class="row" style="justify-content:space-between"><b>' + S.KINDS[p.k][0] + '</b><button id="px">✕</button></div>' +
+      '<h4>위치</h4>' + pm('x', '좌우', p.x) + pm('z', '앞뒤', p.z) + pm('y', '높이', p.y) +
+      '<h4>크기</h4>' + pm('w', '너비', p.w) + pm('h', '높이', p.h) + pm('d', '깊이', p.d) +
+      row('돌리기', '<button id="rot">↻ ' + (p.ry || 0) + '°</button>') +
+      (p.k === 'block' ? row('모양', opt('shp', S.SHAPES, p.s || 'box')) : '') +
+      '<h4>색과 재질</h4>' + row('색', '<input id="pc" type="color" value="' + esc(p.c) + '">' + ['#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#ffffff', '#1f2937'].map(c => '<button class="sw" data-c="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>').join('')) +
+      row('재질', opt('pm', S.MATS, p.m || 0)) +
+      (p.k === 'mover' ? '<h4>움직임</h4>' + row('방향', opt('ax', [['x', '좌우'], ['z', '앞뒤'], ['y', '위아래']], p.ax || 'x')) + pm('dist', '거리', p.dist || 3) + pm('spd', '빠르기', p.spd || 1) : '') +
+      (p.k === 'spinner' ? '<h4>움직임</h4>' + pm('spd', '빠르기', p.spd || 1.6) : '') +
+      (p.k === 'spring' ? pm('power', '튀는 힘', p.power || 18) : '') +
+      (p.k === 'tp' ? pm('pair', '짝 번호', p.pair || 1) : '') +
+      (p.k === 'sign' ? '<h4>안내 글</h4><textarea id="tx" maxlength="80" rows="3" style="width:100%">' + esc(p.text || '') + '</textarea>' : '') +
+      '<div class="row" style="margin-top:8px"><button id="dup">📄 복제</button><button id="del" style="background:#991b1b">🗑 삭제</button></div>';
+    const set = fn => change(() => { fn(map.parts[sel]); clampP(map.parts[sel]); });
+    const on = (id, fn, ev) => { const el = $(id); if (el) el[ev || 'onclick'] = fn; };
+    on('px', () => { sel = -1; mark(); paintPanel(); });
+    P.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => {
+      const k = b.dataset.pm, d = Number(b.dataset.d);
+      const R = { x: [snap], y: [snap === 1 ? .5 : .25], z: [snap], w: [snap], h: [.5], d: [snap], dist: [1, 1, 15, 3], spd: [.25, .25, 4, p.k === 'spinner' ? 1.6 : 1], power: [2, 8, 30, 18], pair: [1, 1, 20, 1] }[k];
+      set(q => { let v = (q[k] === undefined ? R[3] : q[k]) + d * R[0]; if (R.length > 1) v = Math.max(R[1], Math.min(R[2], v)); q[k] = Math.round(v * 100) / 100; });
+    });
+    on('rot', () => set(q => { q.ry = ((q.ry || 0) + 90) % 360; }));
+    on('shp', e => set(q => { q.s = e.target.value; }), 'onchange');
+    on('pc', e => set(q => { q.c = e.target.value; }), 'onchange');
+    P.querySelectorAll('[data-c]').forEach(b => b.onclick = () => set(q => { q.c = b.dataset.c; }));
+    on('pm', e => set(q => { q.m = Number(e.target.value); }), 'onchange');
+    on('ax', e => set(q => { q.ax = e.target.value; }), 'onchange');
+    on('tx', e => set(q => { q.text = e.target.value; }), 'onchange');
+    on('dup', () => change(() => { if (map.parts.length >= S.MAX || p.k === 'spawn') return; const q = clone(map.parts[sel]); q.x += q.w; clampP(q); map.parts.push(q); sel = map.parts.length - 1; }));
+    on('del', () => change(() => { map.parts.splice(sel, 1); sel = -1; }));
+  }
+
+  function modal(html) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div>' + html + '</div>'; document.body.appendChild(m); return m; }
+  $('world').onclick = () => {
+    const o = (id, list, cur) => '<select id="' + id + '">' + list.map((n, i) => { const v = id === 'w-goal' ? n[0] : i, t = id === 'w-goal' ? n[1] : n[0]; return '<option value="' + v + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select>';
+    const m = modal('<b>🌍 맵 설정</b><label>하늘 ' + o('w-sky', S.SKIES, map.sky) + '</label><label>바닥 ' + o('w-gr', S.GROUNDS, map.ground) + '</label><label>목표 ' + o('w-goal', S.GOALS, map.goal) + '</label><button id="w-ok" class="go">확인</button>');
+    m.querySelector('#w-ok').onclick = () => { const sky = Number(m.querySelector('#w-sky').value), gr = Number(m.querySelector('#w-gr').value), goal = m.querySelector('#w-goal').value; m.remove(); change(() => { map.sky = sky; map.ground = gr; map.goal = goal; }); };
+  };
+  $('pub').onclick = () => {
+    const bad = S.check(map); if (bad) return hint(bad);
+    const m = modal('<b>🚀 게임 올리기</b><label>게임 이름<input id="p-t" maxlength="24" style="width:100%" value="' + esc(meta.title) + '"></label><label>게임 설명<textarea id="p-d" maxlength="200" rows="4" style="width:100%">' + esc(meta.desc) + '</textarea></label><small>관리자(선생님)가 검토한 뒤 게임 목록에 공개돼요.</small><p id="p-m" style="margin:0;color:#fca5a5"></p><div class="row"><button id="p-ok" class="go">올리기</button><button id="p-no">취소</button></div>');
+    m.querySelector('#p-no').onclick = () => m.remove();
+    m.querySelector('#p-ok').onclick = () => {
+      meta.title = m.querySelector('#p-t').value.trim(); meta.desc = m.querySelector('#p-d').value.trim();
+      if (!meta.title || !meta.desc) { m.querySelector('#p-m').textContent = '이름과 설명을 모두 적어 주세요.'; return; }
+      save(); m.querySelector('#p-ok').disabled = true; m.querySelector('#p-m').textContent = '올리는 중…';
+      post({ type: 'sg-publish', id: meta.id, title: meta.title, desc: meta.desc, data: map });
+    };
+  };
+  /* 테스트 플레이 */
+  let tf = null;
+  const stopTest = () => { if (tf) tf.remove(); tf = null; $('test').style.display = 'none'; dirty = true; };
+  $('test-go').onclick = () => {
+    const bad = S.check(map); if (bad) return hint(bad);
+    tf = document.createElement('iframe'); tf.src = '/games/studio.html?test=1'; tf.title = '테스트'; $('test').prepend(tf); $('test').style.display = 'block';
+  };
+  $('test-x').onclick = stopTest;
+
+  addEventListener('message', e => {
+    const d = e.data || {};
+    if (tf && e.source === tf.contentWindow) { if (d.type === 'sg-ready') { tf.contentWindow.postMessage({ type: 'sg-load', data: map, title: meta.title || '테스트' }, '*'); tf.focus(); } return; }
+    if (e.source !== parent) return;
+    if (d.type === 'sg-edit') {
+      if (d.draft) { try { const s = JSON.parse(localStorage.getItem(DRAFT)); if (s && s.map) { map = s.map; meta = s.meta || meta; } } catch (x) { /* 새로 시작 */ } }
+      else { map = d.data ? clone(d.data) : S.TEMPLATES[d.template || 0][2](); meta = { id: d.id || null, title: d.title || '', desc: d.desc || '' }; }
+      undo = []; redo = []; sel = -1; view.dist = cam.aspect < 1 ? 58 : 40; rebuild(); paintPanel(); save();
+    }
+    if (d.type === 'sg-published') {
+      const m = document.querySelector('.modal'); if (!m) return;
+      if (!d.ok) { m.querySelector('#p-m').textContent = d.text; m.querySelector('#p-ok').disabled = false; return; }
+      meta.id = d.id; save(); m.firstChild.innerHTML = '<b>' + esc(d.text) + '</b><button id="p-done" class="go">확인</button>'; m.querySelector('#p-done').onclick = () => post({ type: 'sg-exit' });
+    }
+  });
+
+  /* 도구·조각 고르기 */
+  document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { tool = b.dataset.tool; document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b)); if (tool !== 'select') { sel = -1; mark(); paintPanel(); } palette(); hint(); });
+  function palette() {
+    const P = $('palette'); P.style.display = tool === 'place' ? 'flex' : 'none';
+    const items = [['block', 'box', '🧱 블록'], ['block', 'cyl', '🛢 원기둥'], ['block', 'ball', '⚪ 공'], ['block', 'ramp', '📐 경사로']].concat(Object.keys(S.KINDS).filter(k => k !== 'block').map(k => [k, 'box', S.KINDS[k][0]]));
+    P.innerHTML = '';
+    items.forEach(([k, s, label]) => { const b = document.createElement('button'); b.textContent = label; b.dataset.part = k + ':' + s; if (k === kind && s === shape) b.className = 'on'; b.onclick = () => { kind = k; shape = s; palette(); }; P.appendChild(b); });
+  }
+  $('undo').onclick = () => back(undo, redo); $('redo').onclick = () => back(redo, undo);
+  $('snap').onclick = () => { snap = snap === 1 ? .5 : 1; $('snap').textContent = '눈금 ' + snap; };
+  $('up').onclick = () => { view.y = Math.min(50, view.y + 3); dirty = true; }; $('down').onclick = () => { view.y = Math.max(-5, view.y - 3); dirty = true; };
+  $('exit').onclick = () => { save(); post({ type: 'sg-exit' }); };
+
+  /* 시점: 끌기 = 돌리기, 두 손가락/오른쪽 끌기 = 옮기기·확대 */
+  const cv = $('c'), ptr = new Map(); let moved = 0, pinch = null;
+  const pan = (dx, dy) => { const k = view.dist * .0016, s = Math.sin(view.yaw), c = Math.cos(view.yaw); view.x += -dx * k * c - dy * k * s; view.z += dx * k * s - dy * k * c; dirty = true; };
+  const zoom = f => { view.dist = Math.max(6, Math.min(140, view.dist * f)); dirty = true; };
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => { ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); cv.setPointerCapture(e.pointerId); if (ptr.size === 1) moved = 0; else { moved = 99; pinch = null; } });
+  cv.addEventListener('pointermove', e => {
+    const p = ptr.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+    if (ptr.size >= 2) {
+      const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      if (pinch) { zoom(pinch.d / Math.max(20, d)); pan(mx - pinch.x, my - pinch.y); }
+      pinch = { d: Math.max(20, d), x: mx, y: my };
+    } else if (moved > 6) { if (p.b === 2 || e.shiftKey) pan(dx, dy); else { view.yaw -= dx * .006; view.pitch = Math.max(.08, Math.min(1.5, view.pitch + dy * .005)); dirty = true; } }
+  });
+  const up = e => { if (!ptr.has(e.pointerId)) return; const single = ptr.size === 1, p = ptr.get(e.pointerId); ptr.delete(e.pointerId); pinch = null; if (e.type === 'pointerup' && single && moved <= 6 && p.b !== 2) tap(e); };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.12 : .89); }, { passive: false });
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return back(undo, redo); }
+    if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); return back(redo, undo); }
+    if (k === 'delete' && sel >= 0) change(() => { map.parts.splice(sel, 1); sel = -1; });
+    const step = { w: [0, 30], s: [0, -30], a: [30, 0], d: [-30, 0] }[k]; if (step) pan(step[0], step[1]);
+  });
+
+  function size() { const w = $('mid').clientWidth, h = $('mid').clientHeight; renderer.setSize(w, h, false); cam.aspect = w / Math.max(1, h); cam.updateProjectionMatrix(); dirty = true; }
+  addEventListener('resize', size);
+  (function frame() {
+    requestAnimationFrame(frame);
+    if (!dirty || tf) return; dirty = false;
+    const c = Math.cos(view.pitch);
+    cam.position.set(view.x + Math.sin(view.yaw) * c * view.dist, view.y + Math.sin(view.pitch) * view.dist, view.z + Math.cos(view.yaw) * c * view.dist); cam.lookAt(view.x, view.y, view.z);
+    renderer.render(scene, cam);
+  })();
+  /* 시험용: 지금 맵과 화면 좌표 */
+  window.__editor = { get map() { return map; }, screenOf(x, y, z) { cam.updateMatrixWorld(); const v = new THREE.Vector3(x, y, z).project(cam), r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+  size(); rebuild(); palette(); hint();
+  post({ type: 'sg-editor-ready' });
+})();
+</script>
+</body>
+</html>

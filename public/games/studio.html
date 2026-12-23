@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>SABLOX 스튜디오 게임</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;font-family:system-ui,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+  canvas{display:block;width:100%;height:100%}
+  #hud{position:fixed;left:8px;top:8px;background:#0f172ac0;border-radius:12px;padding:8px 12px;font-weight:900;font-size:15px;pointer-events:none}
+  #msg{position:fixed;left:50%;top:56px;transform:translateX(-50%);background:#111827e6;border-radius:12px;padding:8px 14px;font-weight:800;display:none;max-width:90vw;text-align:center}
+  #stick{position:fixed;left:24px;bottom:28px;width:120px;height:120px;border-radius:50%;background:#ffffff26;border:2px solid #fff6}
+  #knob{position:absolute;left:36px;top:36px;width:44px;height:44px;border-radius:50%;background:#ffffffcc}
+  #jump{position:fixed;right:28px;bottom:36px;width:86px;height:86px;border-radius:50%;border:2px solid #fff8;background:#4f46e5cc;color:#fff;font-weight:900;font-size:18px}
+  #end{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000a}
+  #end div{background:#1e1b4b;border-radius:18px;padding:22px;text-align:center;display:grid;gap:10px;min-width:220px}
+  button{font:inherit;cursor:pointer} #end button{padding:12px;border:0;border-radius:12px;background:#22c55e;color:#052e16;font-weight:900}
+</style></head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">불러오는 중…</div><div id="msg"></div>
+<div id="stick"><div id="knob"></div></div><button id="jump">점프</button>
+<div id="end"><div><b id="end-t" style="font-size:22px"></b><span id="end-s"></span><button id="again">다시 하기</button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/js/avatar-items.js?v=11"></script>
+<script src="/games/sbxlib.js?v=3"></script>
+<script src="/games/studio3d.js?v=1"></script>
+<!-- 여럿이 함께: 화면을 만들기 전에 불러와야 친구가 보여요 (테스트 플레이 때는 빼요) -->
+<script>if (!/[?&]test=1/.test(location.search)) document.write('<script src="/js/mp.js?v=8"><\/script>');</script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id), qs = new URLSearchParams(location.search);
+  const post = o => { if (parent !== window) try { parent.postMessage(o, '*'); } catch (e) { /* 무시 */ } };
+  const id = Number(qs.get('id')) || 0;
+  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .1, 300);
+  const size = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
+  addEventListener('resize', size); size();
+  const me = SBX.mkChar(.6, THREE); me.scale.setScalar(.75); SBX.dress(THREE, me); scene.add(me);
+  const P = { x: 0, y: 1, z: 0, vy: 0, on: false, yaw: 0, pitch: .42, face: Math.PI, boost: 0, coyote: 0 };
+  const R = .35, H = 1.5;
+  let map = null, parts = [], root = null, respawn = null, coins = 0, total = 0, keys = 0, time = 0, over = false, lastTp = null, msgT = 0;
+  const say = (t, s) => { $('msg').textContent = t; $('msg').style.display = 'block'; msgT = s || 2.5; };
+
+  function load(data, title) {
+    map = data; if (root) scene.clear(); scene.add(me);
+    root = STUDIO.world(THREE, scene, map);
+    parts = (map.parts || []).slice(0, STUDIO.MAX).map(p => {
+      const o = STUDIO.mesh(THREE, p); scene.add(o);
+      const q = (p.ry || 0) % 180 !== 0;
+      return { p, o, hw: (q ? p.d : p.w) / 2, hd: (q ? p.w : p.d) / 2, x: p.x, y: p.y, z: p.z, dx: 0, dy: 0, dz: 0, gone: 0, stood: 0, got: false };
+    });
+    total = parts.filter(s => s.p.k === 'coin').length;
+    document.title = title || document.title; restart();
+    say(title ? '🎮 ' + title : '시작!', 3);
+  }
+  function restart() {
+    const s = parts.find(x => x.p.k === 'spawn');
+    respawn = s ? { x: s.x, y: s.y + s.p.h, z: s.z } : { x: 0, y: 1, z: 0 };
+    coins = 0; keys = 0; time = 0; over = false; lastTp = null; $('end').style.display = 'none';
+    parts.forEach(q => { q.got = false; q.gone = 0; q.stood = 0; q.o.visible = true; });
+    revive();
+  }
+  function revive() { P.x = respawn.x; P.y = respawn.y + .05; P.z = respawn.z; P.vy = 0; P.boost = 0; }
+  const SOLID = { block: 1, spawn: 1, checkpoint: 1, finish: 1, spring: 1, boost: 1, mover: 1, vanish: 1, tp: 1, door: 1 };
+  const solid = q => SOLID[q.p.k] && !q.gone && !(q.p.k === 'door' && keys > 0);
+  const over2 = (q, x, z, r) => {
+    if (q.p.k === 'block' && (q.p.s === 'cyl' || q.p.s === 'ball')) { const a = (x - q.x) / (q.hw + r), b = (z - q.z) / (q.hd + r); return a * a + b * b < 1; }
+    return Math.abs(x - q.x) < q.hw + r && Math.abs(z - q.z) < q.hd + r;
+  };
+  /* 그 자리에서 조각의 윗면 높이 (경사로는 위치마다 달라요) */
+  function topAt(q, x, z) {
+    if (q.p.k !== 'block' || q.p.s !== 'ramp') return q.y + q.p.h;
+    const a = (q.p.ry || 0) * Math.PI / 180, lz = Math.sin(a) * (x - q.x) + Math.cos(a) * (z - q.z);
+    return q.y + q.p.h * Math.max(0, Math.min(1, lz / q.p.d + .5));
+  }
+  const hits = (q, x, y, z) => over2(q, x, z, R) && y < topAt(q, x, z) - .02 && y + H > q.y + .02;
+  const blocked = (x, y, z) => parts.some(q => solid(q) && hits(q, x, y, z));
+  function move(dx, dz) {
+    for (const [ax, d] of [['x', dx], ['z', dz]]) {
+      if (!d) continue;
+      const nx = ax === 'x' ? P.x + d : P.x, nz = ax === 'z' ? P.z + d : P.z;
+      if (!blocked(nx, P.y, nz)) { P.x = nx; P.z = nz; continue; }
+      // 낮은 턱은 걸어 올라가요
+      const step = parts.filter(q => solid(q) && hits(q, nx, P.y, nz)).reduce((m, q) => Math.max(m, topAt(q, nx, nz)), P.y);
+      if ((P.on || P.coyote > 0) && step - P.y <= .65 && !blocked(nx, step + .01, nz)) { P.x = nx; P.z = nz; P.y = step + .01; }
+    }
+  }
+  function win() {
+    over = true; $('end').style.display = 'flex'; $('end-t').textContent = '🎉 성공!'; $('end-s').textContent = '걸린 시간 ' + time.toFixed(1) + '초';
+    post({ type: 'sg-clear', ms: Math.round(time * 1000) });
+  }
+  function step(dt) {
+    if (!map) return;
+    if (!over) time += dt;
+    // 움직이는 조각
+    let carry = null;
+    parts.forEach(q => {
+      const p = q.p;
+      if (p.k === 'mover') {
+        const o = Math.sin(gt * (p.spd || 1)) * (p.dist || 3), ax = p.ax || 'x';
+        const nx = p.x + (ax === 'x' ? o : 0), ny = p.y + (ax === 'y' ? o : 0), nz = p.z + (ax === 'z' ? o : 0);
+        q.dx = nx - q.x; q.dy = ny - q.y; q.dz = nz - q.z; q.x = nx; q.y = ny; q.z = nz; q.o.position.set(nx, ny, nz);
+      }
+      if (p.k === 'vanish') {
+        if (q.gone) { q.gone -= dt; if (q.gone <= 0) { q.gone = 0; q.stood = 0; q.o.visible = true; } }
+        else if (q.stood > 0) { q.stood += dt; if (q.stood > .8) { q.gone = 3; q.o.visible = false; } }
+      }
+      if (p.k === 'spinner' && q.o.userData.bar) q.o.userData.bar.rotation.y = gt * (p.spd || 1.6);
+      if (p.k === 'coin' || p.k === 'key') q.o.rotation.y += dt * 2;
+      if (p.k === 'door') q.o.visible = keys === 0;
+    });
+    // 입력
+    let ix = stick.x, iz = stick.y;
+    if (down.a || down.arrowleft) ix -= 1; if (down.d || down.arrowright) ix += 1; if (down.w || down.arrowup) iz -= 1; if (down.s || down.arrowdown) iz += 1;
+    const l = Math.hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; }
+    const s = Math.sin(P.yaw), c = Math.cos(P.yaw), sp = (P.boost > 0 ? 13 : 7) * (over ? 0 : 1);
+    const mx = (ix * c + iz * s) * sp * dt, mz = (-ix * s + iz * c) * sp * dt;
+    if (Math.hypot(mx, mz) > .001) P.face = Math.atan2(mx, mz);
+    move(mx, mz); P.boost = Math.max(0, P.boost - dt);
+    if ((down[' '] || jumpHeld) && (P.on || P.coyote > 0) && !over) { P.vy = 10.5; P.on = false; P.coyote = 0; }
+    P.vy = Math.max(-30, P.vy - 28 * dt);
+    let ny = P.y + P.vy * dt; const was = P.on; P.on = false;
+    if (P.vy <= 0) {
+      let top = -Infinity, hit = null;
+      parts.forEach(q => { if (!solid(q) || !over2(q, P.x, P.z, R)) return; const t = topAt(q, P.x, P.z); if (t <= P.y + (was ? .66 : .12) + Math.max(0, q.dy) && t > top) { top = t; hit = q; } });
+      if (map.ground !== 3 && Math.abs(P.x) <= 62 && Math.abs(P.z) <= 62 && P.y >= -.05 && 0 > top) { top = 0; hit = null; }
+      if (top > -Infinity && ny <= top + (was ? .3 : 0)) { ny = top; P.vy = 0; P.on = true; carry = hit; }
+    } else if (parts.some(q => solid(q) && over2(q, P.x, P.z, R) && P.y + H <= q.y + .05 && ny + H > q.y)) { ny = P.y; P.vy = 0; }
+    P.y = ny; P.coyote = P.on ? .12 : Math.max(0, P.coyote - dt);
+    if (carry) {
+      const k = carry.p.k;
+      if (k === 'mover') { P.x += carry.dx; P.z += carry.dz; }
+      if (k === 'vanish' && !carry.stood) carry.stood = .001;
+      if (k === 'spring') { P.vy = carry.p.power || 18; P.on = false; }
+      if (k === 'boost') P.boost = 1.6;
+      if (k === 'checkpoint') { const n = { x: carry.x, y: carry.y + carry.p.h, z: carry.z }; if (Math.hypot(n.x - respawn.x, n.z - respawn.z) > .1) { respawn = n; say('🚩 체크포인트 저장'); } }
+      if (k === 'finish' && map.goal === 'finish' && !over) win();
+      if (k === 'tp' && lastTp !== carry) {
+        const to = parts.find(q => q !== carry && q.p.k === 'tp' && (q.p.pair || 1) === (carry.p.pair || 1));
+        if (to) { lastTp = to; P.x = to.x; P.z = to.z; P.y = to.y + to.p.h + .05; say('🌀 순간이동!', 1.2); }
+      }
+      if (k !== 'tp') lastTp = null;
+    }
+    // 닿으면 일어나는 일
+    parts.forEach(q => {
+      const p = q.p;
+      if ((p.k === 'coin' || p.k === 'key') && !q.got && Math.hypot(P.x - q.x, P.z - q.z) < .7 + p.w / 2 && P.y < q.y + p.h + .5 && P.y + H > q.y) {
+        q.got = true; q.o.visible = false;
+        if (p.k === 'coin') { coins++; if (map.goal === 'coins' && coins >= total && !over) win(); } else { keys++; say('🔑 문이 열렸어요!'); }
+      }
+      if (p.k === 'coin' || p.k === 'key') q.o.visible = !q.got;
+      if (p.k === 'lava' && over2(q, P.x, P.z, 0) && P.y <= q.y + p.h + .05 && P.y + H > q.y) { say('🔥 앗 뜨거워!'); revive(); }
+      if (p.k === 'spinner') {
+        const a = gt * (p.spd || 1.6) + (p.ry || 0) * Math.PI / 180, rx = P.x - q.x, rz = P.z - q.z, u = rx * Math.cos(a) - rz * Math.sin(a), v = rx * Math.sin(a) + rz * Math.cos(a);
+        if (Math.abs(u) < p.w / 2 + R && Math.abs(v) < p.d / 2 + R && P.y < q.y + p.h && P.y + H > q.y) { say('💥 막대에 맞았어요'); revive(); }
+      }
+      if (p.k === 'sign' && !msgT && Math.hypot(P.x - q.x, P.z - q.z) < 2.2 && Math.abs(P.y - q.y) < 2) say('💬 ' + (p.text || '안내'), 2);
+    });
+    if (P.y < -25) revive();
+  }
+  /* 입력 */
+  const down = {}, stick = { x: 0, y: 0, id: null }; let jumpHeld = false, look = null;
+  addEventListener('keydown', e => { down[e.key.toLowerCase()] = 1; if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault(); });
+  addEventListener('keyup', e => { down[e.key.toLowerCase()] = 0; });
+  addEventListener('blur', () => { for (const k in down) down[k] = 0; jumpHeld = false; });
+  const st = $('stick'), knob = $('knob');
+  const setStick = e => { const r = st.getBoundingClientRect(); let x = (e.clientX - r.left - 60) / 44, y = (e.clientY - r.top - 60) / 44; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.left = 36 + x * 38 + 'px'; knob.style.top = 36 + y * 38 + 'px'; };
+  st.addEventListener('pointerdown', e => { stick.id = e.pointerId; st.setPointerCapture(e.pointerId); setStick(e); });
+  st.addEventListener('pointermove', e => { if (e.pointerId === stick.id) setStick(e); });
+  const endStick = e => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; knob.style.left = knob.style.top = '36px'; };
+  st.addEventListener('pointerup', endStick); st.addEventListener('pointercancel', endStick);
+  $('jump').addEventListener('pointerdown', e => { e.preventDefault(); jumpHeld = true; });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => $('jump').addEventListener(n, () => { jumpHeld = false; }));
+  const cv = $('c');
+  cv.addEventListener('pointerdown', e => { look = { id: e.pointerId, x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (!look || e.pointerId !== look.id) return; P.yaw -= (e.clientX - look.x) * .006; P.pitch = Math.max(.05, Math.min(1.2, P.pitch + (e.clientY - look.y) * .004)); look.x = e.clientX; look.y = e.clientY; });
+  cv.addEventListener('pointerup', () => { look = null; }); cv.addEventListener('pointercancel', () => { look = null; });
+  $('again').onclick = () => { respawn = null; restart(); };
+
+  let gt = 0, last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(.05, (now - last) / 1000); last = now; gt += dt;
+    step(dt);
+    if (msgT > 0) { msgT -= dt; if (msgT <= 0) { msgT = 0; $('msg').style.display = 'none'; } }
+    me.position.set(P.x, P.y, P.z); me.rotation.y = P.face;
+    if (me.userData.walk) me.userData.walk(dt, stick.x || stick.y || down.w || down.a || down.s || down.d ? 7 : 0);
+    const d = 9; cam.position.set(P.x + Math.sin(P.yaw) * Math.cos(P.pitch) * d, P.y + 1.2 + Math.sin(P.pitch) * d, P.z + Math.cos(P.yaw) * Math.cos(P.pitch) * d); cam.lookAt(P.x, P.y + 1.2, P.z);
+    if (map) $('hud').textContent = '⏱ ' + time.toFixed(1) + (total ? '  🪙 ' + coins + '/' + total : '') + (keys ? '  🔑' : '');
+    renderer.render(scene, cam);
+  }
+  window.SBX_POS = () => map ? [P.x, P.y, P.z, P.face] : null; // 여럿이 함께할 때 내 위치
+  window.__studio = { P, step, get state() { return { coins, total, over, keys }; } };
+  addEventListener('message', e => {
+    if (e.source !== parent) return; const d = e.data || {};
+    if (d.type === 'sg-load' && d.data && Array.isArray(d.data.parts)) load(d.data, d.title);
+    if (d.type === 'sg-error') $('hud').textContent = d.text || '게임을 불러오지 못했어요';
+    if ((d.type === 'sablox-init' || d.type === 'sablox-avatar') && d.avatar) SBX.setAvatar(d.avatar);
+  });
+  requestAnimationFrame(frame);
+  post({ type: 'sg-ready', id });
+  post({ type: 'sablox-ready' });
+})();
+</script>
+</body>
+</html>

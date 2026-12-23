@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "test:smoke": "playwright test tests/smoke.spec.js",
-    "test": "bash scripts/check-syntax.sh && playwright test tests/ui.spec.js tests/map.spec.js"
+    "test": "bash scripts/check-syntax.sh && playwright test tests/ui.spec.js tests/map.spec.js tests/studio.spec.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",

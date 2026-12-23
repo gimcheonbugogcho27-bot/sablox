@@ -14,8 +14,7 @@ test('맵 에디터: 템플릿, 되돌리기, 동작 블록, 버전 저장', asy
   await page.addInitScript(() => localStorage.setItem('sablox_tut_00000000-0000-0000-0000-000000000001', '1'));
   await page.goto(base + '/');
   await page.waitForFunction(() => window.SABLOX_MAPS && window.SBX_UI);
-  await page.evaluate(() => window.SABLOX_MAPS.home());
-  await page.locator('#mp-new').click();
+  await page.evaluate(() => window.SABLOX_MAPS.editor());
   const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('sablox_mapdraft')));
   await page.locator('#me-ex').click();
   await page.locator('#me-pick button', { hasText: '열쇠와 문' }).click();
@@ -121,8 +120,7 @@ test('맵 41~50 에디터: 설정 고르기, 복사·붙여넣기', async ({ pag
   await page.addInitScript(() => localStorage.setItem('sablox_tut_00000000-0000-0000-0000-000000000001', '1'));
   await page.goto(base + '/');
   await page.waitForFunction(() => window.SABLOX_MAPS && window.SBX_UI);
-  await page.evaluate(() => window.SABLOX_MAPS.home());
-  await page.locator('#mp-new').click();
+  await page.evaluate(() => window.SABLOX_MAPS.editor());
   const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('sablox_mapdraft')));
   await page.locator('#me-opt button', { hasText: '신나게' }).click();
   await page.locator('#me-opt button', { hasText: '밤' }).click();

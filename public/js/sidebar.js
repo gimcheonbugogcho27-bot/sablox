@@ -13,6 +13,7 @@
   const RAIL = [
     { key: 'home', icon: '🏠', label: '홈' },
     { key: 'games', icon: '🎮', label: '게임' },
+    { key: 'studio', icon: '🧱', label: '스튜디오' },
     { key: 'features', icon: '✨', label: '기능' },
     { key: 'friends', icon: '👥', label: '친구' },
     { key: 'avatar', icon: '🧍', label: '아바타' },
@@ -78,10 +79,13 @@
     }
     if (key === 'features') { renderFeatures(); $('sbx-scr-features').classList.remove('hidden'); return; }
     if (key === 'admin') { renderAdmin(); bindCmdAdd(); renderCmds(); $('sbx-log-load').onclick = renderAdminLog; $('sbx-scr-admin').classList.remove('hidden'); return; }
+    if (key === 'studio') { if (window.SABLOX_STUDIO) window.SABLOX_STUDIO.show(); return; }
     if (key === 'games') { $('sbx-scr-games').classList.remove('hidden'); syncGames(); return; }
     if (key === 'chat') { $('sbx-scr-chat').classList.remove('hidden'); return; }
     if (key === 'account') { renderAccount(); $('sbx-scr-account').classList.remove('hidden'); }
   }
+
+  window.SBX_GO = key => go(key);
 
   function card(title, sub, onclick, danger) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'sbx-card' + (danger ? ' danger' : '');
