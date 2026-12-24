@@ -349,3 +349,17 @@ test('유튜브 구독: 홈 버튼, 게임 메뉴, 게임 뒤 안내는 하루 �
   await expect(page.locator('#yt-after')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('심사 대비: 게임 메뉴에서 게임을 신고할 수 있고 신고 창이 위에 뜬다', async ({ page }) => {
+  const errors = await open(page, false);
+  await rail(page, 'games').click();
+  await page.locator('.game-card[data-key="chess"]').click();
+  await page.locator('#dv-detail button[data-x="solo"]').click();
+  await page.locator('#ch-x').click({ timeout: 15000 }); // 처음 들어가면 뜨는 조작법 창
+  await page.locator('#btn-back').click();
+  await page.locator('#gm-report').click();
+  await expect(page.locator('#rep-box')).toBeVisible();
+  await page.locator('#rp-go').click();
+  await expect.poll(() => page.evaluate(() => (window.__rpcCalls.find(c => c[0] === 'report_submit') || [])[1]?.p_ref)).toBe('game:chess');
+  expect(errors).toEqual([]);
+});

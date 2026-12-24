@@ -41,6 +41,7 @@
   const REASONS = ['욕설·괴롭힘', '부적절한 그림·내용', '개인정보 노출', '사기·해킹 시도', '기타'];
   function report(o) {
     const el = U().modal('rep-box', '<b>🚩 신고하기</b><div style="font-size:13px;opacity:.8">허위 신고는 제재받을 수 있어요. 선생님(관리자)이 확인해요.</div><select id="rp-r" style="' + IN() + '">' + REASONS.map(r => '<option>' + r + '</option>').join('') + '</select><textarea id="rp-d" maxlength="300" rows="3" placeholder="자세한 내용 (선택)" style="' + IN() + '"></textarea><p id="rp-m" class="msg"></p><div style="display:flex;gap:8px"><button id="rp-go" style="' + BTN() + '">신고 보내기</button><button id="rp-x" style="' + GH() + '">취소</button></div>');
+    el.parentElement.style.zIndex = '100004'; // 게임 화면 위에 띄워요
     $('rp-x').onclick = () => U().close('rep-box');
     $('rp-go').onclick = async () => {
       const r = await C().sb().rpc('report_submit', { p_kind: o.kind || 'other', p_target: o.target || null, p_ref: String(o.ref || ''), p_reason: $('rp-r').value, p_detail: $('rp-d').value.trim() });

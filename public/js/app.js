@@ -573,8 +573,15 @@
   window.sbxClean = t => String(t == null ? '' : t).replace(BAD_RE, m => '*'.repeat(m.length));
   function rcAdd(p) {
     const log = document.getElementById('rc-log'); if (!log || !p) return;
+    const other = p.uid && user && p.uid !== user.id;
+    if (other && window.SABLOX_SAFETY && window.SABLOX_SAFETY.hidden(p.uid, true)) return; // 차단한 사람은 숨겨요
     const d = document.createElement('div');
     d.innerHTML = '<b style="color:#c4b5fd">' + escRl(String(p.name || '?').slice(0, 16)) + '</b> ' + escRl(window.sbxClean(String(p.text || '').slice(0, 80)));
+    if (other) {
+      const mini = (icon, label, fn) => { const b = document.createElement('button'); b.textContent = icon; b.title = label; b.setAttribute('aria-label', label); b.style.cssText = 'background:none;border:0;color:#fff;cursor:pointer;padding:0 4px'; b.onclick = fn; d.appendChild(b); };
+      mini('⚑', '신고', () => window.SABLOX_LIVE && window.SABLOX_LIVE.report({ kind: 'other', target: p.uid, ref: 'room:' + curGame }));
+      mini('🙈', '차단', async () => { if (window.SABLOX_SAFETY && await ask('이 사람을 차단할까요? 🛡 안전·관리에서 다시 풀 수 있어요.') && await window.SABLOX_SAFETY.block(p.uid, null, true)) { d.remove(); toast('🙈 차단했어요'); } });
+    }
     log.appendChild(d); log.scrollTop = log.scrollHeight;
   }
   async function rcSend() {
@@ -584,7 +591,7 @@
     const { data: ok } = await sb.rpc('text_ok', { t }).catch(() => ({ data: null }));
     if (ok === false) return toast('그 말은 보낼 수 없어요');
     rcLast = Date.now(); i.value = '';
-    rcChan.send({ type: 'broadcast', event: 'msg', payload: { name: (profile && (profile.display_name || profile.username)) || '나', text: t } });
+    rcChan.send({ type: 'broadcast', event: 'msg', payload: { uid: user && user.id, name: (profile && (profile.display_name || profile.username)) || '나', text: t } });
   }
   function updateInvite() { rcSync(); const b = $('btn-invite'); if (b) b.classList.toggle('hidden', !(curGame && inviteCode())); }
   function copyInvite() {
@@ -1181,11 +1188,13 @@
       '<div style="font-weight:800;font-size:19px" id="gm-count">접속자 목록 불러오는 중…</div>' +
       '<div id="gm-list" style="overflow:auto;flex:1;min-height:160px;max-height:56vh;background:#151a33;border-radius:16px;padding:10px;font-size:17px"></div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
-      '<button class="btn r" id="gm-leave" style="font-size:19px;padding:18px 10px">🚪 나가기 (로비로)</button><button class="btn" id="gm-respawn" style="font-size:19px;padding:18px 10px">' + (curGame === 'blockblast' || curGame === 'chess' ? '🔄 다시 시작' : '🔄 리스폰') + '</button></div></div>';
+      '<button class="btn r" id="gm-leave" style="font-size:19px;padding:18px 10px">🚪 나가기 (로비로)</button><button class="btn" id="gm-respawn" style="font-size:19px;padding:18px 10px">' + (curGame === 'blockblast' || curGame === 'chess' ? '🔄 다시 시작' : '🔄 리스폰') + '</button></div>' +
+      '<button class="ghost" id="gm-report" style="padding:10px">🚩 이 게임 신고</button></div>';
     hostEl().appendChild(box);
     const close = () => box.remove();
     box.onclick = e => { if (e.target === box) close(); };
     box.querySelector('#gm-x').onclick = close;
+    box.querySelector('#gm-report').onclick = () => { const ref = 'game:' + curGame; close(); if (window.SABLOX_LIVE) window.SABLOX_LIVE.report({ kind: 'other', ref }); };
     box.querySelector('#gm-leave').onclick = () => { close(); leaveGame(); };
     box.querySelector('#gm-respawn').onclick = () => { close(); respawn(); toast('리스폰했어요'); };
     const list = box.querySelector('#gm-list'), count = box.querySelector('#gm-count');
@@ -2220,7 +2229,7 @@
     abUsers = data || []; abFill();
   }
   function abSel() { const id = $('ab-user').value; const u = abUsers.find(x => x.id === id); if (!u) msg('ab-msg', '목록에서 계정을 골라 주세요.'); return u; }
-  async function wipeArtFiles(uid) { try { const l = await sb.storage.from('speeddraw-art').list(uid, { limit: 1000 }); if (l.data && l.data.length) await sb.storage.from('speeddraw-art').remove(l.data.map(x => uid + '/' + x.name)); } catch (x) { /* 무시 */ } }
+  async function wipeArtFiles(uid) { for (const bk of ['speeddraw-art', 'contest-art']) { try { const l = await sb.storage.from(bk).list(uid, { limit: 1000 }); if (l.data && l.data.length) await sb.storage.from(bk).remove(l.data.map(x => uid + '/' + x.name)); } catch (x) { /* 무시 */ } } }
   function bindAcctBan() {
     $('btn-ban').onclick = () => { $('ban-box').style.display = 'flex'; msg('ab-msg', '불러오는 중...'); abLoad().then(() => { if (!$('ab-msg').textContent.startsWith('목록')) msg('ab-msg', ''); }); };
     const sdFill = async () => { const { data } = await sb.rpc('shutdown_get'); if (!data) return; $('sd-on').checked = !!data.enabled; const f = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); $('sd-s').value = f(data.start_min); $('sd-e').value = f(data.end_min); };
@@ -2956,6 +2965,7 @@
       if (!confirm('정말 탈퇴할까요?\n계정, 게임 기록, 친구, 내가 만든 퀴즈·맵, 채팅 기록이 모두 지워지고 되돌릴 수 없어요.')) return;
       const word = prompt('탈퇴하려면 아래 칸에 "탈퇴"라고 적어 주세요.');
       if (word !== '탈퇴') return toast('탈퇴를 취소했어요');
+      await wipeArtFiles(user.id); // 그림 파일은 계정이 있을 때만 지울 수 있어요
       const { error } = await sb.rpc('acct_self_delete');
       if (error) return toast(/admin/.test(error.message || '') ? '관리자 계정은 여기서 탈퇴할 수 없어요. 다른 관리자에게 요청해 주세요.' : '탈퇴하지 못했어요: ' + error.message);
       try { localStorage.removeItem(BAK); } catch (x) {}
