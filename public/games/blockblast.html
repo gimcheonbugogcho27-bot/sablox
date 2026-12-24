@@ -110,7 +110,7 @@ window.BW={gain:m=>{let n=Math.max(1,Math.round(m)),c=0;for(;n>0;n--){let br=-1,
 })();
 </script><script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{BW.reset();}catch(_){}});</script>
 <script src="/js/sbx-admin.js?v=4"></script>
-<script src="/games/iblib.js?v=1"></script>
+<script src="/games/iblib.js?v=2"></script>
 <script>if(window.SBXA)SBXA.extra([{label:"💯 점수 +1000",fn:()=>BW.addScore(1000)},{label:"🧹 보드 비우기",fn:()=>BW.clear()}]);</script>
 <script>if(window.SBXIB)SBXIB.mount({game:"blockblast",ib:{gain:m=>BW.gain(m),lose:m=>BW.lose(m)}});</script>
 </body></html>

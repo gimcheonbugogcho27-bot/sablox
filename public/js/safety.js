@@ -33,7 +33,7 @@
     const { data: g } = await C().sb().rpc('my_growth');
     if (!g) return '기록을 불러오지 못했어요.';
     const d = Date.parse(g.today), week = (g.days || []).filter(x => d - Date.parse(x) < 7 * 86400000).length;
-    return ['[SABLOX 활동 요약] ' + g.today, '최근 7일 중 게임한 날: ' + week + '일', '이번 달 게임한 날: ' + g.month_days + '일', '이번 달 해 본 게임: ' + g.month_games + '개', '만든 맵: ' + g.maps_made + '개', '칭찬 카드: 보냄 ' + g.cards_sent + '장 · 받음 ' + g.cards_got + '장', '※ 대화 내용과 친구 이름은 들어 있지 않아요.'].join('\n');
+    return ['[FloxLand 활동 요약] ' + g.today, '최근 7일 중 게임한 날: ' + week + '일', '이번 달 게임한 날: ' + g.month_days + '일', '이번 달 해 본 게임: ' + g.month_games + '개', '만든 맵: ' + g.maps_made + '개', '칭찬 카드: 보냄 ' + g.cards_sent + '장 · 받음 ' + g.cards_got + '장', '※ 대화 내용과 친구 이름은 들어 있지 않아요.'].join('\n');
   }
 
   async function open() {

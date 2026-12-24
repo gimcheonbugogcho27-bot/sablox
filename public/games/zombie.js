@@ -1,5 +1,5 @@
 /* =====================================================================
-   좀비 아레나 (Zombie Arena) — SABLOX
+   좀비 아레나 (Zombie Arena) — FloxLand
    - 웨이브마다 몰려오는 좀비를 막아내는 3D 슈팅 게임
    - 5웨이브마다 보스! 경기장 5곳 · 무기 24종 · 좀비 18종 · 보스 5종
    - 증강 카드 · 현장 임무 · 경기장 장치 · 투척 장비 · 무기 부품 · 생존 기지
@@ -3746,7 +3746,7 @@ function bindLobby(root) {
   if (ta) ta.onclick = showTutorial;
 }
 function requestRank() {
-  if (!inFrame) { const rb = $('rankBody'); if (rb) rb.innerHTML = '<p style="text-align:center;opacity:.8">사블록스에서 열면 순위를 볼 수 있어요</p>'; return; }
+  if (!inFrame) { const rb = $('rankBody'); if (rb) rb.innerHTML = '<p style="text-align:center;opacity:.8">플록스랜드에서 열면 순위를 볼 수 있어요</p>'; return; }
   try { parent.postMessage({ type: 'sablox-rank-request', game: 'zombie', name: user && user.name, stats: rankStats() }, '*'); } catch (e) { /* 무시 */ }
 }
 
@@ -3767,7 +3767,7 @@ function lobbyRb() {
 function rbBuy(id) {
   const it = RBSHOP.find(x => x.id === id);
   if (!it) return;
-  if (!inFrame) { toast('사블록스에서만 살 수 있어요'); return; }
+  if (!inFrame) { toast('플록스랜드에서만 살 수 있어요'); return; }
   if (!RBADMIN && !window.__sbxGrant && RB < it.rb) { errSfx(); toast('루비가 부족해요'); return; }
   const rq = 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   rbPend[rq] = { it, t: setTimeout(() => { delete rbPend[rq]; toast('응답이 없어요. 다시 해 봐요'); }, 12000) };
@@ -4372,7 +4372,7 @@ function bindWUp(root) {
 
 /* ---------- 코드 ---------- */
 const CODES = {
-  SABLOX: { n: '💎 50 보석', f: () => { S.gems += 50; } },
+  FloxLand: { n: '💎 50 보석', f: () => { S.gems += 50; } },
   ZOMBIE: { n: '😇 부활 토큰 1개', f: () => { S.revives++; } },
   BRAINS: { n: '🎨 위장 하나', f: () => { const c = CAMOS.find(x => !S.camoOwn[x.id]); if (c) S.camoOwn[c.id] = 1; else S.gems += 50; } },
   ARENA: { n: '⭐ 경험치 500', f: () => { addXp(500); } },
@@ -4713,7 +4713,7 @@ function closeAll() { PANELS.forEach(p => { const e = $('ov' + p); if (e) e.clas
 document.querySelectorAll('[data-close]').forEach(b => { b.onclick = closeAll; });
 
 /* =====================================================================
-   31. 메시지 (사블록스)
+   31. 메시지 (플록스랜드)
    ===================================================================== */
 let ready = false;
 window.addEventListener('message', e => {
@@ -9362,7 +9362,7 @@ if (inFrame) {
 requestAnimationFrame(loop);
 
 {const _ib=waveClear;waveClear=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
-/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+/* ===== 📺 광고 보상 (FloxLand 소개 영상) ===== */
 if (window.SBXAD) { const adR = () => 30 + S.lvl * 3; SBXAD.mount({ game: 'zombie', ib:{gain:m=>{const r=Math.round(adR()*m);S.gems+=r;saveNow();return '💎 +'+r},lose:m=>{const r=Math.min(S.gems,Math.round(adR()*m));S.gems-=r;saveNow();return r?'💎 -'+r:''}}, text: () => '💎 보석 ' + adR() + '개', give: () => { const r = adR(); S.gems += r; saveNow(); toast('💎 +' + r); return '💎 보석 ' + r + '개!'; } }); }
 
 })();

@@ -1,4 +1,4 @@
-/* 사블록스 홈페이지: "/" 에서 보이는 화면. 로고와 모둠을 화면 가운데에 두고, 게임은 왼쪽 메뉴의 🎮 게임에서 보여줘요. 게임 로비는 "/play" 에서 그대로 쓸 수 있어요. */
+/* 플록스랜드 홈페이지: "/" 에서 보이는 화면. 로고와 모둠을 화면 가운데에 두고, 게임은 왼쪽 메뉴의 🎮 게임에서 보여줘요. 게임 로비는 "/play" 에서 그대로 쓸 수 있어요. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -121,8 +121,8 @@
     s.innerHTML =
       '<div style="position:absolute;top:18px;right:22px;display:flex;gap:8px;align-items:center"><button type="button" id="sbx-home-theme" class="ghost" style="padding:8px 14px">☀️ 밝게</button><span class="robux">♦ <b id="sbx-home-robux">0</b></span></div>' +
       '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:22px;width:min(760px,100%)">' +
-        '<img src="/img/logo.svg" alt="SABLOX" width="130" height="130" style="width:130px;height:130px;object-fit:contain">' +
-        '<h1 class="sbx-h" style="margin:0;font-size:44px;letter-spacing:3px">SABLOX</h1>' +
+        '<img src="/img/logo.svg" alt="FloxLand" width="130" height="130" style="width:130px;height:130px;object-fit:contain">' +
+        '<h1 class="sbx-h" style="margin:0;font-size:44px;letter-spacing:3px">FloxLand</h1>' +
         '<p class="sbx-sub" style="margin:0">학급 친구들과 함께 만들고 즐기는 웹게임 놀이터</p>' +
         '<div id="sbx-home-news" style="width:100%;display:none;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px"></div>' +
         '<div id="sbx-home-body" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:12px"></div>' +

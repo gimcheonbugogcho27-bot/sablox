@@ -1,5 +1,5 @@
 /* =====================================================================
-   펫 타기 월드 — SABLOX
+   펫 타기 월드 — FloxLand
    - 알을 부화시켜 펫을 키우고, 탈것·날기 포션으로 함께 달리고 날아요
    - 펫 할 일 · 나이 · 네온/메가 네온 · 레이스 · 하늘 고리 · 액세서리
    - 날씨 · 낚시 · 텃밭 · 요리 · 어질리티 · 깜짝 이벤트
@@ -1535,11 +1535,11 @@ function renderDex() {
 }
 function renderRank() {
   $('rankBody').innerHTML = '<p style="text-align:center;opacity:.8">불러오는 중…</p>';
-  if (!inFrame) { $('rankBody').innerHTML = '<p style="text-align:center;opacity:.8">사블록스에서 접속하면 순위를 볼 수 있어요</p>'; return; }
+  if (!inFrame) { $('rankBody').innerHTML = '<p style="text-align:center;opacity:.8">플록스랜드에서 접속하면 순위를 볼 수 있어요</p>'; return; }
   try { parent.postMessage({ type: 'sablox-rank-request', game: 'petride', name: user && user.name, stats: rankStats() }, '*'); } catch (e) { /* 무시 */ }
 }
 function renderRb() {
-  let h = `<p style="text-align:center;font-size:13px">내 루비 <b>${RBADMIN ? '∞' : '♦ ' + fmt(RB)}</b> · ${inFrame ? '루비로만 살 수 있는 상품' : '사블록스에서 접속해야 살 수 있어요'}</p>`;
+  let h = `<p style="text-align:center;font-size:13px">내 루비 <b>${RBADMIN ? '∞' : '♦ ' + fmt(RB)}</b> · ${inFrame ? '루비로만 살 수 있는 상품' : '플록스랜드에서 접속해야 살 수 있어요'}</p>`;
   let g = '';
   RBSHOP.forEach(it => {
     if (it.g !== g) { g = it.g; h += `<h3>${g}</h3>`; }
@@ -1557,7 +1557,7 @@ function rbBuy(id) {
   if (!it) return;
   if (it.k === 'perk' && S.perk[it.id]) return;
   if (it.k === 'egg' && S.eggs.length >= eggSlots()) return toast('🥚 부화 칸이 가득 찼어요');
-  if (!inFrame) return toast('루비 상품은 사블록스에서 접속해야 살 수 있어요');
+  if (!inFrame) return toast('루비 상품은 플록스랜드에서 접속해야 살 수 있어요');
   if (!RBADMIN && !window.__sbxGrant && RB < it.rb) return toast('루비가 부족해요 (♦ ' + it.rb + ' 필요)');
   const rq = ++rbSeq;
   rbPend[rq] = { it, t: setTimeout(() => { if (rbPend[rq]) { delete rbPend[rq]; toast('응답이 없어요. 다시 시도해 주세요'); } }, 8000) };
@@ -1921,7 +1921,7 @@ function updateCtx() {
   });
 }
 
-/* ---------------- 메시지 (사블록스) ---------------- */
+/* ---------------- 메시지 (플록스랜드) ---------------- */
 let ready = false;
 window.addEventListener('message', e => {
   const d = e.data || {};
@@ -8405,7 +8405,7 @@ requestAnimationFrame(loop);
 window.__pr = { S: () => S, P, cam, step: update, mount, dismount, buyEgg, hatch, givePet, refreshPets, teleport, startRace, race, fuseNeon, neonSel: () => neonSel, setNeonSel: a => { neonSel = a; }, usePotion, openPanel, needObj: () => need, newNeed, completeNeed, RINGS, mainPet: () => mainPet, jumpPress, rbApply, RBSHOP };
 
 {const _ib=hatch;hatch=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
-/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+/* ===== 📺 광고 보상 (FloxLand 소개 영상) ===== */
 if (window.SBXAD) { const adR = () => Math.max(500, S.lv * 300); SBXAD.mount({ game: 'petride', ib:{gain:m=>{const r=Math.round(adR()*m);S.bucks+=r;saveNow();return '💵 +'+r},lose:m=>{const r=Math.min(S.bucks,Math.round(adR()*m));S.bucks-=r;saveNow();return r?'💵 -'+r:''}}, text: () => '💵 ' + adR() + ' 벅스', give: () => { const r = adR(); S.bucks += r; saveNow(); toast('💵 +' + r); return '💵 ' + r + ' 벅스!'; } }); }
 
 })();

@@ -1,4 +1,4 @@
-/* SABLOX 공용 미니 라이브러리: 저장/보상/조작/캐릭터 */
+/* FloxLand 공용 미니 라이브러리: 저장/보상/조작/캐릭터 */
 (function () {
   const SBX = window.SBX = { inFrame: window.parent !== window, user: null, game: '', in: { x: 0, y: 0, jump: false, a1: false, a2: false, a3: false }, yaw: 0, pitch: 0.35 };
   const post = o => { try { parent.postMessage(o, '*'); } catch (e) { /* 무시 */ } };

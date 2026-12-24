@@ -30,7 +30,7 @@
       if (!data || (data.terms_ver || 0) >= TERMS_VER) return;
       const el = U().modal('terms-box', '');
       el.parentNode.onclick = null;
-      el.innerHTML = '<b style="font-size:18px">📜 이용약관 · 개인정보 안내</b><div style="line-height:1.6;font-size:14px">SABLOX를 계속 이용하려면 아래 내용에 동의해 주세요.<br>• <a href="/terms.html" target="_blank" style="color:#7dd3fc">이용약관</a><br>• <a href="/privacy.html" target="_blank" style="color:#7dd3fc">개인정보 처리방침</a><br>• 만 14세 미만은 보호자(선생님 포함)의 동의가 필요해요.</div><label style="font-size:14px"><input type="checkbox" id="tm-ck"> 위 내용을 읽었고 동의해요</label><button id="tm-go" style="' + BTN() + ';opacity:.5">동의하고 시작하기</button><button id="tm-out" style="' + GH() + '">로그아웃</button>';
+      el.innerHTML = '<b style="font-size:18px">📜 이용약관 · 개인정보 안내</b><div style="line-height:1.6;font-size:14px">FloxLand를 계속 이용하려면 아래 내용에 동의해 주세요.<br>• <a href="/terms.html" target="_blank" style="color:#7dd3fc">이용약관</a><br>• <a href="/privacy.html" target="_blank" style="color:#7dd3fc">개인정보 처리방침</a><br>• 만 14세 미만은 보호자(선생님 포함)의 동의가 필요해요.</div><label style="font-size:14px"><input type="checkbox" id="tm-ck"> 위 내용을 읽었고 동의해요</label><button id="tm-go" style="' + BTN() + ';opacity:.5">동의하고 시작하기</button><button id="tm-out" style="' + GH() + '">로그아웃</button>';
       $('tm-ck').onchange = () => { $('tm-go').style.opacity = $('tm-ck').checked ? 1 : .5; };
       $('tm-go').onclick = async () => { if (!$('tm-ck').checked) return; await C().sb().rpc('accept_terms', { p_ver: TERMS_VER }); U().close('terms-box'); tutorial(true); };
       $('tm-out').onclick = async () => { await C().sb().auth.signOut(); location.reload(); };

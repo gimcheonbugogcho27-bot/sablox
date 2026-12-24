@@ -1,5 +1,5 @@
 /* =====================================================================
-   무지개 도전 탑 — SABLOX
+   무지개 도전 탑 — FloxLand
    - 매 라운드 새로 만들어지는 탑을 시간 안에 꼭대기까지!
    - 체크포인트 없음 · 떨어지면 처음부터 (연습 모드는 구간마다 저장)
    - 구간 32종 · 탑 4종 + 훈련장 · 용암 추격 · 쉼터 제단 · 흐름 · 부적 · 펫 · 돌발 이벤트 · 도감 · 주간 도전
@@ -1188,7 +1188,7 @@ function lobbyAch() {
   return ACHS.map(a => `<div class="row"><div class="em">${S.ach[a.id] ? '🏅' : '🔒'}</div><div class="tx"><b>${a.n}</b><small>${a.d} · 🪙 ${a.coin || 150}</small></div>${S.ach[a.id] ? '<button class="dis">달성</button>' : ''}</div>`).join('');
 }
 function lobbyRank() { return '<div id="rankBody"><p style="text-align:center;opacity:.8">불러오는 중...</p></div>'; }
-function reqRank() { if (inFrame) try { parent.postMessage({ type: 'sablox-rank-request', game: 'toh' }, '*'); } catch (e) { /* 무시 */ } else $('rankBody').innerHTML = '<p style="text-align:center">사블록스에서 볼 수 있어요</p>'; }
+function reqRank() { if (inFrame) try { parent.postMessage({ type: 'sablox-rank-request', game: 'toh' }, '*'); } catch (e) { /* 무시 */ } else $('rankBody').innerHTML = '<p style="text-align:center">플록스랜드에서 볼 수 있어요</p>'; }
 function lobbySet() {
   return `<div class="row"><div class="tx"><b>🔊 소리</b></div><button data-set="sound">${soundOn ? '켜짐' : '꺼짐'}</button></div>
   <div class="row"><div class="tx"><b>👁️ 기본 시점</b></div><button data-set="view">${S.set.view === 'fp' ? '1인칭' : '3인칭'}</button></div>
@@ -1213,7 +1213,7 @@ function lobbyRb() {
 function rbBuy(id) {
   const it = RBSHOP.find(x => x.id === id);
   if (!it) return;
-  if (!inFrame) { toast('사블록스에서만 살 수 있어요'); return; }
+  if (!inFrame) { toast('플록스랜드에서만 살 수 있어요'); return; }
   if (!RBADMIN && !window.__sbxGrant && RB < it.rb) { errSfx(); toast('루비가 부족해요'); return; }
   const rq = 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   rbPend[rq] = { it, t: setTimeout(() => { delete rbPend[rq]; toast('응답이 없어요. 다시 해 봐요'); }, 12000) };
@@ -5212,7 +5212,7 @@ function updSquash(dt) {
 }
 
 /* =====================================================================
-   13. 메시지 (사블록스)
+   13. 메시지 (플록스랜드)
    ===================================================================== */
 let booted = false;
 window.addEventListener('message', e => {
@@ -5318,7 +5318,7 @@ if (!inFrame) {
 }
 requestAnimationFrame(frame);
 
-/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+/* ===== 📺 광고 보상 (FloxLand 소개 영상) ===== */
 if (window.SBXAD) { const adR = () => 250 + S.lvl * 40; SBXAD.mount({ game: 'toh', ib:{gain:m=>{const r=Math.round(adR()*m);S.coins+=r;saveNow();return '🪙 +'+r},lose:m=>{const r=Math.min(S.coins,Math.round(adR()*m));S.coins-=r;saveNow();return r?'🪙 -'+r:''}}, text: () => '🪙 ' + adR() + ' + 🔁 토큰 1개', give: () => { const r = adR(); S.coins += r; S.tokens = (S.tokens | 0) + 1; saveNow(); toast('🪙 +' + r + ' · 🔁 +1'); return '🪙 ' + r + ' + 🔁 토큰 1개!'; } }); }
 
 })();

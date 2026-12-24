@@ -50,7 +50,7 @@
     $('gr-al').onclick = () => {
       const cv = document.createElement('canvas'); cv.width = 800; cv.height = 1000; const x = cv.getContext('2d');
       x.fillStyle = '#fffbeb'; x.fillRect(0, 0, 800, 1000); x.strokeStyle = '#1e3a8a'; x.lineWidth = 12; x.strokeRect(24, 24, 752, 952);
-      x.fillStyle = '#1e1b4b'; x.textAlign = 'center'; x.font = '900 52px sans-serif'; x.fillText('나의 SABLOX 활동 앨범', 400, 130, 700);
+      x.fillStyle = '#1e1b4b'; x.textAlign = 'center'; x.font = '900 52px sans-serif'; x.fillText('나의 FloxLand 활동 앨범', 400, 130, 700);
       x.font = '700 34px sans-serif'; x.fillText(((($('me-name') && $('me-name').textContent) || '').trim() || '나') + ' · ' + g.today, 400, 200, 700);
       x.textAlign = 'left'; x.font = '600 32px sans-serif';
       let y = 290; album.forEach(line => { let cur = ''; line.split(' ').forEach(w => { if (x.measureText(cur + w).width > 660 && cur) { x.fillText(cur, 70, y); y += 46; cur = ''; } cur += w + ' '; }); x.fillText(cur, 70, y); y += 80; });

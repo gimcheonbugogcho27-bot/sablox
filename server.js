@@ -183,4 +183,4 @@ app.use(express.static(pub, {
 }));
 app.get('*', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(pub, 'index.html')); });
 const port = process.env.PORT || 10000;
-app.listen(port, '0.0.0.0', () => console.log(`SABLOX running on ${port}`));
+app.listen(port, '0.0.0.0', () => console.log(`FloxLand running on ${port}`));

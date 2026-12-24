@@ -1,8 +1,8 @@
-/* SABLOX 교실 중계 서버
-   - 선생님 PC에서 실행하면 같은 와이파이의 학생들이 http://<이 PC 주소>:8787 로 접속해 SABLOX를 합니다.
-   - 로그인·저장·로벅스 등은 그대로 인터넷의 SABLOX(Supabase)를 쓰고,
+/* FloxLand 교실 중계 서버
+   - 선생님 PC에서 실행하면 같은 와이파이의 학생들이 http://<이 PC 주소>:8787 로 접속해 FloxLand를 합니다.
+   - 로그인·저장·로벅스 등은 그대로 인터넷의 FloxLand(Supabase)를 쓰고,
      멀티플레이 실시간 데이터(위치·펫·그림 등)만 이 PC가 중계합니다. (Supabase Realtime 한도 사용 안 함)
-   - 화면 파일은 인터넷의 SABLOX 사이트에서 받아 전달하므로 업데이트가 자동 반영돼요. */
+   - 화면 파일은 인터넷의 FloxLand 사이트에서 받아 전달하므로 업데이트가 자동 반영돼요. */
 'use strict';
 const http = require('http');
 const os = require('os');
@@ -34,7 +34,7 @@ const server = http.createServer(async (req, res) => {
       return res.end('window.SABLOX_CONFIG=' + JSON.stringify(Object.assign({}, cfg || { url: '', key: '' }, { relay: true })) + ';');
     }
     if (p === '/healthz') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"ok":true,"relay":true}'); }
-    if (p.startsWith('/api/') && p !== '/api/version') { // 가입·관리자 전환 등은 인터넷의 SABLOX 서버로 전달
+    if (p.startsWith('/api/') && p !== '/api/version') { // 가입·관리자 전환 등은 인터넷의 FloxLand 서버로 전달
       const chunks = []; for await (const c of req) { chunks.push(c); if (chunks.reduce((a, b) => a + b.length, 0) > 16384) break; }
       const h = { 'Content-Type': req.headers['content-type'] || 'application/json' };
       if (req.headers.authorization) h.Authorization = req.headers.authorization;
@@ -43,7 +43,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(Buffer.from(await r.arrayBuffer()));
     }
     if (p === '/api/version') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end('{"v":"relay"}'); }
-    // 화면 파일(게임·이미지 등)은 항상 최신 SABLOX 사이트에서 받아 전달 (새 exe 없이도 업데이트가 반영돼요)
+    // 화면 파일(게임·이미지 등)은 항상 최신 FloxLand 사이트에서 받아 전달 (새 exe 없이도 업데이트가 반영돼요)
     const r = await fetch(REMOTE + u.pathname + u.search, { headers: { 'Accept-Encoding': 'identity' } });
     const h = { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream', 'Cache-Control': 'no-cache' };
     res.writeHead(r.status, h);
@@ -96,11 +96,11 @@ server.on('error', e => { console.log('\n[오류] ' + (e.code === 'EADDRINUSE' ?
 server.listen(PORT, '0.0.0.0', async () => {
   const ok = await loadCfg();
   console.log('==============================================');
-  console.log('  SABLOX 교실 중계 서버가 켜졌어요');
+  console.log('  FloxLand 교실 중계 서버가 켜졌어요');
   console.log('==============================================');
   console.log('학생들은 같은 와이파이에서 아래 주소를 크롬/엣지/태블릿 브라우저에 입력하세요:\n');
   ips().forEach(a => console.log('   http://' + a + ':' + PORT));
   console.log('\n(이 창을 닫으면 중계가 멈춰요. 수업 내내 켜 두세요.)');
-  if (!ok) console.log('\n[주의] 인터넷의 SABLOX에서 로그인 설정을 못 가져왔어요. 인터넷 연결을 확인하세요. 접속할 때 다시 시도해요.');
+  if (!ok) console.log('\n[주의] 인터넷의 FloxLand에서 로그인 설정을 못 가져왔어요. 인터넷 연결을 확인하세요. 접속할 때 다시 시도해요.');
   setInterval(() => { const n = [...wss.clients].length; console.log(new Date().toLocaleTimeString('ko-KR') + '  접속 ' + n + '명 · 방 ' + rooms.size + '개 · 최근 1분 메시지 ' + msgCount); msgCount = 0; }, 60000);
 });

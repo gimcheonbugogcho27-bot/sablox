@@ -53,10 +53,10 @@ jobs:
           }
           G
           cd android && ./gradlew bundleRelease --no-daemon
-          cp app/build/outputs/bundle/release/app-release.aab ../SABLOX.aab
+          cp app/build/outputs/bundle/release/app-release.aab ../FloxLand.aab
           rm ../android/app/upload.keystore
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.test_only }}
         with:
-          name: SABLOX-aab
-          path: app-shell/mobile/SABLOX.aab
+          name: FloxLand-aab
+          path: app-shell/mobile/FloxLand.aab

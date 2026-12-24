@@ -901,7 +901,7 @@ function dailyClaim(idx){
 /* ================= 루비(♦) 전용 상점 ================= */
 const rbPend={};let rbSeq=0;
 function rbSpend(item,price,ok){
-  if(!inFrame)return toast('💎 루비 상품은 사블록스에서 접속해야 살 수 있어요');
+  if(!inFrame)return toast('💎 루비 상품은 플록스랜드에서 접속해야 살 수 있어요');
   if(!RBADMIN&&!window.__sbxGrant&&RB<price)return toast('루비가 부족해요 (♦ '+fmt(price)+' 필요)');
   const id=++rbSeq;rbPend[id]={ok,t:setTimeout(()=>{if(rbPend[id]){delete rbPend[id];toast('응답이 없어요. 다시 시도해 주세요')}},8000)};
   try{parent.postMessage({type:'sablox-spend',game:'fisch',item,amount:price,reqId:id},'*')}catch(e){toast('결제 실패')}
@@ -935,7 +935,7 @@ const RB_ITEMS=()=>{
   return L;
 };
 function rbHtml(){
-  let h=`<div class="row" style="background:#1e1b4b"><div class="em">💎</div><div class="tx"><b>내 루비: ${RBADMIN?'∞':'♦ '+fmt(RB)}</b><small>${inFrame?'루비는 게임에서 잡거나 출석·관리자 지급으로 받아요':'사블록스에서 접속하면 살 수 있어요'}</small></div></div>`;
+  let h=`<div class="row" style="background:#1e1b4b"><div class="em">💎</div><div class="tx"><b>내 루비: ${RBADMIN?'∞':'♦ '+fmt(RB)}</b><small>${inFrame?'루비는 게임에서 잡거나 출석·관리자 지급으로 받아요':'플록스랜드에서 접속하면 살 수 있어요'}</small></div></div>`;
   let g='';
   for(const it of RB_ITEMS()){
     if(it.g!==g){g=it.g;h+=`<p style="margin:10px 0 2px;font-weight:900;color:#c4b5fd">${g}</p>`}
@@ -1148,7 +1148,7 @@ function renderTravel(){
 }
 function renderRank(){
   $('rankBody').innerHTML='<p style="text-align:center;opacity:.8">불러오는 중…</p>';
-  if(!inFrame){$('rankBody').innerHTML='<p style="text-align:center;opacity:.8">사블록스에서 접속하면 순위를 볼 수 있어요.</p>';return}
+  if(!inFrame){$('rankBody').innerHTML='<p style="text-align:center;opacity:.8">플록스랜드에서 접속하면 순위를 볼 수 있어요.</p>';return}
   try{parent.postMessage({type:'sablox-rank-request',game:'fisch',name:user&&user.name,stats:rankStats()},'*')}catch(e){}
 }
 window.addEventListener('message',e=>{
@@ -9493,6 +9493,6 @@ window.__fisch2 = {
 requestAnimationFrame(loop);
 window.__fisch={RB_ITEMS,rbBuyKey,rbHtml,step:dt=>update(dt),S:()=>S,F,P,B,DV,GL,SP,W,POT,FISH,pickFish,hook,doCast,catchFish,stats,rollCatch,renderShop,setTab:t=>{shopTab=t},openPanel,toggleBoat,toggleDive,toggleSpear,launchGlide,placeCage,collectCage,useTotem,BOSS,startEvent,npcClaim,S2:()=>S,cam,setClock:c=>{clock=c},shoot,endDive,diveChest,openItem,checkTitles,sSet:o=>{S=Object.assign(S,o)}};
 {const _ib=catchFish;catchFish=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
-/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+/* ===== 📺 광고 보상 (FloxLand 소개 영상) ===== */
 if (window.SBXAD) { const adR = () => Math.max(1500, S.lv * 600); SBXAD.mount({ game: 'fisch', ib:{gain:m=>{const r=Math.round(adR()*m);S.coins+=r;S.st.earned+=r;saveNow();return '🪙 +'+fmt(r)},lose:m=>{const r=Math.min(S.coins,Math.round(adR()*m));S.coins-=r;saveNow();return r?'🪙 -'+fmt(r):''}}, text: () => '🪙 ' + fmt(adR()) + ' 코인', give: () => { const r = adR(); S.coins += r; S.st.earned += r; saveNow(); toast('🪙 +' + fmt(r)); return '🪙 ' + fmt(r) + ' 코인!'; } }); }
 })();

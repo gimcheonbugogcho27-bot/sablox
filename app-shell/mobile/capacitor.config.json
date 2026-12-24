@@ -1,6 +1,6 @@
 {
-  "appId": "com.sablox.app",
-  "appName": "SABLOX",
+  "appId": "com.floxland.app",
+  "appName": "FloxLand",
   "webDir": "www",
   "server": {
     "url": "https://sablox.onrender.com",
@@ -10,5 +10,5 @@
   "android": {
     "allowMixedContent": false
   },
-  "appendUserAgent": "SABLOXApp"
+  "appendUserAgent": "FloxLandApp"
 }

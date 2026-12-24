@@ -1,7 +1,7 @@
-# SABLOX · 스토어 등록 자료 (초안)
+# FloxLand · 스토어 등록 자료 (초안)
 
 ## 앱 기본 정보
-- 앱 이름: SABLOX (사블록스)
+- 앱 이름: FloxLand (플록스랜드)
 - 패키지 이름(제안): `kr.sablox.app` (실제 도메인을 정하면 그에 맞게 변경)
 - 카테고리: 교육 / 게임
 - 가격: 무료 (인앱 결제 없음, 루비·아이템은 앱 안에서만 쓰는 가상 화폐)
@@ -12,7 +12,7 @@
 - 영어: A classroom-friendly game hub with puzzles, drawing, quizzes and friendly battles.
 
 ## 긴 설명 (한국어)
-SABLOX는 선생님과 학생이 함께 즐기는 교육용 게임 플랫폼입니다.
+FloxLand는 선생님과 학생이 함께 즐기는 교육용 게임 플랫폼입니다.
 - 블록 팡 퍼즐, 스피드 드로우, 실시간 퀴즈, 체스 등 여러 게임을 한 앱에서 골라 할 수 있어요.
 - 친구를 추가하고, 방 코드로 같은 반 친구와 함께 대결할 수 있어요.
 - 나만의 아바타를 꾸미고, 직접 퀴즈나 맵을 만들어 친구들과 나눌 수 있어요.
@@ -22,7 +22,7 @@ SABLOX는 선생님과 학생이 함께 즐기는 교육용 게임 플랫폼입�
 - 채팅, 신고, 계정 제한 기능으로 안전하게 이용할 수 있도록 관리합니다.
 
 ## 긴 설명 (영어)
-SABLOX is an educational game platform that teachers and students can enjoy together.
+FloxLand is an educational game platform that teachers and students can enjoy together.
 - Play block puzzles, speed drawing, live quizzes, chess and more in one app.
 - Add friends and battle classmates with a room code.
 - Customize your avatar and make your own quizzes and maps to share.

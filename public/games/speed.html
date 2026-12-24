@@ -172,9 +172,9 @@ button.pu{background:#9b4dff;box-shadow:0 3px 0 #5b21a8}
 <div id="lvl"><div id="lvlF"></div><div id="lvlT">Lv.1</div></div>
 <div id="modal"><div id="mc"></div></div><div id="eduQuiz" style="display:none;position:absolute;inset:0;z-index:1000;background:#140d25ee;align-items:center;justify-content:center;padding:16px"><div style="max-width:520px;width:100%;background:#30204d;border:2px solid #b99cff;border-radius:20px;padding:22px;text-align:center"><h2 id="eduTitle">🧠 IB 학습자상 퀴즈</h2><p id="eduQuestion" style="margin:18px 0;font-size:19px"></p><div id="eduOptions" style="display:grid;gap:10px"></div><p id="eduFeedback" style="margin-top:12px"></p></div></div>
 </div></div>
-<script src="/js/avatar-items.js?v=11"></script>
+<script src="/js/avatar-items.js?v=12"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="/js/mp.js?v=8"></script>
+<script src="/js/mp.js?v=9"></script>
 <script>
 "use strict";
 if(typeof THREE==='undefined'){document.body.innerHTML='<p style="padding:20px;color:#fff">three.js를 불러오지 못했어요. 인터넷 연결을 확인한 뒤 다시 열어주세요.</p>';throw new Error('three.js missing')}
@@ -2691,7 +2691,7 @@ function rbItems(){
  return L;
 }
 function rbShopHtml(){
- let h=`<div class="row" style="background:#2e1a5a"><div>💎 <b>루비 전용 상점</b> · 내 루비 <b>${RBADMIN?'∞':'♦ '+fmt(RB)}</b><small>${parent!==window?'영구 혜택은 한 번만 사면 계속돼요 (계정에 저장)':'사블록스에서 접속하면 살 수 있어요'}</small></div></div>`;
+ let h=`<div class="row" style="background:#2e1a5a"><div>💎 <b>루비 전용 상점</b> · 내 루비 <b>${RBADMIN?'∞':'♦ '+fmt(RB)}</b><small>${parent!==window?'영구 혜택은 한 번만 사면 계속돼요 (계정에 저장)':'플록스랜드에서 접속하면 살 수 있어요'}</small></div></div>`;
  let g='';
  for(const it of rbItems()){
   if(it.g!==g){g=it.g;h+=`<h3 style="margin:10px 0 4px;color:#c4b5fd">${g}</h3>`}
@@ -2701,7 +2701,7 @@ function rbShopHtml(){
 }
 function rbBuy(k){
  const it=rbItems().find(x=>x.k===k);if(!it||it.own)return;
- if(parent===window){toast('루비 상품은 사블록스에서 접속해야 살 수 있어요');return}
+ if(parent===window){toast('루비 상품은 플록스랜드에서 접속해야 살 수 있어요');return}
  if(!RBADMIN&&!window.__sbxGrant&&RB<it.pr){toast('루비가 부족해요 (♦ '+fmt(it.pr)+')');return}
  const id=++rbSeq;rbPend[id]={it,t:setTimeout(()=>{if(rbPend[id]){delete rbPend[id];toast('응답이 없어요. 다시 시도해 주세요')}},8000)};
  try{parent.postMessage({type:'sablox-spend',game:'speed',item:k,amount:it.pr,reqId:id},'*')}catch(e){toast('결제 실패')}
@@ -3052,7 +3052,7 @@ setTimeout(()=>banner('← 드래그로 달려서 스피드를 모으세요!'),2
 
 
 <script>
-// 사블록스 아바타 적용 (플랫폼이 postMessage로 전달)
+// 플록스랜드 아바타 적용 (플랫폼이 postMessage로 전달)
 (function(){let rig=null;
  function mk(){return{front:-1,pants:'#2b3a8f',head:{parent:human,pos:[0,1.4,0],size:.5},body:{parent:human,pos:[0,.8,0],u:.62,hh:.31/.62,dd:.19/.62},hand:{parent:armR,pos:[0,-.5,0],u:.62},meshes:{skin:[human.children[1],armL.children[0],armR.children[0]],torso:[bodyM],frontIdx:5,armsFull:[armL.children[0],armR.children[0]],legs:[legL.children[0],legR.children[0]],hideAny:[human.children[4],human.children[5]]}}}
  window.addEventListener('message',e=>{if(!e.data||e.data.type!=='sablox-avatar'||!window.SABLOX_AV)return;rig=rig||mk();SABLOX_AV.apply(THREE,rig,e.data.avatar)});
@@ -3060,7 +3060,7 @@ setTimeout(()=>banner('← 드래그로 달려서 스피드를 모으세요!'),2
 })();
 </script>
 <script>addEventListener('message',function(e){if(!e.data||e.data.type!=='sablox-respawn')return;try{respawn();}catch(_){}});</script>
-<script src="/games/adlib.js?v=6"></script>
+<script src="/games/adlib.js?v=7"></script>
 <script>
 /* 📺 광고 보상 */
 if(window.SBXAD){const adR=()=>Math.max(500,Math.floor(S.coins*0.03));SBXAD.mount({game:'speed',ib:{gain:m=>{const r=Math.round(adR()*m);S.coins+=r;save();return '🪙 +'+fmt(r)},lose:m=>{const r=Math.min(S.coins,Math.round(adR()*m));S.coins-=r;save();return r?'🪙 -'+fmt(r):''}},text:()=>'🪙 '+fmt(adR())+' + 🧪 포션 1개',give:()=>{const r=adR();S.coins+=r;S.potions=(S.potions|0)+1;save();try{updateHud()}catch(e){}return '🪙 '+fmt(r)+' + 🧪 포션 1개!'}})}

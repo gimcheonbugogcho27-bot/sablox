@@ -4,7 +4,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   // 스토어 앱(어린이도 쓰는 앱) 안에서는 바깥 사이트로 가는 버튼을 보여 주지 않아요
-  const inStoreApp = () => /SABLOXApp/.test(navigator.userAgent) || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const inStoreApp = () => /(FloxLand|SABLOX)App/.test(navigator.userAgent) || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   if (inStoreApp()) return;
   const url = () => { const u = (window.SABLOX_SITE || {}).youtube || ''; return /^https:\/\/(www\.|m\.)?youtube\.com\//.test(u) ? u : ''; };
   const RED = 'display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:12px;background:#c00;color:#fff;font-weight:900;text-decoration:none;box-sizing:border-box';
@@ -15,7 +15,7 @@
   function home() {
     const body = $('sbx-home-body'); if (!body || $('yt-home')) return;
     const box = document.createElement('div'); box.id = 'yt-home'; box.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px';
-    const note = document.createElement('small'); note.textContent = 'SABLOX 소식을 영상으로 만나요 · 구독은 보호자와 함께';
+    const note = document.createElement('small'); note.textContent = 'FloxLand 소식을 영상으로 만나요 · 구독은 보호자와 함께';
     box.append(link('yt-sub'), note); body.after(box);
   }
   function gameMenu() {

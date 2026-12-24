@@ -4433,7 +4433,7 @@ function renderRoom() {
   const N = SBXNet;
   let h = panelHead('🏠 방 · 친구');
   if (!N.online || !N.ready) {
-    h += '<p style="line-height:1.7">방 만들기와 초대는 <b>사블록스에 로그인해서 접속</b>했을 때만 쓸 수 있어요.<br>혼자서는 초록 발판의 <b>연습 경기</b>를 해보세요!</p>';
+    h += '<p style="line-height:1.7">방 만들기와 초대는 <b>플록스랜드에 로그인해서 접속</b>했을 때만 쓸 수 있어요.<br>혼자서는 초록 발판의 <b>연습 경기</b>를 해보세요!</p>';
     UI.panelBox.innerHTML = h;
     bindClose();
     return;
@@ -10609,6 +10609,6 @@ renderSneakBrief = function () {
 PANEL_EXT.sneakbrief = renderSneakBrief;
 
 {const _ib=endRound;endRound=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
-/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+/* ===== 📺 광고 보상 (FloxLand 소개 영상) ===== */
 if (window.SBXAD) SBXAD.mount({ game: 'mm2', ib:{gain:m=>{const r=Math.round(75*m);S.coins+=r;persist();return '🪙 +'+r},lose:m=>{const r=Math.min(S.coins,Math.round(75*m));S.coins-=r;persist();return r?'🪙 -'+r:''}}, text: () => '🪙 코인 150개', give: () => { S.coins += 150; persist(); return '🪙 코인 150개!'; } });
 

@@ -1,5 +1,5 @@
 /* =====================================================================
-   동물에게 먹이 던지기 (Throw Food For Animals) — SABLOX
+   동물에게 먹이 던지기 (Throw Food For Animals) — FloxLand
    - 파워 게이지로 먹이를 멀리 던지면, 떨어진 지역의 동물이 먹으러 와요
    - 잡은 동물을 기지에 두면 1초마다 돈을 벌어요 (꺼져 있어도!)
    - 철봉 운동으로 레벨을 올리면 더 멀리 던질 수 있어요 (레벨당 5스터드)
@@ -2602,7 +2602,7 @@ function renderQuest() {
 /* ---------- 순위 ---------- */
 function renderRank() {
   $('rankBody').innerHTML = '<p style="text-align:center;opacity:.8">불러오는 중…</p>';
-  if (!inFrame) { $('rankBody').innerHTML = '<p style="text-align:center;opacity:.8">사블록스에서 접속하면 순위를 볼 수 있어요</p>'; return; }
+  if (!inFrame) { $('rankBody').innerHTML = '<p style="text-align:center;opacity:.8">플록스랜드에서 접속하면 순위를 볼 수 있어요</p>'; return; }
   try { parent.postMessage({ type: 'sablox-rank-request', game: 'feedthrow', name: user && user.name, stats: rankStats() }, '*'); } catch (e) { /* 무시 */ }
 }
 /* ---------- 메뉴 (환생 · 설정 · 도움말) ---------- */
@@ -2620,7 +2620,7 @@ function renderMenu() {
     <div class="row"><div class="em">📸</div><div class="tx"><b>사진 찍기</b><small>지금 화면을 그림 파일로 저장해요 (P 키)</small></div><button id="setP" class="eq">찰칵</button></div>
     <div class="row"><div class="em">🎵</div><div class="tx"><b>배경 음악</b></div><button id="setM" class="eq">${S.set.music ? '켜짐' : '꺼짐'}</button></div>`;
   h += `<h3>🎯 미니게임</h3><div class="row"><div class="em">🎯</div><div class="tx"><b>과녁 맞히기</b><small>8번 던져서 움직이는 과녁을 맞혀요 · 최고 ${S.carnBest || 0}점</small></div><button id="goCarn">시작</button></div>`;
-  h += `<h3>🎁 코드 입력</h3><div class="row"><input id="codeIn" placeholder="코드를 입력해요" style="flex:1;padding:9px;border-radius:10px;border:0;font-size:14px;font-weight:800"><button id="codeGo">받기</button></div><p style="font-size:11px;opacity:.7;margin:0">힌트: SABLOX · THROW · MUSCLE · ANIMAL</p>`;
+  h += `<h3>🎁 코드 입력</h3><div class="row"><input id="codeIn" placeholder="코드를 입력해요" style="flex:1;padding:9px;border-radius:10px;border:0;font-size:14px;font-weight:800"><button id="codeGo">받기</button></div><p style="font-size:11px;opacity:.7;margin:0">힌트: FloxLand · THROW · MUSCLE · ANIMAL</p>`;
   h += `<h3>📊 기록</h3><div class="stats">
     <span>🧬 합성 ${fmtInt(S.fused || 0)}회</span>
     <span>🤝 교환 ${fmtInt(S.trades || 0)}회</span>
@@ -2700,7 +2700,7 @@ function confirmReb() {
 }
 /* ---------- 루비 상점 ---------- */
 function renderRb() {
-  let h = `<p style="text-align:center;font-size:13px">내 루비 <b>${RBADMIN ? '∞' : '♦ ' + fmtInt(RB)}</b> · ${inFrame ? '루비로만 살 수 있는 상품' : '사블록스에서 접속해야 살 수 있어요'}</p>`;
+  let h = `<p style="text-align:center;font-size:13px">내 루비 <b>${RBADMIN ? '∞' : '♦ ' + fmtInt(RB)}</b> · ${inFrame ? '루비로만 살 수 있는 상품' : '플록스랜드에서 접속해야 살 수 있어요'}</p>`;
   if (S.luckUntil > Date.now()) h += `<p style="text-align:center;color:#a7f3d0">🍀 행운 ×${S.luckMul} · ${fmtTime((S.luckUntil - Date.now()) / 1000)} 남음</p>`;
   let g = '';
   RBSHOP.forEach(it => {
@@ -2718,7 +2718,7 @@ function rbBuy(id) {
   const it = RBSHOP.find(x => x.id === id);
   if (!it) return;
   if (it.k === 'perk' && S.perk[it.id]) return;
-  if (!inFrame) return toast('루비 상품은 사블록스에서 접속해야 살 수 있어요');
+  if (!inFrame) return toast('루비 상품은 플록스랜드에서 접속해야 살 수 있어요');
   if (!RBADMIN && !window.__sbxGrant && RB < it.rb) return toast('루비가 부족해요 (♦ ' + it.rb + ' 필요)');
   const rq = ++rbSeq;
   rbPend[rq] = { it, t: setTimeout(() => { if (rbPend[rq]) { delete rbPend[rq]; toast('응답이 없어요. 다시 시도해 주세요'); } }, 8000) };
@@ -3346,7 +3346,7 @@ function updateNameTag() {
   avatar.add(nameTag);
 }
 const CODES = {
-  SABLOX: { n: '사블록스 환영 선물', f: () => { const g = Math.max(500, incomePerSec() * 300); S.money += g; return money(g); } },
+  FloxLand: { n: '플록스랜드 환영 선물', f: () => { const g = Math.max(500, incomePerSec() * 300); S.money += g; return money(g); } },
   THROW: { n: '던지기 선물', f: () => { S.luckMul = Math.max(S.luckMul, 2); S.luckUntil = Math.max(Date.now(), S.luckUntil) + 600000; return '🍀 행운 2배 10분'; } },
   MUSCLE: { n: '근육 선물', f: () => { addXp(xpNeed(S.lvl) * 3); return '💪 레벨업 경험치'; } },
   ANIMAL: { n: '동물 선물', f: () => { const a = Math.max(0, S.bestArea); const an = { id: uid(), a, r: 6, sz: 2, mu: 1 }; registerCatch(an); autoPlace(an); return '🐾 황금 ' + animalDef(an).n; } }
@@ -4396,7 +4396,7 @@ function updateCtx() {
 }
 
 /* =====================================================================
-   29. 메시지 (사블록스)
+   29. 메시지 (플록스랜드)
    ===================================================================== */
 let ready = false;
 window.addEventListener('message', e => {
@@ -9298,7 +9298,7 @@ requestAnimationFrame(loop);
 window.__ft = { aim: { WISH, wishMake, wishCheck, wishUse, wishLand, freeObj, CUP, cupStart, cupFinish, cupQuit, buyUp, mergeAim, rollZones, ZN, MOD, BOND, bondStart, bondTap, bondEnd, teamRefresh, teamNow, teamFill, claimGoal, goalGo, pickStyle, zoneDist, statVal, traitGive }, town: { mergeTown, townOpen, townAct, slingStart, slingStep, digHit, zooAccrue, nestHatch }, wild: { mergeWild, SKY, skyStart, skyPlace, skyDash, skyClear, skyTouch, wingLv, BT, battleStart, battleAct, battleEnd, battleClose, battleTeam, fighter, buySnack, RAID, raidStart, raidStep, raidTap, raidStrike, raiderHit, raidAbort, raidGo, buyDefense, dailyJobs, ensureJobs, wildCount, claimJob, medalBuy, wildAchCheck, wildBonus, advAct, advOpen, WILD_ACTS, CHAMPS }, adv: { mergeAdv, defSave, merge, advBonus, advOpen, advAct, renderAdv, plantCrop, plantAll, waterPlot, harvestPlot, harvestAll, cookRecipe, mealTick, makeOrder, orderProgress, claimOrder, skipOrder, RACE, raceStart, raceStep, raceJump, raceCheer, raceTeam, summonGiant, giantLand, endGiant, updateGiant3d, fillChests, chestLand, chestObjs, updateChest3d, grantRelic, forgeRelic, refreshChests, TRIAL, startTrial, trialLand, endTrial, buyDeco, buildDecos, decoGroup, masteryGain, claimMastery, mastLv, advAchCheck, advOnLand, advOnCatch, rollCatch, registerCatch, saveNow, throwPower, globalMul, luck, sellValue, rebuildPlot, labFinish, slotCap, PADS, updateAdv, CROPS, RECIPES, DECOS }, chalCheck, chalOpen, CHAL, labStart, labFinish, labCost, labLv, labTotal, LAB, resBonus, VIS, visPick, visOwned, visShow, visOpen, statsOpen, labOpen, offerTrade, openWheel, doFuse, fuseGroups, levelUpAnimal, drinkPotion, startTour, claimPass, starAdd, S: () => S, P, cam, TH, step: update, throwPress, releaseThrow, startMeter, startTrain, stopTrain, rep, hitBonus, rollCatch, openPanel, rbApply, RBSHOP, startLegend, LEG, startCarnival, CARN, feedAll, redeem, claimGifts, GIFT, setMoney: v => { S.money = v; }, setLvl: v => { S.lvl = v; }, incomePerSec, renderShop: () => renderShop(), WX, endThrow };
 
 {const _ib=finishCatch;finishCatch=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
-/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+/* ===== 📺 광고 보상 (FloxLand 소개 영상) ===== */
 if (window.SBXAD) { const adR = () => Math.max(300, Math.round((S.earned || 0) * 0.01)); SBXAD.mount({ game: 'feedthrow', ib:{gain:m=>{const r=Math.round(adR()*m);S.money+=r;saveNow();return '💰 +'+fmtInt(r)},lose:m=>{const r=Math.min(S.money,Math.round(adR()*m));S.money-=r;saveNow();return r?'💰 -'+fmtInt(r):''}}, text: () => '💰 ' + fmtInt(adR()), give: () => { const r = adR(); S.money += r; saveNow(); toast('💰 +' + fmtInt(r)); return '💰 ' + fmtInt(r) + '!'; } }); }
 
 })();

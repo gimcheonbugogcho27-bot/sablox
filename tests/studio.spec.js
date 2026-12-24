@@ -24,7 +24,7 @@ const calls = (page, name) => page.evaluate(n => window.__rpcCalls.filter(c => c
 test('스튜디오: 예전 맵 만들기는 이전 안내, 3D 에디터로 놓기·되돌리기·테스트·올리기', async ({ page }) => {
   const errors = await open(page, false, { sg_save: { ok: true, id: 7, status: 'pending' }, sg_mine: [{ id: 3, title: '내 탑', status: 'rejected', note: '도착이 막혔어요', plays: 0 }] });
   await page.evaluate(() => window.SABLOX_MAPS.moved());
-  await expect(page.locator('#mp-moved')).toContainText('사블록스 스튜디오로 이전');
+  await expect(page.locator('#mp-moved')).toContainText('플록스랜드 스튜디오로 이전');
   await page.locator('#mv-go').click();
   const scr = page.locator('#sbx-scr-studio');
   await expect(scr).toBeVisible();

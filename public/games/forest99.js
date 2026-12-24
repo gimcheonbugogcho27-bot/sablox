@@ -1,5 +1,5 @@
 /* =====================================================================
-   Forest Survival Camp — SABLOX 리메이크
+   Forest Survival Camp — FloxLand 리메이크
    - 99번의 밤을 버티는 숲 생존 게임
    - 모닥불 · 제작대 · 사슴 괴물 · 늑대/곰/컬트 · 아이 구출 · 클래스
    ===================================================================== */
@@ -2357,7 +2357,7 @@ function renderLobby() {
   } else if (lobbyTab === 'more') {
     h += moreHtml();
   } else if (lobbyTab === 'rb') {
-    h += `<p style="text-align:center;font-size:12px;opacity:.85">${inFrame ? '루비로만 살 수 있는 상품이에요' : '사블록스에서 접속해야 살 수 있어요'}</p>`;
+    h += `<p style="text-align:center;font-size:12px;opacity:.85">${inFrame ? '루비로만 살 수 있는 상품이에요' : '플록스랜드에서 접속해야 살 수 있어요'}</p>`;
     let g = '';
     RBSHOP.forEach(it => {
       if (it.g !== g) { g = it.g; h += `<h3>${g}</h3>`; }
@@ -2404,7 +2404,7 @@ function clsClick(id) {
   renderLobby();
 }
 function requestRank() {
-  if (!inFrame) { const el = $('rankBody'); if (el) el.innerHTML = '<p style="text-align:center;opacity:.8">사블록스에서 접속하면 순위를 볼 수 있어요</p>'; return; }
+  if (!inFrame) { const el = $('rankBody'); if (el) el.innerHTML = '<p style="text-align:center;opacity:.8">플록스랜드에서 접속하면 순위를 볼 수 있어요</p>'; return; }
   try { parent.postMessage({ type: 'sablox-rank-request', game: 'forest99', name: user && user.name, stats: rankStats() }, '*'); } catch (e) { /* 무시 */ }
 }
 
@@ -2427,7 +2427,7 @@ function rbBuy(id) {
     };
     if (it.k === 'perk' && S.perk[it.id]) return;
   } else return;
-  if (!inFrame) return toast('루비 상품은 사블록스에서 접속해야 살 수 있어요');
+  if (!inFrame) return toast('루비 상품은 플록스랜드에서 접속해야 살 수 있어요');
   if (!RBADMIN && !window.__sbxGrant && RB < price) return toast('루비가 부족해요 (♦ ' + price + ' 필요)');
   const rq = ++rbSeq;
   rbPend[rq] = { apply, t: setTimeout(() => { if (rbPend[rq]) { delete rbPend[rq]; toast('응답이 없어요. 다시 시도해 주세요'); } }, 8000) };
@@ -2615,7 +2615,7 @@ function startRun(cont, roomSeed) {
   saveNow();
 }
 
-/* ---------------- 메시지 (사블록스) ---------------- */
+/* ---------------- 메시지 (플록스랜드) ---------------- */
 window.addEventListener('message', e => {
   const d = e.data || {};
   if (inFrame && e.source !== parent) return;
@@ -2898,7 +2898,7 @@ if (inFrame) {
       if (!card) return;
       let h = '<h2>🏠 방 만들기</h2>';
       if (!N || !N.online || !N.ready) {
-        h += '<p style="text-align:center;line-height:1.7;font-size:14px">방 만들기는 <b>사블록스에 로그인해서 접속</b>했을 때 쓸 수 있어요.<br>혼자 하려면 파란 <b>텔레포터</b>로 들어가세요.</p>';
+        h += '<p style="text-align:center;line-height:1.7;font-size:14px">방 만들기는 <b>플록스랜드에 로그인해서 접속</b>했을 때 쓸 수 있어요.<br>혼자 하려면 파란 <b>텔레포터</b>로 들어가세요.</p>';
         card.innerHTML = h + '<button class="btn" id="rmClose">닫기</button>';
         $('rmClose').onclick = () => F.close();
         return;
@@ -9896,7 +9896,7 @@ ACH_LIST.push(
 window.__f99 = { ug: () => ({ UG: () => UG, ugr, ugm, ugEnter, ugDescend, ugClimb, ugLeave, ugPlan, ugDistances, ugForge, ugMake, ugUse, ugBoom, ugMine, ugBreakOre, ugNearestOre, ugGainOre, ugOffer, ugTakeRelic, ugOpenChest, ugDoEvent, ugOpen, ugStoryClaim, ugStoryReady, ugOrders, ugDeliver, ugBuyPerk, ugDepthClaim, ugSpawn, ugEntrance: () => ugEntrance, ugSolid, ugColOf, ugRowOf, snapshot: () => snapshot(), UG_EVENTS, UG_X, FORGE, RELICS }), f9: () => ({ f9r, f9m, wxId, weatherAt, setWx: v => { wxForce = v; }, FS, fishStart, fishBite, fishPull, plantSeed, reapCrop, waterCrop, smokerPut, smokerTake, drinkWater, throwItem, throwCycle, bossSpawn, bossAlive, petFeed, petCommand, useSite, siteReady, crateDrop, crateOpen, reqList, reqState, f9req, reqClaim, traderDeals, trade, openCamp, f9buff, giveBuff, inBeam, nearLamp, FX: () => FX9, hurtPlayer: (a, b) => hurtPlayer(a, b), IT, MOB, DEALS, ACH_LIST, achClaim, saveNow, showLobby, closeAll, harvest, useItem, mergeMeta, setS: v => { S = v; }, openPanel }), damageMob, ext: () => ({ EVENTS, evTrigger, dqToday, wkToday, QUIZ, MORE, XH, KITS, CURSES, RESEARCH, rsStart, rsTick, rsLv, DIFFS, BLESS, TALENTS, tRank, lvAddXp, lvInfo, wsBegin, atStamp, luOpen, scAnswer, scToday, evShow, buSet, tsMake, seClaim, cbkKinds }), LB, enterHub, updateLobby, teleportGo, S: () => S, R: () => R, W: () => W, P, cam, startRun, step: update, attack, feedFire, feedScrap, craft, pickup, openChest, spawnMob, spawnStalker, saveKid, die, updateTime, findCtx, toggleLight, useItem, eatBest, upgradeBench, renderLobby, rbBuy, showLobby, setLobbyTab: t => { lobbyTab = t; renderLobby(); } };
 
 {const _ib=endRun;endRun=function(){const r=_ib.apply(this,arguments);try{window.SBXIB&&SBXIB.fire('e')}catch(e){}return r}}
-/* ===== 📺 광고 보상 (SABLOX 소개 영상) ===== */
+/* ===== 📺 광고 보상 (FloxLand 소개 영상) ===== */
 if (window.SBXAD) SBXAD.mount({ game: 'forest99', ib:{gain:m=>{const r=Math.max(1,Math.round(5*m));S.dia+=r;saveNow();return '💎 +'+r},lose:m=>{const r=Math.min(S.dia,Math.round(5*m));S.dia-=r;saveNow();return r?'💎 -'+r:''}}, text: () => '💎 다이아 10개', give: () => { S.dia += 10; saveNow(); toast('💎 +10'); return '💎 다이아 10개!'; } });
 
 })();

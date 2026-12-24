@@ -1,4 +1,4 @@
-/* 교실 중계 서버(SABLOX-중계.exe)로 접속했을 때만 쓰는 Realtime 대체 모듈.
+/* 교실 중계 서버(FloxLand-중계.exe)로 접속했을 때만 쓰는 Realtime 대체 모듈.
    Supabase channel 과 같은 모양(on/subscribe/track/send/unsubscribe/presenceState)을 흉내 낸다. */
 (function () {
   'use strict';

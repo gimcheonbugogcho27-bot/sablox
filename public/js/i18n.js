@@ -110,7 +110,7 @@
   add('변경', 'Change', '変更', 'Cambiar');
   add('임시 파일을 지우고 새로고침할까요?\n(로그인은 그대로 유지돼요)', 'Clear temporary files and reload?\n(You stay logged in)', '一時ファイルを消して再読み込みしますか？\n（ログインは維持されます）', '¿Borrar archivos temporales y recargar?\n(Seguirás conectado)');
   /* 로그인·공통 */
-  add('SABLOX에 로그인', 'Log in to SABLOX', 'SABLOXにログイン', 'Inicia sesión en SABLOX');
+  add('FloxLand에 로그인', 'Log in to FloxLand', 'FloxLandにログイン', 'Inicia sesión en FloxLand');
   add('로그인', 'Log in', 'ログイン', 'Entrar');
   add('로그아웃', 'Log out', 'ログアウト', 'Salir');
   add('회원가입', 'Sign up', '新規登録', 'Registrarse');

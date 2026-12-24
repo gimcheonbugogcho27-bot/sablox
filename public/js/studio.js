@@ -1,4 +1,4 @@
-/* 사블록스 스튜디오(플랫폼 쪽): 예제로 시작 · 내 게임 · 올리기 · 관리자 검토 · 게임 목록에 추가 */
+/* 플록스랜드 스튜디오(플랫폼 쪽): 예제로 시작 · 내 게임 · 올리기 · 관리자 검토 · 게임 목록에 추가 */
 (function () {
   'use strict';
   const C = () => window.SABLOX_CORE, U = () => window.SBX_UI, $ = id => document.getElementById(id);
@@ -30,7 +30,7 @@
   let ed = null, edStart = null;
   function openEditor(start) {
     closeEditor(); edStart = start;
-    ed = document.createElement('iframe'); ed.id = 'sg-editor'; ed.src = '/games/studio-edit.html?v=2'; ed.title = '사블록스 스튜디오';
+    ed = document.createElement('iframe'); ed.id = 'sg-editor'; ed.src = '/games/studio-edit.html?v=2'; ed.title = '플록스랜드 스튜디오';
     ed.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:10001;background:#0b1020';
     document.body.appendChild(ed);
   }
@@ -79,7 +79,7 @@
     let s = $('sbx-scr-studio'); if (s) return s;
     s = document.createElement('section'); s.id = 'sbx-scr-studio'; s.className = 'screen sbx-scr hidden';
     s.style.cssText = 'max-width:none;display:flex;flex-direction:column;align-items:center;padding:28px 24px 48px 110px;box-sizing:border-box';
-    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">🧱 사블록스 스튜디오</h1><p class="sbx-sub">3D로 게임을 만들고, 검토를 받으면 게임 목록에 올라가요. 친구와 함께 할 수 있어요.</p><div id="sg-body" style="display:grid;gap:14px;text-align:left"></div></div>';
+    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">🧱 플록스랜드 스튜디오</h1><p class="sbx-sub">3D로 게임을 만들고, 검토를 받으면 게임 목록에 올라가요. 친구와 함께 할 수 있어요.</p><div id="sg-body" style="display:grid;gap:14px;text-align:left"></div></div>';
     document.body.appendChild(s); return s;
   }
   const grid = html => '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px">' + html + '</div>';

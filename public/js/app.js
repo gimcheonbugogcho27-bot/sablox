@@ -1,4 +1,4 @@
-// SABLOX 플랫폼: 로그인 · 로비 · 아바타 · 루비 · 게임 저장
+// FloxLand 플랫폼: 로그인 · 로비 · 아바타 · 루비 · 게임 저장
 (function () {
   const $ = id => document.getElementById(id);
   const cfg = window.SABLOX_CONFIG || {};
@@ -194,7 +194,7 @@
     return true;
   }
 
-  /* ---------- SABLOX PLUS ---------- */
+  /* ---------- FloxLand PLUS ---------- */
   let plusInfo = null;
   async function refreshPlus() {
     if (!sb || !user) return null;
@@ -257,7 +257,7 @@
         status = '아직 PLUS 회원이 아니에요.<br>내 루비 ♦ ' + ((profile && profile.robux) || 0).toLocaleString('ko-KR');
         btns = '<button id="plus-join" style="width:100%;padding:13px;margin-top:10px;border:0;border-radius:12px;font-weight:900;font-size:16px;background:#fbbf24;color:#451a03;cursor:pointer">✨ 가입하기 (♦ 250)</button>';
       }
-      card.innerHTML = '<h2 style="margin:0 0 6px">✨ SABLOX PLUS</h2><p style="margin:6px 0;line-height:1.55">매달 <b>♦ 250</b>를 내면 매달 <b>♦ 500</b>을 돌려받아요!<br>(한 달에 순수익 +♦ 250)<br>잔액이 부족해 결제하지 못하면 <b>자동 해지</b>돼요.<br>이름 옆에 ✨PLUS 표시도 붙어요.</p><div style="background:#0004;border-radius:12px;padding:10px;margin:10px 0;line-height:1.5">' + status + '</div>' + btns + '<div id="plus-msg" style="margin-top:8px;font-weight:700"></div><button id="plus-x" style="width:100%;padding:11px;margin-top:8px;border:0;border-radius:12px;font-weight:900;background:#334155;color:#fff;cursor:pointer">닫기</button>';
+      card.innerHTML = '<h2 style="margin:0 0 6px">✨ FloxLand PLUS</h2><p style="margin:6px 0;line-height:1.55">매달 <b>♦ 250</b>를 내면 매달 <b>♦ 500</b>을 돌려받아요!<br>(한 달에 순수익 +♦ 250)<br>잔액이 부족해 결제하지 못하면 <b>자동 해지</b>돼요.<br>이름 옆에 ✨PLUS 표시도 붙어요.</p><div style="background:#0004;border-radius:12px;padding:10px;margin:10px 0;line-height:1.5">' + status + '</div>' + btns + '<div id="plus-msg" style="margin-top:8px;font-weight:700"></div><button id="plus-x" style="width:100%;padding:11px;margin-top:8px;border:0;border-radius:12px;font-weight:900;background:#334155;color:#fff;cursor:pointer">닫기</button>';
       card.querySelector('#plus-x').onclick = close;
       const j = card.querySelector('#plus-join'), t = card.querySelector('#plus-tog');
       if (j) j.onclick = async () => {
@@ -730,7 +730,7 @@
     const online = friendsCache.filter(u => u.online && u.game === g.key);
     $('gd-friends').textContent = online.length ? '🟢 친구 ' + online.length + '명이 지금 이 게임을 하고 있어요' : '';
     if (detailTab === 'about') {
-      box.innerHTML = '<h3>게임 소개</h3><div></div><h3 style="margin-top:12px">알아두기</h3><div>• 진행 상황은 자동으로 저장돼요.<br>• 게임 화면의 <b>📺 소개 영상 보고 보상 받기</b> 버튼으로 SABLOX 소개 영상을 끝까지 보면 게임 재화를 받을 수 있어요.<br>• 왼쪽 위 로고 버튼으로 로비에 돌아올 수 있어요.</div>';
+      box.innerHTML = '<h3>게임 소개</h3><div></div><h3 style="margin-top:12px">알아두기</h3><div>• 진행 상황은 자동으로 저장돼요.<br>• 게임 화면의 <b>📺 소개 영상 보고 보상 받기</b> 버튼으로 FloxLand 소개 영상을 끝까지 보면 게임 재화를 받을 수 있어요.<br>• 왼쪽 위 로고 버튼으로 로비에 돌아올 수 있어요.</div>';
       box.firstElementChild.nextElementSibling.textContent = g.desc;
       const ibT = IB_GAME[g.key]; if (ibT) { const d3 = document.createElement('div'); d3.style.marginTop = '12px'; d3.innerHTML = '<h3>🌍 IB 연결</h3><div>이 게임에서 기를 수 있는 학습자상: <b>' + ibT + '</b><br>게임 화면 왼쪽 위 <b>🌍 버튼</b>으로 IB 퀴즈에 도전해 보세요! 퀴즈를 풀고 성찰하면 배지와 게임 보상을 받아요.</div>'; box.appendChild(d3); }
     } else if (detailTab === 'shop') {
@@ -866,7 +866,7 @@
       if (!replayId && !localStorage.getItem(seenKey)) { localStorage.setItem(seenKey, '1'); setTimeout(() => { if (curGame === g.key) openGameHelp(); }, 2600); }
     } catch (e) { /* 무시 */ }
   }
-  /* 게임 입장 연출: SABLOX 로고가 빙글 돌다가 오른쪽에 SABLOX 글자가 나타남 */
+  /* 게임 입장 연출: FloxLand 로고가 빙글 돌다가 오른쪽에 FloxLand 글자가 나타남 */
   function introSplash() {
     try {
       const host = $('game'); if (!host) return;
@@ -884,14 +884,14 @@
           + '#sbx-intro .r{position:relative}'
           + '#sbx-intro .gl{position:absolute;left:0;top:50%;width:min(34vw,190px);height:min(34vw,190px);margin-top:calc(min(34vw,190px) / -2);margin-left:calc(min(22vw,120px) / 2 - min(34vw,190px) / 2);border-radius:50%;background:radial-gradient(circle,rgba(125,111,252,.55),rgba(125,111,252,0) 68%);animation:sbxFade .8s .2s ease-out both}'
           + '#sbx-intro img{width:min(22vw,120px);height:auto;position:relative;z-index:2;margin-right:clamp(10px,2.4vw,22px);will-change:transform;backface-visibility:hidden;animation:sbxSpin 1.5s cubic-bezier(.45,.05,.3,1) both}'
-          + '#sbx-intro .w{display:block;overflow:hidden;font:900 min(9vw,52px)/1.15 system-ui,"Pretendard",sans-serif;letter-spacing:.14em;width:5.4em}'
+          + '#sbx-intro .w{display:block;overflow:hidden;font:900 min(9vw,52px)/1.15 system-ui,"Pretendard",sans-serif;letter-spacing:.08em;width:auto}'
           + '#sbx-intro b{display:block;white-space:nowrap;padding-right:.14em;background:linear-gradient(90deg,#fff,#7dd3fc,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;will-change:transform;transform:translateX(-105%);animation:sbxIn .9s 1s cubic-bezier(.2,.7,.2,1) both}'
           + '@keyframes sbxSpin{0%{transform:rotateY(0) scale(.4);opacity:0}15%{opacity:1}100%{transform:rotateY(1080deg) scale(1)}}'
           + '@keyframes sbxIn{from{transform:translateX(-105%)}to{transform:none}}';
         document.head.appendChild(st);
       }
       const o = document.createElement('div'); o.id = 'sbx-intro';
-      o.innerHTML = '<div class="r"><div class="gl"></div><img src="/img/logo.svg" alt=""><span class="w"><b>SABLOX</b></span></div><div class="ld"><span>게임 불러오는 중 (보통 10~20초 걸려요)</span><i></i><i></i><i></i></div>';
+      o.innerHTML = '<div class="r"><div class="gl"></div><img src="/img/logo.svg" alt=""><span class="w"><b>FloxLand</b></span></div><div class="ld"><span>게임 불러오는 중 (보통 10~20초 걸려요)</span><i></i><i></i><i></i></div>';
       host.appendChild(o);
       // 로고 등장 효과음 (사용자가 고른 파일: /sfx/intro.wav). 게임 진입 클릭이 있어서 재생이 허용돼요
       try { const au = new Audio('/sfx/intro.wav'); au.volume = 0.6; au.play().catch(() => { /* 재생 막힘은 무시 */ }); } catch (e) { /* 무시 */ }
@@ -1184,7 +1184,7 @@
     const box = document.createElement('div'); box.id = 'gmenu';
     box.style.cssText = 'position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:100002;padding:12px';
     box.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:22px;padding:26px;width:min(760px,96vw);max-height:90vh;display:flex;flex-direction:column;color:#fff;gap:16px;box-sizing:border-box">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:26px">SABLOX 메뉴</b><button class="ghost" id="gm-x" style="font-size:17px;padding:10px 18px">닫기</button></div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:26px">FloxLand 메뉴</b><button class="ghost" id="gm-x" style="font-size:17px;padding:10px 18px">닫기</button></div>' +
       '<div style="font-weight:800;font-size:19px" id="gm-count">접속자 목록 불러오는 중…</div>' +
       '<div id="gm-list" style="overflow:auto;flex:1;min-height:160px;max-height:56vh;background:#151a33;border-radius:16px;padding:10px;font-size:17px"></div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
@@ -2177,7 +2177,7 @@
       q('#sd-left').textContent = sdBan.until ? '남은 시간 ' + fmtLeft(sdBan.until - now) : '';
       if (sdBan.until && sdBan.until <= now) sdCheck();
     } else {
-      q('#sd-ic').textContent = '🌙'; q('#sd-h').textContent = '지금은 SABLOX 이용 시간이 아니에요';
+      q('#sd-ic').textContent = '🌙'; q('#sd-h').textContent = '지금은 FloxLand 이용 시간이 아니에요';
       q('#sd-p').textContent = '한국 시간 ' + sdEnd + '부터 이용할 수 있어요.';
       q('#sd-left').textContent = '남은 시간 ' + fmtLeft(sdUntil - now);
       if (sdUntil <= now) sdCheck();
@@ -2467,7 +2467,7 @@
     }
     g.drawImage(src, 0, 0);
     g.fillStyle = '#fff'; g.font = '900 ' + Math.round(c.width / 18) + 'px sans-serif'; g.textAlign = 'center';
-    g.fillText(((profile && profile.title) ? '[' + profile.title + '] ' : '') + ((profile && profile.display_name) || 'SABLOX'), c.width / 2, c.height - c.width / 24);
+    g.fillText(((profile && profile.title) ? '[' + profile.title + '] ' : '') + ((profile && profile.display_name) || 'FloxLand'), c.width / 2, c.height - c.width / 24);
     const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'SABLOX_avatar.png'; document.body.appendChild(a); a.click(); a.remove();
     msg('avatar-msg', '📸 아바타 사진을 저장했어요.');
   }

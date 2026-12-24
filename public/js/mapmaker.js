@@ -226,9 +226,9 @@
     paint(); paintProg(); draw();
   }
 
-  /* 맵 만들기는 사블록스 스튜디오의 '게임 만들기'로 옮겼어요 */
+  /* 맵 만들기는 플록스랜드 스튜디오의 '게임 만들기'로 옮겼어요 */
   function moved() {
-    U().modal('mp-moved', '<b>📦 맵 만들기 기능은 사블록스 스튜디오로 이전되었어요</b><p style="margin:0">이제 3D 에디터에서 <b>게임 만들기</b>를 해요.</p><button type="button" id="mv-go" style="' + U().BTN + '">🧱 스튜디오에서 게임 만들기</button><button type="button" id="mv-old" style="' + U().GH + '">예전에 올린 점프맵 하기</button><button type="button" id="mv-x" style="' + U().GH + '">닫기</button>');
+    U().modal('mp-moved', '<b>📦 맵 만들기 기능은 플록스랜드 스튜디오로 이전되었어요</b><p style="margin:0">이제 3D 에디터에서 <b>게임 만들기</b>를 해요.</p><button type="button" id="mv-go" style="' + U().BTN + '">🧱 스튜디오에서 게임 만들기</button><button type="button" id="mv-old" style="' + U().GH + '">예전에 올린 점프맵 하기</button><button type="button" id="mv-x" style="' + U().GH + '">닫기</button>');
     $('mv-x').onclick = () => U().close('mp-moved');
     $('mv-go').onclick = () => { U().close('mp-moved'); window.SBX_GO('studio'); };
     $('mv-old').onclick = () => { U().close('mp-moved'); home(); };

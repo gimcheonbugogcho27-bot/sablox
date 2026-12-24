@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
-// 교실 중계 서버를 쓰려면: ① SABLOX-Play.exe 옆에 server.txt 를 두고 http://중계PC주소:8787 한 줄을 적거나 ② 실행할 때 --server=주소 를 붙이세요.
+// 교실 중계 서버를 쓰려면: ① FloxLand-Play.exe 옆에 server.txt 를 두고 http://중계PC주소:8787 한 줄을 적거나 ② 실행할 때 --server=주소 를 붙이세요.
 function pickURL() {
   try {
     const a = process.argv.find(x => x.startsWith('--server='));
@@ -18,14 +18,14 @@ const URL = pickURL();
 
 const offline = `data:text/html;charset=utf-8,${encodeURIComponent(
   '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0f1e;color:#fff;font-family:system-ui;text-align:center">' +
-  '<div><h1>SABLOX</h1><p>인터넷에 연결할 수 없어요.<br>연결을 확인하면 자동으로 다시 시도해요.</p></div></body>'
+  '<div><h1>FloxLand</h1><p>인터넷에 연결할 수 없어요.<br>연결을 확인하면 자동으로 다시 시도해요.</p></div></body>'
 )}`;
 
 function createWindow() {
   Menu.setApplicationMenu(null);
   const win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 800, minHeight: 500,
-    backgroundColor: '#0b0f1e', title: 'SABLOX',
+    backgroundColor: '#0b0f1e', title: 'FloxLand',
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
   });

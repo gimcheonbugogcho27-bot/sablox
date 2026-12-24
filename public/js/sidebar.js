@@ -292,7 +292,7 @@
       card('🗑 탈퇴', '계정과 데이터를 모두 지워요 (되돌릴 수 없어요)', () => clickId('btn-withdraw'), true)
     );
     ml.append(
-      card('✨ 사블록스 PLUS', '', () => clickId('btn-plus')),
+      card('✨ 플록스랜드 PLUS', '', () => clickId('btn-plus')),
       card('🚩 신고', '버그 신고 또는 사용자 신고', openReportChooser),
       card('🗑 계정 삭제', '탈퇴와 같아요', () => clickId('btn-withdraw'), true),
       card('🚪 로그아웃', '', () => clickId('btn-logout'), true)
@@ -399,7 +399,7 @@
     side.appendChild(rail);
     const logo = document.createElement('div'); logo.id = 'sbx-logo';
     logo.style.cssText = 'margin-top:auto;display:flex;justify-content:center;padding:8px 0 4px';
-    logo.innerHTML = '<img src="/img/logo.svg" alt="SABLOX" width="52" height="52" style="display:block;width:52px;height:52px;object-fit:contain">';
+    logo.innerHTML = '<img src="/img/logo.svg" alt="FloxLand" width="52" height="52" style="display:block;width:52px;height:52px;object-fit:contain">';
     side.appendChild(logo);
     document.body.appendChild(side);
   }
