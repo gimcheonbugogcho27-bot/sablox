@@ -30,7 +30,7 @@ BlockWorld 2의 게임들을 묶은 통합 플랫폼입니다. 로그인, 로벅
 1. 한 번만: `npm install` 후 `npx playwright install chromium`
 2. 테스트 계정은 코드에 넣지 말고 환경변수로 넘깁니다. 로컬에서는 `.env`에 적어 두고 셸에서 불러오세요. (`.env`는 git에 올라가지 않습니다.)
    ```
-   SABLOX_URL=https://sablox.onrender.com
+   SABLOX_URL=https://floxland.onrender.com
    SABLOX_TEST_USER=테스트아이디
    SABLOX_TEST_PASS=테스트비밀번호
    ```

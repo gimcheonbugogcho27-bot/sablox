@@ -12,7 +12,7 @@ function pickURL() {
       if (fs.existsSync(f)) { const v = fs.readFileSync(f, 'utf8').trim().split(/\r?\n/)[0].trim(); if (/^https?:\/\//.test(v)) return v.replace(/\/$/, ''); }
     }
   } catch (e) { /* 기본 주소 사용 */ }
-  return 'https://sablox.onrender.com';
+  return 'https://floxland.onrender.com';
 }
 const URL = pickURL();
 

@@ -44,9 +44,9 @@ FloxLand는 직접 만들고 함께 노는 학급용 3D 게임 공간입니다.
 - 가격: 무료
 
 ## 링크
-- 개인정보처리방침: https://sablox.onrender.com/privacy.html
+- 개인정보처리방침: https://floxland.onrender.com/privacy.html
 - 지원 이메일: gimcheonbugogcho27@gmail.com
-- 계정 삭제 요청 URL: https://sablox.onrender.com/delete-account.html
+- 계정 삭제 요청 URL: https://floxland.onrender.com/delete-account.html
 
 ## 데이터 보안 설문 (Play Console → 앱 콘텐츠)
 - 데이터 수집: 예 / 전송 중 암호화: 예(HTTPS) / 삭제 요청: 예(앱 안 탈퇴 + 삭제 요청 URL)

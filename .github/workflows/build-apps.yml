@@ -98,7 +98,7 @@ jobs:
           <a class="b" href="FloxLand.apk">안드로이드 앱 (APK) 받기</a>
           <a class="b" href="FloxLand-Play-Setup.exe">윈도우 플레이용 (설치파일) 받기</a>
           <a class="b w" href="FloxLand-Relay.exe">교실 중계 서버 (EXE) 받기 · 선생님용</a>
-          <a class="b w" href="https://sablox.onrender.com">웹에서 바로 하기</a>
+          <a class="b w" href="https://floxland.onrender.com">웹에서 바로 하기</a>
           <small>앱은 FloxLand 사이트를 그대로 열어요. 업데이트는 자동이에요.</small></main></body></html>
           HTML
           touch site/.nojekyll

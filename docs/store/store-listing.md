@@ -45,5 +45,5 @@ FloxLand is an educational game platform that teachers and students can enjoy to
 ## 연락처·정책 링크 (스토어 등록에 필요)
 - 판매자 이름: (개인 또는 사업자 이름을 입력)
 - 지원 이메일: (확정 필요)
-- 개인정보처리방침: https://sablox.onrender.com/privacy.html
-- 이용약관: https://sablox.onrender.com/terms.html
+- 개인정보처리방침: https://floxland.onrender.com/privacy.html
+- 이용약관: https://floxland.onrender.com/terms.html

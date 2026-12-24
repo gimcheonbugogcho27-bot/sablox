@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 
-const REMOTE = (process.env.SABLOX_URL || 'https://sablox.onrender.com').replace(/\/$/, '');
+const REMOTE = (process.env.SABLOX_URL || 'https://floxland.onrender.com').replace(/\/$/, '');
 const PORT = +process.env.PORT || 8787;
 
 
