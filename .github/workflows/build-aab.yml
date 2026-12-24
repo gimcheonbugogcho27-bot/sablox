@@ -38,7 +38,7 @@ jobs:
           npx cap add android
           pip install pillow
           python3 make_icons.py ../icon.png android/app/src/main/res
-          sed -i 's/targetSdkVersion = .*/targetSdkVersion = 35/;s/compileSdkVersion = .*/compileSdkVersion = 35/' android/variables.gradle
+          sed -i 's/targetSdkVersion = .*/targetSdkVersion = 36/;s/compileSdkVersion = .*/compileSdkVersion = 36/' android/variables.gradle
           sed -i "s/versionCode [0-9]*/versionCode $VERSION_CODE/;s/versionName \".*\"/versionName \"1.0.$VERSION_CODE\"/" android/app/build.gradle
           if [ "$TEST_ONLY" = "true" ]; then
             export KEY_PASS="$(openssl rand -hex 16)"
