@@ -472,6 +472,7 @@ function earn(v) {
   S.money += v;
   S.earned += v;
   qAdd('earn', v);
+  opsIncome(v);
 }
 
 // ---------- 친구 · 상인 고용 ----------
@@ -802,7 +803,7 @@ SBX.controls([{ k: 'a1', t: 'E<br>상호작용', c: '#f97316d0', key: 'KeyE' }, 
 SBX.pitch = 0.9;
 
 const UI = { cur: '', tab: 'friends', slot: -1, stall: -1 };
-function closePanel() { $('pnl').style.display = 'none'; UI.cur = ''; UI.html = ''; }
+function closePanel() { $('pnl').style.display = 'none'; UI.cur = ''; UI.html = ''; flushAnn(); }
 let panelPressed = false;
 $('pnl').addEventListener('pointerdown', () => { panelPressed = true; });
 ['pointerup', 'pointercancel'].forEach(ev => addEventListener(ev, () => { setTimeout(() => { panelPressed = false; }, 50); }));
@@ -812,6 +813,7 @@ function openPanel(tab, arg) {
   if (tab === 'dealers') UI.stall = arg === undefined ? -1 : arg;
   UI.cur = tab;
   UI.html = '';
+  $('banner').style.opacity = 0;
   $('pnl').style.display = 'flex';
   renderPanel();
 }
@@ -879,7 +881,14 @@ function renderPanel() {
   const html = `<div class="pnlh"><h2>💩 똥 장사 · ${money(S.money)}</h2><button class="btn r" id="pX" style="padding:6px 12px">✕</button></div><div class="tabs2 tabbar">` + TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === UI.tab ? 'on' : ''}">${t[1]}</button>`).join('') + '</div>' + body;
   if (html === UI.html) return;           // 바뀐 게 없으면 다시 그리지 않아요(터치가 씹히는 문제 방지)
   UI.html = html;
+  const oldBar = $('pnlBox').querySelector('.tabbar'), keepX = oldBar ? oldBar.scrollLeft : 0;
   $('pnlBox').innerHTML = html;
+  const bar2 = $('pnlBox').querySelector('.tabbar');
+  if (bar2) {
+    const on = bar2.querySelector('.on');
+    bar2.scrollLeft = UI.tabShown === UI.tab ? keepX : (on ? Math.max(0, on.offsetLeft - bar2.clientWidth / 2 + on.offsetWidth / 2) : 0);
+    UI.tabShown = UI.tab;
+  }
   const q = (s, f) => $('pnlBox').querySelectorAll(s).forEach(f);
   $('pX').onclick = closePanel;
   q('[data-tab]', b => { b.onclick = () => { UI.tab = b.dataset.tab; renderPanel(); }; });
@@ -896,6 +905,7 @@ function renderPanel() {
   bindBiz(q);
   bindLife(q);
   bindExt(q);
+  bindOps(q);
   q('[data-set]', b => {
     b.onclick = () => {
       if (b.dataset.set === 'sound') S.sound = S.sound ? 0 : 1;
@@ -991,7 +1001,7 @@ function gameStep(dt) {
   bob += dt;
   slotView.forEach(v => { if (v.warn.visible) v.warn.position.y = 3.4 + Math.sin(bob * 6) * 0.2; });
   uiT += dt;
-  if (uiT > 0.25) { uiT = 0; refreshViews(); refreshHud(); if (UI.cur && !panelPressed && ['upg', 'friends', 'dealers', 'car', 'care', 'factory', 'orders', 'market', 'craft', 'goal'].concat(LIFE_LIVE).indexOf(UI.cur) >= 0) renderPanel(); }
+  if (uiT > 0.25) { uiT = 0; refreshViews(); refreshHud(); if (UI.cur && !panelPressed && ['upg', 'friends', 'dealers', 'car', 'care', 'factory', 'orders', 'market', 'craft', 'goal', 'ops'].concat(LIFE_LIVE).indexOf(UI.cur) >= 0) renderPanel(); }
   achT -= dt;
   if (achT <= 0) { achT = 2; checkAch(); }
   saveT += dt;
@@ -1008,8 +1018,8 @@ function gameStep(dt) {
 function defBiz() {
   return {
     snacks: {}, love: {}, full: {}, dex: {}, dexGot: {}, mach: [], goods: {}, price: {}, hist: {}, priceT: 0,
-    orders: [], carryOrder: null, rep: 0, deco: {}, ach: {}, mkt: defMkt(), cr: defCraft(),
-    st: { fed: 0, pet: 0, made: 0, goodsSold: 0, delivered: 0, late: 0, flies: 0, rats: 0, frogs: 0, pipes: 0, perfect: 0, bestPipe: 0 }
+    orders: [], carryOrder: null, rep: 0, deco: {}, ach: {}, mkt: defMkt(), cr: defCraft(), ops: defOps(),
+    st: { fed: 0, pet: 0, made: 0, goodsSold: 0, delivered: 0, late: 0, flies: 0, rats: 0, frogs: 0, pipes: 0, perfect: 0, bestPipe: 0, sprays: 0, cleans: 0, complaints: 0, fines: 0, audits: 0, taxPaid: 0 }
   };
 }
 const GOOD_IDS = ['compost', 'brick', 'paperg', 'gas', 'coffee', 'gem'];
@@ -1032,6 +1042,7 @@ function mergeBiz(d) {
   b.priceT = isFinite(d.priceT) ? d.priceT : 0;
   b.mkt = mergeMkt(d.mkt);
   b.cr = mergeCraft(d.cr);
+  b.ops = mergeOps(d.ops);
   return b;
 }
 const B = () => S.biz;
@@ -1429,7 +1440,7 @@ function addRep(n) {
   B().rep = Math.max(0, B().rep + n);
   const after = repLv();
   if (after > before) {
-    SBX.banner('🎖️ 평판 상승!<br><small style="font-size:15px">' + REP_LEVELS[after].n + ' · 판매 값 +' + Math.round(REP_LEVELS[after].bonus * 100) + '%</small>', 3200);
+    announce('🎖️ 평판 상승!<br><small style="font-size:15px">' + REP_LEVELS[after].n + ' · 판매 값 +' + Math.round(REP_LEVELS[after].bonus * 100) + '%</small>', 3200);
     sfx(1100, 0.4);
   }
 }
@@ -1485,7 +1496,7 @@ function deliver() {
   const h = HOUSES[o.house];
   const onTime = o.left > 0;
   const quick = onTime && o.left > o.limit * 0.5;
-  const got = Math.round(o.reward * (onTime ? (quick ? 1.25 : 1) : 0.5));
+  const got = Math.round(o.reward * (onTime ? (quick ? 1.25 : 1) : 0.5) * moodPay(o.house));
   earn(got);
   bst('delivered');
   if (!onTime) bst('late');
@@ -1523,7 +1534,7 @@ function panelOrders() {
   fillOrders();
   B().orders.forEach((o, i) => {
     const hs = HOUSES[o.house], g = GMAP[o.good], ok = !c && goodStock(o.good) >= o.count;
-    h += row(hs.e, `${hs.n} · ${g.e} ${g.n} ×${o.count}`, `"${o.line}" · 보상 ${money(o.reward)} · 평판 +${o.rep}<br>가진 개수 ${goodStock(o.good)} · ${mmss(o.expire)} 뒤 사라짐`,
+    h += row(hs.e, `${hs.n} · ${g.e} ${g.n} ×${o.count}`, `"${o.line}" · 보상 ${money(o.reward)} · 평판 +${o.rep} · 동네 기분 ${moodOf(o.house)}%<br>가진 개수 ${goodStock(o.good)} · ${mmss(o.expire)} 뒤 사라짐`,
       btn(`data-oa="${i}"`, '배달', ok) + btn(`data-os="${i}"`, '넘기기', orderCool <= 0));
   });
   return h;
@@ -1997,6 +2008,7 @@ function bizStep(dt) {
   updMischief(dt);
   updPipe(dt);
   updSmoke(dt);
+  updOps(dt);
   updArrow();
   pipeView.mark.visible = PIPE.cool <= 0;
   pipeView.mark.position.y = 2.6 + Math.sin(performance.now() / 250) * 0.2;
@@ -2049,6 +2061,8 @@ function bizRebirthKeep(old) {
   fresh.cr.mast = old.cr.mast;
   fresh.cr.made = old.cr.made;
   fresh.cr.ordersDone = old.cr.ordersDone;
+  fresh.ops.fan = old.ops.fan;
+  fresh.ops.books = old.ops.books;
   return fresh;
 }
 function buildBizHud() {
@@ -3668,7 +3682,7 @@ function updGoals(dt) {
   if (g.r) { S.money += g.r; coinSfx(); }
   sfx(1200, 0.2);
   burst(P.x, 2.8, P.z, pick(GOAL_CHEERS), 8);
-  SBX.banner('🎯 목표 달성!<br><small style="font-size:15px">' + g.n + (g.r ? ' · +' + money(g.r) : '') + '</small>', 2600);
+  announce('🎯 목표 달성!<br><small style="font-size:15px">' + g.n + (g.r ? ' · +' + money(g.r) : '') + '</small>', 2600);
   persist();
 }
 function panelGoal() {
@@ -3769,10 +3783,12 @@ function extActions(test) {
   if (c.built && c.order && craftStock(c.order.id) >= c.order.n) test(CRAFT_AT.x, CRAFT_AT.z + 2.2, 2.8, { t: 'extdeliver', label: '📦 주문 납품하기(E)' });
   else test(CRAFT_AT.x, CRAFT_AT.z + 2.2, 2.8, { t: 'extopen', tab: 'craft', label: c.built ? '🏺 공방 열기(E)' : '🔒 공방 짓기(E)' });
   test(RIVAL_AT.x - 2.2, RIVAL_AT.z, 2.8, { t: 'extopen', tab: 'market', label: '🏬 마트 가격 정책(E)' });
+  opsActions(test);
 }
 function extInteract(a) {
   if (a.t === 'extopen') openPanel(a.tab);
   else if (a.t === 'extdeliver') deliverCraftOrder();
+  else if (a.t === 'extclean') cleanHouse(a.house);
 }
 const rivalView = (function () {
   const g = new T.Group();
@@ -3871,6 +3887,7 @@ function extViews() {
   const fest = evActive('fest');
   FEST_LIGHTS.forEach(v => { v.visible = fest; });
   updGoalArrow();
+  opsViews();
 }
 function extStep(dt) {
   updMarket(dt);
@@ -4125,8 +4142,401 @@ TIPS.push(
   '💡 축제가 끝나면 똥왕국 마트 소식판에서 확인할 수 있어요.'
 );
 // 메뉴 탭이 22개라서, 폰 가로 화면(낮은 화면)에서는 탭을 한 줄로 가로로 넘겨 보게 해요
+/* ============================================================
+   💩 운영 관리 ① 상수 · 저장 · 계산 (냄새, 세금, 장부, 환기 팬)
+   ============================================================ */
+const OPS = {
+  AUDIT_EVERY: 240,
+  STINK_RATE: 0.012,
+  STINK_WARN: 55,
+  STINK_COMPLAIN: 75,
+  COMPLAIN_EVERY: 40,
+  DIRTY_LIMIT: 75,
+  DIRTY_MOOD: 15,
+  SPRAY_COST: 400,
+  SPRAY_MAX: 10,
+  SPRAY_DROP: 30,
+  MOOD_START: 80,
+  FINE_BASE: 500,
+  INTEREST: 0.1,
+  BOOKS: [
+    { n: '장부 없음', rate: 0.08, cost: 0, d: '세금 8%를 내요' },
+    { n: '간이 장부', rate: 0.05, cost: 3000, d: '세금이 5%로 줄어요' },
+    { n: '전문 회계사', rate: 0.03, cost: 30000, d: '세금이 3%로 줄어요' }
+  ],
+  FANS: [
+    { n: '환기 팬 1단', cost: 2500, pull: 0.5 },
+    { n: '환기 팬 2단', cost: 12000, pull: 0.9 },
+    { n: '환기 팬 3단', cost: 60000, pull: 1.5 }
+  ]
+};
+const OPS_AT = { x: -4.6, z: -6.8 };
+const NEWS_MAX = 12;
+const STINK_NAMES = ['🌸 상쾌해요', '🙂 살짝 냄새나요', '😖 냄새가 심해요', '🤬 이웃이 폭발 직전!'];
+const COMPLAINTS = ['냄새 좀 어떻게 해 주세요!', '창문을 열 수가 없어요…', '빨래에 똥내가 배었어요!', '손님들이 다 도망가요!', '여기 파리가 너무 많아요!'];
+
+// 저장 기본값: 함수 안에서 다른 const 를 쓰지 않아요 (defSave 가 파일 맨 위에서 먼저 불리기 때문)
+function defOps() {
+  return { stink: 0, fan: 0, spray: 0, mood: {}, dirty: {}, due: 0, income: 0, audit: 240, books: 0, last: null, cw: 40, log: [] };
+}
+function mergeOps(d) {
+  const o = defOps();
+  if (!isObj(d)) return o;
+  o.stink = clamp(numOr(d.stink, 0), 0, 100);
+  o.fan = clamp(countOf(d.fan), 0, OPS.FANS.length);
+  o.spray = clamp(countOf(d.spray), 0, OPS.SPRAY_MAX);
+  o.books = clamp(countOf(d.books), 0, OPS.BOOKS.length - 1);
+  o.due = Math.max(0, numOr(d.due, 0));
+  o.income = Math.max(0, numOr(d.income, 0));
+  o.audit = clamp(numOr(d.audit, OPS.AUDIT_EVERY), 10, OPS.AUDIT_EVERY);
+  o.cw = clamp(numOr(d.cw, OPS.COMPLAIN_EVERY), 0, OPS.COMPLAIN_EVERY);
+  if (isObj(d.mood)) Object.keys(d.mood).forEach(k => { if (/^[0-5]$/.test(k) && isFinite(d.mood[k])) o.mood[k] = clamp(+d.mood[k], 0, 100); });
+  if (isObj(d.dirty)) Object.keys(d.dirty).forEach(k => { if (/^[0-5]$/.test(k) && isFinite(d.dirty[k]) && d.dirty[k] > 0) o.dirty[k] = Math.min(OPS.DIRTY_LIMIT, +d.dirty[k]); });
+  if (isObj(d.last)) o.last = { inc: numOr(d.last.inc, 0), tax: numOr(d.last.tax, 0), paid: numOr(d.last.paid, 0), due: numOr(d.last.due, 0), pen: numOr(d.last.pen, 0) };
+  if (Array.isArray(d.log)) o.log = d.log.filter(x => typeof x === 'string').slice(-NEWS_MAX);
+  return o;
+}
+
+const opsB = () => B().ops;
+// 똥이 많을수록(가방·창고·수거함) 냄새가 나고, 더운 날엔 더 나요. 비가 오면 씻겨 내려가요
+const stinkSource = () => S.carry + S.wh * 0.4 + S.friends.reduce((s, f) => s + f.box, 0) * 0.2;
+const weatherStink = () => (SKY.id === 'rain' ? 0.6 : SKY.id === 'sun' ? 1.25 : 1);
+const stinkGrow = () => OPS.STINK_RATE * stinkSource() * weatherStink();
+const fanPull = () => (opsB().fan > 0 ? OPS.FANS[opsB().fan - 1].pull : 0);
+const taxRate = () => OPS.BOOKS[opsB().books].rate;
+const moodOf = i => (typeof opsB().mood[i] === 'number' ? opsB().mood[i] : OPS.MOOD_START);
+const moodPay = i => 0.7 + 0.3 * (moodOf(i) / 100);
+const stinkLv = () => { const s = opsB().stink; return s >= OPS.STINK_COMPLAIN ? 3 : s >= OPS.STINK_WARN ? 2 : s >= 25 ? 1 : 0; };
+const cleanCost = () => 120 + Math.round(opsB().stink * 4);
+function opsNews(text) {
+  const o = opsB();
+  o.log.push(new Date().toTimeString().slice(0, 5) + ' ' + text);
+  if (o.log.length > NEWS_MAX) o.log.splice(0, o.log.length - NEWS_MAX);
+}
+
+/* ============================================================
+   💩 운영 관리 ② 알림 대기열 · 냄새 · 이웃 기분 · 민원 · 과태료
+   ============================================================ */
+// 패널이 열려 있을 때는 큰 배너가 목록을 가리니까, 닫은 뒤에 차례대로 보여 줘요
+const annQ = [];
+function announce(t, ms) {
+  if (!UI.cur) { SBX.banner(t, ms); return; }
+  if (annQ.length < 3) annQ.push([t, ms]);
+  SBX.toast('📬 ' + t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 48) + ' (닫으면 다시 알려 드려요)', '#fde047');
+}
+function flushAnn() {
+  if (UI.cur || !annQ.length) return;
+  const next = annQ.shift();
+  SBX.banner(next[0], next[1]);
+  if (annQ.length) setTimeout(flushAnn, next[1] + 300);
+}
+function updStink(dt) {
+  const o = opsB();
+  o.stink = clamp(o.stink + (stinkGrow() - fanPull()) * dt, 0, 100);
+  // 냄새가 심하면 파리가 더 자주 와요
+  if (stinkLv() >= 2 && FLY.slot < 0) FLY.next -= dt * 0.5;
+}
+function updMood(dt) {
+  const o = opsB();
+  if (o.stink >= 40) return;
+  const target = o.stink < 20 ? 100 : OPS.MOOD_START;
+  HOUSES.forEach((h, i) => { const m = moodOf(i); if (m < target) o.mood[i] = Math.min(target, m + dt * 0.4); });
+}
+function updComplaints(dt) {
+  const o = opsB();
+  if (o.stink < OPS.STINK_COMPLAIN) { o.cw = Math.min(OPS.COMPLAIN_EVERY, o.cw + dt * 0.5); return; }
+  o.cw -= dt;
+  if (o.cw > 0) return;
+  o.cw = OPS.COMPLAIN_EVERY;
+  complain(pick(HOUSES.map((h, i) => i)));
+}
+function complain(i) {
+  const o = opsB(), h = HOUSES[i], line = pick(COMPLAINTS);
+  o.mood[i] = clamp(moodOf(i) - 12 - Math.round(o.stink / 20), 0, 100);
+  if (!(o.dirty[i] > 0)) o.dirty[i] = OPS.DIRTY_LIMIT;
+  B().st.complaints++;
+  addRep(-2);
+  opsNews('💢 ' + h.n + ' 민원: ' + line);
+  sfx(180, 0.25, 'sawtooth', 0.04);
+  floatText('💢', '#f87171', h.x, 4.8, h.z);
+  SBX.toast('💢 ' + h.n + ': "' + line + '" · 집 앞을 🧹 치워 주세요', '#f87171');
+  if (o.mood[i] <= 0) fine(i);
+}
+function updDirty(dt) {
+  const o = opsB();
+  Object.keys(o.dirty).forEach(k => {
+    o.dirty[k] -= dt;
+    if (o.dirty[k] > 0) return;
+    delete o.dirty[k];
+    const i = +k, h = HOUSES[i];
+    o.mood[i] = clamp(moodOf(i) - OPS.DIRTY_MOOD, 0, 100);
+    addRep(-3);
+    opsNews('🗑️ ' + h.n + ' 앞을 치우지 않아 기분이 나빠졌어요');
+    SBX.toast('🗑️ ' + h.n + ': "치워 주기로 했잖아요!" 평판 -3', '#f87171');
+    if (o.mood[i] <= 0) fine(i);
+  });
+}
+// 기분이 바닥나면 구청에서 과태료를 물려요. 돈이 모자라면 있는 만큼만 내요
+function fine(i) {
+  const o = opsB(), h = HOUSES[i];
+  const amt = Math.min(S.money, Math.round(OPS.FINE_BASE + S.earned * 0.002));
+  S.money -= amt;
+  o.mood[i] = 35;
+  B().st.fines++;
+  addRep(-6);
+  opsNews('🚨 구청 과태료 ' + money(amt) + ' (' + h.n + ' 민원)');
+  errSfx();
+  announce('🚨 구청 과태료 -' + money(amt) + '<br><small style="font-size:15px">' + h.n + ' 기분이 바닥났어요. 냄새를 빨리 잡아요!</small>', 3600);
+  return amt;
+}
+function cleanHouse(i) {
+  const o = opsB(), h = HOUSES[i];
+  if (!(o.dirty[i] > 0)) return false;
+  const cost = cleanCost();
+  if (S.money < cost) { errSfx(); SBX.toast('청소 도구값이 부족해요 (' + money(cost) + ')'); return false; }
+  S.money -= cost;
+  delete o.dirty[i];
+  o.mood[i] = clamp(moodOf(i) + 25, 0, 100);
+  B().st.cleans++;
+  addRep(1);
+  opsNews('🧹 ' + h.n + ' 앞을 깨끗이 치웠어요');
+  burst(h.x, 2.4, h.z, '🧹', 8);
+  floatText('✨ 깨끗!', '#bbf7d0', h.x, 4.6, h.z);
+  popSfx();
+  SBX.toast(h.e + ' "고마워요! 이제 숨을 쉬겠어요" · -' + money(cost), '#4ade80');
+  checkBizAch();
+  persist();
+  return true;
+}
+
+/* ============================================================
+   💩 운영 관리 ③ 탈취제 · 환기 팬 · 장부 구입
+   ============================================================ */
+function buySpray(n) {
+  const o = opsB();
+  const room = OPS.SPRAY_MAX - o.spray;
+  if (room <= 0) { SBX.toast('탈취제 보관함이 가득 찼어요 (' + OPS.SPRAY_MAX + '개)'); return false; }
+  const k = Math.min(n, room), cost = OPS.SPRAY_COST * k;
+  if (S.money < cost) { errSfx(); SBX.toast('돈이 부족해요 (' + money(cost) + ')'); return false; }
+  S.money -= cost;
+  o.spray += k;
+  popSfx();
+  SBX.toast('🧴 탈취제 ' + k + '개를 샀어요 (-' + money(cost) + ')', '#a7f3d0');
+  persist();
+  return true;
+}
+function sprayStink() {
+  const o = opsB(), c = drop.g.position;
+  if (o.spray <= 0) { errSfx(); SBX.toast('탈취제가 없어요. 사무실에서 사요'); return false; }
+  if (o.stink <= 0) { SBX.toast('지금은 냄새가 없어요 🌸'); return false; }
+  o.spray--;
+  o.stink = Math.max(0, o.stink - OPS.SPRAY_DROP);
+  B().st.sprays++;
+  burst(c.x, 2.6, c.z, '🌸', 8);
+  sfx(1500, 0.12, 'sine', 0.04);
+  SBX.toast('🧴 칙칙! 냄새가 ' + Math.round(o.stink) + '%로 줄었어요', '#a7f3d0');
+  checkBizAch();
+  persist();
+  return true;
+}
+function buyFan() {
+  const o = opsB();
+  if (o.fan >= OPS.FANS.length) return false;
+  const f = OPS.FANS[o.fan];
+  if (S.money < f.cost) { errSfx(); SBX.toast('돈이 부족해요 (' + money(f.cost) + ')'); return false; }
+  S.money -= f.cost;
+  o.fan++;
+  opsNews('🌬️ ' + f.n + ' 설치');
+  popSfx();
+  SBX.toast('🌬️ ' + f.n + ' 설치! 냄새가 초당 ' + f.pull + '씩 빠져요', '#7dd3fc');
+  checkBizAch();
+  persist();
+  return true;
+}
+function buyBooks() {
+  const o = opsB(), nx = OPS.BOOKS[o.books + 1];
+  if (!nx) return false;
+  if (S.money < nx.cost) { errSfx(); SBX.toast('돈이 부족해요 (' + money(nx.cost) + ')'); return false; }
+  S.money -= nx.cost;
+  o.books++;
+  opsNews('🧾 ' + nx.n + ' 고용 (' + nx.d + ')');
+  coinSfx();
+  SBX.toast('🧾 ' + nx.n + ' 고용! ' + nx.d, '#fde047');
+  checkBizAch();
+  persist();
+  return true;
+}
+
+/* ============================================================
+   💩 운영 관리 ④ 세무 감사 · 세금 · 미납 이자
+   ============================================================ */
+// 상품 판매·배달·상인 매출을 '번 돈'으로 쌓아 두었다가 감사 때 세금을 매겨요
+function opsIncome(v) { if (v > 0) opsB().income += v; }
+function updAudit(dt) {
+  const o = opsB();
+  o.audit -= dt;
+  if (o.audit > 0) return;
+  o.audit = OPS.AUDIT_EVERY;
+  runAudit();
+}
+function runAudit() {
+  const o = opsB();
+  const inc = Math.round(o.income);
+  const tax = Math.round(inc * taxRate());
+  const owe = tax + Math.round(o.due);
+  const paid = Math.max(0, Math.min(S.money, owe));
+  S.money -= paid;
+  o.due = owe - paid;
+  let pen = 0;
+  if (o.due > 0) { pen = Math.round(o.due * OPS.INTEREST); o.due += pen; addRep(-4); }
+  o.income = 0;
+  o.last = { inc, tax, paid, due: o.due, pen };
+  B().st.audits++;
+  B().st.taxPaid += paid;
+  if (o.due > 0) {
+    errSfx();
+    opsNews('🚨 세금 미납 ' + money(o.due) + ' (이자 ' + money(pen) + ' 포함)');
+    announce('🚨 세금 미납!<br><small style="font-size:15px">미납 ' + money(o.due) + ' (이자 포함) · 평판 -4</small>', 3600);
+  } else if (owe > 0) {
+    coinSfx();
+    opsNews('🧾 세무 감사 통과 · 세금 ' + money(paid));
+    announce('🧾 세무 감사 통과!<br><small style="font-size:15px">세금 ' + money(paid) + ' 냄 · 장부를 정리하면 더 줄어요</small>', 3000);
+  } else {
+    opsNews('🧾 세무 감사 통과 · 낼 세금 없음');
+    announce('🧾 세무 감사 통과!<br><small style="font-size:15px">이번에는 낼 세금이 없어요</small>', 2800);
+  }
+  checkBizAch();
+  persist();
+}
+function updOps(dt) {
+  updStink(dt);
+  updMood(dt);
+  updComplaints(dt);
+  updDirty(dt);
+  updAudit(dt);
+}
+
+/* ============================================================
+   💩 운영 관리 ⑤ 패널 · 버튼 · 머리 위 표시 · 3D 사무실 · 냄새 구름
+   ============================================================ */
+function panelOps() {
+  const o = opsB(), lv = stinkLv(), pct = Math.round(o.stink);
+  let h = row('💨', '냄새 ' + pct + '% · ' + STINK_NAMES[lv], `창고·가방·수거함의 똥이 많을수록, 더운 날일수록 냄새가 나요 · 초당 +${stinkGrow().toFixed(2)} / 환기 -${fanPull().toFixed(2)}${bar(o.stink, 100)}`);
+  h += row('🧴', '탈취제 ' + o.spray + '/' + OPS.SPRAY_MAX, `칙칙 뿌리면 냄새가 ${OPS.SPRAY_DROP}% 줄어요 · 한 통 ${money(OPS.SPRAY_COST)}`,
+    '<div class="ops-btns">' + btn('data-ospr="1"', '1개 사기', S.money >= OPS.SPRAY_COST && o.spray < OPS.SPRAY_MAX) +
+    btn('data-ospr="5"', '5개 사기', S.money >= OPS.SPRAY_COST * 5 && o.spray + 5 <= OPS.SPRAY_MAX) +
+    btn('data-ospu="1"', '🧴 칙칙!', o.spray > 0 && o.stink > 0) + '</div>');
+  if (o.fan < OPS.FANS.length) {
+    const f = OPS.FANS[o.fan];
+    h += row('🌬️', (o.fan ? '지금: ' + OPS.FANS[o.fan - 1].n : '환기 팬 없음') + ' → ' + f.n, `냄새가 초당 ${f.pull}씩 빠져요`, btn('data-opfan="1"', money(f.cost), S.money >= f.cost));
+  } else h += row('🌬️', OPS.FANS[o.fan - 1].n + ' (최고 단계)', `냄새가 초당 ${fanPull()}씩 빠져요`);
+  const bk = OPS.BOOKS[o.books], nb = OPS.BOOKS[o.books + 1];
+  h += nb ? row('🧾', '장부: ' + bk.n, `다음 단계 ${nb.n} · ${nb.d}`, btn('data-opbk="1"', money(nb.cost), S.money >= nb.cost)) : row('🧾', '장부: ' + bk.n, bk.d + ' (최고 단계)');
+  const est = Math.round(o.income * taxRate());
+  h += row('⏱️', '세무 감사까지 ' + mmss(Math.ceil(o.audit)), `이번 기간 번 돈 ${money(Math.round(o.income))} · 예상 세금 ${money(est)} (${Math.round(taxRate() * 100)}%)` + (o.due ? ` · 🚨 미납 ${money(o.due)}` : ''));
+  if (o.last) h += note(`지난 감사: 매출 ${money(o.last.inc)} · 세금 ${money(o.last.tax)} · 낸 돈 ${money(o.last.paid)}${o.last.due ? ' · 미납 ' + money(o.last.due) : ''}`);
+  h += note('동네 이웃 · 기분이 낮으면 배달 보수가 줄고 민원이 와요');
+  HOUSES.forEach((hs, i) => {
+    const m = Math.round(moodOf(i)), dirty = o.dirty[i] > 0, c = cleanCost();
+    h += row(hs.e, hs.n + (dirty ? ' · 🧹 치워 주세요!' : ''), `기분 ${m}% · 배달 보수 ×${moodPay(i).toFixed(2)}${bar(m, 100)}`,
+      dirty ? btn(`data-opcl="${i}"`, '🧹 ' + money(c), S.money >= c) : '');
+  });
+  h += note('📰 동네 소식');
+  h += o.log.length ? o.log.slice(-6).reverse().map(x => `<div style="font-size:12px;padding:3px 6px;background:#0f172a;border-radius:8px;margin:3px 0">${x}</div>`).join('') : '<div style="font-size:12px;opacity:.7">아직 소식이 없어요</div>';
+  h += note('냄새가 75%를 넘으면 이웃이 민원을 넣어요. 민원을 오래 두거나 기분이 바닥나면 과태료가 나와요. 집 앞에서 E를 눌러 치워 주세요.');
+  return h;
+}
+function bindOps(q) {
+  q('[data-ospr]', b => { b.onclick = () => { buySpray(+b.dataset.ospr); renderPanel(); }; });
+  q('[data-ospu]', b => { b.onclick = () => { sprayStink(); renderPanel(); }; });
+  q('[data-opfan]', b => { b.onclick = () => { buyFan(); renderPanel(); }; });
+  q('[data-opbk]', b => { b.onclick = () => { buyBooks(); renderPanel(); }; });
+  q('[data-opcl]', b => { b.onclick = () => { cleanHouse(+b.dataset.opcl); renderPanel(); }; });
+}
+function opsActions(test) {
+  test(OPS_AT.x, OPS_AT.z + 2.2, 2.8, { t: 'extopen', tab: 'ops', label: '🧾 사무실 열기(E)' });
+  HOUSES.forEach((h, i) => {
+    if (!(opsB().dirty[i] > 0)) return;
+    if (B().carryOrder && B().carryOrder.house === i) return;
+    test(h.x, h.z + (h.z > 0 ? -2.2 : 2.2), 2.4, { t: 'extclean', house: i, label: '🧹 집 앞 치우기 ' + money(cleanCost()) + '(E)' });
+  });
+}
+const stinkCloud = [0, 1, 2].map(i => {
+  const s = emojiSprite('💨', 1.6);
+  s.position.set((i - 1) * 1.3, 4.4 + i * 0.45, 0);
+  s.visible = false;
+  drop.g.add(s);
+  return s;
+});
+houseViews.forEach(v => {
+  v.angry = emojiSprite('💢', 1.1);
+  v.angry.position.set(1.5, 4.7, 0);
+  v.angry.visible = false;
+  v.g.add(v.angry);
+});
+const opsView = (function () {
+  const g = new T.Group();
+  g.position.set(OPS_AT.x, 0, OPS_AT.z);
+  scene.add(g);
+  mk(BOX, 0xe2e8f0, 2.6, 1.6, 1.8, 0, 0.8, 0, g);
+  mk(BOX, 0x0f766e, 2.9, 0.25, 2.1, 0, 1.7, 0, g);
+  const sign = textSprite('🧾 사무실', '#a7f3d0', 2.6);
+  sign.position.set(0, 3.0, 0);
+  g.add(sign);
+  const fan = emojiSprite('🌬️', 1.0);
+  fan.position.set(0, 2.2, 0);
+  fan.visible = false;
+  g.add(fan);
+  return { g, fan };
+})();
+const opsChip = document.createElement('div');
+opsChip.className = 'chip';
+opsChip.id = 'hOps';
+opsChip.style.cssText = 'left:10px;top:156px;display:none';
+document.body.appendChild(opsChip);
+let opsTxt = '';
+function opsViews() {
+  const o = opsB(), pct = Math.round(o.stink);
+  const txt = '💨 냄새 ' + pct + '%' + (o.spray ? ' · 🧴' + o.spray : '') + ' · 🧾 ' + mmss(Math.max(0, Math.ceil(o.audit))) + (o.due ? ' · 🚨 미납 ' + money(o.due) : '');
+  if (txt !== opsTxt) { opsTxt = txt; opsChip.textContent = txt; }
+  opsChip.style.display = 'block';
+  opsChip.style.color = stinkLv() >= 2 ? '#fca5a5' : '#fff';
+  opsChip.style.borderColor = o.due ? '#f87171' : '#ffffff2a';
+  const cloudN = clamp(Math.floor((o.stink - 10) / 25), 0, 3);
+  stinkCloud.forEach((s, i) => { s.visible = i < cloudN; });
+  houseViews.forEach((v, i) => { v.angry.visible = o.dirty[i] > 0; });
+  opsView.fan.visible = o.fan > 0;
+  opsView.fan.material.rotation = performance.now() / 300;
+}
+
+/* ============================================================
+   💩 운영 관리 ⑥ 탭 · 안내 · 업적 · 목표 연결
+   ============================================================ */
+TABS.splice(TABS.findIndex(t => t[0] === 'record'), 0, ['ops', '🧾 운영']);
+BIZ_PANELS.ops = panelOps;
+GUIDE.push(
+  ['💨', '냄새와 민원', '똥이 많을수록 냄새가 나요. 75%를 넘으면 이웃이 민원을 넣어요. 🧴 탈취제나 🌬️ 환기 팬으로 줄여요.'],
+  ['🧹', '집 앞 청소', '민원이 오면 그 집 앞에서 E를 눌러 치워 주세요. 오래 두면 이웃 기분이 더 나빠져요.'],
+  ['🧾', '세무 감사', '4분마다 세무 감사가 와요. 그동안 번 돈의 세금을 내야 해요. 장부를 정리하면 세금이 줄어요.']
+);
+BIZ_ACHS.push(
+  { id: 'ops1', e: '🧾', n: '첫 세금 신고', d: '세무 감사 1번 받기', get: () => B().st.audits, v: 1, r: 1500 },
+  { id: 'ops10', e: '📑', n: '성실 납세자', d: '세무 감사 10번 받기', get: () => B().st.audits, v: 10, r: 15000 },
+  { id: 'spray15', e: '🧴', n: '탈취 장인', d: '탈취제 15번 뿌리기', get: () => B().st.sprays, v: 15, r: 5000 },
+  { id: 'clean10', e: '🧹', n: '동네 청소부', d: '집 앞 청소 10번 하기', get: () => B().st.cleans, v: 10, r: 6000 },
+  { id: 'nocomp', e: '🌸', n: '냄새 없는 동네', d: '세무 감사 3번 동안 민원 0번', get: () => (B().st.audits >= 3 && B().st.complaints === 0 ? 1 : 0), v: 1, r: 8000 },
+  { id: 'fine0', e: '🏛️', n: '모범 업체', d: '과태료 없이 세무 감사 5번 통과', get: () => (B().st.audits >= 5 && B().st.fines === 0 ? 1 : 0), v: 1, r: 9000 },
+  { id: 'fan3', e: '🌬️', n: '환기 완비', d: '환기 팬 3단 설치', get: () => opsB().fan, v: OPS.FANS.length, r: 12000 },
+  { id: 'books2', e: '🎓', n: '회계 박사', d: '전문 회계사 장부 고용', get: () => opsB().books, v: OPS.BOOKS.length - 1, r: 20000 }
+);
+GOALS.splice(GOALS.length - 1, 0,
+  { id: 'stink1', n: '탈취제로 냄새 잡기', h: '🧾 사무실에서 탈취제를 사서 🧴 칙칙! 뿌려요', r: 1000, at: () => OPS_AT, ok: () => B().st.sprays >= 1 },
+  { id: 'tax1', n: '첫 세무 감사 통과하기', h: '4분마다 세무 감사가 와요. 번 돈의 세금을 내면 통과!', r: 1500, at: () => OPS_AT, ok: () => B().st.audits >= 1 }
+);
+Object.assign(GOAL_PROG, { stink1: [() => B().st.sprays, 1], tax1: [() => B().st.audits, 1] });
+
 const tabBarCss = document.createElement('style');
-tabBarCss.textContent = '@media (max-height:520px){.tabbar{flex-wrap:nowrap!important;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}.tabbar button{flex:0 0 auto;white-space:nowrap}}';
+tabBarCss.textContent = '.tabbar{flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;padding-bottom:4px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}.tabbar button{flex:0 0 auto;white-space:nowrap;min-height:36px}.ops-btns{display:flex;gap:4px;flex-wrap:wrap}@media (max-height:520px){#pnl .rw{padding:5px 8px;margin:3px 0}#pnl .rw .em{font-size:22px;flex-basis:30px}#pnl .rw .tx b{font-size:13px}#pnl .rw .tx small{font-size:11px}#pnl .rw button{padding:6px 9px}}';
 document.head.appendChild(tabBarCss);
 
 SBX.start('poop', save => {
