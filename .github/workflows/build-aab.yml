@@ -44,6 +44,8 @@ jobs:
             export KEY_PASS="$(openssl rand -hex 16)"
             keytool -genkeypair -storetype PKCS12 -keystore android/app/upload.keystore -alias upload -keyalg RSA -keysize 2048 -validity 30 -dname CN=test -storepass:env KEY_PASS -keypass:env KEY_PASS
           else
+            # 붙여넣을 때 섞인 빈칸·줄바꿈 제거 (키 비밀번호에는 공백이 없어요)
+            export KEY_PASS="$(printf '%s' "$KEY_PASS" | tr -d '[:space:]')"
             printf '%s' "$KEY_B64" | base64 -d > android/app/upload.keystore
           fi
           cat >> android/app/build.gradle <<'G'
