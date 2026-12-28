@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><script src="/js/lite.js?v=1"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🌲 Forest Survival Camp</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#05070d;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+#box{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%}
+.chip{background:#000a;border:1px solid #ffffff22;border-radius:12px;padding:6px 10px;font-weight:800;font-size:13px}
+#hud{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:5px;pointer-events:none;z-index:5;width:min(230px,44vw)}
+#night{font-size:15px}
+#night small{display:block;font-size:11px;opacity:.85;font-weight:700}
+.bar{height:12px;background:#ffffff22;border-radius:7px;overflow:hidden;position:relative;margin-top:3px}
+.bar i{display:block;height:100%;width:100%;transition:width .2s}
+.bar b{position:absolute;left:6px;top:-2px;font-size:10px;text-shadow:0 1px 2px #000}
+#hpB i{background:linear-gradient(90deg,#ef4444,#f87171)}
+#huB i{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
+#stB i{background:linear-gradient(90deg,#22c55e,#86efac)}
+#fiB i{background:linear-gradient(90deg,#f97316,#fde047)}
+#batB i{background:linear-gradient(90deg,#38bdf8,#e0f2fe)}
+#sack{font-size:12px;font-weight:700;line-height:1.4;word-break:break-all}
+#hand{font-size:12px}
+#topR{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:6}
+#bar{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;max-width:52vw}
+#bar button{background:#000b;color:#fff;border:1px solid #ffffff33;border-radius:10px;padding:7px 9px;font-weight:800;font-size:12px;cursor:pointer}
+#mini{width:130px;height:130px;border-radius:14px;border:2px solid #ffffff44;background:#000a;display:none}
+#toast{position:absolute;left:50%;top:17%;transform:translateX(-50%);background:#000d;padding:9px 16px;border-radius:12px;font-weight:800;font-size:15px;opacity:0;transition:opacity .25s;z-index:30;pointer-events:none;text-align:center;max-width:90vw}
+#banner{position:absolute;left:50%;top:32%;transform:translateX(-50%);font-size:clamp(28px,7vw,58px);font-weight:900;text-align:center;opacity:0;transition:opacity .6s;z-index:12;pointer-events:none;text-shadow:0 0 24px #000,0 4px 0 #0008;white-space:nowrap}
+#hit{position:absolute;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 120px #ff000000;transition:box-shadow .25s}
+#mist{position:absolute;inset:0;pointer-events:none;z-index:3;background:radial-gradient(circle,#0000 30%,#3b0a0aee);opacity:0;transition:opacity .4s}
+#ctrl{position:absolute;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:9;display:grid;grid-template-columns:repeat(3,auto);gap:8px;align-items:end;justify-items:center}
+#ctrl button{pointer-events:auto;border:0;border-radius:50%;width:62px;height:62px;font-size:24px;font-weight:900;color:#fff;background:#0b1226cc;border:2px solid #ffffff44;cursor:pointer;touch-action:manipulation}
+#ctrl button.big{width:82px;height:82px;font-size:32px;background:radial-gradient(circle at 40% 35%,#ef4444,#7f1d1d)}
+#ctrl button.on{background:#0ea5e9}
+#ctrl button:active{transform:scale(.93)}
+#use{position:absolute;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;display:none;flex-direction:column;gap:6px;align-items:center}
+#use button{border:0;border-radius:16px;padding:12px 20px;font-size:16px;font-weight:900;color:#111;background:linear-gradient(180deg,#fde68a,#f59e0b);box-shadow:0 5px 0 #92400e;cursor:pointer;min-width:190px;touch-action:manipulation}
+#use button.b2{background:linear-gradient(180deg,#bae6fd,#38bdf8);box-shadow:0 5px 0 #075985}
+#use button.b3{background:linear-gradient(180deg,#d9f99d,#65a30d);box-shadow:0 5px 0 #365314}
+#prog{position:absolute;left:50%;top:58%;transform:translateX(-50%);width:200px;height:14px;background:#0009;border:2px solid #fff8;border-radius:8px;overflow:hidden;display:none;z-index:9}
+#prog i{display:block;height:100%;width:0;background:#facc15}
+#joy{position:absolute;width:130px;height:130px;border-radius:50%;background:#ffffff14;border:3px solid #ffffff44;z-index:9;display:none;pointer-events:none}
+#joy i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#ffffff66}
+#cross{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff9;z-index:4;pointer-events:none;display:none}
+.ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#1a2a1acc,#030507f2);z-index:20;padding:12px;touch-action:none}
+.ov.on{display:flex}
+.card{background:#111a12;border:1px solid #ffffff22;border-radius:20px;padding:16px;max-width:520px;width:100%;box-shadow:0 20px 60px #000a;max-height:92vh;overflow:auto;touch-action:pan-y}
+.card h2{margin:0 0 8px;font-size:22px;text-align:center}
+.card h3{margin:12px 0 4px;font-size:15px;color:#fde68a}
+.tabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:0 0 auto;padding:9px 12px;border:0;border-radius:10px;background:#1f2e20;color:#fff;font-weight:800;font-size:12px;cursor:pointer;white-space:nowrap}
+.tabs button.on{background:#16a34a}
+.row{display:flex;align-items:center;gap:10px;background:#0a110b;border-radius:12px;padding:9px 10px;margin:6px 0;font-size:13px}
+.row .em{font-size:26px;flex:0 0 34px;text-align:center}
+.row .tx{flex:1;min-width:0}
+.row .tx b{display:block;font-size:14px}
+.row .tx small{opacity:.8}
+.row button{border:0;border-radius:10px;padding:8px 12px;font-weight:900;cursor:pointer;background:#22c55e;color:#06260f;white-space:nowrap}
+.row button.dis{background:#334155;color:#94a3b8;cursor:default}
+.row button.eq{background:#0ea5e9;color:#fff}
+.row button.rb{background:#8b5cf6;color:#fff}
+.btn{display:block;width:100%;margin-top:10px;padding:13px;border:0;border-radius:14px;font-size:16px;font-weight:900;cursor:pointer;color:#fff;background:#334155}
+.btn.g{background:linear-gradient(180deg,#22c55e,#15803d)}
+.btn.y{background:linear-gradient(180deg,#f59e0b,#b45309)}
+.btn.r{background:linear-gradient(180deg,#ef4444,#991b1b)}
+.btn.p{background:linear-gradient(180deg,#a78bfa,#6d28d9)}
+#lobby .card{max-width:560px}
+.logo{text-align:center;font-size:clamp(30px,8vw,46px);font-weight:900;line-height:1.05;margin:4px 0 2px;text-shadow:0 0 18px #f97316,0 3px 0 #000}
+.sub{text-align:center;opacity:.8;font-size:13px;margin-bottom:8px}
+.stats{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0}
+.stats span{background:#0008;border-radius:10px;padding:5px 9px;font-weight:800;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.cls{background:#0a110b;border:2px solid #ffffff1a;border-radius:14px;padding:9px;text-align:center;cursor:pointer;font-size:12px}
+.cls.on{border-color:#22c55e;background:#0f2a14}
+.cls .e{font-size:30px}
+.cls b{display:block;font-size:14px;margin:2px 0}
+.cls .pr{display:inline-block;margin-top:5px;padding:3px 8px;border-radius:8px;background:#334155;font-weight:900}
+.cls .pr.rb{background:#7c3aed}
+.cls .pr.ok{background:#15803d}
+body.inlobby #hud,body.inlobby #topR,body.inlobby #ctrl,body.inlobby #cross,body.inlobby #use,body.inlobby #mist,body.inlobby #hit,body.inlobby #prog{display:none!important}
+body.inlobby #lbMenu{display:block!important}
+#hotbar{position:absolute;left:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:9;display:flex;gap:5px;max-width:calc(100vw - 250px);overflow-x:auto;scrollbar-width:none}
+#hotbar button{position:relative;flex:0 0 auto;width:48px;height:48px;border-radius:12px;border:2px solid #ffffff44;background:#0b1226cc;color:#fff;font-size:24px;cursor:pointer}
+#hotbar button.on{border-color:#fde047;background:#713f12cc}
+#hotbar i{position:absolute;left:3px;top:0;font-size:10px;font-style:normal;opacity:.7}
+#hotbar b{position:absolute;right:3px;bottom:0;font-size:12px}
+.invGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:6px 0}
+.invGrid .slot{aspect-ratio:1;border-radius:12px;border:2px solid #ffffff33;background:#1e293b;color:#fff;font-size:28px;position:relative;display:flex;align-items:center;justify-content:center;padding:0}
+.invGrid .slot b{position:absolute;right:4px;bottom:1px;font-size:12px}
+.invGrid .slot.empty{background:#0f172a;border-style:dashed;border-color:#ffffff1a;font-size:14px}
+.invGrid .slot.lock{opacity:.4}
+.invGrid .slot.sel{border-color:#fde047}
+.invGrid .slot.on{background:#713f12}
+body.inlobby #hotbar{display:none!important}
+#f9side{position:absolute;right:12px;bottom:calc(180px + env(safe-area-inset-bottom));z-index:9;display:flex;gap:8px;align-items:center}
+#f9side button{display:none;position:relative;width:58px;height:58px;border-radius:50%;border:2px solid #ffffff44;background:#0b1226cc;color:#fff;font-size:24px;font-weight:900;cursor:pointer;touch-action:manipulation}
+#f9side b{position:absolute;right:2px;bottom:0;font-size:13px}
+#f9side #cThrowSwap{width:44px;height:44px;font-size:18px}
+#wxChip{font-size:12px;align-self:flex-start}
+#fishBox{position:absolute;left:50%;top:64%;transform:translateX(-50%);z-index:11;display:none;flex-direction:column;gap:8px;align-items:center;background:#06243acc;border:2px solid #7dd3fc;border-radius:16px;padding:10px 14px;width:min(300px,70vw);font-weight:900;font-size:13px}
+#fishBox.on{display:flex}
+#fishBar{position:relative;width:100%;height:18px;background:#0008;border-radius:9px;overflow:hidden}
+#fishBar i{position:absolute;top:0;bottom:0;background:#22c55e}
+#fishBar b{position:absolute;top:0;bottom:0;width:5px;margin-left:-2px;background:#fff}
+#fishBox button{border:0;border-radius:12px;padding:12px 18px;margin:0 4px;font-size:15px;font-weight:900;cursor:pointer;background:#fde047;color:#111;touch-action:manipulation}
+#fishBox #fishStop{background:#334155;color:#fff}
+#bossBar{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:5;display:none;width:min(300px,36vw);text-align:center;font-weight:900;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
+#bossBar div{height:12px;background:#000a;border:2px solid #a3e63588;border-radius:8px;overflow:hidden}
+#bossBar i{display:block;height:100%;background:linear-gradient(90deg,#65a30d,#facc15)}
+body.inlobby #f9side,body.inlobby #fishBox,body.inlobby #bossBar{display:none!important}
+#ugChip{display:none;font-size:12px}
+#ugChip small{display:block;margin-top:2px;font-size:11px}
+#ugChip .bar i{background:linear-gradient(90deg,#d97706,#fde047)}
+#f9side #cBomb,#f9side #cOil{width:50px;height:50px;font-size:21px}
+body.inlobby #ugChip{display:none!important}
+@media (max-width:600px){#use{bottom:calc(250px + env(safe-area-inset-bottom))}}
+@media (max-height:480px){#mini{width:96px;height:96px}}
+#gdChip{pointer-events:auto;color:#fff;font:inherit;font-weight:800;font-size:13px;text-align:left;cursor:pointer;border-color:#fde04777;min-height:44px}
+#gdChip u{text-decoration:none;color:#fde047}
+#gdChip small{display:block;font-size:11px;opacity:.85;margin-top:2px}
+#gdChip small.ok{color:#86efac}
+#gdChip.hot{border-color:#f87171;background:#450a0acc}
+#f9side #cSkill.full{border-color:#fde047;box-shadow:0 0 14px #fbbf24}
+#mini{pointer-events:auto;cursor:pointer}
+.gdThreat{position:absolute;display:none;transform:translate(-50%,-50%);z-index:4;pointer-events:none;background:#450a0acc;border:1px solid #f87171;border-radius:999px;padding:3px 9px;font-weight:900;font-size:12px;white-space:nowrap}
+#gdMap{display:block;width:100%;max-width:min(100%,62vh);margin:0 auto;border-radius:14px;cursor:crosshair}
+#ovGuide .tx small{display:block}
+.gdNote{font-size:12px;opacity:.85;text-align:center;margin:6px 0}
+.gdStars{text-align:center;font-size:40px;line-height:1.1;color:#475569}
+.gdStars .on{color:#fde047;text-shadow:0 0 14px #f59e0b}
+.gdChecks{display:flex;flex-direction:column;gap:3px;align-items:center;font-size:13px;font-weight:700}
+.gdCards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gdCard{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border-radius:14px;border:2px solid #94a3b8;background:#0a110b;color:#fff;cursor:pointer;touch-action:manipulation}
+.gdCard.r1{border-color:#38bdf8;background:#0b1c2e}
+.gdCard.r2{border-color:#fbbf24;background:#2a1d05}
+.gdCard i{font-size:30px;font-style:normal}
+.gdCard b{font-size:14px}
+.gdCard small{font-size:12px;opacity:.9;line-height:1.35}
+.gdCard em{font-size:11px;font-style:normal;font-weight:800}
+.gdRow{display:flex;gap:8px}
+.gdRow .btn{font-size:13px;padding:11px 6px}
+.gdDex{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+.gdDex span{background:#0a110b;border-radius:10px;padding:7px;text-align:center;font-size:12px}
+.gdDex i{display:block;font-style:normal;font-size:22px}
+.gdDex b{display:block}
+.gdDex small{opacity:.75;font-size:11px}
+.gdDex .no{opacity:.45}
+body.inlobby #ovDawn,body.inlobby #ovGuide,body.inlobby .gdThreat{display:none!important}
+#ovDawn .card{max-width:600px}
+/* 왼쪽 아래 IB 버튼에 퀵슬롯이 가려지지 않게 */
+#hotbar{left:80px;max-width:calc(100vw - 320px)}
+/* 낮은 화면(휴대폰 가로): HUD·로비를 납작하게 */
+@media (max-height:480px){
+  #hud{left:6px;top:6px;gap:3px;width:min(210px,30vw)}
+  #hud .chip{padding:4px 8px;border-radius:9px}
+  #night{font-size:13px}
+  #night small{font-size:10px}
+  .bar{height:9px;margin-top:2px}
+  .bar b{font-size:9px;top:-2px}
+  #hand,#sack,#wxChip,#gdChip{font-size:11px}
+  #gdChip{min-height:36px}
+  #gdChip small{font-size:10px}
+  #toast{top:auto;bottom:64px;font-size:13px;max-width:52vw;padding:7px 12px}
+  #banner{top:24%}
+  #use{bottom:calc(62px + env(safe-area-inset-bottom))}
+  #use button{padding:10px 14px;font-size:14px;min-width:160px}
+  #ctrl button{width:56px;height:56px;font-size:22px}
+  #ctrl button.big{width:74px;height:74px;font-size:30px}
+  #f9side{bottom:calc(162px + env(safe-area-inset-bottom))}
+  #f9side button{width:50px;height:50px;font-size:21px}
+  .card{padding:10px 14px;max-height:96vh}
+  .card h2{font-size:19px;margin-bottom:6px}
+  #lobby .card{max-width:640px}
+  .logo{font-size:26px;margin:0}
+  .sub{display:none}
+  .stats{margin:4px 0}
+  .stats span{font-size:12px;padding:3px 8px}
+  #lobby .row{margin:4px 0;padding:6px 10px}
+  #lobby .btn{margin-top:6px;padding:11px}
+  .gdCard i{font-size:22px}
+  .gdCard small{font-size:11px}
+  .gdStars{font-size:28px}
+}
+</style>
+</head>
+<body>
+<div id="box"><canvas id="cv"></canvas></div>
+<div id="mist"></div>
+<div id="hit"></div>
+<div id="cross"></div>
+<div id="hud">
+  <div class="chip" id="night">🌙 밤 1<small>낮 · 0초</small></div>
+  <div class="chip">
+    <div class="bar" id="hpB"><i></i><b>❤️ 체력</b></div>
+    <div class="bar" id="huB"><i></i><b>🍖 배고픔</b></div>
+    <div class="bar" id="stB"><i></i><b>🏃 기력</b></div>
+    <div class="bar" id="fiB"><i></i><b>🔥 모닥불</b></div>
+    <div class="bar" id="batB"><i></i><b>🔦 배터리</b></div>
+  </div>
+  <div class="chip" id="hand"></div>
+  <div class="chip" id="sack"></div>
+</div>
+<div id="topR">
+  <div id="bar">
+    <button id="bBag">🎒 주머니</button><button id="bCraft">🔨 제작</button><button id="bMenu">📋 메뉴</button>
+  </div>
+  <canvas id="mini" width="130" height="130"></canvas>
+</div>
+<div id="toast"></div>
+<div id="banner"></div>
+<div id="prog"><i></i></div>
+<div id="joy"><i></i></div>
+<div id="use"></div>
+<div id="hotbar"></div>
+<div id="ctrl">
+  <button id="cSwap" title="Q">🔄</button>
+  <button id="cLight" title="F">🔦</button>
+  <button id="cRun" title="Shift">🏃</button>
+  <button id="cJump" title="Space">⤴️</button>
+  <button id="cEat" title="R">🍖</button>
+  <button id="cAtk" class="big" title="클릭">⚔️</button>
+</div>
+
+<div id="fade" style="position:absolute;inset:0;background:#e0f2fe;opacity:0;pointer-events:none;z-index:15;transition:opacity .3s"></div>
+<button id="lbMenu" style="display:none;position:absolute;left:10px;top:10px;z-index:9;background:#000b;color:#fff;border:1px solid #ffffff44;border-radius:12px;padding:9px 12px;font-weight:800;font-size:14px;cursor:pointer">📋 메뉴</button>
+<div class="ov" id="lobby"><div class="card" id="lobbyCard"></div></div>
+<div class="ov" id="ovBag"><div class="card"><h2>🎒 주머니</h2><div id="bagBody"></div><button class="btn" data-close>닫기</button></div></div>
+<div class="ov" id="ovCraft"><div class="card"><h2>🔨 제작대</h2><div id="craftBody"></div><button class="btn" data-close>닫기</button></div></div>
+<div class="ov" id="ovMenu"><div class="card"><h2>📋 메뉴</h2><div id="menuBody"></div><button class="btn" data-close>계속하기</button></div></div>
+<div class="ov" id="ovRoom"><div class="card" id="roomCard"></div></div>
+<div class="ov" id="ovInfo"><div class="card" id="infoCard"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/js/mp.js?v=9"></script>
+<script src="/js/room.js?v=3"></script>
+<script src="/js/avatar-items.js?v=12"></script>
+<script src="/games/forest99-data.js?v=5"></script>
+<script src="/games/adlib.js?v=7"></script>
+<script src="/js/sbx-admin.js?v=4"></script>
+<script src="/games/forest99.js?v=23"></script>
+</body>
+</html>

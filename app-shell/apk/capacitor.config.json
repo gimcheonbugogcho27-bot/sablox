@@ -1,0 +1,8 @@
+{
+  "appId": "com.fluxland",
+  "appName": "FloxLand",
+  "webDir": "www",
+  "backgroundColor": "#0b0f1e",
+  "android": { "allowMixedContent": false },
+  "appendUserAgent": "FloxLandApp"
+}

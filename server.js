@@ -5,6 +5,17 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.use(express.json({ limit: '8kb' }));
+// APK(화면이 앱 안에 있음)에서 오는 /api 요청만 허용
+app.use('/api', (req, res, next) => {
+  res.vary('Origin');
+  if (req.headers.origin === 'https://localhost') {
+    res.set('Access-Control-Allow-Origin', 'https://localhost');
+    res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.set('Access-Control-Allow-Methods', 'GET, POST');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+  }
+  next();
+});
 const pub = path.join(__dirname, 'public');
 
 // Supabase 공개 키만 브라우저로 전달 (service_role 키는 여기서도 절대 쓰지 않음)

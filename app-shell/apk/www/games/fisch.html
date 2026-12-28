@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><script src="/js/lite.js?v=1"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🎣 바다 낚시왕</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1830;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+#box{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%}
+.chip{background:#0009;border:1px solid #ffffff22;border-radius:12px;padding:6px 10px;font-weight:800;font-size:14px;backdrop-filter:blur(4px)}
+#hud{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:6px;pointer-events:none;z-index:5}
+#xpbar{height:6px;background:#ffffff33;border-radius:3px;margin-top:4px;overflow:hidden}
+#xpbar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#a78bfa);width:0}
+#bar{position:absolute;right:10px;top:10px;display:flex;gap:6px;z-index:6;flex-wrap:wrap;justify-content:flex-end;max-width:62vw}
+#bar button{background:#000a;color:#fff;border:1px solid #ffffff33;border-radius:10px;padding:7px 9px;font-weight:800;font-size:13px;cursor:pointer}
+#toast{position:absolute;left:50%;top:16%;transform:translateX(-50%);background:#000c;padding:9px 16px;border-radius:12px;font-weight:800;font-size:15px;opacity:0;transition:opacity .25s;z-index:8;pointer-events:none;text-align:center;max-width:90vw}
+#bite{position:absolute;left:50%;top:30%;transform:translateX(-50%) scale(.8);font-size:clamp(46px,12vw,96px);font-weight:900;color:#ffe14d;text-shadow:0 0 20px #000,0 4px 0 #b45309;opacity:0;z-index:7;pointer-events:none;transition:opacity .1s,transform .1s}
+#bite.on{opacity:1;transform:translateX(-50%) scale(1)}
+#actWrap{position:absolute;left:0;right:0;bottom:calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;z-index:9;pointer-events:none}
+#act{pointer-events:auto;min-width:200px;padding:16px 30px;border:0;border-radius:40px;font-size:20px;font-weight:900;color:#fff;background:linear-gradient(180deg,#38bdf8,#0369a1);box-shadow:0 6px 0 #075985,0 10px 24px #0008;cursor:pointer;touch-action:none}
+#act:active,#act.down{transform:translateY(3px);box-shadow:0 3px 0 #075985}
+#power{width:min(320px,70vw);height:16px;background:#0008;border:2px solid #fff6;border-radius:9px;overflow:hidden;display:none}
+#power i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c55e,#facc15,#ef4444)}
+#reel{width:min(520px,92vw);display:none;pointer-events:none}
+#reel .prog{height:12px;background:#0008;border:2px solid #fff6;border-radius:8px;overflow:hidden;margin-bottom:8px}
+#reel .prog i{display:block;height:100%;width:30%;background:linear-gradient(90deg,#f59e0b,#22c55e)}
+#reel .track{position:relative;height:46px;background:#0b1830cc;border:2px solid #fff6;border-radius:12px;overflow:hidden}
+#reel .zone{position:absolute;top:0;bottom:0;background:#22c55e88;border-left:3px solid #4ade80;border-right:3px solid #4ade80}
+#reel .fishi{position:absolute;top:2px;font-size:32px;line-height:40px;transform:translateX(-50%)}
+#reel small{display:block;text-align:center;margin-top:6px;font-weight:800;text-shadow:0 2px 6px #000}
+.ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#12305acc,#050812ee);z-index:20;padding:14px}
+.ov.on{display:flex}
+.card{background:#101a33;border:1px solid #ffffff22;border-radius:20px;padding:16px;max-width:480px;width:100%;box-shadow:0 20px 60px #0008;max-height:92vh;overflow:auto}
+.card h2{margin:0 0 8px;font-size:22px;text-align:center}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{flex:1;padding:9px 2px;border:0;border-radius:10px;background:#1e2b4d;color:#fff;font-weight:800;font-size:12px;cursor:pointer}
+.tabs button.on{background:#0ea5e9}
+.row{display:flex;align-items:center;gap:10px;background:#0b1226;border-radius:12px;padding:9px 10px;margin:6px 0;font-size:13px}
+.row .em{font-size:26px;flex:0 0 34px;text-align:center}
+.row .tx{flex:1;min-width:0}
+.row .tx b{display:block;font-size:14px}
+.row .tx small{opacity:.8}
+.row button{border:0;border-radius:10px;padding:8px 12px;font-weight:900;cursor:pointer;background:#22c55e;color:#06260f}
+.row button.dis{background:#334155;color:#94a3b8;cursor:default}
+.row button.eq{background:#0ea5e9;color:#fff}
+.btn{display:block;width:100%;margin-top:10px;padding:12px;border:0;border-radius:14px;font-size:16px;font-weight:900;cursor:pointer;color:#fff;background:#334155}
+.btn.g{background:linear-gradient(180deg,#22c55e,#15803d)}
+.btn.y{background:linear-gradient(180deg,#f59e0b,#b45309)}
+#catchCard{text-align:center}
+#catchCard .big{font-size:84px;line-height:1.1}
+.rar{display:inline-block;padding:2px 10px;border-radius:10px;font-weight:900;font-size:13px;color:#111}
+#joy{position:absolute;width:130px;height:130px;border-radius:50%;background:#ffffff18;border:3px solid #ffffff44;z-index:9;display:none;pointer-events:none}
+#joy i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#ffffff66}
+#coin{font-size:16px}
+.tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:0 0 auto;padding:9px 11px;white-space:nowrap}
+.card{touch-action:pan-y}
+.ov{touch-action:none}
+#ctx{position:absolute;right:10px;top:58%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px;z-index:9;pointer-events:auto}
+#ctx button{background:#0b1226cc;color:#fff;border:2px solid #ffffff44;border-radius:14px;padding:10px 12px;font-weight:900;font-size:13px;cursor:pointer;touch-action:manipulation;min-width:104px}
+#ctx button:active{background:#0ea5e9}
+#ctx.many{display:grid;grid-template-columns:auto auto}
+#temp,#o2{position:absolute;left:50%;top:78px;transform:translateX(-50%);width:min(240px,60vw);height:14px;background:#0008;border:2px solid #fff6;border-radius:8px;overflow:hidden;display:none;z-index:6}
+#temp i,#o2 i{display:block;height:100%;width:100%;background:#38bdf8}
+#o2 i{background:linear-gradient(90deg,#22d3ee,#0ea5e9)}
+#temp:before{content:'🥶';position:absolute;left:4px;top:-3px;font-size:12px;z-index:2}
+#gps{position:absolute;left:10px;top:150px;background:#0009;border:1px solid #ffffff22;border-radius:12px;padding:6px 9px;font-size:12px;font-weight:800;line-height:1.5;display:none;z-index:5;pointer-events:none}
+#evt{position:absolute;left:50%;top:100px;transform:translateX(-50%);background:linear-gradient(90deg,#7f1d1d,#b45309);border:2px solid #fde68a;border-radius:12px;padding:6px 12px;font-weight:900;font-size:13px;z-index:7;display:none;pointer-events:none;max-width:52vw;text-align:center}
+#ttl{font-size:12px;font-weight:700;opacity:.9}
+#bar button{min-height:44px;padding:8px 11px}
+.tabs button{min-height:42px}
+.row button{min-height:42px}
+@media (min-width:700px){#ovShop .card,#ovMore .card{max-width:720px}#ovShop .tabs{flex-wrap:wrap;overflow:visible;justify-content:center}}
+@media (max-height:500px){#toast{top:60px;font-size:13px;max-width:calc(100vw - 500px);min-width:240px}#evt{top:104px}#hud{gap:4px;top:6px}#hud .chip{padding:4px 9px}#reel .track{height:40px}#reel small{font-size:12px;margin-top:3px}#act{padding:12px 26px;font-size:18px}}
+#bite{color:#ffe14d!important;top:20%;text-shadow:0 0 24px var(--bc,#000),0 0 6px #000,0 5px 0 #b45309}
+#bite.on{animation:biteShake .28s linear infinite}
+@keyframes biteShake{0%,100%{transform:translateX(-50%) rotate(-7deg) scale(1)}50%{transform:translateX(-50%) rotate(7deg) scale(1.18)}}
+#gps{position:static}
+#goal{pointer-events:auto;display:none;max-width:min(260px,34vw);border-color:#fde68a88;cursor:pointer;font-size:13px;line-height:1.35;min-height:44px;text-align:left;color:#fff;font-family:inherit}
+#goal small{display:block;font-weight:700;opacity:.85;font-size:12px}
+#skills{position:fixed;right:10px;bottom:12px;display:flex;flex-direction:column;gap:8px;pointer-events:auto;z-index:10}
+#skills button{position:relative;overflow:hidden;width:118px;min-height:56px;border-radius:16px;border:2px solid #7dd3fc;background:#0b1226dd;color:#fff;font-weight:900;font-size:13px;touch-action:none;cursor:pointer}
+#skills button.off{border-color:#475569;color:#94a3b8}
+#skills button i{position:absolute;left:0;bottom:0;height:5px;background:#38bdf8}
+#skills .en{font-size:12px;font-weight:900;text-align:center;background:#0009;border-radius:8px;padding:3px}
+body.reeling #ctx{display:none}
+.fv{display:block;margin:0 auto;width:220px;height:140px;touch-action:none}
+@media (max-height:500px){.fv{width:170px;height:100px}#skills button{width:104px;min-height:48px}}
+.mtabs{display:flex;gap:5px;margin-bottom:9px;flex-wrap:wrap;justify-content:center}
+.mtabs button{min-height:44px;border:0;border-radius:11px;background:#1e2b4d;color:#fff;font-weight:900;font-size:13px;padding:6px 11px;cursor:pointer}
+.mtabs button.on{background:#0ea5e9}
+.say{background:#0b1226;border-left:4px solid #fde68a;border-radius:10px;padding:10px 12px;margin:6px 0;font-size:14px;line-height:1.5}
+#ctx.many{gap:6px}
+#ctx.many button{min-width:0;width:116px;min-height:46px;padding:6px 4px;font-size:12px}
+@media (max-height:500px){#gps{columns:2;font-size:11px;column-gap:10px;line-height:1.4}#ctx{top:55%}#ctx button{min-height:44px;padding:7px 8px}#ctx.many button{width:104px;font-size:11px}}
+</style>
+</head>
+<body>
+<div id="box"><canvas id="cv"></canvas></div>
+<div id="hud">
+  <div class="chip" id="coin">🪙 0</div>
+  <div class="chip"><span id="lvl">Lv.1</span> · <span id="zoneName">섬</span><div id="xpbar"><i></i></div><div id="ttl"></div></div>
+  <div class="chip" id="gear" style="font-size:12px;font-weight:700;max-width:60vw"></div>
+</div>
+<div id="evt"></div>
+<div id="gps"></div>
+<div id="temp"><i></i></div>
+<div id="o2"><i></i></div>
+<div id="bar">
+  <button id="bShop">🛒 상점</button><button id="bBag">🎒 가방</button><button id="bDex">📖 도감</button><button id="bRank">🏆 순위</button><button id="bTravel">🚤 이동</button>
+</div>
+<div id="ctx"></div>
+<div id="toast"></div>
+<div id="bite">!</div>
+<div id="joy"><i></i></div>
+<div id="actWrap">
+  <div id="power"><i></i></div>
+  <div id="reel"><div class="prog"><i></i></div><div class="track"><div class="zone"></div><div class="fishi">🐟</div></div><small>화면 아무 곳이나 누르고 있으면 초록 칸이 오른쪽으로, 떼면 왼쪽으로!</small></div>
+  <button id="act">🎣 낚시</button>
+</div>
+
+<div class="ov" id="ovCatch"><div class="card" id="catchCard"></div></div>
+<div class="ov" id="ovShop"><div class="card"><h2>🛒 낚시 상점</h2><div class="tabs" id="shopTabs"></div><div id="shopBody"></div><button class="btn" id="shopClose">닫기</button></div></div>
+<div class="ov" id="ovBag"><div class="card"><h2>🎒 가방</h2><div id="bagBody"></div><button class="btn" id="bagClose">닫기</button></div></div>
+<div class="ov" id="ovDex"><div class="card"><h2>📖 도감</h2><div id="dexBody"></div><button class="btn" id="dexClose">닫기</button></div></div>
+<div class="ov" id="ovTravel"><div class="card"><h2>🚤 빠른 이동</h2><div id="travelBody"></div><button class="btn" id="travelClose">닫기</button></div></div>
+<div class="ov" id="ovRank"><div class="card"><h2>🏆 낚시왕 순위</h2><div id="rankBody"></div><button class="btn" id="rankClose">닫기</button></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/js/mp.js?v=9"></script>
+<script src="/js/avatar-items.js?v=12"></script>
+<script src="/games/fisch-data.js?v=9"></script>
+<script src="/games/adlib.js?v=7"></script>
+<script src="/js/sbx-admin.js?v=4"></script>
+<script src="/games/fisch.js?v=14"></script>
+</body>
+</html>

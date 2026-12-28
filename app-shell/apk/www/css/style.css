@@ -1,0 +1,300 @@
+*{box-sizing:border-box}
+:root{--glass:rgba(255,255,255,.2);--glass-strong:rgba(255,255,255,.18);--edge:rgba(255,255,255,.28);--text:#f5f7ff;--muted:#c8d2f5;--accent:#7dd3fc;--accent2:#a78bfa}
+html,body{word-break:keep-all;overflow-wrap:break-word;margin:0;min-height:100%;font-family:"Pretendard",system-ui,-apple-system,"Malgun Gothic",sans-serif;color:var(--text);background:#1b2550;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(60% 50% at 15% 0%,rgba(96,165,250,.38),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(167,139,250,.32),transparent 70%),linear-gradient(180deg,#2a3a6b,#1b2550)}
+.hidden{display:none!important}
+.screen{min-height:100vh}
+.glass{background:var(--glass);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);border:1px solid var(--edge);border-radius:22px;box-shadow:0 12px 40px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.25)}
+.card,.auth-card{background:var(--glass);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);border:1px solid var(--edge);border-radius:22px;box-shadow:0 12px 40px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.25);padding:28px}
+.auth-card{max-width:400px;margin:10vh auto}
+.logo{margin:0;font-size:44px;font-weight:900;letter-spacing:3px;background:linear-gradient(90deg,#fff,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);margin:6px 0 20px}
+label{display:flex;flex-direction:column;gap:6px;margin:12px 0;font-size:14px;color:var(--muted)}
+input,select{background:rgba(255,255,255,.1);color:var(--text);border:1px solid var(--edge);border-radius:14px;padding:12px 14px;font-size:15px;outline:none;transition:border .2s,box-shadow .2s}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(125,211,252,.25)}
+input[type=color]{width:100%;height:46px;padding:4px;border-radius:14px}
+button{background:linear-gradient(135deg,#60a5fa,#8b5cf6);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:14px;padding:11px 18px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(96,165,250,.35);transition:transform .15s,filter .2s}
+button:hover{filter:brightness(1.08)}
+button:active{transform:translateY(1px) scale(.99)}
+button.ghost{background:rgba(255,255,255,.12);color:var(--text);box-shadow:none;border:1px solid var(--edge)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:10px;margin-top:8px}
+.row button{flex:1}
+.msg{min-height:20px;color:#fda4af;font-size:14px;margin:12px 0 0;word-break:keep-all}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;margin:12px;position:sticky;top:12px;z-index:5;background:rgba(255,255,255,.1);-webkit-border:1px solid var(--edge);border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.brand{font-weight:900;letter-spacing:2px;font-size:18px;background:linear-gradient(90deg,#fff,var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+.top-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.robux{background:rgba(34,197,94,.18);border:1px solid rgba(134,239,172,.55);color:#bbf7d0;border-radius:14px;padding:7px 12px;font-size:14px;backdrop-filter:blur(8px)}
+.robux b{font-size:17px}
+.me{font-size:14px;color:var(--muted);padding:0 4px}
+.games{padding:8px 18px 28px}
+.games h2{margin:8px 4px 14px;font-size:22px;font-weight:800}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.game-card{background:rgba(30,38,86,.72);-webkit-border:1px solid var(--edge);border-radius:20px;padding:20px;text-align:left;color:var(--text);display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.22);transition:transform .15s,border-color .15s}
+.game-card b{font-size:17px}
+.game-card small{color:var(--muted);font-weight:400;line-height:1.4}
+.game-card:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:0 16px 40px rgba(125,211,252,.25)}
+.avatar-wrap{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:12px 20px 30px;max-width:920px;margin:0 auto}
+@media (max-width:700px){.avatar-wrap{grid-template-columns:1fr}}
+.preview{display:flex;align-items:center;justify-content:center;min-height:340px;border-radius:22px;background:rgba(30,38,86,.72);border:1px solid var(--edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.avatar-form{display:flex;flex-direction:column;background:rgba(30,38,86,.72);border:1px solid var(--edge);border-radius:22px;padding:20px}
+.figure{position:relative;width:120px;height:220px;--body:#3b82f6;filter:drop-shadow(0 12px 18px rgba(0,0,0,.35))}
+.figure i{position:absolute;display:block;border-radius:12px}
+.figure .head{width:64px;height:64px;left:28px;top:44px;border-radius:16px}
+.figure .hair{width:72px;height:24px;left:24px;top:36px;border-radius:16px 16px 6px 6px}
+.figure .shirt{width:90px;height:76px;left:15px;top:112px;border-radius:14px}
+.figure .pants{width:84px;height:56px;left:18px;top:188px;border-radius:0 0 12px 12px}
+.figure .acc{position:absolute;display:block}
+.acc-hat{width:70px;height:18px;left:25px;top:24px;background:#dc2626;border-radius:10px}
+.acc-glasses{width:60px;height:12px;left:30px;top:70px;background:#0f172a;border-radius:6px}
+.acc-crown{width:64px;height:16px;left:28px;top:30px;background:#facc15;border-radius:4px}
+#game-frame{width:calc(100% - 24px);height:calc(100vh - 100px);margin:0 12px 12px;border:1px solid var(--edge);border-radius:22px;display:block;background:#000;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+
+.game-card .thumb{width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:1px solid var(--edge);background:linear-gradient(135deg,rgba(96,165,250,.35),rgba(167,139,250,.35))}
+.game-card .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.game-card .thumb.empty{background:linear-gradient(135deg,rgba(96,165,250,.35),rgba(167,139,250,.35))}
+
+/* ===== 로그인 · 가입 화면 ===== */
+#auth{position:relative;display:flex;align-items:center;justify-content:center;padding:24px;overflow:hidden;background:#05070d}
+.collage{position:absolute;inset:-14%;display:grid;grid-template-columns:repeat(4,1fr);gap:18px;transform:rotate(-9deg);opacity:.5;pointer-events:none}
+.collage img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:22px;border:1px solid rgba(255,255,255,.14)}
+#auth::after{content:"";position:absolute;inset:0;background:radial-gradient(70% 70% at 50% 50%,rgba(0,0,0,.3),rgba(0,0,0,.88));pointer-events:none}
+.auth-card2{position:relative;z-index:2;width:min(92vw,440px);background:#1d1f24;border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:30px 26px 24px;box-shadow:0 24px 70px rgba(0,0,0,.65);display:flex;flex-direction:column;gap:12px}
+.auth-title{margin:0 0 6px;text-align:center;font-size:30px;font-weight:900;color:#fff;letter-spacing:.5px}
+.auth-title.small{font-size:20px;margin-bottom:2px}
+.wordmark{text-align:center;font-size:44px;font-weight:900;letter-spacing:6px;color:#fff;text-shadow:0 0 24px rgba(125,211,252,.35)}
+.auth-card2 label{display:flex;flex-direction:column;gap:6px;margin:0;font-size:13px;font-weight:700;color:#d1d5db}
+.auth-card2 input{width:100%;background:#2a2d34;color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:14px 14px;font-size:16px}
+.auth-card2 input::placeholder{color:#8b93a1}
+.auth-card2 input:focus{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
+.btn-outline{background:transparent;color:#fff;border:2px solid #fff;border-radius:12px;padding:12px;font-size:17px;font-weight:800;box-shadow:none;margin-top:6px}
+.btn-solid{background:#fff;color:#111;border:2px solid #fff;border-radius:12px;padding:13px;font-size:17px;font-weight:800;box-shadow:none;margin-top:6px}
+.auth-switch{margin:6px 0 0;text-align:center;color:#d1d5db;font-size:14px}
+button.link{background:none;border:0;box-shadow:none;padding:0;color:#4da3ff;font-weight:800;font-size:14px;cursor:pointer}
+.auth-card2 .msg{text-align:center;margin:0}
+
+/* ===== 아바타 꾸미기 ===== */
+.av-wrap{display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:16px;padding:6px 16px 28px;max-width:1100px;margin:0 auto}
+@media (max-width:760px){.av-wrap{grid-template-columns:1fr}}
+.av-preview,.av-panel{background:rgba(30,38,86,.72);-webkit-border:1px solid var(--edge);border-radius:22px;box-shadow:0 12px 40px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.22);padding:14px}
+.av-preview{display:flex;flex-direction:column;gap:10px;align-self:start;position:sticky;top:84px}
+#av-canvas{width:100%;height:min(46vh,430px);border-radius:16px;background:radial-gradient(70% 60% at 50% 40%,rgba(255,255,255,.22),rgba(255,255,255,.04));touch-action:none;cursor:grab;display:block}
+#av-fallback{margin:0;color:var(--muted);font-size:14px;text-align:center}
+.av-actions{display:flex;gap:8px}.av-actions button{flex:1;padding:10px 8px}
+.av-panel{display:flex;flex-direction:column;gap:10px;min-width:0}
+.av-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.av-tab{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:62px;padding:8px 10px;background:rgba(255,255,255,.1);border:1px solid var(--edge);box-shadow:none;border-radius:14px;color:var(--text);font-size:12px}
+.av-tab span{font-size:20px;line-height:1}.av-tab.on{background:linear-gradient(135deg,#60a5fa,#8b5cf6);border-color:#fff}
+.av-now{font-size:14px;color:var(--muted)}.av-now b{color:#fff}
+.av-colors{display:flex;flex-wrap:wrap;gap:8px}
+.av-chip{width:32px;height:32px;border-radius:50%;padding:0;border:2px solid rgba(255,255,255,.45);box-shadow:none}
+.av-chip.on{border-color:#fff;box-shadow:0 0 0 3px rgba(125,211,252,.6);transform:scale(1.08)}
+.av-designs{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;max-height:48vh;overflow-y:auto;padding:2px}
+.av-card{display:flex;align-items:center;gap:8px;padding:10px;text-align:left;background:rgba(255,255,255,.1);border:1px solid var(--edge);border-radius:12px;box-shadow:none;color:var(--text);font-size:13px;font-weight:600;line-height:1.25}
+.av-card i{flex:0 0 14px;width:14px;height:14px;border-radius:4px;border:1px solid rgba(255,255,255,.6)}
+.av-card.on{background:linear-gradient(135deg,rgba(96,165,250,.7),rgba(139,92,246,.7));border-color:#fff}
+
+/* 게임 전체화면 + X / R 버튼 */
+#game{position:fixed;inset:0;z-index:50;background:#000;padding:0;margin:0}
+#game #game-frame{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;border-radius:0;box-shadow:none}
+#game-btns{position:absolute;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));z-index:60;display:flex;gap:8px}
+#game-btns button{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;font:800 16px system-ui,sans-serif;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:.75;touch-action:manipulation}
+#game-btns button:hover,#game-btns button:active{opacity:1;background:rgba(0,0,0,.7)}
+
+.wordmark{display:flex;flex-direction:column;align-items:center;gap:6px}
+.logo-img{width:64px;height:auto}
+.logo-sm{width:20px;height:auto;vertical-align:-4px;margin-right:8px;-webkit-text-fill-color:initial}
+#game-btns #btn-back img{width:22px;height:auto;display:block}
+
+.av-card{position:relative}
+.av-tag{display:block;font-style:normal;font-size:10px;font-weight:800;opacity:.9;margin-left:auto;white-space:nowrap}
+.av-buy{position:absolute;right:6px;bottom:6px;text-decoration:none;background:#fbbf24;color:#3b2a00;border-radius:8px;padding:2px 8px;font-size:11px;font-weight:900}
+.av-card.tier-rare{border-color:#60a5fa;box-shadow:inset 0 0 10px rgba(96,165,250,.35)}
+.av-card.tier-epic{border-color:#c084fc;box-shadow:inset 0 0 12px rgba(192,132,252,.5)}
+.av-card.tier-legend{border-color:#fbbf24;box-shadow:inset 0 0 14px rgba(251,191,36,.6);background:linear-gradient(135deg,rgba(251,191,36,.25),rgba(244,114,182,.2))}
+
+#fr-strip{padding:0 18px;margin:-2px 0 4px}
+.fr-title{font-size:13px;font-weight:700;opacity:.9;margin:0 4px 6px}
+.fr-row{display:flex;gap:12px;align-items:flex-start;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch}
+.fr-bar{display:flex;gap:12px}
+.fr-item{flex:0 0 auto;width:62px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;box-shadow:none;padding:0;color:var(--text)}
+.fr-item small{font-size:11px;max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.9}
+.fr-face{position:relative;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:300;line-height:1}
+.fr-face svg{width:100%;height:100%;border-radius:50%}
+.fr-face em{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#ef4444;color:#fff;font-size:11px;font-style:normal;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.fr-face i{position:absolute;right:0;bottom:0;width:14px;height:14px;border-radius:50%;background:#22c55e;border:2px solid #1e2340}
+.fr-item.off .fr-face{opacity:.55}
+
+/* 게임 상세 화면 */
+.gd-wrap{max-width:980px;margin:0 auto;padding:18px}
+.gd-top{display:grid;grid-template-columns:1.2fr 1fr;gap:22px}
+.gd-thumb{aspect-ratio:16/9;border-radius:16px;overflow:hidden;border:1px solid var(--edge);background:linear-gradient(135deg,rgba(96,165,250,.35),rgba(167,139,250,.35))}
+.gd-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.gd-info h1{margin:0 0 8px;font-size:28px;line-height:1.25}
+.gd-sub{margin:0 0 8px;color:var(--muted);line-height:1.5}
+.gd-play{width:100%;margin-top:10px;padding:16px;border:0;border-radius:12px;background:#00a35a;color:#fff;font-size:26px;font-weight:900;cursor:pointer;box-shadow:0 6px 18px rgba(0,163,90,.35)}
+.gd-play:hover{background:#00b865}
+.gd-ico{display:flex;justify-content:space-around;margin-top:14px;text-align:center;font-size:22px}
+.gd-ico small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.gd-tabs{display:flex;margin-top:22px;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.07)}
+.gd-tabs button{flex:1;padding:13px;border:0;background:transparent;color:var(--muted);font-weight:800;font-size:15px;cursor:pointer;border-bottom:3px solid transparent}
+.gd-tabs button.on{color:#fff;border-bottom-color:#00a35a}
+.gd-body{margin-top:14px;padding:16px;border-radius:14px;background:rgba(18,24,48,.92);border:1px solid var(--edge);line-height:1.7;min-height:120px}
+.gd-body h3{margin:0 0 6px}
+.gd-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--edge)}
+.gd-row button{border:0;border-radius:8px;padding:7px 12px;background:#00a35a;color:#fff;font-weight:800;cursor:pointer}
+@media(max-width:700px){.gd-top{grid-template-columns:1fr}.gd-info h1{font-size:22px}}
+
+.gd-back2{display:inline-block;margin:0 0 12px;padding:10px 18px;border-radius:10px;border:1px solid var(--edge);background:rgba(255,255,255,.14);color:var(--text);font-weight:800;font-size:15px;cursor:pointer;position:relative;z-index:10}
+.gd-back2:hover{background:rgba(255,255,255,.25)}
+#gd-back{position:relative;z-index:10;cursor:pointer}
+
+html[data-season="xmas"] body{background:transparent}
+html[data-season="xmas"] body::before{background:url(/img/xmas-bg.svg) center bottom/cover no-repeat,linear-gradient(180deg,#0b1b33,#3b5f7e)}
+html[data-season="snow"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(186,230,253,.45),transparent 70%),linear-gradient(180deg,#334e78,#1b2550)}
+html[data-season="cherry"] body::before{background:radial-gradient(60% 50% at 15% 0%,rgba(249,168,212,.45),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(244,114,182,.3),transparent 70%),linear-gradient(180deg,#4a2a5c,#2a1b40)}
+.av-presets{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.av-prow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.av-plabel{font-size:12px;opacity:.8;min-width:64px}
+.av-prow button{flex:1;min-width:44px;padding:8px 4px}
+
+/* 모바일 터치: 게임 화면 버튼을 손가락 크기로, 밀림·당겨새로고침 방지 */
+#game{overscroll-behavior:none}
+@media (pointer:coarse){#game-btns{gap:10px}#game-btns button{width:46px;height:46px;font-size:18px}#game-btns #btn-back img{width:26px}}
+
+/* 로그인 화면 다듬기: 로고, 비밀번호 보기 */
+.auth-logo{display:block;width:64px;height:auto;margin:0 auto 4px}
+.pw-wrap{position:relative}
+.pw-wrap input{padding-right:52px}
+.pw-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:#d1d5db;font-size:18px;cursor:pointer;padding:6px;line-height:1}
+.pw-eye:focus-visible{outline:2px solid #fff;border-radius:8px}
+
+/* 자동 로그인 체크박스 */
+.keep-row{display:flex;align-items:center;gap:8px;font-size:14px;color:#d1d5db;cursor:pointer;user-select:none}
+.keep-row input{width:18px;height:18px;margin:0;accent-color:#fff}
+
+/* 게임 화면 더보기(☰) 메뉴 */
+#more-menu{position:absolute;top:calc(100% + 8px);left:0;z-index:61;display:flex;flex-direction:column;gap:6px;background:#1e2340f2;border:1px solid #3a4270;border-radius:14px;padding:8px;min-width:170px}
+#more-menu button{background:#2b3360;color:#fff;border:0;border-radius:10px;padding:10px 12px;font:800 14px system-ui,sans-serif;text-align:left;cursor:pointer}
+#more-menu button:hover{background:#3a4270}
+
+/* 게임 화면 서버 채팅 */
+#btn-chat{position:relative}
+#game-btns button svg{display:block;width:19px;height:19px}
+@media (pointer:coarse){#game-btns button svg{width:22px;height:22px}}
+#chat-badge{position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:50%;background:#ef4444;border:2px solid #111}
+#srv-chat{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 56px);left:max(8px,env(safe-area-inset-left));z-index:62;width:min(320px,92vw);height:260px;background:#111a33f2;border:1px solid #3a4270;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;color:#fff;font:13px system-ui,sans-serif}
+#srv-chat .sc-head{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid #3a4270}
+#srv-chat #sc-x{background:none;border:0;color:#fff;font-size:16px;cursor:pointer}
+#sc-log{flex:1;overflow-y:auto;padding:8px 10px;word-break:break-all}
+#sc-form{display:flex;gap:6px;padding:8px;border-top:1px solid #3a4270}
+#sc-form input{flex:1;min-width:0;border-radius:8px;border:0;padding:8px;font-size:14px}
+#sc-form button{background:#6d5efc;color:#fff;border:0;border-radius:8px;padding:0 12px;font-weight:800;cursor:pointer}
+
+/* 더보기(☰) 메뉴 안에 모든 게임 버튼을 넣음 */
+#game-btns #more-menu{top:calc(100% + 8px);left:0;min-width:210px}
+#game-btns #more-menu button{width:100%;height:auto;border-radius:10px;opacity:1;display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:15px;padding:11px 12px}
+#game-btns #more-menu #btn-back img{width:20px;height:auto;display:block}
+.game-card.locked{opacity:.6;filter:grayscale(.5)}
+
+/* 장식(눈송이 등)은 맨 뒤, 본문은 그 위 */
+.screen{position:relative;z-index:1}
+/* 아바타 꾸미기: 버튼 한 줄, 탭 줄바꿈, 카드 안에 가두기 */
+.av-actions,.av-prow{flex-wrap:wrap}
+.av-actions button,.av-prow button,.av-tab,.av-card{white-space:nowrap}
+.av-actions button{min-width:max-content}
+.av-tabs{flex-wrap:wrap;overflow:visible;padding-bottom:0}
+.av-card{overflow:hidden;min-width:0;max-width:100%}
+.av-card b,.av-card small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:100%}
+.av-card span{min-width:0}
+/* 모달 전 빈 이미지는 숨김 */
+#gd-img:not([src]){display:none}
+#av-fig2d{display:none}
+#av-fig2d.show{display:block;margin:24px auto}
+/* WebGL 미지원 시 보여 주는 기본 2D 아바타 (색을 기본값으로 지정) */
+#av-fig2d i.hair{background:#312e81}
+#av-fig2d i.head{background:#fcd9b6}
+#av-fig2d i.shirt{background:#3b82f6}
+#av-fig2d i.pants{background:#1e293b}
+/* 중복 메뉴 정리: 앱 설치는 상단 안내 카드에서만, 게임 상세 하단의 '로비로'는 상단 버튼만 */
+#sb-install{display:none!important}
+#gd-back2{display:none!important}
+/* 더보기 패널이 길어도 로그아웃 버튼은 아래에 고정 */
+#top-panel>#btn-logout,#top-panel>#btn-logout-all{position:sticky;bottom:0;z-index:1;background:#1b2250}
+/* 계정 · 설정 창 */
+#acct-body>button{width:100%;text-align:left}
+#acct-body>#btn-logout,#acct-body>#btn-logout-all{position:sticky;bottom:0;z-index:1;background:#1b2250}
+#acct-body>.me{padding:2px 6px 6px;opacity:.85;font-size:13px}
+#acct-body>button.hidden{display:none}
+/* 아이템 카드: 종류 아이콘을 색 칸 안에 표시 */
+.av-card i.av-ico{flex:0 0 28px;width:28px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;font-size:15px;font-style:normal}
+/* 2차 리뷰: 아이템 카드 세로 배치·말줄임·겹침 방지 */
+.av-designs{grid-template-columns:repeat(auto-fill,minmax(124px,1fr))}
+.av-card{flex-direction:column;align-items:flex-start;gap:4px;height:auto;min-height:108px;padding:10px;white-space:normal;overflow:visible}
+.av-card span{flex-shrink:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all;max-width:100%;line-height:1.3}
+.av-card .av-tag{margin-left:0;white-space:normal}
+.av-card .av-buy{position:static;align-self:flex-start;margin-top:auto}
+.av-tab b{display:block;white-space:nowrap}
+/* 게임 검색 입력창·카드 배경을 더 불투명하게 */
+#game-filter,#game-filter input{background:rgba(30,38,86,.94)!important;backdrop-filter:blur(8px)}
+.game-card{background:rgba(30,38,86,.92)}
+#install-card{position:relative;z-index:2;background:rgba(30,27,75,.96)!important;color:#f5f7ff}
+#install-card svg{color:#fde68a}
+/* 눈송이 등 장식은 배경 레이어에만 (움직임 줄이기 설정 존중) */
+@media (prefers-reduced-motion: reduce){#snow-layer,canvas[style*="z-index:0"]{display:none!important}}
+
+
+/* 2차 점검: 언어 선택기 가독성, 푸터 링크 스타일 */
+.sbx-lang{background:rgba(18,24,48,.92)!important;color:#f5f7ff!important;border:1px solid rgba(255,255,255,.35)!important;border-radius:10px;padding:4px 8px}
+.sbx-lang option{color:#000}
+#site-footer a{color:inherit;text-decoration:none;padding:2px 6px;border-radius:6px;opacity:.9}
+#site-footer a:hover{text-decoration:underline;opacity:1}
+/* 관리자 하위 팝업(신고함·확인창 등)은 계정·설정 창 위에 */
+body>div:not(#acct-modal)[style*="position:fixed"][style*="inset:0"]{z-index:100010!important}
+/* 학생 활동 목록용 다크 스크롤바 */
+#acct-body,#dash *,.fr-row{scrollbar-color:#4b5575 #0f172a;scrollbar-width:thin}
+/* 휴대폰: 채팅 버튼을 화면 상단 가운데에 (메시지 쓰기는 관리자만) */
+@media (max-width:700px){
+  #btn-chat{position:fixed;left:50%;transform:translateX(-50%);top:max(8px,env(safe-area-inset-top));z-index:63;width:auto;min-width:44px;height:40px;padding:0 12px;border-radius:12px;background:#111a33e6;color:#fff;border:1px solid #3a4270;display:flex;align-items:center;justify-content:center;gap:4px}
+  #srv-chat{left:50%;transform:translateX(-50%)}
+}
+
+
+/* 관리자 이벤트: 혼돈 퍼트리기 때 화면 위쪽 3분의 1에 은은하게 흐르는 오로라 */
+@keyframes aurora-shift{0%{background-position:0% 50%}100%{background-position:100% 50%}}
+#aurora-strip{position:fixed;left:0;right:0;top:0;height:33vh;z-index:100018;pointer-events:none;background:linear-gradient(90deg,#22d3ee,#a78bfa,#34d399,#f0abfc,#60a5fa,#22d3ee);background-size:250% 100%;animation:aurora-shift 8s ease-in-out infinite alternate;opacity:.38;filter:blur(4px);-webkit-mask-image:linear-gradient(to bottom,#000 35%,transparent);mask-image:linear-gradient(to bottom,#000 35%,transparent);transition:opacity .9s}
+#aurora-strip.fade{opacity:0}
+
+/* 다크 톤 커스텀 스크롤바 (친구 목록·다크 모달) */
+*{scrollbar-width:thin;scrollbar-color:#3a4270 transparent}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#3a4270;border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:#4f5a8f}
+/* 좌하단 🌐 언어 버튼이 마지막 카드 설명을 가리지 않도록 하단 여백 */
+body{padding-bottom:64px}
+
+/* 게임 화면 상단 버튼: 로고 버튼에 '로비' 라벨, 메뉴의 중복 리스폰 숨김, 블록 블라스트에서는 채팅 패널을 아래쪽에 */
+#game-btns #btn-back{flex-direction:column;justify-content:center;gap:1px}
+#game-btns #btn-back .gb-lbl{font:800 10px system-ui,sans-serif;color:#fff;line-height:1}
+#game-btns #more-menu #btn-respawn{display:none}
+body.bb-mode #srv-chat{top:auto;bottom:max(8px,env(safe-area-inset-bottom))}
+
+/* 로그인·가입: 낮은 화면에서도 카드 위가 잘리지 않아요 */
+#auth{overflow-x:hidden;overflow-y:auto;height:100vh;height:100dvh;min-height:0;box-sizing:border-box;align-items:flex-start}
+#auth .collage{position:fixed}
+#auth::after{position:fixed}
+#auth .auth-card2{margin:auto;flex:0 0 auto}
+/* 체크박스와 글자를 한 줄 가운데에 */
+.auth-card2 label.keep-row{flex-direction:row;align-items:center;gap:10px;min-height:32px;cursor:pointer}
+.auth-card2 label.keep-row input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;margin:0;padding:0}
+.auth-card2 label.terms-row{font-size:13px;line-height:1.5}
+.terms-row a{color:#7dd3fc}
+html.light .terms-row a{color:#1d4ed8}
+/* 입력칸 바로 아래 오류 */
+.field-err{display:block;color:#fda4af;font-size:13px;font-weight:700;margin:-6px 0 0;word-break:keep-all}
+html.light .field-err{color:#be123c}
+.auth-card2 label .field-err{margin:0}
+.auth-card2 [aria-invalid="true"]{border-color:#fb7185}
+/* 눈밭·달·별 장식 위에서 글자가 또렷하게: 왼쪽 메뉴 화면 뒤에 옅은 막 */
+.sbx-scr::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:rgba(5,8,22,.55)}

@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><script src="/js/lite.js?v=1"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>얼음땡 · 플록스랜드</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1030;font-family:system-ui,"Malgun Gothic",sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;gap:8px;padding:10px;pointer-events:none}
+.pill{background:#000a;border:1px solid #fff4;border-radius:12px;padding:6px 10px;font-weight:800;font-size:14px}
+#buffs{position:fixed;left:10px;top:58px;display:flex;gap:6px;pointer-events:none}
+.buff{background:#000a;border:1px solid #fff4;border-radius:10px;padding:4px 8px;font-size:13px;font-weight:800}
+#adm-btn{position:fixed;right:10px;top:58px;z-index:20;display:none;background:#7c3aed;color:#fff;border:1px solid #fff6;border-radius:12px;padding:7px 11px;font-weight:900;font-size:13px;cursor:pointer}
+#adm-panel{position:fixed;right:10px;top:98px;z-index:21;display:none;flex-direction:column;gap:6px;width:190px;background:#1e1b4bf2;border:1px solid #a78bfa;border-radius:14px;padding:10px;color:#fff}
+#adm-panel.open{display:flex}
+#adm-panel button{background:#334155;color:#fff;border:1px solid #fff4;border-radius:10px;padding:8px;font-weight:800;font-size:14px;cursor:pointer;text-align:left}
+#adm-panel button.on{background:#7c3aed}
+#adm-panel .ud{display:flex;gap:6px}#adm-panel .ud button{flex:1;text-align:center}
+#msg{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:#000b;padding:8px 14px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+#ijoy{position:fixed;left:18px;bottom:22px;width:130px;height:130px;border-radius:50%;background:#ffffff18;border:2px solid #fff4;touch-action:none}
+#iknob{position:absolute;left:45px;top:45px;width:40px;height:40px;border-radius:50%;background:#ffffffaa}
+#panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000b;overflow:auto;padding:10px;box-sizing:border-box}
+#panel.hide{display:none}
+#panel>div{background:#1b2250;border:1px solid #fff4;border-radius:20px;padding:18px 20px;display:grid;gap:12px;text-align:center;width:min(94vw,440px);box-sizing:border-box}
+#panel .row{display:grid;gap:6px}
+#panel .row small{opacity:.8;font-size:13px}
+#panel .ch{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+#panel .ch button{background:#2a3370;color:#fff;padding:8px 10px;font:700 14px system-ui;border-radius:10px;border:0}
+#panel .ch button.on{background:#38bdf8;color:#06203a}
+#panel button:disabled{opacity:.4}
+#panel .big{padding:12px 18px;border-radius:12px;border:0;background:#38bdf8;color:#06203a;font:800 16px system-ui}
+#panel .big.gh{background:#2a3370;color:#fff}
+#panel input{padding:10px;border-radius:10px;border:1px solid #fff5;background:#0b1030;color:#fff;font:700 18px system-ui;text-align:center;text-transform:uppercase;letter-spacing:3px;min-width:0}
+#panel .list{display:grid;gap:6px;text-align:left}
+#panel .who{display:flex;justify-content:space-between;background:#0b1030;border-radius:10px;padding:8px 10px;font-weight:700}
+.code{font-size:34px;font-weight:900;letter-spacing:6px;color:#facc15}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><span class="pill" id="time">60초</span><span class="pill" id="rnd">라운드 0/3</span><span class="pill" id="sc">0점</span></div>
+<div id="buffs"></div>
+<div id="msg"></div>
+<div id="ijoy"><div id="iknob"></div></div>
+<div id="panel"><div></div></div>
+<button id="adm-btn">🛠️ 관리자</button>
+<div id="adm-panel">
+  <button id="adm-noclip">🧱 노클립: 꺼짐</button>
+  <button id="adm-speed">⚡ 스피드 ×2.5: 꺼짐</button>
+  <button id="adm-fly">🕊️ 날기: 꺼짐</button>
+  <div class="ud" id="adm-ud" style="display:none"><button id="adm-up">▲ 위</button><button id="adm-down">▼ 아래</button></div>
+  <button id="adm-thaw">🔥 모두 녹이기</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/js/avatar-items.js?v=12"></script>
+<script src="/games/sbxlib.js?v=4"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const KEY = 'icetag', HALF = 22, FRIC = 2.4, SEND_POS = 80, SEND_ST = 125;
+  const DIFFS = {
+    easy: { name: '쉬움', bot: 3.4, thaw: 0.6, tag: 1.1 },
+    normal: { name: '보통', bot: 4.4, thaw: 1.0, tag: 1.15 },
+    hard: { name: '어려움', bot: 5.3, thaw: 1.5, tag: 1.2 }
+  };
+  const SPAWN = [[0, 12], [-16, -16], [16, -16], [16, 16], [-16, 16], [0, -16], [-16, 0], [16, 0]];
+  const BOT_NAMES = ['단비', '하준', '서연', '지호'];
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const randInt = n => Math.floor(Math.random() * n);
+  const SUPA = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; if (c && c.url && c.key) return c; } catch (e) { /* 다른 사이트에서 열림 */ } return null; })();
+
+  /* ---------- 맵 ---------- */
+  // walls: [x, z, w, d, h, kind]  kind: box(기본) | tree | crys
+  function forestWalls() {
+    const out = [];
+    for (let x = -16; x <= 16; x += 8) for (let z = -16; z <= 16; z += 8) {
+      const px = x + (((x * 13 + z * 7) % 5) - 2) * 0.6, pz = z + (((x * 5 + z * 11) % 5) - 2) * 0.6;
+      if (Math.abs(px) < 5 && Math.abs(pz) < 5) continue;
+      if (Math.abs(px - 8) < 4.5 && Math.abs(pz) < 4.5) continue;
+      if (SPAWN.some(s => Math.hypot(s[0] - px, s[1] - pz) < 3.5)) continue;
+      out.push([px, pz, 1.6, 1.6, 3.2, 'tree']);
+    }
+    return out;
+  }
+  const MAPS = {
+    town: {
+      name: '🏘️ 눈 마을', bg: '#bfe9ff', ground: '#eaf6ff', wall: '#9bb7d4', tree: '#2f855a',
+      walls: [[0, 0, 4, 4, 1.2], [-12, -10, 5, 3, 2.4], [12, -10, 5, 3, 2.4], [-12, 10, 5, 3, 2.4], [12, 10, 5, 3, 2.4],
+        [-5, -16, 1, 6, 1.1], [5, 16, 1, 6, 1.1], [0, -6, 6, 1, 1], [0, 6, 6, 1, 1]],
+      ice: [[-2, -16, 6, 4]], trees: [[-19, -8], [-19, 8], [19, -8], [19, 8], [-7, -20], [7, 20]], snow: [[-17, 0], [17, 0], [0, -20]]
+    },
+    forest: {
+      name: '🌲 얼음 숲', bg: '#cdeedd', ground: '#e3f5ea', wall: '#3f8a63', tree: '#2f855a',
+      walls: forestWalls(), ice: [[8, 0, 6, 6]], trees: [], snow: []
+    },
+    crystal: {
+      name: '🌌 크리스털', bg: '#1e1b4b', ground: '#c7d2fe', wall: '#a78bfa', tree: '#7c3aed',
+      walls: [[-7, -9, 8, 1, 2.4], [7, -9, 8, 1, 2.4], [-7, 9, 8, 1, 2.4], [7, 9, 8, 1, 2.4],
+        [-9, -7, 1, 8, 2.4], [-9, 7, 1, 8, 2.4], [9, -7, 1, 8, 2.4], [9, 7, 1, 8, 2.4],
+        [-4, -4, 1.2, 1.2, 2.2, 'crys'], [4, -4, 1.2, 1.2, 2.2, 'crys'], [-4, 4, 1.2, 1.2, 2.2, 'crys'], [4, 4, 1.2, 1.2, 2.2, 'crys']],
+      ice: [[0, 0, 8, 8]], trees: [], snow: []
+    },
+    ruins: {
+      name: '🏛️ 얼음 유적', bg: '#e0e7ff', ground: '#eef2ff', wall: '#94a3b8', tree: '#475569',
+      walls: [[0, -4, 8, 1, 1.4], [0, 4, 8, 1, 1.4], [-4, 0, 1, 6, 1.4], [4, 0, 1, 6, 1.4],
+        [-12, 0, 1.2, 1.2, 3.4, 'crys'], [12, 0, 1.2, 1.2, 3.4, 'crys'], [0, -12, 1.2, 1.2, 3.4, 'crys'], [-9, -9, 1.2, 1.2, 3.4, 'crys'], [9, 9, 1.2, 1.2, 3.4, 'crys'],
+        [-9, 9, 4, 1, 1.4], [9, -9, 4, 1, 1.4]],
+      ice: [[-12, -5, 4, 6], [12, 5, 4, 6], [0, 12, 8, 3]], trees: [], snow: [[-4, 14], [4, -14]]
+    },
+    lake: {
+      name: '🏞️ 얼음 호수', bg: '#dbeafe', ground: '#bfdbfe', wall: '#64748b', tree: '#166534',
+      walls: [[-6, -6, 2, 2, 1.6], [6, 6, 2, 2, 1.6], [6, -6, 2, 2, 1.6], [-6, 6, 2, 2, 1.6],
+        [-10, -10, 1.6, 1.6, 3.2, 'tree'], [10, 10, 1.6, 1.6, 3.2, 'tree'], [10, -10, 1.6, 1.6, 3.2, 'tree'], [-10, 10, 1.6, 1.6, 3.2, 'tree']],
+      ice: [[0, 0, 18, 18]], trees: [[-19, 0], [19, 0]], snow: []
+    },
+    /* 6번: 맵 3종 추가 */
+    peak: {
+      name: '⛰️ 눈산 정상', bg: '#e0f2fe', ground: '#f0f9ff', wall: '#7dd3fc', tree: '#0f766e',
+      walls: [[-8, -8, 6, 1, 1.8], [8, 8, 6, 1, 1.8], [-8, 8, 1, 6, 1.8], [8, -8, 1, 6, 1.8],
+        [0, 0, 3, 3, 2.6], [-14, 0, 2, 2, 2.2, 'crys'], [14, 0, 2, 2, 2.2, 'crys']],
+      ice: [[0, -14, 10, 4], [0, 14, 10, 4]], trees: [[-19, -10], [19, 10]], snow: [[-18, 0], [18, 0]]
+    },
+    palace: {
+      name: '🏰 얼음 궁전', bg: '#ede9fe', ground: '#f5f3ff', wall: '#a5b4fc', tree: '#4338ca',
+      walls: [[0, -10, 16, 1, 2], [0, 10, 16, 1, 2], [-8, 0, 1, 20, 2], [8, 0, 1, 20, 2],
+        [-4, -4, 2, 2, 2.8, 'crys'], [4, 4, 2, 2, 2.8, 'crys'], [-4, 4, 2, 2, 2.8, 'crys'], [4, -4, 2, 2, 2.8, 'crys']],
+      ice: [[-13, 0, 8, 6], [13, 0, 8, 6]], trees: [], snow: [[0, -17], [0, 17]]
+    },
+    xmas: {
+      name: '🎄 크리스마스 마을', bg: '#fee2e2', ground: '#f0fdf4', wall: '#b91c1c', tree: '#15803d',
+      walls: [[-10, -6, 5, 4, 1.6], [10, -6, 5, 4, 1.6], [-10, 6, 5, 4, 1.6], [10, 6, 5, 4, 1.6],
+        [0, 0, 2.4, 2.4, 2.4, 'tree'], [-19, 0, 1.6, 1.6, 3.6, 'tree'], [19, 0, 1.6, 1.6, 3.6, 'tree']],
+      ice: [[0, -14, 14, 4], [0, 14, 14, 4]], trees: [[-16, -16], [16, 16], [16, -16], [-16, 16]], snow: [[0, 0]]
+    }
+  };
+
+  /* ---------- 3D 장면 ---------- */
+  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#bfe9ff');
+  scene.fog = new THREE.Fog('#bfe9ff', 45, 95);
+  const cam = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#7aa6c8', 0.95));
+  const sun = new THREE.DirectionalLight('#fff7e6', 0.6); sun.position.set(10, 20, 10); scene.add(sun);
+  const groundM = new THREE.MeshLambertMaterial({ color: '#eaf6ff' });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2 + 6, HALF * 2 + 6), groundM);
+  ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  const rimM = new THREE.MeshLambertMaterial({ color: '#7dd3fc' });
+  [[0, -HALF - 1.5, HALF * 2 + 6, 1], [0, HALF + 1.5, HALF * 2 + 6, 1], [-HALF - 1.5, 0, 1, HALF * 2 + 6], [HALF + 1.5, 0, 1, HALF * 2 + 6]].forEach(([x, z, w, d]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.8, d), rimM); m.position.set(x, 0.4, z); scene.add(m);
+  });
+  const worldG = new THREE.Group(); scene.add(worldG);
+  const iceFloorM = new THREE.MeshLambertMaterial({ color: '#bae6fd', transparent: true, opacity: 0.7 });
+  const capM = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  const trunkM = new THREE.MeshLambertMaterial({ color: '#7c4a2d' });
+  const iceM = new THREE.MeshLambertMaterial({ color: '#a5f3fc', transparent: true, opacity: 0.5 });
+  const icicleM = new THREE.MeshLambertMaterial({ color: '#e0f7ff' });
+  const shieldM = new THREE.MeshLambertMaterial({ color: '#60a5fa', transparent: true, opacity: 0.22 });
+  const crownM = new THREE.MeshLambertMaterial({ color: '#facc15' });
+  const itemMats = { shield: new THREE.MeshLambertMaterial({ color: '#60a5fa', emissive: '#1e3a8a' }), boost: new THREE.MeshLambertMaterial({ color: '#facc15', emissive: '#713f12' }),
+    warm: new THREE.MeshLambertMaterial({ color: '#fb923c', emissive: '#7c2d12' }), storm: new THREE.MeshLambertMaterial({ color: '#bae6fd', emissive: '#0c4a6e' }) };
+  const ITEM_FX = { shield: ['#60a5fa', '🛡️ 방패! 3초 동안 안 얼어요'], boost: ['#facc15', '⚡ 부스트! 3초 동안 빨라요'], warm: ['#fb923c', '🔥 따뜻한 불꽃! 근처 친구를 녹였어요'], storm: ['#bae6fd', '❄️ 눈보라! 술래가 3초 동안 느려져요'] };
+  const wallMats = {};
+  const wallMat = c => wallMats[c] || (wallMats[c] = new THREE.MeshLambertMaterial({ color: c }));
+
+  let WALLS = [], ICE = [], curMap = null;
+  function addTree(x, z, h) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.2, 0.35), trunkM); t.position.set(x, 0.6, z); worldG.add(t);
+    const f = new THREE.Mesh(new THREE.ConeGeometry(1.2, h - 0.6, 7), wallMat(MAPS[curMap].tree)); f.position.set(x, 0.9 + (h - 0.6) / 2, z); worldG.add(f);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.7, 0.7, 7), capM); c.position.set(x, h - 0.1, z); worldG.add(c);
+  }
+  function addSnowman(x, z) {
+    [[0.5, 0.5], [0.38, 1.25], [0.28, 1.8]].forEach(([r, y]) => { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), capM); s.position.set(x, y, z); worldG.add(s); });
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.35, 6), new THREE.MeshLambertMaterial({ color: '#fb923c' }));
+    nose.rotation.x = Math.PI / 2; nose.position.set(x, 1.8, z + 0.3); worldG.add(nose);
+    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.3, 10), new THREE.MeshLambertMaterial({ color: '#1f2937' })); hat.position.set(x, 2.1, z); worldG.add(hat);
+  }
+  function buildMap(k) {
+    const M = MAPS[k]; curMap = k;
+    scene.background.set(M.bg); scene.fog.color.set(M.bg); groundM.color.set(M.ground);
+    while (worldG.children.length) worldG.remove(worldG.children[0]);
+    WALLS = []; ICE = [];
+    for (const [x, z, w, d, h, kind] of M.walls) {
+      WALLS.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
+      if (kind === 'tree') { addTree(x, z, h); continue; }
+      if (kind === 'crys') {
+        const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.8), wallMat(M.wall));
+        cr.scale.set(1, h / 1.6, 1); cr.position.set(x, h / 2, z); worldG.add(cr); continue;
+      }
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat(M.wall)); b.position.set(x, h / 2, z); worldG.add(b);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.14, d + 0.06), capM); cap.position.set(x, h + 0.07, z); worldG.add(cap);
+    }
+    for (const [x, z, w, d] of M.ice) {
+      ICE.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, d), iceFloorM); pl.rotation.x = -Math.PI / 2; pl.position.set(x, 0.03, z); worldG.add(pl);
+    }
+    for (const [x, z] of M.trees) addTree(x, z, 3.2);
+    for (const [x, z] of M.snow) addSnowman(x, z);
+  }
+  const onIce = e => ICE.some(o => e.x > o.x0 && e.x < o.x1 && e.z > o.z0 && e.z < o.z1);
+
+  // 눈 내리는 효과
+  const SNOW_N = 260, snowGeo = new THREE.BufferGeometry(), snowPos = new Float32Array(SNOW_N * 3);
+  for (let i = 0; i < SNOW_N; i++) { snowPos[i * 3] = rand(-HALF, HALF); snowPos[i * 3 + 1] = rand(0, 14); snowPos[i * 3 + 2] = rand(-HALF, HALF); }
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+  const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: '#ffffff', size: 0.14, transparent: true, opacity: 0.85 }));
+  scene.add(snow);
+
+  /* ---------- 캐릭터 · 아바타 ---------- */
+  function rigOf(ch) {
+    const u = ch.userData;
+    return {
+      front: 1, pants: '#334155',
+      head: { parent: ch, pos: [0, 1.9, 0], size: 0.6 },
+      body: { parent: ch, pos: [0, 1.15, 0], u: 0.8, hh: 0.45 / 0.8, dd: 0.2 / 0.8 },
+      hand: { parent: ch, pos: [0.58, 0.85, 0.1], u: 0.8 },
+      meshes: { skin: [u.head], torso: [u.body], frontIdx: 4, armsFull: u.arms, legs: u.legs }
+    };
+  }
+  function dressChar(ch, av) { if (!av || !window.SABLOX_AV) return; try { SABLOX_AV.apply(THREE, rigOf(ch), av); } catch (e) { /* 기본 모습 */ } }
+  function mkLabel(text) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+    const x = c.getContext('2d'); x.font = 'bold 36px system-ui, Malgun Gothic'; x.textAlign = 'center';
+    x.lineWidth = 7; x.strokeStyle = '#000c'; x.strokeText(text, 128, 44); x.fillStyle = '#fff'; x.fillText(text, 128, 44);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+    s.scale.set(2.2, 0.55, 1); s.position.y = 2.9; return s;
+  }
+  let players = {}, ROSTER = [], mySid = '', myName = '나', myAv = null;
+  const me = () => players[mySid];
+  function makeChar(p) {
+    const g = SBX.mkChar(SBX.hueOf(p.name), THREE);
+    g.scale.setScalar(0.9);
+    const ice = new THREE.Group();
+    const ib = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.6, 1.3), iceM); ib.position.y = 1.3; ice.add(ib);
+    [-0.45, 0, 0.45].forEach(x => { const c = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.5, 6), icicleM); c.position.set(x, 2.8, 0); ice.add(c); });
+    ice.visible = false; g.add(ice);
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(1.1, 14, 10), shieldM); sh.position.y = 1.1; sh.visible = false; g.add(sh);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.35, 5), crownM); crown.position.set(0, 2.45, 0); crown.visible = false; g.add(crown);
+    g.add(mkLabel(p.name));
+    if (p.av) dressChar(g, p.av);
+    scene.add(g);
+    p.g = g; p.ice = ice; p.shM = sh; p.crown = crown;
+    g.position.set(p.x, 0, p.z);
+  }
+  function addPlayer(sid, name, av, bot, slot) {
+    const sp = SPAWN[slot % SPAWN.length];
+    const p = { sid, name, av, bot: !!bot, x: sp[0], z: sp[1], px: sp[0], pz: sp[1], dispX: sp[0], dispZ: sp[1], vx: 0, vz: 0, r: 0.5, it: false, fz: false, pr: 0, sc: 0, sh: 0, bo: 0, sl: 0, spd: 0, tt: 0, tx: 0, tz: 0 };
+    players[sid] = p; makeChar(p); return p;
+  }
+  function removePlayer(sid) { const p = players[sid]; if (!p) return; if (p.g) scene.remove(p.g); delete players[sid]; }
+  function clearPlayers(keepMe) { for (const sid of Object.keys(players)) if (!(keepMe && sid === mySid)) removePlayer(sid); }
+
+  /* ---------- 효과 · 소리 ---------- */
+  const PARTS = [], partGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18), partMats = {};
+  const pmat = c => partMats[c] || (partMats[c] = new THREE.MeshLambertMaterial({ color: c }));
+  function burst(x, z, c, n) {
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(partGeo, pmat(c)); m.position.set(x, 1, z); scene.add(m);
+      PARTS.push({ m, vx: rand(-3, 3), vy: rand(2, 6), vz: rand(-3, 3), t: 0.8 });
+    }
+  }
+  function updParts(dt) {
+    for (let i = PARTS.length - 1; i >= 0; i--) {
+      const p = PARTS[i]; p.t -= dt; p.vy -= 12 * dt;
+      p.m.position.x += p.vx * dt; p.m.position.z += p.vz * dt; p.m.position.y = Math.max(0.1, p.m.position.y + p.vy * dt);
+      if (p.t <= 0) { scene.remove(p.m); PARTS.splice(i, 1); }
+    }
+  }
+  let ac = null;
+  function beep(f, d, type) {
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine'; o.frequency.value = f; g.gain.value = 0.07;
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d);
+      o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
+    } catch (e) { /* 소리 없이 진행 */ }
+  }
+
+  // 효과음 묶음 (짧은 음 여러 개를 순서대로)
+  function sfx(k) {
+    const seq = { freeze: [[520, 0.14, 'triangle'], [330, 0.26, 'triangle']], thaw: [[880, 0.1, 'sine'], [1320, 0.2, 'sine']],
+      it: [[220, 0.25, 'sawtooth']], announce: [[660, 0.09, 'square']] }[k] || [];
+    seq.forEach(([f, d, t], i) => setTimeout(() => beep(f, d, t), i * 110));
+  }
+
+  /* ---------- 상태 ---------- */
+  const R = { ph: 'menu', ro: 0, run: 0, t: 60, map: 'town', diff: 'normal', rounds: 3, sec: 60, itSid: '', items: [], mid: 0, mt: '', queue: [], awardedRun: -1 };
+  let rpl = null, recT0 = 0, lastRecT = 0, recInfoSent = false;  // rpl: 다시보기 재생 상태, rec*: 방장 기록 상태
+  let online = false, sb = null, ch = null, joinCode = '', lastPos = 0, lastSt = 0, nextTimer = null, itemSeq = 0, itemTimer = 3;
+  let myJoinT = 0, reconTries = 0, reconnT = null, leaving = false;
+  const ITM = {};
+  const K = {}, JOY = { x: 0, y: 0 };
+  const amHost = () => !online || ROSTER[0] === mySid;
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  /* 선생님 전용 관리자 패널 (로그인한 관리자만 보여요) */
+  const ADM = { on: false, noclip: false, speed: false, fly: false, up: false, down: false };
+  function ensureSb() { if (!sb && SUPA && window.supabase) sb = window.supabase.createClient(SUPA.url, SUPA.key, { realtime: { params: { eventsPerSecond: 30 } } }); return sb; }
+  function checkAdmin() {
+    const c = ensureSb(); if (!c) return;
+    c.rpc('is_admin').then(({ data, error }) => { if (!error && data === true) setupAdmin(); }, () => { /* 관리자가 아니면 아무것도 안 보여요 */ });
+  }
+  function thawAll() {
+    let n = 0;
+    for (const p of Object.values(players)) if (p.fz) { p.fz = false; p.pr = 0; n++; burst(p.dispX, p.dispZ, '#fde047', 10); }
+    announce(n ? '🔥 선생님이 얼음을 모두 녹였어요! (' + n + '명)' : '지금 얼어 있는 친구가 없어요');
+  }
+  function setupAdmin() {
+    ADM.on = true;
+    const b = $('adm-btn'), pn = $('adm-panel');
+    b.style.display = 'block';
+    b.onclick = () => pn.classList.toggle('open');
+    const tog = (id, key, label) => { const el = $(id); el.onclick = () => { ADM[key] = !ADM[key]; el.classList.toggle('on', ADM[key]); el.textContent = label + ': ' + (ADM[key] ? '켜짐' : '꺼짐'); if (key === 'fly') $('adm-ud').style.display = ADM.fly ? 'flex' : 'none'; }; };
+    tog('adm-noclip', 'noclip', '🧱 노클립');
+    tog('adm-speed', 'speed', '⚡ 스피드 ×2.5');
+    tog('adm-fly', 'fly', '🕊️ 날기');
+    const hold = (id, key) => { const el = $(id); const on = e => { e.preventDefault(); ADM[key] = true; }, off = () => { ADM[key] = false; }; el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off); };
+    hold('adm-up', 'up'); hold('adm-down', 'down');
+    $('adm-thaw').onclick = () => {
+      if (online && ch && !amHost()) { ch.send({ type: 'broadcast', event: 'adm', payload: { a: 'thaw' } }); announce('🔥 방장 화면에서 모두 녹이는 중…'); }
+      else thawAll();
+    };
+  }
+
+  let mt = 0;
+  function say(t, ms) { const m = $('msg'); m.textContent = t; m.style.opacity = 1; clearTimeout(mt); mt = setTimeout(() => { m.style.opacity = 0; }, ms || 1800); }
+  function announce(t) { R.mid++; R.mt = t; say(t); sfx('announce'); }
+
+  function push(e) {
+    for (const o of WALLS) {
+      const cx = Math.max(o.x0, Math.min(e.x, o.x1)), cz = Math.max(o.z0, Math.min(e.z, o.z1));
+      const dx = e.x - cx, dz = e.z - cz, d = Math.hypot(dx, dz);
+      if (d < e.r) {
+        if (d > 1e-6) { e.x += dx / d * (e.r - d); e.z += dz / d * (e.r - d); }
+        else e.x = o.x0 - e.r;
+      }
+    }
+    e.x = Math.max(-HALF, Math.min(HALF, e.x)); e.z = Math.max(-HALF, Math.min(HALF, e.z));
+  }
+  function aim(b, t, sp) { const dx = t.x - b.x, dz = t.z - b.z, d = Math.hypot(dx, dz); if (d > 0.01) { b.vx = dx / d * sp; b.vz = dz / d * sp; } }
+  function flee(b, t, sp) { const dx = b.x - t.x, dz = b.z - t.z, d = Math.hypot(dx, dz) || 1; b.vx = dx / d * sp; b.vz = dz / d * sp; }
+  function nearestOf(b, pred) { let best = null, bd = 1e9; for (const k in players) { const e = players[k]; if (e === b || !pred(e)) continue; const d = dist(b, e); if (d < bd) { bd = d; best = e; } } return best; }
+
+  /* ---------- 호스트 시뮬레이션 (혼자 하기 · 방장) ---------- */
+  function placeAll() {
+    ROSTER.forEach((sid, i) => {
+      const p = players[sid]; if (!p) return;
+      const s = SPAWN[i % SPAWN.length]; p.x = s[0]; p.z = s[1]; p.vx = p.vz = 0; p.fz = false; p.pr = 0;
+    });
+  }
+  function startRound() {
+    R.ro++; R.t = R.sec; R.ph = 'play';
+    R.itSid = R.queue[R.ro - 1] || ROSTER[0];
+    for (const k in players) players[k].it = k === R.itSid;
+    R.items = []; for (const id in ITM) { scene.remove(ITM[id]); delete ITM[id]; }
+    itemTimer = 3;
+    placeAll();
+    const itP = players[R.itSid];
+    announce((R.ro === 1 ? '🧊 1라운드 시작! ' : '🧊 ' + R.ro + '라운드 시작! ') + '술래는 ' + (itP ? itP.name : '?'));
+    sendSt(); updHud();
+  }
+  function endRound(msg, bonusSid, bonus) {
+    if (R.ph !== 'play') return;
+    R.ph = 'between';
+    if (bonusSid && players[bonusSid]) players[bonusSid].sc += bonus;
+    announce(msg); sendSt(); updHud();
+    clearTimeout(nextTimer);
+    nextTimer = setTimeout(() => {
+      if (!amHost()) return;
+      if (R.ro >= R.rounds) endGame(); else startRound();
+    }, 2400);
+  }
+  function endGame() {
+    R.ph = 'over';
+    sendSt(); recordFrame(performance.now());
+    const top = Object.values(players).sort((a, b) => b.sc - a.sc)[0];
+    SBX.recEnd({ run: R.run, summary: '🧊 ' + (top ? top.name : '') + ' 1위 · ' + ROSTER.length + '명' });
+    showResult();
+  }
+  function startGame() {
+    R.run++; R.ro = 0; R.mid = 0; R.mt = ''; recT0 = 0; recInfoSent = false;
+    for (const k in players) players[k].sc = 0;
+    const pool = ROSTER.slice();
+    R.queue = [];
+    for (let i = 0; i < R.rounds; i++) R.queue.push(i === 0 ? ROSTER[0] : pool[randInt(pool.length)]);
+    buildMap(R.map);
+    $('panel').classList.add('hide');
+    startRound();
+  }
+
+  function hostTick(dt) {
+    const all = Object.values(players);
+    let it = all.find(p => p.it);
+    if (!it) { const first = all.find(p => !p.bot) || all[0]; if (!first) return; first.it = true; it = first; R.itSid = first.sid; }
+    const D0 = DIFFS[R.diff];
+    for (const p of all) { p.sh = Math.max(0, p.sh - dt); p.bo = Math.max(0, p.bo - dt); p.sl = Math.max(0, p.sl - dt); }
+
+    // 봇 AI (혼자 하기 모드에서만 봇이 있음)
+    for (const b of all) {
+      if (!b.bot) continue;
+      b.vx = b.vz = 0;
+      if (b.fz) continue;
+      if (b.it) { const t = nearestOf(b, e => !e.fz); if (t) aim(b, t, D0.bot); }
+      else if (dist(b, it) < 7) flee(b, it, D0.bot + 0.8);
+      else {
+        const fz = nearestOf(b, e => e.fz && !e.it);
+        if (fz && dist(b, fz) < 16) aim(b, fz, D0.bot - 0.2);
+        else { b.tt -= dt; if (b.tt <= 0) { b.tx = rand(-HALF + 3, HALF - 3); b.tz = rand(-HALF + 3, HALF - 3); b.tt = 2 + Math.random() * 2; } aim(b, { x: b.tx, z: b.tz }, 3); }
+      }
+      const slowK = b.sl > 0 ? 0.5 : 1;
+      b.x += b.vx * dt * slowK; b.z += b.vz * dt * slowK; push(b);
+    }
+
+    // 아이템 생성 · 획득
+    itemTimer -= dt;
+    if (itemTimer <= 0 && R.items.length < 2) {
+      itemTimer = 7;
+      for (let k = 0; k < 30; k++) {
+        const x = rand(-HALF + 2, HALF - 2), z = rand(-HALF + 2, HALF - 2);
+        if (WALLS.some(o => x > o.x0 - 0.8 && x < o.x1 + 0.8 && z > o.z0 - 0.8 && z < o.z1 + 0.8)) continue;
+        const ITEM_TYPES = ['shield', 'boost', 'warm', 'storm'];
+        R.items.push({ id: ++itemSeq, type: ITEM_TYPES[Math.floor(Math.random() * ITEM_TYPES.length)], x, z }); break;
+      }
+    }
+    for (let i = R.items.length - 1; i >= 0; i--) {
+      const itm = R.items[i];
+      const who = all.find(p => !p.fz && dist(p, itm) < 1.0);
+      if (!who) continue;
+      if (itm.type === 'shield') who.sh = 3;
+      else if (itm.type === 'boost') who.bo = 3;
+      else if (itm.type === 'warm') { for (const e of all) if (e.fz && dist(e, itm) < 6) { e.fz = false; e.pr = 0; } }
+      else if (itm.type === 'storm') { const chaser = all.find(p => p.it); if (chaser && chaser !== who) chaser.sl = 3; }
+      burst(itm.x, itm.z, ITEM_FX[itm.type][0], 10);
+      announce(who.name + ' ' + ITEM_FX[itm.type][1]);
+      R.items.splice(i, 1);
+    }
+
+    // 얼리기
+    for (const e of all) {
+      if (e === it || e.fz || e.sh > 0) continue;
+      if (dist(e, it) < D0.tag) {
+        e.fz = true; e.pr = 0; it.sc += 5;
+        burst(e.x, e.z, '#a5f3fc', 12);
+        announce('❄️ ' + e.name + ' 얼었어요!');
+      }
+    }
+    // 녹이기
+    for (const f of all) {
+      if (!f.fz) continue;
+      let thawer = null;
+      for (const e of all) { if (e === f || e.fz || e.it) continue; if (dist(e, f) < 1.6) { thawer = e; break; } }
+      if (!thawer) { f.pr = 0; continue; }
+      f.pr += dt;
+      if (f.pr >= D0.thaw) {
+        f.fz = false; f.pr = 0; thawer.sc += 3;
+        burst(f.x, f.z, '#fde047', 10);
+        announce('🔥 ' + thawer.name + ' 이(가) ' + f.name + ' 을(를) 녹였어요!');
+      }
+    }
+    // 생존 점수
+    for (const p of all) if (!p.fz && !p.bot) p.sc += dt;
+    if (!all.some(e => e !== it && !e.fz)) { endRound('🏆 ' + it.name + ' 전원 얼림! +15점', it.sid, 15); return; }
+    R.t -= dt;
+    if (R.t <= 0) endRound('⏰ 시간 끝!');
+  }
+
+  /* ---------- 네트워크 (Supabase Realtime) ---------- */
+  function sendPos() {
+    const m = me(); if (!m || !ch) return;
+    ch.send({ type: 'broadcast', event: 'pos', payload: { s: mySid, x: +m.x.toFixed(2), z: +m.z.toFixed(2) } });
+  }
+  function sendSt() {
+    if (!online || !ch || !amHost()) return;
+    const pl = {};
+    for (const k in players) { const p = players[k]; pl[k] = [p.fz ? 1 : 0, +p.pr.toFixed(2), Math.floor(p.sc), +p.sh.toFixed(1), +p.bo.toFixed(1), p.it ? 1 : 0, +(p.sl || 0).toFixed(1)]; }
+    ch.send({ type: 'broadcast', event: 'st', payload: {
+      ph: R.ph, ro: R.ro, run: R.run, t: +R.t.toFixed(2), map: R.map, diff: R.diff, rounds: R.rounds, sec: R.sec,
+      it: R.itSid, roster: ROSTER, pl, items: R.items.map(i => [i.id, i.type, +i.x.toFixed(2), +i.z.toFixed(2)]), mid: R.mid, mt: R.mt
+    } });
+  }
+  /* ---------- 기록 · 다시보기 (방장 화면이 전체 위치를 가지고 있어서 방장이 저장해요) ---------- */
+  function recordFrame(now) {
+    if (typeof SBX === 'undefined' || SBX.isReplay) return;
+    if (!recT0) recT0 = now;
+    const pl = {};
+    for (const k in players) { const p = players[k]; pl[k] = [+p.x.toFixed(2), +p.z.toFixed(2), Math.floor(p.sc), p.fz ? 1 : 0, p.it ? 1 : 0]; }
+    const f = { run: R.run, ms: Math.round(now - recT0), ro: R.ro, ph: R.ph, t: +R.t.toFixed(1), it: R.itSid, pl, items: R.items.map(i => [i.id, i.type, +i.x.toFixed(2), +i.z.toFixed(2)]) };
+    if (!recInfoSent) {
+      recInfoSent = true;
+      const names = {}; for (const k in players) names[k] = { name: players[k].name, av: players[k].av || null };
+      f.info = { map: R.map, diff: R.diff, rounds: R.rounds, sec: R.sec, names };
+    }
+    SBX.rec(f);
+  }
+  function replayTick(now) {
+    const seq = rpl.seq, el = now - rpl.t0;
+    let i = 0; while (i < seq.length - 1 && seq[i + 1].ms <= el) i++;
+    const f = seq[i];
+    R.ro = f.ro; R.ph = f.ph; R.t = f.t; R.itSid = f.it;
+    for (const k in f.pl) { const p = players[k], v = f.pl[k]; if (!p) continue; p.x = v[0]; p.z = v[1]; p.sc = v[2]; p.fz = !!v[3]; p.it = !!v[4]; }
+    const keep = new Set();
+    for (const [id, type, x, z] of f.items) {
+      keep.add(id);
+      if (!ITM[id]) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), itemMats[type] || itemMats.shield); m.position.set(x, 1, z); scene.add(m); ITM[id] = m; }
+    }
+    for (const id in ITM) if (!keep.has(+id)) { scene.remove(ITM[id]); delete ITM[id]; }
+    if (!rpl.done && el >= seq[seq.length - 1].ms + 800) { rpl.done = true; R.ph = 'over'; showResult(); }
+  }
+  SBX.onReplay = function (r) {
+    const meta = (r && r.meta) || {};
+    const seq = ((r && r.frames) || []).filter(f => f && f.run === meta.run && typeof f.ms === 'number');
+    const first = seq.find(f => f.info); if (!first || !seq.length) return;
+    online = false; rpl = null;
+    $('panel').classList.add('hide');
+    clearPlayers(false);
+    buildMap(first.info.map);
+    Object.assign(R, { map: first.info.map, diff: first.info.diff, rounds: first.info.rounds, sec: first.info.sec, run: 0 });
+    const sids = Object.keys(first.info.names);
+    ROSTER = sids.slice();
+    sids.forEach((sid, i) => addPlayer(sid, first.info.names[sid].name, first.info.names[sid].av, false, i));
+    rpl = { seq, t0: performance.now(), done: false };
+  };
+  function onPos(p) {
+    if (!p || p.s === mySid) return;
+    const q = players[p.s]; if (q) { q.x = p.x; q.z = p.z; }
+  }
+  function onSt(s) {
+    if (!s || amHost()) return;
+    const prevRo = R.ro, prevPh = R.ph;
+    R.ph = s.ph; R.t = s.t; R.run = s.run; R.itSid = s.it;
+    R.map = s.map; R.diff = s.diff; R.rounds = s.rounds; R.sec = s.sec;
+    if (s.map !== curMap) buildMap(s.map);
+    if (Array.isArray(s.roster)) ROSTER = s.roster.slice();
+    if (s.ro !== prevRo && s.ph === 'play') {
+      const i = ROSTER.indexOf(mySid), sp = SPAWN[(i < 0 ? 0 : i) % SPAWN.length], m = me();
+      if (m) { m.x = sp[0]; m.z = sp[1]; m.vx = m.vz = 0; }
+    }
+    R.ro = s.ro;
+    for (const k in s.pl) {
+      const p = players[k]; const v = s.pl[k]; if (!p) continue;
+      p.fz = !!v[0]; p.pr = v[1]; p.sc = v[2]; p.sh = v[3]; p.bo = v[4]; p.it = !!v[5]; p.sl = v[6] || 0;
+    }
+    // 아이템 동기화
+    const keep = new Set();
+    for (const [id, type, x, z] of s.items) {
+      keep.add(id);
+      if (!ITM[id]) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), itemMats[type] || itemMats.shield); m.position.set(x, 1, z); scene.add(m); ITM[id] = m; }
+    }
+    for (const id in ITM) if (!keep.has(+id)) { scene.remove(ITM[id]); delete ITM[id]; }
+    if (s.mid !== R.mid) { R.mid = s.mid; R.mt = s.mt; say(s.mt); sfx('announce'); }
+    if (prevPh !== s.ph) {
+      if (s.ph === 'over') showResult();
+      else if (s.ph === 'play' || s.ph === 'between') $('panel').classList.add('hide');
+      else if (s.ph === 'lobby') showRoom();
+    }
+  }
+  function onSync() {
+    if (!ch) return;
+    const st = ch.presenceState();
+    const entries = Object.keys(st).map(sid => ({ sid, m: (st[sid] && st[sid][0]) || {} }));
+    entries.sort((a, b) => (a.m.t || 0) - (b.m.t || 0) || (a.sid < b.sid ? -1 : 1));
+    ROSTER = entries.map(e => e.sid);
+    const present = new Set(ROSTER);
+    for (const k of Object.keys(players)) if (!present.has(k) && k !== mySid) removePlayer(k);
+    entries.forEach((e, i) => { if (!players[e.sid] && e.sid !== mySid) addPlayer(e.sid, e.m.name || '친구', e.m.av || null, false, i); });
+    if (amHost() && R.ph === 'between') { clearTimeout(nextTimer); nextTimer = setTimeout(() => { if (R.ro >= R.rounds) endGame(); else startRound(); }, 1500); }
+    if (R.ph === 'lobby') showRoom();
+  }
+  function joinRoom(code) {
+    if (!SUPA || !window.supabase) return showMenu('온라인은 플랫폼 안에서 열면 쓸 수 있어요');
+    joinCode = code;
+    try { parent.postMessage({ type: 'sablox-room', room: code }, '*'); } catch (e) { /* 플랫폼 밖 */ }
+    sb = sb || window.supabase.createClient(SUPA.url, SUPA.key, { realtime: { params: { eventsPerSecond: 30 } } });
+    online = true; ROSTER = []; leaving = false; reconTries = 0; myJoinT = Date.now();
+    clearPlayers(true);
+    const m = me(); if (m) { m.sc = 0; m.fz = false; m.it = false; m.sh = 0; m.bo = 0; m.pr = 0; m.x = SPAWN[0][0]; m.z = SPAWN[0][1]; m.px = m.x; m.pz = m.z; m.dispX = m.x; m.dispZ = m.z; }
+    R.ph = 'lobby'; R.ro = 0; R.run = 0; R.mid = 0; R.mt = '';
+    connectRoom();
+    showRoom();
+  }
+  // 방 연결 (끊기면 같은 자리로 다시 붙어요. 입장 순서(t)는 그대로라 방장이 바뀌지 않아요)
+  function connectRoom() {
+    if (!sb || !joinCode) return;
+    try { if (ch) ch.unsubscribe(); } catch (e) { /* 무시 */ }
+    const c = sb.channel('icetag-' + joinCode, { config: { presence: { key: mySid }, broadcast: { self: false } } });
+    ch = c;
+    c.on('presence', { event: 'sync' }, onSync)
+      .on('broadcast', { event: 'pos' }, ({ payload }) => onPos(payload))
+      .on('broadcast', { event: 'st' }, ({ payload }) => onSt(payload))
+      .on('broadcast', { event: 'adm' }, ({ payload }) => { if (payload && payload.a === 'thaw' && amHost()) thawAll(); })
+      .subscribe(status => {
+        if (c !== ch) return; // 이전 연결의 알림은 무시
+        if (status === 'SUBSCRIBED') { reconTries = 0; try { c.track({ name: myName, av: myAv, t: myJoinT }); } catch (e) { /* 무시 */ } say('방에 연결됐어요'); }
+        else if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') && online && !leaving) scheduleReconnect();
+      });
+  }
+  function scheduleReconnect() {
+    clearTimeout(reconnT);
+    if (reconTries >= 6) { say('연결이 끊겨 방에서 나왔어요'); leaveRoom(); return; }
+    reconTries++;
+    say('연결이 끊겼어요. 다시 잇는 중... (' + reconTries + ')', 2400);
+    reconnT = setTimeout(() => { if (online && !leaving) connectRoom(); }, Math.min(8000, 1000 * reconTries));
+  }
+  // 방장 넘기기: 내 입장 순서를 맨 뒤로 보내면 다음 사람이 방장이 돼요
+  function passHost() {
+    if (!online || !amHost() || ROSTER.length < 2) return;
+    myJoinT = Date.now() + 1;
+    try { ch.track({ name: myName, av: myAv, t: myJoinT }); } catch (e) { /* 무시 */ }
+    say('👑 방장을 넘겼어요');
+  }
+  function leaveRoom() {
+    try { parent.postMessage({ type: 'sablox-room', room: '' }, '*'); } catch (e) { /* 플랫폼 밖 */ }
+    leaving = true; clearTimeout(reconnT);
+    try { if (ch) ch.unsubscribe(); } catch (e) { /* 무시 */ }
+    ch = null; online = false; ROSTER = [mySid];
+    clearPlayers(true);
+    R.ph = 'menu'; R.ro = 0; R.run = 0; R.items = [];
+    for (const id in ITM) { scene.remove(ITM[id]); delete ITM[id]; }
+    const m = me(); if (m) { m.it = false; m.fz = false; m.sc = 0; m.sh = 0; m.bo = 0; }
+    showMenu();
+  }
+
+  /* ---------- 내 캐릭터 조작 ---------- */
+  function localMove(dt) {
+    const m = me(); if (!m) return;
+    if (m.fz || R.ph === 'between' || R.ph === 'over' || R.ph === 'menu') {
+      m.vx *= Math.max(0, 1 - dt * 8); m.vz *= Math.max(0, 1 - dt * 8);
+    } else {
+      let ix = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0) + JOY.x;
+      let iz = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0) + JOY.y;
+      const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
+      const sp = (m.it ? 6.2 : 6.8) * (m.bo > 0 ? 1.6 : 1) * (m.sl > 0 ? 0.5 : 1) * (ADM.on && ADM.speed ? 2.5 : 1);
+      if (ICE.some(o => m.x > o.x0 && m.x < o.x1 && m.z > o.z0 && m.z < o.z1)) {
+        m.vx += (ix * sp - m.vx) * Math.min(1, dt * FRIC); m.vz += (iz * sp - m.vz) * Math.min(1, dt * FRIC);
+      } else { m.vx = ix * sp; m.vz = iz * sp; }
+    }
+    m.x += m.vx * dt; m.z += m.vz * dt;
+    if (ADM.on && ADM.noclip) { m.x = Math.max(-HALF, Math.min(HALF, m.x)); m.z = Math.max(-HALF, Math.min(HALF, m.z)); }
+    else push(m);
+    /* 날기: 위아래로 떠요 (Space 위 · Shift 아래) */
+    if (ADM.on && ADM.fly) {
+      const up = (K.Space || ADM.up ? 1 : 0) - (K.ShiftLeft || K.ShiftRight || ADM.down ? 1 : 0);
+      m.fy = Math.max(0, Math.min(8, (m.fy || 0) + up * dt * 6));
+    } else m.fy = Math.max(0, (m.fy || 0) - dt * 10);
+  }
+
+  /* ---------- 메뉴 · 대기실 · 결과 ---------- */
+  function row(label, key, opts, locked) {
+    return '<div class="row"><small>' + label + (locked ? ' (방장만 바꿀 수 있어요)' : '') + '</small><div class="ch">' + opts.map(o =>
+      '<button data-k="' + key + '" data-v="' + o.v + '" ' + (locked ? 'disabled' : '') + ' class="' + (String(R[key]) === String(o.v) ? 'on' : '') + '">' + o.t + '</button>').join('') + '</div></div>';
+  }
+  function settingsRows(locked) {
+    return row('맵', 'map', [{ v: 'town', t: MAPS.town.name }, { v: 'forest', t: MAPS.forest.name }, { v: 'crystal', t: MAPS.crystal.name }, { v: 'ruins', t: MAPS.ruins.name }, { v: 'lake', t: MAPS.lake.name }, { v: 'peak', t: MAPS.peak.name }, { v: 'palace', t: MAPS.palace.name }, { v: 'xmas', t: MAPS.xmas.name }], locked) +
+      row('난이도', 'diff', [{ v: 'easy', t: DIFFS.easy.name }, { v: 'normal', t: DIFFS.normal.name }, { v: 'hard', t: DIFFS.hard.name }], locked) +
+      row('라운드', 'rounds', [{ v: 1, t: '1판' }, { v: 3, t: '3판' }, { v: 5, t: '5판' }], locked) +
+      row('라운드 시간', 'sec', [{ v: 45, t: '45초' }, { v: 60, t: '60초' }, { v: 90, t: '90초' }], locked);
+  }
+  function refreshPanel() {
+    if (!online) { if (R.ph === 'over') showResult(); else showMenu(); }
+    else if (R.ph === 'over') showResult();
+    else showRoom();
+  }
+  function bindSettings(html) {
+    $('panel').innerHTML = '<div>' + html + '</div>';
+    $('panel').classList.remove('hide');
+    document.querySelectorAll('#panel [data-k]').forEach(b => b.onclick = () => {
+      if (b.disabled) return;
+      const k = b.dataset.k; R[k] = (k === 'rounds' || k === 'sec') ? Number(b.dataset.v) : b.dataset.v;
+      refreshPanel();
+    });
+  }
+  function showMenu(msg) {
+    if (!online) R.ph = 'menu';
+    const hasNet = !!SUPA;
+    bindSettings('<b style="font-size:24px">🧊 얼음땡</b>' +
+      '<span>술래에게 잡히면 얼어요. 친구가 곁에 잠깐 머물면 녹아요.<br>🛡️ 방패는 3초 동안 안 얼고, ⚡ 부스트는 3초 동안 빨라요.</span>' +
+      (msg ? '<span style="color:#fca5a5">' + msg + '</span>' : '') +
+      settingsRows(false) +
+      '<button id="go" class="big">혼자 하기 (컴퓨터 친구 4명)</button>' +
+      '<div class="row"><small>친구와 같이 하기</small>' +
+      '<button id="mk" class="big gh" ' + (hasNet ? '' : 'disabled') + '>🏠 방 만들기</button>' +
+      '<div style="display:flex;gap:6px"><input id="jc" maxlength="4" placeholder="코드 4자리" style="flex:1"><button id="jn" class="big gh" ' + (hasNet ? '' : 'disabled') + '>참가</button></div>' +
+      (hasNet ? '' : '<small>온라인은 플랫폼 안에서 열면 쓸 수 있어요</small>') + '</div>');
+    $('go').onclick = () => {
+      online = false; clearPlayers(true);
+      ROSTER = [mySid];
+      for (let i = 0; i < 4; i++) { const b = addPlayer('bot' + i, BOT_NAMES[i], null, true, i + 1); ROSTER.push(b.sid); }
+      R.ph = 'play';
+      startGame();
+    };
+    $('mk').onclick = () => joinRoom(genCode());
+    $('jn').onclick = () => {
+      const c = ($('jc').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+      if (c.length < 4) return say('코드 4자리를 입력해 주세요');
+      joinRoom(c);
+    };
+  }
+  function genCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 4; i++) s += a[randInt(a.length)]; return s; }
+  function showRoom() {
+    if (!online || R.ph === 'play' || R.ph === 'between') return;
+    const host = amHost();
+    const members = ROSTER.map((sid, i) => {
+      const p = players[sid]; const nm = p ? p.name : '친구';
+      return '<div class="who"><span>' + (i === 0 ? '👑 ' : '') + nm + (sid === mySid ? ' (나)' : '') + '</span><span style="opacity:.7">' + (i === 0 ? '방장' : '') + '</span></div>';
+    }).join('');
+    bindSettings('<b style="font-size:22px">🏠 대기실</b>' +
+      '<small>친구에게 이 코드를 알려 주세요</small><div class="code">' + joinCode + '</div>' +
+      '<div class="list">' + members + '</div>' +
+      settingsRows(!host) +
+      (host ? '<button id="go" class="big" ' + (ROSTER.length < 2 ? 'disabled' : '') + '>' + (ROSTER.length < 2 ? '친구가 들어오면 시작할 수 있어요' : '게임 시작') + '</button>' : '<span>방장이 시작할 때까지 기다려요</span>') +
+      (host && ROSTER.length > 1 ? '<button id="pass" class="big gh">👑 방장 넘기기</button>' : '') +
+      '<button id="lv" class="big gh">나가기</button>');
+    if ($('go')) $('go').onclick = () => { if (amHost() && ROSTER.length >= 2) startGame(); };
+    if ($('pass')) $('pass').onclick = passHost;
+    $('lv').onclick = leaveRoom;
+  }
+  function showResult() {
+    const list = Object.values(players).sort((a, b) => b.sc - a.sc);
+    const mine = me();
+    const rows = list.map((p, i) => '<div class="who"><span>' + (i + 1) + '. ' + p.name + (p.sid === mySid ? ' (나)' : '') + '</span><span>' + Math.floor(p.sc) + '점</span></div>').join('');
+    const reward = mine ? Math.max(0, Math.min(50, Math.floor(mine.sc / 5))) : 0;
+    if (!SBX.isReplay && R.awardedRun !== R.run) { R.awardedRun = R.run; if (reward > 0) SBX.award(reward); }
+    let btns;
+    if (SBX.isReplay) btns = '<span>다시보기가 끝났어요</span><button id="lv" class="big gh">닫기</button>';
+    else if (!online) btns = '<button id="go" class="big">다시 하기</button><button id="lv" class="big gh">메뉴로</button>';
+    else if (amHost()) btns = '<button id="go" class="big" ' + (ROSTER.length < 2 ? 'disabled' : '') + '>다시 하기</button><button id="lv" class="big gh">나가기</button>';
+    else btns = '<span>방장이 다시 시작할 때까지 기다려요</span><button id="lv" class="big gh">나가기</button>';
+    bindSettings('<b style="font-size:22px">🏁 얼음땡 끝!</b><div class="list">' + rows + '</div>' +
+      '<span>내 점수 ' + (mine ? Math.floor(mine.sc) : 0) + '점' + (reward ? ' · 루비 약 ♦ ' + reward + ' 지급 요청' : '') + '</span>' + btns);
+    if ($('go')) $('go').onclick = () => { if (!online) { R.ph = 'play'; startGame(); } else if (amHost() && ROSTER.length >= 2) startGame(); };
+    $('lv').onclick = () => { if (SBX.isReplay) $('panel').classList.add('hide'); else if (online) leaveRoom(); else showMenu(); };
+  }
+  let lastBuffs = '', lastHud = '';
+  function updHud() {
+    const m = me();
+    const hud = Math.max(0, Math.ceil(R.t)) + '|' + R.ro + '|' + R.rounds + '|' + (m ? Math.floor(m.sc) : 0);
+    if (hud !== lastHud) {
+      lastHud = hud;
+      $('time').textContent = Math.max(0, Math.ceil(R.t)) + '초';
+      $('rnd').textContent = '라운드 ' + Math.max(R.ro, 0) + '/' + R.rounds;
+      $('sc').textContent = (m ? Math.floor(m.sc) : 0) + '점';
+    }
+    let b = '';
+    if (m && m.sh > 0) b += '<span class="buff">🛡️ ' + Math.ceil(m.sh) + '초</span>';
+    if (m && m.bo > 0) b += '<span class="buff">⚡ ' + Math.ceil(m.bo) + '초</span>';
+    if (m && m.sl > 0) b += '<span class="buff">❄️ 눈보라 ' + Math.ceil(m.sl) + '초</span>';
+    if (b !== lastBuffs) { lastBuffs = b; $('buffs').innerHTML = b; }
+  }
+
+  /* ---------- 입력 ---------- */
+  addEventListener('keydown', e => { K[e.code] = 1; if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
+  addEventListener('keyup', e => { K[e.code] = 0; });
+  const jo = $('ijoy'), kn = $('iknob'); let jid = null;
+  function jmove(e) {
+    const r = jo.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy), m = 45;
+    if (d > m) { dx *= m / d; dy *= m / d; }
+    kn.style.left = 45 + dx + 'px'; kn.style.top = 45 + dy + 'px'; JOY.x = dx / m; JOY.y = dy / m;
+  }
+  jo.addEventListener('pointerdown', e => { jid = e.pointerId; jo.setPointerCapture(jid); jmove(e); e.preventDefault(); });
+  jo.addEventListener('pointermove', e => { if (e.pointerId === jid) jmove(e); });
+  const jend = e => { if (e.pointerId === jid) { jid = null; JOY.x = JOY.y = 0; kn.style.left = kn.style.top = '45px'; } };
+  jo.addEventListener('pointerup', jend); jo.addEventListener('pointercancel', jend);
+
+  /* ---------- 렌더 루프 ---------- */
+  function fit() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+  addEventListener('resize', fit); fit();
+  const tgt = new THREE.Vector3();
+  let last = performance.now(), shake = 0;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (R.ph === 'play' && amHost() && !rpl) hostTick(dt);
+    if (rpl) replayTick(now); else localMove(dt);
+    if (online && ch && now - lastPos > SEND_POS) { lastPos = now; sendPos(); }
+    if (online && ch && amHost() && now - lastSt > SEND_ST) { lastSt = now; sendSt(); }
+    if (online && amHost() && !rpl && (R.ph === 'play' || R.ph === 'between') && now - lastRecT > 200) { lastRecT = now; recordFrame(now); }
+    updParts(dt);
+    for (const k in players) {
+      const p = players[k]; if (!p.g) continue;
+      p.dispX += (p.x - p.dispX) * Math.min(1, dt * 14); p.dispZ += (p.z - p.dispZ) * Math.min(1, dt * 14);
+      const ddx = p.dispX - p.px, ddz = p.dispZ - p.pz, step = Math.hypot(ddx, ddz);
+      p.px = p.dispX; p.pz = p.dispZ;
+      p.spd = p.spd * 0.8 + (step / Math.max(dt, 1e-3)) * 0.2;
+      if (step > 0.0005) p.g.rotation.y = Math.atan2(ddx, ddz);
+      p.g.position.set(p.dispX, p.fy || 0, p.dispZ);
+      if (p.g.userData.walk) p.g.userData.walk(dt, p.spd);
+      // 얼음 · 술래 연출 (상태가 바뀔 때 한 번씩 효과음·파티클)
+      if (p._fz === undefined) { p._fz = p.fz; p._it = p.it; }
+      if (p.fz !== p._fz) {
+        p._fz = p.fz;
+        if (p.fz) { sfx('freeze'); burst(p.dispX, p.dispZ, '#bae6fd', 14); p.iceT = 0; if (p === me()) shake = Math.max(shake, 0.6); }
+        else { sfx('thaw'); burst(p.dispX, p.dispZ, '#fde68a', 12); }
+      }
+      if (p.it !== p._it) { p._it = p.it; if (p.it) { sfx('it'); burst(p.dispX, p.dispZ, '#f0abfc', 12); if (p === me()) shake = Math.max(shake, 0.3); } }
+      p.ice.visible = p.fz;
+      if (p.fz) { p.iceT = Math.min(1, (p.iceT || 0) + dt * 4); p.ice.scale.setScalar(1.25 - 0.25 * p.iceT); p.g.rotation.z = Math.sin(now * 0.02) * 0.05; }
+      else p.g.rotation.z = 0;
+      if (p.bo > 0 && p.spd > 2) { p.trailT = (p.trailT || 0) - dt; if (p.trailT <= 0) { p.trailT = 0.12; burst(p.dispX, p.dispZ, '#facc15', 1); } }
+      p.crown.visible = p.it && (R.ph === 'play' || R.ph === 'between');
+      if (p.crown.visible) p.crown.position.y = 2.45 + Math.sin(now * 0.008) * 0.08;
+      p.shM.visible = p.sh > 0;
+    }
+    for (const id in ITM) ITM[id].rotation.y += dt * 3;
+    snow.rotation.y += dt * 0.02;
+    const sp = snowGeo.attributes.position.array;
+    for (let i = 0; i < SNOW_N; i++) { sp[i * 3 + 1] -= dt * 1.2; if (sp[i * 3 + 1] < 0) sp[i * 3 + 1] = 14; }
+    snowGeo.attributes.position.needsUpdate = true;
+    const m = me();
+    if (m) {
+      tgt.set(m.dispX, 15, m.dispZ + 12);
+      cam.position.lerp(tgt, 0.12);
+      if (shake > 0) { shake = Math.max(0, shake - dt * 2); cam.position.x += rand(-1, 1) * shake * 0.6; cam.position.y += rand(-1, 1) * shake * 0.4; }
+      cam.lookAt(m.dispX, 0.8, m.dispZ);
+    }
+    updHud();
+    renderer.render(scene, cam);
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- 시작 (플랫폼 로비에서 열리면 내 계정 이름·아바타가 들어가요) ---------- */
+  SBX.start(KEY, (save, user) => {
+    myName = (user && user.name) ? String(user.name).slice(0, 8) : '나';
+    myAv = SBX.avatar || null;
+    mySid = 'p' + Math.random().toString(36).slice(2, 8);
+    Object.assign(R, { map: 'town', diff: 'normal', rounds: 3, sec: 60 });
+    buildMap('town');
+    const m = addPlayer(mySid, myName, myAv, false, 0);
+    ROSTER = [mySid];
+    void m;
+    showMenu();
+    checkAdmin();
+    requestAnimationFrame(frame);
+    // 초대 링크(?room=CODE)로 들어왔으면 바로 방에 참가
+    const jr = new URLSearchParams(location.search).get('room');
+    if (jr && SUPA) setTimeout(() => joinRoom(jr.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4)), 400);
+  });
+})();
+</script>
+</body>
+</html>

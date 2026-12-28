@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><script src="/js/lite.js?v=1"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>점프맵 플레이어</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1030;font-family:system-ui,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;pointer-events:none;gap:8px}
+#hud b{background:#0008;padding:6px 12px;border-radius:12px;font-size:16px}
+#hud button{pointer-events:auto;background:#0008;color:#fff;border:1px solid #fff5;border-radius:12px;padding:8px 12px;font:inherit;font-size:14px}
+#mjoy{position:fixed;left:18px;bottom:22px;width:130px;height:130px;border-radius:50%;background:#ffffff18;border:2px solid #fff4;touch-action:none}
+#knob{position:absolute;left:45px;top:45px;width:40px;height:40px;border-radius:50%;background:#ffffffaa}
+#jump{position:fixed;right:22px;bottom:34px;width:92px;height:92px;border-radius:50%;background:#6d5efccc;border:3px solid #fff7;font:700 18px system-ui;color:#fff}
+#end{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000a;text-align:center}
+#end div{background:#1b2250;border:1px solid #fff4;border-radius:20px;padding:22px 26px;display:grid;gap:12px}
+#end button{padding:10px 16px;border-radius:12px;border:0;background:#6d5efc;color:#fff;font:700 16px system-ui}
+#end button.g{background:transparent;border:1px solid #fff6}
+#msg{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:#000a;padding:8px 14px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><b id="time">0.0s</b><b id="title"></b><div style="display:flex;gap:6px"><button id="mute" aria-label="배경음 끄기" hidden>🔊</button><button id="restart">🔄</button><button id="exit">✖</button></div></div>
+<div id="msg"></div>
+<div id="mjoy"><div id="knob"></div></div>
+<button id="jump">JUMP</button>
+<div id="end"><div><b style="font-size:24px">🎉 도착!</b><span id="endt"></span><button id="again">다시 하기</button><button id="out" class="g">나가기</button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/js/avatar-items.js?v=12"></script>
+<script src="/games/sbxlib.js?v=4"></script>
+<script src="/js/sbx-admin.js?v=4"></script>
+<script>
+(function () {
+  'use strict';
+  const N = 14, CS = 2, OFF = N * CS / 2, STEP = 0.4, R = 0.35;
+  const PAL = ['#94a3b8', '#ef4444', '#f97316', '#facc15', '#22c55e', '#06b6d4', '#3b82f6', '#a855f7'];
+  const $ = id => document.getElementById(id);
+  const post = o => { try { parent.postMessage(o, '*'); } catch (e) { /* 무시 */ } };
+  const canvas = $('c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  const scene = new THREE.Scene(); scene.background = new THREE.Color('#7dd3fc'); scene.fog = new THREE.Fog('#7dd3fc', 30, 80);
+  const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
+  const hemi = new THREE.HemisphereLight('#ffffff', '#6b7fa8', 0.9); scene.add(hemi); const sun = new THREE.DirectionalLight('#ffffff', 0.7); sun.position.set(20, 40, 10); scene.add(sun);
+  function size() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  addEventListener('resize', size); size();
+
+  let cells = null, world = null, lavaMats = [], title = '', mode = 'play', plats = [], spinners = [], gt = 0, theme = 0, fx = null;
+  const me = SBX.mkChar(0.7, THREE); me.scale.setScalar(0.75); SBX.dress(THREE, me); scene.add(me);
+  const P = { x: 0, y: 0, z: 0, vy: 0, grounded: false, coyote: 0, yaw: 0, pitch: 0.45, face: 0 };
+  let respawn = { x: 0, y: 0, z: 0 }, startT = 0, done = false, running = false, lastCp = -1;
+  // 문·열쇠·말하는 친구·동작 블록
+  let vanish = new Map(), gone = new Set(), lastTp = -1, rainFx = null, music = 0;
+  let doorOpen = false, doors = [], keyObjs = [], got = 0, npcs = [], msgs = {}, prog = [], queue = [], qWait = 0, onButton = -1, speedT = 0, jumpT = 0, talking = -1, ivx = 0, ivz = 0;
+  function openDoors(msg) { if (doorOpen) return; doorOpen = true; doors.forEach(d => { d.visible = false; }); if (doors.length) toast(msg || '🚪 문이 열렸어요!'); }
+  function resetThings() { doorOpen = false; got = 0; doors.forEach(d => { d.visible = true; }); keyObjs.forEach(k => { k.got = false; k.mesh.visible = true; }); queue = []; qWait = 0; onButton = -1; speedT = jumpT = 0; talking = -1; }
+  function bubble(txt) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 96); g.fillStyle = '#111827'; g.font = '700 34px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 256, 48, 490);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); s.scale.set(5, 0.94, 1); s.renderOrder = 10; return s;
+  }
+  function runBlocks(dt) {
+    speedT = Math.max(0, speedT - dt); jumpT = Math.max(0, jumpT - dt); qWait -= dt;
+    while (queue.length && qWait <= 0) {
+      const b = queue.shift();
+      if (b.c === 'say') { toast('💬 ' + b.v); qWait = 0.8; }
+      else if (b.c === 'open') openDoors();
+      else if (b.c === 'jump') { jumpT = 8; toast('🦘 높이 점프 8초!'); }
+      else if (b.c === 'speed') { speedT = 8; toast('⚡ 빨리 달리기 8초!'); }
+      else if (b.c === 'wait') qWait = 1;
+      else if (b.c === 'home') { respawn = Object.assign({}, startPos()); lastCp = -1; reset(false); }
+    }
+  }
+
+  const cellAt = (x, z) => { const cx = Math.floor((x + OFF) / CS), cz = Math.floor((z + OFF) / CS); if (cx < 0 || cz < 0 || cx >= N || cz >= N) return null; return cells[cz * N + cx]; };
+  const DYN = { m: 1, n: 1, u: 1 };
+  const topOf = c => { if (!c || c[0] === '0' || DYN[c[0]] || gone.has(c)) return -Infinity; if (c[0] === 'l' || c[0] === 'w') return 0; const h = Math.max(1, c[1]); return c[0] === 'd' && !doorOpen ? h + 6 : h; };
+  const platTop = (x, z) => { let m = -Infinity; for (const p of plats) if (Math.abs(x - p.x) <= 1 && Math.abs(z - p.z) <= 1 && p.y > m) m = p.y; return m; };
+  const cornersTop = (x, z) => Math.max(topOf(cellAt(x - R, z - R)), topOf(cellAt(x + R, z - R)), topOf(cellAt(x - R, z + R)), topOf(cellAt(x + R, z + R)), platTop(x - R, z - R), platTop(x + R, z - R), platTop(x - R, z + R), platTop(x + R, z + R));
+
+  function build(map) {
+    if (world) { scene.remove(world); world.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+    world = new THREE.Group(); lavaMats = []; plats = []; spinners = []; gt = 0; cells = map.cells; let start = null; doors = []; keyObjs = []; npcs = []; msgs = map.msgs || {}; prog = Array.isArray(map.prog) ? map.prog.slice(0, 8) : [];
+    vanish = new Map(); gone = new Set(); lastTp = -1; music = [1, 2, 3].includes(map.music) ? map.music : 0; $('mute').hidden = !music;
+    const TER = ['#4d9e3f', '#e0c27a', '#8b93a3', '#bae6fd'].map(c => new THREE.MeshLambertMaterial({ color: c })); applyTheme(Number(map.theme) || 0); applySky(Number(map.sky) || 0, map.rain === 1);
+    const mats = PAL.map(c => new THREE.MeshLambertMaterial({ color: c }));
+    const pad = col => new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.35 });
+    if (theme === 3) mats.forEach(m => { m.emissive = m.color.clone(); m.emissiveIntensity = 0.4; });
+    const capMat = theme === 1 ? new THREE.MeshLambertMaterial({ color: '#ffffff' }) : theme === 2 ? new THREE.MeshLambertMaterial({ color: '#3f9b3f' }) : null;
+    const slabMat = new THREE.MeshLambertMaterial({ color: '#e2e8f0', emissive: theme === 3 ? '#38bdf8' : '#000000', emissiveIntensity: 0.5 });
+    cells.forEach((c, i) => {
+      const t = c[0]; if (t === '0') return; const x = i % N, z = (i / N) | 0, cx = x * CS + CS / 2 - OFF, cz = z * CS + CS / 2 - OFF;
+      if (DYN[t]) { const h0 = Math.max(1, c[1]); const sl = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.4, CS), slabMat); world.add(sl); plats.push({ kind: t, cx: cx, cz: cz, h: h0, x: cx, z: cz, y: h0, mesh: sl, ph: (i * 0.7) % 6.28 }); sl.position.set(cx, h0 - 0.2, cz); return; }
+      if (t === 'l') { const m = new THREE.MeshBasicMaterial({ color: '#ff5a1f' }); lavaMats.push(m); const g = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.2, CS), m); g.position.set(cx, -0.1, cz); world.add(g); return; }
+      if (t === 'w') { const bed = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.2, CS), new THREE.MeshLambertMaterial({ color: '#1e40af' })); bed.position.set(cx, -0.1, cz); world.add(bed); const wat = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.5, CS), new THREE.MeshLambertMaterial({ color: '#38bdf8', transparent: true, opacity: 0.55, depthWrite: false })); wat.position.set(cx, 0.25, cz); world.add(wat); return; }
+      const h = Math.max(1, c[1]);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(CS, h, CS), t === 'g' ? TER[c[2] % 4] : mats[c[2] % 8]); b.position.set(cx, h / 2, cz); world.add(b);
+      if (capMat && (t === 'b' || t === 'k' || t === 'r')) { const cp = new THREE.Mesh(new THREE.BoxGeometry(CS, 0.08, CS), capMat); cp.position.set(cx, h + 0.01, cz); world.add(cp); }
+      const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.set(cx, y, cz); world.add(m); return m; };
+      if (t === 'v') { b.material = new THREE.MeshLambertMaterial({ color: PAL[c[2] % 8], transparent: true, opacity: 0.75 }); vanish.set(c, { mesh: b, t: 0 }); }
+      if (t === 't') { add(new THREE.TorusGeometry(0.6, 0.12, 8, 20), pad(PAL[c[2] % 8]), h + 0.16).rotation.x = Math.PI / 2; }
+      if (t === 'S') { add(new THREE.BoxGeometry(CS * 0.8, 0.08, CS * 0.8), pad('#22d3ee'), h + 0.04); start = { x: cx, y: h, z: cz }; }
+      if (t === 'k') { const sm = new THREE.MeshLambertMaterial({ color: '#cbd5e1' }); for (let a = 0; a < 2; a++) for (let b2 = 0; b2 < 2; b2++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.7, 6), sm); sp.position.set(cx - 0.5 + a, h + 0.35, cz - 0.5 + b2); world.add(sp); } }
+      if (t === 'r') { add(new THREE.CylinderGeometry(0.12, 0.12, 1.5, 8), new THREE.MeshLambertMaterial({ color: '#fff' }), h + 0.75); const bar = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.22, 0.22), pad('#ef4444')); bar.position.set(cx, h + 0.8, cz); world.add(bar); spinners.push({ x: cx, z: cz, y: h, mesh: bar, ph: (i * 1.3) % 6.28, ang: 0 }); }
+      if (t === 'd') { const d = add(new THREE.BoxGeometry(CS, 6, CS * 0.98), new THREE.MeshLambertMaterial({ color: '#92400e' }), h + 3); doors.push(d); }
+      if (t === 'y') { const k = add(new THREE.TorusGeometry(0.35, 0.12, 8, 16), pad('#fde047'), h + 1); keyObjs.push({ x: cx, z: cz, y: h, mesh: k, got: false }); }
+      if (t === 'p') { add(new THREE.BoxGeometry(0.6, 0.9, 0.4), pad('#8b5cf6'), h + 0.45); add(new THREE.BoxGeometry(0.55, 0.55, 0.55), new THREE.MeshLambertMaterial({ color: '#fcd34d' }), h + 1.2); const s = bubble(String(msgs[i] || '안녕!').slice(0, 60)); s.position.set(cx, h + 2.3, cz); s.visible = false; world.add(s); npcs.push({ x: cx, z: cz, y: h, s }); }
+      if (t === 'a') { add(new THREE.CylinderGeometry(0.6, 0.7, 0.18, 16), pad('#fb7185'), h + 0.09); }
+      if (t === 's') { add(new THREE.CylinderGeometry(0.7, 0.7, 0.2, 14), pad('#4ade80'), h + 0.1); }
+      if (t === 'c') { add(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 6), new THREE.MeshLambertMaterial({ color: '#fff' }), h + 0.9); add(new THREE.BoxGeometry(0.8, 0.5, 0.05), pad('#f472b6'), h + 1.5).position.x = cx + 0.4; }
+      if (t === 'F') { add(new THREE.BoxGeometry(CS * 0.8, 0.08, CS * 0.8), pad('#fbbf24'), h + 0.04); add(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6), pad('#fbbf24'), h + 1.2); }
+    });
+    scene.add(world); start = start || { x: 0, y: 1, z: 0 }; respawn = Object.assign({}, start); reset(true);
+  }
+  function applyTheme(th) {
+    theme = th; if (fx) { scene.remove(fx); fx.geometry.dispose(); fx = null; }
+    const cfg = [['#7dd3fc', '#7dd3fc', '#ffffff', '#6b7fa8', 0.9], ['#d6ecff', '#d6ecff', '#ffffff', '#9fb8d6', 1.0], ['#9be7a6', '#86d18f', '#fff7d6', '#3a6b3a', 0.9], ['#070b25', '#070b25', '#8aa0ff', '#1a1f4a', 0.8]][th] || [];
+    scene.background = new THREE.Color(cfg[0]); scene.fog = new THREE.Fog(cfg[1], th === 3 ? 60 : 30, th === 3 ? 140 : 80);
+    hemi.color.set(cfg[2]); hemi.groundColor.set(cfg[3]); hemi.intensity = cfg[4];
+    if (th === 1 || th === 3) {
+      const n = th === 1 ? 260 : 220, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 60; pos[i * 3 + 1] = th === 1 ? Math.random() * 30 : 5 + Math.random() * 40; pos[i * 3 + 2] = (Math.random() - 0.5) * 60; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      fx = new THREE.Points(g, new THREE.PointsMaterial({ color: th === 1 ? '#ffffff' : '#cfe0ff', size: th === 1 ? 0.28 : 0.35, sizeAttenuation: true })); fx.userData.th = th; scene.add(fx);
+    }
+  }
+  function applySky(sky, rain) {
+    if (rainFx) { scene.remove(rainFx); rainFx.geometry.dispose(); rainFx = null; }
+    if (sky) { const col = sky === 1 ? '#fb923c' : '#0b1030'; scene.background = new THREE.Color(col); scene.fog.color.set(col); hemi.color.set(sky === 1 ? '#ffd9b0' : '#8aa0ff'); hemi.intensity = sky === 1 ? 0.85 : 0.7; }
+    sun.intensity = sky === 2 ? 0.3 : 0.7;
+    if (rain) {
+      const pos = new Float32Array(300 * 3); for (let i = 0; i < 300; i++) { pos[i * 3] = (Math.random() - 0.5) * 50; pos[i * 3 + 1] = Math.random() * 30; pos[i * 3 + 2] = (Math.random() - 0.5) * 50; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      rainFx = new THREE.Points(g, new THREE.PointsMaterial({ color: '#93c5fd', size: 0.18 })); scene.add(rainFx);
+    }
+  }
+  /* 배경음: 소리 파일 없이 짧은 가락을 반복해요 */
+  const TUNES = [null, { notes: [523, 659, 784, 659, 698, 880, 784, 659], ms: 220, wave: 'square' }, { notes: [392, 0, 494, 0, 587, 0, 494, 0], ms: 420, wave: 'sine' }, { notes: [330, 330, 392, 440, 0, 440, 392, 294], ms: 280, wave: 'triangle' }];
+  let ac = null, beat = 0, muted = false, tuneTimer = null;
+  function startMusic() {
+    clearInterval(tuneTimer); tuneTimer = null; const tune = TUNES[music]; if (!tune || muted) return;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = ac || new AC(); if (ac.state === 'suspended') ac.resume();
+    tuneTimer = setInterval(() => { const f = tune.notes[beat++ % tune.notes.length]; if (!f || document.hidden) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = tune.wave; o.frequency.value = f; g.gain.setValueAtTime(0.04, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + tune.ms / 1000); o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + tune.ms / 1000); }, tune.ms);
+  }
+  addEventListener('pointerdown', () => { if (!tuneTimer) startMusic(); });
+  addEventListener('keydown', () => { if (!tuneTimer) startMusic(); });
+  $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; startMusic(); };
+  function restoreBlocks() { gone.clear(); vanish.forEach(v => { v.t = 0; v.mesh.visible = true; v.mesh.material.opacity = 0.75; }); }
+  function reset(full) { restoreBlocks(); lastTp = -1; Object.assign(P, { x: respawn.x, y: respawn.y + 0.02, z: respawn.z, vy: 0, grounded: true }); ivx = ivz = 0; if (full) { resetThings(); startT = performance.now(); done = false; $('end').style.display = 'none'; } }
+  function toast(t) { const m = $('msg'); m.textContent = t; m.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => { m.style.opacity = 0; }, 1400); }
+
+  /* 입력 */
+  const keys = {}; let jmp = false, joy = { x: 0, y: 0 };
+  addEventListener('keydown', e => { keys[e.code] = 1; if (e.code === 'Space') { jmp = true; e.preventDefault(); } });
+  addEventListener('keyup', e => { keys[e.code] = 0; if (e.code === 'Space') jmp = false; });
+  const jb = $('jump'); jb.addEventListener('pointerdown', e => { e.preventDefault(); jmp = true; }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => jb.addEventListener(n, () => { jmp = false; }));
+  const jo = $('mjoy'), kn = $('knob'); let jid = null;
+  function jmove(e) { const r = jo.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy), m = 45; if (d > m) { dx *= m / d; dy *= m / d; } kn.style.left = 45 + dx + 'px'; kn.style.top = 45 + dy + 'px'; joy.x = dx / m; joy.y = dy / m; }
+  jo.addEventListener('pointerdown', e => { jid = e.pointerId; jo.setPointerCapture(jid); jmove(e); e.preventDefault(); });
+  jo.addEventListener('pointermove', e => { if (e.pointerId === jid) jmove(e); });
+  const jend = e => { if (e.pointerId === jid) { jid = null; joy.x = joy.y = 0; kn.style.left = kn.style.top = '45px'; } }; jo.addEventListener('pointerup', jend); jo.addEventListener('pointercancel', jend);
+  let camId = null, lx = 0, ly = 0;
+  canvas.addEventListener('pointerdown', e => { camId = e.pointerId; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(camId); });
+  canvas.addEventListener('pointermove', e => { if (e.pointerId !== camId) return; P.yaw -= (e.clientX - lx) * 0.006; P.pitch = Math.max(0.1, Math.min(1.2, P.pitch + (e.clientY - ly) * 0.004)); lx = e.clientX; ly = e.clientY; });
+  canvas.addEventListener('pointerup', () => { camId = null; }); canvas.addEventListener('pointercancel', () => { camId = null; });
+  $('restart').onclick = () => { respawn = Object.assign({}, startPos()); lastCp = -1; reset(true); };
+  const startPos = () => { for (let i = 0; i < cells.length; i++) if (cells[i][0] === 'S') { const x = i % N, z = (i / N) | 0; return { x: x * CS + CS / 2 - OFF, y: Math.max(1, cells[i][1]), z: z * CS + CS / 2 - OFF }; } return { x: 0, y: 1, z: 0 }; };
+  $('exit').onclick = $('out').onclick = () => post({ type: 'sablox-map-exit' });
+  $('again').onclick = () => $('restart').onclick();
+
+  /* 물리 */
+  function updatePlats(dt) {
+    gt += dt; let ride = null;
+    if (P.grounded) for (const p of plats) { if (Math.abs(P.x - p.x) <= 1 && Math.abs(P.z - p.z) <= 1 && Math.abs(P.y - p.y) < 0.08) { ride = p; break; } }
+    for (const p of plats) {
+      const ox = p.x, oz = p.z, w = Math.sin(gt * 0.9 + p.ph);
+      if (p.kind === 'm') p.x = p.cx + w * 3.2; else if (p.kind === 'n') p.z = p.cz + w * 3.2; else p.y = p.h + (w + 1) * 1.5;
+      p.mesh.position.set(p.x, p.y - 0.2, p.z);
+      if (p === ride) { P.x += p.x - ox; P.z += p.z - oz; P.y = p.y; }
+    }
+    for (const s of spinners) { s.ang += dt * 2.2; s.mesh.rotation.y = s.ang; }
+  }
+  function die(msg) { if (window.SBXA && SBXA.on && SBXA.god) { toast('🛡️ 무적: ' + msg); return; } toast(msg); reset(false); }
+  function step(dt) {
+    updatePlats(dt);
+    for (const s of spinners) { const a = s.ang, dx = Math.cos(a) * 1.8, dz = -Math.sin(a) * 1.8; const px = P.x - s.x, pz = P.z - s.z; const l2 = dx * dx + dz * dz; let u = Math.max(-1, Math.min(1, (px * dx + pz * dz) / l2)); const qx = px - u * dx, qz = pz - u * dz; if (qx * qx + qz * qz < 0.55 * 0.55 && P.y < s.y + 1.4 && P.y + 1.6 > s.y + 0.5) return die('💥 막대에 맞았어요'); }
+    let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y;
+    const m = Math.hypot(ix, iz); if (m > 1) { ix /= m; iz /= m; }
+    const AD = window.SBXA && SBXA.on ? SBXA : null;
+    const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = ix * cy + iz * sy, wz = -ix * sy + iz * cy, inWater = (cellAt(P.x, P.z) || [])[0] === 'w' && P.y < 0.5, sp = 7.5 * (AD ? AD.mult() : 1) * (speedT > 0 ? 1.6 : 1) * (inWater ? 0.5 : 1);
+    if (m > 0.05) P.face = Math.atan2(wx, wz); P.spd = m > 0.05 && P.grounded ? sp : 0;
+    const tryMove = (nx, nz) => { if ((AD && AD.noclip) || cornersTop(nx, nz) <= P.y + STEP) { P.x = nx; P.z = nz; } };
+    const under = cellAt(P.x, P.z), ice = under && under[0] === 'g' && under[2] % 4 === 3 && P.grounded; // 얼음은 미끄러워요
+    const grip = ice ? Math.min(1, dt * 2) : 1; ivx += (wx * sp - ivx) * grip; ivz += (wz * sp - ivz) * grip;
+    tryMove(P.x + ivx * dt, P.z); tryMove(P.x, P.z + ivz * dt);
+    const gh = cornersTop(P.x, P.z);
+    P.coyote = P.grounded || inWater ? 0.12 : P.coyote - dt;
+    if (jmp && P.coyote > 0) { P.vy = jumpT > 0 ? 16 : 11.5; P.grounded = false; P.coyote = 0; }
+    if (AD && AD.fly) { P.vy = AD.vy * 12; P.grounded = false; }
+    else P.vy -= 30 * dt;
+    const ny = P.y + P.vy * dt;
+    if (AD && AD.fly) { P.y = Math.max(0.0, ny); P.grounded = false; }
+    else if (P.vy <= 0 && ny <= gh + 0.001 && P.y >= gh - 0.1) { P.y = gh; P.vy = 0; P.grounded = true; } else { P.y = ny; P.grounded = false; }
+    const c = cellAt(P.x, P.z);
+    if (c) {
+      const top = topOf(c);
+      if (c[0] === 'l' && P.y < 0.6) return die('🔥 앗 뜨거!');
+      if (c[0] === 'k' && P.y < top + 0.6) return die('🔺 가시에 찔렸어요');
+      if (P.grounded && Math.abs(P.y - top) < 0.05) {
+        if (c[0] === 's') { P.vy = 20; P.grounded = false; }
+        if (c[0] === 'c') { const idx = cells.indexOf(c); if (idx !== lastCp) { lastCp = idx; const x = idx % N, z = (idx / N) | 0; respawn = { x: x * CS + CS / 2 - OFF, y: top, z: z * CS + CS / 2 - OFF }; toast('🚩 체크포인트!'); } }
+      }
+      if (c[0] === 'F' && P.y <= top + 0.4 && !done) finish();
+    }
+    const here = c && P.grounded ? cells.indexOf(c) : -1;
+    if (here >= 0 && c[0] === 't' && here !== lastTp) {
+      const to = cells.findIndex((o, k) => k !== here && o[0] === 't' && o[2] === c[2]);
+      if (to >= 0) { lastTp = to; Object.assign(P, { x: (to % N) * CS + CS / 2 - OFF, y: Math.max(1, cells[to][1]), z: ((to / N) | 0) * CS + CS / 2 - OFF, vy: 0 }); ivx = ivz = 0; toast('🌀 순간이동!'); }
+    } else if (here >= 0 && c[0] !== 't') lastTp = -1;
+    if (c && c[0] === 'v' && P.grounded && !gone.has(c)) { const v = vanish.get(c); if (v && !v.t) v.t = 0.001; }
+    vanish.forEach((v, cell) => {
+      if (!v.t) return; v.t += dt;
+      if (v.t < 0.7) v.mesh.material.opacity = 0.75 - v.t; else if (v.t < 3.7) { gone.add(cell); v.mesh.visible = false; } else { gone.delete(cell); v.t = 0; v.mesh.visible = true; v.mesh.material.opacity = 0.75; }
+    });
+    const bi = c && c[0] === 'a' && P.grounded ? cells.indexOf(c) : -1;
+    if (bi >= 0 && bi !== onButton && !queue.length) queue = prog.slice();
+    if (P.grounded) onButton = bi;
+    for (const k of keyObjs) {
+      k.mesh.rotation.y += dt * 3;
+      if (!k.got && Math.abs(P.x - k.x) < 0.9 && Math.abs(P.z - k.z) < 0.9 && Math.abs(P.y - k.y) < 1.5) { k.got = true; k.mesh.visible = false; got++; if (got === keyObjs.length) openDoors('🔑 열쇠를 다 모았어요! 문이 열렸어요'); else toast('🔑 열쇠 ' + got + '/' + keyObjs.length); }
+    }
+    for (const n of npcs) n.s.visible = Math.hypot(P.x - n.x, P.z - n.z) < 3.2 && Math.abs(P.y - n.y) < 2.5;
+    runBlocks(dt);
+    if (P.y < -14) { toast('🕳️ 떨어졌어요'); reset(false); }
+  }
+  function finish() { done = true; const ms = Math.round(performance.now() - startT); $('endt').textContent = (ms / 1000).toFixed(1) + '초'; $('end').style.display = 'flex'; post({ type: 'sablox-map-done', ms }); }
+
+  let last = performance.now();
+  function loop(now) {
+    requestAnimationFrame(loop); const dt = Math.min(0.033, (now - last) / 1000); last = now;
+    if (!running) return;
+    if (!done) { step(dt); $('time').textContent = ((now - startT) / 1000).toFixed(1) + 's'; }
+    if (me.userData.walk) me.userData.walk(dt, P.spd || 0);
+    me.position.set(P.x, P.y, P.z); me.rotation.y += (((P.face - me.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 12);
+    const d = 9, cx = P.x + Math.sin(P.yaw) * Math.cos(P.pitch) * d, cz = P.z + Math.cos(P.yaw) * Math.cos(P.pitch) * d, cyy = P.y + 1.2 + Math.sin(P.pitch) * d;
+    cam.position.set(cx, cyy, cz); cam.lookAt(P.x, P.y + 1, P.z);
+    const t = now / 300; lavaMats.forEach((m, i) => m.color.setHSL(0.04 + 0.02 * Math.sin(t + i), 1, 0.5));
+    if (fx) { fx.position.set(P.x, 0, P.z); if (fx.userData.th === 1) { const a = fx.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 3; if (y < 0) y += 30; a.setY(i, y); } a.needsUpdate = true; } }
+    if (rainFx) { rainFx.position.set(P.x, 0, P.z); const a = rainFx.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 18; if (y < 0) y += 30; a.setY(i, y); } a.needsUpdate = true; }
+    renderer.render(scene, cam);
+  }
+  requestAnimationFrame(loop);
+
+  addEventListener('message', e => {
+    const d = e.data || {}; if (d.type !== 'sablox-map-load' || !d.map || !Array.isArray(d.map.cells) || d.map.cells.length !== N * N) return;
+    if (d.avatar) SBX.setAvatar(d.avatar); title = d.title || ''; mode = d.mode || 'play'; $('title').textContent = (mode === 'test' ? '🧪 ' : '') + title + (d.map.from ? ' (원작 ' + String(d.map.from).slice(0, 16) + ')' : ''); P.yaw = 0.8; build(d.map); running = true;
+  });
+  // 관리자: 🛠️ 관리자 버튼을 처음부터 보여요 (기본은 빈 곳을 두 번 눌러야 나타나요)
+  addEventListener('message', e => { const d = e.data || {}; if (d.type === 'sablox-init' && d.user && d.user.isAdmin === true) setTimeout(() => { const b = document.getElementById('sbxa-btn'); if (b) b.style.display = 'block'; }, 80); });
+  window.__dbg = { P, get plats() { return plats; }, get gt() { return gt; }, step, build, get done() { return done; }, setKeys: k => Object.assign(keys, k), get respawn() { return respawn; }, tick: (n) => { for (let i = 0; i < n; i++) step(1 / 60); } , run: () => { running = true; } };
+  post({ type: 'sablox-map-ready' });
+})();
+</script>
+</body>
+</html>
