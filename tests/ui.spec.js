@@ -10,7 +10,7 @@ async function open(page, admin) {
   await page.route(/supabase\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: stubScript({ admin }) }));
   await page.route(/three\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: '' }));
   await page.route(/\/config\.js/, r => r.fulfill({ contentType: 'application/javascript', body: "window.SABLOX_CONFIG={url:'http://stub.local',key:'stub'};" }));
-  await page.addInitScript(() => { localStorage.setItem('sablox_tut_00000000-0000-0000-0000-000000000001', '1'); });
+  await page.addInitScript(() => { window.FL_IS_APP = window.FL_IS_APP !== false; localStorage.setItem('sablox_tut_00000000-0000-0000-0000-000000000001', '1'); });
   await page.goto(BASE + '/');
   await expect(page.locator('#sbx-home')).toBeVisible({ timeout: 15000 });
   return errors;
@@ -363,3 +363,22 @@ test('심사 대비: 게임 메뉴에서 게임을 신고할 수 있고 신고 �
   await expect.poll(() => page.evaluate(() => (window.__rpcCalls.find(c => c[0] === 'report_submit') || [])[1]?.p_ref)).toBe('game:chess');
   expect(errors).toEqual([]);
 });
+
+for (const [name, ua, open1, get] of [
+  ['안드로이드', 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Safari/537.36', /^intent:\/\/play\?game=\w+#Intent;scheme=floxland;package=com\.fluxland;/, /play\.google\.com/],
+  ['윈도우', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36', /^floxland:\/\/play\?game=\w+$/, /FloxLand-Play-Setup\.exe$/],
+]) {
+  test.describe('웹 ' + name, () => {
+    test.use({ userAgent: ua });
+    test('둘러보기는 되고, 플레이는 앱 안내가 뜬다', async ({ page }) => {
+      await page.addInitScript(() => { window.FL_IS_APP = false; });
+      const errors = await open(page, false);
+      await page.evaluate(() => window.SABLOX_CORE.launchKey(window.SABLOX_CORE.games()[0].key));
+      await page.locator('#gd-play').click();
+      await expect(page.locator('#fl-open')).toHaveAttribute('href', open1);
+      await expect(page.locator('#fl-get')).toHaveAttribute('href', get);
+      expect(await page.locator('#game-frame').getAttribute('src') || '').not.toContain('/games/');
+      expect(errors).toEqual([]);
+    });
+  });
+}

@@ -16,6 +16,16 @@ function pickURL() {
 }
 const URL = pickURL();
 
+// 웹의 '플레이' 버튼이 보내는 floxland://play?game=...&room=... 링크를 게임 주소로 바꿔요
+function deepLink(argv) {
+  const m = /^floxland:\/\/play\/?\?(.*)$/.exec(argv.find(x => x.startsWith('floxland:')) || '');
+  if (!m) return null;
+  const q = new URLSearchParams(m[1]), game = q.get('game') || '', room = q.get('room') || '';
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(game)) return null;
+  return `${URL}/?join=${game}` + (/^[A-Za-z0-9~_-]{1,64}$/.test(room) ? `&room=${room}` : '');
+}
+let mainWin = null;
+
 const offline = `data:text/html;charset=utf-8,${encodeURIComponent(
   '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0f1e;color:#fff;font-family:system-ui;text-align:center">' +
   '<div><h1>FloxLand</h1><p>인터넷에 연결할 수 없어요.<br>연결을 확인하면 자동으로 다시 시도해요.</p></div></body>'
@@ -29,7 +39,8 @@ function createWindow() {
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
-  win.loadURL(URL);
+  mainWin = win;
+  win.loadURL(deepLink(process.argv) || URL);
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (!url.startsWith(URL)) shell.openExternal(url);
     return { action: url.startsWith(URL) ? 'allow' : 'deny' };
@@ -45,5 +56,13 @@ function createWindow() {
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
-else app.whenReady().then(createWindow);
+else {
+  app.on('second-instance', (_e, argv) => {
+    if (!mainWin) return;
+    if (mainWin.isMinimized()) mainWin.restore();
+    mainWin.focus();
+    const to = deepLink(argv); if (to) mainWin.loadURL(to);
+  });
+  app.whenReady().then(() => { app.setAsDefaultProtocolClient('floxland'); createWindow(); });
+}
 app.on('window-all-closed', () => app.quit());

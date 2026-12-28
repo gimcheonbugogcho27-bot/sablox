@@ -828,6 +828,7 @@
   async function launch(g, room, replayId) {
     if (!g || !g.key) return;
     if (isGameLocked(g.key)) { toast('🔒 선생님이 잠근 게임이에요'); return; }
+    if (window.FLGate && window.FLGate.block(g, room || pendingRoom, !!(window.SABLOX_CONFIG && window.SABLOX_CONFIG.relay))) { nextFlags = null; pendingRoom = ''; return; }
     playFlags = nextFlags || {}; nextFlags = null;
     if (!playFlags.practice && !playFlags.spectate) countPlay(g.key);
     privRoom = (typeof room === 'string' && room.indexOf('PS-') === 0) ? room : '';

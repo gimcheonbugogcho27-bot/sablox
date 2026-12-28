@@ -1,19 +1,52 @@
 {
   "name": "sablox-desktop",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "FloxLand desktop app (loads the FloxLand website)",
   "main": "main.js",
   "author": "FloxLand",
   "license": "UNLICENSED",
   "private": true,
-  "scripts": { "start": "electron .", "dist": "electron-builder --win nsis --x64" },
-  "devDependencies": { "electron": "^31.0.0", "electron-builder": "^24.13.3" },
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
   "build": {
     "appId": "com.floxland.desktop",
     "productName": "FloxLand",
-    "files": ["main.js", "icon.png"],
-    "directories": { "output": "dist" },
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "icon.png" },
-    "nsis": { "artifactName": "FloxLand-Play-Setup.exe", "oneClick": false, "allowToChangeInstallationDirectory": true }
+    "files": [
+      "main.js",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "artifactName": "FloxLand-Play-Setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "protocols": [
+      {
+        "name": "FloxLand",
+        "schemes": [
+          "floxland"
+        ]
+      }
+    ]
   }
 }
