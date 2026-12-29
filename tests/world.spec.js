@@ -52,3 +52,15 @@ test('글자 파일은 압축해서 보낸다', async ({ request }) => {
   const r = await request.get(BASE + '/js/app.js', { headers: { 'accept-encoding': 'gzip, br' } });
   expect(r.headers()['content-encoding']).toMatch(/gzip|br/);
 });
+
+test('게임 배경 사진을 받아 브라우저에 저장하고, 다시 열면 내려받지 않는다', async ({ page }) => {
+  let requests = 0;
+  page.on('request', r => { if (r.url().includes('/img/bg/')) requests++; });
+  await page.goto(BASE + '/games/quiz.html', { waitUntil: 'domcontentloaded' });
+  await expect.poll(() => page.evaluate(() => window.__photoBg && window.__photoBg.loaded)).toContain('hall');
+  expect(await page.evaluate(async () => !!(await (await caches.open('bg-v1')).match('/img/bg/hall.jpg?v=1')))).toBe(true);
+  requests = 0;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect.poll(() => page.evaluate(() => window.__photoBg && window.__photoBg.loaded)).toContain('hall');
+  expect(requests).toBe(0);
+});
