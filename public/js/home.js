@@ -132,11 +132,6 @@
         '</footer>' +
       '</div>';
     document.body.appendChild(s);
-    // 언어 선택: 로비 푸터에도 드롭다운을 붙여요 (없으면 메인 로비에서 언어를 바꿀 수 없음)
-    const foot = s.querySelector('footer');
-    if (foot && window.I18N && typeof I18N.picker === 'function' && !document.querySelector('#sbx-home .sbx-lang')) {
-      const p = I18N.picker(); p.style.cssText += ';margin:10px auto 0;display:block'; foot.appendChild(p);
-    }
     renderHomeBody();
     return s;
   }

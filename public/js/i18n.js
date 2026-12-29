@@ -461,9 +461,9 @@
     if (IN_GAME) return;   // 게임 화면은 메인에서 고른 언어를 그대로 써요 (버튼을 가리지 않게)
     const st = document.createElement('style'); st.textContent = 'body:has(#game:not(.hidden)) .sbx-lang{display:none!important}'; document.head.appendChild(st);
     if (!document.querySelector('.sbx-lang')) {
-      const p = picker(); const foot = document.getElementById('site-footer');
-      if (foot) { p.style.cssText += ';margin:10px auto 0;display:block'; foot.appendChild(p); }   // 푸터 안: 카드 설명을 가리지 않음
-      else { p.style.cssText += ';position:fixed;bottom:22px;left:10px;z-index:9000'; document.body.appendChild(p); }
+      // 화면 맨 아래에 고정: 로비·메뉴 등 모든 화면에서 항상 보이게 (게임 화면에서는 위 규칙으로 숨김)
+      const p = picker(); p.style.cssText += ';position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:9000;box-shadow:0 2px 8px #0006';
+      document.body.appendChild(p);
     }
   }
   /* 게임 속 캔버스 글자와 알림창도 번역 */
