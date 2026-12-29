@@ -47,6 +47,7 @@
       const inner = box.firstElementChild;
       if (inner && friendsInnerStyle === null) friendsInnerStyle = inner.getAttribute('style') || '';
       if (inner) inner.setAttribute('style', 'background:transparent;border:0;padding:0;width:100%;max-width:none;max-height:none;min-height:calc(100vh - 60px);overflow:visible;display:grid;grid-auto-rows:max-content;align-content:start;gap:14px');
+      const title = inner && inner.querySelector('b'); if (title && title.textContent.trim() === '친구') title.style.visibility = 'hidden'; // 화면 제목과 겹쳐요
       scr.style.maxWidth = 'none';
       scr.style.minHeight = '100vh';
       if (close) close.style.display = 'none';
@@ -55,6 +56,7 @@
       box.setAttribute('style', friendsBoxStyle);
       const inner = box.firstElementChild;
       if (inner && friendsInnerStyle !== null) inner.setAttribute('style', friendsInnerStyle);
+      const title = inner && inner.querySelector('b'); if (title) title.style.visibility = '';
       scr.style.maxWidth = '';
       scr.style.minHeight = '';
       if (close) close.style.display = '';
@@ -65,7 +67,14 @@
     document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
   }
 
+  // 화면을 바꾸면 항상 맨 위에서 시작해요
   function go(key) {
+    show(key);
+    dockFloating();
+    window.scrollTo(0, 0);
+    document.querySelectorAll('.screen:not(.hidden)').forEach(s => { s.scrollTop = 0; });
+  }
+  function show(key) {
     if (key !== 'friends') placeFriendsBox(false);
     hideAllScreens();
     setActive(key);
@@ -93,6 +102,15 @@
     b.onclick = onclick; return b;
   }
 
+  // 카드 격자의 마지막 줄에 하나만 남지 않도록 열 수를 골라요
+  function balance(box) {
+    const n = box.children.length, width = Math.min(960, window.innerWidth - 134);
+    const max = Math.max(1, Math.floor((width + 14) / 214));
+    const cols = [3, 4, 2].find(c => c <= max && n % c !== 1) || Math.min(max, 2);
+    box.style.gridTemplateColumns = 'repeat(' + cols + ',minmax(0,1fr))';
+    const last = box.lastElementChild; if (last) last.style.gridColumn = cols > 1 && n % cols === 1 ? '1 / -1' : '';
+  }
+
   // 게임 화면: 왼쪽 메뉴의 🎮 게임 탭. 로비의 게임 목록(미리보기 이미지 포함)을 가운데에 옮겨 보여줘요
   let gamesOrigin = null;
   function buildGames() {
@@ -109,6 +127,9 @@
     if (!gl || !grid || !scr || !gamesOrigin) return;
     const open = !scr.classList.contains('hidden');
     if (open && gl.parentNode !== grid) grid.appendChild(gl);
+    // 게임 검색창도 게임 목록과 함께 옮겨요
+    const find = $('game-filter');
+    if (find && find.parentNode !== gl.parentNode) gl.parentNode.insertBefore(find, gl.parentNode === grid ? grid.firstChild : gl); // 한 번만 옮겨요
     if (!open && gl.parentNode === grid) gamesOrigin.parent.insertBefore(gl, gamesOrigin.next);
     // ▶ 이어하기 버튼은 게임 목록 바로 위에 함께 옮겨요
     const rs = $('btn-resume');
@@ -139,6 +160,7 @@
       if (orig.id && FEAT_SKIP.test(orig.id)) return;
       if (orig.id && (ELSEWHERE.has(orig.id) || ADMIN_TOOLS.some(t => t[0] === orig.id))) return; /* 다른 탭에 있는 기능은 빼요 */
       if (orig.style.display === 'none') return;
+      if (orig.id === 'btn-install' && $('sb-install')) return; /* 앱 설치 버튼은 하나만 */
       const title = (orig.textContent || '').replace(/\s+/g, ' ').trim();
       if (!title || seen.has(title)) return;
       seen.add(title); n++;
@@ -149,6 +171,7 @@
       box.appendChild(b);
     });
     if (!n) box.innerHTML = '<p class="sbx-sub" style="margin:0">표시할 기능이 아직 없어요. 잠시 뒤 다시 열어 주세요.</p>';
+    balance(box);
   }
 
   // 관리 탭: 선생님·관리자 도구 (기존 로비 버튼을 그대로 눌러요)
@@ -171,7 +194,7 @@
   function buildAdmin() {
     const s = document.createElement('section'); s.id = 'sbx-scr-admin'; s.className = 'screen sbx-scr hidden';
     s.style.cssText = 'max-width:none;display:flex;flex-direction:column;align-items:center;padding:28px 24px 48px 110px;box-sizing:border-box';
-    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">🛠️ 관리</h1><p class="sbx-sub">선생님과 관리자가 쓰는 도구예요.</p><div id="sbx-admin-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;text-align:left"></div><h2 class="sbx-h" style="font-size:22px;margin-top:30px">⚡ 등록된 명령</h2><p class="sbx-sub">자주 쓰는 명령을 등록해 두고 바로 실행해요.</p><div id="sbx-admin-cmd-add" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;text-align:left;margin-bottom:14px"><input id="sbx-cmd-label" maxlength="30" placeholder="이름 (예: 로비로 보내기)" style="padding:12px;border-radius:12px;border:1px solid #3b4a8a;background:rgba(255,255,255,.1);color:inherit;font:inherit"><input id="sbx-cmd-text" maxlength="120" placeholder="명령 (예: /lobby)" style="padding:12px;border-radius:12px;border:1px solid #3b4a8a;background:rgba(255,255,255,.1);color:inherit;font:inherit"><button id="sbx-cmd-add" type="button" style="padding:12px 18px;border-radius:12px;font-weight:800;cursor:pointer">＋ 추가</button></div><div id="sbx-admin-cmds" style="display:grid;gap:10px;text-align:left"></div><h2 class="sbx-h" style="font-size:22px;margin-top:30px">📜 관리자 작업 기록</h2><p class="sbx-sub">최근 관리 작업 100개까지 보여줘요.</p><button id="sbx-log-load" type="button" style="padding:12px 18px;border-radius:12px;font-weight:800;cursor:pointer;margin-bottom:12px">기록 불러오기</button><div id="sbx-admin-log" style="display:grid;gap:8px;text-align:left"></div></div>';
+    s.innerHTML = '<div style="width:min(960px,100%);text-align:center"><h1 class="sbx-h">🛠️ 관리</h1><p class="sbx-sub">선생님과 관리자가 쓰는 도구예요.</p><div id="sbx-admin-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;text-align:left"></div><h2 class="sbx-h" style="font-size:22px;margin-top:30px">⚡ 등록된 명령</h2><p class="sbx-sub">자주 쓰는 명령을 등록해 두고 바로 실행해요.</p><div id="sbx-admin-cmd-add" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;text-align:left;margin-bottom:14px"><input id="sbx-cmd-label" maxlength="30" placeholder="이름 (예: 로비로 보내기)" style="padding:12px;border-radius:12px;border:1px solid #6b7cc4;background:#0f1530;color:#fff;font:inherit"><input id="sbx-cmd-text" maxlength="120" placeholder="명령 (예: /lobby)" style="padding:12px;border-radius:12px;border:1px solid #6b7cc4;background:#0f1530;color:#fff;font:inherit"><button id="sbx-cmd-add" type="button" style="padding:12px 18px;border-radius:12px;font-weight:800;cursor:pointer">＋ 추가</button></div><div id="sbx-admin-cmds" style="display:grid;gap:10px;text-align:left"></div><h2 class="sbx-h" style="font-size:22px;margin-top:30px">📜 관리자 작업 기록</h2><p class="sbx-sub">최근 관리 작업 100개까지 보여줘요.</p><button id="sbx-log-load" type="button" style="padding:12px 18px;border-radius:12px;font-weight:800;cursor:pointer;margin-bottom:12px">기록 불러오기</button><div id="sbx-admin-log" style="display:grid;gap:8px;text-align:left"></div></div>';
     document.body.appendChild(s);
   }
   function renderAdmin() {
@@ -185,6 +208,7 @@
       box.appendChild(b);
     });
     if (!box.children.length) box.innerHTML = '<p class="sbx-sub" style="margin:0">선생님 또는 관리자 계정에서 쓸 수 있어요.</p>';
+    else balance(box);
   }
   // 등록된 명령: 목록 보기·추가·실행·삭제 (DB에 저장, 관리자만 사용)
   async function renderCmds() {
@@ -202,8 +226,8 @@
       const run = document.createElement('button'); run.type = 'button'; run.textContent = '▶ 실행';
       run.style.cssText = 'padding:10px 14px;border-radius:12px;font-weight:800;cursor:pointer';
       run.onclick = async () => { const ok = await c.ask('"' + row.command + '" 명령을 실행할까요?'); if (ok) await c.runAdminCmd(row.command); };
-      const del = document.createElement('button'); del.type = 'button'; del.textContent = '🗑';
-      del.style.cssText = 'padding:10px 14px;border-radius:12px;cursor:pointer';
+      const del = document.createElement('button'); del.type = 'button'; del.textContent = '🗑 삭제'; del.setAttribute('aria-label', '명령 삭제');
+      del.style.cssText = 'padding:10px 14px;border-radius:12px;cursor:pointer;background:#b91c1c;border:1px solid #fca5a5;color:#fff;font-weight:800;box-shadow:none';
       del.onclick = async () => { const ok = await c.ask('"' + row.label + '" 명령을 지울까요?'); if (!ok) return; const { error: e } = await sb.rpc('admin_cmd_delete', { p_id: row.id }); if (e) toast('지우지 못했어요'); renderCmds(); };
       const wrap = document.createElement('span'); wrap.style.cssText = 'display:flex;gap:8px';
       wrap.append(run, del);
@@ -289,12 +313,11 @@
       card('🔑 비밀번호 바꾸기', '', () => clickId('btn-pw')),
       card('📝 소개글', '', () => clickId('btn-bio')),
       card('📍 지역 · 국가 · 연령대 수정', '본인만 볼 수 있어요 (선택 입력)', openInfoForm),
-      card('🗑 탈퇴', '계정과 데이터를 모두 지워요 (되돌릴 수 없어요)', () => clickId('btn-withdraw'), true)
+      card('🗑 회원 탈퇴', '계정 삭제 · 계정과 데이터를 모두 지워요 (되돌릴 수 없어요)', () => clickId('btn-withdraw'), true)
     );
     ml.append(
       card('✨ 플록스랜드 PLUS', '', () => clickId('btn-plus')),
       card('🚩 신고', '버그 신고 또는 사용자 신고', openReportChooser),
-      card('🗑 계정 삭제', '탈퇴와 같아요', () => clickId('btn-withdraw'), true),
       card('🚪 로그아웃', '', () => clickId('btn-logout'), true)
     );
   }
@@ -358,8 +381,9 @@
       '#sbx-rail button .i{font-size:24px;line-height:1}' +
       '#sbx-rail button.on{background:#1e2a5a;color:#fff;border-color:#6366f1}' +
       '#sbx-rail button:hover{background:#16204a}' +
+      'body.sbx-on{padding-bottom:0}' +
       'body.sbx-on #lobby,body.sbx-on #avatar,body.sbx-on #gdetail,body.sbx-on .sbx-scr{padding-left:98px!important;box-sizing:border-box}' +
-      '.sbx-scr{position:relative;z-index:1;min-height:100vh;padding:28px 24px 48px 110px;box-sizing:border-box;color:#fff;max-width:960px}' +
+      '.sbx-scr{position:relative;z-index:1;min-height:100vh;padding:28px 24px 48px 110px;box-sizing:border-box;color:#fff;max-width:960px;margin-left:auto;margin-right:auto}' +
       '.sbx-h{font-size:28px;font-weight:900;margin:6px 0 8px}' +
       '.sbx-sub{opacity:.95;margin:0 0 22px;font-size:17px;line-height:1.5;color:#e2e8f0}' +
       '.sbx-list{display:grid;gap:14px}' +
@@ -376,6 +400,8 @@
       'html.light #sbx-scr-friends input{color:#111827;background:#ffffff;border-color:#94a3b8}' +
       'html.light #sbx-scr-friends .fr-face{color:#111827}' +
       '#sbx-scr-friends{font-size:17px;color:#fff}' +
+      'html:not(.light) #sbx-scr-friends>#friends-box>div{background:rgba(13,17,36,.88)!important;border-radius:18px;padding:16px!important}' +
+      'html:not(.light) #sbx-scr-friends input::placeholder,#sbx-cmd-label::placeholder,#sbx-cmd-text::placeholder{color:#cbd5e1}' +
       '#sbx-scr-friends b{font-size:19px!important;opacity:1!important;color:#fff}' +
       '#sbx-scr-friends input{font-size:17px;padding:14px 16px}' +
       '#sbx-scr-friends button{font-size:16px;padding:12px 18px}' +
@@ -383,6 +409,8 @@
       '#sbx-scr-friends .fr-item small{font-size:15px;max-width:92px;opacity:1}' +
       '#sbx-scr-friends .fr-face{width:72px;height:72px;font-size:36px}' +
       '#sbx-scr-friends .msg{font-size:16px}' +
+      '#sbx-games-grid .gtag{display:none}' +
+      '#sbx-games-grid #game-filter input{font-size:16px}' +
       '#sbx-games-grid .grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;width:100%}' +
       '#sbx-games-grid .game-card{width:auto;max-width:none;margin:0;position:relative;min-height:0}' +
       '#sbx-games-grid .game-card .thumb{min-height:120px;display:block}';
@@ -398,8 +426,11 @@
     });
     side.appendChild(rail);
     const logo = document.createElement('div'); logo.id = 'sbx-logo';
-    logo.style.cssText = 'margin-top:auto;display:flex;justify-content:center;padding:8px 0 4px';
+    logo.style.cssText = 'display:flex;justify-content:center;padding:8px 0 4px';
     logo.innerHTML = '<img src="/img/logo.svg" alt="FloxLand" width="52" height="52" style="display:block;width:52px;height:52px;object-fit:contain">';
+    const dock = document.createElement('div'); dock.id = 'sbx-dock';
+    dock.style.cssText = 'margin-top:auto;display:flex;flex-direction:column;gap:6px';
+    side.appendChild(dock);
     side.appendChild(logo);
     document.body.appendChild(side);
   }
@@ -412,14 +443,38 @@
     const on = !authOn && !gameOn;
     side.style.display = on ? '' : 'none';
     document.body.classList.toggle('sbx-on', on);
-    // 로비로 돌아갔는데 다른 메뉴가 켜진 상태로 남아 있으면 홈으로 표시
-    if (on && cur !== 'home' && $('lobby') && !$('lobby').classList.contains('hidden')) setActive('home');
+    // 보이는 화면과 메뉴의 선택 표시를 항상 맞춰요 (게임을 마치고 돌아올 때 등)
+    if (on) {
+      const shown = SCREENS.find(([id]) => $(id) && !$(id).classList.contains('hidden'));
+      if (shown && cur !== shown[1]) setActive(shown[1]);
+    }
+    dockFloating();
+  }
+  const SCREENS = [['sbx-home', 'home'], ['lobby', 'home'], ['sbx-scr-games', 'games'], ['sbx-scr-studio', 'studio'], ['sbx-scr-features', 'features'], ['sbx-scr-friends', 'friends'], ['avatar', 'avatar'], ['sbx-scr-chat', 'chat'], ['sbx-scr-admin', 'admin'], ['sbx-scr-account', 'account']];
+
+  // 화면 위에 떠 있던 언어 선택·공지 버튼은 왼쪽 메뉴 아래에 넣어서 내용을 가리지 않게 해요
+  const DOCK_CSS = {
+    lang: 'width:100%;min-width:0;background:#1b2452;color:#fff;border:1px solid #3b4a8a;border-radius:10px;padding:6px 2px;font:700 11px system-ui,sans-serif;cursor:pointer',
+    notice: 'width:100%;padding:8px 2px;border-radius:10px;border:1px solid #fbbf24;background:#111a33;color:#fde68a;font:800 13px system-ui,sans-serif;cursor:pointer'
+  };
+  const home = new WeakMap();
+  function dockFloating() {
+    const dock = $('sbx-dock'), side = $('sbx-side'); if (!dock || !side) return;
+    const on = side.style.display !== 'none';
+    let moved = false; try { moved = !!localStorage.getItem('sablox_notice_pos'); } catch (e) { /* 무시 */ }
+    [[document.querySelector('.sbx-lang'), 'lang', on], [$('admin-notice-btn'), 'notice', on && !moved]].forEach(([el, key, inSide]) => {
+      if (!el) return;
+      if (inSide && el.parentNode !== dock) { if (!home.has(el)) home.set(el, el.style.cssText); el.style.cssText = DOCK_CSS[key]; dock.appendChild(el); }
+      else if (!inSide && el.parentNode === dock) { el.style.cssText = home.get(el); document.body.appendChild(el); }
+    });
   }
 
   function init() {
     buildRail(); buildFriends(); buildChat(); buildAccount(); buildGames(); buildAdmin(); buildFeatures(); syncAdminRail();
     const box = $('friends-box'); if (box) friendsBoxStyle = box.getAttribute('style') || '';
     setInterval(() => { sync(); syncGames(); syncAdminRail(); }, 400); sync();
+    // 게임·로그인 화면을 드나들 때는 기다리지 않고 바로 메뉴를 맞춰요
+    ['auth', 'game'].forEach(id => { const el = $(id); if (el) new MutationObserver(sync).observe(el, { attributes: true, attributeFilter: ['class'] }); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

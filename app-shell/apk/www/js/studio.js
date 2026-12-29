@@ -97,8 +97,21 @@
     box.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => openEditor({ template: Number(b.dataset.tpl) }));
     const dr = box.querySelector('[data-draft]'); if (dr) dr.onclick = () => openEditor({ draft: true });
     const admin = C().isAdmin();
-    const [mine, pend, pub, clears] = await Promise.all([rpc('sg_mine'), admin ? rpc('sg_pending') : { data: [] }, admin ? rpc('sg_list') : { data: [] }, rpc('sg_badges')]);
+    // 연결이 끊기거나 오래 걸리면 "불러오는 중"에 멈추지 않고 알려 줘요
+    let res = null;
+    try {
+      res = await Promise.race([
+        Promise.all([rpc('sg_mine'), admin ? rpc('sg_pending') : { data: [] }, admin ? rpc('sg_list') : { data: [] }, rpc('sg_badges')]),
+        new Promise(r => setTimeout(() => r(null), 10000))
+      ]);
+    } catch (e) { res = null; }
     const L = $('sg-lists'); if (!L) return;
+    if (!res || res[0].error) {
+      L.innerHTML = '<p class="sbx-sub" style="margin:0">작품 목록을 불러오지 못했어요.</p>' + btn('data-retry="1"', '🔄 다시 불러오기');
+      L.querySelector('[data-retry]').onclick = () => render();
+      return;
+    }
+    const [mine, pend, pub, clears] = res;
     L.style.cssText = 'display:grid;gap:10px';
     L.innerHTML = (admin ? '<h3 style="margin:0">🔎 검토 대기 ' + list(pend.data).length + '개</h3>' + (list(pend.data).map(g => row(esc(g.title), '만든이 ' + esc(g.author_name) + ' · ' + esc(g.descr), btn('data-play="' + g.id + '"', '▶ 해 보기') + btn('data-ok="' + g.id + '"', '✅ 승인') + btn('data-no="' + g.id + '"', '↩ 반려'))).join('') || '<p class="sbx-sub">기다리는 게임이 없어요.</p>') +
         (list(pub.data).length ? '<h3 style="margin:0">🌍 공개 중인 게임</h3>' + list(pub.data).map(g => row(esc(g.title), '만든이 ' + esc(g.author_name) + ' · 플레이 ' + g.plays, btn('data-hide="' + g.id + '"', '⛔ 공개 중지'))).join('') : '') : '') +

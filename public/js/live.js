@@ -5,7 +5,8 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const lang = () => (window.I18N && window.I18N.lang) || 'ko';
-  const pick = o => (o && (o[lang()] || o.en || o.ko || Object.values(o)[0])) || '';
+  // 예전에 써 둔 소식의 옛 이름은 화면에서 새 이름으로 보여 줘요
+  const pick = o => String((o && (o[lang()] || o.en || o.ko || Object.values(o)[0])) || '').replace(/사블록스/g, '플록스랜드').replace(/sablox/gi, 'FloxLand');
   const TERMS_VER = 1, DEEP = (new URLSearchParams(location.search).get('game') || '').replace(/[^a-z0-9]/g, '');
   const IN = () => U().IN, BTN = () => U().BTN, GH = () => U().GH;
   let deepDone = false, installEv = null, newsCache = [];

@@ -37,7 +37,7 @@
   add('👗 패션쇼', '👗 Fashion Show', '👗 ファッションショー', '👗 Desfile de moda');
   add('🧊 얼음땡', '🧊 Ice Tag', '🧊 アイスタッグ', '🧊 Pilla hielo');
   add('주제에 맞게 코디하고 런웨이를 걸어요 (3D)', 'Style outfits to the theme and walk the runway (3D)', 'テーマに合わせてコーデして、ランウェイを歩こう (3D)', 'Combina looks según el tema y camina por la pasarela (3D)');
-  add('술래에게 잡히면 얼어요! 친구를 곁에 머물러 녹이고 3라운드 점수를 겨뤄요 (3D)', 'Get caught by the tagger and you freeze! Stay near friends to thaw them and compete over 3 rounds (3D)', '鬼につかまると凍ります！仲間のそばにいて溶かし、3ラウンドの点数を競おう (3D)', '¡Si te atrapa el pilla te congelas! Quédate cerca de tus amigos para descongelarlos y compite en 3 rondas (3D)');
+  add('술래에게 잡히면 얼어요! 친구 곁에 머물러 녹이고 3라운드 점수를 겨뤄요 (3D)', 'Get caught by the tagger and you freeze! Stay near friends to thaw them and compete over 3 rounds (3D)', '鬼につかまると凍ります！仲間のそばにいて溶かし、3ラウンドの点数を競おう (3D)', '¡Si te atrapa el pilla te congelas! Quédate cerca de tus amigos para descongelarlos y compite en 3 rondas (3D)');
   add('비밀번호 보기', 'Show password', 'パスワードを表示', 'Mostrar contraseña');
   add('비밀번호 숨기기', 'Hide password', 'パスワードを隠す', 'Ocultar contraseña');
   /* 설정·게임 조작 안내 (추가) */
@@ -47,7 +47,7 @@
   add('다시 연결됐어요', 'Back online', '再接続しました', 'Conexión restablecida');
   add('✏️ 닉네임', '✏️ Nickname', '✏️ ニックネーム', '✏️ Apodo');
   add('로그아웃할까요?', 'Log out?', 'ログアウトしますか？', '¿Cerrar sesión?');
-  add('닉네임은 한글·영문·숫자 2~16자로 써 주세요', 'Nicknames must be 2–16 letters or numbers', 'ニックネームは2〜16文字の文字・数字で入力してください', 'El apodo debe tener 2–16 letras o números');
+  add('닉네임은 한글·영문·숫자 2~16자로 써 주세요', 'Nicknames must be 2–16 Korean or English letters or numbers', 'ニックネームは2〜16文字の韓国語・英字・数字で入力してください', 'El apodo debe tener 2–16 letras coreanas o inglesas o números');
   add('닉네임을 바꾸지 못했어요', 'Couldn\'t change the nickname', 'ニックネームを変更できませんでした', 'No se pudo cambiar el apodo');
   add('✅ 닉네임을 바꿨어요', '✅ Nickname changed', '✅ ニックネームを変更しました', '✅ Apodo cambiado');
   add('인터넷 연결을 확인해 주세요.', 'Please check your internet connection.', 'インターネット接続を確認してください。', 'Revisa tu conexión a internet.');
@@ -90,7 +90,7 @@
   add('초록 칸에 바늘이 왔을 때 화면 탭', 'Tap the screen when the needle reaches the green zone', '針が緑のマスに来たら画面をタップ', 'Toca la pantalla cuando la aguja llegue a la zona verde');
   add('WASD 이동 · Space 점프', 'WASD move · Space jump', 'WASD移動 · Spaceでジャンプ', 'WASD mover · Espacio saltar');
   add('화면 버튼으로 이동·점프', 'Use the on-screen buttons to move and jump', '画面のボタンで移動・ジャンプ', 'Usa los botones de pantalla para moverte y saltar');
-  add('WASD/방향키로 이동 · 친구를 곁에 머물러 녹이기', 'WASD/arrows move · stay near friends to thaw them', 'WASD/矢印で移動 · 仲間のそばにいて溶かす', 'WASD/flechas mover · quédate cerca de tus amigos para descongelarlos');
+  add('WASD/방향키로 이동 · 친구 곁에 머물러 녹이기', 'WASD/arrows move · stay near friends to thaw them', 'WASD/矢印で移動 · 仲間のそばにいて溶かす', 'WASD/flechas mover · quédate cerca de tus amigos para descongelarlos');
   add('왼쪽 조이스틱으로 이동', 'Left joystick to move', '左ジョイスティックで移動', 'Joystick izquierdo para moverte');
   add('버튼과 클릭으로 아이템 고르기 · 런웨이에서 포즈·회전 버튼', 'Pick items with buttons and clicks · pose and turn buttons on the runway', 'ボタンとクリックでアイテムを選ぶ · ランウェイでポーズ・回転ボタン', 'Elige prendas con botones y clics · botones de pose y giro en la pasarela');
   add('화면 버튼으로 고르기', 'Pick with the on-screen buttons', '画面のボタンで選ぶ', 'Elige con los botones de pantalla');
@@ -126,7 +126,7 @@
   add('6자 이상', 'At least 6 characters', '6文字以上', 'Mínimo 6 caracteres');
   add('닉네임', 'Nickname', 'ニックネーム', 'Apodo');
   add('친구에게 보일 이름', 'Name shown to friends', '友達に見せる名前', 'Nombre que verán tus amigos');
-  add('한글·영문·숫자 2~16자', '2–16 letters or numbers', '2〜16文字の文字・数字', '2–16 letras o números');
+  add('한글·영문·숫자 2~16자', '2–16 Korean or English letters or numbers', '2〜16文字の韓国語・英字・数字', '2–16 letras coreanas o inglesas o números');
   add('이용약관', 'Terms of Service', '利用規約', 'Términos de uso');
   add('개인정보 처리방침', 'Privacy Policy', 'プライバシーポリシー', 'Política de privacidad');
   add('과', ' and ', 'と', ' y ');
@@ -171,7 +171,7 @@
   add('비밀번호 확인이 달라요.', 'Passwords do not match.', 'パスワード確認が一致しません。', 'Las contraseñas no coinciden.');
   add('비밀번호는 6자 이상이어야 해요.', 'Password must be at least 6 characters.', 'パスワードは6文字以上にしてください。', 'La contraseña debe tener al menos 6 caracteres.');
   add('아이디 또는 비밀번호가 맞지 않아요.', 'Wrong username or password.', 'IDまたはパスワードが違います。', 'Usuario o contraseña incorrectos.');
-  add('아이디는 한글·영문·숫자 2~16자로 입력하세요.', 'Username: 2–16 letters or numbers.', 'IDは2〜16文字の文字・数字で入力してください。', 'Usuario: 2–16 letras o números.');
+  add('아이디는 한글·영문·숫자 2~16자로 입력하세요.', 'Username: 2–16 Korean or English letters or numbers.', 'IDは2〜16文字の韓国語・英字・数字で入力してください。', 'Usuario: 2–16 letras coreanas o inglesas o números.');
   add('아이디를 확인하세요.', 'Check your username.', 'IDを確認してください。', 'Revisa tu usuario.');
   add('이용약관과 개인정보 처리방침에 동의해 주세요.', 'Please agree to the Terms and Privacy Policy.', '利用規約とプライバシーポリシーに同意してください。', 'Acepta los términos y la política de privacidad.');
   add('프로필을 불러오지 못했어요. 잠시 후 다시 시도하세요.', 'Could not load your profile. Try again soon.', 'プロフィールを読み込めませんでした。しばらくしてからもう一度お試しください。', 'No se pudo cargar tu perfil. Inténtalo de nuevo.');

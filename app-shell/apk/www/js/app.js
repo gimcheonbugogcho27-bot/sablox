@@ -11,27 +11,27 @@
     { key: 'quiz', title: '🧠 실시간 퀴즈 대결', desc: '선생님이 문제를 내고 학생들이 빠르게 맞혀요. 빨리 맞힐수록 점수가 높고, 정답을 맞히면 루비를 받아요' },
     { key: 'racing', title: '🏎️ 레이싱 카트', desc: '카트를 몰아 트랙을 도는 경주예요. 혼자 기록 도전 또는 방 코드로 최대 8명이 함께 달려요' },
     { key: 'treasure', title: '💎 보물찾기', desc: '넓은 맵에 숨은 보물을 제한 시간 안에 찾아요. 방 코드로 친구 최대 28명과 점수 겨루기, 순위별 별점' },
-    { key: 'speed', title: '키보드 질주 탈출 3D', desc: '키보드를 누르며 탈출하기' },
-    { key: 'egg', title: '알 지키기 대작전', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
-    { key: 'rivals', title: '아레나 3D', desc: '라운드형 3D 대결' },
-    { key: 'blockblast', title: '블록 팡 퍼즐', desc: '블록 퍼즐' },
-    { key: 'tower', title: '아무도 못 깨는 타워', desc: '10층 점프맵' },
-    { key: 'fisch', title: '바다 낚시왕', desc: '낚싯대를 던져 물고기를 잡고 팔아 성장하기 (3D)' },
-    { key: 'petride', title: '펫 타기 월드', desc: '알을 부화해 펫을 키우고 타고 날아요 (3D)' },
-    { key: 'forest99', title: '숲속 생존 캠프', desc: '모닥불을 지키며 숲에서 99번의 밤 버티기 (3D)' },
-    { key: 'feedthrow', title: '동물에게 먹이 던지기', desc: '먹이를 멀리 던져 동물을 모으고 돈 벌기 (3D)' },
-    { key: 'zombie', title: '좀비 아레나', desc: '웨이브마다 몰려오는 좀비와 보스를 막아내요 (3D)' },
-    { key: 'toh', title: '무지개 탑', desc: '매번 새로 생기는 탑을 시간 안에 꼭대기까지! (3D)' },
-    { key: 'mm2', title: '숨은 범인 찾기', desc: '술래·보안관·시민! 정체를 숨기고 끝까지 살아남기 (3D)' },
-    { key: 'doors', title: '100개의 문', desc: '방을 지나 100번째 문까지! 괴물이 오면 옷장에 숨어요 (3D)' },
-    { key: 'garden', title: '정원 가꾸기', desc: '씨앗을 심고 키워 수확해 팔고 밭을 넓혀요 (3D)' },
-    { key: 'poop', title: '똥 장사 타이쿤', desc: '하수구 친구들의 똥을 모아 팔고 슈퍼카를 사요 (3D)' },
+    { key: 'speed', title: '⌨️ 키보드 질주 탈출 3D', desc: '키보드를 누르며 탈출하기' },
+    { key: 'egg', title: '🥚 알 지키기 대작전', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
+    { key: 'rivals', title: '⚔️ 아레나 3D', desc: '라운드형 3D 대결' },
+    { key: 'blockblast', title: '🧱 블록 팡 퍼즐', desc: '블록 퍼즐' },
+    { key: 'tower', title: '🗼 아무도 못 깨는 타워', desc: '10층 점프맵' },
+    { key: 'fisch', title: '🎣 바다 낚시왕', desc: '낚싯대를 던져 물고기를 잡고 팔아 성장하기 (3D)' },
+    { key: 'petride', title: '🐾 펫 타기 월드', desc: '알을 부화해 펫을 키우고 타고 날아요 (3D)' },
+    { key: 'forest99', title: '🌲 숲속 생존 캠프', desc: '모닥불을 지키며 숲에서 99번의 밤 버티기 (3D)' },
+    { key: 'feedthrow', title: '🥕 동물에게 먹이 던지기', desc: '먹이를 멀리 던져 동물을 모으고 돈 벌기 (3D)' },
+    { key: 'zombie', title: '🧟 좀비 아레나', desc: '웨이브마다 몰려오는 좀비와 보스를 막아내요 (3D)' },
+    { key: 'toh', title: '🌈 무지개 탑', desc: '매번 새로 생기는 탑을 시간 안에 꼭대기까지! (3D)' },
+    { key: 'mm2', title: '🕵️ 숨은 범인 찾기', desc: '술래·보안관·시민! 정체를 숨기고 끝까지 살아남기 (3D)' },
+    { key: 'doors', title: '🚪 100개의 문', desc: '방을 지나 100번째 문까지! 괴물이 오면 옷장에 숨어요 (3D)' },
+    { key: 'garden', title: '🌱 정원 가꾸기', desc: '씨앗을 심고 키워 수확해 팔고 밭을 넓혀요 (3D)' },
+    { key: 'poop', title: '💩 똥 장사 타이쿤', desc: '하수구 친구들의 똥을 모아 팔고 슈퍼카를 사요 (3D)' },
     { key: 'fashion', title: '👗 패션쇼', desc: '주제에 맞게 코디하고 런웨이를 걸어요 (3D)' },
-    { key: 'icetag', title: '🧊 얼음땡', desc: '술래에게 잡히면 얼어요! 친구를 곁에 머물러 녹이고 3라운드 점수를 겨뤄요 (3D)' }
+    { key: 'icetag', title: '🧊 얼음땡', desc: '술래에게 잡히면 얼어요! 친구 곁에 머물러 녹이고 3라운드 점수를 겨뤄요 (3D)' }
   ];
   /* 게임 조작 도움말: k = PC 조작, t = 모바일(터치) 조작 */
   const GAME_HELP = {
-    snow: { k: '게임 안 안내를 따라 주세요', t: '화면 안내를 따라 주세요' },
+    snow: { k: '좌클릭(꾹) 눈 던지기 · 우클릭 빙결폭탄 · WASD 이동 · Shift 달리기 · Space 점프 · Ctrl 엄폐 · T 태블릿 화면', t: '화면에 나오는 버튼으로 이동하고 눈을 던져요' },
     speeddraw: { k: '1~7 숫자 키로 도구 바꾸기 · Z/Y 취소·다시 · 휠로 확대', t: '두 손가락으로 확대·이동 · 아래 도구 버튼 누르기' },
     speed: { k: '마우스 왼쪽 드래그로 이동 · 우클릭 드래그로 시점 · 대시·점프 버튼', t: '왼쪽 드래그로 이동 · 대시·점프 버튼' },
     egg: { k: 'WASD/방향키 이동 · Space 점프 · E 행동 · 마우스 드래그 시점 · 휠 확대', t: '왼쪽 화면 드래그로 이동 · 오른쪽 드래그로 시점 · 두 손가락 확대' },
@@ -49,7 +49,7 @@
     garden: { k: '밭을 클릭해 심기·수확 · E 행동', t: '밭을 탭해서 심기·수확' },
     poop: { k: 'E·Space 행동 · 초록 칸에 바늘이 왔을 때 클릭', t: '초록 칸에 바늘이 왔을 때 화면 탭' },
     mapplay: { k: 'WASD 이동 · Space 점프', t: '화면 버튼으로 이동·점프' },
-    icetag: { k: 'WASD/방향키로 이동 · 친구를 곁에 머물러 녹이기', t: '왼쪽 조이스틱으로 이동' },
+    icetag: { k: 'WASD/방향키로 이동 · 친구 곁에 머물러 녹이기', t: '왼쪽 조이스틱으로 이동' },
     fashion: { k: '버튼과 클릭으로 아이템 고르기 · 런웨이에서 포즈·회전 버튼', t: '화면 버튼으로 고르기' }
   };
   function openGameHelp() {
@@ -165,18 +165,28 @@
   }
 
   /* ---------- 내 정보 ---------- */
+  let sessionExpired = false, leavingAuth = false;
   async function loadMe() {
     /* 새로고침 직후 저장된 로그인 정보를 다시 확인하는 동안 일시적으로 실패할 수 있어요.
        저장된 로그인이 있으면 몇 번 더 확인하고, 없을 때만 로그인 화면으로 보내요. */
     let u = null;
+    let stored = null, rejected = false;
+    try { const { data } = await sb.auth.getSession(); stored = data && data.session; } catch (e) { /* 무시 */ }
+    const hadSession = !!stored;
     for (let i = 0; i < 4 && !u; i++) {
-      try { const { data, error } = await sb.auth.getUser(); if (!error && data && data.user) u = data.user; } catch (e) { /* 다시 시도 */ }
+      try {
+        const { data, error } = await sb.auth.getUser();
+        if (!error && data && data.user) u = data.user;
+        else if (error && (error.status === 401 || error.status === 403)) rejected = true;
+      } catch (e) { /* 다시 시도 */ }
       if (u) break;
-      let stored = null;
       try { const { data } = await sb.auth.getSession(); stored = data && data.session; } catch (e) { /* 무시 */ }
       if (!stored) break;
       await new Promise(r => setTimeout(r, 1000));
     }
+    // 서버가 거절한 것이 아니라 연결이 잠깐 안 되는 것이면, 저장된 로그인을 그대로 써요
+    if (!u && !rejected && stored && stored.user) u = stored.user;
+    sessionExpired = !u && hadSession;
     user = u || null;
     if (!user) return false;
     const [{ data: p }, { data: a }, { data: ow }, { data: adm }, { data: names }] = await Promise.all([
@@ -399,6 +409,8 @@
       card.className = 'game-card' + (gameLocks[g.key] ? ' locked' : ''); card.dataset.key = g.key;
       card.innerHTML = `<div class="thumb"><img alt="" loading="lazy"></div><b></b><small></small>`;
       const img = card.querySelector('img'); img.alt = g.title + ' 미리보기';
+      img.parentElement.style.background = gameGrad(g.key); // 그림이 오기 전에도 빈 상자로 보이지 않게
+      if (shown.indexOf(g) < 6) img.loading = 'eager';
       img.src = `/img/${g.key}.jpg?v=6`;
       img.onerror = () => { img.parentElement.classList.add('empty'); img.parentElement.style.background = gameGrad(g.key); img.remove(); };
       card.querySelector('b').textContent = g.title;
@@ -1198,13 +1210,17 @@
     box.querySelector('#gm-leave').onclick = () => { close(); leaveGame(); };
     box.querySelector('#gm-respawn').onclick = () => { close(); respawn(); toast('리스폰했어요'); };
     const list = box.querySelector('#gm-list'), count = box.querySelector('#gm-count');
-    if (!sb || !user) { count.textContent = '🟢 로그인하면 서버 사람을 볼 수 있어요'; return; }
+    const note = (text, retry) => {
+      list.innerHTML = '<div style="text-align:center;opacity:.8;padding:14px">' + text + '</div>';
+      if (retry) { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = '🔄 다시 불러오기'; b.style.cssText = 'display:block;margin:0 auto;padding:8px 14px'; b.onclick = () => { close(); openGameMenu(); }; list.appendChild(b); }
+    };
+    if (!sb || !user) { count.textContent = '🟢 로그인하면 서버 사람을 볼 수 있어요'; note('로그인한 뒤에 볼 수 있어요'); return; }
     let res;
     try {
       res = await Promise.race([sb.rpc('server_members'), new Promise(r => setTimeout(() => r({ data: null, error: 'timeout' }), 8000))]);
     } catch (err) { res = { data: null, error: err }; }
     const { data, error } = res || {};
-    if (error || !Array.isArray(data)) { count.textContent = '🟢 서버 사람을 불러오지 못했어요 (메뉴를 다시 열어 주세요)'; return; }
+    if (error || !Array.isArray(data)) { count.textContent = '🟢 서버 사람을 불러오지 못했어요'; note('잠시 후 다시 눌러 주세요', true); return; }
     count.textContent = '🟢 지금 서버에 있는 사람 ' + data.length + '명';
     const gname = k => { const g = GAMES.find(x => x.key === k); return g ? g.title : (k ? k : '로비'); };
     list.innerHTML = data.map(m => '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;margin:3px 0;background:#0f172a"><span>' + escRl(m.display_name || m.username) + '</span><span style="opacity:.8;font-size:12px">' + escRl(gname(m.game)) + '</span></div>').join('') || '<div style="text-align:center;opacity:.7;padding:10px">아무도 없어요</div>';
@@ -1410,7 +1426,7 @@
       + '<input id="an-in" maxlength="120" placeholder="모든 사용자 화면 상단에 보여요 (120자)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px">'
       + '<p id="an-m" style="margin:0;min-height:18px;font-size:13px;color:#fca5a5"></p>'
       + '<button id="an-go" style="padding:10px;border-radius:10px;border:0;background:#f59e0b;color:#111;font-weight:900;cursor:pointer">보내기</button>'
-      + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px"><button id="fx-abuse" style="padding:9px 4px;border-radius:10px;border:1px solid #f87171;background:none;color:#fecaca;font-weight:800;cursor:pointer;font-size:13px">⚔️ 관리자남용 시작</button><button id="fx-chaos" style="padding:9px 4px;border-radius:10px;border:1px solid #a78bfa;background:none;color:#ddd6fe;font-weight:800;cursor:pointer;font-size:13px">🌀 혼돈 퍼트리기</button><button id="fx-luck" style="padding:9px 4px;border-radius:10px;border:1px solid #34d399;background:none;color:#a7f3d0;font-weight:800;cursor:pointer;font-size:13px">🍀 EGG LUCK</button></div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px"><button id="fx-abuse" style="padding:9px 4px;border-radius:10px;border:1px solid #f87171;background:none;color:#fecaca;font-weight:800;cursor:pointer;font-size:13px">⚔️ 관리자 이벤트 시작</button><button id="fx-chaos" style="padding:9px 4px;border-radius:10px;border:1px solid #a78bfa;background:none;color:#ddd6fe;font-weight:800;cursor:pointer;font-size:13px">🌀 혼돈 퍼트리기</button><button id="fx-luck" style="padding:9px 4px;border-radius:10px;border:1px solid #34d399;background:none;color:#a7f3d0;font-weight:800;cursor:pointer;font-size:13px">🍀 행운의 알</button></div>'
       + '<button id="an-polltog" style="padding:10px;border-radius:10px;border:1px solid #fbbf24;background:none;color:#fde68a;font-weight:800;cursor:pointer">📊 투표 만들기</button>'
       + '<div id="an-poll" style="display:none;gap:8px;flex-direction:column;border-top:1px solid #3a4270;padding-top:10px">'
       + '<input id="pl-q" maxlength="80" placeholder="투표 질문 (80자)" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0;background:#0f172a;color:#fff;font-size:15px">'
@@ -1595,7 +1611,7 @@
       chatBanner({ name: p.name, img: p.img, av: p.av, adm: p.adm, text: p.text });
       if (p.kind === 'chaos') auroraOn(40 * 60000);
     } else if (p.kind === 'luck') {
-      chatBanner({ name: '🍀 EGG LUCK', av: null, img: null, adm: false, text: p.label + ' (' + p.minutes + '분)' });
+      chatBanner({ name: '🍀 행운의 알', av: null, img: null, adm: false, text: p.label + ' (' + p.minutes + '분)' });
       const fr = document.getElementById('game-frame');
       if (curGame === 'egg' && fr && fr.contentWindow) fr.contentWindow.postMessage({ type: 'sablox-luck', until: p.until, buff: p.buff, label: p.label }, '*');
     }
@@ -1925,13 +1941,13 @@
     if (cmd === 'reset') { return runAdminCmd('/kick ' + arg, m, done); }
     if (cmd === 'event') {
       const [kind, sub] = arg.split(/\s+/);
-      if (kind === 'abuse') { sendFx('abuse', { text: '이가 ADMIN ABUSE를 시작했습니다' }); m.textContent = '⚔️ 관리자남용 이벤트를 보냈어요'; return true; }
+      if (kind === 'abuse') { sendFx('abuse', { text: '이가 ADMIN ABUSE를 시작했습니다' }); m.textContent = '⚔️ 관리자 이벤트를 보냈어요'; return true; }
       if (kind === 'chaos') { sendFx('chaos', { text: '이가 하늘에 혼돈을 퍼트리고 있습니다' }); m.textContent = '🌀 혼돈 이벤트를 보냈어요'; return true; }
       if (kind === 'luck') {
         const b = LUCK_BUFFS.find(x => x.id === (sub || 'both'));
         if (!b) { m.textContent = '사용법: /event luck hatch | rare | both'; return false; }
         sendFx('luck', { buff: b.id, label: b.label, minutes: 5, until: Date.now() + 5 * 60000 });
-        m.textContent = '🍀 EGG LUCK (' + b.label + ')을 보냈어요'; return true;
+        m.textContent = '🍀 행운의 알 (' + b.label + ')을 보냈어요'; return true;
       }
       m.textContent = '사용법: /event abuse | chaos | luck [hatch|rare|both]'; return false;
     }
@@ -2273,7 +2289,7 @@
     };
   }
   async function start() {
-    if (!(await loadMe())) return showAuth('login');
+    if (!(await loadMe())) { showAuth('login'); if (sessionExpired) msg('lg-msg', '세션이 만료되었습니다. 다시 로그인해 주세요.'); return; }
     if (!profile) { showAuth('login'); return msg('lg-msg', '프로필을 불러오지 못했어요. 잠시 후 다시 시도하세요.'); }
     await enterLobby();
     sdStart();
@@ -2963,8 +2979,8 @@
     window.sbxWithdraw = async () => {
       if (!user || !sb) return;
       if (!confirm('정말 탈퇴할까요?\n계정, 게임 기록, 친구, 내가 만든 퀴즈·맵, 채팅 기록이 모두 지워지고 되돌릴 수 없어요.')) return;
-      const word = prompt('탈퇴하려면 아래 칸에 "탈퇴"라고 적어 주세요.');
-      if (word !== '탈퇴') return toast('탈퇴를 취소했어요');
+      const word = prompt('탈퇴하려면 아래 칸에 "탈퇴"라고 적어 주세요. (또는 영어로 DELETE)');
+      if (!['탈퇴', 'DELETE'].includes(String(word || '').trim().toUpperCase())) return toast('탈퇴를 취소했어요');
       await wipeArtFiles(user.id); // 그림 파일은 계정이 있을 때만 지울 수 있어요
       const { error } = await sb.rpc('acct_self_delete');
       if (error) return toast(/admin/.test(error.message || '') ? '관리자 계정은 여기서 탈퇴할 수 없어요. 다른 관리자에게 요청해 주세요.' : '탈퇴하지 못했어요: ' + error.message);
@@ -3104,7 +3120,7 @@
       { const g = frBtn('🎁 선물', () => giftFriend(u), 'ghost'); g.title = '친구에게 ♦ 선물하기'; r.act.appendChild(g); }
       { const c = frBtn('💌 카드', () => window.SABLOX_CARDS && window.SABLOX_CARDS.send(u), 'ghost'); c.title = '칭찬 카드 보내기'; r.act.appendChild(c); }
       { const p = frBtn('🪪 프로필', () => openProfileCard(u.username), 'ghost'); p.title = '프로필 카드 보기'; r.act.appendChild(p); }
-      if (isAdmin()) r.act.appendChild(frBtn('🏷', () => setTitleFor(u), 'ghost'));
+      if (isAdmin()) r.act.appendChild(frBtn('🏷 칭호', () => setTitleFor(u), 'ghost'));
       { const mb = frBtn('💬 대화', () => window.SABLOX_SOCIAL && window.SABLOX_SOCIAL.dm(u), 'ghost'); mb.dataset.dmbtn = u.username; r.act.appendChild(mb); }
       if (!isAdminName(u.username)) { const rb = frBtn('🚩 신고', () => window.SABLOX_LIVE && window.SABLOX_LIVE.report({ kind: 'user', ref: u.username }), 'ghost'); rb.title = '신고하기'; r.act.appendChild(rb); }
       { const db = frBtn('🗑 삭제', () => { if (confirm((u.display_name || u.username) + ' 님을 친구에서 삭제할까요?')) frMsgAct(sb.rpc('friend_remove', { p_username: u.username })); }, 'ghost'); db.title = '친구 삭제'; db.style.color = '#f87171'; db.style.borderColor = '#f87171'; r.act.appendChild(db); }
@@ -3383,6 +3399,22 @@
     if (SEASONS[m]) document.documentElement.dataset.season = SEASONS[m]; else delete document.documentElement.dataset.season;
   }
 
+  /* 사용 중에 로그인이 풀리면 화면을 바로 바꾸지 않고 먼저 알려 줘요 */
+  function watchSession() {
+    const signOut = sb.auth.signOut;
+    if (signOut) sb.auth.signOut = function () { leavingAuth = true; return signOut.apply(sb.auth, arguments); };
+    if (!sb.auth.onAuthStateChange) return;
+    sb.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_IN') leavingAuth = false;
+      if (event !== 'SIGNED_OUT' || leavingAuth || !user || $('session-over')) return;
+      const o = document.createElement('div'); o.id = 'session-over'; o.setAttribute('role', 'alertdialog');
+      o.style.cssText = 'position:fixed;inset:0;z-index:2147483001;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px';
+      o.innerHTML = '<div style="background:#1e2340;border:1px solid #3a4270;border-radius:18px;padding:24px;max-width:360px;text-align:center;color:#fff"><p style="margin:0 0 16px;font-weight:800;line-height:1.6">세션이 만료되었습니다. 다시 로그인해 주세요.</p><button type="button" style="padding:12px 22px;border-radius:12px;font-weight:800;cursor:pointer">다시 로그인</button></div>';
+      o.querySelector('button').onclick = () => location.reload();
+      document.body.appendChild(o);
+    });
+  }
+
   function init() {
     applySeason();
     if (!cfg.url || !cfg.key || !window.supabase) {
@@ -3400,6 +3432,7 @@
     try { if ($('lg-keep')) $('lg-keep').checked = autoOn(); } catch (e) { /* 무시 */ }
     if (cfg.relay && window.SABLOX_RELAY_API) window.SABLOX_RELAY_API.install(sb); // 교실 중계 서버로 접속한 경우 멀티플레이는 중계 서버를 사용
     window.SABLOX_CORE = { refreshGames: () => { const l = $('game-list'); if (l && l.children.length) renderGameCards(l); }, updates: () => UPDATES, launchWith: (g, f) => { nextFlags = f; launch(g); }, spectate: u => { const g = GAMES.find(x => x.key === u.game); if (!g) return; nextFlags = { spectate: u.username }; joinFriend(u).then(() => toast('👀 ' + (u.display_name || u.username) + ' 친구를 따라가며 봐요')); }, runAdminCmd: t => runAdminCmd(t, { style: {}, set textContent(v) { if (v) toast(String(v)); } }, () => {}), isAdmin: () => isAdmin(), avatar: () => avatar, sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } }, teleportAll: k => { if (!isAdmin() || !user) return false; const g = GAMES.find(x => x.key === k); if (!g) return false; scEnsure(); if (scChan) scChan.send({ type: 'broadcast', event: 'bring', payload: { all: true, from: user.id, game: g.key, room: '' } }); if (curGame) leaveGame(); launch(g); return true; } };
+    watchSession();
     bindEvents();
     start();
   }

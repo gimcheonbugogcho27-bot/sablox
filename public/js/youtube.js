@@ -28,11 +28,11 @@
     const btn = document.createElement('button'); btn.type = 'button'; btn.id = 'sb-youtube'; btn.textContent = '▶ 유튜브 구독'; btn.style.cssText = RED + ';border:0;cursor:pointer;font:inherit;font-weight:900';
     btn.onclick = () => window.open(url(), '_blank', 'noopener,noreferrer'); b.appendChild(btn);
   }
-  /* 게임을 마치고 나온 뒤 아래쪽에 작은 안내를 하루에 한 번만 */
+  /* 게임을 마치고 나온 뒤 화면 위쪽에(아래 카드를 가리지 않게) 작은 안내를 하루에 한 번만 */
   function afterGame() {
     let today = ''; try { today = new Date().toLocaleDateString('sv-SE'); if (localStorage.getItem('sablox_yt_day') === today) return; localStorage.setItem('sablox_yt_day', today); } catch (e) { return; }
     const box = document.createElement('div'); box.id = 'yt-after'; box.setAttribute('role', 'status');
-    box.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:60;display:flex;align-items:center;gap:8px;background:#111827f2;color:#fff;border-radius:16px;padding:10px 12px;width:max-content;max-width:94vw;box-shadow:0 8px 24px #0006';
+    box.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:60;display:flex;align-items:center;gap:8px;background:#111827f2;color:#fff;border-radius:16px;padding:10px 12px;width:max-content;max-width:94vw;box-shadow:0 8px 24px #0006';
     const t = document.createElement('span'); t.textContent = '재미있었나요?'; t.style.fontWeight = '800';
     const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', '닫기'); x.style.cssText = 'background:none;border:0;color:#fff;font-size:22px;min-width:40px;min-height:40px;cursor:pointer';
     x.onclick = () => box.remove();

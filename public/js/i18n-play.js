@@ -935,6 +935,25 @@ x# 걸음|x# step
 Lv.# 새내기 주인|Lv.# Rookie owner
 💰 # + 🍖 먹이 # + 💧 물 #|💰 # + 🍖 Food # + 💧 Water #
 🎨 우리 학교|🎨 Our school`);
+  window.I18N.table(`세션이 만료되었습니다. 다시 로그인해 주세요.|Your session expired. Please log in again.
+다시 로그인|Log in again
+🚪 로비로 돌아가기|🚪 Back to lobby
+🔄 다시 시도|🔄 Try again
+🔄 다시 불러오기|🔄 Reload
+게임을 불러오는 중이에요. 인터넷이 느리면 조금 더 걸려요…|Loading the game. A slow connection takes a little longer…
+게임에 필요한 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.|Couldn't load the game files. Check your connection and try again.
+이 기기에서는 3D 화면을 켤 수 없어요. 브라우저를 최신으로 바꾸거나 다른 기기에서 해 주세요.|This device can't show 3D. Update your browser or use another device.
+❄️ 눈게임을 불러오는 중이에요…|❄️ Loading the snow game…
+❄️ 게임 서버를 깨우는 중이에요. 처음에는 30초쯤 걸려요…|❄️ Waking the game server. The first time takes about 30 seconds…
+아직 연결하지 못했어요. 다시 시도하거나 로비로 돌아가 주세요.|Still not connected. Try again or go back to the lobby.
+작품 목록을 불러오지 못했어요.|Couldn't load the list.
+잠시 후 다시 눌러 주세요|Please try again shortly
+로그인한 뒤에 볼 수 있어요|Log in to see this
+🗑 회원 탈퇴|🗑 Delete account
+🏷 칭호|🏷 Title
+🗑 삭제|🗑 Delete
+📋 코디 코드 붙여넣기|📋 Paste outfit code
+📺 게임을 시작한 뒤 메뉴(≡)에서 소개 영상을 보면 보상을 받아요|📺 Start the game, then watch the intro video from the menu (≡) for a reward`);
   // {} 는 숫자·이름이 들어가는 자리예요
   window.I18N.patterns([["보스 「{}」이(가) 깨어났다! 기지까지 도망쳐!", "The boss \"{}\" woke up! Run back to base!"],
     ["{} 님이 들어왔어요", "{} joined"],
