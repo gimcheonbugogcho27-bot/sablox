@@ -43,7 +43,7 @@ FloxLand is an educational game platform that teachers and students can enjoy to
 ※ 촬영할 때 실제 학생 이름·사진이 보이지 않도록 테스트 계정으로 찍으세요.
 
 ## 연락처·정책 링크 (스토어 등록에 필요)
-- 판매자 이름: (개인 또는 사업자 이름을 입력)
+- 판매자 이름: 김지유LLC
 - 지원 이메일: (확정 필요)
 - 개인정보처리방침: https://floxland.onrender.com/privacy.html
 - 이용약관: https://floxland.onrender.com/terms.html
