@@ -441,3 +441,14 @@ test('영어: 탭 이름이 번역되고 1명은 단수', async ({ page }) => {
   await expect(rail(page, 'account')).toContainText('Account');
   expect(await page.evaluate(() => [window.I18N.tr('1명'), window.I18N.tr('2명')])).toEqual(['1 player', '2 players']);
 });
+
+test('채팅: 관리자라고 속인 방송에는 표시가 붙지 않음', async ({ page }) => {
+  await open(page, false, { chat_get: { uid: 'u2', name: '학생', body: '진짜 내용', adm: false } });
+  await page.waitForFunction(() => (window.__on || []).some(x => x[0] === 'msg'));
+  await page.evaluate(() => window.__on.find(x => x[0] === 'msg')[1]({ payload: { id: 7, name: '선생님', text: '가짜 내용', adm: true, img: '/img/emoty.png' } }));
+  const bar = page.locator('#chat-banner');
+  await expect(bar).toContainText('학생');
+  await expect(bar).toContainText('진짜 내용');
+  await expect(bar).not.toContainText('선생님');
+  await expect(bar.locator('img[alt="관리자 인증"]')).toHaveCount(0);
+});

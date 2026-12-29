@@ -640,15 +640,18 @@
     if (gCh) return;
     const me = user.id, ch = sb.channel('mp:speeddraw:global', { config: { broadcast: { self: false } } });
     gCh = ch;
+    ch.on('broadcast', { event: 'g' }, onAdmin('g', p => sdDeliver(p, 1)));
     ch.on('broadcast', { event: 'g' }, ({ payload }) => {
-      if (!payload || payload.id === me || typeof payload.d !== 'string') return;
-      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-data', from: payload.id, name: String(payload.name || '').slice(0, 14), d: payload.d, adm: !!payload.adm, g: 1 }, '*'); } catch (e) { /* 무시 */ }
+      if (!payload || payload.sig || payload.id === me || typeof payload.d !== 'string') return;
+      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-data', from: payload.id, name: String(payload.name || '').slice(0, 14), d: payload.d, adm: false, g: 1 }, '*'); } catch (e) { /* 무시 */ }
     });
     ch.subscribe();
   }
   function gSend(d) {
     if (!gCh || !user || typeof d.d !== 'string' || d.d.length > 2000) return;
-    try { gCh.send({ type: 'broadcast', event: 'g', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', d: d.d, adm: isAdmin() } }); } catch (e) { /* 무시 */ }
+    const msg = { id: user.id, name: (profile && profile.display_name) || '플레이어', d: d.d };
+    if (isSdAdminCmd(d.d)) return void sigSend(gCh, 'g', msg);
+    try { gCh.send({ type: 'broadcast', event: 'g', payload: msg }); } catch (e) { /* 무시 */ }
   }
   function mpStop() {
     if (gCh) { try { gCh.unsubscribe(); sb.removeChannel(gCh); } catch (e) { /* 무시 */ } gCh = null; }
@@ -687,9 +690,10 @@
       if (!payload || payload.id === me || !payload.ev || typeof payload.ev !== 'object') return;
       try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-event', from: payload.id, ev: payload.ev }, '*'); } catch (e) { /* 무시 */ }
     });
+    ch.on('broadcast', { event: 'd' }, onAdmin('d', p => sdDeliver(p)));
     ch.on('broadcast', { event: 'd' }, ({ payload }) => {
-      if (!payload || payload.id === me || typeof payload.d !== 'string') return;
-      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-data', from: payload.id, name: String(payload.name || '').slice(0, 14), d: payload.d, adm: !!payload.adm }, '*'); } catch (e) { /* 무시 */ }
+      if (!payload || payload.sig || payload.id === me || typeof payload.d !== 'string') return;
+      try { $('game-frame').contentWindow.postMessage({ type: 'sablox-mp-data', from: payload.id, name: String(payload.name || '').slice(0, 14), d: payload.d, adm: false }, '*'); } catch (e) { /* 무시 */ }
     });
     ch.on('presence', { event: 'sync' }, () => {
       if (mpChecked || mpCh !== ch) return;
@@ -712,7 +716,9 @@
   }
   function mpData(d) {
     if (!mpCh || !user || typeof d.d !== 'string' || d.d.length > 45000) return;
-    try { mpCh.send({ type: 'broadcast', event: 'd', payload: { id: user.id, name: (profile && profile.display_name) || '플레이어', d: d.d, adm: isAdmin() } }); } catch (e) { /* 무시 */ }
+    const msg = { id: user.id, name: (profile && profile.display_name) || '플레이어', d: d.d };
+    if (isSdAdminCmd(d.d)) return void sigSend(mpCh, 'd', msg);
+    try { mpCh.send({ type: 'broadcast', event: 'd', payload: msg }); } catch (e) { /* 무시 */ }
   }
   let mpAvT = 0;
   function mpSend(d) {
@@ -1231,7 +1237,7 @@
   function scEnsure() {
     if (scChan || !sb || !user) return;
     scChan = sb.channel('server-chat', { config: { broadcast: { self: true } } });
-    scChan.on('broadcast', { event: 'msg' }, ({ payload }) => { scAdd(payload); if (!(window.SABLOX_SAFETY && payload && window.SABLOX_SAFETY.hidden(payload.uid, payload.adm))) chatBanner(payload); })
+    scChan.on('broadcast', { event: 'msg' }, ({ payload }) => scReceive(payload))
       .on('broadcast', { event: 'poll' }, () => { pollDismissed = null; pollLoad(); })
       .on('broadcast', { event: 'kick' }, onAdmin('kick', payload => { if (user && payload && payload.uid === user.id && curGame) { toast('선생님이 게임에서 내보냈어요'); leaveGame(); } }))
       .on('broadcast', { event: 'warn' }, onAdmin('warn', payload => { if (user && payload && payload.uid === user.id) showWarn(String(payload.text || '')); }))
@@ -1259,12 +1265,37 @@
     const { data } = await sb.rpc('admin_signal_get', { p_id: sig });
     if (data && data.event === event && data.payload) act(data.payload);
   };
-  async function sigSend(ch, event, payload, mine) {
+  const isSdAdminCmd = d => {
+    if (curGame !== 'speeddraw' || !isAdmin() || typeof d !== 'string') return false;
+    try { return ['atheme', 'vadj', 'skip', 'spec', 'aedit', 'ban'].includes(JSON.parse(d).k); } catch (e) { return false; }
+  };
+  function sdDeliver(p, g) {
+    const fr = $('game-frame');
+    if (curGame !== 'speeddraw' || !fr || !fr.contentWindow || p.id === user.id || typeof p.d !== 'string') return;
+    fr.contentWindow.postMessage(Object.assign({ type: 'sablox-mp-data', from: p.id, name: String(p.name || '').slice(0, 14), d: p.d, adm: true }, g ? { g: 1 } : {}), '*');
+  }
+  let sigQueue = Promise.resolve(); // 보낸 순서가 바뀌지 않게 하나씩 보내요
+  function sigSend(ch, event, payload, mine) {
+    return (sigQueue = sigQueue.then(() => sigPost(ch, event, payload, mine)).catch(() => {}));
+  }
+  async function sigPost(ch, event, payload, mine) {
     if (!ch) return;
     const { data, error } = await sb.rpc('admin_signal_add', { p_event: event, p_payload: payload });
     if (error || !data) return toast('명령을 보내지 못했어요. 다시 눌러 주세요.');
     if (!mine) sigSeen.add(data);
     ch.send({ type: 'broadcast', event, payload: Object.assign({}, payload, { sig: data }) });
+  }
+  /* 방송으로 온 채팅은 번호만 믿고, 이름·내용·관리자 표시는 DB에서 읽어요 */
+  const chatSeen = new Set();
+  async function scReceive(raw) {
+    const id = raw && raw.id; if (!user || !id || chatSeen.has(String(id))) return;
+    chatSeen.add(String(id));
+    const { data } = await sb.rpc('chat_get', { p_id: id });
+    if (!data || !data.body) return;
+    const emoty = data.adm === true && raw.img === '/img/emoty.png';
+    const p = { id, uid: data.uid, name: emoty ? 'Emoty' : data.name, text: data.body, t: Date.now(), av: raw.av, img: emoty ? raw.img : null, adm: data.adm === true };
+    scAdd(p);
+    if (!(window.SABLOX_SAFETY && window.SABLOX_SAFETY.hidden(p.uid, p.adm))) chatBanner(p);
   }
   function scAdd(p) {
     if (!p || !p.text) return;
@@ -3042,7 +3073,7 @@
       const nv = v.trim();
       if (!/^[가-힣a-zA-Z0-9]{2,16}$/.test(nv)) return toast('닉네임은 한글·영문·숫자 2~16자로 써 주세요');
       const { error } = await sb.from('profiles').update({ display_name: nv }).eq('id', user.id);
-      if (error) return toast('닉네임을 바꾸지 못했어요');
+      if (error) return toast(/reserved/.test(error.message || '') ? '관리자·선생님처럼 보이는 닉네임은 쓸 수 없어요' : '닉네임을 바꾸지 못했어요');
       profile.display_name = nv;
       $('me-name').innerHTML = escRl(nv) + (isAdmin() ? ADMIN_CHECK_HTML() + ' · 관리자' : '') + (plusInfo && plusInfo.active ? ' ✨PLUS' : '');
       toast('✅ 닉네임을 바꿨어요');
