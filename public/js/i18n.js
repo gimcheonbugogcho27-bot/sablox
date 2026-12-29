@@ -294,6 +294,9 @@
   add('함께하기', 'Join', '一緒に遊ぶ', 'Unirse');
   add('최근 대화', 'Recent chats', '最近の会話', 'Chats recientes');
   add('새 메시지 #', '# new', '新着 #', '# nuevos');
+  add('⚔️ 관리자 이벤트 시작', '⚔️ Start admin event', '⚔️ 管理者イベント開始', '⚔️ Iniciar evento');
+  add('⚔️ 관리자 이벤트를 보냈어요', '⚔️ Admin event sent', '⚔️ 管理者イベントを送りました', '⚔️ Evento enviado');
+  add('🍀 행운의 알', '🍀 Lucky egg', '🍀 ラッキーエッグ', '🍀 Huevo de la suerte');
   add('오프라인', 'Offline', 'オフライン', 'Sin conexión');
   add('요청 보냄 · 수락 대기 중', 'Request sent · waiting', 'リクエスト送信済み・承認待ち', 'Solicitud enviada · esperando');
   add('수락', 'Accept', '承認', 'Aceptar');

@@ -425,6 +425,11 @@
       'html.light #sbx-scr-friends .fr-face{color:#111827}' +
       '#sbx-scr-friends{font-size:17px;color:#fff}' +
       'html:not(.light) #sbx-scr-friends>#friends-box>div{background:rgba(13,17,36,.88)!important;border-radius:18px;padding:16px!important}' +
+      '#sbx-scr-friends>#friends-box,#sbx-scr-friends>#friends-box>div{box-sizing:border-box;width:100%!important;max-width:100%!important;min-width:0!important}' +
+      '#sbx-scr-friends>#friends-box>div{grid-template-columns:minmax(0,1fr)!important}#sbx-scr-friends #friends-box div{min-width:0}' +
+      '#sbx-scr-friends input{min-width:0}' +
+      '#sbx-games-grid #game-filter{background:transparent!important;backdrop-filter:none}' +
+      '@media (max-width:600px){#sbx-home{padding-top:62px!important}#sbx-home div:has(>#sbx-home-theme){top:10px!important;right:10px!important}}' +
       'html:not(.light) #sbx-scr-friends input::placeholder,#sbx-cmd-label::placeholder,#sbx-cmd-text::placeholder{color:#cbd5e1}' +
       '#sbx-scr-friends b{font-size:19px!important;opacity:1!important;color:#fff}' +
       '#sbx-scr-friends input{font-size:17px;padding:14px 16px}' +
