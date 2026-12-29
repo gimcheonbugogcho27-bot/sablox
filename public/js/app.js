@@ -701,7 +701,7 @@
     ch.on('presence', { event: 'sync' }, () => {
       if (mpChecked || mpCh !== ch) return;
       mpChecked = true;
-      if (Object.keys(ch.presenceState()).length > (curGame === 'speeddraw' ? 12 : curGame === 'skillpvp' ? 2 * (Number(mpSuffix[1]) || 1) : MP_MAX) && n < 30) { const c = ch; mpCh = null; try { c.unsubscribe(); sb.removeChannel(c); } catch (e) { /* 무시 */ } mpJoin(n + 1); }
+      if (Object.keys(ch.presenceState()).length > (curGame === 'speeddraw' ? 12 : curGame === 'skillpvp' ? (mpSuffix === 'hub' ? 16 : 2 * (Number(mpSuffix[1]) || 1)) : MP_MAX) && n < 30) { const c = ch; mpCh = null; try { c.unsubscribe(); sb.removeChannel(c); } catch (e) { /* 무시 */ } mpJoin(n + 1); }
     });
     ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ t: Date.now() }); });
     clearInterval(mpTimer);

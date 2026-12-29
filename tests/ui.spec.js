@@ -454,12 +454,16 @@ test('채팅: 관리자라고 속인 방송에는 표시가 붙지 않음', asyn
   await expect(bar.locator('img[alt="관리자 인증"]')).toHaveCount(0);
 });
 
-test('SKIIL PVP: 뽑고 1:1 입장, 로봇과 결투, 좁은 화면에서도 버튼이 안 잘림', async ({ page }) => {
+test('SKIIL PVP: 3D 로비에서 뽑고 1:1 입장, 로봇과 결투, 좁은 화면에서도 버튼이 안 잘림', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route(/three\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync('node_modules/three/build/three.min.js', 'utf8') }));
   await page.setViewportSize({ width: 360, height: 700 });
   await page.goto(BASE + '/games/skillpvp.html');
+  await expect.poll(() => page.evaluate(() => window.__sk.inHub)).toBe(true);
+  // 종족 제단 앞에 서면 열기 버튼이 나와요
+  await page.evaluate(() => { const m = window.__sk.me; m.x = -12; m.z = 1; });
+  await page.locator('#act').click();
   await page.locator('#roll').click();
   await expect(page.locator('#enter')).toBeEnabled({ timeout: 8000 });
   await expect(page.locator('#odds')).toContainText('0.0001%');
@@ -474,6 +478,10 @@ test('SKIIL PVP: 뽑고 1:1 입장, 로봇과 결투, 좁은 화면에서도 버
   await page.locator('#skills .k[data-s]').first().click();
   await expect.poll(() => page.evaluate(() => window.__sk.match.score[0]), { timeout: 15000 }).toBe(1);
   await page.locator('#leave').click();
+  await expect(page.locator('#h-menu')).toBeVisible();
+  await page.locator('#h-menu').click();
   await expect(page.locator('#lobby')).toBeVisible();
+  await page.locator('#close-menu').click();
+  await expect(page.locator('#lobby')).toBeHidden();
   expect(errors).toEqual([]);
 });

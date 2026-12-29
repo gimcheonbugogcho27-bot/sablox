@@ -14,8 +14,13 @@
     angel: { n: '천족(천사)', g: 'S', p: '6%', c: '#facc15', note: '하늘을 날며 태양으로 공격해요', sk: [['sun', '☀️', '태양공격', 0.8], ['fly', '🪽', '하늘날기', 10], ['nova', '🌕', '그림자 없는 태양', 16]] },
     shadow: { n: '그림자족', g: 'SSS', p: '0.0001%', c: '#7c3aed', note: '3단 점프와 온갖 그림자 기술', sk: [['claw', '🌑', '그림자베기', 0.45], ['sshield', '🛡', '그림자방패', 8], ['make', '✋', '그림자형성', 4], ['sstep', '👣', '쉐도우스텝', 3], ['guard', '👤', '수호신 소환', 16], ['absorb', '🌀', '흡수', 7]] }
   };
+  RACES.none = { n: '새내기', g: '?', p: '', c: '#94a3b8', note: '', sk: [] };
+  const DRAWN = Object.keys(RACES).filter(k => k !== 'none');
   const MADE = ['wall', 'spear', 'hammer', 'step'];
-  const MAPS = { colosseum: ['🏛 콜로세움', 0xc8a97e, 0x8c7a63, 0x87b6e8, 0xf3d9b1], frost: ['❄️ 눈의 신전', 0xe8eef7, 0x8fa3bf, 0x9fb8d6, 0xdfe9f5], lava: ['🌋 용암 협곡', 0x4a3430, 0x2a1d1b, 0x2b1020, 0xff7a3c] };
+  const STATIONS = [ // 로비에서 걸어가서 쓰는 곳: 이름, x, z, 색, 열 메뉴
+    ['⚔️ 결투 문', 0, 13, 0xef4444, 'card-duel'], ['🎲 종족 제단', -13, 1, 0xa855f7, 'card-race'],
+    ['⬆️ 스킬 대장간', 13, 1, 0xf59e0b, 'up'], ['📜 확률 게시판', 0, -13, 0x38bdf8, 'card-odds']];
+  const MAPS = { colosseum: ['🏛 콜로세움', 0xc8a97e, 0x8c7a63, 0x87b6e8, 0xf3d9b1], frost: ['❄️ 눈의 신전', 0xe8eef7, 0x8fa3bf, 0x9fb8d6, 0xdfe9f5], lava: ['🌋 용암 협곡', 0x4a3430, 0x2a1d1b, 0x2b1020, 0xff7a3c], hub: ['로비', 0x9aa7c7, 0x6b6f9c, 0x6d7fd1, 0xc4b5fd] };
   const R = 22, GRAV = 22;
 
   /* ---------- 서버 ---------- */
@@ -36,13 +41,13 @@
 
   /* ---------- 대기 화면 ---------- */
   let mode = 1, mapKey = 'colosseum';
-  $('odds').innerHTML = Object.values(RACES).map(r => '<tr><td style="color:' + r.c + ';font-weight:900">' + r.g + '급</td><td><b>' + r.n + '</b><br><small>' + r.sk.map(s => s[2]).join(', ') + '</small></td><td style="text-align:right">' + r.p + '</td></tr>').join('');
+  $('odds').innerHTML = DRAWN.map(k => RACES[k]).map(r => '<tr><td style="color:' + r.c + ';font-weight:900">' + r.g + '급</td><td><b>' + r.n + '</b><br><small>' + r.sk.map(s => s[2]).join(', ') + '</small></td><td style="text-align:right">' + r.p + '</td></tr>').join('');
   function chips(box, items, cur, pick) {
     box.innerHTML = ''; items.forEach(([v, label]) => { const b = document.createElement('button'); b.className = 'btn x' + (v === cur ? ' on' : ''); b.textContent = label; b.dataset.v = v; b.onclick = () => { pick(v); box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }; box.appendChild(b); });
   }
   chips($('modes'), [1, 2, 3, 4, 5].map(n => [n, n + 'vs' + n]), mode, v => { mode = v; });
-  chips($('maps'), Object.keys(MAPS).map(k => [k, MAPS[k][0]]), mapKey, v => { mapKey = v; });
-  $('adm-race').innerHTML = Object.keys(RACES).map(k => '<option value="' + k + '">' + RACES[k].n + '</option>').join('');
+  chips($('maps'), Object.keys(MAPS).filter(k => k !== 'hub').map(k => [k, MAPS[k][0]]), mapKey, v => { mapKey = v; });
+  $('adm-race').innerHTML = DRAWN.map(k => '<option value="' + k + '">' + RACES[k].n + '</option>').join('');
   function show(s) {
     if (s && typeof s === 'object') state = Object.assign(state, s);
     const r = state.race && RACES[state.race];
@@ -53,12 +58,13 @@
     $('roll').disabled = !!r && !state.admin && state.ruby < 150;
     $('up-btn').disabled = !r; $('enter').disabled = !r;
     $('adm-btn').style.display = state.admin ? '' : 'none'; $('h-adm').style.display = state.admin ? '' : 'none';
+    if (inHub && me) me.race = state.race || 'none';
   }
   const load = () => rpc('sk_state').then(show).catch(() => { $('msg').textContent = '정보를 불러오지 못했어요. 게임을 다시 열어 주세요.'; });
   $('roll').onclick = async () => {
     if (state.race && !window.confirm('♦150 루비를 쓰고 다시 뽑을까요? 지금 종족은 바뀔 수 있어요.')) return;
     $('roll').disabled = $('enter').disabled = true; $('msg').textContent = '';
-    const names = Object.values(RACES).map(r => r.n); let i = 0;
+    const names = DRAWN.map(k => RACES[k].n); let i = 0;
     const spin = setInterval(() => { $('race-name').textContent = names[i++ % names.length]; }, 90);
     try {
       const [s] = await Promise.all([rpc('sk_roll'), new Promise(r => setTimeout(r, 1100))]);
@@ -79,12 +85,12 @@
       const res = await rpc('sk_admin_set_race', { p_username: u, p_race: race });
       if (res === 'no_user') { $('adm-msg').textContent = '그런 아이디가 없어요.'; return; }
       $('adm-msg').textContent = (u || '내') + ' 종족을 ' + RACES[race].n + '(으)로 바꿨어요.';
-      if (!u) { state.race = race; show(); if (playing) { me.race = race; rebuild(me); buttons(); } }
+      if (!u) { state.race = race; show(); if (playing && !inHub) { me.race = race; rebuild(me); buttons(); } }
     } catch (e) { $('adm-msg').textContent = '관리자만 바꿀 수 있어요.'; }
   };
   document.querySelectorAll('[data-special]').forEach(b => { b.onclick = () => {
     if (!state.admin) return;
-    if (!playing || match.ph !== 'play') { $('adm-msg').textContent = '결투가 진행 중일 때 쓸 수 있어요.'; return; }
+    if (!playing || inHub || match.ph !== 'play') { $('adm-msg').textContent = '결투가 진행 중일 때 쓸 수 있어요.'; return; }
     const m = { k: 'adm', s: b.dataset.special, t: me.team }; special(m, myId); send(m); $('adm').style.display = 'none';
   }; });
 
@@ -100,6 +106,7 @@
     x.strokeStyle = 'rgba(0,0,0,.22)'; x.lineWidth = 2; for (let i = 0; i <= 256; i += 64) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 256); x.moveTo(0, i); x.lineTo(256, i); x.stroke(); }
     const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(repeat, repeat); return t;
   }
+  let spins = [];
   const PILLARS = [[9, 9], [-9, 9], [9, -9], [-9, -9]];
   function init3d() {
     if (renderer) return;
@@ -120,6 +127,7 @@
   addEventListener('resize', resize);
   function buildArena(key) {
     if (arena) scene.remove(arena);
+    spins = [];
     const [, floor, stone, sky, glow] = MAPS[key]; arena = new T.Group(); scene.add(arena);
     scene.background = new T.Color(sky); scene.fog = new T.Fog(sky, 45, 130);
     const ground = new T.Mesh(G('ground', () => new T.CircleGeometry(R + 1, 48)), std(0xffffff, { map: noiseTex(floor, 10) })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; arena.add(ground);
@@ -135,6 +143,19 @@
       const cap = new T.Mesh(G('cap', () => new T.BoxGeometry(2.4, 0.5, 2.4)), stoneMat); cap.position.set(x, h + 0.25, z); arena.add(cap);
       if (i < 4) { const flame = new T.Mesh(G('flame', () => new T.SphereGeometry(0.45, 10, 8)), new T.MeshBasicMaterial({ color: glow })); flame.position.set(x, h + 0.9, z); arena.add(flame); }
     });
+    if (key === 'hub') STATIONS.forEach(([name, x, z, color]) => {
+      const g = new T.Group(); g.position.set(x, 0, z); arena.add(g);
+      const base = new T.Mesh(G('pad', () => new T.CylinderGeometry(2.2, 2.5, 0.35, 24)), std(color, { emissive: color, emissiveIntensity: 0.25 })); base.position.y = 0.17; g.add(base);
+      let item;
+      if (key === 'hub' && name[0] === '⚔') item = new T.Mesh(G('portal', () => new T.TorusGeometry(1.7, 0.25, 10, 32)), new T.MeshBasicMaterial({ color }));
+      else if (name.indexOf('제단') >= 0) item = new T.Mesh(G('crystal', () => new T.OctahedronGeometry(0.9)), std(color, { emissive: 0x6b21a8, flatShading: true }));
+      else if (name.indexOf('대장간') >= 0) { item = new T.Group(); const top = new T.Mesh(G('anvil', () => new T.BoxGeometry(1.8, 0.6, 0.8)), std(0x4b5563, { metalness: 0.6, roughness: 0.4 })); const leg = new T.Mesh(G('anvleg', () => new T.BoxGeometry(0.8, 0.9, 0.6)), std(0x374151)); leg.position.y = -0.75; item.add(top, leg); }
+      else item = new T.Mesh(G('board', () => new T.BoxGeometry(2.6, 1.7, 0.2)), std(0x7c5a36));
+      item.position.y = 1.9; g.add(item); g.userData.item = item;
+      const c = document.createElement('canvas'); c.width = 256; c.height = 64; const q = c.getContext('2d'); q.font = 'bold 30px system-ui'; q.textAlign = 'center'; q.lineWidth = 6; q.strokeStyle = '#000b'; q.strokeText(name, 128, 42); q.fillStyle = '#fff'; q.fillText(name, 128, 42);
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthTest: false })); sp.scale.set(5.2, 1.3, 1); sp.position.y = 4.4; sp.renderOrder = 8; g.add(sp);
+      if (name.indexOf('제단') >= 0 || name.indexOf('대장간') >= 0) spins.push(item); // 문과 게시판은 정면을 봐요
+    });
     for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, m = new T.Mesh(G('mount', () => new T.ConeGeometry(18, 24, 7)), std(key === 'frost' ? 0xdbe7f5 : key === 'lava' ? 0x2b1a18 : 0x6b7f62, { flatShading: true })); m.position.set(Math.cos(a) * 95, 8 + (i % 3) * 3, Math.sin(a) * 95); arena.add(m); }
   }
 
@@ -148,9 +169,10 @@
     const c = document.createElement('canvas'); c.width = 256; c.height = 64; const t = new T.CanvasTexture(c);
     const s = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(2.8, 0.7, 1); s.position.y = 2.85; s.renderOrder = 9;
     s.userData.paint = () => {
-      const key = e.hp + '|' + e.team + '|' + e.name + '|' + e.race; if (s.userData.key === key) return; s.userData.key = key;
+      const key = e.hp + '|' + e.team + '|' + e.name + '|' + e.race + '|' + inHub; if (s.userData.key === key) return; s.userData.key = key;
       const x = c.getContext('2d'); x.clearRect(0, 0, 256, 64); x.font = 'bold 24px system-ui'; x.textAlign = 'center'; x.lineWidth = 5; x.strokeStyle = '#000b';
       const txt = RACES[e.race].g + ' ' + e.name; x.strokeText(txt, 128, 28); x.fillStyle = e === me ? '#fde68a' : e.team === 0 ? '#93c5fd' : '#fca5a5'; x.fillText(txt, 128, 28);
+      if (inHub) { t.needsUpdate = true; return; }
       x.fillStyle = '#000a'; x.fillRect(48, 40, 160, 14); x.fillStyle = e.team === 0 ? '#3b82f6' : '#ef4444'; x.fillRect(50, 42, 156 * Math.max(0, e.hp) / 100, 10); t.needsUpdate = true;
     };
     return s;
@@ -196,8 +218,8 @@
     m.legs[0].rotation.x = s; m.legs[1].rotation.x = -s; m.arms[0].rotation.x = -s; m.arms[1].rotation.x = e.swing > 0 ? -2.2 : s;
     const flap = Math.sin(Date.now() / (e.y > 0.2 ? 90 : 400)) * 0.35; m.wings.forEach((w, i) => { w.rotation.y = (i ? 1 : -1) * (0.35 + flap); });
     m.root.position.set(e.x, e.y, e.z); m.ch.rotation.y = e.a;
-    m.blob.position.y = 0.03 - e.y; m.ring.position.y = 0.05 - e.y;
-    m.bubble.visible = e.shield > 0 || e.ward > 0 || e.absorb > 0 || e.safe > 0;
+    m.blob.position.y = 0.03 - e.y; m.ring.position.y = 0.05 - e.y; m.ring.visible = !inHub;
+    m.bubble.visible = !inHub && (e.shield > 0 || e.ward > 0 || e.absorb > 0 || e.safe > 0);
     if (m.bubble.visible) m.bubble.material.color.set(e.absorb > 0 ? 0xe879f9 : e.shield > 0 ? (e.race === 'elf' ? 0x4ade80 : 0xa78bfa) : 0x67e8f9);
     m.tag.userData.paint();
   }
@@ -213,6 +235,7 @@
 
   /* ---------- 경기 상태 ---------- */
   let myId = 'me-' + Math.random().toString(36).slice(2, 8), myName = '나', myAv = {};
+  let inHub = false, near = null, menuFocus = null;
   let playing = false, me = null, room = '', size = 1, joinedAt = 0;
   let others = {}, bots = [], shots = [], things = [];
   let match = { ph: 'wait', score: [0, 0], left: 0, teams: {}, map: 'colosseum', n: 0 };
@@ -307,7 +330,7 @@
   function banner(t, s) { bannerText = t; bannerT = s || 2; }
 
   function use(key) {
-    if (!playing || !me || me.dead || match.ph === 'end' || (cds[key] || 0) > 0) return;
+    if (!playing || inHub || !me || me.dead || match.ph === 'end' || (cds[key] || 0) > 0) return;
     const skill = RACES[me.race].sk.find(s => s[0] === key); if (!skill) return;
     if (key === 'make') { $('make').style.display = 'flex'; return; }
     cds[key] = skill[3] * (1 - 0.05 * (lv(key) - 1));
@@ -390,7 +413,21 @@
   }
 
   /* ---------- 한 프레임 ---------- */
+  function input(dt) {
+    let ix = (held.right ? 1 : 0) - (held.left ? 1 : 0) + joy.x, iy = (held.fwd ? 1 : 0) - (held.back ? 1 : 0) - joy.y; const l = Math.hypot(ix, iy); if (l > 1) { ix /= l; iy /= l; }
+    move(me, Math.sin(yaw) * iy - Math.cos(yaw) * ix, Math.cos(yaw) * iy + Math.sin(yaw) * ix, dt);
+  }
+  function glide(q, dt) { const ease = Math.min(1, dt * 12); if (q.tx === undefined) return; q.x += (q.tx - q.x) * ease; q.y += (q.ty - q.y) * ease; q.z += (q.tz - q.z) * ease; let d = q.ta - q.a; d = Math.atan2(Math.sin(d), Math.cos(d)); q.a += d * ease; }
+  function hubStep(dt) {
+    const now = Date.now();
+    for (const id in others) { const q = others[id]; if (now - q.seen > 7000) { drop(q); delete others[id]; } else glide(q, dt); }
+    input(dt);
+    spins.forEach(o => { o.rotation.y += dt * 0.8; });
+    near = STATIONS.find(st => Math.hypot(me.x - st[1], me.z - st[2]) < 3.6) || null;
+    everyone().forEach(e => animate(e, dt));
+  }
   function step(dt) {
+    if (inHub) return hubStep(dt);
     for (const k in cds) cds[k] = Math.max(0, cds[k] - dt);
     const now = Date.now();
     for (const id in others) { const q = others[id]; if (now - q.seen > 5000) { drop(q); delete others[id]; } }
@@ -399,13 +436,9 @@
     me.team = match.teams[myId] ?? me.team;
     phaseChanged();
     if (me.dead) { me.dead -= dt; if (me.dead <= 0) spawn(me); }
-    else {
-      let ix = (held.right ? 1 : 0) - (held.left ? 1 : 0) + joy.x, iy = (held.fwd ? 1 : 0) - (held.back ? 1 : 0) - joy.y; const l = Math.hypot(ix, iy); if (l > 1) { ix /= l; iy /= l; }
-      move(me, Math.sin(yaw) * iy - Math.cos(yaw) * ix, Math.cos(yaw) * iy + Math.sin(yaw) * ix, dt);
-    }
+    else input(dt);
     timers(me, dt);
-    const ease = Math.min(1, dt * 12);
-    Object.values(others).concat(host ? [] : bots).forEach(q => { if (q.tx !== undefined) { q.x += (q.tx - q.x) * ease; q.y += (q.ty - q.y) * ease; q.z += (q.tz - q.z) * ease; let d = q.ta - q.a; d = Math.atan2(Math.sin(d), Math.cos(d)); q.a += d * ease; } timers(q, dt); });
+    Object.values(others).concat(host ? [] : bots).forEach(q => { glide(q, dt); timers(q, dt); });
     if (host) bots.forEach(b => { botThink(b, dt); timers(b, dt); });
 
     things = things.filter(t => {
@@ -450,6 +483,12 @@
   let hudT = 0;
   function hud(dt) {
     bannerT -= dt; hudT -= dt; if (hudT > 0) return; hudT = 0.1;
+    if (inHub) {
+      $('h-time').textContent = '👥 로비 ' + (1 + Object.keys(others).length) + '명';
+      $('center').textContent = bannerT > 0 ? bannerText : (!state.race ? '🎲 종족 제단에서 첫 종족을 뽑아요' : '');
+      $('act').style.display = near ? 'block' : 'none'; if (near) $('act').textContent = near[0] + ' 열기';
+      return;
+    }
     const humans = 1 + Object.keys(others).length;
     $('h-score').textContent = '🔵 ' + match.score[0] + ' : ' + match.score[1] + ' 🔴';
     $('h-time').textContent = match.ph === 'play' ? '⏱ ' + Math.ceil(match.left) + '초' : '👥 ' + humans + '/' + size * 2;
@@ -469,7 +508,7 @@
     frames++; slow += real; if (frames >= 90) { if (slow / frames > 1 / 40 && quality > 0) { quality--; applyQuality(); } frames = 0; slow = 0; }
     step(dt); view(dt); hud(dt);
     sendT -= dt; avT -= dt;
-    if (sendT <= 0) { sendT = 0.16; sendState(); }
+    if (sendT <= 0) { sendT = inHub ? 0.3 : 0.16; sendState(); }
     requestAnimationFrame(loop);
   }
 
@@ -477,10 +516,15 @@
   function send(m) { if (playing) post({ type: 'sablox-mp-data', d: JSON.stringify(m) }); }
   const r2 = v => Math.round(v * 100) / 100;
   const pack = e => ({ x: r2(e.x), y: r2(e.y), z: r2(e.z), a: r2(e.a), hp: e.hp, r: e.race, d: e.dead > 0 ? 1 : 0, sf: e.safe > 0 ? 1 : 0 });
+  let lastSig = '', lastSend = 0;
   function sendState() {
     const m = Object.assign({ k: 's', size }, pack(me));
+    if (inHub) { // 로비는 움직였을 때만 (가만히 있으면 2초마다)
+      const sig = m.x + ',' + m.y + ',' + m.z + ',' + m.a + ',' + m.r;
+      if (sig === lastSig && Date.now() - lastSend < 2000) return; lastSig = sig; lastSend = Date.now();
+    }
     if (avT <= 0) { avT = 2; m.av = myAv; }
-    if (isHost()) { m.m = { ph: match.ph, score: match.score, left: Math.round(match.left), teams: match.teams, map: match.map, n: match.n }; m.bots = bots.map(b => Object.assign({ id: b.id, name: b.name, t: b.team }, pack(b))); }
+    if (!inHub && isHost()) { m.m = { ph: match.ph, score: match.score, left: Math.round(match.left), teams: match.teams, map: match.map, n: match.n }; m.bots = bots.map(b => Object.assign({ id: b.id, name: b.name, t: b.team }, pack(b))); }
     send(m);
   }
   const num = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
@@ -498,7 +542,7 @@
       if (!q) { q = others[from] = fighter(from, String(name || '친구').slice(0, 14), m.r, 0); q.x = num(m.x, -R, R); q.z = num(m.z, -R, R); q.a = num(m.a, -7, 7); }
       apply(q, m); q.seen = Date.now(); if (m.av) q.av = cleanAv(m.av);
       const hostId = [myId, ...Object.keys(others)].sort()[0];
-      if (m.m && from === hostId) {
+      if (!inHub && m.m && from === hostId) {
         match.ph = ['wait', 'play', 'end'].includes(m.m.ph) ? m.m.ph : 'wait'; match.score = [num(m.m.score && m.m.score[0], 0, 99), num(m.m.score && m.m.score[1], 0, 99)]; match.left = num(m.m.left, 0, 600); match.n = num(m.m.n, 0, 1e6);
         match.teams = {}; Object.keys(m.m.teams || {}).slice(0, 12).forEach(id => { match.teams[id] = m.m.teams[id] ? 1 : 0; });
         if (MAPS[m.m.map] && m.m.map !== match.map) { match.map = m.m.map; buildArena(match.map); }
@@ -507,7 +551,8 @@
         list.forEach(x => { if (!RACES[x.r]) return; let b = bots.find(y => y.id === x.id); if (!b) { b = fighter(String(x.id).slice(0, 12), String(x.name || '로봇').slice(0, 10), x.r, x.t ? 1 : 0); b.x = num(x.x, -R, R); b.z = num(x.z, -R, R); bots.push(b); } b.team = x.t ? 1 : 0; apply(b, x); });
       }
       if (match.teams[from] !== undefined) q.team = match.teams[from];
-    } else if (m.k === 'c') {
+    } else if (inHub) return;
+    else if (m.k === 'c') {
       const q = byId(m.o); if (!q || q === me || !SKILLS.has(m.s) || (m.o !== from && !String(m.o).startsWith('bot'))) return;
       const own = RACES[q.race].sk.map(s => s[0]); if (!own.includes(m.s) && !(q.race === 'shadow' && MADE.includes(m.s))) return;
       const key = m.o + m.s, now = Date.now(); if (now - (lastCast[key] || 0) < 300) return; lastCast[key] = now;
@@ -521,29 +566,44 @@
     const keys = ['J', 'K', 'L', 'U', 'I', 'O'];
     $('skills').innerHTML = '<button class="k" data-j title="점프 (Space)">⤒<small>점프</small></button>' + RACES[me.race].sk.map((s, i) => '<button class="k" data-s="' + s[0] + '" title="' + s[2] + ' (' + keys[i] + ')">' + s[1] + '<small>' + s[2] + '</small><i></i></button>').join('');
   }
+  function clearWorld() {
+    everyone().forEach(drop); shots.forEach(x => scene.remove(x.m)); things.forEach(t => scene.remove(t.m)); shots = []; things = []; others = {}; bots = []; me = null;
+    for (const k in held) held[k] = false; joy.x = joy.y = 0; $('joy').firstChild.style.transform = '';
+    ['start', 'act'].forEach(id => { $(id).style.display = 'none'; }); $('center').textContent = ''; ['make', 'adm', 'up'].forEach(id => { $(id).style.display = 'none'; });
+  }
+  function screen(hubMode) {
+    inHub = hubMode; $('lobby').style.display = 'none'; $('hud').style.display = 'flex'; $('pad').style.display = 'block';
+    ['h-score', 'h-hp', 'leave'].forEach(id => { $(id).style.display = hubMode ? 'none' : ''; }); $('h-menu').style.display = hubMode ? '' : 'none';
+  }
+  function run() { resize(); if (!playing) { playing = true; last = performance.now(); requestAnimationFrame(loop); } }
+  const openMenu = card => { $('lobby').style.display = 'block'; for (const k in held) held[k] = false; joy.x = joy.y = 0; if (card) $(card).scrollIntoView({ block: 'start' }); else $('lobby').scrollTop = 0; };
+  const closeMenu = () => { if (inHub) $('lobby').style.display = 'none'; };
+  function goHub() {
+    try { init3d(); } catch (e) { inHub = false; openMenu(); $('close-menu').style.display = 'none'; $('msg').textContent = '이 기기에서는 3D 화면을 열 수 없어요.'; return; }
+    if (playing) clearWorld();
+    screen(true); room = 'hub'; size = 0; near = null; bannerT = 0; match = { ph: 'wait', score: [0, 0], left: 0, teams: {}, map: 'hub', n: 0 };
+    buildArena('hub');
+    me = fighter(myId, myName, state.race || 'none', 0); me.av = cleanAv(myAv); me.x = (Math.random() - 0.5) * 5; me.z = -5; me.a = 0; yaw = 0; lastSig = '';
+    buttons(); run();
+    post({ type: 'sablox-mp-room', mode: 'hub' }); post({ type: 'sablox-room', room: 'hub' });
+  }
   function enter(toRoom) {
     if (!state.race) return;
-    try { init3d(); } catch (e) { throw e; }
+    try { init3d(); } catch (e) { return; }
+    if (playing) clearWorld();
     const code = $('code').value.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4);
     room = toRoom || 'v' + mode + (code || 'q'); size = Number(room[1]) || 1;
     match = { ph: 'wait', score: [0, 0], left: 0, teams: {}, map: mapKey, n: 0 }; seenPh = 'wait';
-    buildArena(mapKey);
+    screen(false); buildArena(mapKey);
     me = fighter(myId, myName, state.race, 0); me.av = cleanAv(myAv); spawn(me); yaw = Math.PI / 2;
-    others = {}; bots = []; playing = true; joinedAt = inFrame ? Date.now() : 0; bannerT = 0;
-    $('lobby').style.display = 'none'; $('hud').style.display = 'flex'; $('pad').style.display = 'block';
-    buttons(); resize();
+    joinedAt = inFrame ? Date.now() : 0; bannerT = 0;
+    buttons(); run();
     post({ type: 'sablox-mp-room', mode: room }); post({ type: 'sablox-room', room });
-    last = performance.now(); requestAnimationFrame(loop);
   }
-  function leave() {
-    playing = false;
-    everyone().forEach(drop); shots.forEach(s => scene.remove(s.m)); things.forEach(t => scene.remove(t.m)); shots = []; things = []; others = {}; bots = []; me = null;
-    for (const k in held) held[k] = false; joy.x = joy.y = 0;
-    ['hud', 'pad', 'start'].forEach(id => { $(id).style.display = 'none'; }); $('center').textContent = ''; ['make', 'adm'].forEach(id => { $(id).style.display = 'none'; });
-    $('lobby').style.display = 'block';
-    post({ type: 'sablox-mp-room', mode: 'lobby' }); post({ type: 'sablox-room', room: '' });
-    load();
-  }
+  function leave() { goHub(); load(); }
+  $('h-menu').onclick = () => openMenu();
+  $('close-menu').onclick = closeMenu;
+  $('act').onclick = () => { if (!near) return; if (near[4] === 'up') { if (state.race) { upList(); $('up').style.display = 'flex'; } else openMenu('card-race'); } else openMenu(near[4]); };
   $('enter').onclick = () => enter();
   $('leave').onclick = leave;
   $('start').onclick = () => { if (playing && isHost() && match.ph === 'wait') startMatch(); };
@@ -564,7 +624,9 @@
   addEventListener('pointerup', release); addEventListener('pointercancel', release);
   const KEYS = { KeyW: 'fwd', ArrowUp: 'fwd', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump' };
   addEventListener('keydown', e => {
-    if (!playing) return;
+    if (e.code === 'Escape') { closeMenu(); return; }
+    if (!playing || $('lobby').style.display === 'block' || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+    if (e.code === 'KeyE' && inHub) { $('act').onclick(); return; }
     if (KEYS[e.code]) { e.preventDefault(); if (KEYS[e.code] === 'jump' && !e.repeat) jump(); held[KEYS[e.code]] = true; return; }
     const i = ['KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO'].indexOf(e.code);
     if (i >= 0 && RACES[me.race].sk[i]) use(RACES[me.race].sk[i][0]);
@@ -577,11 +639,11 @@
     const d = e.data || {};
     if (d.type === 'sablox-init' && d.user) {
       myId = d.user.id || myId; myName = String(d.user.name || '나').slice(0, 14); myAv = d.avatar || myAv; if (d.lowfx) quality = 0;
-      load().then(() => { const j = String(d.joinRoom || ''); if (/^v[1-5][a-z0-9]{1,4}$/.test(j) && state.race && !playing) enter(j); });
+      load().then(() => { if (playing) return; const j = String(d.joinRoom || ''); if (/^v[1-5][a-z0-9]{1,4}$/.test(j) && state.race) enter(j); else goHub(); });
     } else if (d.type === 'sablox-avatar') { myAv = d.avatar || myAv; if (me) me.av = cleanAv(myAv); }
     else if (d.type === 'sablox-rpc-result' && waiting[d.id]) { const w = waiting[d.id]; delete waiting[d.id]; if (d.error || d.data === null) w.no(new Error(d.error || 'empty')); else w.ok(d.data); }
     else if (d.type === 'sablox-mp-data' && typeof d.d === 'string') { let m; try { m = JSON.parse(d.d); } catch (x) { return; } onNet(d.from, d.name, m, d.adm); }
   });
-  window.__sk = { RACES, get me() { return me; }, get others() { return others; }, get bots() { return bots; }, get match() { return match; }, get quality() { return quality; }, get state() { return state; } }; // 시험용
-  if (inFrame) post({ type: 'sablox-ready' }); else load();
+  window.__sk = { RACES, get me() { return me; }, get others() { return others; }, get bots() { return bots; }, get match() { return match; }, get quality() { return quality; }, get inHub() { return inHub; }, get state() { return state; } }; // 시험용
+  if (inFrame) post({ type: 'sablox-ready' }); else load().then(goHub);
 })();

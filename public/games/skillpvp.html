@@ -21,6 +21,7 @@
   #hud button{pointer-events:auto;margin:0;padding:6px 10px;font-size:13px}
   #center{position:fixed;left:0;right:0;top:22%;text-align:center;z-index:5;font-size:22px;font-weight:900;text-shadow:0 2px 8px #000;pointer-events:none;white-space:pre-line}
   #start{position:fixed;left:50%;top:44%;transform:translateX(-50%);z-index:6;display:none;white-space:nowrap}
+  #act{position:fixed;left:50%;bottom:calc(26% + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:none;white-space:nowrap}
   #pad{position:fixed;inset:0;display:none;z-index:4;touch-action:none}
   #joy{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:min(128px,32vw);aspect-ratio:1;border-radius:50%;background:#ffffff14;border:2px solid #ffffff44}
   #joy i{position:absolute;left:33%;top:33%;width:34%;height:34%;border-radius:50%;background:#fffc}
@@ -32,25 +33,27 @@
   .modal>div{background:#161d3d;border:2px solid #7c3aed;border-radius:16px;padding:14px;width:min(100%,420px);max-height:90vh;overflow:auto;text-align:center;touch-action:pan-y}
 </style></head><body>
 <canvas id="cv"></canvas>
-<div id="lobby" class="screen">
+<div id="lobby" class="screen" style="display:none">
   <h1>SKIIL PVP</h1>
-  <div class="card">
+  <button class="btn x" id="close-menu">✕ 로비로 돌아가기</button>
+  <div class="card" id="card-race">
     <div>내 종족</div><div id="race-name">불러오는 중…</div><div id="race-note" style="font-size:13px;color:#c7d2fe;margin:4px"></div>
     <div style="font-size:14px;font-weight:800">🪙 코인 <span id="coins">0</span> · ♦ 루비 <span id="ruby">0</span></div>
     <button class="btn" id="roll" disabled>🎲 종족 뽑기</button><button class="btn o" id="up-btn" disabled>⬆️ 스킬 업그레이드</button><button class="btn r" id="adm-btn" style="display:none">🛠 관리자</button>
     <div id="msg" style="font-size:13px;color:#fde68a;min-height:18px"></div>
   </div>
-  <div class="card">
+  <div class="card" id="card-duel">
     <b>결투 방식</b><div id="modes"></div>
     <b>결투장</b><div id="maps"></div>
     <div style="margin:6px 0"><input id="code" maxlength="4" placeholder="방 코드(선택)" style="width:150px" autocapitalize="off" autocomplete="off"></div>
     <button class="btn g" id="enter" disabled style="font-size:18px;padding:13px 28px">⚔️ 결투장 입장</button>
     <div style="font-size:12px;opacity:.7">방 코드를 비우면 빠른 대전, 친구와는 같은 코드를 적어요.</div>
   </div>
-  <div class="card"><b>뽑기 확률</b><table id="odds"></table><p style="font-size:12px;opacity:.75;margin-top:8px">첫 뽑기는 무료예요. 그 뒤에는 한 번에 ♦150 루비를 써요. 같은 종족이 나올 수도 있어요.</p></div>
+  <div class="card" id="card-odds"><b>뽑기 확률</b><table id="odds"></table><p style="font-size:12px;opacity:.75;margin-top:8px">첫 뽑기는 무료예요. 그 뒤에는 한 번에 ♦150 루비를 써요. 같은 종족이 나올 수도 있어요.</p></div>
   <div class="card" style="font-size:13px;text-align:left">PC: WASD 이동 · Space 점프 · J 기본공격 · K L U I O 스킬 · 마우스로 끌어 시점<br>태블릿·휴대폰: 왼쪽 조이스틱, 오른쪽 버튼, 빈 곳을 끌어 시점</div>
 </div>
-<div id="hud"><span id="h-score"></span><span id="h-time"></span><span id="h-hp"></span><button id="h-adm" class="btn r" style="display:none">🛠</button><button id="leave" class="btn x">나가기</button></div>
+<div id="hud"><span id="h-score"></span><span id="h-time"></span><span id="h-hp"></span><button id="h-adm" class="btn r" style="display:none">🛠</button><button id="h-menu" class="btn" style="display:none">☰ 메뉴</button><button id="leave" class="btn x">로비로</button></div>
+<button id="act" class="btn o"></button>
 <div id="center"></div><button id="start" class="btn g">▶ 지금 시작 (빈자리는 로봇)</button>
 <div id="pad"><div id="joy"><i></i></div><div id="skills"></div></div>
 <div id="make" class="modal"><div><b>무엇을 만들까요?</b><br><button class="btn" data-m="wall">🧱 벽</button><button class="btn" data-m="spear">🔱 창</button><button class="btn" data-m="hammer">🔨 망치</button><button class="btn" data-m="step">🟪 발판</button><br><button class="btn x" data-close>닫기</button></div></div>
@@ -61,5 +64,5 @@
   <div id="adm-msg" style="font-size:13px;color:#fde68a;min-height:18px"></div><button class="btn x" data-close>닫기</button></div></div>
 <script src="/js/avatar-items.js?v=12"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="/games/skillpvp.js?v=1"></script>
+<script src="/games/skillpvp.js?v=2"></script>
 </body></html>
