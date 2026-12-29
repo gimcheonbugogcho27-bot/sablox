@@ -4,7 +4,7 @@
   'use strict';
   const $ = id => document.getElementById(id), C = () => window.SABLOX_CORE;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const GENRES = { '액션': ['snow', 'rivals', 'zombie', 'soccer', 'icetag', 'forest99'], '도전': ['speed', 'tower', 'toh', 'doors', 'racing'], '퍼즐·두뇌': ['chess', 'blockblast', 'quiz', 'mm2', 'treasure'], '키우기': ['egg', 'petride', 'garden', 'fisch', 'feedthrow', 'poop'], '창작': ['speeddraw', 'fashion'] };
+  const GENRES = { '액션': ['skillpvp', 'snow', 'rivals', 'zombie', 'soccer', 'icetag', 'forest99'], '도전': ['speed', 'tower', 'toh', 'doors', 'racing'], '퍼즐·두뇌': ['chess', 'blockblast', 'quiz', 'mm2', 'treasure'], '키우기': ['egg', 'petride', 'garden', 'fisch', 'feedthrow', 'poop'], '창작': ['speeddraw', 'fashion'] };
   const genreOf = k => Object.keys(GENRES).find(n => GENRES[n].includes(k)) || '기타';
   let S = { week: {}, now: {}, likes: {}, mine: {}, plays: {}, recentdays: [], today: '' }, filter = 'all', loadedAt = 0;
   const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };

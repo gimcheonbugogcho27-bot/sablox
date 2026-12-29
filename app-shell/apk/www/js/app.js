@@ -13,6 +13,7 @@
     { key: 'treasure', title: '💎 보물찾기', desc: '넓은 맵에 숨은 보물을 제한 시간 안에 찾아요. 방 코드로 친구 최대 28명과 점수 겨루기, 순위별 별점' },
     { key: 'speed', title: '⌨️ 키보드 질주 탈출 3D', desc: '키보드를 누르며 탈출하기' },
     { key: 'egg', title: '🥚 알 지키기 대작전', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
+    { key: 'skillpvp', title: '🔮 SKIIL PVP', desc: '종족을 뽑고 스킬로 겨루는 2D 대결 (최대 6명, 혼자면 연습 로봇)' },
     { key: 'rivals', title: '⚔️ 아레나 3D', desc: '라운드형 3D 대결' },
     { key: 'blockblast', title: '🧱 블록 팡 퍼즐', desc: '블록 퍼즐' },
     { key: 'tower', title: '🗼 아무도 못 깨는 타워', desc: '10층 점프맵' },
@@ -35,6 +36,7 @@
     speeddraw: { k: '1~7 숫자 키로 도구 바꾸기 · Z/Y 취소·다시 · 휠로 확대', t: '두 손가락으로 확대·이동 · 아래 도구 버튼 누르기' },
     speed: { k: '마우스 왼쪽 드래그로 이동 · 우클릭 드래그로 시점 · 대시·점프 버튼', t: '왼쪽 드래그로 이동 · 대시·점프 버튼' },
     egg: { k: 'WASD/방향키 이동 · Space 점프 · E 행동 · 마우스 드래그 시점 · 휠 확대', t: '왼쪽 화면 드래그로 이동 · 오른쪽 드래그로 시점 · 두 손가락 확대' },
+    skillpvp: { k: '← → 이동 · ↑ 점프 · J 기본공격 · K L U I O 스킬', t: '화면의 방향 버튼과 스킬 버튼' },
     rivals: { k: 'WASD 이동 · 드래그로 시점 · 숫자 1·2 · Q · R', t: '왼쪽 조이스틱으로 이동 · 오른쪽 드래그로 시점' },
     blockblast: { k: '블록을 끌어서 빈칸에 놓기', t: '블록을 손가락으로 끌어서 놓기' },
     tower: { k: 'WASD 이동 · Space 점프 · 마우스 드래그로 시점 · Q/E 회전 · 휠 확대', t: '왼쪽 화면을 밀어서 이동 · 오른쪽 드래그로 시점 · 점프 버튼' },
@@ -983,8 +985,8 @@
     if (!fr || e.source !== fr.contentWindow) return;
     const d = e.data || {};
     if (d.type === 'sablox-rpc') {
-      // 게임 화면이 부를 수 있는 읽기 전용 함수 목록 (로그인한 학생 본인 데이터만)
-      const ALLOW = ['fashion_themes_list', 'fashion_my_items', 'fashion_vote'];
+      // 게임 화면이 부를 수 있는 함수 목록 (로그인한 학생 본인 데이터만)
+      const ALLOW = ['fashion_themes_list', 'fashion_my_items', 'fashion_vote', 'sk_state', 'sk_roll'];
       let out = { data: null, error: 'denied' };
       if (ALLOW.includes(d.fn) && user) { try { out = await sb.rpc(d.fn, d.args || {}); } catch (err) { out = { data: null, error: 'fail' }; } }
       try { fr.contentWindow.postMessage({ type: 'sablox-rpc-result', id: d.id, data: out.data || null, error: out.error ? String(out.error.message || out.error) : null }, '*'); } catch (err) { /* 무시 */ }

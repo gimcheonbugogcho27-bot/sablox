@@ -452,3 +452,21 @@ test('채팅: 관리자라고 속인 방송에는 표시가 붙지 않음', asyn
   await expect(bar).not.toContainText('선생님');
   await expect(bar.locator('img[alt="관리자 인증"]')).toHaveCount(0);
 });
+
+test('SKIIL PVP: 뽑고 입장하면 스킬 버튼이 나오고 좁은 화면에서도 안 잘림', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({ width: 360, height: 700 });
+  await page.goto(BASE + '/games/skillpvp.html');
+  await page.locator('#roll').click();
+  await expect(page.locator('#enter')).toBeEnabled({ timeout: 8000 });
+  await page.locator('#enter').click();
+  await expect(page.locator('#skills .k').first()).toBeVisible();
+  const right = await page.$$eval('#pad .k', a => Math.max(...a.map(x => x.getBoundingClientRect().right)));
+  expect(right).toBeLessThanOrEqual(360);
+  // KO 되면 점수 알림을 보내고 다시 살아나요
+  await page.evaluate(() => { window.__sk.me.hp = 1; window.__sk.bots[0].x = window.__sk.me.x + 60; });
+  await expect.poll(() => page.evaluate(() => window.__sk.me.dead > 0), { timeout: 15000 }).toBeTruthy();
+  await expect.poll(() => page.evaluate(() => window.__sk.me.hp), { timeout: 6000 }).toBe(100);
+  expect(errors).toEqual([]);
+});

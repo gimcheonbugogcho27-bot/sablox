@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ko"><head><script src="/js/i18n.js?v=29"></script><script src="/js/game-guard.js?v=2"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>SKIIL PVP</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  body{background:#0b1020;color:#eef2ff;font-family:system-ui,sans-serif;overflow:hidden;height:100vh;height:100dvh;touch-action:none}
+  canvas{display:block;width:100%;height:100%}
+  #lobby{position:fixed;inset:0;overflow-y:auto;padding:56px 14px 20px;background:#0b1020;text-align:center;touch-action:pan-y}
+  #lobby h1{font-size:32px;letter-spacing:2px;color:#c4b5fd}
+  .card{max-width:460px;margin:12px auto;background:#1a2140;border:2px solid #3b4a8a;border-radius:16px;padding:14px}
+  #race-name{font-size:26px;font-weight:900}
+  .btn{border:0;border-radius:12px;padding:13px 20px;font:900 16px system-ui,sans-serif;color:#fff;background:#6366f1;cursor:pointer;margin:6px 4px}
+  .btn.g{background:#16a34a}.btn:disabled{background:#475569;cursor:default}
+  table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
+  td{border-top:1px solid #2f3a6b;padding:6px 4px;vertical-align:top}
+  #hud{position:fixed;left:0;right:0;top:0;display:none;gap:8px;align-items:center;justify-content:flex-end;padding:8px;font-weight:800;font-size:13px;pointer-events:none}
+  #hud span{background:#000a;border-radius:10px;padding:5px 9px}
+  #hud button{pointer-events:auto}
+  #pad{position:fixed;inset:auto 0 0 0;display:none;justify-content:space-between;align-items:flex-end;padding:10px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom));pointer-events:none}
+  #move{display:flex;gap:1.6vw;pointer-events:auto}
+  #skills{display:grid;grid-template-columns:repeat(3,auto);gap:1.8vw;pointer-events:auto;direction:rtl}
+  .k{width:min(62px,13.6vw);height:min(62px,13.6vw);flex:0 0 auto;border-radius:50%;border:2px solid #ffffff55;background:#1e2a5acc;color:#fff;font-size:22px;line-height:1.05;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;touch-action:none;direction:ltr}
+  .k small{font-size:9px;font-weight:800;white-space:nowrap}
+  .k i{position:absolute;left:0;right:0;bottom:0;background:#000b;height:0}
+  #make{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);display:none;background:#140f2bf5;border:2px solid #7c3aed;border-radius:16px;padding:12px;text-align:center}
+</style></head><body>
+<canvas id="cv"></canvas>
+<div id="lobby">
+  <h1>SKIIL PVP</h1>
+  <p>종족을 뽑고 친구들과 스킬 대결!</p>
+  <div class="card">
+    <div>내 종족</div>
+    <div id="race-name">아직 없어요</div>
+    <div id="race-skill" style="font-size:14px;margin:6px 0;color:#c7d2fe"></div>
+    <button class="btn" id="roll" disabled>🎲 종족 뽑기</button>
+    <button class="btn g" id="enter" disabled>⚔️ 대결 입장</button>
+    <div id="msg" style="font-size:13px;color:#fde68a;min-height:18px"></div>
+  </div>
+  <div class="card"><b>뽑기 확률</b><table id="odds"></table>
+    <p style="font-size:12px;opacity:.7;margin-top:8px">처음은 무료, 다시 뽑기는 하루에 한 번이에요. 루비는 쓰지 않아요.</p></div>
+  <div class="card" style="font-size:13px;text-align:left">PC: ← → (A D) 이동 · ↑ (W, Space) 점프 · J 기본공격 · K L U I O 스킬<br>태블릿·휴대폰: 화면 버튼</div>
+</div>
+<div id="hud"><span id="h-room"></span><span id="h-score"></span><button id="leave" class="btn" style="margin:0;padding:6px 10px;font-size:13px">종족 화면</button></div>
+<div id="pad"><div id="move"><button class="k" data-h="left">◀</button><button class="k" data-h="right">▶</button><button class="k" data-h="jump">⤒</button></div><div id="skills"></div></div>
+<div id="make"><b>무엇을 만들까요?</b><br><button class="btn" data-m="wall">🧱 벽</button><button class="btn" data-m="spear">🔱 창</button><button class="btn" data-m="hammer">🔨 망치</button><button class="btn" data-m="step">🟪 발판</button></div>
+<script>
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const inFrame = window.parent !== window;
+  const post = m => { if (inFrame) window.parent.postMessage(m, '*'); };
+
+  /* 종족: 확률은 서버(sk_roll)와 같아요. 첫 스킬이 기본공격 */
+  const RACES = {
+    goblin: { n: '고블린', g: 'F', p: '65.9%', c: '#65a30d', sk: [['stone', '🪨', '돌공격', 0.7]] },
+    human: { n: '인간', g: 'E', p: '15%', c: '#d97706', sk: [['sword', '🗡', '검', 0.55], ['ward', '🔰', '마법방어', 8], ['dash', '💨', '대시', 2.5]] },
+    elf: { n: '엘프', g: 'D', p: '7%', c: '#10b981', sk: [['arrow', '🏹', '화살', 0.6], ['tree', '🌳', '나무보호막', 9], ['heal', '🌞', '햇빛치유', 10]] },
+    dragon: { n: '용족(화염)', g: 'S', p: '6%', c: '#dc2626', sk: [['fireball', '🔥', '파이어볼', 0.8], ['tornado', '🌪', '화염토네이도', 6], ['drake', '🐉', '불의 용 소환', 16]] },
+    angel: { n: '천족(천사)', g: 'S', p: '6%', c: '#facc15', sk: [['sun', '☀️', '태양공격', 0.8], ['fly', '🪽', '하늘날기', 10], ['nova', '🌕', '그림자 없는 태양', 16]] },
+    shadow: { n: '그림자족', g: 'SSS', p: '0.1%', c: '#7c3aed', sk: [['claw', '🌑', '그림자베기', 0.45], ['sshield', '🛡', '그림자방패', 8], ['make', '✋', '그림자형성', 4], ['sstep', '👣', '쉐도우스텝', 3], ['guard', '👤', '수호신 소환', 16], ['absorb', '🌀', '흡수', 7]] }
+  };
+  const NOTE = { goblin: '돌을 던져요', human: '마법을 일부 막고 빠르게 돌진', elf: '보호막으로 버티고 회복', dragon: '강한 불 공격과 용 소환', angel: '하늘을 날며 태양 공격', shadow: '공중도약(3단 점프)과 온갖 그림자 기술' };
+  $('odds').innerHTML = Object.values(RACES).map(r => '<tr><td style="color:' + r.c + ';font-weight:900">' + r.g + '급</td><td><b>' + r.n + '</b><br><small>' + r.sk.map(s => s[2]).join(', ') + '</small></td><td style="text-align:right">' + r.p + '</td></tr>').join('');
+
+  /* ---------- 종족 뽑기 ---------- */
+  let myRace = null, canRoll = false, rpcSeq = 0;
+  const waiting = {};
+  function rpc(fn) {
+    if (!inFrame) { // 혼자 열어 볼 때(미리보기)
+      const x = Math.floor(Math.random() * 1000);
+      if (fn === 'sk_roll') return Promise.resolve({ race: x < 659 ? 'goblin' : x < 809 ? 'human' : x < 879 ? 'elf' : x < 939 ? 'dragon' : x < 999 ? 'angel' : 'shadow', can_roll: true });
+      return Promise.resolve({ race: null, can_roll: true });
+    }
+    return new Promise((ok, no) => { const id = 'sk' + (++rpcSeq); waiting[id] = { ok, no }; post({ type: 'sablox-rpc', id, fn, args: {} }); setTimeout(() => { if (waiting[id]) { delete waiting[id]; no(new Error('timeout')); } }, 8000); });
+  }
+  function showRace(s) {
+    myRace = s && RACES[s.race] ? s.race : null; canRoll = !!(s && s.can_roll);
+    const r = myRace && RACES[myRace];
+    $('race-name').textContent = r ? r.g + '급 ' + r.n : '아직 없어요';
+    $('race-name').style.color = r ? r.c : '';
+    $('race-skill').textContent = r ? NOTE[myRace] : '';
+    $('roll').disabled = !canRoll; $('roll').textContent = r ? (canRoll ? '🎲 다시 뽑기 (오늘 1번)' : '🎲 내일 다시 뽑기') : '🎲 종족 뽑기';
+    $('enter').disabled = !r;
+  }
+  const loadRace = () => rpc('sk_state').then(showRace).catch(() => { $('msg').textContent = '종족을 불러오지 못했어요. 다시 들어와 주세요.'; });
+  $('roll').onclick = async () => {
+    if (myRace && !window.confirm('다시 뽑으면 지금 종족은 사라져요. 뽑을까요?')) return;
+    $('roll').disabled = true; $('enter').disabled = true;
+    const names = Object.values(RACES).map(r => r.n);
+    let i = 0; const spin = setInterval(() => { $('race-name').textContent = names[i++ % names.length]; }, 90);
+    try {
+      const [s] = await Promise.all([rpc('sk_roll'), new Promise(r => setTimeout(r, 1100))]);
+      clearInterval(spin); showRace(s); $('msg').textContent = '🎉 ' + RACES[s.race].g + '급 ' + RACES[s.race].n + ' 당첨!';
+    } catch (e) { clearInterval(spin); $('msg').textContent = '뽑지 못했어요. 잠시 뒤에 다시 해 주세요.'; loadRace(); }
+  };
+
+  /* ---------- 경기장 ---------- */
+  const W = 1600, FLOOR = 620, GRAV = 1800;
+  const PLATS = [[180, 480, 260], [640, 390, 320], [1160, 480, 260], [420, 270, 180], [1000, 270, 180]];
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  let myId = 'me-' + Math.random().toString(36).slice(2, 8), myName = '나';
+  let playing = false, me = null, last = 0, sendT = 0, score = 0;
+  let shots = [], things = [], fx = [], peers = {}, bots = [];
+  const held = {}, cds = {};
+
+  const fighter = (id, name, race, x) => ({ id, name, race, x, y: FLOOR, vx: 0, vy: 0, f: 1, hp: 100, dead: 0, jumps: 0, shield: 0, shieldT: 0, ward: 0, absorb: 0, fly: 0, dash: 0, kind: '' });
+  const spawnX = () => 100 + Math.random() * (W - 200);
+  const enemiesOf = owner => [me, ...Object.values(peers), ...bots].filter(p => p && p.id !== owner && !p.dead);
+  const nearest = (from, owner) => enemiesOf(owner).sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
+  const who = id => id === myId ? me : peers[id] || bots.find(b => b.id === id);
+
+  function addShot(o, x, y, vx, vy, r, dmg, kind, extra) { shots.push(Object.assign({ o, x, y, vx, vy, r, dmg, kind, life: 1.6, magic: false, g: 0 }, extra)); }
+
+  /* 스킬 실행: 내 스킬도, 친구가 방송으로 보낸 스킬도 같은 함수로 그려요 */
+  function cast(c) {
+    const { o, s, x, y, f } = c, hy = y - 36;
+    const p = who(o);
+    if (s === 'stone') addShot(o, x, hy, f * 620, -260, 9, 8, 'stone', { g: 900 });
+    else if (s === 'sword') addShot(o, x + f * 42, hy, f * 90, 0, 34, 13, 'slash', { life: 0.14 });
+    else if (s === 'claw') addShot(o, x + f * 46, hy, f * 120, 0, 38, 14, 'claw', { life: 0.14, magic: true });
+    else if (s === 'arrow') addShot(o, x, hy, f * 900, -60, 8, 10, 'arrow', { g: 260 });
+    else if (s === 'fireball') addShot(o, x, hy, f * 650, 0, 17, 15, 'fire', { magic: true });
+    else if (s === 'sun') addShot(o, x, hy, f * 700, 0, 16, 14, 'sun', { magic: true });
+    else if (s === 'tornado') addShot(o, x + f * 40, y - 60, f * 260, 0, 46, 24, 'tornado', { magic: true, life: 2.2, pierce: true });
+    else if (s === 'drake' || s === 'guard') things.push({ o, kind: s, x, y: y - 120, t: 0.6, life: 7 });
+    else if (s === 'nova') things.push({ o, kind: 'nova', x, y: 120, t: 0.9, life: 1.3 });
+    else if (s === 'tree') { things.push({ o, kind: 'tree', x: x + f * 60, y, life: 5, hp: 45 }); if (p) { p.shield = 25; p.shieldT = 5; } }
+    else if (s === 'heal') { if (p) p.hp = Math.min(100, p.hp + 30); fx.push({ kind: 'heal', x, y: hy, life: 0.8 }); }
+    else if (s === 'ward') { if (p) p.ward = 4; }
+    else if (s === 'sshield') { if (p) { p.shield = 40; p.shieldT = 4; } }
+    else if (s === 'absorb') { if (p) p.absorb = 2; }
+    else if (s === 'fly') { if (p) p.fly = 4; }
+    else if (s === 'dash') { fx.push({ kind: 'dash', x, y: hy, life: 0.3 }); }
+    else if (s === 'sstep') { fx.push({ kind: 'smoke', x, y: hy, life: 0.5 }); fx.push({ kind: 'smoke', x: c.tx, y: c.ty - 36, life: 0.5 }); }
+    else if (s === 'wall') things.push({ o, kind: 'wall', x: x + f * 70, y, life: 6, hp: 60 });
+    else if (s === 'step') things.push({ o, kind: 'step', x: x + f * 90, y: y - 90, life: 7 });
+    else if (s === 'spear') addShot(o, x, hy, f * 1100, 0, 12, 20, 'spear', { magic: true, pierce: true });
+    else if (s === 'hammer') addShot(o, x + f * 60, y - 150, f * 40, 500, 40, 26, 'hammer', { magic: true, life: 0.35 });
+  }
+
+  function use(key) {
+    if (!playing || !me || me.dead || (cds[key] || 0) > 0) return;
+    const skill = RACES[me.race].sk.find(s => s[0] === key); if (!skill) return;
+    if (key === 'make') { $('make').style.display = $('make').style.display === 'block' ? 'none' : 'block'; return; }
+    cds[key] = skill[3];
+    fire(key);
+  }
+  function fire(s) {
+    const c = { k: 'c', o: myId, s, x: Math.round(me.x), y: Math.round(me.y), f: me.f };
+    if (s === 'dash') { me.dash = 0.18; }
+    if (s === 'sstep') { // 가까운 상대의 등 뒤로, 없으면 앞으로
+      const t = nearest(me, myId);
+      if (t && Math.hypot(t.x - me.x, t.y - me.y) < 450) { c.tx = t.x - t.f * 60; c.ty = t.y; me.f = t.f; } else { c.tx = me.x + me.f * 240; c.ty = me.y; }
+      c.tx = Math.round(Math.max(30, Math.min(W - 30, c.tx))); c.ty = Math.round(c.ty); cast(c); me.x = c.tx; me.y = c.ty; me.vy = 0;
+    } else cast(c);
+    send(c);
+  }
+  $('make').onclick = e => {
+    const m = e.target.dataset.m; if (!m) return;
+    $('make').style.display = 'none';
+    if (!me || me.dead || (cds.make || 0) > 0) return;
+    cds.make = 4; fire(m);
+  };
+
+  /* ---------- 맞기 ---------- */
+  function hurt(p, dmg, by, magic, holy) {
+    if (p.dead) return;
+    if (!holy && p.absorb > 0) { p.absorb = 0; p.hp = Math.min(100, p.hp + dmg); fx.push({ kind: 'heal', x: p.x, y: p.y - 36, life: 0.6 }); return; }
+    if (magic && p.ward > 0) dmg = Math.round(dmg * 0.4);
+    if (!holy && p.shield > 0) { const block = Math.min(p.shield, dmg); p.shield -= block; dmg -= block; }
+    p.hp -= dmg; fx.push({ kind: 'num', x: p.x, y: p.y - 80, life: 0.7, text: dmg ? '-' + dmg : '막음' });
+    if (p.hp <= 0) {
+      p.hp = 0; p.dead = 3; fx.push({ kind: 'smoke', x: p.x, y: p.y - 30, life: 0.8 });
+      if (p === me) { $('make').style.display = 'none'; send({ k: 'ko', by }); }
+      else if (by === myId) score++;
+    }
+  }
+
+  /* ---------- 한 프레임 ---------- */
+  function physics(p, dir, dt) {
+    if (p.dash > 0) { p.dash -= dt; p.x += p.f * 1100 * dt; p.vy = 0; }
+    else { p.x += dir * 300 * dt; if (dir) p.f = dir; }
+    const oldY = p.y;
+    if (p.fly > 0) { p.fly -= dt; p.vy = held.jump && p === me ? -340 : held.down && p === me ? 340 : 0; }
+    else if (p.dash <= 0) p.vy += GRAV * dt;
+    p.y += p.vy * dt;
+    let floor = FLOOR;
+    const plats = PLATS.concat(things.filter(t => t.kind === 'step').map(t => [t.x - 60, t.y, 120]));
+    for (const [px, py, pw] of plats) if (p.x > px && p.x < px + pw && oldY <= py + 1 && p.y >= py && p.vy >= 0) floor = Math.min(floor, py);
+    if (p.y >= floor) { p.y = floor; p.vy = 0; p.jumps = 0; }
+    p.x = Math.max(24, Math.min(W - 24, p.x)); p.y = Math.max(60, p.y);
+  }
+  function jump() {
+    if (!me || me.dead || me.fly > 0) return;
+    const max = me.race === 'shadow' ? 3 : 1;
+    if (me.jumps < max && (me.vy === 0 || me.jumps > 0 || max > 1)) { me.vy = -720; me.jumps++; }
+  }
+  function tickFighter(p, dt) {
+    if (p.shieldT > 0) { p.shieldT -= dt; if (p.shieldT <= 0) p.shield = 0; }
+    if (p.ward > 0) p.ward -= dt;
+    if (p.absorb > 0) p.absorb -= dt;
+  }
+  function botThink(b, dt) {
+    if (b.dead) { b.dead -= dt; if (b.dead <= 0) Object.assign(b, fighter(b.id, b.name, b.race, spawnX())); return; }
+    b.think = (b.think || 0) - dt;
+    if (b.think <= 0) { b.think = 0.5 + Math.random(); b.dir = Math.random() < 0.3 ? 0 : me && me.x > b.x ? 1 : -1; if (Math.random() < 0.3 && b.vy === 0) b.vy = -720; }
+    physics(b, b.dir || 0, dt * 0.55);
+    b.cool = (b.cool || 1.5) - dt;
+    if (b.cool <= 0 && me && !me.dead && Math.abs(me.x - b.x) < 420) { b.cool = 1.8 + Math.random(); b.f = me.x > b.x ? 1 : -1; cast({ o: b.id, s: RACES[b.race].sk[0][0], x: b.x, y: b.y, f: b.f }); }
+  }
+  function step(dt) {
+    for (const k in cds) cds[k] = Math.max(0, cds[k] - dt);
+    if (me.dead) { me.dead -= dt; if (me.dead <= 0) Object.assign(me, fighter(myId, myName, me.race, spawnX())); }
+    else { physics(me, (held.right ? 1 : 0) - (held.left ? 1 : 0), dt); tickFighter(me, dt); }
+    const now = Date.now();
+    for (const id in peers) { const q = peers[id]; if (now - q.seen > 5000) { delete peers[id]; continue; } q.x += (q.tx - q.x) * Math.min(1, dt * 14); q.y += (q.ty - q.y) * Math.min(1, dt * 14); tickFighter(q, dt); }
+    // 혼자일 때만 연습 로봇
+    if (Object.keys(peers).length) bots = [];
+    else if (!bots.length) bots = [fighter('bot1', '연습 고블린', 'goblin', W * 0.75), fighter('bot2', '연습 인간', 'human', W * 0.25)];
+    bots.forEach(b => { botThink(b, dt); tickFighter(b, dt); });
+
+    things = things.filter(t => {
+      t.life -= dt;
+      if (t.kind === 'drake' || t.kind === 'guard') {
+        const o = who(t.o); if (!o || o.dead) return false;
+        t.x += (o.x - o.f * 60 - t.x) * dt * 5; t.y += (o.y - 120 - t.y) * dt * 5; t.t -= dt;
+        const e = nearest(t, t.o);
+        if (t.t <= 0 && e && Math.hypot(e.x - t.x, e.y - t.y) < 560) {
+          t.t = t.kind === 'drake' ? 1.1 : 0.9;
+          const a = Math.atan2(e.y - 36 - t.y, e.x - t.x);
+          addShot(t.o, t.x, t.y, Math.cos(a) * 560, Math.sin(a) * 560, 13, t.kind === 'drake' ? 11 : 9, t.kind === 'drake' ? 'fire' : 'claw', { magic: true });
+        }
+      }
+      if (t.kind === 'nova') {
+        t.t -= dt;
+        if (t.t <= 0 && !t.done) {
+          t.done = true;
+          [me, ...bots].forEach(p => { if (p && p.id !== t.o && Math.abs(p.x - t.x) < 300) hurt(p, 38, t.o, true, true); });
+          things.forEach(w => { if (w.o !== t.o && (w.kind === 'wall' || w.kind === 'guard') && Math.abs(w.x - t.x) < 300) w.life = 0; });
+        }
+      }
+      return t.life > 0;
+    });
+
+    shots = shots.filter(s => {
+      s.life -= dt; s.vy += s.g * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+      if (s.life <= 0 || s.x < -50 || s.x > W + 50 || s.y > FLOOR + 10) return false;
+      for (const w of things) {
+        if ((w.kind === 'wall' || w.kind === 'tree') && w.o !== s.o && Math.abs(s.x - w.x) < 22 + s.r && s.y > w.y - 130) { w.hp -= s.dmg; if (w.hp <= 0) w.life = 0; if (!s.pierce) return false; }
+      }
+      for (const p of enemiesOf(s.o)) {
+        if ((s.done && s.done.has(p.id)) || Math.abs(s.x - p.x) > s.r + 20 || s.y < p.y - 76 - s.r || s.y > p.y + s.r) continue;
+        if (p === me || bots.includes(p)) hurt(p, s.dmg, s.o, s.magic); // 친구의 체력은 친구 화면에서 계산해요
+        if (!s.pierce) return false;
+        (s.done || (s.done = new Set())).add(p.id);
+      }
+      return true;
+    });
+    fx = fx.filter(e => (e.life -= dt) > 0);
+  }
+
+  /* ---------- 그리기 ---------- */
+  function circle(x, y, r, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+  function poly(c, pts) { ctx.fillStyle = c; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.fill(); }
+  function drawFighter(p) {
+    if (p.dead) return;
+    const r = RACES[p.race] || RACES.goblin, { x, y, f } = p;
+    if (p.race === 'angel') { [-1, 1].forEach(s => poly('#fff', [[x + s * 8, y - 40], [x + s * 46, y - 72], [x + s * 36, y - 34]])); ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(x, y - 82, 14, 5, 0, 0, 7); ctx.stroke(); }
+    if (p.race === 'dragon') { poly('#7f1d1d', [[x - f * 10, y - 40], [x - f * 46, y - 70], [x - f * 30, y - 24]]); poly('#7f1d1d', [[x - f * 8, y - 8], [x - f * 40, y - 4], [x - f * 12, y - 22]]); }
+    ctx.fillStyle = r.c; ctx.fillRect(x - 14, y - 46, 28, 32); ctx.fillStyle = '#1f2937'; ctx.fillRect(x - 12, y - 14, 9, 14); ctx.fillRect(x + 3, y - 14, 9, 14);
+    const skin = { goblin: '#84cc16', shadow: '#2e1065', dragon: '#fb7185' }[p.race] || '#fed7aa';
+    circle(x, y - 60, 15, skin);
+    if (p.race === 'goblin' || p.race === 'elf') [-1, 1].forEach(s => poly(skin, [[x + s * 12, y - 66], [x + s * 30, y - 74], [x + s * 13, y - 56]]));
+    if (p.race === 'dragon') [-1, 1].forEach(s => poly('#fde68a', [[x + s * 5, y - 72], [x + s * 14, y - 88], [x + s * 13, y - 68]]));
+    circle(x + f * 7, y - 62, 3, p.race === 'shadow' ? '#e879f9' : '#111');
+    if (p.shield > 0) { ctx.strokeStyle = p.race === 'elf' ? '#4ade80' : '#a78bfa'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y - 38, 48, 0, 7); ctx.stroke(); }
+    if (p.ward > 0) { ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.arc(x, y - 38, 42, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+    if (p.absorb > 0) { ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y - 38, 30 + (Date.now() / 25) % 22, 0, 7); ctx.stroke(); }
+    ctx.textAlign = 'center'; ctx.font = 'bold 14px system-ui'; ctx.fillStyle = p === me ? '#fde68a' : '#fff'; ctx.fillText(r.g + ' ' + p.name, x, y - 104);
+    ctx.fillStyle = '#0008'; ctx.fillRect(x - 30, y - 98, 60, 7); ctx.fillStyle = p.hp > 40 ? '#22c55e' : '#ef4444'; ctx.fillRect(x - 30, y - 98, 60 * Math.max(0, p.hp) / 100, 7);
+  }
+  function draw() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr)) cv.width = Math.round(w * dpr);
+    if (cv.height !== Math.round(h * dpr)) cv.height = Math.round(h * dpr);
+    const z = Math.min(h / 700, w / 620), vw = w / z, vh = h / z;
+    const camX = vw >= W ? (W - vw) / 2 : Math.max(0, Math.min(W - vw, me.x - vw / 2));
+    const camY = Math.min(FLOOR + Math.max(130, 170 / z) - vh, Math.max(0, me.y - vh * 0.6));
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#111a3a'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(dpr * z, 0, 0, dpr * z, -camX * dpr * z, -camY * dpr * z);
+    ctx.fillStyle = '#27315f'; ctx.fillRect(0, FLOOR, W, 400);
+    ctx.fillStyle = '#6366f1'; ctx.fillRect(0, FLOOR, W, 6);
+    PLATS.forEach(([x, y, pw]) => { ctx.fillStyle = '#4f46e5'; ctx.fillRect(x, y, pw, 14); });
+    things.forEach(t => {
+      if (t.kind === 'tree') { ctx.fillStyle = '#854d0e'; ctx.fillRect(t.x - 10, t.y - 70, 20, 70); circle(t.x, t.y - 95, 34, '#16a34a'); }
+      else if (t.kind === 'wall') { ctx.fillStyle = '#4c1d95'; ctx.fillRect(t.x - 16, t.y - 130, 32, 130); }
+      else if (t.kind === 'step') { ctx.fillStyle = '#7c3aed'; ctx.fillRect(t.x - 60, t.y, 120, 12); }
+      else if (t.kind === 'drake') { circle(t.x, t.y, 24, '#ef4444'); circle(t.x + 22, t.y - 10, 13, '#f97316'); [-1, 1].forEach(s => poly('#b91c1c', [[t.x, t.y - 8], [t.x + s * 52, t.y - 40], [t.x + s * 30, t.y + 6]])); }
+      else if (t.kind === 'guard') { ctx.globalAlpha = 0.85; circle(t.x, t.y - 20, 18, '#2e1065'); poly('#4c1d95', [[t.x - 30, t.y + 30], [t.x, t.y - 10], [t.x + 30, t.y + 30]]); circle(t.x - 6, t.y - 22, 3, '#e879f9'); circle(t.x + 6, t.y - 22, 3, '#e879f9'); ctx.globalAlpha = 1; }
+      else if (t.kind === 'nova') { circle(t.x, t.y, 60, '#fef08a'); if (t.done) { ctx.fillStyle = '#fef9c399'; ctx.fillRect(t.x - 300, t.y, 600, FLOOR - t.y); } else { ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3; ctx.strokeRect(t.x - 300, FLOOR - 10, 600, 10); } }
+    });
+    [...bots, ...Object.values(peers), me].forEach(drawFighter);
+    shots.forEach(s => {
+      if (s.kind === 'stone') circle(s.x, s.y, s.r, '#9ca3af');
+      else if (s.kind === 'fire') { circle(s.x, s.y, s.r, '#f97316'); circle(s.x, s.y, s.r * 0.55, '#fde047'); }
+      else if (s.kind === 'sun') { circle(s.x, s.y, s.r, '#fde047'); circle(s.x, s.y, s.r * 0.5, '#fff'); }
+      else if (s.kind === 'arrow' || s.kind === 'spear') { ctx.strokeStyle = s.kind === 'arrow' ? '#fcd34d' : '#a855f7'; ctx.lineWidth = s.kind === 'arrow' ? 4 : 9; const d = s.vx > 0 ? 1 : -1; ctx.beginPath(); ctx.moveTo(s.x - d * 34, s.y); ctx.lineTo(s.x + d * 10, s.y); ctx.stroke(); }
+      else if (s.kind === 'tornado') for (let i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? '#f97316cc' : '#dc2626cc'; ctx.beginPath(); ctx.ellipse(s.x + Math.sin(Date.now() / 60 + i) * 7, s.y + 36 - i * 17, 16 + i * 6, 9, 0, 0, 7); ctx.fill(); }
+      else if (s.kind === 'hammer') { ctx.fillStyle = '#6d28d9'; ctx.fillRect(s.x - 40, s.y - 22, 80, 44); ctx.fillRect(s.x - 6, s.y - 70, 12, 50); }
+      else { ctx.strokeStyle = s.kind === 'claw' ? '#c084fc' : '#e5e7eb'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, s.vx > 0 ? -1 : 2.1, s.vx > 0 ? 1 : 4.2); ctx.stroke(); }
+    });
+    fx.forEach(e => {
+      ctx.globalAlpha = Math.min(1, e.life * 2);
+      if (e.kind === 'num') { ctx.fillStyle = '#fecaca'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'center'; ctx.fillText(e.text, e.x, e.y - (0.7 - e.life) * 40); }
+      else circle(e.x, e.y, 20 + (0.8 - e.life) * 40, e.kind === 'heal' ? '#86efac88' : e.kind === 'dash' ? '#fff6' : '#4c1d95aa');
+      ctx.globalAlpha = 1;
+    });
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (me.dead) { ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 26px system-ui'; ctx.fillText(Math.ceil(me.dead) + '초 뒤 부활', w / 2, h * 0.35); }
+  }
+  function loop(t) {
+    if (!playing) return;
+    const dt = Math.min(0.033, (t - last) / 1000 || 0.016); last = t;
+    step(dt); draw();
+    sendT -= dt;
+    if (sendT <= 0) { sendT = 0.125; send({ k: 's', x: Math.round(me.x), y: Math.round(me.y), f: me.f, hp: me.hp, r: me.race, d: me.dead > 0 ? 1 : 0 }); }
+    $('h-score').textContent = '🏆 ' + score + ' KO';
+    $('h-room').textContent = '👥 ' + (Object.keys(peers).length + 1) + '명' + (bots.length ? ' · 연습 로봇' : '');
+    document.querySelectorAll('#skills .k').forEach(b => { const s = RACES[me.race].sk.find(x => x[0] === b.dataset.s); if (s) b.querySelector('i').style.height = (100 * (cds[s[0]] || 0) / s[3]) + '%'; });
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------- 친구와 주고받기 ---------- */
+  function send(m) { if (playing) post({ type: 'sablox-mp-data', d: JSON.stringify(m) }); }
+  const num = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
+  const SKILLS = new Set(Object.values(RACES).flatMap(r => r.sk.map(s => s[0])).concat(['wall', 'spear', 'hammer', 'step']));
+  const lastCast = {};
+  function onNet(from, name, m) {
+    if (!playing || !from || from === myId || !m) return;
+    if (m.k === 's') {
+      if (!RACES[m.r]) return;
+      let q = peers[from];
+      if (!q) { q = peers[from] = fighter(from, String(name || '친구').slice(0, 14), m.r, num(m.x, 0, W)); q.y = num(m.y, 0, FLOOR); }
+      q.race = m.r; q.tx = num(m.x, 0, W); q.ty = num(m.y, 0, FLOOR); q.f = m.f === -1 ? -1 : 1; q.hp = num(m.hp, 0, 100); q.dead = m.d ? 1 : 0; q.seen = Date.now();
+    } else if (m.k === 'c') {
+      const q = peers[from]; if (!q || !SKILLS.has(m.s)) return;
+      // 그 종족이 가진 스킬만, 너무 빠른 연타는 무시해요
+      const own = RACES[q.race].sk.map(s => s[0]);
+      if (!own.includes(m.s) && !(q.race === 'shadow' && ['wall', 'spear', 'hammer', 'step'].includes(m.s))) return;
+      const key = from + m.s, now = Date.now(); if (now - (lastCast[key] || 0) < 300) return; lastCast[key] = now;
+      cast({ o: from, s: m.s, x: num(m.x, 0, W), y: num(m.y, 0, FLOOR), f: m.f === -1 ? -1 : 1, tx: num(m.tx, 0, W), ty: num(m.ty, 0, FLOOR) });
+    } else if (m.k === 'ko' && m.by === myId) score++;
+  }
+
+  /* ---------- 입장 · 조작 ---------- */
+  $('enter').onclick = () => {
+    if (!myRace) return;
+    playing = true; peers = {}; bots = []; shots = []; things = []; fx = []; score = 0;
+    for (const k in cds) delete cds[k];
+    me = fighter(myId, myName, myRace, spawnX());
+    $('lobby').style.display = 'none'; $('hud').style.display = 'flex'; $('pad').style.display = 'flex';
+    const keys = ['J', 'K', 'L', 'U', 'I', 'O'];
+    $('skills').innerHTML = RACES[myRace].sk.map((s, i) => '<button class="k" data-s="' + s[0] + '" title="' + s[2] + ' (' + keys[i] + ')">' + s[1] + '<small>' + s[2] + '</small><i></i></button>').join('');
+    last = performance.now(); requestAnimationFrame(loop);
+  };
+  $('leave').onclick = () => { playing = false; $('lobby').style.display = 'block'; $('hud').style.display = 'none'; $('pad').style.display = 'none'; $('make').style.display = 'none'; for (const k in held) held[k] = false; loadRace(); };
+  const down = b => { if (b.dataset.h) { held[b.dataset.h] = true; if (b.dataset.h === 'jump') jump(); } else if (b.dataset.s) use(b.dataset.s); };
+  const up = b => { if (b && b.dataset.h) held[b.dataset.h] = false; };
+  $('pad').addEventListener('pointerdown', e => { const b = e.target.closest('.k'); if (b) { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } down(b); } });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => $('pad').addEventListener(ev, e => up(e.target.closest('.k'))));
+  const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', ArrowDown: 'down', KeyS: 'down' };
+  addEventListener('keydown', e => {
+    if (!playing) return;
+    if (KEYS[e.code]) { e.preventDefault(); if (KEYS[e.code] === 'jump' && !e.repeat) jump(); held[KEYS[e.code]] = true; return; }
+    const i = ['KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO'].indexOf(e.code);
+    if (i >= 0 && RACES[me.race].sk[i]) use(RACES[me.race].sk[i][0]);
+  });
+  addEventListener('keyup', e => { if (KEYS[e.code]) held[KEYS[e.code]] = false; });
+  addEventListener('blur', () => { for (const k in held) held[k] = false; });
+
+  addEventListener('message', e => {
+    if (inFrame && e.source !== window.parent) return;
+    const d = e.data || {};
+    if (d.type === 'sablox-init' && d.user) { myId = d.user.id || myId; myName = String(d.user.name || '나').slice(0, 14); loadRace(); }
+    else if (d.type === 'sablox-rpc-result' && waiting[d.id]) { const w = waiting[d.id]; delete waiting[d.id]; if (d.error || !d.data) w.no(new Error(d.error || 'empty')); else w.ok(d.data); }
+    else if (d.type === 'sablox-mp-data' && typeof d.d === 'string') { let m; try { m = JSON.parse(d.d); } catch (x) { return; } onNet(d.from, d.name, m); }
+  });
+  window.__sk = { RACES, get me() { return me; }, get peers() { return peers; }, get bots() { return bots; } }; // 시험용
+  if (inFrame) post({ type: 'sablox-ready' }); else loadRace();
+})();
+</script>
+</body></html>

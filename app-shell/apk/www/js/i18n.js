@@ -550,6 +550,7 @@
   [['키보드 질주 탈출 #D', 'Keyboard Sprint Escape #D', 'キーボード疾走脱出#D', 'Escape veloz de teclado #D'],
     ['아레나 #D', 'Arena #D', 'アリーナ#D', 'Arena #D'],
     ['#개의 문', '# Doors', '#の扉', '# puertas'],
+    ['종족을 뽑고 스킬로 겨루는 2D 대결 (최대 6명, 혼자면 연습 로봇)', 'Draw a race and battle with skills in 2D (up to 6 players, practice bots when alone)', '種族を引いてスキルで戦う2D対戦（最大6人、一人なら練習ロボ）', 'Saca una raza y lucha con habilidades en 2D (hasta 6, robots si estás solo)'],
     ['예제로 시작', 'Start from an example', '例から始める', 'Empieza con un ejemplo']].forEach(r => add(...r));
   /* 정규식 패턴 */
   const P = [

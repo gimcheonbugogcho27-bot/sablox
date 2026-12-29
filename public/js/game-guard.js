@@ -9,6 +9,7 @@
   if (inFrame) {
     const SAFE = {
       chess: '#top{padding-left:176px!important}',
+      skillpvp: '#hud{padding-left:176px!important}',
       speeddraw: '#hud{padding-left:176px!important}',
       'studio-edit': '#top{padding-left:176px!important}',
       icetag: '#hud{padding-left:176px!important;flex-wrap:wrap}',
