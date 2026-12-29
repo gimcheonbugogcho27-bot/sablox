@@ -13,7 +13,7 @@
     { key: 'treasure', title: '💎 보물찾기', desc: '넓은 맵에 숨은 보물을 제한 시간 안에 찾아요. 방 코드로 친구 최대 28명과 점수 겨루기, 순위별 별점' },
     { key: 'speed', title: '⌨️ 키보드 질주 탈출 3D', desc: '키보드를 누르며 탈출하기' },
     { key: 'egg', title: '🥚 알 지키기 대작전', desc: '알을 훔치고 부화시켜 키우기 (3D)' },
-    { key: 'skillpvp', title: '🔮 SKIIL PVP', desc: '종족을 뽑고 스킬로 겨루는 2D 대결 (최대 6명, 혼자면 연습 로봇)' },
+    { key: 'skillpvp', title: '🔮 SKIIL PVP', desc: '종족을 뽑고 스킬로 겨루는 3D 팀 결투 (1:1 ~ 5:5, 빈자리는 로봇)' },
     { key: 'rivals', title: '⚔️ 아레나 3D', desc: '라운드형 3D 대결' },
     { key: 'blockblast', title: '🧱 블록 팡 퍼즐', desc: '블록 퍼즐' },
     { key: 'tower', title: '🗼 아무도 못 깨는 타워', desc: '10층 점프맵' },
@@ -36,7 +36,7 @@
     speeddraw: { k: '1~7 숫자 키로 도구 바꾸기 · Z/Y 취소·다시 · 휠로 확대', t: '두 손가락으로 확대·이동 · 아래 도구 버튼 누르기' },
     speed: { k: '마우스 왼쪽 드래그로 이동 · 우클릭 드래그로 시점 · 대시·점프 버튼', t: '왼쪽 드래그로 이동 · 대시·점프 버튼' },
     egg: { k: 'WASD/방향키 이동 · Space 점프 · E 행동 · 마우스 드래그 시점 · 휠 확대', t: '왼쪽 화면 드래그로 이동 · 오른쪽 드래그로 시점 · 두 손가락 확대' },
-    skillpvp: { k: '← → 이동 · ↑ 점프 · J 기본공격 · K L U I O 스킬', t: '화면의 방향 버튼과 스킬 버튼' },
+    skillpvp: { k: 'WASD 이동 · Space 점프 · J 기본공격 · K L U I O 스킬 · 드래그로 시점', t: '왼쪽 조이스틱 · 오른쪽 스킬 버튼 · 빈 곳을 끌어 시점' },
     rivals: { k: 'WASD 이동 · 드래그로 시점 · 숫자 1·2 · Q · R', t: '왼쪽 조이스틱으로 이동 · 오른쪽 드래그로 시점' },
     blockblast: { k: '블록을 끌어서 빈칸에 놓기', t: '블록을 손가락으로 끌어서 놓기' },
     tower: { k: 'WASD 이동 · Space 점프 · 마우스 드래그로 시점 · Q/E 회전 · 휠 확대', t: '왼쪽 화면을 밀어서 이동 · 오른쪽 드래그로 시점 · 점프 버튼' },
@@ -542,7 +542,7 @@
   const eggRoom = () => { try { return localStorage.getItem('egg_room') || ''; } catch (e) { return ''; } };
   let mpSuffix = 'm3', joinRoom = null, mpInst = 1, mpWant = 1;
   let privRoom = ''; // 비공개 서버 코드 (PS-…) — 들어가 있을 때만 값이 있어요
-  const curRoom = () => (privRoom || (curGame === 'egg' ? eggRoom() : curGame === 'speeddraw' ? mpSuffix : ''));
+  const curRoom = () => (privRoom || (curGame === 'egg' ? eggRoom() : curGame === 'speeddraw' || curGame === 'skillpvp' ? mpSuffix : ''));
   // 친구 초대 링크: 게임이 알려 준 방 코드로 만들어요
   let curRoomCode = '', pendingRoom = '', joinChecked = false;
   function inviteCode() { return curRoomCode || curRoom(); }
@@ -664,6 +664,7 @@
     mpStop();
     if (playFlags.practice) return; // 연습은 혼자 해요
     if (!user || !sb || !curGame || curGame === 'blockblast' || curGame === 'egg' || curGame === 'snow') return; // snow는 자체 방 코드 서버 사용
+    if (curGame === 'skillpvp' && mpSuffix === 'lobby') return; // 결투장에 들어갈 때 접속해요
     mpJoin(mpWant > 0 ? mpWant : 1); mpWant = 1;
     if (curGame === 'speeddraw') gJoin();
   }
@@ -700,7 +701,7 @@
     ch.on('presence', { event: 'sync' }, () => {
       if (mpChecked || mpCh !== ch) return;
       mpChecked = true;
-      if (Object.keys(ch.presenceState()).length > (curGame === 'speeddraw' ? 12 : MP_MAX) && n < 30) { const c = ch; mpCh = null; try { c.unsubscribe(); sb.removeChannel(c); } catch (e) { /* 무시 */ } mpJoin(n + 1); }
+      if (Object.keys(ch.presenceState()).length > (curGame === 'speeddraw' ? 12 : curGame === 'skillpvp' ? 2 * (Number(mpSuffix[1]) || 1) : MP_MAX) && n < 30) { const c = ch; mpCh = null; try { c.unsubscribe(); sb.removeChannel(c); } catch (e) { /* 무시 */ } mpJoin(n + 1); }
     });
     ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ t: Date.now() }); });
     clearInterval(mpTimer);
@@ -860,6 +861,7 @@
     try { if (user && !replayId) localStorage.setItem('sablox_last_game_' + user.id, g.key); } catch (e) { /* 저장 불가 */ }
     joinRoom = null;
     mpInst = 1; mpWant = 1;
+    if (g.key === 'skillpvp') { const rm = typeof room === 'string' ? room.split('~')[0].replace(/[^a-z0-9]/g, '').slice(0, 6) : ''; mpSuffix = 'lobby'; joinRoom = /^v[1-5]/.test(rm) ? rm : null; }
     if (g.key === 'speeddraw') { const parts = typeof room === 'string' ? room.split('~') : ['']; const rm = parts[0].replace(/[^a-z0-9]/g, '').slice(0, 6); mpSuffix = rm || 'm3'; joinRoom = rm || null; const w = parseInt(parts[1], 10); if (w > 1 && w <= 30) { mpWant = w; mpInst = w; } }
     $('btn-ad').classList.add('hidden');
     $('btn-ib').classList.add('hidden');
@@ -987,9 +989,10 @@
     const d = e.data || {};
     if (d.type === 'sablox-rpc') {
       // 게임 화면이 부를 수 있는 함수 목록 (로그인한 학생 본인 데이터만)
-      const ALLOW = ['fashion_themes_list', 'fashion_my_items', 'fashion_vote', 'sk_state', 'sk_roll'];
+      const ALLOW = ['fashion_themes_list', 'fashion_my_items', 'fashion_vote', 'sk_state', 'sk_roll', 'sk_upgrade', 'sk_reward', 'sk_admin_set_race'];
       let out = { data: null, error: 'denied' };
       if (ALLOW.includes(d.fn) && user) { try { out = await sb.rpc(d.fn, d.args || {}); } catch (err) { out = { data: null, error: 'fail' }; } }
+      if (d.fn === 'sk_roll' && out.data && !isAdmin() && profile) { profile.robux = out.data.ruby; setRobux(); } // 뽑기에 쓴 루비를 화면에도 반영
       try { fr.contentWindow.postMessage({ type: 'sablox-rpc-result', id: d.id, data: out.data || null, error: out.error ? String(out.error.message || out.error) : null }, '*'); } catch (err) { /* 무시 */ }
       return;
     }
@@ -1060,6 +1063,7 @@
       try { e.source.postMessage({ type: 'sablox-sd-themes', rows: (r.data || []).map(x => ({ s: Number(x.slot), k: x.kind, u: x.user_id, t: x.theme })) }, '*'); } catch (x) { /* 무시 */ }
     }
     else if (d.type === 'sablox-mp-room' && curGame === 'speeddraw') { const m = String(d.mode || 'm3').replace(/[^a-z0-9]/g, '').slice(0, 6) || 'm3'; if (m !== mpSuffix) { mpSuffix = m; mpInst = 1; mpWant = 1; mpStart(); pingPresence(); } }
+    else if (d.type === 'sablox-mp-room' && curGame === 'skillpvp') { const m = String(d.mode || '').replace(/[^a-z0-9]/g, '').slice(0, 6) || 'lobby'; if (m !== mpSuffix) { mpSuffix = m; mpInst = 1; mpWant = 1; mpStart(); pingPresence(); } }
     else if (d.type === 'sablox-ready') { gameReady = true; sendInit(e.source); if (pendingReplay) sendReplay(e.source, pendingReplay); }
     else if (d.type === 'sablox-rec-batch' && user && d.game === curGame && !replayMode && Array.isArray(d.frames)) { if (recFrames.length < 60000) recFrames.push(...d.frames.slice(0, 2000)); }
     else if (d.type === 'sablox-rec-end' && user && d.game === curGame && !replayMode) saveReplay(d.game, d.meta);
@@ -1268,12 +1272,13 @@
     if (data && data.event === event && data.payload) act(data.payload);
   };
   const isSdAdminCmd = d => {
-    if (curGame !== 'speeddraw' || !isAdmin() || typeof d !== 'string') return false;
-    try { return ['atheme', 'vadj', 'skip', 'spec', 'aedit', 'ban'].includes(JSON.parse(d).k); } catch (e) { return false; }
+    const kinds = curGame === 'speeddraw' ? ['atheme', 'vadj', 'skip', 'spec', 'aedit', 'ban'] : curGame === 'skillpvp' ? ['adm'] : null;
+    if (!kinds || !isAdmin() || typeof d !== 'string') return false;
+    try { return kinds.includes(JSON.parse(d).k); } catch (e) { return false; }
   };
   function sdDeliver(p, g) {
     const fr = $('game-frame');
-    if (curGame !== 'speeddraw' || !fr || !fr.contentWindow || p.id === user.id || typeof p.d !== 'string') return;
+    if ((curGame !== 'speeddraw' && curGame !== 'skillpvp') || !fr || !fr.contentWindow || p.id === user.id || typeof p.d !== 'string') return;
     fr.contentWindow.postMessage(Object.assign({ type: 'sablox-mp-data', from: p.id, name: String(p.name || '').slice(0, 14), d: p.d, adm: true }, g ? { g: 1 } : {}), '*');
   }
   let sigQueue = Promise.resolve(); // 보낸 순서가 바뀌지 않게 하나씩 보내요

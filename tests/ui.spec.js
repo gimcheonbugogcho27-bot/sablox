@@ -1,5 +1,6 @@
 // 배포 전 화면 테스트: 가짜 DB로 로그인한 상태를 만들고 메뉴를 하나씩 눌러 봐요.
 import { test, expect } from '@playwright/test';
+import fs from 'fs';
 import { stubScript } from './stub.js';
 
 const BASE = process.env.SABLOX_URL || 'http://localhost:3000';
@@ -453,21 +454,26 @@ test('채팅: 관리자라고 속인 방송에는 표시가 붙지 않음', asyn
   await expect(bar.locator('img[alt="관리자 인증"]')).toHaveCount(0);
 });
 
-test('SKIIL PVP: 뽑고 입장하면 스킬 버튼이 나오고 좁은 화면에서도 안 잘림', async ({ page }) => {
+test('SKIIL PVP: 뽑고 1:1 입장, 로봇과 결투, 좁은 화면에서도 버튼이 안 잘림', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  await page.route(/three\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync('node_modules/three/build/three.min.js', 'utf8') }));
   await page.setViewportSize({ width: 360, height: 700 });
   await page.goto(BASE + '/games/skillpvp.html');
   await page.locator('#roll').click();
   await expect(page.locator('#enter')).toBeEnabled({ timeout: 8000 });
+  await expect(page.locator('#odds')).toContainText('0.0001%');
   await page.locator('#enter').click();
+  await page.locator('#start').click();
+  await expect.poll(() => page.evaluate(() => window.__sk.bots.length)).toBe(1);
   await expect(page.locator('#skills .k').first()).toBeVisible();
   const right = await page.$$eval('#pad .k', a => Math.max(...a.map(x => x.getBoundingClientRect().right)));
   expect(right).toBeLessThanOrEqual(360);
-  // KO 되면 점수 알림을 보내고 다시 살아나요
-  await page.evaluate(() => { window.__sk.me.hp = 1; window.__sk.bots[0].x = window.__sk.me.x + 60; });
-  await expect.poll(() => page.evaluate(() => window.__sk.me.dead > 0), { timeout: 15000 }).toBeTruthy();
-  await page.evaluate(() => window.__sk.bots.forEach(b => { b.cool = 999; }));
-  await expect.poll(() => page.evaluate(() => window.__sk.me.hp), { timeout: 6000 }).toBe(100);
+  // 로봇을 쓰러뜨리면 점수가 올라요
+  await page.evaluate(() => { const s = window.__sk, b = s.bots[0]; b.safe = 0; b.hp = 1; b.cool = 999; b.x = s.me.x + 2; b.z = s.me.z; });
+  await page.locator('#skills .k[data-s]').first().click();
+  await expect.poll(() => page.evaluate(() => window.__sk.match.score[0]), { timeout: 15000 }).toBe(1);
+  await page.locator('#leave').click();
+  await expect(page.locator('#lobby')).toBeVisible();
   expect(errors).toEqual([]);
 });

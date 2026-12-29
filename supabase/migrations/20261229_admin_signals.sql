@@ -13,7 +13,7 @@ language plpgsql security definer set search_path to 'public' as $$
 declare r uuid;
 begin
   if not is_admin() then raise exception 'admin only'; end if;
-  if p_event not in ('a','fx','bring','kick','warn','lobby','timer') or pg_column_size(p_payload) > 200000 then raise exception 'bad signal'; end if;
+  if p_event not in ('a','fx','bring','kick','warn','lobby','timer','d','g') or pg_column_size(p_payload) > 200000 then raise exception 'bad signal'; end if;
   delete from sablox_admin_signals where created_at < now() - interval '1 day';
   insert into sablox_admin_signals(event, payload) values (p_event, p_payload) returning id into r;
   return r;
