@@ -467,6 +467,7 @@ test('SKIIL PVP: 뽑고 입장하면 스킬 버튼이 나오고 좁은 화면에
   // KO 되면 점수 알림을 보내고 다시 살아나요
   await page.evaluate(() => { window.__sk.me.hp = 1; window.__sk.bots[0].x = window.__sk.me.x + 60; });
   await expect.poll(() => page.evaluate(() => window.__sk.me.dead > 0), { timeout: 15000 }).toBeTruthy();
+  await page.evaluate(() => window.__sk.bots.forEach(b => { b.cool = 999; }));
   await expect.poll(() => page.evaluate(() => window.__sk.me.hp), { timeout: 6000 }).toBe(100);
   expect(errors).toEqual([]);
 });

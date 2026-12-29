@@ -104,7 +104,7 @@
   let shots = [], things = [], fx = [], peers = {}, bots = [];
   const held = {}, cds = {};
 
-  const fighter = (id, name, race, x) => ({ id, name, race, x, y: FLOOR, vx: 0, vy: 0, f: 1, hp: 100, dead: 0, jumps: 0, shield: 0, shieldT: 0, ward: 0, absorb: 0, fly: 0, dash: 0, kind: '' });
+  const fighter = (id, name, race, x) => ({ id, name, race, x, y: FLOOR, vx: 0, vy: 0, f: 1, hp: 100, dead: 0, jumps: 0, shield: 0, shieldT: 0, ward: 0, absorb: 0, fly: 0, dash: 0, safe: 0, kind: '' });
   const spawnX = () => 100 + Math.random() * (W - 200);
   const enemiesOf = owner => [me, ...Object.values(peers), ...bots].filter(p => p && p.id !== owner && !p.dead);
   const nearest = (from, owner) => enemiesOf(owner).sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
@@ -165,7 +165,7 @@
 
   /* ---------- 맞기 ---------- */
   function hurt(p, dmg, by, magic, holy) {
-    if (p.dead) return;
+    if (p.dead || p.safe > 0) return;
     if (!holy && p.absorb > 0) { p.absorb = 0; p.hp = Math.min(100, p.hp + dmg); fx.push({ kind: 'heal', x: p.x, y: p.y - 36, life: 0.6 }); return; }
     if (magic && p.ward > 0) dmg = Math.round(dmg * 0.4);
     if (!holy && p.shield > 0) { const block = Math.min(p.shield, dmg); p.shield -= block; dmg -= block; }
@@ -199,6 +199,7 @@
   function tickFighter(p, dt) {
     if (p.shieldT > 0) { p.shieldT -= dt; if (p.shieldT <= 0) p.shield = 0; }
     if (p.ward > 0) p.ward -= dt;
+    if (p.safe > 0) p.safe -= dt;
     if (p.absorb > 0) p.absorb -= dt;
   }
   function botThink(b, dt) {
@@ -211,7 +212,7 @@
   }
   function step(dt) {
     for (const k in cds) cds[k] = Math.max(0, cds[k] - dt);
-    if (me.dead) { me.dead -= dt; if (me.dead <= 0) Object.assign(me, fighter(myId, myName, me.race, spawnX())); }
+    if (me.dead) { me.dead -= dt; if (me.dead <= 0) Object.assign(me, fighter(myId, myName, me.race, spawnX()), { safe: 1.5 }); }
     else { physics(me, (held.right ? 1 : 0) - (held.left ? 1 : 0), dt); tickFighter(me, dt); }
     const now = Date.now();
     for (const id in peers) { const q = peers[id]; if (now - q.seen > 5000) { delete peers[id]; continue; } q.x += (q.tx - q.x) * Math.min(1, dt * 14); q.y += (q.ty - q.y) * Math.min(1, dt * 14); tickFighter(q, dt); }
