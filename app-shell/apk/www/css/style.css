@@ -309,4 +309,10 @@ html:not(.light) #site-footer a,html:not(.light) #sbx-home footer a{color:#a5b4f
 .av-actions #av-photo{align-self:center;height:auto;min-height:40px}
 /* 게임 상세: 버튼처럼 보이지 않는 안내 글 */
 .gd-note{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--muted);text-align:center}
+/* 밝은 테마: light.css 가 늦거나 못 받아도 배경이 어두운 채로 남지 않게 */
+html.light,html.light body{background-color:#eef2ff}
+html.light body{background:transparent}
+html.light[data-season="xmas"] body::before{background:url(/img/xmas-bg-light.svg) center bottom/cover no-repeat,linear-gradient(180deg,#dbeafe,#eef2ff)}
+html.light[data-season="snow"] body::before{background:linear-gradient(180deg,#e0f2fe,#eef2ff)}
+html.light[data-season="cherry"] body::before{background:linear-gradient(180deg,#fce7f3,#eef2ff)}
 body:has(#auth:not(.hidden)) .sbx-lang{top:8px!important;right:8px!important;bottom:auto!important;left:auto!important;transform:none!important}

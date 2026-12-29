@@ -23,7 +23,7 @@ export function stubScript({ admin, rpc = {} }) {
     } });
     return p;
   };
-  const chan = () => { const c = { on: () => c, subscribe: f => { if (f) setTimeout(() => f('SUBSCRIBED'), 0); return c; }, send: async () => 'ok', track: async () => 'ok', untrack: async () => 'ok', unsubscribe: async () => 'ok', presenceState: () => ({}) }; return c; };
+  const chan = () => { const c = { on: (type, f, cb) => { (window.__on = window.__on || []).push([f && f.event, cb]); return c; }, subscribe: f => { if (f) setTimeout(() => f('SUBSCRIBED'), 0); return c; }, send: async () => 'ok', track: async () => 'ok', untrack: async () => 'ok', unsubscribe: async () => 'ok', presenceState: () => ({}) }; return c; };
   window.__rpcCalls = [];
   window.supabase = { createClient: () => ({
     auth: { getUser: async () => ({ data: { user }, error: null }), getSession: async () => ({ data: { session: { user, access_token: 'x' } }, error: null }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), signOut: async () => ({}), refreshSession: async () => ({ data: {}, error: null }), updateUser: async () => ({ data: {}, error: null }), signInWithPassword: async () => ({ data: { user }, error: null }) },

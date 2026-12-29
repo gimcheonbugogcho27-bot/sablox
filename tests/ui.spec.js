@@ -422,3 +422,22 @@ test('고객센터: 관리자에게는 받은 문의함이 보인다', async ({ 
   await expect(page.locator('#inbox-list textarea')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('관리자 명령: DB에서 확인되지 않은 방송은 무시', async ({ page }) => {
+  await open(page, false, { admin_signal_get: null });
+  await page.waitForFunction(() => (window.__on || []).some(x => x[0] === 'warn'));
+  await page.evaluate(async () => {
+    const warn = window.__on.find(x => x[0] === 'warn')[1];
+    await warn({ payload: { uid: '00000000-0000-0000-0000-000000000001', text: '가짜경고' } });
+    await warn({ payload: { uid: '00000000-0000-0000-0000-000000000001', text: '가짜경고', sig: 'forged' } });
+  });
+  await expect(page.getByText('가짜경고')).toHaveCount(0);
+});
+
+test('영어: 탭 이름이 번역되고 1명은 단수', async ({ page }) => {
+  await open(page, false);
+  await page.evaluate(() => window.I18N.set('en'));
+  await expect(rail(page, 'home')).toContainText('Home');
+  await expect(rail(page, 'account')).toContainText('Account');
+  expect(await page.evaluate(() => [window.I18N.tr('1명'), window.I18N.tr('2명')])).toEqual(['1 player', '2 players']);
+});

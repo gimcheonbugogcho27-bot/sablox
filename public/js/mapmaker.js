@@ -18,7 +18,7 @@
       if (e.source !== f.contentWindow) return; const d = e.data || {};
       if (d.type === 'sablox-map-ready') { f.contentWindow.postMessage({ type: 'sablox-init', game: 'mapplay', user: { isAdmin: !!C().isAdmin() } }, '*'); f.contentWindow.postMessage({ type: 'sablox-map-load', map, title, mode, avatar: C().avatar && C().avatar() }, '*'); }
       else if (d.type === 'sablox-map-done') { cb && cb(d.ms, close); }
-      else if (d.type === 'sablox-map-exit') close();
+      else if (d.type === 'sablox-map-exit' || d.type === 'sablox-exit') close();
     };
     window.addEventListener('message', on);
   }

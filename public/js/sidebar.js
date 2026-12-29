@@ -485,7 +485,7 @@
 
   // 화면 위에 떠 있던 언어 선택·공지 버튼은 왼쪽 메뉴 아래에 넣어서 내용을 가리지 않게 해요
   const DOCK_CSS = {
-    lang: 'width:100%;min-width:0;background:#1b2452;color:#fff;border:1px solid #3b4a8a;border-radius:10px;padding:6px 2px;font:700 11px system-ui,sans-serif;cursor:pointer',
+    lang: 'width:100%;min-width:0;background:#1b2452;color:#fff;border:1px solid #3b4a8a;border-radius:10px;padding:6px 0;font:700 11px system-ui,sans-serif;cursor:pointer;appearance:none;-webkit-appearance:none;text-align:center;text-align-last:center',
     notice: 'width:100%;padding:8px 2px;border-radius:10px;border:1px solid #fbbf24;background:#111a33;color:#fde68a;font:800 13px system-ui,sans-serif;cursor:pointer'
   };
   const home = new WeakMap();

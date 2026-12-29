@@ -30,7 +30,7 @@
   let ed = null, edStart = null;
   function openEditor(start) {
     closeEditor(); edStart = start;
-    ed = document.createElement('iframe'); ed.id = 'sg-editor'; ed.src = '/games/studio-edit.html?v=2'; ed.title = '플록스랜드 스튜디오';
+    ed = document.createElement('iframe'); ed.id = 'sg-editor'; ed.src = '/games/studio-edit.html?v=3'; ed.title = '플록스랜드 스튜디오';
     ed.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:10001;background:#0b1020';
     document.body.appendChild(ed);
   }
@@ -46,7 +46,16 @@
   }
 
   addEventListener('message', async e => {
-    const d = e.data || {}; if (!d.type || String(d.type).indexOf('sg-') !== 0) return;
+    const d = e.data || {}; if (!d.type) return;
+    // 3D를 켤 수 없을 때 나오는 안내의 '로비로 돌아가기'
+    if (d.type === 'sablox-exit') {
+      const fromEd = ed && e.source === ed.contentWindow, fromPv = pv && e.source === pv.contentWindow;
+      if (!fromEd && !fromPv) return;
+      if (fromEd) closeEditor(); else { pv.parentNode.remove(); pv = null; }
+      const home = document.querySelector('#sbx-rail button[data-key="home"]'); if (home) home.click();
+      return;
+    }
+    if (String(d.type).indexOf('sg-') !== 0) return;
     if (ed && e.source === ed.contentWindow) {
       const send = m => ed && ed.contentWindow.postMessage(m, '*');
       if (d.type === 'sg-editor-ready') send(Object.assign({ type: 'sg-edit' }, edStart));

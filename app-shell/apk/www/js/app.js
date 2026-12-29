@@ -506,18 +506,18 @@
     if (adminCh || !sb || !user) return;
     try {
       adminCh = sb.channel('speed-admin', { config: { broadcast: { self: true } } });
-      adminCh.on('broadcast', { event: 'a' }, ({ payload }) => {
+      adminCh.on('broadcast', { event: 'a' }, onAdmin('a', payload => {
         const fr = $('game-frame');
         if (!payload || curGame !== (payload.g || 'speed') || !fr || !fr.contentWindow) return;
         const k = payload.k, m = payload.m || {};
         if (k === 'reset' && payload.target !== user.id) return;
         fr.contentWindow.postMessage(m, '*');
-      }).subscribe();
+      })).subscribe();
     } catch (err) { adminCh = null; }
   }
   function adminSend(m, extra) {
     if (!isAdmin() || !adminCh) return;
-    adminCh.send({ type: 'broadcast', event: 'a', payload: Object.assign({ k: m.type, m, g: curGame }, extra || {}) });
+    sigSend(adminCh, 'a', Object.assign({ k: m.type, m, g: curGame }, extra || {}), true);
   }
   function handleSpeedAdmin(d) {
     const t = d.type;
@@ -1232,12 +1232,12 @@
     scChan = sb.channel('server-chat', { config: { broadcast: { self: true } } });
     scChan.on('broadcast', { event: 'msg' }, ({ payload }) => { scAdd(payload); if (!(window.SABLOX_SAFETY && payload && window.SABLOX_SAFETY.hidden(payload.uid, payload.adm))) chatBanner(payload); })
       .on('broadcast', { event: 'poll' }, () => { pollDismissed = null; pollLoad(); })
-      .on('broadcast', { event: 'kick' }, ({ payload }) => { if (user && payload && payload.uid === user.id && curGame) { toast('선생님이 게임에서 내보냈어요'); leaveGame(); } })
-      .on('broadcast', { event: 'warn' }, ({ payload }) => { if (user && payload && payload.uid === user.id) showWarn(String(payload.text || '')); })
-      .on('broadcast', { event: 'lobby' }, ({ payload }) => { if (user && payload && payload.from !== user.id && curGame) { toast('🏠 선생님이 로비로 보냈어요'); leaveGame(); } })
-      .on('broadcast', { event: 'timer' }, ({ payload }) => { if (user && payload) showClassTimer(Number(payload.until) || 0); })
-      .on('broadcast', { event: 'fx' }, ({ payload }) => { if (user && payload) handleFx(payload); })
-      .on('broadcast', { event: 'bring' }, ({ payload }) => {
+      .on('broadcast', { event: 'kick' }, onAdmin('kick', payload => { if (user && payload && payload.uid === user.id && curGame) { toast('선생님이 게임에서 내보냈어요'); leaveGame(); } }))
+      .on('broadcast', { event: 'warn' }, onAdmin('warn', payload => { if (user && payload && payload.uid === user.id) showWarn(String(payload.text || '')); }))
+      .on('broadcast', { event: 'lobby' }, onAdmin('lobby', payload => { if (user && payload && payload.from !== user.id && curGame) { toast('🏠 선생님이 로비로 보냈어요'); leaveGame(); } }))
+      .on('broadcast', { event: 'timer' }, onAdmin('timer', payload => { if (user && payload) showClassTimer(Number(payload.until) || 0); }))
+      .on('broadcast', { event: 'fx' }, onAdmin('fx', payload => { if (user && payload) handleFx(payload); }))
+      .on('broadcast', { event: 'bring' }, onAdmin('bring', payload => {
         if (!user || !payload || payload.from === user.id) return;
         if (!payload.all && payload.uid !== user.id) return;
         const g = GAMES.find(x => x.key === payload.game); if (!g) return;
@@ -1247,8 +1247,23 @@
         toast('📥 선생님이 불러서 ' + g.title + '(으)로 이동해요');
         pendingRoom = rm;
         launch(g, (g.key === 'egg' || g.key === 'speeddraw') ? rm : undefined);
-      }).subscribe();
+      })).subscribe();
     pollLoad();
+  }
+  /* 관리자 명령(텔레포트·내보내기·경고 등)은 방송 내용을 믿지 않고, 관리자만 쓸 수 있는 DB 기록을 확인해요 */
+  const sigSeen = new Set();
+  const onAdmin = (event, act) => async ({ payload }) => {
+    const sig = payload && payload.sig; if (!user || !sig || sigSeen.has(sig)) return;
+    sigSeen.add(sig);
+    const { data } = await sb.rpc('admin_signal_get', { p_id: sig });
+    if (data && data.event === event && data.payload) act(data.payload);
+  };
+  async function sigSend(ch, event, payload, mine) {
+    if (!ch) return;
+    const { data, error } = await sb.rpc('admin_signal_add', { p_event: event, p_payload: payload });
+    if (error || !data) return toast('명령을 보내지 못했어요. 다시 눌러 주세요.');
+    if (!mine) sigSeen.add(data);
+    ch.send({ type: 'broadcast', event, payload: Object.assign({}, payload, { sig: data }) });
   }
   function scAdd(p) {
     if (!p || !p.text) return;
@@ -1622,7 +1637,7 @@
     const pi = personaInfo((profile && (profile.display_name || profile.username)) || '선생님');
     const base = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 8), kind, name: pi.name, img: pi.img, av: pi.img ? null : avatar, adm: true };
     const payload = Object.assign(base, extra || {});
-    if (scChan) scChan.send({ type: 'broadcast', event: 'fx', payload });
+    sigSend(scChan, 'fx', payload);
     handleFx(payload);   // 보낸 쪽 화면에도 바로 보여 줘요 (같은 id는 한 번만 처리)
     return true;
   }
@@ -1760,7 +1775,7 @@
       if (!need(arg, '사용법: /kick 이름')) return false;
       const u = await findUserByName(arg); if (!u) { m.textContent = '사용자를 찾지 못했어요: ' + arg; return false; }
       scEnsure();
-      if (scChan) scChan.send({ type: 'broadcast', event: 'kick', payload: { uid: u.id } });
+      sigSend(scChan, 'kick', { uid: u.id });
       m.textContent = '👢 ' + (u.display_name || u.username) + '님을 게임에서 내보냈어요 (접속 중인 경우)'; return true;
     }
     if (cmd === 'go') { return adminGo(arg, m, done); }
@@ -1789,7 +1804,7 @@
       if (!curGame) { m.textContent = '선생님도 게임 안에 있어야 불러올 수 있어요'; return false; }
       const u = await findUserByName(arg); if (!u) { m.textContent = '사용자를 찾지 못했어요: ' + arg; return false; }
       scEnsure();
-      if (scChan) scChan.send({ type: 'broadcast', event: 'bring', payload: { uid: u.id, game: curGame, room: String(curRoom() || '').split('~')[0] } });
+      sigSend(scChan, 'bring', { uid: u.id, game: curGame, room: String(curRoom() || '').split('~')[0] });
       m.textContent = '📥 ' + (u.display_name || u.username) + '님을 내 게임으로 불러왔어요 (접속 중인 경우)'; return true;
     }
     if (cmd === 'warn') {
@@ -1798,7 +1813,7 @@
       if (!need(who && text, '사용법: /warn 이름 메시지')) return false;
       const u = await findUserByName(who); if (!u) { m.textContent = '사용자를 찾지 못했어요: ' + who; return false; }
       scEnsure();
-      if (scChan) scChan.send({ type: 'broadcast', event: 'warn', payload: { uid: u.id, text } });
+      sigSend(scChan, 'warn', { uid: u.id, text });
       m.textContent = '⚠️ ' + (u.display_name || u.username) + '님에게 경고를 보냈어요 (접속 중인 경우)'; return true;
     }
     if (cmd === 'classlock') {
@@ -1825,14 +1840,14 @@
     }
     if (cmd === 'lobby') {
       scEnsure();
-      if (scChan) scChan.send({ type: 'broadcast', event: 'lobby', payload: { from: user.id } });
+      sigSend(scChan, 'lobby', { from: user.id });
       if (curGame) leaveGame();
       m.textContent = '🏠 모든 학생을 로비로 보냈어요'; return true;
     }
     if (cmd === 'allbring') {
       if (!curGame) { m.textContent = '선생님도 게임 안에 있어야 불러올 수 있어요'; return false; }
       scEnsure();
-      if (scChan) scChan.send({ type: 'broadcast', event: 'bring', payload: { all: true, from: user.id, game: curGame, room: String(curRoom() || '').split('~')[0] } });
+      sigSend(scChan, 'bring', { all: true, from: user.id, game: curGame, room: String(curRoom() || '').split('~')[0] });
       m.textContent = '📥 접속 중인 모든 학생을 불러왔어요'; return true;
     }
     if (cmd === 'timer') {
@@ -1840,7 +1855,7 @@
       if (!need(Number.isFinite(n) && n >= 0 && n <= 180, '사용법: /timer 분 (1~180, 0이면 끄기)')) return false;
       scEnsure();
       const until = n > 0 ? Date.now() + n * 60000 : 0;
-      if (scChan) scChan.send({ type: 'broadcast', event: 'timer', payload: { until } });
+      sigSend(scChan, 'timer', { until });
       showClassTimer(until);
       m.textContent = n > 0 ? '⏱ 모든 화면에 ' + n + '분 타이머를 띄웠어요' : '⏱ 타이머를 껐어요'; return true;
     }
@@ -1933,7 +1948,7 @@
       if (error) { m.textContent = '바꾸지 못했어요: ' + error.message; return false; }
       scEnsure();
       const until = Date.now() + n * 60000;
-      if (scChan) scChan.send({ type: 'broadcast', event: 'timer', payload: { until } });
+      sigSend(scChan, 'timer', { until });
       showClassTimer(until);
       setTimeout(() => sb.rpc('class_lock_set', { p_on: false, p_msg: '' }), n * 60000);
       m.textContent = '☕ ' + n + '분 쉬는 시간을 시작했어요. 잠금은 이 화면이 열려 있으면 시간이 지나 자동으로 풀려요 (아니면 /classlock off)'; return true;
@@ -3052,7 +3067,7 @@
   }
 
   /* ---------- 친구 ---------- */
-  const gameTitle = k => (GAMES.find(g => g.key === k) || {}).title || k;
+  const gameTitle = k => (GAMES.find(g => g.key === k) || {}).title || '게임'; // 목록에 없으면 내부 코드 대신
   let frTimer = null, frSearchT = null;
   function frBtn(label, fn, cls) { const b = document.createElement('button'); b.type = 'button'; b.className = cls || 'ghost'; b.textContent = label; b.style.padding = '4px 10px'; b.onclick = fn; return b; }
   function frRow(title, sub, u) {
@@ -3431,7 +3446,7 @@
     sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { storage: authStore } });
     try { if ($('lg-keep')) $('lg-keep').checked = autoOn(); } catch (e) { /* 무시 */ }
     if (cfg.relay && window.SABLOX_RELAY_API) window.SABLOX_RELAY_API.install(sb); // 교실 중계 서버로 접속한 경우 멀티플레이는 중계 서버를 사용
-    window.SABLOX_CORE = { refreshGames: () => { const l = $('game-list'); if (l && l.children.length) renderGameCards(l); }, updates: () => UPDATES, launchWith: (g, f) => { nextFlags = f; launch(g); }, spectate: u => { const g = GAMES.find(x => x.key === u.game); if (!g) return; nextFlags = { spectate: u.username }; joinFriend(u).then(() => toast('👀 ' + (u.display_name || u.username) + ' 친구를 따라가며 봐요')); }, runAdminCmd: t => runAdminCmd(t, { style: {}, set textContent(v) { if (v) toast(String(v)); } }, () => {}), isAdmin: () => isAdmin(), avatar: () => avatar, sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } }, teleportAll: k => { if (!isAdmin() || !user) return false; const g = GAMES.find(x => x.key === k); if (!g) return false; scEnsure(); if (scChan) scChan.send({ type: 'broadcast', event: 'bring', payload: { all: true, from: user.id, game: g.key, room: '' } }); if (curGame) leaveGame(); launch(g); return true; } };
+    window.SABLOX_CORE = { refreshGames: () => { const l = $('game-list'); if (l && l.children.length) renderGameCards(l); }, updates: () => UPDATES, launchWith: (g, f) => { nextFlags = f; launch(g); }, spectate: u => { const g = GAMES.find(x => x.key === u.game); if (!g) return; nextFlags = { spectate: u.username }; joinFriend(u).then(() => toast('👀 ' + (u.display_name || u.username) + ' 친구를 따라가며 봐요')); }, runAdminCmd: t => runAdminCmd(t, { style: {}, set textContent(v) { if (v) toast(String(v)); } }, () => {}), isAdmin: () => isAdmin(), avatar: () => avatar, sb: () => sb, user: () => user, profile: () => profile, isAdmin, ask, games: () => GAMES, detailKey: () => detailGame && detailGame.key, friends: () => friendsCache, joinFriend: u => joinFriend(u), launchKey: k => { const g = GAMES.find(x => x.key === k); if (g) openDetail(g); }, setBalance: n => { if (profile && !isAdmin()) { profile.robux = n; setRobux(); } }, teleportAll: k => { if (!isAdmin() || !user) return false; const g = GAMES.find(x => x.key === k); if (!g) return false; scEnsure(); sigSend(scChan, 'bring', { all: true, from: user.id, game: g.key, room: '' }); if (curGame) leaveGame(); launch(g); return true; } };
     watchSession();
     bindEvents();
     start();

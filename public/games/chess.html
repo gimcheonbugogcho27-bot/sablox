@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>♟️ 체스 · FloxLand</title>
-<script src="/js/i18n.js?v=26"></script><script src="/js/i18n-world.js?v=1"></script><script src="/js/i18n-play.js?v=3"></script><script src="/js/game-guard.js?v=1"></script>
+<script src="/js/i18n.js?v=28"></script><script src="/js/i18n-world.js?v=1"></script><script src="/js/i18n-play.js?v=3"></script><script src="/js/game-guard.js?v=1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="/games/sbxlib.js?v=4"></script>
@@ -21,15 +21,15 @@
   .btn{border:0;border-radius:12px;padding:12px 14px;font-weight:900;font-size:15px;background:#6366f1;color:#fff;cursor:pointer;margin:4px 0}
   .btn.g{background:#16a34a}.btn.r{background:#dc2626}.btn.x{background:#475569}
   select,input{padding:10px;border-radius:10px;border:2px solid #475569;background:#0f172a;color:#fff;font-size:15px}
-  #board{display:grid;grid-template-columns:repeat(8,1fr);width:min(96vw,60vh,460px);aspect-ratio:1;margin:8px auto;border:3px solid #334155;border-radius:6px;overflow:hidden}
-  .sq{display:flex;align-items:center;justify-content:center;font-size:min(9vw,42px);line-height:1;cursor:pointer;position:relative}
+  #board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,minmax(0,1fr));width:min(96vw,60vh,460px);aspect-ratio:1;margin:8px auto;border:3px solid #334155;border-radius:6px;overflow:hidden}
+  .sq{min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;font-size:min(9vw,42px);line-height:1;cursor:pointer;position:relative}
   .sq.l{background:#eeeed2}.sq.d{background:#769656}
   .sq.sel{box-shadow:inset 0 0 0 4px #facc15}
   .sq.last{background-color:rgba(250,204,21,.45)!important}
   .sq.tg::after{content:"";position:absolute;width:26%;height:26%;border-radius:50%;background:rgba(0,0,0,.28)}
   .sq.tc::after{content:"";position:absolute;inset:4%;border-radius:50%;border:4px solid rgba(0,0,0,.28)}
-  .pc{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 1px #000}
-  .pc.b{color:#111;text-shadow:0 0 1px #fff}
+  .pc{width:88%;height:88%;pointer-events:none;fill:#fff;stroke:#111827;stroke-width:1.6;stroke-linejoin:round}
+  .pc.b{fill:#1f2937;stroke:#f8fafc}
   #info{font-weight:800;text-align:center;font-size:15px;margin:4px 0}
   #moves{font-size:13px;opacity:.85;max-height:90px;overflow:auto;line-height:1.5;background:#0f172a;border-radius:10px;padding:6px 8px}
   .ov{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
@@ -80,7 +80,18 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const SUPA = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; if (c && c.url && c.key) return c; } catch (e) { /* 다른 사이트 */ } return null; })();
-  const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+  // 기물은 그림(SVG)으로 그려요. 글자(♜♟)는 기기 글꼴에 따라 안 보이거나 색이 무시돼요.
+  const BASE = '<path d="M10 35h25v5H10z"/>';
+  const SHAPE = {
+    p: '<circle cx="22.5" cy="13" r="6"/><path d="M17 20h11l-2 3c1 6 4 9 7 12H12c3-3 6-6 7-12z"/>',
+    r: '<path d="M11 7h5v4h4V7h5v4h4V7h5v10l-4 3 1 12h3v3H12v-3h3l1-12-5-3z"/>',
+    n: '<path d="M14 35c0-9 6-11 8-16-3 2-6 4-9 3l-3-4c4-3 6-6 9-9l1-5 4 4c8 2 11 11 9 27z"/><circle cx="21" cy="14" r="1.4" fill="currentColor" stroke="none"/>',
+    b: '<circle cx="22.5" cy="7" r="3"/><path d="M22.5 10c-7 5-10 11-7 16l2 3-3 6h16l-3-6 2-3c3-5 0-11-7-16z"/><path d="M22.5 15v9M18.5 19h8" fill="none"/>',
+    q: '<path d="M13 35L9 15l8 9 1-15 4.500 14L27 9l1 15 8-9-4 20z"/><circle cx="9" cy="13" r="2.600"/><circle cx="18" cy="8" r="2.600"/><circle cx="27" cy="8" r="2.600"/><circle cx="36" cy="13" r="2.600"/>',
+    k: '<path d="M20.5 3h4v4h4v4h-4v7h-4v-7h-4V7h4z"/><path d="M15 35l-3-8c-5-8 4-14 10.5-9 6.500-5 15.500 1 10.500 9l-3 8z"/>'
+  };
+  const NAMES = { k: '킹', q: '퀸', r: '룩', b: '비숍', n: '나이트', p: '폰' };
+  const piece = p => '<svg class="pc ' + p.color + '" viewBox="0 0 45 45" role="img" aria-label="' + (p.color === 'w' ? '백 ' : '흑 ') + NAMES[p.type] + '" data-type="' + p.type + '">' + SHAPE[p.type] + BASE + '</svg>';
   const SQ = [];
   for (let r = 8; r >= 1; r--) for (const f of 'abcdefgh') SQ.push(f + r);
   const rnd = () => Math.random().toString(36).slice(2, 8);
@@ -119,7 +130,7 @@
       if (sel === sq) d.classList.add('sel');
       if (targets.includes(sq)) d.classList.add(game.get(sq) ? 'tc' : 'tg');
       const p = game.get(sq);
-      if (p) { const s = document.createElement('span'); s.className = 'pc' + (p.color === 'b' ? ' b' : ''); s.textContent = GLYPH[p.type]; d.appendChild(s); }
+      if (p) d.innerHTML = piece(p);
       d.onclick = () => onSq(sq);
       b.appendChild(d);
     });

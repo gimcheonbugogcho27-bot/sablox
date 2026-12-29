@@ -63,7 +63,8 @@
       ['🧹 캐시 정리', '임시 파일을 지우고 새로고침해요', () => clickBtn('btn-cache')]
     ];
     const grid = document.createElement('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;width:100%';
+    grid.id = 'sbx-home-grid';
+    grid.style.cssText = 'display:grid;gap:10px;width:100%';
     acts.forEach(([title, sub, fn]) => {
       const c = document.createElement('button');
       c.type = 'button'; c.className = 'sbx-card';
@@ -85,6 +86,12 @@
       body.appendChild(tp);
     }
   }
+
+  // 넓은 화면은 3개+2개, 좁은 화면은 2개씩(마지막은 한 줄 전체)이라 빈칸이 없어요
+  const gridCss = document.createElement('style');
+  gridCss.textContent = '#sbx-home-grid{grid-template-columns:repeat(6,minmax(0,1fr))}#sbx-home-grid>*{grid-column:span 2}#sbx-home-grid>:nth-child(n+4){grid-column:span 3}' +
+    '@media (max-width:700px){#sbx-home-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#sbx-home-grid>*,#sbx-home-grid>:nth-child(n+4){grid-column:span 1}#sbx-home-grid>:last-child{grid-column:1/-1}}';
+  document.head.appendChild(gridCss);
 
   function openTeleport() {
     const c = core(); if (!c || !c.teleportAll) return toast('잠시 후 다시 눌러 주세요.');
