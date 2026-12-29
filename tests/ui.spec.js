@@ -4,10 +4,10 @@ import { stubScript } from './stub.js';
 
 const BASE = process.env.SABLOX_URL || 'http://localhost:3000';
 
-async function open(page, admin) {
+async function open(page, admin, rpc) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.route(/supabase\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: stubScript({ admin }) }));
+  await page.route(/supabase\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: stubScript({ admin, rpc }) }));
   await page.route(/three\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: '' }));
   await page.route(/\/config\.js/, r => r.fulfill({ contentType: 'application/javascript', body: "window.SABLOX_CONFIG={url:'http://stub.local',key:'stub'};" }));
   await page.addInitScript(() => { window.FL_IS_APP = window.FL_IS_APP !== false; localStorage.setItem('sablox_tut_00000000-0000-0000-0000-000000000001', '1'); });
@@ -382,3 +382,13 @@ for (const [name, ua, open1, get] of [
     });
   });
 }
+
+test('채팅 탭에 최근 대화가 보인다', async ({ page }) => {
+  const errors = await open(page, false, { dm_recent: [{ username: 'friend1', display_name: '친구1', last_body: '내일 같이 하자', mine: false, created_at: new Date().toISOString(), unread: 2 }], dm_thread: [] });
+  await rail(page, 'chat').click();
+  await expect(page.locator('#sbx-recent')).toContainText('내일 같이 하자');
+  await expect(page.locator('#sbx-recent')).toContainText('새 메시지 2');
+  await page.locator('#sbx-recent button').first().click();
+  await expect(page.locator('#dm-log')).toBeVisible();
+  expect(errors).toEqual([]);
+});

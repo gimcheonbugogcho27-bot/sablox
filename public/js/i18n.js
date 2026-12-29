@@ -292,6 +292,8 @@
   add('루비 많은 순 · ⭐ 스피드 드로우 별', 'By Rubies · ⭐ Speed Draw stars', 'ルビー順 · ⭐ スピードドローの星', 'Por rubíes · ⭐ estrellas de Dibujo veloz');
   add('친구가 없어요.', 'No friends yet.', 'まだ友達がいません。', 'Aún no hay amigos.');
   add('함께하기', 'Join', '一緒に遊ぶ', 'Unirse');
+  add('최근 대화', 'Recent chats', '最近の会話', 'Chats recientes');
+  add('새 메시지 #', '# new', '新着 #', '# nuevos');
   add('오프라인', 'Offline', 'オフライン', 'Sin conexión');
   add('요청 보냄 · 수락 대기 중', 'Request sent · waiting', 'リクエスト送信済み・承認待ち', 'Solicitud enviada · esperando');
   add('수락', 'Accept', '承認', 'Aceptar');

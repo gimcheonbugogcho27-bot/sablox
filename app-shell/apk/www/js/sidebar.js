@@ -90,7 +90,11 @@
     if (key === 'admin') { renderAdmin(); bindCmdAdd(); renderCmds(); $('sbx-log-load').onclick = renderAdminLog; $('sbx-scr-admin').classList.remove('hidden'); return; }
     if (key === 'studio') { if (window.SABLOX_STUDIO) window.SABLOX_STUDIO.show(); return; }
     if (key === 'games') { $('sbx-scr-games').classList.remove('hidden'); syncGames(); return; }
-    if (key === 'chat') { $('sbx-scr-chat').classList.remove('hidden'); return; }
+    if (key === 'chat') {
+      $('sbx-scr-chat').classList.remove('hidden'); loadRecent();
+      if (!recentTimer) recentTimer = setInterval(loadRecent, 10000);
+      return;
+    }
     if (key === 'account') { renderAccount(); $('sbx-scr-account').classList.remove('hidden'); }
   }
 
@@ -276,14 +280,34 @@
 
   function buildChat() {
     const s = document.createElement('section'); s.id = 'sbx-scr-chat'; s.className = 'screen sbx-scr hidden';
-    s.innerHTML = '<h1 class="sbx-h">💬 채팅</h1><p class="sbx-sub">친구와 1:1로 대화하거나, 친구끼리 그룹을 만들어 함께 얘기해요.</p><div class="sbx-list"></div>';
-    const list = s.querySelector('.sbx-list');
+    s.innerHTML = '<h1 class="sbx-h">💬 채팅</h1><p class="sbx-sub">친구와 1:1로 대화하거나, 친구끼리 그룹을 만들어 함께 얘기해요.</p><div id="sbx-recent" class="sbx-list" style="margin-bottom:14px"></div><div class="sbx-list" id="sbx-chat-cards"></div>';
+    const list = s.querySelector('#sbx-chat-cards');
     list.append(
       card('💬 친구와 채팅', '친구를 골라 1:1로 대화해요', () => window.SABLOX_CHAT && window.SABLOX_CHAT.dmPick()),
       card('👥 그룹 만들기', '친구 최대 7명과 함께 그룹을 만들어요', () => window.SABLOX_CHAT && window.SABLOX_CHAT.newGroup()),
       card('📂 내 그룹 채팅', '내가 속한 그룹 대화를 열어요', () => window.SABLOX_CHAT && window.SABLOX_CHAT.groupList())
     );
     document.body.appendChild(s);
+  }
+
+  // 최근 1:1 대화: 친구별 마지막 말과 안 읽은 수를 보여 줘요
+  let recentTimer = null;
+  async function loadRecent() {
+    const box = $('sbx-recent'), scr = $('sbx-scr-chat'), c = core();
+    if (!box || !scr || scr.classList.contains('hidden') || !c || !c.sb) { clearInterval(recentTimer); recentTimer = null; return; }
+    const { data, error } = await c.sb().rpc('dm_recent');
+    if (error) return; // 못 불러오면 아래의 버튼으로 대화하면 돼요
+    const rows = data || [];
+    const sig = JSON.stringify(rows); if (box.dataset.sig === sig) return; box.dataset.sig = sig;
+    box.textContent = '';
+    if (!rows.length) return;
+    const head = document.createElement('div'); head.className = 'sbx-box-h'; head.textContent = '최근 대화'; box.appendChild(head);
+    rows.forEach(r => {
+      const name = r.display_name || r.username, n = Number(r.unread) || 0;
+      const b = card('💬 ' + name, (r.mine ? '나: ' : '') + String(r.last_body || '').slice(0, 60), () => window.SABLOX_SOCIAL && window.SABLOX_SOCIAL.dm({ username: r.username, display_name: r.display_name }));
+      if (n) { const i = document.createElement('i'); i.textContent = '새 메시지 ' + n; i.style.cssText = 'font-style:normal;font-weight:900;color:#fca5a5'; b.appendChild(i); }
+      box.appendChild(b);
+    });
   }
 
   function buildFriends() {
