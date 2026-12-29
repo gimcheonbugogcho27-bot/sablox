@@ -1,7 +1,7 @@
 /* 다국어(ko/en/ja/es): 한국어 원문 → 번역 사전. 화면의 글자와 placeholder/title 등을 자동 번역해요. */
 (function () {
   'use strict';
-  const LANGS = { ko: '한국어', en: 'English', ja: '日本語', es: 'Español' };
+  const LANGS = { ko: '한국어', en: 'English', ja: '日本語', es: 'Español', zh: '中文', vi: 'Tiếng Việt', pt: 'Português' };
   const D = {};
   const add = (ko, en, ja, es) => { D[ko] = { en, ja, es }; };
   /* 로비·게임 안내 (추가) */
@@ -394,13 +394,32 @@
   const orig = new WeakMap(), lastSet = new WeakMap(), origAttr = new WeakMap(), ATTRS = ['placeholder', 'title', 'alt', 'aria-label'];
   const HAS = /[가-힣]/;
 
+  /* 한 조각 찾기: 그대로 → 앞의 그림문자 떼고 → 뒤의 기호·숫자까지 떼고. 없는 언어는 영어로 */
+  const LEAD = /^[^가-힣A-Za-z0-9#(]*/, TAIL = /[\s:：!?.·→←▶▸()\[\]+×\-–—/|#♦…]*$/;
+  const get = k => { const e = Object.prototype.hasOwnProperty.call(D, k) ? D[k] : null; return e ? (e[cur] || e.en) : null; };
+  function piece(t) {
+    let r = get(t); if (r) return r;
+    for (const [re, o] of P) if (re.test(t)) return t.replace(re, o[cur] || o.en);
+    const nums = []; const n = t.replace(/\d+(?:[.,]\d+)*/g, m => { nums.push(m); return '#'; });
+    const back = x => { let i = 0; return x.replace(/#/g, () => (i < nums.length ? nums[i++] : '#')); };
+    r = get(n); if (r) return back(r);
+    const lead = n.match(LEAD)[0], rest = n.slice(lead.length);
+    r = get(rest); if (r) return back(lead + r);
+    const tail = rest.match(TAIL)[0], core = rest.slice(0, rest.length - tail.length);
+    r = core && get(core); return r ? back(lead + r + tail) : null;
+  }
+  const memo = new Map();
   function tr(s) {
     if (cur === 'ko' || !s) return s;
     const t = s.trim(); if (!HAS.test(t)) return s;
-    let r = D[t] && D[t][cur];
-    if (!r) for (const [re, o] of P) if (re.test(t)) { r = t.replace(re, o[cur]); break; }
-    if (!r) return s;
-    return s.replace(t, r);
+    const key = cur + '\u0001' + t; let r = memo.get(key);
+    if (r === undefined) {
+      r = piece(t);
+      if (!r && t.includes(' · ')) { const parts = t.split(' · '), out = parts.map(x => piece(x.trim()) || x); if (out.some((x, i) => x !== parts[i])) r = out.join(' · '); }
+      if (memo.size > 4000) memo.clear();
+      memo.set(key, r || null);
+    }
+    return r ? s.replace(t, () => r) : s;
   }
   function node(n) {
     if (n.nodeType === 3) {
@@ -418,16 +437,20 @@
     });
     n.childNodes.forEach(node);
   }
-  let queued = false;
+  let queued = false, pending = [];
   const obs = new MutationObserver(ms => {
-    if (cur === 'ko' || queued) return; queued = true;
-    requestAnimationFrame(() => { queued = false; obs.takeRecords(); ms.forEach(m => { if (m.type === 'childList') m.addedNodes.forEach(n => node(n)); else node(m.target); }); obs.takeRecords(); });
+    if (cur === 'ko') return; pending.push(...ms); if (queued) return; queued = true;
+    setTimeout(() => {   // requestAnimationFrame 은 가벼운 모드(lite.js)에서 게임에 밀려 안 돌 수 있어요
+      queued = false; const list = pending; pending = [];
+      list.forEach(m => { if (m.type === 'childList') m.addedNodes.forEach(n => node(n)); else node(m.target); });
+      obs.takeRecords();
+    }, 30);
   });
   function run(root) { node(root || document.body); obs.takeRecords(); }
   obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
 
   function set(l) {
-    if (!LANGS[l]) return; cur = l; store.setItem('sablox_lang', l); I18N.lang = l;
+    if (!LANGS[l]) return; cur = l; memo.clear(); store.setItem('sablox_lang', l); I18N.lang = l;
     document.documentElement.lang = l; run(); document.querySelectorAll('.sbx-lang').forEach(s => { s.value = l; });
   }
   function picker() {
@@ -436,7 +459,9 @@
     Object.keys(LANGS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = '🌐 ' + LANGS[k]; o.style.color = '#000'; s.appendChild(o); });
     s.value = cur; s.onchange = () => set(s.value); return s;
   }
+  const IN_GAME = /^\/games\//.test(location.pathname);
   function mount() {
+    if (IN_GAME) return;   // 게임 화면은 메인에서 고른 언어를 그대로 써요 (버튼을 가리지 않게)
     const st = document.createElement('style'); st.textContent = 'body:has(#game:not(.hidden)) .sbx-lang{display:none!important}'; document.head.appendChild(st);
     if (!document.querySelector('.sbx-lang')) {
       const p = picker(); const foot = document.getElementById('site-footer');
@@ -444,7 +469,20 @@
       else { p.style.cssText += ';position:fixed;bottom:22px;left:10px;z-index:9000'; document.body.appendChild(p); }
     }
   }
-  window.I18N = { lang: cur, set, tr, LANGS, add, picker };
+  /* 게임 속 캔버스 글자와 알림창도 번역 */
+  const C = window.CanvasRenderingContext2D;
+  if (C) ['fillText', 'strokeText', 'measureText'].forEach(k => {
+    const f = C.prototype[k];
+    C.prototype[k] = function (text, ...rest) { return f.call(this, typeof text === 'string' ? tr(text) : text, ...rest); };
+  });
+  ['alert', 'confirm', 'prompt'].forEach(k => { const f = window[k]; if (typeof f === 'function') window[k] = (m, ...r) => f.call(window, typeof m === 'string' ? tr(m) : m, ...r); });
+  /* 'ko|en|ja|es|zh|vi|pt' 한 줄씩. 빈 칸은 그대로 두고, 이미 있는 번역은 보태기만 해요 */
+  const table = text => text.split('\n').forEach(line => {
+    const [ko, ...v] = line.split('|'); if (!ko || !v.length) return;
+    const e = D[ko] || (D[ko] = {});
+    ['en', 'ja', 'es', 'zh', 'vi', 'pt'].forEach((l, i) => { if (v[i]) e[l] = v[i]; });
+  });
+  window.I18N = { lang: cur, set, tr, LANGS, add, table, picker, refresh: () => { memo.clear(); if (document.body) run(); } };
   const go = () => { mount(); document.documentElement.lang = cur; run(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();

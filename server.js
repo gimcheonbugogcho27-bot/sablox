@@ -1,9 +1,11 @@
+import compression from 'compression';
 import express from 'express';
 import { createClient } from '@supabase/supabase-js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+app.use(compression());   // 해외 접속: 글자 파일을 압축해 보내요
 app.use(express.json({ limit: '8kb' }));
 // APK(화면이 앱 안에 있음)에서 오는 /api 요청만 허용
 app.use('/api', (req, res, next) => {

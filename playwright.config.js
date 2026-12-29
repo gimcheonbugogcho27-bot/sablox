@@ -4,5 +4,5 @@ export default defineConfig({
   timeout: 45000,
   workers: 2,
   webServer: { command: 'node server.js', url: 'http://localhost:3000/healthz', env: { PORT: '3000' }, reuseExistingServer: true },
-  use: { channel: process.env.PW_CHANNEL || undefined, serviceWorkers: 'block' }
+  use: { channel: process.env.PW_CHANNEL || undefined, serviceWorkers: 'block', locale: 'ko-KR' }
 });
