@@ -397,6 +397,22 @@
   /* 한 조각 찾기: 그대로 → 앞의 그림문자 떼고 → 뒤의 기호·숫자까지 떼고. 없는 언어는 영어로 */
   const LEAD = /^[^가-힣A-Za-z0-9#(]*/, TAIL = /[\s:：!?.·→←▶▸()\[\]+×\-–—/|#♦…]*$/;
   const get = k => { const e = Object.prototype.hasOwnProperty.call(D, k) ? D[k] : null; return e ? (e[cur] || e.en) : null; };
+  // 숫자·이름이 끼어드는 문장: '{} 님이 들어왔어요' 처럼 등록해요. 번역문의 {1} {2} 로 순서를 바꿀 수 있어요.
+  const T = [];
+  const patterns = list => {
+    list.forEach(([ko, en]) => {
+      const re = new RegExp('^' + ko.split('{}').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.*?)') + '$');
+      T.push({ re, en, size: ko.replace(/\{\}/g, '').length });
+    });
+    T.sort((a, b) => b.size - a.size);   // 글자가 많은(더 정확한) 틀부터 맞춰요
+  };
+  function fill(t) {
+    for (const { re, en } of T) {
+      const m = t.match(re); if (!m) continue;
+      let i = 0; return en.replace(/\{(\d?)\}/g, (_, n) => { const x = m[n ? +n : ++i] || ''; return (x && piece(x)) || x; });
+    }
+    return null;
+  }
   function piece(t) {
     let r = get(t); if (r) return r;
     for (const [re, o] of P) if (re.test(t)) return t.replace(re, o[cur] || o.en);
@@ -406,7 +422,7 @@
     const lead = n.match(LEAD)[0], rest = n.slice(lead.length);
     r = get(rest); if (r) return back(lead + r);
     const tail = rest.match(TAIL)[0], core = rest.slice(0, rest.length - tail.length);
-    r = core && get(core); return r ? back(lead + r + tail) : null;
+    r = core && get(core); return r ? back(lead + r + tail) : fill(t);
   }
   const memo = new Map();
   function tr(s) {
@@ -479,7 +495,7 @@
     const e = D[ko] || (D[ko] = {});
     ['en', 'ja', 'es', 'zh', 'vi', 'pt'].forEach((l, i) => { if (v[i]) e[l] = v[i]; });
   });
-  window.I18N = { lang: cur, set, tr, LANGS, add, table, picker, refresh: () => { memo.clear(); if (document.body) run(); } };
+  window.I18N = { lang: cur, set, tr, LANGS, add, table, patterns, picker, refresh: () => { memo.clear(); if (document.body) run(); } };
   const go = () => { mount(); document.documentElement.lang = cur; run(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();

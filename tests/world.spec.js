@@ -39,13 +39,13 @@ test('문구·숫자·그림문자·캔버스·빠른 채팅이 선택한 언어
     await new Promise(r => setTimeout(r, 200));
     const c = document.createElement('canvas').getContext('2d');
     let drawn = c.measureText('다시 하기').width === c.measureText('Play again').width;
-    const out = { a: t('점수: 30'), b: t('🏆 순위'), c: t('12층'), d: t('같이 하자!'), e: t('처음 보는 긴 문장이에요'), dom: d.textContent, drawn };
+    const out = { p: t('민수 님이 들어왔어요'), a: t('점수: 30'), b: t('🏆 순위'), c: t('12층'), d: t('같이 하자!'), e: t('처음 보는 긴 문장이에요'), dom: d.textContent, drawn };
     window.I18N.set('vi'); out.vi = t('고마워');
     window.I18N.set('pt'); out.pt = t('시작하기');
     window.I18N.set('zh'); out.zh = t('설정');
     return out;
   });
-  expect(r).toEqual({ a: 'Score: 30', b: '🏆 Ranking', c: 'Floor 12', d: "Let's play!", e: '처음 보는 긴 문장이에요', dom: 'Score 0Score 1Score 2Score 3Score 4', drawn: true, vi: 'Cảm ơn', pt: 'Começar', zh: '设置' });
+  expect(r).toEqual({ p: '민수 joined', a: 'Score: 30', b: '🏆 Ranking', c: 'Floor 12', d: "Let's play!", e: '처음 보는 긴 문장이에요', dom: 'Score 0Score 1Score 2Score 3Score 4', drawn: true, vi: 'Cảm ơn', pt: 'Começar', zh: '设置' });
 });
 
 test('글자 파일은 압축해서 보낸다', async ({ request }) => {
