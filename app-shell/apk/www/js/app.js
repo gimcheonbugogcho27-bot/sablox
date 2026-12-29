@@ -988,7 +988,7 @@
     const d = e.data || {};
     if (d.type === 'sablox-rpc') {
       // 게임 화면이 부를 수 있는 함수 목록 (로그인한 학생 본인 데이터만)
-      const ALLOW = ['fashion_themes_list', 'fashion_my_items', 'fashion_vote', 'sk_state', 'sk_roll', 'sk_upgrade', 'sk_reward', 'sk_admin_set_race'];
+      const ALLOW = ['fashion_themes_list', 'fashion_my_items', 'fashion_vote', 'sk_state', 'sk_roll', 'sk_upgrade', 'sk_reward', 'sk_admin_set_race', 'sk_admin_give_coins'];
       let out = { data: null, error: 'denied' };
       if (ALLOW.includes(d.fn) && user) { try { out = await sb.rpc(d.fn, d.args || {}); } catch (err) { out = { data: null, error: 'fail' }; } }
       if (d.fn === 'sk_roll' && out.data && !isAdmin() && profile) { profile.robux = out.data.ruby; setRobux(); } // 뽑기에 쓴 루비를 화면에도 반영

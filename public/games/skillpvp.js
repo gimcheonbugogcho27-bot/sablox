@@ -35,6 +35,7 @@
     if (fn === 'sk_upgrade') state.levels[a.p_skill] = (state.levels[a.p_skill] || 1) + 1;
     if (fn === 'sk_reward') return { gain: 10, coins: state.coins += 10 };
     if (fn === 'sk_admin_set_race') return 'ok';
+    if (fn === 'sk_admin_give_coins') { if (!a.p_username) state.coins += a.p_amount; return 'ok'; }
     return Object.assign({}, state);
   }
   const lv = s => Math.min(5, Math.max(1, Number(state.levels[s]) || 1));
@@ -87,6 +88,18 @@
       $('adm-msg').textContent = (u || '내') + ' 종족을 ' + RACES[race].n + '(으)로 바꿨어요.';
       if (!u) { state.race = race; show(); if (playing && !inHub) { me.race = race; rebuild(me); buttons(); } }
     } catch (e) { $('adm-msg').textContent = '관리자만 바꿀 수 있어요.'; }
+  };
+  $('adm-give').onclick = async () => {
+    const u = $('adm-coin-user').value.trim(), n = Math.floor(Number($('adm-coin').value));
+    if (!state.admin) return;
+    if (!(n >= 1 && n <= 100000)) { $('adm-msg').textContent = '1부터 100000까지 적어 주세요.'; return; }
+    $('adm-give').disabled = true;
+    try {
+      const res = await rpc('sk_admin_give_coins', { p_username: u, p_amount: n });
+      if (res === 'no_user') $('adm-msg').textContent = '그런 아이디가 없어요.';
+      else { $('adm-msg').textContent = (u || '나') + '에게 🪙' + n + ' 코인을 줬어요.'; show(await rpc('sk_state')); }
+    } catch (e) { $('adm-msg').textContent = '지급하지 못했어요.'; }
+    $('adm-give').disabled = false;
   };
   document.querySelectorAll('[data-special]').forEach(b => { b.onclick = () => {
     if (!state.admin) return;

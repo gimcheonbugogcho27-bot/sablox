@@ -87,3 +87,19 @@ end $$;
 
 revoke all on function public.sk_state(), public.sk_roll(), public.sk_upgrade(text), public.sk_reward(boolean,int), public.sk_admin_set_race(text,text) from public, anon;
 grant execute on function public.sk_state(), public.sk_roll(), public.sk_upgrade(text), public.sk_reward(boolean,int), public.sk_admin_set_race(text,text) to authenticated;
+
+create or replace function public.sk_admin_give_coins(p_username text, p_amount int) returns text
+language plpgsql security definer set search_path to 'public' as $$
+declare t uuid;
+begin
+  if not coalesce(is_admin(), false) then raise exception 'admin only'; end if;
+  if p_amount is null or p_amount < 1 or p_amount > 100000 then raise exception 'bad amount'; end if;
+  if coalesce(btrim(p_username), '') = '' then t := auth.uid();
+  else select id into t from profiles where username = btrim(p_username); end if;
+  if t is null then return 'no_user'; end if;
+  insert into sk_race(user_id, coins) values (t, p_amount)
+    on conflict (user_id) do update set coins = least(sk_race.coins + excluded.coins, 1000000), updated_at = now();
+  return 'ok';
+end $$;
+revoke all on function public.sk_admin_give_coins(text,int) from public, anon;
+grant execute on function public.sk_admin_give_coins(text,int) to authenticated;
