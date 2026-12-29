@@ -23,6 +23,29 @@
   const MAPS = { colosseum: ['🏛 콜로세움', 0xc8a97e, 0x8c7a63, 0x87b6e8, 0xf3d9b1], frost: ['❄️ 눈의 신전', 0xe8eef7, 0x8fa3bf, 0x9fb8d6, 0xdfe9f5], lava: ['🌋 용암 협곡', 0x4a3430, 0x2a1d1b, 0x2b1020, 0xff7a3c], hub: ['로비', 0x9aa7c7, 0x6b6f9c, 0x6d7fd1, 0xc4b5fd] };
   const R = 22, GRAV = 22;
 
+  /* ---------- 실사 사진 자료: 게임을 열 때 모두 받아 브라우저 저장소에 담아 둬요 (Poly Haven, CC0) ---------- */
+  const ASSET_VER = 'sk3d-v1';
+  const ASSETS = ['cobble_d', 'cobble_n', 'blocks_d', 'blocks_n', 'snow_d', 'snow_n', 'ice_d', 'ice_n', 'volcanic_d', 'volcanic_n', 'rockface_d', 'rockface_n', 'marble_d', 'marble_n', 'brick_d', 'brick_n', 'grass_d', 'wood_d', 'metal_d', 'sky_day', 'sky_frost', 'sky_lava', 'sky_hub'];
+  const images = {}, texCache = {};
+  async function fetchAsset(name, store) {
+    const url = '/img/sk3d/' + name + '.jpg?v=1';
+    let res = store && await store.match(url);
+    if (!res) { res = await fetch(url); if (!res.ok || !/image/.test(res.headers.get('content-type') || '')) throw new Error('asset ' + name); if (store) store.put(url, res.clone()).catch(() => {}); }
+    const blob = await res.blob(), img = new Image(), src = URL.createObjectURL(blob);
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = src; });
+    URL.revokeObjectURL(src); images[name] = img;
+  }
+  async function preload() {
+    let store = null, done = 0;
+    try { store = await caches.open(ASSET_VER); (await caches.keys()).filter(k => k.indexOf('sk3d-') === 0 && k !== ASSET_VER).forEach(k => caches.delete(k)); } catch (e) { /* 저장소를 못 쓰면 그냥 받아요 */ }
+    $('loading').style.display = 'flex';
+    const show = () => { $('load-text').textContent = '사진 자료 불러오는 중 ' + done + ' / ' + ASSETS.length; $('load-bar').style.width = (100 * done / ASSETS.length) + '%'; };
+    show();
+    await Promise.all(ASSETS.map(n => fetchAsset(n, store).catch(() => {}).then(() => { done++; show(); })));
+    $('loading').style.display = 'none';
+  }
+  const ready = preload();
+
   /* ---------- 서버 ---------- */
   let seq = 0; const waiting = {};
   let state = { race: null, coins: 0, levels: {}, ruby: 0, admin: false, free: true };
@@ -112,20 +135,25 @@
   const geoCache = {};
   const G = (k, f) => geoCache[k] || (geoCache[k] = f());
   const std = (color, o) => new T.MeshStandardMaterial(Object.assign({ color, roughness: 0.85, metalness: 0.05 }, o));
-  function noiseTex(base, repeat) { // 돌·모래 무늬를 그림으로 만들어요 (파일을 받지 않아 빨라요)
-    const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
-    const col = new T.Color(base); x.fillStyle = '#' + col.getHexString(); x.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2600; i++) { const d = (Math.random() - 0.5) * 0.22; x.fillStyle = 'rgba(' + (d > 0 ? '255,255,255,' : '0,0,0,') + Math.abs(d) + ')'; x.beginPath(); x.arc(Math.random() * 256, Math.random() * 256, Math.random() * 3 + 0.5, 0, 7); x.fill(); }
-    x.strokeStyle = 'rgba(0,0,0,.22)'; x.lineWidth = 2; for (let i = 0; i <= 256; i += 64) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 256); x.moveTo(0, i); x.lineTo(256, i); x.stroke(); }
-    const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(repeat, repeat); return t;
-  }
   let spins = [];
   const PILLARS = [[9, 9], [-9, 9], [9, -9], [-9, -9]];
+  function tex(name, repeat) { // 사진이 없으면 null (단색으로 그려요)
+    if (!images[name]) return null;
+    const key = name + '|' + repeat; if (texCache[key]) return texCache[key];
+    const t = new T.Texture(images[name]); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true;
+    return (texCache[key] = t);
+  }
+  function photo(base, repeat, color, o) {
+    const m = std(color, o), d = tex(base + '_d', repeat), n = quality > 0 && tex(base + '_n', repeat);
+    if (d) { m.map = d; if (!o || o.color === undefined) m.color.set(0xffffff); }
+    if (n) m.normalMap = n;
+    return m;
+  }
   function init3d() {
     if (renderer) return;
     renderer = new T.WebGLRenderer({ canvas: $('cv'), antialias: quality > 1, powerPreference: 'high-performance' });
     scene = new T.Scene(); camera = new T.PerspectiveCamera(58, 1, 0.1, 260);
-    scene.add(new T.HemisphereLight(0xdbeafe, 0x57422f, 0.7));
+    scene.add(new T.HemisphereLight(0xdbeafe, 0x6b5a48, 0.8));
     sun = new T.DirectionalLight(0xfff2d6, 0.75); sun.position.set(18, 30, 12); scene.add(sun);
     Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26 }); sun.shadow.mapSize.set(1024, 1024);
     applyQuality();
@@ -139,13 +167,15 @@
   function resize() { if (!renderer) return; const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 72 : 58; camera.updateProjectionMatrix(); }
   addEventListener('resize', resize);
   function buildArena(key) {
-    if (arena) scene.remove(arena);
+    if (arena) { scene.remove(arena); arena.traverse(o => { if (o.material) o.material.dispose(); }); }
     spins = [];
     const [, floor, stone, sky, glow] = MAPS[key]; arena = new T.Group(); scene.add(arena);
-    scene.background = new T.Color(sky); scene.fog = new T.Fog(sky, 45, 130);
-    const ground = new T.Mesh(G('ground', () => new T.CircleGeometry(R + 1, 48)), std(0xffffff, { map: noiseTex(floor, 10) })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; arena.add(ground);
-    const outer = new T.Mesh(G('outer', () => new T.RingGeometry(R + 1, 140, 48)), std(key === 'lava' ? 0xff5a1f : key === 'frost' ? 0xc7d8ee : 0x7d8f5a, key === 'lava' ? { emissive: 0xc2410c, emissiveIntensity: 0.9 } : {})); outer.rotation.x = -Math.PI / 2; outer.position.y = -0.6; arena.add(outer);
-    const stoneMat = std(0xffffff, { map: noiseTex(stone, 1) });
+    const [floorTex, wallTex, skyTex, haze] = { colosseum: ['cobble', 'blocks', 'sky_day', 0xaebfd8], frost: ['snow', 'ice', 'sky_frost', 0xc3d3e6], lava: ['volcanic', 'rockface', 'sky_lava', 0x8d7f9a], hub: ['marble', 'brick', 'sky_hub', 0x9fb0c6] }[key];
+    let bg = texCache[skyTex]; if (!bg && images[skyTex]) { bg = texCache[skyTex] = new T.Texture(images[skyTex]); bg.mapping = T.EquirectangularReflectionMapping; bg.needsUpdate = true; }
+    scene.background = bg || new T.Color(sky); scene.fog = new T.Fog(haze, 55, 150);
+    const ground = new T.Mesh(G('ground', () => new T.CircleGeometry(R + 1, 48)), photo(floorTex, 9, floor)); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; arena.add(ground);
+    const outer = new T.Mesh(G('outer', () => new T.RingGeometry(R + 1, 140, 48)), key === 'lava' ? std(0xff5a1f, { emissive: 0xc2410c, emissiveIntensity: 0.9 }) : photo(key === 'frost' ? 'snow' : 'grass', 60, key === 'frost' ? 0xc7d8ee : 0x7d8f5a)); outer.rotation.x = -Math.PI / 2; outer.position.y = -0.6; arena.add(outer);
+    const stoneMat = photo(wallTex, 1, stone);
     const wall = new T.InstancedMesh(G('block', () => new T.BoxGeometry(3.1, 2.2, 1.2)), stoneMat, 46), o = new T.Object3D();
     for (let i = 0; i < 46; i++) { const a = i / 46 * Math.PI * 2; o.position.set(Math.cos(a) * (R + 1.4), 1 + (i % 2) * 0.35, Math.sin(a) * (R + 1.4)); o.rotation.set(0, -a + Math.PI / 2, 0); o.updateMatrix(); wall.setMatrixAt(i, o.matrix); }
     wall.receiveShadow = true; arena.add(wall);
@@ -158,18 +188,17 @@
     });
     if (key === 'hub') STATIONS.forEach(([name, x, z, color]) => {
       const g = new T.Group(); g.position.set(x, 0, z); arena.add(g);
-      const base = new T.Mesh(G('pad', () => new T.CylinderGeometry(2.2, 2.5, 0.35, 24)), std(color, { emissive: color, emissiveIntensity: 0.25 })); base.position.y = 0.17; g.add(base);
+      const base = new T.Mesh(G('pad', () => new T.CylinderGeometry(2.2, 2.5, 0.35, 24)), photo('marble', 1, color, { color, emissive: color, emissiveIntensity: 0.2 })); base.position.y = 0.17; g.add(base);
       let item;
       if (key === 'hub' && name[0] === '⚔') item = new T.Mesh(G('portal', () => new T.TorusGeometry(1.7, 0.25, 10, 32)), new T.MeshBasicMaterial({ color }));
       else if (name.indexOf('제단') >= 0) item = new T.Mesh(G('crystal', () => new T.OctahedronGeometry(0.9)), std(color, { emissive: 0x6b21a8, flatShading: true }));
-      else if (name.indexOf('대장간') >= 0) { item = new T.Group(); const top = new T.Mesh(G('anvil', () => new T.BoxGeometry(1.8, 0.6, 0.8)), std(0x4b5563, { metalness: 0.6, roughness: 0.4 })); const leg = new T.Mesh(G('anvleg', () => new T.BoxGeometry(0.8, 0.9, 0.6)), std(0x374151)); leg.position.y = -0.75; item.add(top, leg); }
-      else item = new T.Mesh(G('board', () => new T.BoxGeometry(2.6, 1.7, 0.2)), std(0x7c5a36));
+      else if (name.indexOf('대장간') >= 0) { item = new T.Group(); const top = new T.Mesh(G('anvil', () => new T.BoxGeometry(1.8, 0.6, 0.8)), photo('metal', 1, 0x4b5563, { metalness: 0.4, roughness: 0.45 })); const leg = new T.Mesh(G('anvleg', () => new T.BoxGeometry(0.8, 0.9, 0.6)), photo('metal', 1, 0x374151)); leg.position.y = -0.75; item.add(top, leg); }
+      else item = new T.Mesh(G('board', () => new T.BoxGeometry(2.6, 1.7, 0.2)), photo('wood', 1, 0x7c5a36));
       item.position.y = 1.9; g.add(item); g.userData.item = item;
       const c = document.createElement('canvas'); c.width = 256; c.height = 64; const q = c.getContext('2d'); q.font = 'bold 30px system-ui'; q.textAlign = 'center'; q.lineWidth = 6; q.strokeStyle = '#000b'; q.strokeText(name, 128, 42); q.fillStyle = '#fff'; q.fillText(name, 128, 42);
       const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthTest: false })); sp.scale.set(5.2, 1.3, 1); sp.position.y = 4.4; sp.renderOrder = 8; g.add(sp);
       if (name.indexOf('제단') >= 0 || name.indexOf('대장간') >= 0) spins.push(item); // 문과 게시판은 정면을 봐요
     });
-    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, m = new T.Mesh(G('mount', () => new T.ConeGeometry(18, 24, 7)), std(key === 'frost' ? 0xdbe7f5 : key === 'lava' ? 0x2b1a18 : 0x6b7f62, { flatShading: true })); m.position.set(Math.cos(a) * 95, 8 + (i % 3) * 3, Math.sin(a) * 95); arena.add(m); }
   }
 
   /* ---------- 캐릭터 (내 아바타를 입혀요) ---------- */
@@ -284,7 +313,7 @@
   function prop(kind, c, dist) {
     const t = { kind, team: c.t, o: c.o, x: c.x + Math.sin(c.a) * dist, y: 0, z: c.z + Math.cos(c.a) * dist, life: 6, hp: 60 };
     const g = new T.Group();
-    if (kind === 'tree') { const trunk = new T.Mesh(G('trunk', () => new T.CylinderGeometry(0.3, 0.45, 2.4, 8)), std(0x6b4423)); trunk.position.y = 1.2; const leaf = new T.Mesh(G('leaf', () => new T.IcosahedronGeometry(1.4, 1)), std(0x2f9e44, { flatShading: true })); leaf.position.y = 3; g.add(trunk, leaf); t.life = 5; t.hp = 45; t.rad = 1.1; }
+    if (kind === 'tree') { const trunk = new T.Mesh(G('trunk', () => new T.CylinderGeometry(0.3, 0.45, 2.4, 8)), photo('wood', 1, 0x6b4423)); trunk.position.y = 1.2; const leaf = new T.Mesh(G('leaf', () => new T.IcosahedronGeometry(1.4, 1)), std(0x2f9e44, { flatShading: true })); leaf.position.y = 3; g.add(trunk, leaf); t.life = 5; t.hp = 45; t.rad = 1.1; }
     else if (kind === 'wall') { const w = new T.Mesh(G('swall', () => new T.BoxGeometry(3.6, 2.8, 0.6)), std(0x4c1d95, { emissive: 0x2e1065, transparent: true, opacity: 0.75 })); w.position.y = 1.4; g.add(w); g.rotation.y = c.a; t.rad = 1.7; }
     else if (kind === 'step') { t.y = c.y + 2.2; t.rad = 1.6; const s = new T.Mesh(G('sstep', () => new T.CylinderGeometry(1.6, 1.6, 0.3, 16)), std(0x7c3aed, { emissive: 0x3b0764 })); s.position.y = -0.15; g.add(s); t.life = 7; }
     else if (kind === 'drake') { const red = std(0xdc2626, { emissive: 0x7f1d1d }); const body = new T.Mesh(G('dbody', () => new T.SphereGeometry(0.6, 12, 10)), red); body.scale.set(1, 0.8, 1.6); const hd = new T.Mesh(G('dhead', () => new T.ConeGeometry(0.35, 0.9, 8)), red); hd.rotation.x = Math.PI / 2; hd.position.set(0, 0.3, 1.2); g.add(body, hd); [-1, 1].forEach(s => { const w = new T.Mesh(G('dw' + s, () => { const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(s * 2.2, 0.9); sh.lineTo(s * 1.6, -0.5); sh.lineTo(0, -0.3); return new T.ShapeGeometry(sh); }), std(0x991b1b, { side: T.DoubleSide })); g.add(w); }); t.y = c.y + 3; t.t = 0.6; t.life = 8; }
@@ -652,11 +681,11 @@
     const d = e.data || {};
     if (d.type === 'sablox-init' && d.user) {
       myId = d.user.id || myId; myName = String(d.user.name || '나').slice(0, 14); myAv = d.avatar || myAv; if (d.lowfx) quality = 0;
-      load().then(() => { if (playing) return; const j = String(d.joinRoom || ''); if (/^v[1-5][a-z0-9]{1,4}$/.test(j) && state.race) enter(j); else goHub(); });
+      Promise.all([load(), ready]).then(() => { if (playing) return; const j = String(d.joinRoom || ''); if (/^v[1-5][a-z0-9]{1,4}$/.test(j) && state.race) enter(j); else goHub(); });
     } else if (d.type === 'sablox-avatar') { myAv = d.avatar || myAv; if (me) me.av = cleanAv(myAv); }
     else if (d.type === 'sablox-rpc-result' && waiting[d.id]) { const w = waiting[d.id]; delete waiting[d.id]; if (d.error || d.data === null) w.no(new Error(d.error || 'empty')); else w.ok(d.data); }
     else if (d.type === 'sablox-mp-data' && typeof d.d === 'string') { let m; try { m = JSON.parse(d.d); } catch (x) { return; } onNet(d.from, d.name, m, d.adm); }
   });
   window.__sk = { RACES, get me() { return me; }, get others() { return others; }, get bots() { return bots; }, get match() { return match; }, get quality() { return quality; }, get inHub() { return inHub; }, get state() { return state; } }; // 시험용
-  if (inFrame) post({ type: 'sablox-ready' }); else load().then(goHub);
+  if (inFrame) post({ type: 'sablox-ready' }); else Promise.all([load(), ready]).then(goHub);
 })();

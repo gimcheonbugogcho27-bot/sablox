@@ -460,7 +460,9 @@ test('SKIIL PVP: 3D 로비에서 뽑고 1:1 입장, 로봇과 결투, 좁은 화
   await page.route(/three\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync('node_modules/three/build/three.min.js', 'utf8') }));
   await page.setViewportSize({ width: 360, height: 700 });
   await page.goto(BASE + '/games/skillpvp.html');
-  await expect.poll(() => page.evaluate(() => window.__sk.inHub)).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__sk.inHub), { timeout: 20000 }).toBe(true);
+  // 사진 자료가 브라우저 저장소에 담겨요
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('sk3d-v1')).keys()).length)).toBe(23);
   // 종족 제단 앞에 서면 열기 버튼이 나와요
   await page.evaluate(() => { const m = window.__sk.me; m.x = -12; m.z = 1; });
   await page.locator('#act').click();

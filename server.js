@@ -192,6 +192,7 @@ app.use(express.static(pub, {
   maxAge: '1h',
   setHeaders(res, filePath) {
     if (filePath.endsWith('.html') || filePath.endsWith('.js') || filePath.endsWith('.css') || filePath.includes(path.sep + 'games' + path.sep)) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    else if (filePath.includes(path.sep + 'sk3d' + path.sep)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); // 게임 사진 자료 (주소의 ?v= 로 바꿔요)
   }
 }));
 app.get('*', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(pub, 'index.html')); });
