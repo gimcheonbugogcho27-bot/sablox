@@ -437,14 +437,11 @@
     });
     n.childNodes.forEach(node);
   }
-  let queued = false, pending = [];
+  // 바뀌자마자(화면에 그리기 전에) 번역해요. 게임이 매 프레임 글자를 새로 써도 한국어가 남지 않아요.
   const obs = new MutationObserver(ms => {
-    if (cur === 'ko') return; pending.push(...ms); if (queued) return; queued = true;
-    setTimeout(() => {   // requestAnimationFrame 은 가벼운 모드(lite.js)에서 게임에 밀려 안 돌 수 있어요
-      queued = false; const list = pending; pending = [];
-      list.forEach(m => { if (m.type === 'childList') m.addedNodes.forEach(n => node(n)); else node(m.target); });
-      obs.takeRecords();
-    }, 30);
+    if (cur === 'ko') return;
+    ms.forEach(m => { if (m.type === 'childList') m.addedNodes.forEach(n => { if (n.isConnected) node(n); }); else if (m.target.isConnected) node(m.target); });
+    obs.takeRecords();
   });
   function run(root) { node(root || document.body); obs.takeRecords(); }
   obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });

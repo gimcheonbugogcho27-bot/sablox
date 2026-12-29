@@ -31,6 +31,7 @@ test('문구·숫자·그림문자·캔버스·빠른 채팅이 선택한 언어
   await page.goto(BASE + '/privacy.html');
   await page.addScriptTag({ url: '/js/i18n.js' });
   await page.addScriptTag({ url: '/js/i18n-world.js' });
+  await page.addScriptTag({ url: '/js/i18n-play.js' });
   const r = await page.evaluate(async () => {
     const t = window.I18N.tr;
     const d = document.createElement('div'); d.id = 'w'; document.body.appendChild(d);
