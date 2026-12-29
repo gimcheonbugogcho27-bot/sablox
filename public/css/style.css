@@ -285,6 +285,9 @@ body.bb-mode #srv-chat{top:auto;bottom:max(8px,env(safe-area-inset-bottom))}
 #auth .collage{position:fixed}
 #auth::after{position:fixed}
 #auth .auth-card2{margin:auto;flex:0 0 auto}
+/* 가입·로그인 화면: 언어 버튼은 오른쪽 위에 둬요 (아래에 두면 낮은 화면에서 "회원가입" 글자를 가려요) */
+body:has(#auth:not(.hidden)){padding-bottom:0}
+body:has(#auth:not(.hidden)) .sbx-lang{top:8px!important;right:8px!important;bottom:auto!important;left:auto!important;transform:none!important}
 /* 체크박스와 글자를 한 줄 가운데에 */
 .auth-card2 label.keep-row{flex-direction:row;align-items:center;gap:10px;min-height:32px;cursor:pointer}
 .auth-card2 label.keep-row input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;margin:0;padding:0}

@@ -298,3 +298,7 @@ html.light .field-err{color:#be123c}
 .auth-card2 [aria-invalid="true"]{border-color:#fb7185}
 /* 눈밭·달·별 장식 위에서 글자가 또렷하게: 왼쪽 메뉴 화면 뒤에 옅은 막 */
 .sbx-scr::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:rgba(5,8,22,.55)}
+
+/* 가입·로그인 화면: 언어 버튼은 오른쪽 위에 */
+body:has(#auth:not(.hidden)){padding-bottom:0}
+body:has(#auth:not(.hidden)) .sbx-lang{top:8px!important;right:8px!important;bottom:auto!important;left:auto!important;transform:none!important}
