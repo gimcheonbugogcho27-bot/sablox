@@ -128,7 +128,7 @@
         '<div id="sbx-home-body" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:12px"></div>' +
         '<footer style="font-size:14px;line-height:1.7;opacity:.95;margin-top:8px">' +
           contactLine() +
-          '<a href="/terms.html" target="_blank" rel="noopener">이용약관</a> · <a href="/privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a>' +
+          '<a href="/help.html">고객센터</a> · <a href="/terms.html" target="_blank" rel="noopener">이용약관</a> · <a href="/privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a>' +
         '</footer>' +
       '</div>';
     document.body.appendChild(s);

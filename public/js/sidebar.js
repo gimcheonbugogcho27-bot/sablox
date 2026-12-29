@@ -211,6 +211,7 @@
       b.onclick = () => { const o = $(id); if (o) o.click(); };
       box.appendChild(b);
     });
+    if (box.children.length) box.appendChild(card('📮 문의함', '학생 문의를 보고 답해요', () => { location.href = '/help.html#inbox'; }));
     if (!box.children.length) box.innerHTML = '<p class="sbx-sub" style="margin:0">선생님 또는 관리자 계정에서 쓸 수 있어요.</p>';
     else balance(box);
   }
@@ -341,6 +342,7 @@
     );
     ml.append(
       card('✨ 플록스랜드 PLUS', '', () => clickId('btn-plus')),
+      card('🎧 고객센터', '도움말 찾기와 관리자 문의', () => { location.href = '/help.html'; }),
       card('🚩 신고', '버그 신고 또는 사용자 신고', openReportChooser),
       card('🚪 로그아웃', '', () => clickId('btn-logout'), true)
     );

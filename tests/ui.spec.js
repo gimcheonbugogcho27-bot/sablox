@@ -392,3 +392,33 @@ test('채팅 탭에 최근 대화가 보인다', async ({ page }) => {
   await expect(page.locator('#dm-log')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('고객센터: 말하듯 검색하고 문의를 보낸다', async ({ page }) => {
+  const errors = await open(page, false, { inquiry_mine: [], inquiry_add: 1 });
+  await page.goto(BASE + '/help.html');
+  await page.fill('#q', '비번 까먹었어');
+  await page.click('#ask button');
+  await expect(page.locator('#result summary').first()).toHaveText('비밀번호를 잊어버렸어요');
+  await page.fill('#q', '친구랑 같이 어떻게 해?');
+  await page.click('#ask button');
+  await expect(page.locator('#result summary').first()).toHaveText('친구랑 같이 게임하려면?');
+  await page.fill('#q', '어떤 애가 자꾸 욕해');
+  await page.click('#ask button');
+  await expect(page.locator('#result summary').first()).toHaveText('나쁜 말을 하거나 괴롭히는 사람이 있어요');
+  await page.fill('#q', '오늘 급식 뭐야');
+  await page.click('#ask button');
+  await expect(page.locator('#result')).toContainText('찾지 못했어요');
+  await page.fill('#body', '게임이 자꾸 멈춰요');
+  await page.click('#send button');
+  await expect(page.locator('#send-msg')).toContainText('보냈어요');
+  await expect(page.locator('#inbox-wrap')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('고객센터: 관리자에게는 받은 문의함이 보인다', async ({ page }) => {
+  const errors = await open(page, true, { inquiry_mine: [], inquiry_list: [{ id: 1, username: 'kid', display_name: '학생', kind: 'game', body: '<b>게임이 안 돼요</b>', answer: null, created_at: new Date().toISOString() }] });
+  await page.goto(BASE + '/help.html#inbox');
+  await expect(page.locator('#inbox-list')).toContainText('<b>게임이 안 돼요</b>');
+  await expect(page.locator('#inbox-list textarea')).toBeVisible();
+  expect(errors).toEqual([]);
+});

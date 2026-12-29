@@ -297,6 +297,11 @@
   add('⚔️ 관리자 이벤트 시작', '⚔️ Start admin event', '⚔️ 管理者イベント開始', '⚔️ Iniciar evento');
   add('⚔️ 관리자 이벤트를 보냈어요', '⚔️ Admin event sent', '⚔️ 管理者イベントを送りました', '⚔️ Evento enviado');
   add('🍀 행운의 알', '🍀 Lucky egg', '🍀 ラッキーエッグ', '🍀 Huevo de la suerte');
+  add('고객센터', 'Help center', 'ヘルプセンター', 'Centro de ayuda');
+  add('🎧 고객센터', '🎧 Help center', '🎧 ヘルプセンター', '🎧 Ayuda');
+  add('도움말 찾기와 관리자 문의', 'Search help or contact the admin', 'ヘルプ検索と管理者への問い合わせ', 'Buscar ayuda o contactar');
+  add('📮 문의함', '📮 Inquiries', '📮 問い合わせ', '📮 Consultas');
+  add('학생 문의를 보고 답해요', 'Read and answer student questions', '生徒の問い合わせに回答', 'Responder consultas');
   add('오프라인', 'Offline', 'オフライン', 'Sin conexión');
   add('요청 보냄 · 수락 대기 중', 'Request sent · waiting', 'リクエスト送信済み・承認待ち', 'Solicitud enviada · esperando');
   add('수락', 'Accept', '承認', 'Aceptar');
