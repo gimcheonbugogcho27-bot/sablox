@@ -106,3 +106,12 @@ test('게임 도구: 화면이 멈추면 안내, 돌아오면 닫힘', async ({ 
   await page.evaluate(() => document.getElementById('lostc').dispatchEvent(new Event('webglcontextrestored')));
   await expect(page.locator('#fl-lost')).toHaveCount(0);
 });
+
+test('아바타 아이템 이름이 6개 언어로 바뀐다', async ({ page }) => {
+  await page.goto(BASE + '/games/egg.html');
+  await page.waitForFunction(() => window.I18N && window.I18N.items);
+  const r = await page.evaluate(() => ['en', 'ja', 'es', 'zh', 'vi', 'pt'].map(l => { I18N.set(l); return ['야구모자', '빨강 야구모자', '천사 날개'].map(n => I18N.tr(n)).join(' / '); }));
+  for (const line of r) expect(line).not.toMatch(/[가-힣]/);
+  expect(r[0]).toContain('Red Baseball cap');
+  await page.evaluate(() => I18N.set('ko'));
+});

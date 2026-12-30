@@ -603,12 +603,23 @@
     if (r === undefined) {
       r = piece(t);
       if (!r && t.includes(' · ')) { const parts = t.split(' · '), out = parts.map(x => piece(x.trim()) || x); if (out.some((x, i) => x !== parts[i])) r = out.join(' · '); }
+      if (!r) r = combo(t);
       if (memo.size > 4000) memo.clear();
       memo.set(key, r || null);
     }
     // 1명일 때는 단수형
     if (r) r = r.replace(/(^|[^\d.,])1 (players|jugadores|jogadores|joueurs|items)\b/g, (_, a, w) => a + '1 ' + w.slice(0, w.endsWith('es') ? -2 : -1));
     return r ? s.replace(t, () => r) : s;
+  }
+  // '빨강 야구모자'처럼 색과 아이템 이름이 붙은 글: 둘 다 아이템 사전에 있을 때만 나눠서 번역해요
+  const ITEMS = new Set();
+  function combo(t) {
+    for (let i = t.indexOf(' '); i > 0; i = t.indexOf(' ', i + 1)) {
+      const a = t.slice(0, i), b = t.slice(i + 1); if (!ITEMS.has(a) || !ITEMS.has(b)) continue;
+      const x = piece(a), y = piece(b); if (!x || !y) continue;
+      return cur === 'es' || cur === 'pt' || cur === 'vi' ? y + ' · ' + x : cur === 'ja' || cur === 'zh' ? x + '・' + y : x + ' ' + y;
+    }
+    return null;
   }
   function node(n) {
     if (n.nodeType === 3) {
@@ -668,7 +679,7 @@
     const e = D[ko] || (D[ko] = {});
     ['en', 'ja', 'es', 'zh', 'vi', 'pt'].forEach((l, i) => { if (v[i]) e[l] = v[i]; });
   });
-  window.I18N = { lang: cur, set, tr, LANGS, add, table, patterns, picker, refresh: () => { memo.clear(); if (document.body) run(); } };
+  window.I18N = { lang: cur, set, tr, LANGS, add, table, patterns, picker, items: list => { list.forEach(x => ITEMS.add(x)); memo.clear(); }, refresh: () => { memo.clear(); if (document.body) run(); } };
   const go = () => { mount(); document.documentElement.lang = cur; run(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();
