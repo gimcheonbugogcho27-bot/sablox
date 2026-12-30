@@ -2959,7 +2959,10 @@
     $('btn-more').onclick = e => { e.stopPropagation(); $('more-menu').classList.toggle('hidden'); };
     $('more-menu').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') $('more-menu').classList.add('hidden'); });
     document.addEventListener('click', e => { if (!$('more-menu').contains(e.target) && e.target !== $('btn-more')) $('more-menu').classList.add('hidden'); });
-    if ($('lg-eye')) $('lg-eye').onclick = () => { const p = $('lg-pass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('lg-eye').textContent = show ? '🙈' : '👁'; $('lg-eye').title = show ? '비밀번호 숨기기' : '비밀번호 보기'; $('lg-eye').setAttribute('aria-label', $('lg-eye').title); };
+    [['lg-eye', 'lg-pass'], ['su-eye', 'su-pass'], ['su-eye2', 'su-pass2']].forEach(([btn, input]) => {
+      const b = $(btn); if (!b) return;
+      b.onclick = () => { const p = $(input), show = p.type === 'password'; p.type = show ? 'text' : 'password'; b.textContent = show ? '🙈' : '👁'; b.title = show ? '비밀번호 숨기기' : '비밀번호 보기'; b.setAttribute('aria-label', b.title); };
+    });
     $('btn-help').onclick = openGameHelp;
     $('btn-game-av').onclick = openGameAvatar;
     $('btn-emote').onclick = openEmotes;

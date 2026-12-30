@@ -507,3 +507,31 @@ for (const admin of [false, true]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('가입 화면 비밀번호 보기 토글, 언어 선택 여백', async ({ page }) => {
+  await page.route(/\/config\.js/, r => r.fulfill({ contentType: 'application/javascript', body: "window.SABLOX_CONFIG={url:'http://stub.local',key:'stub'};" }));
+  await page.route(/supabase\.min\.js/, r => r.fulfill({ contentType: 'application/javascript', body: 'window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:null}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},rpc:async()=>({data:null}),from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:null})})})}),channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){}})};' }));
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto(BASE + '/');
+  await page.locator('#to-signup').click();
+  for (const [eye, input] of [['#su-eye', '#su-pass'], ['#su-eye2', '#su-pass2']]) {
+    await page.locator(eye).click();
+    await expect(page.locator(input)).toHaveAttribute('type', 'text');
+    await expect(page.locator(eye)).toHaveAttribute('aria-label', '비밀번호 숨기기');
+    await page.locator(eye).click();
+    await expect(page.locator(input)).toHaveAttribute('type', 'password');
+  }
+  await page.screenshot({ path: '/tmp/qa-signup.png', fullPage: true });
+  const box = await page.locator('.sbx-lang').boundingBox();
+  expect(box.y).toBeGreaterThanOrEqual(15);
+  expect(375 - box.x - box.width).toBeGreaterThanOrEqual(19);
+});
+
+test('도움말은 로그인 없이 열리고 밝은 테마를 따라간다', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sablox_theme', 'light'));
+  await page.goto(BASE + '/help.html');
+  await expect(page.locator('body')).toHaveCSS('color', 'rgb(30, 27, 75)');
+  await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute('href', '/img/logo.svg');
+  await expect(page.locator('body')).toContainText('FloxLand(플록스랜드)');
+  await page.screenshot({ path: '/tmp/qa-help.png' });
+});

@@ -6,11 +6,16 @@
   <title>플록스랜드 · FloxLand</title>
   <meta name="description" content="플록스랜드(FloxLand)는 3D 게임을 직접 만들고 친구와 함께 즐기는 웹 게임 플랫폼이에요.">
   <link rel="canonical" href="https://floxland.onrender.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="플록스랜드 · FloxLand">
+  <meta property="og:description" content="플록스랜드(FloxLand)는 3D 게임을 직접 만들고 친구와 함께 즐기는 웹 게임 플랫폼이에요.">
+  <meta property="og:image" content="https://floxland.onrender.com/img/icon-192.png">
+  <meta property="og:url" content="https://floxland.onrender.com/">
   <!-- google-site-verification 이 두 개인 것은 서로 다른 구글 계정의 Search Console 확인용일 수 있어요. 어느 것을 쓰는지 확인하기 전에는 지우지 마세요 -->
   <meta name="google-site-verification" content="D63AvyoAiOkY6keOSh0SnX9DwVWDPjNzdeYehkmuYB4">
   <meta name="naver-site-verification" content="859c3d2c72533903670945b9d35118de2d1e2c37">
   <meta name="google-site-verification" content="ckWnnUkKoe9b41_-VlNjkXmB8ILU3K-G9tUFmTxEJVI">
-  <link rel="stylesheet" href="/css/style.css?v=109">
+  <link rel="stylesheet" href="/css/style.css?v=110">
   <link id="light-css" rel="stylesheet" href="/css/light.css?v=4" disabled>
   <script>try{if(localStorage.getItem('sablox_theme')==='light'){document.documentElement.classList.add('light');document.getElementById('light-css').disabled=false;}}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
@@ -24,7 +29,7 @@
     <div class="collage" aria-hidden="true">
       <img src="/img/egg.jpg?v=2" alt=""><img src="/img/speed.jpg?v=2" alt=""><img src="/img/rivals.jpg?v=2" alt=""><img src="/img/tower.jpg?v=2" alt="">
       <img src="/img/forest99.jpg?v=3" alt=""><img src="/img/petride.jpg?v=1" alt=""><img src="/img/speed.jpg?v=2" alt=""><img src="/img/egg.jpg?v=2" alt="">
-      <img src="/img/tower.jpg?v=2" alt=""><img src="/img/rivals.jpg?v=2" alt=""><img src="/img/blockblast.jpg?v=2" alt=""><img src="/img/forest99.jpg?v=2" alt="">
+      <img src="/img/tower.jpg?v=2" alt=""><img src="/img/rivals.jpg?v=2" alt=""><img src="/img/blockblast.jpg?v=2" alt=""><img src="/img/forest99.jpg?v=3" alt="">
     </div>
 
     <form id="login-form" class="auth-card2" autocomplete="on">
@@ -43,8 +48,8 @@
       <h1 class="auth-title small">가입하고 즐겨보세요!</h1>
       <label>아이디<input id="su-user" maxlength="16" autocomplete="username" placeholder="한글·영문·숫자 2~16자"></label>
       <label>닉네임<input id="su-display" maxlength="16" placeholder="친구에게 보일 이름"></label>
-      <label>비밀번호<input id="su-pass" type="password" autocomplete="new-password" placeholder="6자 이상"></label>
-      <label>비밀번호 확인<input id="su-pass2" type="password" autocomplete="new-password" placeholder="한 번 더 입력"></label>
+      <label>비밀번호<span class="pw-wrap" style="display:block"><input aria-label="비밀번호" id="su-pass" type="password" autocomplete="new-password" placeholder="6자 이상"><button type="button" id="su-eye" class="pw-eye" title="비밀번호 보기" aria-label="비밀번호 보기">👁</button></span></label>
+      <label>비밀번호 확인<span class="pw-wrap" style="display:block"><input aria-label="비밀번호 확인" id="su-pass2" type="password" autocomplete="new-password" placeholder="한 번 더 입력"><button type="button" id="su-eye2" class="pw-eye" title="비밀번호 보기" aria-label="비밀번호 보기">👁</button></span></label>
       <label class="keep-row terms-row"><input type="checkbox" id="su-terms"><span><a href="/terms.html" target="_blank" style="color:#7dd3fc">이용약관</a>과 <a href="/privacy.html" target="_blank" style="color:#7dd3fc">개인정보 처리방침</a>에 동의해요 (만 14세 미만은 보호자 동의 필요)</span></label>
       <button id="btn-signup" type="submit" class="btn-solid">회원가입</button>
       <p id="su-msg" class="msg"></p>
@@ -256,7 +261,7 @@
   <script src="/js/site-config.js?v=4"></script>
   <script src="/js/market.js?v=3"></script>
   <script src="/js/appgate.js?v=2"></script>
-  <script src="/js/app.js?v=173"></script>
+  <script src="/js/app.js?v=174"></script>
   <script src="/js/discover.js?v=3"></script>
   <script src="/js/comfort.js?v=2"></script>
   <script src="/js/cards.js?v=2"></script>

@@ -1,0 +1,10 @@
+/* 고객센터·약관·개인정보·계정삭제: 앱에서 '밝게'를 골랐으면 같은 밝은 톤으로 */
+html.light,html.light body{background:#eef2ff;color:#1e1b4b}
+html.light a,html.light nav a[aria-current="page"]{color:#1d4ed8}
+html.light input,html.light textarea,html.light select{background:#fff;border-color:#8b96c9;color:#1e1b4b}
+html.light ::placeholder{color:#64748b}
+html.light .box,html.light details{background:#fff;border-color:#c7cdea}
+html.light .muted{color:#475569}
+html.light button{color:#fff}
+html.light .answer{border-left-color:#2563eb}
+html.light td,html.light th{border-color:#b9c0e0}
