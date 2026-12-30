@@ -411,5 +411,198 @@
 1웨이브 끝내기|Finish wave 1|ウェーブ1をクリア|Termina la oleada 1|完成第1波|Xong đợt 1|Conclua a onda 1
 상점에서 하나 사기|Buy one item in the shop|ショップで1つ買う|Compra un objeto|在商店买一件|Mua một món ở cửa hàng|Compre um item na loja
 현상금 고르기|Pick a bounty|賞金首を選ぶ|Elige una recompensa|选择悬赏|Chọn tiền thưởng|Escolha uma recompensa
-원소 각인하기|Imbue an element|属性を刻む|Graba un elemento|刻印元素|Khắc nguyên tố|Grave um elemento`);
+원소 각인하기|Imbue an element|属性を刻む|Graba un elemento|刻印元素|Khắc nguyên tố|Grave um elemento
+드문|Rare|レア|Raro|稀有|Hiếm|Raro
+코스믹|Cosmic|コズミック|Cósmico|宇宙级|Vũ trụ|Cósmico
+비밀|Secret|シークレット|Secreto|秘密|Bí mật|Secreto
+영원한|Eternal|永遠|Eterno|永恒|Vĩnh cửu|Eterno
+디바인|Divine|ディバイン|Divino|神圣|Thần thánh|Divino
+연못|Pond|池|Estanque|池塘|Ao|Lagoa
+정글|Jungle|ジャングル|Jungla|丛林|Rừng rậm|Selva
+눈|Snow|雪|Nieve|雪|Tuyết|Neve
+화산|Volcano|火山|Volcán|火山|Núi lửa|Vulcão
+선사시대|Prehistoric|先史時代|Prehistoria|史前|Tiền sử|Pré-história
+썬더|Thunder|サンダー|Trueno|雷霆|Sấm sét|Trovão
+벚꽃|Cherry blossom|桜|Flor de cerezo|樱花|Hoa anh đào|Flor de cerejeira
+타이탄 사원|Titan temple|タイタン神殿|Templo titán|泰坦神殿|Đền Titan|Templo titã
+천사&악마|Angels & demons|天使と悪魔|Ángeles y demonios|天使与恶魔|Thiên thần & ác quỷ|Anjos e demônios
+마법의 숲|Magic forest|魔法の森|Bosque mágico|魔法森林|Rừng phép thuật|Floresta mágica
+에일리언 행성|Alien planet|エイリアン惑星|Planeta alienígena|外星行星|Hành tinh ngoài hành tinh|Planeta alienígena
+툰드라|Tundra|ツンドラ|Tundra|冻原|Đài nguyên|Tundra
+🎃 할로윈 이벤트|🎃 Halloween event|🎃 ハロウィンイベント|🎃 Evento de Halloween|🎃 万圣节活动|🎃 Sự kiện Halloween|🎃 Evento de Halloween
+불꽃|Flame|炎|Llama|火焰|Lửa|Chama
+독|Poison|毒|Veneno|毒|Độc|Veneno
+그림자|Shadow|影|Sombra|暗影|Bóng tối|Sombra
+은하|Galaxy|銀河|Galaxia|银河|Thiên hà|Galáxia
+천상|Celestial|天上|Celestial|天界|Thiên giới|Celestial
+혼돈|Chaos|混沌|Caos|混沌|Hỗn mang|Caos
+블랙홀|Black hole|ブラックホール|Agujero negro|黑洞|Hố đen|Buraco negro
+신|God|神|Dios|神|Thần|Deus
+묘지|Graveyard|墓地|Cementerio|墓地|Nghĩa địa|Cemitério
+낡은 낚싯대|Old fishing rod|古い釣り竿|Caña vieja|旧鱼竿|Cần câu cũ|Vara velha
+대나무 낚싯대|Bamboo rod|竹の釣り竿|Caña de bambú|竹鱼竿|Cần câu tre|Vara de bambu
+은빛 낚싯대|Silver rod|銀の釣り竿|Caña plateada|银色鱼竿|Cần câu bạc|Vara prateada
+황금 낚싯대|Golden rod|黄金の釣り竿|Caña dorada|黄金鱼竿|Cần câu vàng|Vara dourada
+유령 낚싯대|Ghost rod|幽霊の釣り竿|Caña fantasma|幽灵鱼竿|Cần câu ma|Vara fantasma
+호박마왕 낚싯대|Pumpkin lord rod|カボチャ魔王の釣り竿|Caña del rey calabaza|南瓜魔王鱼竿|Cần câu ma vương bí ngô|Vara do rei abóbora
+산들바람|Breeze|そよ風|Brisa|微风|Gió nhẹ|Brisa
+하트|Hearts|ハート|Corazones|爱心|Trái tim|Corações
+별빛|Starlight|星明かり|Luz estelar|星光|Ánh sao|Luz das estrelas
+얼음결정|Ice crystals|氷の結晶|Cristales de hielo|冰晶|Tinh thể băng|Cristais de gelo
+벚꽃잎|Cherry petals|桜の花びら|Pétalos de cerezo|樱花瓣|Cánh hoa anh đào|Pétalas de cerejeira
+독안개|Poison mist|毒の霧|Niebla venenosa|毒雾|Sương độc|Névoa venenosa
+천사깃털|Angel feathers|天使の羽|Plumas de ángel|天使羽毛|Lông vũ thiên thần|Penas de anjo
+은하수|Milky Way|天の川|Vía Láctea|银河|Dải Ngân Hà|Via Láctea
+공허|Void|虚空|Vacío|虚空|Hư không|Vazio
+다이아 가루|Diamond dust|ダイヤの粉|Polvo de diamante|钻石粉末|Bụi kim cương|Pó de diamante
+황금 번개|Golden lightning|黄金の稲妻|Rayo dorado|黄金闪电|Tia chớp vàng|Raio dourado
+은하 폭풍|Galaxy storm|銀河の嵐|Tormenta galáctica|银河风暴|Bão thiên hà|Tempestade galáctica
+닭|Chicken|ニワトリ|Gallina|鸡|Gà|Galinha
+거위|Goose|ガチョウ|Ganso|鹅|Ngỗng|Ganso
+전갈|Scorpion|サソリ|Escorpión|蝎子|Bọ cạp|Escorpião
+호랑이|Tiger|トラ|Tigre|老虎|Hổ|Tigre
+예티|Yeti|イエティ|Yeti|雪怪|Người tuyết Yeti|Yeti
+케르베로스|Cerberus|ケルベロス|Cerbero|地狱犬|Chó ba đầu|Cérbero
+고래|Whale|クジラ|Ballena|鲸鱼|Cá voi|Baleia
+티렉스|T-Rex|ティラノサウルス|T-Rex|霸王龙|Khủng long T-Rex|T-Rex
+전설의 양|Legendary sheep|伝説の羊|Oveja legendaria|传说之羊|Cừu huyền thoại|Ovelha lendária
+예티고릴라|Yeti gorilla|イエティゴリラ|Gorila yeti|雪怪猩猩|Khỉ đột Yeti|Gorila yeti
+오니타이거|Oni tiger|鬼タイガー|Tigre oni|鬼虎|Hổ quỷ|Tigre oni
+고릴라킹|Gorilla king|ゴリラキング|Rey gorila|猩猩王|Vua khỉ đột|Rei gorila
+천사악마 에테론|Angel-demon Etheron|天使悪魔エテロン|Eterón ángel-demonio|天使恶魔以太龙|Etheron thiên thần ác quỷ|Etheron anjo-demônio
+마법의 사자|Magic lion|魔法のライオン|León mágico|魔法狮子|Sư tử phép thuật|Leão mágico
+에일리언 사자|Alien lion|エイリアンライオン|León alienígena|外星狮子|Sư tử ngoài hành tinh|Leão alienígena
+북극곰|Polar bear|ホッキョクグマ|Oso polar|北极熊|Gấu Bắc Cực|Urso polar
+호박마녀 잭|Pumpkin witch Jack|カボチャ魔女ジャック|Jack, bruja calabaza|南瓜女巫杰克|Phù thủy bí ngô Jack|Jack, a bruxa abóbora
+터미널 댄스|Terminal dance|ターミナルダンス|Baile terminal|航站楼舞|Điệu nhảy terminal|Dança do terminal
+물 만난 광어|Flounder in water|水を得たヒラメ|Lenguado en el agua|如鱼得水|Cá bơn gặp nước|Linguado na água
+파라파라|Para Para|パラパラ|Para Para|啪啦啪啦舞|Para Para|Para Para
+슬릭백|Slickback|スリックバック|Slickback|滑步舞|Slickback|Slickback
+캐치캐치|Catch Catch|キャッチキャッチ|Catch Catch|抓抓舞|Catch Catch|Catch Catch
+일단 행복해지는 춤|Instant happy dance|とにかくハッピーダンス|Baile de la felicidad|快乐舞|Điệu nhảy vui ngay|Dança da felicidade
+손 흔들기|Wave|手を振る|Saludar|挥手|Vẫy tay|Acenar
+기본 춤|Basic dance|基本ダンス|Baile básico|基础舞|Nhảy cơ bản|Dança básica
+박수|Clap|拍手|Aplaudir|鼓掌|Vỗ tay|Aplaudir
+만세|Cheer|ばんざい|¡Viva!|欢呼|Hoan hô|Viva
+알도둑|Egg thief|卵泥棒|Ladrón de huevos|偷蛋贼|Kẻ trộm trứng|Ladrão de ovos
+🌟 황금 알 비|🌟 Golden egg rain|🌟 黄金の卵の雨|🌟 Lluvia de huevos dorados|🌟 黄金蛋雨|🌟 Mưa trứng vàng|🌟 Chuva de ovos dourados
+황금 알이 쏟아진다!|Golden eggs are pouring down!|黄金の卵が降ってくる！|¡Llueven huevos dorados!|黄金蛋从天而降！|Trứng vàng đang rơi!|Ovos dourados estão caindo!
+🐲 거대 알 등장|🐲 A giant egg appears|🐲 巨大な卵が出現|🐲 Aparece un huevo gigante|🐲 巨蛋出现|🐲 Trứng khổng lồ xuất hiện|🐲 Surge um ovo gigante
+거대한 알이 깨어난다…|The giant egg is hatching…|巨大な卵が目覚める…|El huevo gigante despierta…|巨蛋正在苏醒…|Quả trứng khổng lồ đang thức giấc…|O ovo gigante está acordando…
+🚨 알 도둑 경보|🚨 Egg thief alert|🚨 卵泥棒警報|🚨 Alerta de ladrón de huevos|🚨 偷蛋警报|🚨 Báo động trộm trứng|🚨 Alerta de ladrão de ovos
+도둑 경보!|Thief alert!|泥棒警報！|¡Alerta de ladrón!|盗贼警报！|Báo động trộm!|Alerta de ladrão!
+🎉 부화 파티|🎉 Hatching party|🎉 ふ化パーティー|🎉 Fiesta de eclosión|🎉 孵化派对|🎉 Tiệc nở trứng|🎉 Festa de eclosão
+부화 파티 시작!|The hatching party begins!|ふ化パーティー開始！|¡Empieza la fiesta de eclosión!|孵化派对开始！|Tiệc nở trứng bắt đầu!|A festa de eclosão começou!
+📢 공지 타이틀|📢 Notice title|📢 お知らせタイトル|📢 Título del aviso|📢 公告标题|📢 Tiêu đề thông báo|📢 Título do aviso
+선생님 공지|Teacher's notice|先生からのお知らせ|Aviso del profesor|老师公告|Thông báo của thầy cô|Aviso do professor
+누군가|Someone|だれか|Alguien|某人|Ai đó|Alguém
+🥚 부화 속도 ×2 (영구)|🥚 Hatch speed ×2 (permanent)|🥚 ふ化速度×2（永久）|🥚 Eclosión ×2 (permanente)|🥚 孵化速度×2（永久）|🥚 Tốc độ nở ×2 (vĩnh viễn)|🥚 Eclosão ×2 (permanente)
+⚡ 슈퍼 부스트 30분|⚡ Super boost 30 min|⚡ スーパーブースト30分|⚡ Superimpulso 30 min|⚡ 超级加速30分钟|⚡ Siêu tăng tốc 30 phút|⚡ Super impulso 30 min
+🐾 펫 우리 +8칸|🐾 Pet pen +8 slots|🐾 ペット小屋+8枠|🐾 Corral +8 espacios|🐾 宠物栏+8格|🐾 Chuồng thú cưng +8 ô|🐾 Cercado de pets +8 vagas
+💵 돈 주머니|💵 Money pouch|💵 お金の袋|💵 Bolsa de dinero|💵 钱袋|💵 Túi tiền|💵 Saco de dinheiro
+💰 돈 상자|💰 Money chest|💰 お金の箱|💰 Cofre de dinero|💰 钱箱|💰 Rương tiền|💰 Baú de dinheiro
+통나무|Log|丸太|Tronco|原木|Khúc gỗ|Tora
+석탄|Coal|石炭|Carbón|煤炭|Than|Carvão
+연료통|Fuel can|燃料缶|Bidón de combustible|油桶|Can nhiên liệu|Galão de combustível
+부서진 의자|Broken chair|壊れたいす|Silla rota|破椅子|Ghế gãy|Cadeira quebrada
+볼트|Bolt|ボルト|Perno|螺栓|Bu lông|Parafuso
+철판|Iron plate|鉄板|Plancha de hierro|铁板|Tấm sắt|Chapa de ferro
+타이어|Tire|タイヤ|Neumático|轮胎|Lốp xe|Pneu
+낡은 라디오|Old radio|古いラジオ|Radio vieja|旧收音机|Radio cũ|Rádio velho
+고장난 선풍기|Broken fan|壊れた扇風機|Ventilador roto|坏风扇|Quạt hỏng|Ventilador quebrado
+고장난 전자레인지|Broken microwave|壊れた電子レンジ|Microondas roto|坏微波炉|Lò vi sóng hỏng|Micro-ondas quebrado
+베리|Berry|ベリー|Baya|浆果|Quả mọng|Fruta silvestre
+생고기 조각|Raw meat chunk|生肉のかけら|Trozo de carne cruda|生肉块|Miếng thịt sống|Pedaço de carne crua
+생스테이크|Raw steak|生ステーキ|Filete crudo|生牛排|Bít tết sống|Bife cru
+구운 고기 조각|Cooked meat chunk|焼いた肉のかけら|Trozo de carne asada|熟肉块|Miếng thịt nướng|Pedaço de carne assada
+구운 스테이크|Grilled steak|焼きステーキ|Filete asado|烤牛排|Bít tết nướng|Bife grelhado
+고기 스튜|Meat stew|肉のシチュー|Estofado de carne|炖肉|Thịt hầm|Ensopado de carne
+리볼버 탄약|Revolver ammo|リボルバーの弾|Munición de revólver|左轮子弹|Đạn súng lục ổ quay|Munição de revólver
+소총 탄약|Rifle ammo|ライフルの弾|Munición de rifle|步枪子弹|Đạn súng trường|Munição de rifle
+늑대 가죽|Wolf pelt|オオカミの毛皮|Piel de lobo|狼皮|Da sói|Pele de lobo
+알파 늑대 가죽|Alpha wolf pelt|アルファオオカミの毛皮|Piel de lobo alfa|头狼皮|Da sói đầu đàn|Pele de lobo alfa
+곰 가죽|Bear pelt|クマの毛皮|Piel de oso|熊皮|Da gấu|Pele de urso
+토끼 발|Rabbit's foot|ウサギの足|Pata de conejo|兔脚|Chân thỏ|Pé de coelho
+컬트 보석|Cult gem|カルトの宝石|Gema del culto|教派宝石|Đá quý giáo phái|Gema do culto
+묘목|Sapling|苗木|Plantón|树苗|Cây non|Muda
+피라미|Minnow|小魚|Pececillo|小鱼|Cá mương|Peixinho
+송어|Trout|マス|Trucha|鳟鱼|Cá hồi suối|Truta
+밤장어|Night eel|夜ウナギ|Anguila nocturna|夜鳗|Lươn đêm|Enguia noturna
+달빛 물고기|Moonlight fish|月光魚|Pez de luna|月光鱼|Cá ánh trăng|Peixe do luar
+구운 피라미|Grilled minnow|焼き小魚|Pececillo asado|烤小鱼|Cá mương nướng|Peixinho grelhado
+생선구이|Grilled fish|焼き魚|Pescado asado|烤鱼|Cá nướng|Peixe grelhado
+젖은 장화|Wet boot|ぬれた長靴|Bota mojada|湿靴子|Ủng ướt|Bota molhada
+당근 씨앗|Carrot seeds|ニンジンの種|Semillas de zanahoria|胡萝卜种子|Hạt cà rốt|Sementes de cenoura
+옥수수 씨앗|Corn seeds|トウモロコシの種|Semillas de maíz|玉米种子|Hạt ngô|Sementes de milho
+호박 씨앗|Pumpkin seeds|カボチャの種|Semillas de calabaza|南瓜种子|Hạt bí ngô|Sementes de abóbora
+약초 씨앗|Herb seeds|薬草の種|Semillas de hierba|草药种子|Hạt thảo dược|Sementes de erva
+호박|Pumpkin|カボチャ|Calabaza|南瓜|Bí ngô|Abóbora
+치유 약초|Healing herb|癒やしの薬草|Hierba curativa|治愈草药|Thảo dược chữa thương|Erva curativa
+멧돼지 엄니|Boar tusk|イノシシの牙|Colmillo de jabalí|野猪獠牙|Nanh lợn rừng|Presa de javali
+거미줄 뭉치|Web bundle|クモの糸の束|Ovillo de telaraña|蛛丝团|Cuộn tơ nhện|Novelo de teia
+도깨비불 가루|Wisp dust|鬼火の粉|Polvo de fuego fatuo|鬼火粉|Bụi ma trơi|Pó de fogo-fátuo
+고목의 심장|Ancient tree heart|古木の心臓|Corazón de árbol antiguo|古树之心|Lõi cổ thụ|Coração da árvore anciã
+낡은 도끼|Old axe|古い斧|Hacha vieja|旧斧头|Rìu cũ|Machado velho
+좋은 도끼|Good axe|良い斧|Hacha buena|好斧头|Rìu tốt|Machado bom
+강한 도끼|Strong axe|強い斧|Hacha fuerte|强力斧头|Rìu mạnh|Machado forte
+전기톱|Chainsaw|チェーンソー|Motosierra|电锯|Cưa máy|Motosserra
+창|Spear|やり|Lanza|长矛|Giáo|Lança
+카타나|Katana|刀|Katana|武士刀|Kiếm Katana|Katana
+리볼버|Revolver|リボルバー|Revólver|左轮手枪|Súng lục ổ quay|Revólver
+소총|Rifle|ライフル|Rifle|步枪|Súng trường|Rifle
+화염방사기|Flamethrower|火炎放射器|Lanzallamas|喷火器|Súng phun lửa|Lança-chamas
+낡은 손전등|Old flashlight|古い懐中電灯|Linterna vieja|旧手电筒|Đèn pin cũ|Lanterna velha
+강한 손전등|Strong flashlight|強力な懐中電灯|Linterna potente|强光手电筒|Đèn pin mạnh|Lanterna forte
+전술 손전등|Tactical flashlight|タクティカルライト|Linterna táctica|战术手电筒|Đèn pin chiến thuật|Lanterna tática
+낡은 주머니|Old pouch|古い袋|Bolsa vieja|旧口袋|Túi cũ|Bolsa velha
+좋은 주머니|Good pouch|良い袋|Bolsa buena|好口袋|Túi tốt|Bolsa boa
+거대한 주머니|Giant pouch|巨大な袋|Bolsa gigante|巨大口袋|Túi khổng lồ|Bolsa gigante
+지옥불 주머니|Hellfire pouch|地獄火の袋|Bolsa infernal|地狱火口袋|Túi lửa địa ngục|Bolsa infernal
+공허 주머니|Void pouch|虚空の袋|Bolsa del vacío|虚空口袋|Túi hư không|Bolsa do vazio
+늑대|Wolf|オオカミ|Lobo|狼|Sói|Lobo
+알파 늑대|Alpha wolf|アルファオオカミ|Lobo alfa|头狼|Sói đầu đàn|Lobo alfa
+곰|Bear|クマ|Oso|熊|Gấu|Urso
+컬트 신도|Cultist|カルト信者|Cultista|教徒|Tín đồ giáo phái|Cultista
+석궁 신도|Crossbow cultist|石弓の信者|Cultista ballestero|弩手教徒|Tín đồ dùng nỏ|Cultista com besta
+거대 신도|Giant cultist|巨大信者|Cultista gigante|巨型教徒|Tín đồ khổng lồ|Cultista gigante
+멧돼지|Boar|イノシシ|Jabalí|野猪|Lợn rừng|Javali
+독거미|Venomous spider|毒グモ|Araña venenosa|毒蜘蛛|Nhện độc|Aranha venenosa
+도깨비불|Will-o'-the-wisp|鬼火|Fuego fatuo|鬼火|Ma trơi|Fogo-fátuo
+고목 거인|Ancient tree giant|古木の巨人|Gigante de árbol|古树巨人|Người khổng lồ cổ thụ|Gigante da árvore
+공룡 소년|Dino boy|恐竜の男の子|Niño dinosaurio|恐龙男孩|Cậu bé khủng long|Menino dinossauro
+크라켄 소년|Kraken boy|クラーケンの男の子|Niño kraken|海怪男孩|Cậu bé Kraken|Menino kraken
+오징어 소년|Squid boy|イカの男の子|Niño calamar|鱿鱼男孩|Cậu bé mực|Menino lula
+코알라 소년|Koala boy|コアラの男の子|Niño koala|考拉男孩|Cậu bé koala|Menino coala
+지도|Map|地図|Mapa|地图|Bản đồ|Mapa
+침대|Bed|ベッド|Cama|床|Giường|Cama
+토끼 덫|Rabbit trap|ウサギのわな|Trampa para conejos|捕兔陷阱|Bẫy thỏ|Armadilha de coelho
+곰 덫|Bear trap|クマのわな|Trampa para osos|捕熊陷阱|Bẫy gấu|Armadilha de urso
+요리 솥|Cooking pot|料理鍋|Olla|料理锅|Nồi nấu|Caldeirão
+자동 벌목기|Auto logger|自動伐採機|Talador automático|自动伐木机|Máy đốn gỗ tự động|Lenhador automático
+가시 방벽|Spike wall|とげの防壁|Muro de púas|尖刺墙|Tường gai|Muro de espinhos
+화염 포탑|Flame turret|火炎砲塔|Torreta de fuego|火焰炮塔|Tháp lửa|Torre de fogo
+텃밭 상자|Garden box|菜園ボックス|Huerto en caja|种植箱|Hộp trồng rau|Caixa de horta
+고기 미끼|Meat bait|肉のえさ|Cebo de carne|肉饵|Mồi thịt|Isca de carne
+화염병|Molotov|火炎びん|Cóctel molotov|燃烧瓶|Bom xăng|Coquetel molotov
+거미줄 그물|Web net|クモの網|Red de telaraña|蛛网|Lưới tơ nhện|Rede de teia
+가죽 조끼|Leather vest|革のベスト|Chaleco de cuero|皮背心|Áo ghi lê da|Colete de couro
+털옷|Fur coat|毛皮の服|Abrigo de piel|毛皮衣|Áo lông|Casaco de pele
+날쌘 장화|Swift boots|俊足の長靴|Botas veloces|疾行靴|Ủng nhanh nhẹn|Botas velozes
+등불 기둥|Lantern post|灯りの柱|Poste con farol|灯柱|Cột đèn|Poste de lanterna
+훈제기|Smoker|燻製器|Ahumador|烟熏炉|Lò xông khói|Defumador
+빗물 정수통|Rainwater filter|雨水ろ過タンク|Filtro de agua de lluvia|雨水净化桶|Bình lọc nước mưa|Filtro de água da chuva
+곰 가죽 갑옷|Bear hide armor|クマ革の鎧|Armadura de oso|熊皮甲|Giáp da gấu|Armadura de urso
+심장 부적|Heart charm|ハートのお守り|Amuleto de corazón|心形护符|Bùa trái tim|Amuleto de coração
+나무 상자|Wooden chest|木の箱|Cofre de madera|木箱|Rương gỗ|Baú de madeira
+철 상자|Iron chest|鉄の箱|Cofre de hierro|铁箱|Rương sắt|Baú de ferro
+금 상자|Gold chest|金の箱|Cofre de oro|金箱|Rương vàng|Baú de ouro
+캠퍼|Camper|キャンパー|Campista|露营者|Người cắm trại|Campista
+벌목꾼|Lumberjack|木こり|Leñador|伐木工|Thợ đốn gỗ|Lenhador
+의무병|Medic|衛生兵|Médico|医疗兵|Quân y|Médico
+레인저|Ranger|レンジャー|Guardabosques|游侠|Kiểm lâm|Patrulheiro
+불지기|Fire keeper|火の番人|Guardián del fuego|守火人|Người giữ lửa|Guardião do fogo
+고철상|Scrap dealer|くず鉄屋|Chatarrero|废铁商|Người buôn sắt vụn|Sucateiro
+사냥꾼|Hunter|ハンター|Cazador|猎人|Thợ săn|Caçador
+뱀파이어|Vampire|ヴァンパイア|Vampiro|吸血鬼|Ma cà rồng|Vampiro
+불의 수호자|Guardian of fire|火の守護者|Guardián de la llama|火焰守护者|Người bảo vệ lửa|Guardião da chama`);
 })();
