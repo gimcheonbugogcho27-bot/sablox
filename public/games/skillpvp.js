@@ -660,7 +660,7 @@
   });
   $('pad').addEventListener('pointermove', e => {
     if (e.pointerId === joyId) stick(e);
-    else if (e.pointerId === lookId) { yaw -= (e.clientX - lookX) * 0.006; pitch = Math.max(0.12, Math.min(1.1, pitch + (e.clientY - lookY) * 0.004)); lookX = e.clientX; lookY = e.clientY; }
+    else if (e.pointerId === lookId) { yaw -= (e.clientX - lookX) * 0.006*(window.FL_SENS||1); pitch = Math.max(0.12, Math.min(1.1, pitch + (e.clientY - lookY) * 0.004)); lookX = e.clientX; lookY = e.clientY; }
   });
   const release = e => { held.jump = false; if (e.pointerId === joyId) { joyId = null; joy.x = joy.y = 0; $('joy').firstChild.style.transform = ''; } if (e.pointerId === lookId) lookId = null; };
   addEventListener('pointerup', release); addEventListener('pointercancel', release);

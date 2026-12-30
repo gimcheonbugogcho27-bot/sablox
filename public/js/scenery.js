@@ -12,7 +12,7 @@
   const place = PLACES[key];
   if (!T || !T.InstancedMesh || !place) return;
   let lite = false; try { lite = localStorage.getItem('sablox_lite') === '1'; } catch (e) { /* 기본 */ }
-  const FILES = { leaf: 'leaf.png', fir: 'fir.png', firsnow: 'fir_snow.png', bark: 'bark.jpg', rock: 'rock.jpg' };
+  const FILES = { leaf: 'leaf.webp', fir: 'fir.webp', firsnow: 'fir_snow.webp', bark: 'bark.jpg', rock: 'rock.jpg' };
   const imgs = {};
   async function load(name) {
     const url = '/img/scene/' + FILES[name] + '?v=2';

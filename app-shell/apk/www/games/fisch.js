@@ -351,13 +351,13 @@ addEventListener('keydown',e=>{if(e.repeat)return;keys[e.code]=1;
 addEventListener('keyup',e=>{keys[e.code]=0;if(e.code==='Space')actUp()});
 let joy={id:-1,sx:0,sy:0,dx:0,dy:0},look={id:-1,x:0,y:0,x0:0,y0:0,t0:0};
 cv.addEventListener('pointerdown',e=>{
-  if(e.pointerType==='touch'&&e.clientX<innerWidth*.5&&joy.id<0){joy.id=e.pointerId;joy.sx=e.clientX;joy.sy=e.clientY;joy.dx=joy.dy=0;const j=$('joy');j.style.display='block';j.style.left=(e.clientX-65)+'px';j.style.top=(e.clientY-65)+'px';j.firstElementChild.style.transform='translate(0,0)'}
+  if(e.pointerType==='touch'&&(window.FL_LEFT?innerWidth-e.clientX:e.clientX)<innerWidth*.5&&joy.id<0){joy.id=e.pointerId;joy.sx=e.clientX;joy.sy=e.clientY;joy.dx=joy.dy=0;const j=$('joy');j.style.display='block';j.style.left=(e.clientX-65)+'px';j.style.top=(e.clientY-65)+'px';j.firstElementChild.style.transform='translate(0,0)'}
   else if(look.id<0){look.id=e.pointerId;look.x=look.x0=e.clientX;look.y=look.y0=e.clientY;look.t0=performance.now()}
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
 });
 cv.addEventListener('pointermove',e=>{
   if(e.pointerId===joy.id){const dx=e.clientX-joy.sx,dy=e.clientY-joy.sy,l=Math.hypot(dx,dy),m=Math.min(l,55),k=l>0?m/l:0;joy.dx=dx*k/55;joy.dy=dy*k/55;$('joy').firstElementChild.style.transform=`translate(${dx*k}px,${dy*k}px)`}
-  else if(e.pointerId===look.id){cam.yaw-=(e.clientX-look.x)*.006;cam.pitch=clamp(cam.pitch+(e.clientY-look.y)*.005,.08,1.2);look.x=e.clientX;look.y=e.clientY}
+  else if(e.pointerId===look.id){cam.yaw-=(e.clientX-look.x)*.006*(window.FL_SENS||1);cam.pitch=clamp(cam.pitch+(e.clientY-look.y)*.005,.08,1.2);look.x=e.clientX;look.y=e.clientY}
 });
 const endPtr=e=>{
   if(e.pointerId===joy.id){joy.id=-1;joy.dx=joy.dy=0;$('joy').style.display='none'}

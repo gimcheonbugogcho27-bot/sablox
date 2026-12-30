@@ -618,9 +618,23 @@
     if (data && key === rcKey) rcAdd(Object.assign({ id }, data));
   }
   function updateInvite() { rcSync(); const b = $('btn-invite'); if (b) b.classList.toggle('hidden', !(curGame && inviteCode())); }
+  // 방 코드 QR: 친구가 카메라로 찍으면 같은 방으로 들어와요
+  function showQr(url, code) {
+    const draw = () => {
+      const q = window.qrcode(0, 'M'); q.addData(url); q.make();
+      let b = $('qr-box'); if (b) b.remove();
+      b = document.createElement('div'); b.id = 'qr-box';
+      b.style.cssText = 'position:fixed;inset:0;z-index:100060;background:rgba(3,6,18,.8);display:grid;place-items:center;padding:16px';
+      b.innerHTML = '<div style="background:#fff;color:#111;border-radius:16px;padding:16px;text-align:center;font-weight:800">방 코드 <span></span><div style="margin:8px 0">' + q.createSvgTag({ cellSize: 5, margin: 8, scalable: false }) + '</div><small>카메라로 찍으면 바로 들어와요 · 화면을 누르면 닫혀요</small></div>';
+      b.querySelector('span').textContent = code; b.onclick = () => b.remove(); document.body.appendChild(b);
+    };
+    if (window.qrcode) return draw();
+    const sc = document.createElement('script'); sc.src = '/js/qrcode.js'; sc.onload = draw; document.head.appendChild(sc);
+  }
   function copyInvite() {
     const rc = inviteCode(); if (!curGame || !rc) return;
     const url = window.FL_SERVER + '/?join=' + encodeURIComponent(curGame) + '&room=' + encodeURIComponent(rc);
+    showQr(url, rc);
     const fallback = () => prompt('이 링크를 친구에게 보내세요', url);
     if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('초대 링크를 복사했어요'), fallback); else fallback();
   }

@@ -136,7 +136,7 @@ canvas{display:block;width:100%;height:100%}
 </div>
 
 <script src="/js/avatar-items.js?v=12"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="/js/photo-bg.js?v=2"></script><script src="/js/scenery.js?v=1"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="/js/photo-bg.js?v=2"></script><script src="/js/scenery.js?v=3"></script><script src="/js/game-kit.js?v=2"></script>
 <script src="/js/mp.js?v=9"></script>
 <script src="/games/adlib.js?v=7"></script>
 <script>
@@ -341,7 +341,7 @@ function joyEnd(){joy.id=null;joy.x=joy.y=0;knob.style.left=knob.style.top='45px
 cv.addEventListener('pointerdown',e=>{ensureAudio();if(e.pointerType==='touch'&&!touchMode)setTouch(true);
  try{cv.setPointerCapture(e.pointerId)}catch(_){}
  if(e.pointerType==='touch'){touchPts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(e.clientX<innerWidth*.45&&joy.id===null){joyStart(e);return}
+  if((window.FL_LEFT?innerWidth-e.clientX:e.clientX)<innerWidth*.45&&joy.id===null){joyStart(e);return}
   const cams=[...touchPts.keys()].filter(id=>id!==joy.id);
   if(cams.length>=2){pinch.a=cams[0];pinch.b=cams[1];const A=touchPts.get(pinch.a),B=touchPts.get(pinch.b);pinch.d=Math.hypot(A.x-B.x,A.y-B.y);drag.id=null;return}
  }

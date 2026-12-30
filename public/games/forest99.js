@@ -2688,7 +2688,7 @@ addEventListener('keyup', e => {
 function jump() { if (R && R.alive && P.y <= 0 && P.sleep <= 0) { P.vy = 8.5; sfx(400, .06, 'triangle', .04); } }
 cv.addEventListener('pointerdown', e => {
   if (!R && !LB.on) return;
-  if (e.pointerType === 'touch' && e.clientX < innerWidth * .45 && joy.id < 0) {
+  if (e.pointerType === 'touch' && (window.FL_LEFT?innerWidth-e.clientX:e.clientX)<innerWidth * .45 && joy.id < 0) {
     joy.id = e.pointerId; joy.sx = e.clientX; joy.sy = e.clientY; joy.dx = joy.dy = 0;
     const j = $('joy');
     j.style.display = 'block';
@@ -2706,7 +2706,7 @@ cv.addEventListener('pointermove', e => {
     joy.dx = dx * k / 55; joy.dy = dy * k / 55;
     $('joy').firstElementChild.style.transform = `translate(${dx * k}px,${dy * k}px)`;
   } else if (e.pointerId === look.id) {
-    cam.yaw -= (e.clientX - look.x) * .006;
+    cam.yaw -= (e.clientX - look.x) * .006*(window.FL_SENS||1);
     cam.pitch = clamp(cam.pitch + (e.clientY - look.y) * .005, .05, 1.25);
     look.x = e.clientX; look.y = e.clientY;
   }

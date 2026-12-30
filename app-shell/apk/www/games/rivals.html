@@ -96,7 +96,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="nos" class="gl nw"><h3>NOSNIY PANEL</h3><div id="ntg"></div><div class="tg" style="display:block;cursor:default"><span>총 대미지<small>0 = 기본 · 최대 1000 (발당)</small></span><div style="display:flex;gap:10px;align-items:center;margin-top:8px"><input type="range" id="dsl" min="0" max="1000" step="10" value="0" style="flex:1;accent-color:#fb5a6e;touch-action:pan-x"><b id="dv" style="min-width:48px;font:700 20px var(--hd)">기본</b></div></div><p class="hd" style="margin:12px 0 8px">OPPONENTS</p><div class="chips" id="nchips" style="justify-content:center"></div><button class="btn s" id="nx" style="margin-top:14px">닫기</button></div>
 <div id="tc" class="lobby"><div id="joy"><div id="knob"></div></div><div class="tb" id="bf">FIRE</div><div class="tb" id="bj">JUMP</div><div class="tb" id="bd">DOWN</div><div class="tb" id="br">RELOAD</div><div class="tb" id="bs">SWAP</div><div class="tb" id="bu">UTIL</div><div class="tb" id="pb">II</div></div>
 <script src="/js/avatar-items.js?v=12"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="/js/photo-bg.js?v=2"></script><script src="/js/scenery.js?v=1"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="/js/photo-bg.js?v=2"></script><script src="/js/scenery.js?v=3"></script><script src="/js/game-kit.js?v=2"></script>
 <script src="/js/mp.js?v=9"></script>
 <script>
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -306,7 +306,7 @@ function lobbyTick(dt){if($('sel').style.display!='flex'){let mx=(keys.KeyD?1:0)
  const r=Math.hypot(LP.x,LP.z);if(r>LR-1){LP.x*=(LR-1)/r;LP.z*=(LR-1)/r}}
  lch.position.set(LP.x,0,LP.z);lch.children.forEach(c=>{if(c.name=='l1')c.position.z=Math.sin(LP.t)*.25;if(c.name=='r1')c.position.z=-Math.sin(LP.t)*.25});
  const cp=Math.cos(LPt);lcam.position.set(LP.x+Math.sin(LY)*7*cp,1.6+Math.sin(LPt)*7,LP.z+Math.cos(LY)*7*cp);lcam.lookAt(LP.x,1.5,LP.z);R.render(LS,lcam)}
-function look(dx,dy){if(mode=='game'){if(P&&$('pause').style.display!='flex'&&!nosOpen){P.yaw-=dx*.005;P.pitch=clamp(P.pitch-dy*.005,-1.5,1.5)}}else{LY-=dx*.006;LPt=clamp(LPt+dy*.006,.05,1.2)}}
+function look(dx,dy){if(mode=='game'){if(P&&$('pause').style.display!='flex'&&!nosOpen){P.yaw-=dx*.005*(window.FL_SENS||1);P.pitch=clamp(P.pitch-dy*.005,-1.5,1.5)}}else{LY-=dx*.006;LPt=clamp(LPt+dy*.006,.05,1.2)}}
 if(TOUCH)$('tc').style.display='block';
 const jb=$('joy'),kn=$('knob');
 function jset(t){const r=jb.getBoundingClientRect();let dx=t.clientX-(r.left+r.width/2),dy=t.clientY-(r.top+r.height/2);const d=Math.hypot(dx,dy),m=50;if(d>m){dx*=m/d;dy*=m/d}kn.style.transform='translate('+dx+'px,'+dy+'px)';jx=dx/m;jz=dy/m}

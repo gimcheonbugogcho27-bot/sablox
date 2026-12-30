@@ -4798,7 +4798,7 @@ const rdrag = { on: false, x: 0, y: 0, moved: 0, btn: 0 };
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('mousemove', e => {
   if (fpOn() && document.pointerLockElement === cv) {
-    cam.yaw -= e.movementX * .0025;
+    cam.yaw -= e.movementX * .0025*(window.FL_SENS||1);
     fpPitch = clamp(fpPitch - e.movementY * .0025, -1.1, 1.1);
     return;
   }
@@ -4840,14 +4840,14 @@ cv.addEventListener('touchstart', e => {
       if (camT.size === 2) { const [a, b] = [...camT.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); }
       continue;
     }
-    if (t.clientX < innerWidth / 2 && joy.id === -1) {
+    if ((window.FL_LEFT?innerWidth-t.clientX:t.clientX)<innerWidth / 2 && joy.id === -1) {
       joy.id = t.identifier; joy.sx = t.clientX; joy.sy = t.clientY; joy.dx = joy.dy = 0;
       const j = $('joy');
       j.style.display = 'block';
       j.style.left = (t.clientX - 65) + 'px';
       j.style.top = (t.clientY - 65) + 'px';
       j.firstElementChild.style.transform = '';
-    } else if (t.clientX >= innerWidth / 2 && aimJoy.id === -1) {
+    } else if ((window.FL_LEFT?innerWidth-t.clientX:t.clientX)>=innerWidth / 2 && aimJoy.id === -1) {
       aimJoy.id = t.identifier; aimJoy.sx = t.clientX; aimJoy.sy = t.clientY; aimJoy.dx = aimJoy.dy = 0; aimJoy.on = true;
       const j = $('aimJoy');
       j.style.display = 'block';

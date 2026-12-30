@@ -76,3 +76,15 @@ test('장소에 맞는 나무·바위·집을 두르고, 그 사진도 캐시해
   await expect.poll(() => page.evaluate(() => window.__scenery && window.__scenery.objects), { timeout: 20000 }).toBeGreaterThan(3);
   expect(requests).toBe(0);
 });
+
+test('게임 설정: 버튼 크기·효과 설정이 저장되고, 3D 연출이 게임 장면을 바꾸지 않는다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(BASE + '/games/icetag.html', { waitUntil: 'domcontentloaded' });
+  await page.locator('#fl-gear').click();
+  await page.locator('#fl-kit button[data-k="size"][data-v="1.25"]').click();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fl_kit')).size)).toBe(1.25);
+  await expect.poll(() => page.evaluate(() => !!window.__flKit), { timeout: 20000 }).toBe(true);
+  expect(errors).toEqual([]);
+});

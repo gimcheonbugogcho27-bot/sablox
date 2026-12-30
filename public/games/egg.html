@@ -408,7 +408,7 @@ body.flying #btnLock { display: none; }
 <div id="modalBg"><div id="modal" class="modal"></div></div>
 
 <script src="/js/avatar-items.js?v=12"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script><script src="/js/photo-bg.js?v=2"></script><script src="/js/scenery.js?v=1"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script><script src="/js/photo-bg.js?v=2"></script><script src="/js/scenery.js?v=3"></script><script src="/js/game-kit.js?v=2"></script>
 <script>window.SUPA_CONFIG=(function(){try{var c=window.parent&&window.parent.SABLOX_CONFIG;if(c&&c.url&&c.key)return{url:c.url,key:c.key};}catch(e){}return null;})();</script>
 <script>
 // ===== 게임 데이터 =====
@@ -3243,7 +3243,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
     const ptr = new Map(); let joyId = null, joyX = 0, joyY = 0, pinch = 0;
     cv.addEventListener('pointerdown', e => {
       cv.setPointerCapture(e.pointerId);
-      if (e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.45 && joyId === null) {
+      if (e.pointerType !== 'mouse' && (window.FL_LEFT?innerWidth-e.clientX:e.clientX)<innerWidth * 0.45 && joyId === null) {
         joyId = e.pointerId; joyX = e.clientX; joyY = e.clientY;
         joy.style.left = (joyX - 60) + 'px'; joy.style.top = (joyY - 60) + 'px'; joy.classList.add('on');
         return;
@@ -3263,7 +3263,7 @@ G.incomeFormula = it => { const p = G.incomeParts(it); return `기본 $${G.fmt(p
         p.x = e.clientX; p.y = e.clientY;
         const after = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) cam.dist = Math.max(7, Math.min(34, cam.dist * before / after)); pinch = 1; return;
       }
-      cam.yaw -= (e.clientX - p.x) * 0.0065; cam.pitch = Math.max(0.05, Math.min(1.25, cam.pitch + (e.clientY - p.y) * 0.005));
+      cam.yaw -= (e.clientX - p.x) * 0.0065*(window.FL_SENS||1); cam.pitch = Math.max(0.05, Math.min(1.25, cam.pitch + (e.clientY - p.y) * 0.005));
       p.x = e.clientX; p.y = e.clientY;
     });
     const up = e => {
