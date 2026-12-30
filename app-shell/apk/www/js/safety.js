@@ -48,10 +48,15 @@
       (s.rules ? '<b>📜 우리 반 약속</b><div style="white-space:pre-wrap">' + esc(s.rules) + '</div>' : '') +
       '<b>👪 보호자에게 보여 줄 요약</b>' + mini('id="sf-sum"', '요약 만들기') + '<div id="sf-out" style="white-space:pre-wrap"></div>' +
       '<b>♻ 지운 맵 되살리기 (30일)</b>' + (trash.map(t => line(esc(t.title) + (admin ? ' <small>' + esc(t.author_name) + '</small>' : ''), mini('data-re="' + Number(t.id) + '"', '되살리기'))).join('') || '<small>지운 맵이 없어요.</small>') +
+      (admin ? '<b>💬 방 채팅 기록</b>' + mini('id="sf-rc"', '최근 100개 보기') + '<div id="sf-rcl" style="max-height:200px;overflow:auto;font-size:12px;white-space:pre-wrap"></div>' : '') +
       (admin ? '<b>👩‍🏫 선생님 설정</b><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="sf-rv"' + (s.map_review ? ' checked' : '') + ' style="width:auto"> 학생 맵은 승인한 뒤에 공개</label>' +
         '<textarea id="sf-rules" rows="4" maxlength="600" placeholder="학급 규칙 (비우면 동의 창이 뜨지 않아요)" style="' + U().IN + '">' + esc(s.rules || '') + '</textarea>' + mini('id="sf-save"', '저장') +
         '<b>⏳ 승인 기다리는 맵 ' + pend.length + '개</b>' + pend.map(m => line(esc(m.title) + ' <small>' + esc(m.author_name) + '</small>', mini('data-ok="' + Number(m.id) + '"', '승인'))).join('') + '<small>맵은 🗺 맵 만들기 목록에서 직접 해 보고 승인하거나 지울 수 있어요.</small>' : '');
     $('sf-x').onclick = () => U().close('sf-box');
+    if ($('sf-rc')) $('sf-rc').onclick = async () => {
+      const { data } = await C().sb().rpc('room_chat_admin');
+      $('sf-rcl').textContent = (data || []).map(m => new Date(m.at).toLocaleString('ko-KR') + ' [' + m.room + '] ' + m.name + ': ' + m.body).join('\n') || '기록이 없어요.';
+    };
     $('sf-chat').onchange = e => setChatOff(e.target.checked);
     el.querySelectorAll('[data-un]').forEach(b => b.onclick = async () => { if (await block(b.dataset.un, null, false)) open(); });
     $('sf-ub').onclick = async () => { const v = $('sf-u').value.trim(); if (v && await block(null, v, true)) { U().toast('🙈 차단했어요'); open(); } };

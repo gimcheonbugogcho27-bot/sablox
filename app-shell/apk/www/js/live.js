@@ -45,7 +45,7 @@
     el.parentElement.style.zIndex = '100004'; // 게임 화면 위에 띄워요
     $('rp-x').onclick = () => U().close('rep-box');
     $('rp-go').onclick = async () => {
-      const r = await C().sb().rpc('report_submit', { p_kind: o.kind || 'other', p_target: o.target || null, p_ref: String(o.ref || ''), p_reason: $('rp-r').value, p_detail: $('rp-d').value.trim() });
+      const r = await C().sb().rpc('report_submit', { p_kind: o.kind || 'other', p_target: o.target || null, p_ref: String(o.ref || ''), p_reason: $('rp-r').value, p_detail: [o.detail, $('rp-d').value.trim()].filter(Boolean).join(' / ') });
       if (r.error) return ($('rp-m').textContent = /too many/.test(r.error.message) ? '오늘은 더 신고할 수 없어요.' : '신고하지 못했어요.');
       U().close('rep-box'); U().toast('✅ 신고를 보냈어요. 고마워요!');
     };

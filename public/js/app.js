@@ -556,7 +556,7 @@
     rcTeardown();
     rcKey = key;
     rcChan = sb.channel('room-chat-' + key, { config: { broadcast: { self: true } } });
-    rcChan.on('broadcast', { event: 'msg' }, ({ payload }) => rcAdd(payload)).subscribe();
+    rcChan.on('broadcast', { event: 'msg' }, ({ payload }) => rcReceive(payload)).subscribe();
     rcMountButton();
   }
   function rcTeardown() {
@@ -593,7 +593,7 @@
     d.innerHTML = '<b style="color:#c4b5fd">' + escRl(String(p.name || '?').slice(0, 16)) + '</b> ' + escRl(window.sbxClean(String(p.text || '').slice(0, 80)));
     if (other) {
       const mini = (icon, label, fn) => { const b = document.createElement('button'); b.textContent = icon; b.title = label; b.setAttribute('aria-label', label); b.style.cssText = 'background:none;border:0;color:#fff;cursor:pointer;padding:0 4px'; b.onclick = fn; d.appendChild(b); };
-      mini('⚑', '신고', () => window.SABLOX_LIVE && window.SABLOX_LIVE.report({ kind: 'other', target: p.uid, ref: 'room:' + curGame }));
+      mini('⚑', '신고', () => window.SABLOX_LIVE && window.SABLOX_LIVE.report({ kind: 'chat', target: p.uid, ref: 'room:' + p.id, detail: String(p.text || '') }));
       mini('🙈', '차단', async () => { if (window.SABLOX_SAFETY && await ask('이 사람을 차단할까요? 🛡 안전·관리에서 다시 풀 수 있어요.') && await window.SABLOX_SAFETY.block(p.uid, null, true)) { d.remove(); toast('🙈 차단했어요'); } });
     }
     log.appendChild(d); log.scrollTop = log.scrollHeight;
@@ -602,10 +602,20 @@
     const i = document.getElementById('rc-in'); if (!i || !rcChan) return;
     const t = i.value.trim().slice(0, 80); if (!t) return;
     if (Date.now() - rcLast < 1000) return toast('너무 빨라요. 잠시 후 보내 주세요');
-    const { data: ok } = await sb.rpc('text_ok', { t }).catch(() => ({ data: null }));
-    if (ok === false) return toast('그 말은 보낼 수 없어요');
-    rcLast = Date.now(); i.value = '';
-    rcChan.send({ type: 'broadcast', event: 'msg', payload: { uid: user && user.id, name: (profile && (profile.display_name || profile.username)) || '나', text: t } });
+    rcLast = Date.now();
+    const key = rcKey, ch = rcChan;
+    const { data, error } = await sb.rpc('room_chat_send', { p_room: key, p_body: t });
+    if (error || !data || !data.id) return toast({ badword: '그 말은 보낼 수 없어요 (욕설·개인정보)', slow: '너무 빨라요. 잠시 후 보내 주세요', muted: '신고가 쌓여 잠시 채팅이 정지됐어요' }[data && data.error] || '보내지 못했어요');
+    i.value = '';
+    ch.send({ type: 'broadcast', event: 'msg', payload: { id: data.id } });
+  }
+  /* 방송은 번호만 믿고, 이름·내용은 DB에서 읽어요 */
+  const rcSeen = new Set();
+  async function rcReceive(raw) {
+    const id = raw && raw.id, key = rcKey; if (!user || !Number.isInteger(id) || rcSeen.has(id)) return;
+    rcSeen.add(id);
+    const { data } = await sb.rpc('room_chat_get', { p_id: id, p_room: key });
+    if (data && key === rcKey) rcAdd(Object.assign({ id }, data));
   }
   function updateInvite() { rcSync(); const b = $('btn-invite'); if (b) b.classList.toggle('hidden', !(curGame && inviteCode())); }
   function copyInvite() {
