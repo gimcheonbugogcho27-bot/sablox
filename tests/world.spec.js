@@ -115,3 +115,11 @@ test('아바타 아이템 이름이 6개 언어로 바뀐다', async ({ page }) 
   expect(r[0]).toContain('Red Baseball cap');
   await page.evaluate(() => I18N.set('ko'));
 });
+
+test('게임 아이템·장소 이름이 게임 화면에서 번역된다', async ({ page }) => {
+  await page.goto(BASE + '/games/garden.html');
+  await page.waitForFunction(() => window.I18N && window.I18N.items);
+  const r = await page.evaluate(() => ['en', 'ja', 'es', 'zh', 'vi', 'pt'].map(l => { I18N.set(l); return ['대장 두더지', '황금 밭', '순찰 대원', '생일 케이크'].map(n => I18N.tr(n)).join(' / '); }));
+  for (const line of r) expect(line).not.toMatch(/[가-힣]/);
+  await page.evaluate(() => I18N.set('ko'));
+});

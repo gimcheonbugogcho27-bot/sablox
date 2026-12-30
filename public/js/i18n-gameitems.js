@@ -1,0 +1,293 @@
+/* 게임 속 아이템·장소 이름 번역 (ko|en|ja|es|zh|vi|pt) */
+(function () {
+  if (!window.I18N || !window.I18N.table) return;
+  window.I18N.table(`순찰 대원|Patrol guard|巡回警備員|Guardia de ronda|巡逻队员|Lính tuần tra|Guarda de patrulha
+파수꾼|Sentry|見張り番|Centinela|哨兵|Lính gác|Sentinela
+잠꾸러기|Sleepyhead|ねぼすけ|Dormilón|瞌睡虫|Kẻ ham ngủ|Dorminhoco
+경비견|Guard dog|番犬|Perro guardián|警卫犬|Chó canh gác|Cão de guarda
+경비 대장|Guard captain|警備隊長|Jefe de seguridad|警卫队长|Đội trưởng bảo vệ|Chefe da guarda
+감시 카메라|Security camera|監視カメラ|Cámara de vigilancia|监控摄像头|Camera giám sát|Câmera de segurança
+짤랑 동전|Jingle coin|チャリンコイン|Moneda tintineante|叮当硬币|Đồng xu leng keng|Moeda tilintante
+연막 구슬|Smoke ball|煙玉|Bola de humo|烟雾弹|Bi khói|Bola de fumaça
+골판지 상자|Cardboard box|段ボール箱|Caja de cartón|纸板箱|Hộp các-tông|Caixa de papelão
+강아지 간식|Dog treat|犬のおやつ|Premio para perro|狗狗零食|Bánh thưởng cho chó|Petisco de cachorro
+전파 방해기|Signal jammer|電波妨害機|Inhibidor de señal|信号干扰器|Máy phá sóng|Bloqueador de sinal
+멈춤 시계|Time-stop watch|時止め時計|Reloj detenedor|暂停怀表|Đồng hồ ngưng đọng|Relógio de pausa
+푹신한 신발|Soft shoes|ふわふわ靴|Zapatos acolchados|软底鞋|Giày êm|Sapatos macios
+그림자 걸음|Shadow step|影歩き|Paso de sombra|影步|Bước bóng tối|Passo das sombras
+날랜 다리|Swift legs|俊足|Piernas veloces|飞毛腿|Đôi chân nhanh|Pernas velozes
+두 번째 기회|Second chance|二度目のチャンス|Segunda oportunidad|第二次机会|Cơ hội thứ hai|Segunda chance
+빵집 뒷문|Bakery back door|パン屋の裏口|Puerta trasera de la panadería|面包店后门|Cửa sau tiệm bánh|Porta dos fundos da padaria
+비밀 레시피|Secret recipe|秘密のレシピ|Receta secreta|秘密食谱|Công thức bí mật|Receita secreta
+밤의 교실|Classroom at night|夜の教室|Aula nocturna|夜晚的教室|Lớp học ban đêm|Sala de aula à noite
+황동 학교종|Brass school bell|真ちゅうの鐘|Campana escolar de latón|黄铜校钟|Chuông trường bằng đồng|Sino escolar de latão
+병원 놀이방|Hospital playroom|病院のプレイルーム|Sala de juegos del hospital|医院游戏室|Phòng chơi bệnh viện|Brinquedoteca do hospital
+용기 곰인형|Courage teddy bear|勇気のクマ|Osito del valor|勇气小熊|Gấu bông dũng cảm|Ursinho da coragem
+자전거 창고|Bike shed|自転車倉庫|Cobertizo de bicicletas|自行车库|Kho xe đạp|Depósito de bicicletas
+첫 번째 자전거|The first bicycle|最初の自転車|La primera bicicleta|第一辆自行车|Chiếc xe đạp đầu tiên|A primeira bicicleta
+동전 은행|Coin bank|コイン銀行|Banco de monedas|硬币银行|Ngân hàng tiền xu|Banco de moedas
+마을 첫 동전|The town's first coin|村の最初のコイン|La primera moneda del pueblo|村里第一枚硬币|Đồng xu đầu tiên của làng|A primeira moeda da vila
+고서 보관실|Old book vault|古書保管室|Archivo de libros antiguos|古书库|Kho sách cổ|Arquivo de livros antigos
+마을 연대기|Town chronicle|村の年代記|Crónica del pueblo|村庄编年史|Biên niên sử của làng|Crônica da vila
+장난감 가게|Toy shop|おもちゃ屋|Juguetería|玩具店|Tiệm đồ chơi|Loja de brinquedos
+회전목마 오르골|Carousel music box|メリーゴーランドのオルゴール|Caja de música carrusel|旋转木马音乐盒|Hộp nhạc đu quay|Caixa de música carrossel
+기차역 수하물|Station luggage|駅の手荷物|Equipaje de la estación|车站行李|Hành lý nhà ga|Bagagem da estação
+첫 기차표|The first train ticket|最初の切符|El primer billete de tren|第一张火车票|Vé tàu đầu tiên|O primeiro bilhete de trem
+수족관 야간관|Night aquarium|夜の水族館|Acuario nocturno|夜间水族馆|Thủy cung ban đêm|Aquário noturno
+노래하는 소라|Singing conch|歌う巻き貝|Caracola cantarina|会唱歌的海螺|Vỏ ốc biết hát|Concha cantante
+극장 분장실|Theater dressing room|劇場の楽屋|Camerino del teatro|剧场化妆间|Phòng hóa trang nhà hát|Camarim do teatro
+은빛 가면|Silver mask|銀の仮面|Máscara plateada|银色面具|Mặt nạ bạc|Máscara prateada
+유리 온실|Glass greenhouse|ガラスの温室|Invernadero de cristal|玻璃温室|Nhà kính|Estufa de vidro
+황금 튤립 알뿌리|Golden tulip bulb|黄金チューリップの球根|Bulbo de tulipán dorado|金郁金香球根|Củ tulip vàng|Bulbo de tulipa dourada
+마을 박물관|Town museum|村の博物館|Museo del pueblo|村博物馆|Bảo tàng làng|Museu da vila
+무지개 항아리|Rainbow jar|虹のつぼ|Jarrón arcoíris|彩虹罐|Chiếc bình cầu vồng|Jarro arco-íris
+시계탑 꼭대기|Top of the clock tower|時計台のてっぺん|Cima de la torre del reloj|钟楼顶端|Đỉnh tháp đồng hồ|Topo da torre do relógio
+시계탑 톱니|Clock tower gear|時計台の歯車|Engranaje de la torre del reloj|钟楼齿轮|Bánh răng tháp đồng hồ|Engrenagem da torre
+괴도의 은신처|Phantom thief's hideout|怪盗の隠れ家|Guarida del ladrón fantasma|怪盗的藏身处|Sào huyệt siêu trộm|Esconderijo do ladrão fantasma
+마을 수호 왕관|Town guardian crown|村を守る王冠|Corona guardiana del pueblo|村庄守护王冠|Vương miện hộ làng|Coroa guardiã da vila
+정찰 드론|Scout drone|偵察ドローン|Dron explorador|侦察无人机|Máy bay trinh sát|Drone de patrulha
+별장 보일러실|Villa boiler room|別荘のボイラー室|Sala de calderas de la villa|别墅锅炉房|Phòng nồi hơi biệt thự|Sala da caldeira da casa de campo
+은 주전자|Silver kettle|銀のやかん|Tetera de plata|银壶|Ấm bạc|Chaleira de prata
+환풍구 미로|Vent maze|通気口の迷路|Laberinto de ventilación|通风口迷宫|Mê cung ống gió|Labirinto de ventilação
+별장 설계도 조각|Villa blueprint piece|別荘の設計図の切れ端|Fragmento del plano de la villa|别墅图纸碎片|Mảnh bản vẽ biệt thự|Pedaço da planta da casa
+천창 전망대|Skylight lookout|天窓の展望台|Mirador de la claraboya|天窗瞭望台|Đài ngắm cửa trời|Mirante da claraboia
+별장 온천탕|Villa hot spring|別荘の温泉|Baño termal de la villa|别墅温泉|Suối nước nóng biệt thự|Terma da casa de campo
+황금 오리 인형|Golden duck toy|黄金のアヒル|Patito de oro|金鸭玩偶|Vịt đồ chơi vàng|Patinho dourado
+괴도의 금고|Phantom thief's safe|怪盗の金庫|Caja fuerte del ladrón|怪盗的金库|Két sắt của siêu trộm|Cofre do ladrão
+시장님의 인장 반지|Mayor's signet ring|村長の印章指輪|Anillo sello del alcalde|市长的印章戒指|Nhẫn ấn của thị trưởng|Anel de sinete do prefeito
+별장 옥상 결전|Villa rooftop showdown|別荘屋上の決戦|Duelo en la azotea|别墅屋顶决战|Quyết chiến trên mái biệt thự|Duelo no telhado
+괴도의 실크햇|Phantom thief's top hat|怪盗のシルクハット|Chistera del ladrón fantasma|怪盗的礼帽|Mũ chóp của siêu trộm|Cartola do ladrão
+🏘️ 골목의 추억|🏘️ Alley memories|🏘️ 路地の思い出|🏘️ Recuerdos del callejón|🏘️ 小巷回忆|🏘️ Ký ức ngõ nhỏ|🏘️ Memórias do beco
+📜 오래된 기록|📜 Old records|📜 古い記録|📜 Registros antiguos|📜 古老记录|📜 Ghi chép xưa|📜 Registros antigos
+✨ 반짝이는 것들|✨ Shiny things|✨ キラキラしたもの|✨ Cosas brillantes|✨ 闪亮之物|✨ Những thứ lấp lánh|✨ Coisas brilhantes
+👑 마을의 보물|👑 Town treasures|👑 村の宝|👑 Tesoros del pueblo|👑 村庄宝物|👑 Báu vật của làng|👑 Tesouros da vila
+🏰 별장에서 되찾은 것|🏰 Recovered from the villa|🏰 別荘で取り戻したもの|🏰 Recuperado de la villa|🏰 从别墅夺回之物|🏰 Đồ lấy lại từ biệt thự|🏰 Recuperado da casa de campo
+강아지 산책날|Dog walk day|犬の散歩の日|Día de paseo canino|遛狗日|Ngày dắt chó đi dạo|Dia de passear o cão
+눈이 밝은 밤|Sharp-eyed night|目がさえる夜|Noche de vista aguda|眼尖之夜|Đêm tinh mắt|Noite de olhos atentos
+바쁜 순찰|Busy patrol|忙しい巡回|Ronda ajetreada|忙碌巡逻|Tuần tra bận rộn|Patrulha agitada
+빈 주머니|Empty pockets|空のポケット|Bolsillos vacíos|空口袋|Túi rỗng|Bolsos vazios
+감시 강화|Tighter security|警戒強化|Vigilancia reforzada|加强监视|Tăng cường giám sát|Vigilância reforçada
+고요한 밤|Quiet night|静かな夜|Noche tranquila|寂静之夜|Đêm yên tĩnh|Noite silenciosa
+부드러운 흙층|Soft soil layer|やわらかい土の層|Capa de tierra blanda|松软土层|Tầng đất mềm|Camada de terra macia
+대장 두더지|Boss mole|もぐら大将|Topo jefe|鼹鼠首领|Chuột chũi đầu đàn|Toupeira chefe
+자갈 바위층|Gravel rock layer|砂利と岩の層|Capa de grava y roca|砾石岩层|Tầng sỏi đá|Camada de cascalho
+바위 거북|Rock turtle|岩ガメ|Tortuga de roca|岩龟|Rùa đá|Tartaruga de pedra
+버섯 숲 동굴|Mushroom forest cave|きのこ森の洞窟|Cueva del bosque de setas|蘑菇林洞穴|Hang rừng nấm|Caverna da floresta de cogumelos
+왕버섯 지킴이|Giant mushroom keeper|大きのこの番人|Guardián del hongo gigante|巨菇守护者|Hộ vệ nấm chúa|Guardião do cogumelo gigante
+수정 회랑|Crystal corridor|水晶の回廊|Galería de cristal|水晶回廊|Hành lang pha lê|Corredor de cristal
+별뿌리 심연|Star root abyss|星根の深淵|Abismo de raíces estelares|星根深渊|Vực rễ sao|Abismo das raízes estelares
+심연의 뿌리용|Abyssal root dragon|深淵の根の竜|Dragón raíz del abismo|深渊根龙|Rồng rễ vực sâu|Dragão-raiz do abismo
+통통 굼벵이|Chubby grub|ぷっくり幼虫|Larva regordeta|胖乎乎蛴螬|Ấu trùng mũm mĩm|Larva gorducha
+길막 두더지|Blocking mole|通せんぼもぐら|Topo bloqueador|拦路鼹鼠|Chuột chũi chặn đường|Toupeira bloqueadora
+거미|Spider|クモ|Araña|蜘蛛|Nhện|Aranha
+보따리쥐|Pack rat|荷物ネズミ|Rata del hatillo|包袱鼠|Chuột tay nải|Rato de trouxa
+포자 풍선|Spore balloon|胞子風船|Globo de esporas|孢子气球|Bóng bào tử|Balão de esporos
+동굴 개구리|Cave frog|洞窟ガエル|Rana de cueva|洞穴蛙|Ếch hang|Sapo de caverna
+박쥐 떼|Bat swarm|コウモリの群れ|Bandada de murciélagos|蝙蝠群|Đàn dơi|Bando de morcegos
+꼬마 골렘|Little golem|ちびゴーレム|Pequeño gólem|小魔像|Golem nhí|Golenzinho
+도시락 배낭|Lunch backpack|お弁当リュック|Mochila con fiambrera|便当背包|Ba lô cơm hộp|Mochila de lanche
+튼튼한 장화|Sturdy boots|丈夫な長靴|Botas resistentes|结实雨靴|Ủng bền|Botas resistentes
+반딧불 랜턴|Firefly lantern|ホタルランタン|Farol de luciérnagas|萤火虫提灯|Đèn đom đóm|Lanterna de vaga-lumes
+반짝 가루|Sparkle dust|キラキラ粉|Polvo brillante|闪光粉|Bột lấp lánh|Pó brilhante
+뿌리 나침반|Root compass|根のコンパス|Brújula de raíces|树根罗盘|La bàn rễ cây|Bússola de raízes
+말린 과일|Dried fruit|ドライフルーツ|Fruta seca|果干|Trái cây sấy|Fruta seca
+흙을 치워 준다|Clear away the soil|土をどけてあげる|Quitar la tierra|帮忙清土|Dọn đất giúp|Tirar a terra
+조용히 지나간다|Pass quietly|静かに通り過ぎる|Pasar en silencio|悄悄走过|Lặng lẽ đi qua|Passar em silêncio
+힘껏 밀어 본다|Push with all your might|力いっぱい押す|Empujar con fuerza|用力推|Đẩy hết sức|Empurrar com força
+바퀴 틀만 챙긴다|Take only the wheel frame|車輪の枠だけ持っていく|Llevarse solo el armazón|只拿走轮架|Chỉ lấy khung bánh xe|Pegar só a armação da roda
+발을 담그고 쉰다|Rest with your feet in the water|足を浸して休む|Descansar con los pies en el agua|泡脚休息|Ngâm chân nghỉ ngơi|Descansar com os pés na água
+바닥을 더듬는다|Feel around the floor|床を手探りする|Palpar el suelo|摸索地面|Mò mẫm dưới đất|Tatear o chão
+같이 노래한다|Sing along|一緒に歌う|Cantar juntos|一起唱歌|Cùng hát|Cantar junto
+귀 기울여 듣는다|Listen closely|耳を澄ます|Escuchar con atención|侧耳倾听|Lắng tai nghe|Escutar com atenção
+나무 4개를 건넨다|Give 4 wood|木を4個渡す|Dar 4 de madera|递出4个木头|Đưa 4 khúc gỗ|Dar 4 madeiras
+돌 6개를 건넨다|Give 6 stones|石を6個渡す|Dar 6 piedras|递出6块石头|Đưa 6 viên đá|Dar 6 pedras
+다음에 하자고 한다|Say maybe next time|また今度と言う|Decir que otro día|说下次再说|Hẹn lần sau|Dizer que fica para depois
+살금살금 건넌다|Tiptoe across|そっと渡る|Cruzar de puntillas|蹑手蹑脚过去|Rón rén đi qua|Atravessar na ponta dos pés
+밧줄을 묶고 건넌다|Tie a rope and cross|ロープを結んで渡る|Atar una cuerda y cruzar|系绳过去|Buộc dây rồi qua|Amarrar uma corda e atravessar
+그만둔다|Give up|やめる|Dejarlo|放弃|Thôi|Desistir
+튤립|Tulip|チューリップ|Tulipán|郁金香|Tulip|Tulipa
+장미|Rose|バラ|Rosa|玫瑰|Hoa hồng|Rosa
+해바라기|Sunflower|ひまわり|Girasol|向日葵|Hướng dương|Girassol
+나무|Tree|木|Árbol|树|Cây|Árvore
+돌길|Stone path|石畳の道|Camino de piedra|石子路|Lối đá|Caminho de pedra
+벤치|Bench|ベンチ|Banco|长椅|Ghế dài|Banco
+정원등|Garden lamp|庭園灯|Farol de jardín|庭院灯|Đèn vườn|Luminária de jardim
+뿌리채소|Root vegetables|根菜|Tubérculos|根茎蔬菜|Rau củ|Raízes
+열매채소|Fruit vegetables|果菜|Hortalizas de fruto|果菜|Rau ăn quả|Hortaliças de fruto
+잎채소|Leafy greens|葉物野菜|Verduras de hoja|叶菜|Rau ăn lá|Folhas verdes
+베리·덩굴|Berries and vines|ベリーとつる|Bayas y enredaderas|浆果与藤蔓|Quả mọng và dây leo|Bagas e trepadeiras
+나무열매|Tree fruit|木の実|Fruta de árbol|树果|Quả cây|Frutas de árvore
+곡식·콩|Grains and beans|穀物と豆|Cereales y legumbres|谷物与豆类|Ngũ cốc và đậu|Grãos e feijões
+신비 작물|Mystery crop|神秘の作物|Cultivo misterioso|神秘作物|Cây trồng kỳ bí|Cultivo misterioso
+촉촉 덮개|Moist mulch|しっとりマルチ|Mantillo húmedo|保湿覆盖|Lớp phủ giữ ẩm|Cobertura úmida
+벌 마중|Welcoming bees|ハチのお迎え|Bienvenida a las abejas|迎蜂|Đón ong|Boas-vindas às abelhas
+달콤 꽃길|Sweet flower path|甘い花の道|Camino florido|甜蜜花路|Đường hoa ngọt ngào|Caminho florido
+흙 살림|Soil care|土づくり|Cuidado del suelo|养土|Chăm đất|Cuidado do solo
+바람막이|Windbreak|風よけ|Cortavientos|防风障|Chắn gió|Quebra-vento
+나무 그늘 밭|Shaded field|木陰の畑|Huerto a la sombra|树荫菜地|Ruộng bóng râm|Canteiro na sombra
+과수원 꽃잔치|Orchard blossom festival|果樹園の花祭り|Fiesta de flores del huerto|果园花会|Hội hoa vườn quả|Festa das flores do pomar
+덩굴 지지대|Vine trellis|つる支柱|Soporte para enredaderas|藤架|Giàn leo|Treliça
+사이좋은 텃밭|Friendly garden|なかよし菜園|Huerto amigable|和睦菜园|Vườn rau hòa thuận|Horta amiga
+땅속 친구|Underground friends|土の中の友だち|Amigos bajo tierra|地下朋友|Bạn dưới lòng đất|Amigos subterrâneos
+요정의 고리|Fairy ring|妖精の輪|Corro de hadas|仙女环|Vòng tròn tiên|Anel de fadas
+전설의 과수원|Legendary orchard|伝説の果樹園|Huerto legendario|传说果园|Vườn quả huyền thoại|Pomar lendário
+보통 흙|Ordinary soil|ふつうの土|Tierra normal|普通土壤|Đất thường|Terra comum
+퇴비 밭|Compost field|たい肥の畑|Campo con abono|堆肥田|Ruộng ủ phân|Canteiro adubado
+기름진 밭|Fertile field|肥えた畑|Campo fértil|沃田|Ruộng màu mỡ|Campo fértil
+황금 밭|Golden field|黄金の畑|Campo dorado|黄金田|Ruộng vàng|Campo dourado
+새싹채소|Sprouts|スプラウト|Brotes|芽苗菜|Rau mầm|Brotos
+멜론|Melon|メロン|Melón|甜瓜|Dưa lưới|Melão
+황금 해바라기|Golden sunflower|黄金のひまわり|Girasol dorado|黄金向日葵|Hướng dương vàng|Girassol dourado
+무더위|Heat wave|猛暑|Ola de calor|酷暑|Nắng nóng gay gắt|Onda de calor
+새싹 샐러드|Sprout salad|スプラウトサラダ|Ensalada de brotes|芽苗沙拉|Salad rau mầm|Salada de brotos
+당근 주스|Carrot juice|にんじんジュース|Zumo de zanahoria|胡萝卜汁|Nước ép cà rốt|Suco de cenoura
+채소 피자|Veggie pizza|野菜ピザ|Pizza vegetal|蔬菜披萨|Pizza rau củ|Pizza de legumes
+딸기 타르트|Strawberry tart|いちごタルト|Tarta de fresa|草莓塔|Bánh tart dâu|Torta de morango
+호박죽|Pumpkin porridge|かぼちゃ粥|Crema de calabaza|南瓜粥|Cháo bí đỏ|Mingau de abóbora
+멜론 파르페|Melon parfait|メロンパフェ|Parfait de melón|甜瓜芭菲|Parfait dưa lưới|Parfait de melão
+하수구 도시락|Sewer lunchbox|下水道弁当|Fiambrera de alcantarilla|下水道便当|Cơm hộp cống ngầm|Marmita do esgoto
+생일 케이크|Birthday cake|バースデーケーキ|Tarta de cumpleaños|生日蛋糕|Bánh sinh nhật|Bolo de aniversário
+왕호박 파이|Giant pumpkin pie|大かぼちゃパイ|Pastel de calabaza gigante|大南瓜派|Bánh bí đỏ khổng lồ|Torta de abóbora gigante
+황금 정식|Golden set meal|黄金定食|Menú dorado|黄金套餐|Suất ăn hoàng kim|Prato feito dourado
+배고픈 학생|Hungry student|腹ぺこ学生|Estudiante hambriento|饥饿的学生|Học sinh đói bụng|Estudante faminto
+할머니|Grandma|おばあさん|Abuela|奶奶|Bà cụ|Vovó
+운동선수|Athlete|スポーツ選手|Atleta|运动员|Vận động viên|Atleta
+화가|Painter|画家|Pintor|画家|Họa sĩ|Pintor
+요리 평론가|Food critic|料理評論家|Crítico gastronómico|美食评论家|Nhà phê bình ẩm thực|Crítico gastronômico
+마술사|Magician|マジシャン|Mago|魔术师|Ảo thuật gia|Mágico
+시장님|Mayor|町長さん|Alcalde|市长|Thị trưởng|Prefeito
+낡은 장화|Old boot|古い長靴|Bota vieja|旧雨靴|Chiếc ủng cũ|Bota velha
+녹슨 스패너|Rusty wrench|さびたスパナ|Llave oxidada|生锈扳手|Cờ lê gỉ|Chave inglesa enferrujada
+반짝 조개|Shiny shell|キラキラ貝|Concha brillante|闪亮贝壳|Vỏ sò lấp lánh|Concha brilhante
+편지 든 병|Message in a bottle|手紙入りのびん|Botella con mensaje|漂流瓶|Chai đựng thư|Garrafa com carta
+작은 닻|Small anchor|小さないかり|Ancla pequeña|小船锚|Mỏ neo nhỏ|Pequena âncora
+옛날 동전|Old coin|昔のコイン|Moneda antigua|古钱币|Đồng xu cổ|Moeda antiga
+왕의 반지|King's ring|王の指輪|Anillo del rey|国王戒指|Nhẫn của vua|Anel do rei
+공룡 이빨|Dinosaur tooth|恐竜の歯|Diente de dinosaurio|恐龙牙齿|Răng khủng long|Dente de dinossauro
+거대한 뼈|Giant bone|巨大な骨|Hueso gigante|巨大骨头|Khúc xương khổng lồ|Osso gigante
+알 화석|Egg fossil|卵の化石|Huevo fósil|蛋化石|Hóa thạch trứng|Ovo fóssil
+배관공의 유산|Plumber's legacy|配管工の遺産|Legado del fontanero|水管工的遗产|Di sản thợ ống nước|Legado do encanador
+바다의 선물|Gift of the sea|海の贈り物|Regalo del mar|大海的礼物|Quà của biển|Presente do mar
+왕실의 보물|Royal treasure|王家の宝|Tesoro real|王室宝物|Báu vật hoàng gia|Tesouro real
+백악기의 기억|Cretaceous memory|白亜紀の記憶|Memoria del Cretácico|白垩纪记忆|Ký ức kỷ Phấn trắng|Memória do Cretáceo
+꼬마 폭죽|Little firecracker|ちび花火|Petardito|小鞭炮|Pháo nhỏ|Fogos pequenos
+기운 음료|Energy drink|元気ドリンク|Bebida energética|能量饮料|Nước tăng lực|Bebida energética
+발효 거름|Fermented fertilizer|発酵肥料|Abono fermentado|发酵肥料|Phân ủ men|Adubo fermentado
+긴 호스|Long hose|長いホース|Manguera larga|长水管|Vòi dài|Mangueira longa
+한 번에 돌보기|Care all at once|まとめてお世話|Cuidar todo de una vez|一次照料全部|Chăm một lượt|Cuidar de tudo de uma vez
+날쌘 칼질|Quick knife work|すばやい包丁さばき|Cortes veloces|快速刀工|Dao nhanh tay|Cortes rápidos
+예쁜 접시|Pretty plates|かわいいお皿|Platos bonitos|漂亮盘子|Đĩa xinh|Pratos bonitos
+푹신한 의자|Comfy chairs|ふかふかの椅子|Sillas cómodas|软椅子|Ghế êm|Cadeiras macias
+비밀 양념|Secret seasoning|秘伝の調味料|Aliño secreto|秘制调料|Gia vị bí truyền|Tempero secreto
+튼튼한 체력|Great stamina|丈夫な体力|Gran resistencia|强健体力|Thể lực bền bỉ|Muita resistência
+밝은 손전등|Bright flashlight|明るい懐中電灯|Linterna potente|明亮手电筒|Đèn pin sáng|Lanterna forte
+빠른 휴식|Quick rest|早い休けい|Descanso rápido|快速休息|Nghỉ nhanh|Descanso rápido
+상표 등록|Trademark|商標登録|Marca registrada|注册商标|Đăng ký nhãn hiệu|Marca registrada
+창고 선반|Storage shelves|倉庫の棚|Estantes del almacén|仓库货架|Kệ kho|Prateleiras do depósito
+친구 영양제|Friend vitamins|友だちの栄養剤|Vitaminas para amigos|朋友营养剂|Thuốc bổ cho bạn|Vitaminas para amigos
+연구 노트|Research notes|研究ノート|Cuaderno de investigación|研究笔记|Sổ nghiên cứu|Caderno de pesquisa
+첫 수확|First harvest|初収穫|Primera cosecha|首次收获|Vụ thu đầu tiên|Primeira colheita
+부지런한 농부|Hardworking farmer|働き者の農家|Granjero trabajador|勤劳农夫|Nông dân chăm chỉ|Fazendeiro dedicado
+대농장 주인|Big farm owner|大農場の主|Dueño de gran granja|大农场主|Chủ trang trại lớn|Dono de fazendão
+품평회 우승|Fair champion|品評会優勝|Campeón de la feria|评比冠军|Vô địch hội chợ|Campeão da feira
+벌레 박사|Bug expert|虫博士|Experto en bichos|昆虫博士|Chuyên gia côn trùng|Doutor em insetos
+첫 요리|First dish|はじめての料理|Primer plato|第一道菜|Món đầu tiên|Primeiro prato
+친절한 식당|Kind restaurant|親切な食堂|Restaurante amable|亲切餐馆|Quán ăn thân thiện|Restaurante gentil
+줄 서는 맛집|Popular eatery|行列のできる店|Restaurante con cola|排队名店|Quán phải xếp hàng|Restaurante com fila
+먹보 사장님|Foodie boss|食いしん坊社長|Jefe glotón|贪吃老板|Ông chủ ham ăn|Chefe comilão
+첫 탐험|First expedition|はじめての探検|Primera expedición|首次探险|Chuyến thám hiểm đầu|Primeira expedição
+깊은 곳까지|Into the depths|深いところまで|Hasta las profundidades|直到深处|Tới tận nơi sâu|Até as profundezas
+하수도 박물관장|Sewer museum director|下水道博物館長|Director del museo del alcantarillado|下水道博物馆馆长|Giám đốc bảo tàng cống ngầm|Diretor do museu do esgoto
+꼬마 과학자|Little scientist|ちびっこ科学者|Pequeño científico|小科学家|Nhà khoa học nhí|Pequeno cientista
+똥 박사 학위|Poop PhD|うんち博士号|Doctorado en caca|便便博士学位|Tiến sĩ phân|Doutorado em cocô
+1층 로비|1F lobby|1階ロビー|Vestíbulo (planta baja)|一楼大厅|Sảnh tầng 1|Saguão do térreo
+연회장|Ballroom|宴会場|Salón de banquetes|宴会厅|Phòng tiệc|Salão de festas
+주방|Kitchen|厨房|Cocina|厨房|Nhà bếp|Cozinha
+도서관|Library|図書館|Biblioteca|图书馆|Thư viện|Biblioteca
+세탁실|Laundry room|洗濯室|Lavandería|洗衣房|Phòng giặt|Lavanderia
+왼쪽 복도|Left hallway|左の廊下|Pasillo izquierdo|左走廊|Hành lang trái|Corredor esquerdo
+오른쪽 복도|Right hallway|右の廊下|Pasillo derecho|右走廊|Hành lang phải|Corredor direito
+환기구|Vent|通気口|Conducto de ventilación|通风口|Lỗ thông gió|Duto de ventilação
+담요 유령|Blanket ghost|毛布おばけ|Fantasma manta|毛毯幽灵|Ma chăn|Fantasma de cobertor
+장난 인형|Prank doll|いたずら人形|Muñeco travieso|恶作剧娃娃|Búp bê tinh nghịch|Boneco travesso
+양말 도깨비|Sock goblin|靴下おばけ|Duende calcetín|袜子小鬼|Yêu tinh vớ|Duende das meias
+피아노 신사|Piano gentleman|ピアノ紳士|Caballero del piano|钢琴绅士|Quý ông piano|Cavalheiro do piano
+그림자 고양이|Shadow cat|影ネコ|Gato sombra|影子猫|Mèo bóng tối|Gato das sombras
+큰 배터리|Big battery|大きい電池|Batería grande|大电池|Pin lớn|Bateria grande
+기름 친 문|Oiled door|油をさしたドア|Puerta engrasada|上过油的门|Cửa đã tra dầu|Porta lubrificada
+절전 카메라|Power-saving camera|省エネカメラ|Cámara de bajo consumo|省电摄像头|Camera tiết kiệm điện|Câmera econômica
+문 앞 초인종|Doorbell|玄関チャイム|Timbre|门铃|Chuông cửa|Campainha
+태엽 오르골|Wind-up music box|ぜんまいオルゴール|Caja de música de cuerda|发条音乐盒|Hộp nhạc lên dây cót|Caixinha de música de corda
+꼬마 벨보이|Little bellboy|ちびベルボーイ|Pequeño botones|小门童|Bé trực tầng|Pequeno mensageiro
+걷는 찻주전자|Walking teapot|歩くティーポット|Tetera andante|会走路的茶壶|Ấm trà biết đi|Bule andante
+낮잠 베개|Nap pillow|お昼寝まくら|Almohada de siesta|午睡枕头|Gối ngủ trưa|Travesseiro de cochilo
+책벌레 학자|Bookworm scholar|本の虫の学者|Erudito ratón de biblioteca|书虫学者|Học giả mọt sách|Estudioso traça de livros
+수줍은 새싹|Shy sprout|はにかみ芽|Brote tímido|害羞小芽|Mầm non e thẹn|Broto tímido
+상자 속 고양이|Cat in a box|箱の中のネコ|Gato en la caja|盒中猫|Mèo trong hộp|Gato na caixa
+밤참 요정|Midnight snack fairy|夜食の妖精|Hada de la merienda nocturna|夜宵精灵|Tiên ăn khuya|Fada do lanche noturno
+욕조의 오리|Bathtub duck|お風呂のアヒル|Pato de bañera|浴缸小鸭|Vịt bồn tắm|Pato da banheira
+태엽 청소부|Wind-up cleaner|ぜんまい掃除係|Limpiador de cuerda|发条清洁工|Người dọn dẹp dây cót|Faxineiro de corda
+액자 밖 화가|Painter outside the frame|額縁の外の画家|Pintor fuera del marco|画框外的画家|Họa sĩ ngoài khung|Pintor fora da moldura
+아침의 비둘기|Morning pigeon|朝のハト|Paloma matutina|清晨的鸽子|Bồ câu ban sáng|Pombo da manhã
+치즈 탐험가|Cheese explorer|チーズ探検家|Explorador del queso|奶酪探险家|Nhà thám hiểm phô mai|Explorador de queijo
+왈츠의 그림자|Waltz shadow|ワルツの影|Sombra del vals|华尔兹之影|Bóng điệu van|Sombra da valsa
+다락의 현자|Attic sage|屋根裏の賢者|Sabio del desván|阁楼贤者|Hiền triết gác mái|Sábio do sótão
+실험실 말랑이|Lab squishy|実験室のぷにぷに|Blandito del laboratorio|实验室软软|Cục mềm phòng thí nghiệm|Geleca do laboratório
+행운의 주사위|Lucky dice|幸運のサイコロ|Dado de la suerte|幸运骰子|Xúc xắc may mắn|Dado da sorte
+거울 속 초승달|Crescent in the mirror|鏡の中の三日月|Luna creciente en el espejo|镜中新月|Trăng khuyết trong gương|Lua crescente no espelho
+옛 지배인|Former manager|昔の支配人|Antiguo gerente|老经理|Quản lý cũ|Antigo gerente
+1권 · 호텔의 아침|Vol. 1 · Morning at the hotel|第1巻 · ホテルの朝|Tomo 1 · La mañana del hotel|第1卷 · 旅馆的早晨|Tập 1 · Buổi sáng ở khách sạn|Vol. 1 · A manhã do hotel
+2권 · 오후의 소동|Vol. 2 · Afternoon commotion|第2巻 · 午後の騒ぎ|Tomo 2 · Alboroto de la tarde|第2卷 · 午后的骚动|Tập 2 · Náo loạn buổi chiều|Vol. 2 · Confusão da tarde
+3권 · 깊은 밤의 비밀|Vol. 3 · Secret of the deep night|第3巻 · 深夜の秘密|Tomo 3 · El secreto de la noche|第3卷 · 深夜的秘密|Tập 3 · Bí mật đêm khuya|Vol. 3 · O segredo da madrugada
+전등 배선|Light wiring|電灯の配線|Cableado de luces|电灯接线|Đi dây đèn|Fiação das luzes
+배관 연결|Pipe connection|配管つなぎ|Conexión de tuberías|水管连接|Nối ống nước|Ligação de canos
+액자 맞추기|Picture frame puzzle|額縁合わせ|Ajustar los cuadros|拼相框|Ghép khung tranh|Montar os quadros
+101호 · 신혼부부의 방|Room 101 · Newlyweds' room|101号室 · 新婚さんの部屋|Hab. 101 · Cuarto de recién casados|101室 · 新婚夫妇的房间|Phòng 101 · Phòng vợ chồng mới cưới|Quarto 101 · Dos recém-casados
+202호 · 화가의 작업실|Room 202 · Painter's studio|202号室 · 画家のアトリエ|Hab. 202 · Estudio del pintor|202室 · 画家的画室|Phòng 202 · Xưởng vẽ|Quarto 202 · Ateliê do pintor
+펜트하우스 · 첫 주인의 방|Penthouse · First owner's room|最上階 · 初代オーナーの部屋|Ático · Cuarto del primer dueño|顶层 · 首任主人的房间|Tầng thượng · Phòng chủ đầu tiên|Cobertura · Quarto do primeiro dono
+조용한 복도|Quiet hallway|静かな廊下|Pasillo tranquilo|安静的走廊|Hành lang yên tĩnh|Corredor silencioso
+어두운 지름길|Dark shortcut|暗い近道|Atajo oscuro|黑暗捷径|Lối tắt tối om|Atalho escuro
+보물 회랑|Treasure corridor|宝の回廊|Galería del tesoro|宝藏回廊|Hành lang kho báu|Corredor do tesouro
+응급 통로|Emergency passage|救急通路|Pasillo de emergencia|急救通道|Lối cấp cứu|Passagem de emergência
+소란스러운 홀|Noisy hall|騒がしいホール|Salón ruidoso|喧闹大厅|Sảnh ồn ào|Salão barulhento
+고블린|Goblin|ゴブリン|Goblin|哥布林|Yêu tinh goblin|Goblin
+인간|Human|人間|Humano|人类|Con người|Humano
+엘프|Elf|エルフ|Elfo|精灵|Tộc Elf|Elfo
+용족(화염)|Dragonkin (Fire)|竜族（炎）|Dracónido (fuego)|龙族（火焰）|Long tộc (Lửa)|Dracônico (fogo)
+천족(천사)|Celestial (Angel)|天族（天使）|Celestial (ángel)|天族（天使）|Thiên tộc (Thiên thần)|Celestial (anjo)
+그림자족|Shadowkin|影族|Raza de las sombras|暗影族|Tộc bóng tối|Povo das sombras
+샷건|Shotgun|ショットガン|Escopeta|霰弹枪|Súng săn|Espingarda
+저격총|Sniper rifle|スナイパーライフル|Rifle de francotirador|狙击枪|Súng bắn tỉa|Rifle de precisão
+공장 지대|Factory zone|工場地帯|Zona industrial|工厂区|Khu nhà máy|Zona industrial
+네온 시티|Neon city|ネオンシティ|Ciudad neón|霓虹城|Thành phố neon|Cidade neon
+사막 유적|Desert ruins|砂漠の遺跡|Ruinas del desierto|沙漠遗迹|Di tích sa mạc|Ruínas do deserto
+공 따라가기|Follow the ball|ボールを追う|Seguir el balón|跟球|Đuổi theo bóng|Seguir a bola
+뒤꿈치 차기|Heel kick|ヒールキック|Taconazo|脚后跟踢|Đánh gót|Toque de calcanhar
+공 끌어오기|Pull the ball|ボールを引き寄せる|Atraer el balón|吸球|Kéo bóng về|Puxar a bola
+감아차기|Curve shot|カーブシュート|Tiro con efecto|弧线球|Sút xoáy|Chute de curva
+몸싸움 방패|Body shield|ボディシールド|Escudo corporal|身体护盾|Khiên va chạm|Escudo de disputa
+슈퍼대시|Super dash|スーパーダッシュ|Supercarrera|超级冲刺|Siêu tăng tốc|Superarrancada
+번개 슛|Lightning shot|稲妻シュート|Disparo relámpago|闪电射门|Cú sút tia chớp|Chute relâmpago
+3분 서버|3-min server|3分サーバー|Servidor de 3 min|3分钟服务器|Máy chủ 3 phút|Servidor de 3 min
+6분 서버|6-min server|6分サーバー|Servidor de 6 min|6分钟服务器|Máy chủ 6 phút|Servidor de 6 min
+프로 서버 (10분)|Pro server (10 min)|プロサーバー（10分）|Servidor pro (10 min)|专业服务器（10分钟）|Máy chủ pro (10 phút)|Servidor pro (10 min)
+🔒 비공개 방|🔒 Private room|🔒 プライベート部屋|🔒 Sala privada|🔒 私人房间|🔒 Phòng riêng|🔒 Sala privada
+상점 열기|Open shop|ショップを開く|Abrir tienda|打开商店|Mở cửa hàng|Abrir loja
+전체 순위 보기|View full rankings|全体ランキングを見る|Ver clasificación general|查看总排名|Xem toàn bộ xếp hạng|Ver ranking geral
+갤러리 보기|View gallery|ギャラリーを見る|Ver galería|查看画廊|Xem phòng tranh|Ver galeria
+서버·비공개 방|Servers and private rooms|サーバー・プライベート部屋|Servidores y salas privadas|服务器与私人房间|Máy chủ và phòng riêng|Servidores e salas privadas
+다음 주제 정하기|Choose the next topic|次のお題を決める|Elegir el próximo tema|决定下个主题|Chọn chủ đề tiếp theo|Escolher o próximo tema
+순위표 보기|View leaderboard|順位表を見る|Ver tabla|查看排行榜|Xem bảng xếp hạng|Ver placar
+도움말·내 정보|Help and my info|ヘルプ・マイ情報|Ayuda y mi información|帮助与我的信息|Trợ giúp và thông tin của tôi|Ajuda e meus dados
+탐구하는 사람|Inquirer|探究する人|Indagador|探究者|Người tìm tòi|Investigador
+지식이 풍부한 사람|Knowledgeable|知識のある人|Informado e instruido|知识渊博的人|Người hiểu biết|Informado
+생각하는 사람|Thinker|考える人|Pensador|思考者|Người biết suy nghĩ|Pensador
+소통하는 사람|Communicator|コミュニケーションができる人|Buen comunicador|交流者|Người biết giao tiếp|Comunicador
+원칙을 지키는 사람|Principled|信念をもつ人|Íntegro|坚持原则的人|Người có nguyên tắc|Íntegro
+열린 마음을 가진 사람|Open-minded|心を開く人|De mentalidad abierta|胸襟开阔的人|Người cởi mở|Mente aberta
+배려하는 사람|Caring|思いやりのある人|Solidario|懂得关爱的人|Người biết quan tâm|Solidário
+도전하는 사람|Risk-taker|挑戦する人|Audaz|敢于尝试的人|Người dám thử thách|Corajoso
+균형 잡힌 사람|Balanced|バランスのとれた人|Equilibrado|全面发展的人|Người cân bằng|Equilibrado
+성찰하는 사람|Reflective|振り返りができる人|Reflexivo|善于反思的人|Người biết nhìn lại|Reflexivo
+나이트|Knight|ナイト|Caballo|马（国际象棋）|Mã|Cavalo`);
+})();
