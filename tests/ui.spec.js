@@ -486,3 +486,24 @@ test('SKIIL PVP: 3D 로비에서 뽑고 1:1 입장, 로봇과 결투, 좁은 화
   await expect(page.locator('#lobby')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+const CLASS = {
+  team: 2, mine: 4, month: 30, missions: [{ t: '게임 1번 하기', pts: 1, done: true }],
+  teams: [{ team: 2, members: 4, pts: 12 }], quiz: [{ id: 1, q: '1+1은?', choices: ['1', '2'], correct: null }],
+  gallery: [{ id: 3, title: '우주 맵', author: '친구', likes: 1, liked: false }]
+};
+for (const admin of [false, true]) {
+  test('학급 활동 창: 미션·모둠·퀴즈·전시관' + (admin ? ' (선생님 도구 포함)' : ' (학생)'), async ({ page }) => {
+    const errors = await open(page, admin, { class_state: CLASS, class_quiz_solve: { correct: true } });
+    await page.waitForTimeout(1500);
+    await rail(page, 'features').click();
+    await page.locator('#sbx-feat-list button', { hasText: '학급 활동' }).click();
+    const box = page.locator('#class-box');
+    await expect(box).toContainText('2모둠 · 12점');
+    await expect(box).toContainText('우주 맵');
+    expect((await box.innerText()).includes('선생님: 퀴즈 내기')).toBe(admin);
+    await box.getByRole('button', { name: '2. 2' }).click();
+    await expect(box).toContainText('정답! +3점');
+    expect(errors).toEqual([]);
+  });
+}
