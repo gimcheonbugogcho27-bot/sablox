@@ -289,5 +289,127 @@
 도전하는 사람|Risk-taker|挑戦する人|Audaz|敢于尝试的人|Người dám thử thách|Corajoso
 균형 잡힌 사람|Balanced|バランスのとれた人|Equilibrado|全面发展的人|Người cân bằng|Equilibrado
 성찰하는 사람|Reflective|振り返りができる人|Reflexivo|善于反思的人|Người biết nhìn lại|Reflexivo
-나이트|Knight|ナイト|Caballo|马（国际象棋）|Mã|Cavalo`);
+나이트|Knight|ナイト|Caballo|马（国际象棋）|Mã|Cavalo
+거대 좀비 타이탄|Giant zombie titan|巨大ゾンビタイタン|Titán zombi gigante|巨型僵尸泰坦|Zombie khổng lồ Titan|Titã zumbi gigante
+좀비 왕|Zombie king|ゾンビ王|Rey zombi|僵尸王|Vua zombie|Rei zumbi
+돌연변이 거미|Mutant spider|突然変異クモ|Araña mutante|变异蜘蛛|Nhện đột biến|Aranha mutante
+미친 과학자|Mad scientist|マッドサイエンティスト|Científico loco|疯狂科学家|Nhà khoa học điên|Cientista louco
+좀비 드래곤|Zombie dragon|ゾンビドラゴン|Dragón zombi|僵尸龙|Rồng zombie|Dragão zumbi
+엔지니어|Engineer|エンジニア|Ingeniero|工程师|Kỹ sư|Engenheiro
+파이로|Pyro|パイロ|Pirómano|火焰兵|Lính phun lửa|Piromaníaco
+저격수|Sniper|スナイパー|Francotirador|狙击手|Xạ thủ bắn tỉa|Atirador de elite
+탱커|Tank|タンク|Tanque|坦克兵|Đỡ đòn|Tanque
+사이보그|Cyborg|サイボーグ|Cíborg|赛博格|Người máy cyborg|Ciborgue
+탄약 채우기|Refill ammo|弾薬補充|Recargar munición|补充弹药|Nạp đạn dự trữ|Repor munição
+방탄복|Body armor|防弾チョッキ|Chaleco antibalas|防弹衣|Áo chống đạn|Colete à prova de balas
+수류탄 ×2|Grenades ×2|手りゅう弾 ×2|Granadas ×2|手榴弹 ×2|Lựu đạn ×2|Granadas ×2
+지뢰 ×3|Mines ×3|地雷 ×3|Minas ×3|地雷 ×3|Mìn ×3|Minas ×3
+용병 봇|Mercenary bot|傭兵ボット|Bot mercenario|雇佣兵机器人|Bot lính đánh thuê|Bot mercenário
+무기 강화|Weapon upgrade|武器強化|Mejora de arma|武器强化|Nâng cấp vũ khí|Melhoria de arma
+체력 증강|Health boost|体力アップ|Aumento de vida|生命强化|Tăng máu|Aumento de vida
+더블 탭|Double tap|ダブルタップ|Doble disparo|双连射|Bắn đúp|Tiro duplo
+스피드 콜라|Speed cola|スピードコーラ|Cola veloz|速度可乐|Cola tốc độ|Cola veloz
+흡혈|Life steal|吸血|Robo de vida|吸血|Hút máu|Roubo de vida
+자가 부활|Self revive|自己復活|Autorreanimación|自我复活|Tự hồi sinh|Autorreanimação
+핵폭탄|Nuke|核爆弾|Bomba nuclear|核弹|Bom hạt nhân|Bomba nuclear
+한 방|One hit|一撃|Un golpe|一击必杀|Một phát|Um golpe
+더블 코인|Double coins|コイン2倍|Monedas dobles|双倍金币|Nhân đôi xu|Moedas em dobro
+탄약 가득|Max ammo|弾薬満タン|Munición a tope|弹药全满|Đầy đạn|Munição cheia
+불꽃 탄환|Fire bullets|炎の弾丸|Balas de fuego|火焰子弹|Đạn lửa|Balas de fogo
+체력 회복|Heal|体力回復|Curación|恢复生命|Hồi máu|Recuperar vida
+날카로운 총알|Sharp bullets|鋭い弾|Balas afiladas|锋利子弹|Đạn sắc|Balas afiadas
+급소 찌르기|Weak point strike|急所突き|Golpe al punto débil|直击要害|Đánh điểm yếu|Golpe no ponto fraco
+든든한 출발|Solid start|頼もしいスタート|Buen comienzo|稳健开局|Khởi đầu vững chắc|Bom começo
+손놀림|Quick hands|手さばき|Manos ágiles|手速|Nhanh tay|Mãos ágeis
+수류탄 가방|Grenade bag|手りゅう弾バッグ|Bolsa de granadas|手榴弹包|Túi lựu đạn|Bolsa de granadas
+좀비 처치|Zombie kills|ゾンビ撃破|Zombis eliminados|消灭僵尸|Diệt zombie|Zumbis abatidos
+보스 처치|Boss kills|ボス撃破|Jefes eliminados|击败首领|Hạ trùm|Chefes abatidos
+치명타|Critical hits|クリティカル|Golpes críticos|暴击|Đòn chí mạng|Golpes críticos
+수류탄으로 처치|Grenade kills|手りゅう弾で撃破|Bajas con granada|手榴弹击杀|Hạ bằng lựu đạn|Abates com granada
+근접 무기로 처치|Melee kills|近接武器で撃破|Bajas cuerpo a cuerpo|近战击杀|Hạ bằng vũ khí cận chiến|Abates corpo a corpo
+파워업 줍기|Pick up power-ups|パワーアップ取得|Recoger potenciadores|拾取强化道具|Nhặt vật phẩm tăng lực|Pegar bônus
+동전 모으기|Collect coins|コイン集め|Juntar monedas|收集金币|Gom xu|Juntar moedas
+좀비 사냥꾼|Zombie hunter|ゾンビハンター|Cazador de zombis|僵尸猎人|Thợ săn zombie|Caçador de zumbis
+좀비 학살자|Zombie slayer|ゾンビスレイヤー|Exterminador de zombis|僵尸屠夫|Kẻ diệt zombie|Exterminador de zumbis
+전설의 생존자|Legendary survivor|伝説の生存者|Superviviente legendario|传奇幸存者|Người sống sót huyền thoại|Sobrevivente lendário
+불멸|Immortal|不滅|Inmortal|不朽|Bất tử|Imortal
+보스 킬러|Boss killer|ボスキラー|Matajefes|首领杀手|Sát thủ trùm|Matador de chefes
+보스 헌터|Boss hunter|ボスハンター|Cazajefes|首领猎人|Thợ săn trùm|Caçador de chefes
+세계 여행|World tour|世界旅行|Vuelta al mundo|环游世界|Du lịch thế giới|Volta ao mundo
+무기 수집가|Weapon collector|武器コレクター|Coleccionista de armas|武器收藏家|Nhà sưu tầm vũ khí|Colecionador de armas
+단골 생존자|Regular survivor|常連の生存者|Superviviente habitual|常客幸存者|Người sống sót quen mặt|Sobrevivente assíduo
+아레나의 주인|Master of the arena|アリーナの主|Dueño de la arena|竞技场之主|Chủ đấu trường|Dono da arena
+정밀 사격|Precision shooting|精密射撃|Tiro de precisión|精准射击|Bắn chính xác|Tiro de precisão
+급소의 달인|Weak point master|急所の達人|Maestro del punto débil|要害大师|Bậc thầy điểm yếu|Mestre do ponto fraco
+동전 부자|Coin rich|コイン長者|Rico en monedas|金币富翁|Phú ông xu|Rico em moedas
+동전 재벌|Coin tycoon|コイン大富豪|Magnate de monedas|金币大亨|Đại gia xu|Magnata das moedas
+굴하지 않는다|Never give up|くじけない|Sin rendirse|永不屈服|Không khuất phục|Nunca desistir
+좀비 연구가|Zombie researcher|ゾンビ研究家|Investigador de zombis|僵尸研究员|Nhà nghiên cứu zombie|Pesquisador de zumbis
+좀비 박사|Zombie doctor|ゾンビ博士|Doctor en zombis|僵尸博士|Tiến sĩ zombie|Doutor em zumbis
+마일스톤|Milestones|マイルストーン|Hitos|里程碑|Cột mốc|Marcos
+전직 마스터|Class master|ジョブマスター|Maestro de clases|转职大师|Bậc thầy chuyển nghề|Mestre das classes
+강화 중독|Upgrade addict|強化中毒|Adicto a las mejoras|强化成瘾|Nghiện nâng cấp|Viciado em melhorias
+철벽 강화|Ironclad upgrade|鉄壁強化|Mejora blindada|铁壁强化|Nâng cấp thành đồng|Melhoria blindada
+숙련자|Expert|熟練者|Experto|熟练者|Người thành thạo|Especialista
+무기 박물관|Weapon museum|武器博物館|Museo de armas|武器博物馆|Bảo tàng vũ khí|Museu de armas
+💎 보석 100개|💎 100 gems|💎 宝石100個|💎 100 gemas|💎 100颗宝石|💎 100 đá quý|💎 100 gemas
+💎 보석 600개|💎 600 gems|💎 宝石600個|💎 600 gemas|💎 600颗宝石|💎 600 đá quý|💎 600 gemas
+😇 부활 토큰|😇 Revive token|😇 復活トークン|😇 Ficha de resurrección|😇 复活代币|😇 Thẻ hồi sinh|😇 Ficha de reviver
+💎 보석 2배|💎 Double gems|💎 宝石2倍|💎 Gemas dobles|💎 宝石翻倍|💎 Nhân đôi đá quý|💎 Gemas em dobro
+❤️ 체력 증강으로 시작|❤️ Start with health boost|❤️ 体力アップで開始|❤️ Empezar con más vida|❤️ 开局生命强化|❤️ Bắt đầu với tăng máu|❤️ Começar com mais vida
+🤖 용병 봇과 시작|🤖 Start with a mercenary bot|🤖 傭兵ボットと開始|🤖 Empezar con bot mercenario|🤖 开局带雇佣兵机器人|🤖 Bắt đầu cùng bot|🤖 Começar com bot mercenário
+🛸 레이건|🛸 Ray gun|🛸 レイガン|🛸 Pistola de rayos|🛸 射线枪|🛸 Súng tia|🛸 Arma de raios
+👑 황금 미니건|👑 Golden minigun|👑 黄金ミニガン|👑 Minigun dorada|👑 黄金机枪|👑 Súng máy vàng|👑 Minigun dourada
+🐲 황금 드래곤 펫|🐲 Golden dragon pet|🐲 黄金ドラゴンのペット|🐲 Mascota dragón dorado|🐲 黄金龙宠物|🐲 Thú cưng rồng vàng|🐲 Pet dragão dourado
+🤖 사이보그|🤖 Cyborg|🤖 サイボーグ|🤖 Cíborg|🤖 赛博格|🤖 Cyborg|🤖 Ciborgue
+화염 폭풍|Firestorm|炎の嵐|Tormenta de fuego|火焰风暴|Bão lửa|Tempestade de fogo
+걸어다니는 요새|Walking fortress|歩く要塞|Fortaleza andante|移动堡垒|Pháo đài di động|Fortaleza ambulante
+무한 탄막|Endless barrage|無限弾幕|Lluvia de balas|无限弹幕|Mưa đạn vô tận|Barragem infinita
+고물 재벌|Scrap tycoon|ジャンク大富豪|Magnate de la chatarra|废品大亨|Đại gia phế liệu|Magnata da sucata
+수류탄|Grenade|手りゅう弾|Granada|手榴弹|Lựu đạn|Granada
+냉동탄|Freeze grenade|冷凍弾|Granada congelante|冷冻弹|Lựu đạn băng|Granada congelante
+전기 폭탄|Electric bomb|電気爆弾|Bomba eléctrica|电击炸弹|Bom điện|Bomba elétrica
+총열|Barrel|銃身|Cañón|枪管|Nòng súng|Cano
+탄창|Magazine|弾倉|Cargador|弹匣|Băng đạn|Carregador
+조준기|Sight|照準器|Mira|瞄准镜|Ống ngắm|Mira
+특수 처리|Special treatment|特殊加工|Tratamiento especial|特殊处理|Xử lý đặc biệt|Tratamento especial
+손잡이|Grip|グリップ|Empuñadura|握把|Tay cầm|Empunhadura
+의무실|Infirmary|医務室|Enfermería|医务室|Phòng y tế|Enfermaria
+대장간|Forge|鍛冶屋|Herrería|铁匠铺|Lò rèn|Ferraria
+고물상|Junk shop|ジャンク屋|Chatarrería|废品站|Tiệm phế liệu|Ferro-velho
+무전실|Radio room|無線室|Sala de radio|无线电室|Phòng vô tuyến|Sala de rádio
+연구실|Lab|研究室|Laboratorio|研究室|Phòng nghiên cứu|Laboratório
+근처 마트|Nearby mart|近くのスーパー|Súper cercano|附近超市|Siêu thị gần đây|Mercado próximo
+버려진 창고|Abandoned warehouse|廃倉庫|Almacén abandonado|废弃仓库|Kho bỏ hoang|Armazém abandonado
+폐병원|Abandoned hospital|廃病院|Hospital abandonado|废弃医院|Bệnh viện hoang|Hospital abandonado
+먼 요새|Distant fortress|遠くの要塞|Fortaleza lejana|远方要塞|Pháo đài xa|Fortaleza distante
+거점 사수|Hold the base|拠点防衛|Defender la base|坚守据点|Giữ cứ điểm|Defender a base
+부품 회수|Recover parts|部品回収|Recuperar piezas|回收零件|Thu hồi linh kiện|Recuperar peças
+생존자 구출|Rescue survivors|生存者救出|Rescatar supervivientes|营救幸存者|Cứu người sống sót|Resgatar sobreviventes
+현상 좀비|Bounty zombie|賞金首ゾンビ|Zombi con recompensa|悬赏僵尸|Zombie truy nã|Zumbi procurado
+폭주|Rampage|暴走|Frenesí|暴走|Cuồng nộ|Fúria
+치료대|Healing station|治療台|Puesto de curación|治疗台|Trạm hồi máu|Posto de cura
+탄약대|Ammo station|弾薬台|Puesto de munición|弹药台|Trạm đạn|Posto de munição
+전기 발전기|Power generator|発電機|Generador eléctrico|发电机|Máy phát điện|Gerador elétrico
+경보 사이렌|Alarm siren|警報サイレン|Sirena de alarma|警报器|Còi báo động|Sirene de alarme
+1장 · 불 꺼진 도시|Ch. 1 · The darkened city|1章 · 灯の消えた街|Cap. 1 · La ciudad apagada|第1章 · 熄灯的城市|Chương 1 · Thành phố tắt đèn|Cap. 1 · A cidade apagada
+2장 · 기지 탈환|Ch. 2 · Retake the base|2章 · 基地奪還|Cap. 2 · Recuperar la base|第2章 · 夺回基地|Chương 2 · Giành lại căn cứ|Cap. 2 · Retomar a base
+3장 · 묘지의 속삭임|Ch. 3 · Whispers of the graveyard|3章 · 墓地のささやき|Cap. 3 · Susurros del cementerio|第3章 · 墓地低语|Chương 3 · Lời thì thầm nghĩa địa|Cap. 3 · Sussurros do cemitério
+4장 · 쇼핑몰 대피|Ch. 4 · Mall evacuation|4章 · モール避難|Cap. 4 · Evacuación del centro comercial|第4章 · 商场撤离|Chương 4 · Sơ tán trung tâm mua sắm|Cap. 4 · Evacuação do shopping
+5장 · 근원지|Ch. 5 · The source|5章 · 発生源|Cap. 5 · El origen|第5章 · 源头|Chương 5 · Nguồn gốc|Cap. 5 · A origem
+나사못|Screws|ねじ|Tornillos|螺丝钉|Đinh vít|Parafusos
+찌릿 끈끈이|Zappy goo|ビリビリ粘着剤|Pegamento eléctrico|电击黏胶|Keo dính giật điện|Cola elétrica
+통통 압정|Bouncy tacks|はねる画びょう|Chinchetas saltarinas|弹跳图钉|Đinh ghim nảy|Tachinhas saltitantes
+거품 폭풍|Bubble storm|泡の嵐|Tormenta de burbujas|泡泡风暴|Bão bong bóng|Tempestade de bolhas
+보리 아주머니|Auntie Bori|ボリおばさん|Señora Bori|宝利阿姨|Cô Bori|Tia Bori
+뚝딱 박사|Dr. Tinker|トンカン博士|Doctor Manitas|叮当博士|Tiến sĩ Khéo Tay|Dr. Faz-Tudo
+날쌘 소미|Swift Somi|すばやいソミ|Somi la veloz|敏捷的素美|Somi nhanh nhẹn|Somi veloz
+하늘 간호사|Nurse Haneul|ハヌル看護師|Enfermera Haneul|天空护士|Y tá Haneul|Enfermeira Haneul
+꼬마 두리|Little Duri|ちびドゥリ|Pequeño Duri|小豆利|Bé Duri|Pequeno Duri
+움직여 보기|Try moving|動いてみる|Prueba a moverte|试着移动|Thử di chuyển|Experimente se mover
+좀비 5마리 잡기|Defeat 5 zombies|ゾンビを5体倒す|Derrota 5 zombis|消灭5只僵尸|Hạ 5 zombie|Derrote 5 zumbis
+1웨이브 끝내기|Finish wave 1|ウェーブ1をクリア|Termina la oleada 1|完成第1波|Xong đợt 1|Conclua a onda 1
+상점에서 하나 사기|Buy one item in the shop|ショップで1つ買う|Compra un objeto|在商店买一件|Mua một món ở cửa hàng|Compre um item na loja
+현상금 고르기|Pick a bounty|賞金首を選ぶ|Elige una recompensa|选择悬赏|Chọn tiền thưởng|Escolha uma recompensa
+원소 각인하기|Imbue an element|属性を刻む|Graba un elemento|刻印元素|Khắc nguyên tố|Grave um elemento`);
 })();
