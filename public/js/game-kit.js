@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const page = (location.pathname.split('/').pop() || '').replace(/\.html$/, '');
-  const DEF = { size: 1, lift: 0, left: 0, sens: 1, smooth: 1, fps: 0, auto: 1, fx: 1, weather: 1, day: 1, music: .25, sfx: .5 };
+  const DEF = { size: 1, lift: 0, left: 0, sens: 1, smooth: 1, fps: 0, auto: 1, fx: 1, weather: 1, day: 1, music: .25, sfx: .5, q: 1, data: 0 };
   let S = Object.assign({}, DEF);
   try { Object.assign(S, JSON.parse(localStorage.getItem('fl_kit') || '{}')); } catch (e) { /* 기본값 */ }
   const save = () => { try { localStorage.setItem('fl_kit', JSON.stringify(S)); } catch (e) { /* 저장 불가 */ } apply(); };
@@ -103,7 +103,9 @@
     row('왼손잡이', 'left', onoff);
     row('화면 돌리기 감도', 'sens', [[.6, '느리게'], [1, '보통'], [1.6, '빠르게']]);
     row('부드러운 카메라', 'smooth', onoff);
+    row('그래픽 품질', 'q', [[0, '낮음'], [1, '보통'], [2, '높음']]);
     row('자동 화질', 'auto', onoff);
+    row('데이터 절약', 'data', onoff);
     row('화면 효과', 'fx', onoff);
     row('계절 날씨', 'weather', onoff);
     row('낮·밤 변화', 'day', onoff);
@@ -126,7 +128,9 @@
     };
     const again = el('button', big + '#334155', '🔄 게임 다시 불러오기'); again.type = 'button'; again.onclick = () => location.reload();
     const x = el('button', big + '#2b3558', '닫기'); x.type = 'button'; x.onclick = () => back.remove();
-    card.append(sr, text, send, again, x); back.appendChild(card);
+    const eco = el('button', big + '#0f766e', '🔋 절전 모드 켜기'); eco.type = 'button';
+    eco.onclick = () => { Object.assign(S, { q: 0, fx: 0, weather: 0, day: 0, music: 0 }); save(); back.remove(); note('🔋 절전 모드를 켰어요'); };
+    card.append(eco, sr, text, send, again, x); back.appendChild(card);
     back.onclick = e => { if (e.target === back) back.remove(); };
     document.body.appendChild(back);
   }
@@ -250,6 +254,11 @@
         if (S.auto && slow >= 3 && renderer.getPixelRatio() > .75) { renderer.setPixelRatio(Math.max(.75, renderer.getPixelRatio() - .25)); slow = 0; window.__flLowered = true; }
       }
       if (!kit) kit = build();
+      if (renderer.__flQ !== S.q) {   // 그래픽 품질 3단계
+        if (renderer.__flBase === undefined) renderer.__flBase = renderer.getPixelRatio();
+        renderer.__flQ = S.q;
+        renderer.setPixelRatio(S.q === 0 ? Math.min(.75, renderer.__flBase) : S.q === 2 ? Math.min(2, devicePixelRatio || 1) : renderer.__flBase);
+      }
       if (now - worldScan > 6000) { worldScan = now; world(scene); tracked.forEach((v, o) => { if (!o.parent) tracked.delete(o); }); }
       saved = { lights: [], squash: [], cam: null };
       // 부드러운 카메라 (조준 게임은 제외)
@@ -333,6 +342,7 @@
         if (!busy) { gear.style.left = gear.style.right = 'auto'; gear.style[side] = '6px'; gear.style.top = top + '%'; return; }
       }
     };
+    if (!flat.includes(page)) try { if (!localStorage.getItem('fl_first_game')) { localStorage.setItem('fl_first_game', '1'); setTimeout(() => note('🏅 첫 게임 도전 배지를 받았어요!', 3000), 4000); } } catch (e) { /* 저장 불가 */ }
     apply(); setInterval(() => { mirror(); place(); }, 1500);
     if (innerHeight > innerWidth * 1.3 && !flat.includes(page)) note('📱 가로로 돌리면 더 넓게 볼 수 있어요', 3500);
   }

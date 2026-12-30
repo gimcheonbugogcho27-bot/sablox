@@ -26,6 +26,7 @@
   <div id="top">
     <button id="exit">← 나가기</button>
     <button id="undo">↶ 되돌리기</button><button id="redo">↷ 다시</button>
+    <button id="copy">📋 복사</button><button id="paste" disabled>📌 붙여넣기</button>
     <button id="world">🌍 맵 설정</button>
     <span style="flex:1"></span>
     <button id="test-go">▶ 테스트</button>
@@ -43,7 +44,7 @@
 </div>
 <div id="test"><button id="test-x">✕ 테스트 끝내기</button></div>
 <script src="/js/i18n.js?v=30"></script><script src="/js/i18n-world.js?v=1"></script><script src="/js/i18n-items.js?v=1"></script><script src="/js/i18n-gameitems.js?v=3"></script><script src="/js/i18n-play.js?v=3"></script><script src="/js/game-guard.js?v=2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="/js/photo-bg.js?v=2"></script><script src="/js/scenery.js?v=3"></script><script src="/js/game-kit.js?v=4"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="/js/photo-bg.js?v=3"></script><script src="/js/scenery.js?v=3"></script><script src="/js/game-kit.js?v=5"></script>
 <script src="/games/studio3d.js?v=3"></script>
 <script>
 (function () {
@@ -57,6 +58,7 @@
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .5, 500), ray = new THREE.Raycaster();
   let map = S.empty(), meta = { id: null, title: '', desc: '' }, objs = [], ground = null, grid = null, box = null;
+  let cleared = '', clip = null;
   let tool = 'place', kind = 'block', shape = 'box', sel = -1, snap = 1, undo = [], redo = [], dirty = true;
   const view = { x: 0, y: 0, z: 0, yaw: .6, pitch: .8, dist: 40 };
 
@@ -164,6 +166,11 @@
     on('del', () => change(() => { map.parts.splice(sel, 1); sel = -1; }));
   }
 
+  function copyPart() { if (sel < 0 || !map.parts[sel] || map.parts[sel].k === 'spawn') return hint('복사할 조각을 먼저 골라요.'); clip = clone(map.parts[sel]); $('paste').disabled = false; hint('📋 복사했어요. 붙여넣기를 눌러요.'); }
+  function pastePart() {
+    if (!clip || map.parts.length >= S.MAX) return;
+    change(() => { const q = clone(clip); q.x += q.w; clampP(q); map.parts.push(q); clip = clone(q); sel = map.parts.length - 1; });
+  }
   function modal(html) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div>' + html + '</div>'; document.body.appendChild(m); return m; }
   $('world').onclick = () => {
     const o = (id, list, cur) => '<select id="' + id + '">' + list.map((n, i) => { const named = id === 'w-goal' || id === 'w-mode', v = named ? n[0] : i, t = named ? n[1] : n[0]; return '<option value="' + v + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select>';
@@ -172,6 +179,7 @@
   };
   $('pub').onclick = () => {
     const bad = S.check(map); if (bad) return hint(bad);
+    if (map.goal !== 'free' && cleared !== JSON.stringify(map)) return hint('▶ 테스트에서 끝까지 성공해야 올릴 수 있어요.');
     const m = modal('<b>🚀 게임 올리기</b><label>게임 이름<input id="p-t" maxlength="24" style="width:100%" value="' + esc(meta.title) + '"></label><label>게임 설명<textarea id="p-d" maxlength="200" rows="4" style="width:100%">' + esc(meta.desc) + '</textarea></label><small>관리자(선생님)가 검토한 뒤 게임 목록에 공개돼요.</small><p id="p-m" style="margin:0;color:#fca5a5"></p><div class="row"><button id="p-ok" class="go">올리기</button><button id="p-no">취소</button></div>');
     m.querySelector('#p-no').onclick = () => m.remove();
     m.querySelector('#p-ok').onclick = () => {
@@ -192,12 +200,12 @@
 
   addEventListener('message', e => {
     const d = e.data || {};
-    if (tf && e.source === tf.contentWindow) { if (d.type === 'sablox-exit') return stopTest(); if (d.type === 'sg-ready') { tf.contentWindow.postMessage({ type: 'sg-load', data: map, title: meta.title || '테스트' }, '*'); tf.focus(); } return; }
+    if (tf && e.source === tf.contentWindow) { if (d.type === 'sablox-exit') return stopTest(); if (d.type === 'sg-clear') { cleared = JSON.stringify(map); return; } if (d.type === 'sg-ready') { tf.contentWindow.postMessage({ type: 'sg-load', data: map, title: meta.title || '테스트' }, '*'); tf.focus(); } return; }
     if (e.source !== parent) return;
     if (d.type === 'sg-edit') {
       if (d.draft) { try { const s = JSON.parse(localStorage.getItem(DRAFT)); if (s && s.map) { map = s.map; meta = s.meta || meta; } } catch (x) { /* 새로 시작 */ } }
       else { map = d.data ? clone(d.data) : S.TEMPLATES[d.template || 0][2](); meta = { id: d.id || null, title: d.title || '', desc: d.desc || '' }; }
-      undo = []; redo = []; sel = -1; view.dist = cam.aspect < 1 ? 58 : 40; rebuild(); paintPanel(); save();
+      cleared = d.id ? JSON.stringify(map) : ''; undo = []; redo = []; sel = -1; view.dist = cam.aspect < 1 ? 58 : 40; rebuild(); paintPanel(); save();
     }
     if (d.type === 'sg-published') {
       const m = document.querySelector('.modal'); if (!m) return;
@@ -214,6 +222,7 @@
     P.innerHTML = '';
     items.forEach(([k, s, label]) => { const b = document.createElement('button'); b.textContent = label; b.dataset.part = k + ':' + s; if (k === kind && s === shape) b.className = 'on'; b.onclick = () => { kind = k; shape = s; palette(); }; P.appendChild(b); });
   }
+  $('copy').onclick = copyPart; $('paste').onclick = pastePart;
   $('undo').onclick = () => back(undo, redo); $('redo').onclick = () => back(redo, undo);
   $('snap').onclick = () => { snap = snap === 1 ? .5 : 1; $('snap').textContent = '눈금 ' + snap; };
   $('up').onclick = () => { view.y = Math.min(50, view.y + 3); dirty = true; }; $('down').onclick = () => { view.y = Math.max(-5, view.y - 3); dirty = true; };
@@ -242,6 +251,8 @@
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return back(undo, redo); }
     if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); return back(redo, undo); }
+    if ((e.ctrlKey || e.metaKey) && k === 'c' && sel >= 0) return copyPart();
+    if ((e.ctrlKey || e.metaKey) && k === 'v') { e.preventDefault(); return pastePart(); }
     if (k === 'delete' && sel >= 0) change(() => { map.parts.splice(sel, 1); sel = -1; });
     const step = { w: [0, 30], s: [0, -30], a: [30, 0], d: [-30, 0] }[k]; if (step) pan(step[0], step[1]);
   });
@@ -256,7 +267,7 @@
     renderer.render(scene, cam);
   })();
   /* 시험용: 지금 맵과 화면 좌표 */
-  window.__editor = { get map() { return map; }, screenOf(x, y, z) { cam.updateMatrixWorld(); const v = new THREE.Vector3(x, y, z).project(cam), r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+  window.__editor = { markCleared() { cleared = JSON.stringify(map); }, get map() { return map; }, screenOf(x, y, z) { cam.updateMatrixWorld(); const v = new THREE.Vector3(x, y, z).project(cam), r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
   size(); rebuild(); palette(); hint();
   post({ type: 'sg-editor-ready' });
 })();

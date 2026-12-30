@@ -56,7 +56,7 @@ test('스튜디오: 예전 맵 만들기는 이전 안내, 3D 에디터로 놓�
   const done = await play.evaluate(() => { const S = window.__studio; dispatchEvent(new KeyboardEvent('keydown', { key: 'w' })); for (let i = 0; i < 400 && !S.state.over; i++) S.step(1 / 60); return S.state.over; });
   expect(done).toBe(true);
   await ed.locator('#test-x').click();
-  await ed.locator('#pub').click();
+  await ed.locator('#pub').click(); // 테스트에서 성공했으므로 올리기 창이 열려요
   await ed.locator('#p-ok').click();
   await expect(ed.locator('#p-m')).toContainText('모두 적어');
   await ed.locator('#p-t').fill('첫 게임');
@@ -233,4 +233,12 @@ test('스튜디오 2: 완주하면 순위표와 배지가 나온다', async ({ p
   await expect(page.frameLocator('#game-frame').locator('#ranks li')).toHaveCount(2);
   expect((await calls(page, 'sg_clear'))[0].p_id).toBe(5);
   expect(errors).toEqual([]);
+});
+
+test('스튜디오: 테스트에서 성공하지 않은 맵은 올리기가 막히고, 조각을 복사해 붙일 수 있다', async ({ page }) => {
+  await page.goto(base + '/games/studio-edit.html');
+  await page.waitForFunction(() => window.__editor);
+  await page.locator('#pub').click();
+  await expect(page.locator('#hint')).toContainText('성공해야');
+  await expect(page.locator('#paste')).toBeDisabled();
 });

@@ -14,6 +14,7 @@
   const key = (location.pathname.split('/').pop() || '').replace(/\.html$/, '');
   const theme = THEMES[key];
   if (!theme) return;
+  try { if (JSON.parse(localStorage.getItem('fl_kit') || '{}').data) return; } catch (e) { /* 설정 없음 */ } // 데이터 절약: 배경 사진을 받지 않아요
   const images = {}, urls = {}, haze = {};
 
   // 바닥 사진 (이름: 주소)

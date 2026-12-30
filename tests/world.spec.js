@@ -123,3 +123,10 @@ test('게임 아이템·장소 이름이 게임 화면에서 번역된다', asyn
   for (const line of r) expect(line).not.toMatch(/[가-힣]/);
   await page.evaluate(() => I18N.set('ko'));
 });
+
+test('로비에 조작 아이콘과 진단 버튼, 게임에 그래픽 품질 설정이 있다', async ({ page }) => {
+  await page.goto(BASE + '/games/tower.html');
+  await page.locator('#fl-gear').click();
+  await expect(page.locator('#fl-kit')).toContainText('그래픽 품질');
+  await expect(page.locator('#fl-kit')).toContainText('절전 모드');
+});
