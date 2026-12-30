@@ -365,20 +365,19 @@ test('심사 대비: 게임 메뉴에서 게임을 신고할 수 있고 신고 �
   expect(errors).toEqual([]);
 });
 
-for (const [name, ua, open1, get] of [
-  ['안드로이드', 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Safari/537.36', /^intent:\/\/play\?game=\w+#Intent;scheme=floxland;package=com\.fluxland;/, /play\.google\.com/],
-  ['윈도우', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36', /^floxland:\/\/play\?game=\w+$/, /FloxLand-Play-Setup\.exe$/],
+for (const [name, ua] of [
+  ['안드로이드', 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Safari/537.36'],
+  ['윈도우', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36'],
 ]) {
   test.describe('웹 ' + name, () => {
     test.use({ userAgent: ua });
-    test('둘러보기는 되고, 플레이는 앱 안내가 뜬다', async ({ page }) => {
+    test('웹에서도 앱 안내 없이 게임이 바로 열린다', async ({ page }) => {
       await page.addInitScript(() => { window.FL_IS_APP = false; });
       const errors = await open(page, false);
       await page.evaluate(() => window.SABLOX_CORE.launchKey(window.SABLOX_CORE.games()[0].key));
       await page.locator('#gd-play').click();
-      await expect(page.locator('#fl-open')).toHaveAttribute('href', open1);
-      await expect(page.locator('#fl-get')).toHaveAttribute('href', get);
-      expect(await page.locator('#game-frame').getAttribute('src') || '').not.toContain('/games/');
+      await expect.poll(() => page.locator('#game-frame').getAttribute('src')).toContain('/games/');
+      await expect(page.locator('#fl-gate')).toHaveCount(0);
       expect(errors).toEqual([]);
     });
   });
