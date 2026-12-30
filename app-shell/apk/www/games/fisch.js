@@ -356,7 +356,7 @@ cv.addEventListener('pointerdown',e=>{
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
 });
 cv.addEventListener('pointermove',e=>{
-  if(e.pointerId===joy.id){const dx=e.clientX-joy.sx,dy=e.clientY-joy.sy,l=Math.hypot(dx,dy),m=Math.min(l,55),k=l>0?m/l:0;joy.dx=dx*k/55;joy.dy=dy*k/55;$('joy').firstElementChild.style.transform=`translate(${dx*k}px,${dy*k}px)`}
+  if(e.pointerId===joy.id){const dx=e.clientX-joy.sx,dy=e.clientY-joy.sy,l=Math.hypot(dx,dy),m=Math.min(l,55),k=l>0?m/l:0;joy.dx=dx*k/55;joy.dy=dy*k/55;if(window.FL_JOY)FL_JOY(joy,'dx','dy');$('joy').firstElementChild.style.transform=`translate(${dx*k}px,${dy*k}px)`}
   else if(e.pointerId===look.id){cam.yaw-=(e.clientX-look.x)*.006*(window.FL_SENS||1);cam.pitch=clamp(cam.pitch+(e.clientY-look.y)*.005,.08,1.2);look.x=e.clientX;look.y=e.clientY}
 });
 const endPtr=e=>{
@@ -6430,7 +6430,7 @@ function nvHurt(dmg) {
   if (!nvb || nvb.phase !== 'fight') return;
   const st = nvStats();
   nvb.hp -= dmg * (1 - st.plate);
-  nvb.hurt = .35;
+  nvb.hurt = .35; if (window.FL_HIT) FL_HIT();
   sfx(100, .18, 'square');
   if (nvb.hp <= 0) nvEnd(false);
 }

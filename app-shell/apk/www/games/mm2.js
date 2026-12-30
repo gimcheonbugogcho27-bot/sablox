@@ -7099,7 +7099,7 @@ function nwFoeRemove(f) {
 function nwHurtMe(n) {
   if (!NW.on || n <= 0 || NW.hurtT > 0) return;
   NW.hp -= n * (1 - 0.1 * nwCard('guard'));
-  NW.hurtT = 0.35;
+  NW.hurtT = 0.35; if (window.FL_HIT) FL_HIT();
   NW.lowest = Math.min(NW.lowest, Math.max(0, NW.hp) / NW.maxHp);
   camShake(0.3, 0.2);
   emit(me.x, 1.3, me.z, 0xef4444, 8, 4, 0.4);

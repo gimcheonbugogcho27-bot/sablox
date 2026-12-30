@@ -4872,7 +4872,7 @@ cv.addEventListener('touchmove', e => {
     let dx = (t.clientX - j.sx) / 50, dy = (t.clientY - j.sy) / 50;
     const l = Math.hypot(dx, dy);
     if (l > 1) { dx /= l; dy /= l; }
-    j.dx = dx; j.dy = dy;
+    j.dx = dx; j.dy = dy; if (j === joy && window.FL_JOY) FL_JOY(joy, 'dx', 'dy');
     $(j === joy ? 'joy' : 'aimJoy').firstElementChild.style.transform = `translate(${dx * 38}px,${dy * 38}px)`;
   }
   if (camT.size === 2) {

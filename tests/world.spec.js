@@ -88,3 +88,12 @@ test('게임 설정: 버튼 크기·효과 설정이 저장되고, 3D 연출이 
   await expect.poll(() => page.evaluate(() => !!window.__flKit), { timeout: 20000 }).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('게임 도구: 조이스틱 데드존과 피격 반짝임', async ({ page }) => {
+  await page.goto(BASE + '/games/egg.html');
+  await page.waitForFunction(() => window.FL_JOY && window.FL_HIT);
+  const r = await page.evaluate(() => { FL_HIT(); return [FL_JOY({ x: .05, y: .05 }, 'x', 'y'), FL_JOY({ x: 1, y: 0 }, 'x', 'y'), !!document.getElementById('fl-hit')]; });
+  expect(r[0]).toEqual({ x: 0, y: 0 });
+  expect(r[1].x).toBeCloseTo(1);
+  expect(r[2]).toBe(true);
+});

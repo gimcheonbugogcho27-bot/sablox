@@ -2899,7 +2899,7 @@ function hurt(n, msg, lethalType) {
   if (lethalType && useCrucifix()) return;
   if (!lethalType && P.shield > 0) { P.shield--; emitFlash('#60a5fa'); SBX.toast('🛡️ 방패가 피해를 막았어요!', '#93c5fd'); refreshHud(); return; }
   n = Math.ceil(n * diff().dmg * (P.mods.sprint ? 1.25 : 1) * (1 - 0.15 * perkLv('thick')));
-  P.hurtRoom++; P.sinceHurt = 0;
+  P.hurtRoom++; P.sinceHurt = 0; if (window.FL_HIT) FL_HIT();
   P.hp = Math.max(0, P.hp - n);
   Snd.hurt();
   emitFlash('#ff0000');

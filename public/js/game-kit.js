@@ -131,6 +131,20 @@
     document.body.appendChild(back);
   }
 
+  /* ---------- 조이스틱 데드존 · 피격 반짝임 ---------- */
+  // 살짝 닿은 건 무시하고, 끝까지 안 밀어도 최고 속도가 나게
+  window.FL_JOY = (o, a, b) => {
+    const l = Math.hypot(o[a], o[b]), k = l < .12 ? 0 : Math.min(1, (l - .12) / .8) / l;
+    o[a] *= k; o[b] *= k; return o;
+  };
+  let flash = null, flashT = 0;
+  window.FL_HIT = () => {
+    if (!S.fx || !document.body) return;
+    if (!flash) flash = el('div', 'position:fixed;inset:0;z-index:2147480000;pointer-events:none;transition:opacity .2s;background:radial-gradient(ellipse at center,rgba(255,40,40,0) 45%,rgba(255,40,40,.55) 100%)');
+    flash.id = 'fl-hit'; flash.style.opacity = 1; document.body.appendChild(flash);
+    clearTimeout(flashT); flashT = setTimeout(() => { flash.style.opacity = 0; }, 120);
+  };
+
   /* ---------- 게임패드 → 키보드 ---------- */
   const KEYS = { up: ['w', 'KeyW'], down: ['s', 'KeyS'], left: ['a', 'KeyA'], right: ['d', 'KeyD'], a: [' ', 'Space'], b: ['Shift', 'ShiftLeft'], x: ['e', 'KeyE'], y: ['f', 'KeyF'] };
   const held = {};

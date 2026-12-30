@@ -352,7 +352,7 @@
     if (!holy && e.absorb > 0) { e.absorb = 0; e.hp = Math.min(100, e.hp + dmg); burst(e.x, e.y + 1, e.z, 0xe879f9, 10); return; }
     if (magic && e.ward > 0) dmg = Math.round(dmg * 0.4);
     if (!holy && e.shield > 0) { const b = Math.min(e.shield, dmg); e.shield -= b; dmg -= b; }
-    e.hp = Math.max(0, e.hp - dmg); if (e === me) shake = 0.25;
+    e.hp = Math.max(0, e.hp - dmg); if (e === me) { shake = 0.25; if (window.FL_HIT) FL_HIT(); }
     if (e.hp <= 0) {
       e.dead = 3; burst(e.x, e.y + 1, e.z, 0x8b5cf6, 16);
       if (e === me) $('make').style.display = 'none';
@@ -651,7 +651,7 @@
   $('start').onclick = () => { if (playing && isHost() && match.ph === 'wait') startMatch(); };
 
   let joyId = null, lookId = null, lookX = 0, lookY = 0;
-  const stick = e => { const r = $('joy').getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joy.x = x; joy.y = y; $('joy').firstChild.style.transform = 'translate(' + x * 90 + '%,' + y * 90 + '%)'; };
+  const stick = e => { const r = $('joy').getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joy.x = x; joy.y = y; if (window.FL_JOY) FL_JOY(joy, 'x', 'y'); $('joy').firstChild.style.transform = 'translate(' + x * 90 + '%,' + y * 90 + '%)'; };
   $('pad').addEventListener('pointerdown', e => {
     e.preventDefault(); const k = e.target.closest('.k');
     if (k) { if (k.dataset.s) use(k.dataset.s); else { held.jump = true; k.dataset.id = e.pointerId; jump(); } return; }
