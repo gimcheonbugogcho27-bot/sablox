@@ -6,7 +6,7 @@
   // [밝을 때, 어두울 때]
   const THEMES = {
     egg: ['meadow', 'night'], feedthrow: ['meadow', 'night'], garden: ['meadow', 'night'], petride: ['meadow', 'night'], poop: ['meadow', 'night'], mapplay: ['meadow', 'night'], tower: ['meadow', 'night'],
-    fisch: ['beach', 'night'], treasure: ['beach', 'night'], forest99: ['forest', 'night'], icetag: ['snow', 'night'], soccer: ['stadium', 'night'],
+    fisch: ['beach', 'night'], treasure: ['beach', 'night'], forest99: ['forest', 'night'], icetag: ['snow', 'night'], soccer: ['stadium', 'night'], skillpvp: ['sunset', 'night'],
     racing: ['city', 'night'], rivals: ['city', 'night'], zombie: ['city', 'night'], speed: ['sky', 'night'], toh: ['sky', 'night'], studio: ['sky', 'night'], 'studio-edit': ['sky', 'night'], speeddraw: ['sunset', 'night'],
     fashion: ['hall', 'hall'], doors: ['night', 'night'], mm2: ['night', 'night'], chess: ['hall', 'hall'], quiz: ['hall', 'hall'], blockblast: ['sunset', 'sunset']
   };

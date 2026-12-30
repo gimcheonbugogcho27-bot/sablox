@@ -64,3 +64,15 @@ test('게임 배경 사진을 받아 브라우저에 저장하고, 다시 열면
   await expect.poll(() => page.evaluate(() => window.__photoBg && window.__photoBg.loaded)).toContain('hall');
   expect(requests).toBe(0);
 });
+
+test('장소에 맞는 나무·바위·집을 두르고, 그 사진도 캐시해 다시 쓴다', async ({ page }) => {
+  let requests = 0;
+  page.on('request', r => { if (r.url().includes('/img/scene/')) requests++; });
+  await page.goto(BASE + '/games/icetag.html', { waitUntil: 'domcontentloaded' });
+  await expect.poll(() => page.evaluate(() => window.__scenery && window.__scenery.objects), { timeout: 20000 }).toBeGreaterThan(3);
+  expect(await page.evaluate(async () => !!(await (await caches.open('bg-v1')).match('/img/scene/rock.jpg?v=2')))).toBe(true);
+  requests = 0;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect.poll(() => page.evaluate(() => window.__scenery && window.__scenery.objects), { timeout: 20000 }).toBeGreaterThan(3);
+  expect(requests).toBe(0);
+});
