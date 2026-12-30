@@ -40,6 +40,7 @@ function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   mainWin = win;
+  win.maximize();
   win.loadURL(deepLink(process.argv) || URL);
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (!url.startsWith(URL)) shell.openExternal(url);
