@@ -6378,7 +6378,7 @@ function btLog(t) {
 const typeMul = (a, d) => (BODIES[a.t].strong.includes(d.t) ? 1.5 : BODIES[d.t].strong.includes(a.t) ? .7 : 1);
 const movesOf = f => [BASIC_MOVE].concat(MOVES[f.t]);
 function hurt(f, n) {
-  f.hp = Math.max(0, Math.round(f.hp - n));
+  f.hp = Math.max(0, Math.round(f.hp - n)); if (window.FL_HIT) FL_HIT();
   if (!f.hp) btLog('💀 ' + f.n + ' 기절!');
 }
 function useMove(att, def, mv) {

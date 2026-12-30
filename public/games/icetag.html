@@ -54,7 +54,7 @@ canvas{display:block;width:100%;height:100%}
   <button id="adm-thaw">🔥 모두 녹이기</button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="/js/photo-bg.js?v=2"></script><script src="/js/scenery.js?v=3"></script><script src="/js/game-kit.js?v=3"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="/js/photo-bg.js?v=2"></script><script src="/js/scenery.js?v=3"></script><script src="/js/game-kit.js?v=4"></script>
 <script src="/js/avatar-items.js?v=12"></script>
 <script src="/games/sbxlib.js?v=4"></script>
 <script>
@@ -793,7 +793,7 @@ canvas{display:block;width:100%;height:100%}
       if (p._fz === undefined) { p._fz = p.fz; p._it = p.it; }
       if (p.fz !== p._fz) {
         p._fz = p.fz;
-        if (p.fz) { sfx('freeze'); burst(p.dispX, p.dispZ, '#bae6fd', 14); p.iceT = 0; if (p === me()) shake = Math.max(shake, 0.6); }
+        if (p.fz) { sfx('freeze'); burst(p.dispX, p.dispZ, '#bae6fd', 14); p.iceT = 0; if (p === me()) { shake = Math.max(shake, 0.6); if (window.FL_HIT) FL_HIT(); } }
         else { sfx('thaw'); burst(p.dispX, p.dispZ, '#fde68a', 12); }
       }
       if (p.it !== p._it) { p._it = p.it; if (p.it) { sfx('it'); burst(p.dispX, p.dispZ, '#f0abfc', 12); if (p === me()) shake = Math.max(shake, 0.3); } }

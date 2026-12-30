@@ -802,7 +802,7 @@ function die(why) {
   if (window.SBXA && SBXA.god) return; // 관리자 무적
   if (P.dead) return;
   P.dead = true; P.deadT = 0; MT.falls++; S.falls++;
-  dieSfx(); shake(.45);
+  dieSfx(); shake(.45); if (window.FL_HIT) FL_HIT();
   puff(P.x, P.y + 1, P.z, why === 'lava' ? '#f97316' : '#ef4444', 14, 5, .35);
   const msg = { kill: '🔴 빨간 블록!', spin: '🌀 회전 막대에 맞았어요!', pend: '🔨 철퇴에 맞았어요!', laser: '🚨 레이저!', crush: '🗜️ 납작해졌어요!', rock: '🪨 바위에 치였어요!', meteor: '☄️ 운석에 맞았어요!', fire: '♨️ 앗 뜨거!', saw: '🪚 톱날에 걸렸어요!', boss: '👹 수호자의 공격!', lava: '🌋 용암!', fall: '💥 떨어졌어요!' }[why];
   $('deathTxt').textContent = msg;

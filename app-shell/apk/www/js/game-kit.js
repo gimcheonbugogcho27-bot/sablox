@@ -267,6 +267,11 @@
         });
         list.forEach(({ o, t, d, far }, i) => {
           if (t.squash > 0) { saved.squash.push([o, o.scale.clone()]); o.scale.y *= 1 - t.squash; o.scale.x *= 1 + t.squash / 2; o.scale.z *= 1 + t.squash / 2; o.updateMatrixWorld(true); t.squash = Math.max(0, t.squash - dt * 1.4); }
+          if (t.squash <= 0) {   // 걸을 때 들썩, 뛸 때 쭉, 서 있을 땐 숨쉬기
+            if (d > .01 && !t.air) { t.phase = (t.phase || 0) + d * 3.2; saved.lights.push([o.position, 'y', o.position.y]); o.position.y += Math.abs(Math.sin(t.phase)) * .08; }
+            else { saved.squash.push([o, o.scale.clone()]); o.scale.y *= t.air ? 1.08 : 1 + Math.sin(now / 420 + i) * .012; }
+            o.updateMatrixWorld(true); window.__flMoved = true;
+          }
           if (d > .01 && !t.air) {
             t.mark += d;
             if (t.mark > 1.1) { t.mark = 0; const m = kit.marks[kit.mi++ % kit.marks.length]; m.position.set(o.position.x, o.position.y + t.foot + .03, o.position.z); m.scale.set(.35, 1, .35); m.visible = surface === 'snow' || surface === 'sand'; if (i < 4 && far < 30) step(far); }
@@ -334,7 +339,18 @@
   addEventListener('offline', () => note('📡 인터넷이 끊겼어요. 다시 연결되면 알려 드릴게요', 5000));
   addEventListener('online', () => note('✅ 다시 연결됐어요'));
   addEventListener('orientationchange', () => setTimeout(() => dispatchEvent(new Event('resize')), 300));
-  if (T && T.WebGLRenderer) addEventListener('webglcontextlost', () => { note('화면이 멈췄어요. ⚙️에서 다시 불러오기를 눌러 주세요', 8000); }, true);
+  let lostBox = null, lostT = 0;
+  addEventListener('webglcontextlost', e => {
+    if (e.target.isConnected === false || e.target.clientWidth < innerWidth * .5 || lostBox) return; // 작은 미리보기 화면은 제외
+    e.preventDefault();
+    lostBox = el('div', 'position:fixed;inset:0;z-index:2147483200;background:rgba(5,8,22,.9);color:#fff;display:grid;place-content:center;justify-items:center;gap:12px;font:700 16px system-ui;text-align:center;padding:20px'); lostBox.id = 'fl-lost';
+    const msg = el('div', '', '화면이 멈췄어요'), b = el('button', 'border:0;border-radius:12px;padding:14px 22px;background:#6d5efc;color:#fff;font:800 16px system-ui', '🔄 다시 불러오기');
+    b.type = 'button'; b.onclick = () => location.reload(); lostBox.append(msg, b); document.body.appendChild(lostBox);
+    // 1분 안에는 한 번만 자동으로 (계속 반복되지 않게)
+    let at = 0; try { at = +sessionStorage.getItem('fl_lost') || 0; } catch (x) { /* 저장 불가 */ }
+    if (Date.now() - at > 60000) { msg.textContent = '화면이 멈췄어요. 잠시 뒤 다시 불러와요'; lostT = setTimeout(() => { try { sessionStorage.setItem('fl_lost', Date.now()); } catch (x) { return; } location.reload(); }, 6000); }
+  }, true);
+  addEventListener('webglcontextrestored', () => { clearTimeout(lostT); if (lostBox) { lostBox.remove(); lostBox = null; } }, true);
   apply();
   if (document.body) start(); else addEventListener('DOMContentLoaded', start);
 })();

@@ -97,3 +97,12 @@ test('게임 도구: 조이스틱 데드존과 피격 반짝임', async ({ page 
   expect(r[1].x).toBeCloseTo(1);
   expect(r[2]).toBe(true);
 });
+
+test('게임 도구: 화면이 멈추면 안내, 돌아오면 닫힘', async ({ page }) => {
+  await page.goto(BASE + '/games/egg.html');
+  await page.waitForFunction(() => window.FL_JOY);
+  await page.evaluate(() => { const c = document.createElement('canvas'); c.id = 'lostc'; c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh'; document.body.appendChild(c); c.dispatchEvent(new Event('webglcontextlost', { cancelable: true })); });
+  await expect(page.locator('#fl-lost')).toContainText('다시 불러오기');
+  await page.evaluate(() => document.getElementById('lostc').dispatchEvent(new Event('webglcontextrestored')));
+  await expect(page.locator('#fl-lost')).toHaveCount(0);
+});
