@@ -7,7 +7,7 @@
     try { Object.defineProperty(window, 'devicePixelRatio', { get: () => 1, configurable: true }); } catch (e) { /* 무시 */ }
     const raf = window.requestAnimationFrame.bind(window); let last = 0;
     window.requestAnimationFrame = function (cb) {
-      return raf(function tick(t) { if (t - last < 30) return raf(tick); last = t; cb(t); });
+      return raf(function tick(t) { if (t !== last && t - last < 30) return raf(tick); last = t; cb(t); });
     };
   }
   const game = (location.pathname.split('/').pop() || '').replace('.html', '') || 'game';

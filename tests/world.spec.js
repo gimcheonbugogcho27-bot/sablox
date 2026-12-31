@@ -106,3 +106,19 @@ test('공통 효과 도구(game-kit)를 뺀 게임은 설정 버튼 없이 오�
   }
   expect(errors).toEqual([]);
 });
+
+test('검은 화면 진단: 3D 상태를 플랫폼 오류 기록으로 보낸다', async ({ page }) => {
+  await page.goto(BASE + '/games/tower.html');
+  await expect.poll(() => page.evaluate(() => window.__diag && window.__diag.msg), { timeout: 25000 }).toMatch(/DIAG fr=\d+ draw=\d+ cv=/);
+});
+
+test('저사양 가벼운 모드에서 화면 갱신 작업이 여럿이어도 게임이 계속 그려진다 (검은 화면 방지)', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sablox_lite', '1'));
+  await page.goto(BASE + '/games/tower.html');
+  const ran = await page.evaluate(() => new Promise(done => {
+    const n = [0, 0, 0];
+    n.forEach((_, i) => { const loop = () => { n[i]++; requestAnimationFrame(loop); }; requestAnimationFrame(loop); });
+    setTimeout(() => done(n), 4000);
+  }));
+  expect(Math.min(...ran)).toBeGreaterThan(3);
+});
