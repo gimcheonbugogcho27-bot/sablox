@@ -623,12 +623,12 @@
   }
   function node(n) {
     if (n.nodeType === 3) {
-      const p = n.parentNode; if (p && /^(SCRIPT|STYLE|TEXTAREA)$/.test(p.nodeName)) return;
+      const p = n.parentNode; if (p && /^(SCRIPT|STYLE|TEXTAREA)$/.test(p.nodeName)) return; if (p && p.closest && p.closest('[data-notr]')) return;
       if (!orig.has(n) || (lastSet.has(n) && n.nodeValue !== lastSet.get(n))) { if (!HAS.test(n.nodeValue)) { orig.delete(n); lastSet.delete(n); return; } orig.set(n, n.nodeValue); }
       const o = orig.get(n); const v = cur === 'ko' ? o : tr(o); if (n.nodeValue !== v) n.nodeValue = v; lastSet.set(n, n.nodeValue);
       return;
     }
-    if (n.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(n.nodeName)) return;
+    if (n.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(n.nodeName)) return; if (n.closest && n.closest('[data-notr]')) return;
     ATTRS.forEach(a => {
       if (!n.hasAttribute(a)) return;
       let m = origAttr.get(n); if (!m) { m = {}; origAttr.set(n, m); }

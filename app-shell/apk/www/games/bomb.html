@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script src="/js/i18n.js?v=31"></script><script src="/js/i18n-world.js?v=1"></script><script src="/js/i18n-items.js?v=1"></script><script src="/js/i18n-gameitems.js?v=3"></script><script src="/js/i18n-play.js?v=3"></script>
+<script src="/js/game-guard.js?v=2"></script>
+<script src="/js/lite.js?v=2"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>폭탄 돌리기 · 플록스랜드</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:#141033;color:#fff;font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;user-select:none;-webkit-user-select:none}
+#app{max-width:760px;margin:0 auto;padding:64px 14px 30px;display:grid;gap:12px}
+h1{margin:0;font-size:26px;text-align:center}
+.card{background:#211b52;border:1px solid #ffffff2e;border-radius:18px;padding:14px;display:grid;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+button{border:0;border-radius:12px;background:#3b3480;color:#fff;font:800 16px system-ui,sans-serif;padding:11px 15px;min-height:46px;cursor:pointer}
+button.go{background:#f97316}button.on{background:#38bdf8;color:#06203a}button:disabled{opacity:.4}
+input{min-height:46px;width:130px;border-radius:12px;border:1px solid #fff5;background:#0f0b2b;color:#fff;font:800 20px system-ui;text-align:center;text-transform:uppercase;letter-spacing:4px}
+small{opacity:.8;line-height:1.5}
+.code{font-size:40px;font-weight:900;letter-spacing:8px;text-align:center;color:#fde047}
+.seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.seat{background:#2c2568;border:3px solid transparent;border-radius:14px;padding:8px 4px;text-align:center;font-weight:800;min-height:78px;display:grid;gap:2px;place-content:center;overflow:hidden}
+.seat.me{border-color:#38bdf8}.seat.has{background:#7f1d1d;border-color:#fde047}.seat.out{opacity:.35}
+.seat.can{cursor:pointer;background:#14532d}
+.seat b{font-size:14px;word-break:break-all}.seat span{font-size:12px}
+#bomb{display:block;margin:0 auto;width:130px;height:130px}
+#bomb.tick{animation:tick .7s infinite}#bomb.fast{animation-duration:.35s}
+@keyframes tick{50%{transform:scale(1.12) rotate(5deg)}}
+.big{font-size:20px;font-weight:900;text-align:center;line-height:1.4}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#boom{position:fixed;inset:0;display:none;place-content:center;text-align:center;background:#7c2d12f2;z-index:50;font-size:30px;font-weight:900;padding:20px}
+#boom.show{display:grid}
+@media (prefers-reduced-motion:reduce){#bomb.tick{animation:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="boom" role="alert"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rnd = n => Math.floor(Math.random() * n);
+  const pick = a => a[rnd(a.length)];
+  const MAX = 12;
+  const TIMES = { s: ['짧게', 8, 16], m: ['보통', 15, 30], l: ['길게', 25, 45] };
+  const MODES = { quiz: '🧮 퀴즈 풀고 넘기기', talk: '🗣️ 주제어 말하고 넘기기', tap: '👆 바로 넘기기' };
+  const TOPICS = ['과일 이름', '동물 이름', '나라 이름', '학교에 있는 물건', '빨간색인 것', '바다에 사는 것', '운동 이름', '"가"로 시작하는 낱말', '악기 이름', '직업', '탈것', '채소 이름', '우리나라 도시', '꽃 이름', '겨울에 볼 수 있는 것'];
+  const BOTS = ['봇 단비', '봇 하준', '봇 서연', '봇 지호', '봇 유나', '봇 도윤'];
+  const FACTS = [['대한민국의 수도는?', '서울', '부산', '대전', '광주'], ['무지개 색은 몇 가지?', '7', '5', '6', '9'], ['물이 어는 온도는?', '0도', '10도', '50도', '100도'], ['1시간은 몇 분?', '60분', '30분', '100분', '24분'], ['해가 뜨는 쪽은?', '동쪽', '서쪽', '남쪽', '북쪽'], ['곤충의 다리는 몇 개?', '6개', '4개', '8개', '10개'], ['직각은 몇 도?', '90도', '45도', '180도', '360도'], ['한글을 만든 왕은?', '세종대왕', '태조', '광개토대왕', '장수왕'], ['고래는 어느 무리?', '포유류', '어류', '양서류', '파충류'], ['1km는 몇 m?', '1000m', '100m', '10m', '10000m']];
+  function makeQ() {
+    let q, a, wrong;
+    if (Math.random() < 0.35) { const f = pick(FACTS); q = f[0]; a = f[1]; wrong = f.slice(2); }
+    else {
+      const k = rnd(3); let x, y, v;
+      if (k === 0) { x = 12 + rnd(80); y = 11 + rnd(70); v = x + y; q = x + ' + ' + y + ' = ?'; }
+      else if (k === 1) { x = 40 + rnd(60); y = 11 + rnd(28); v = x - y; q = x + ' − ' + y + ' = ?'; }
+      else { x = 2 + rnd(8); y = 2 + rnd(8); v = x * y; q = x + ' × ' + y + ' = ?'; }
+      a = String(v); const set = new Set();
+      while (set.size < 3) { const w = v + pick([-10, -2, -1, 1, 2, 10]); if (w !== v && w >= 0) set.add(String(w)); }
+      wrong = [...set];
+    }
+    const c = [a, ...wrong].sort(() => Math.random() - 0.5);
+    return { q, c, a: c.indexOf(a) };
+  }
+
+  /* ---------- 상태 ---------- */
+  let sb = null, ch = null, lobbyCh = null, code = '', joinedAt = 0;
+  const myId = 'p' + Math.random().toString(36).slice(2, 10);
+  let myName = '친구' + (10 + rnd(90));
+  let S = null;            // 방 상태 (방장이 정하고 모두에게 보내요)
+  let presence = {};       // id -> { name, t }
+  let rooms = [];          // 로비에 보이는 열린 방
+  let deadline = 0, lenMs = 0, botAt = 0, boomAt = 0, gotAt = 0, lockUntil = 0, seenSeq = -1, note = '';
+  const conf = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; return c && c.url && c.key ? c : null; } catch (e) { return null; } })() || window.BOMB_TEST_CONF || null;
+  const client = () => { if (!sb && conf && window.supabase) sb = window.supabase.createClient(conf.url, conf.key); return sb; };
+  const isHost = () => {
+    if (!ch) return true;
+    const ids = Object.keys(presence);
+    if (!ids.length) return false;
+    ids.sort((a, b) => (presence[a].t - presence[b].t) || (a < b ? -1 : 1));
+    return ids[0] === myId;
+  };
+  const newState = () => ({ ph: 'lobby', mode: 'quiz', time: 'm', lives: 2, pl: [], holder: '', from: '', seq: 0, q: null, topic: '', msg: '', win: '' });
+  const alive = () => S.pl.filter(p => p.lives > 0);
+  const byId = id => S.pl.find(p => p.id === id);
+
+  /* ---------- 방 ---------- */
+  function join(c, asNew) {
+    leaveRoom();
+    code = c; joinedAt = Date.now() + (asNew ? 0 : 1); S = null; note = '';
+    const cl = client();
+    if (!cl) return solo();
+    ch = cl.channel('bomb-' + code, { config: { presence: { key: myId }, broadcast: { self: false } } });
+    ch.on('presence', { event: 'sync' }, () => {
+      const st = ch.presenceState(); presence = {};
+      for (const k in st) presence[k] = { name: String(st[k][0].name || '친구').slice(0, 10), t: +st[k][0].t || 0 };
+      if (isHost()) hostSync(asNew);
+      render();
+    });
+    ch.on('broadcast', { event: 'state' }, ({ payload }) => { if (!payload || isHost()) return; S = payload; onState(); });
+    ch.on('broadcast', { event: 'act' }, ({ payload }) => { if (payload && isHost()) hostAct(payload); });
+    ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ name: myName, t: joinedAt }); });
+    render();
+  }
+  function solo() { ch = null; code = '연습'; presence = {}; S = newState(); S.pl = [mkP(myId, myName)]; addBot(); addBot(); addBot(); render(); }
+  function leaveRoom() {
+    try { if (ch) { ch.untrack(); ch.unsubscribe(); } } catch (e) { /* 무시 */ }
+    ch = null; code = ''; S = null; presence = {}; deadline = 0; seenSeq = -1;
+    advertise();
+    $('boom').className = '';
+  }
+  const mkP = (id, name, bot) => ({ id, name, bot: !!bot, lives: 2, pts: 0 });
+  function addBot() { if (!S || S.pl.length >= MAX) return; const n = BOTS.find(b => !S.pl.some(p => p.name === b)); if (n) S.pl.push(mkP('bot' + rnd(1e9), n, true)); }
+
+  // 방장: 들어오고 나간 사람을 명단에 반영
+  function hostSync(asNew) {
+    if (!S) { if (!asNew && Object.keys(presence).length < 2) return fail('그 코드의 방이 없어요'); S = newState(); }
+    const have = new Set(S.pl.map(p => p.id));
+    for (const id in presence) if (!have.has(id) && S.ph === 'lobby' && S.pl.length < MAX) S.pl.push(mkP(id, presence[id].name));
+    const gone = S.pl.filter(p => !p.bot && !presence[p.id]).map(p => p.id);
+    if (gone.length) {
+      S.pl = S.pl.filter(p => gone.indexOf(p.id) < 0);
+      if (S.ph === 'play' || S.ph === 'boom') {
+        if (alive().length < 2) finish();
+        else if (gone.indexOf(S.holder) >= 0) give(pick(alive()).id, '');
+      }
+    }
+    if ((S.ph === 'play' || S.ph === 'boom') && !deadline && !boomAt) startFuse(); // 방장이 바뀌면 새 도화선
+    send();
+  }
+  function fail(t) { leaveRoom(); note = t; render(); }
+  function send() {
+    if (ch && isHost()) ch.send({ type: 'broadcast', event: 'state', payload: S });
+    advertise(); onState();
+  }
+
+  /* ---------- 게임 진행 (방장) ---------- */
+  function startFuse() { const t = TIMES[S.time]; lenMs = (t[1] + Math.random() * (t[2] - t[1])) * 1000 * (window.BOMB_SPEED || 1); deadline = Date.now() + lenMs; }
+  function give(id, from) {
+    S.holder = id; S.from = from; S.seq++; S.ph = 'play';
+    S.q = S.mode === 'quiz' ? makeQ() : null;
+    if (S.mode === 'talk' && !S.topic) S.topic = pick(TOPICS);
+    botAt = Date.now() + (900 + rnd(2600)) * (window.BOMB_SPEED || 1);
+  }
+  function start() {
+    if (!isHost() || !S) return;
+    if (S.pl.length < 2) { addBot(); }
+    S.pl.forEach(p => { p.lives = S.lives; p.pts = 0; });
+    S.win = ''; S.msg = ''; S.topic = ''; boomAt = 0;
+    give(pick(S.pl).id, ''); startFuse(); send();
+  }
+  const targets = () => { const a = alive().filter(p => p.id !== S.holder); const b = a.filter(p => p.id !== S.from); return b.length ? b : a; };
+  function hostAct(m) {
+    if (!S || S.ph !== 'play' || m.id !== S.holder || m.seq !== S.seq) return;
+    if (!targets().some(p => p.id === m.to)) return;
+    if (S.mode === 'quiz' && !(byId(m.id).bot) && m.ans !== S.q.a) return;
+    byId(m.id).pts++;
+    give(m.to, m.id); send();
+  }
+  function explode() {
+    const p = byId(S.holder);
+    deadline = 0;
+    if (p) p.lives--;
+    S.ph = 'boom'; S.seq++;
+    S.msg = p ? p.name + (p.lives > 0 ? ' 앞에서 펑! (남은 목숨 ' + p.lives + ')' : ' 탈락!') : '펑!';
+    boomAt = Date.now() + 2800 * (window.BOMB_SPEED || 1);
+    send();
+  }
+  function finish() {
+    const best = alive()[0] || S.pl[0];
+    S.ph = 'end'; S.seq++; S.win = best ? best.name : ''; deadline = 0; boomAt = 0;
+  }
+  function next() {
+    boomAt = 0;
+    if (alive().length < 2) { finish(); return send(); }
+    const victim = byId(S.holder);
+    S.topic = '';
+    give(victim && victim.lives > 0 ? victim.id : pick(alive()).id, '');
+    startFuse(); send();
+  }
+  setInterval(() => {
+    if (!S || !isHost()) return;
+    const now = Date.now();
+    if (S.ph === 'boom') { if (boomAt && now >= boomAt) next(); else if (!boomAt) boomAt = now + 1000; return; }
+    if (S.ph !== 'play') return;
+    if (!deadline) startFuse();
+    if (now >= deadline) return explode();
+    const h = byId(S.holder);
+    if (h && h.bot && now >= botAt) { const t = targets(); if (t.length) hostAct({ id: h.id, seq: S.seq, to: pick(t).id }); }
+  }, 100);
+  setInterval(() => { if (ch && S && isHost()) ch.send({ type: 'broadcast', event: 'state', payload: S }); }, 1500);
+
+  /* ---------- 내 행동 ---------- */
+  let ready = false;       // 이번 차례에 넘길 수 있게 됐는지
+  function answer(i) {
+    if (Date.now() < lockUntil || !S.q) return;
+    if (i === S.q.a) { ready = i; render(); }
+    else { lockUntil = Date.now() + 1500; note = '땡! 잠깐 뒤에 다시 골라요'; render(); setTimeout(() => { note = ''; render(); }, 1500); }
+  }
+  function pass(to) {
+    if (!S || S.holder !== myId || (S.mode === 'quiz' && ready === false) || (S.mode !== 'quiz' && Date.now() - gotAt < 800)) return;
+    const m = { id: myId, seq: S.seq, to, ans: ready };
+    if (isHost()) hostAct(m); else ch.send({ type: 'broadcast', event: 'act', payload: m });
+  }
+
+  /* ---------- 소리 ---------- */
+  let ac = null;
+  function beep(f, d, v) {
+    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.value = v || 0.05; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + d); } catch (e) { /* 소리 없음 */ }
+  }
+  let phaseAt = 0;
+  (function tickSound() {
+    const playing = S && S.ph === 'play';
+    const fast = playing && Date.now() - phaseAt > 12000;
+    if (playing) beep(fast ? 1200 : 800, 0.04);
+    const b = $('bomb'); if (b) b.classList.toggle('fast', !!fast);
+    setTimeout(tickSound, fast ? 350 : 700);
+  })();
+
+  /* ---------- 화면 ---------- */
+  let lastPh = '';
+  function onState() {
+    if (S.seq !== seenSeq) { seenSeq = S.seq; ready = false; lockUntil = 0; note = ''; if (S.holder === myId && S.ph === 'play') { gotAt = Date.now(); beep(500, 0.15, 0.1); if (navigator.vibrate) navigator.vibrate(120); setTimeout(render, 850); } }
+    if (S.ph !== lastPh) {
+      if (S.ph === 'play' && lastPh !== 'boom') phaseAt = Date.now();
+      if (S.ph === 'play' && lastPh === 'boom') phaseAt = Date.now();
+      if (S.ph === 'boom') { beep(90, 0.6, 0.2); if (navigator.vibrate) navigator.vibrate([200, 80, 300]); }
+      lastPh = S.ph;
+    }
+    $('boom').className = S.ph === 'boom' ? 'show' : '';
+    $('boom').innerHTML = S.ph === 'boom' ? '💥<br>' + esc(S.msg) : '';
+    render();
+  }
+  const BOMB_SVG = '<svg id="bomb" viewBox="0 0 100 100" aria-label="폭탄"><circle cx="46" cy="58" r="34" fill="#111827" stroke="#f8fafc" stroke-width="3"/><rect x="58" y="20" width="18" height="16" rx="3" transform="rotate(38 67 28)" fill="#64748b"/><path d="M72 22 Q82 6 92 16" fill="none" stroke="#d97706" stroke-width="4"/><circle cx="92" cy="16" r="7" fill="#fde047"/><circle cx="34" cy="46" r="8" fill="#fff" opacity=".35"/></svg>';
+  const seatHtml = (p, can) => '<div class="seat' + (p.id === myId ? ' me' : '') + (S.ph === 'play' && p.id === S.holder ? ' has' : '') + (S.ph !== 'lobby' && p.lives <= 0 ? ' out' : '') + (can ? ' can" data-to="' + esc(p.id) + '" role="button' : '') + '"><b>' + (S.ph === 'play' && p.id === S.holder ? '💣 ' : '') + esc(p.name) + (p.id === myId ? ' (나)' : '') + '</b><span>' + (S.ph === 'lobby' ? (p.bot ? '컴퓨터' : '준비') : p.lives > 0 ? '❤'.repeat(p.lives) + ' · ' + p.pts + '점' : '탈락 · ' + p.pts + '점') + '</span></div>';
+  const chips = (key, list) => Object.keys(list).map(k => '<button data-set="' + key + '" data-v="' + k + '" class="' + (String(S[key]) === k ? 'on' : '') + '"' + (isHost() ? '' : ' disabled') + '>' + (Array.isArray(list[k]) ? list[k][0] : list[k]) + '</button>').join('');
+
+  function render() {
+    const app = $('app');
+    if (!code) {
+      const typed = $('code') ? $('code').value : '';
+      app.innerHTML = '<h1>💣 폭탄 돌리기 로비</h1>' + BOMB_SVG +
+        '<div class="card"><div class="row"><button class="go" id="mk">➕ 방 만들기</button><input id="code" maxlength="4" placeholder="코드" aria-label="방 코드"><button id="jn">들어가기</button></div><div class="row"><button id="solo">🤖 혼자 연습</button></div>' + (note ? '<div class="big">' + esc(note) + '</div>' : '') + '</div>' +
+        '<div class="card"><b>🚪 열린 방</b>' + (rooms.length ? rooms.map(r => '<button data-room="' + esc(r.code) + '">' + esc(r.name) + '의 방 · ' + r.n + '명 · 들어가기</button>').join('') : '<small>아직 열린 방이 없어요. 방을 만들어 보세요.</small>') + '</div>' +
+        '<div class="card"><b>게임 방법</b><small>① 언제 터질지 모르는 폭탄이 한 사람에게 가요.<br>② 미션(퀴즈·주제어)을 해내야 다른 친구에게 넘길 수 있어요.<br>③ 터질 때 폭탄을 가진 사람은 목숨 1개를 잃어요.<br>④ 방금 나에게 준 친구에게는 바로 되돌려줄 수 없어요(2명일 때는 가능).<br>⑤ 마지막까지 남으면 승리!</small></div>';
+      $('code').value = typed;
+      return;
+    }
+    if (!S) { app.innerHTML = '<div class="card"><div class="big">방에 연결하는 중…</div><button data-leave>로비로</button></div>'; return; }
+    const head = '<div class="row"><button data-leave>← 로비</button><b>방 코드 ' + esc(code) + '</b></div>';
+    if (S.ph === 'lobby' || S.ph === 'end') {
+      app.innerHTML = head + (S.ph === 'end' ? '<div class="card"><div class="big">🏆 ' + esc(S.win) + ' 승리!</div></div>' : '<div class="code">' + esc(code) + '</div>') +
+        '<div class="card"><b>모인 친구 ' + S.pl.length + '명</b><div class="seats">' + S.pl.map(p => seatHtml(p)).join('') + '</div></div>' +
+        '<div class="card"><b>넘기는 방법</b><div class="row">' + chips('mode', MODES) + '</div><b>터지는 시간</b><div class="row">' + chips('time', TIMES) + '</div><b>목숨</b><div class="row">' + chips('lives', { 1: '1개', 2: '2개', 3: '3개' }) + '</div></div>' +
+        (isHost() ? '<div class="row"><button id="bot">🤖 컴퓨터 넣기</button><button id="nobot">컴퓨터 빼기</button><button class="go" id="go">▶ ' + (S.ph === 'end' ? '한 번 더' : '시작') + '</button></div>' : '<div class="big">방장이 시작하기를 기다려요</div>');
+      return;
+    }
+    const mine = S.holder === myId && S.ph === 'play', h = byId(S.holder);
+    const can = mine && (S.mode === 'quiz' ? ready !== false : Date.now() - gotAt >= 800);
+    const tg = can ? targets().map(p => p.id) : [];
+    let mission = '<div class="big">' + (mine ? '💣 내 차례!' : esc(h ? h.name : '') + '에게 폭탄이 있어요') + '</div>';
+    if (mine && S.mode === 'quiz' && ready === false) mission += '<div class="big" data-notr>' + esc(S.q.q) + '</div><div class="choices" data-notr>' + S.q.c.map((c, i) => '<button data-ans="' + i + '">' + esc(c) + '</button>').join('') + '</div>';
+    if (S.mode === 'talk') mission += '<div class="big">주제: ' + esc(S.topic) + '</div>' + (mine ? '<small style="text-align:center">주제에 맞는 말을 소리 내어 말한 뒤 넘겨요. 앞에 나온 말은 안 돼요.</small>' : '');
+    if (can) mission += '<div class="big">👇 넘길 친구를 눌러요</div>';
+    if (note) mission += '<div class="big">' + esc(note) + '</div>';
+    app.innerHTML = head + BOMB_SVG.replace('id="bomb"', 'id="bomb" class="tick"') + '<div class="card">' + mission + '</div><div class="seats">' + S.pl.map(p => seatHtml(p, tg.indexOf(p.id) >= 0)).join('') + '</div>';
+  }
+
+  // 누르는 순간 바로 반응하도록 pointerdown 을 써요 (화면이 새로 그려져도 놓치지 않게)
+  document.addEventListener('pointerdown', e => {
+    const t = e.target.closest('button,[data-to]');
+    if (!t || t.disabled) return;
+    e.preventDefault();
+    if (t.id === 'mk') join(Array.from({ length: 4 }, () => pick('ABCDEFGHJKLMNPQRSTUVWXYZ23456789')).join(''), true);
+    else if (t.id === 'jn') { const c = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 4) join(c, false); else { note = '코드 4글자를 적어요'; render(); } }
+    else if (t.id === 'solo') { code = '연습'; solo(); }
+    else if (t.dataset.room) join(t.dataset.room, false);
+    else if (t.hasAttribute('data-leave')) { leaveRoom(); note = ''; render(); }
+    else if (t.id === 'go') start();
+    else if (t.id === 'bot') { addBot(); send(); }
+    else if (t.id === 'nobot') { const i = S.pl.map(p => p.bot).lastIndexOf(true); if (i >= 0) S.pl.splice(i, 1); send(); }
+    else if (t.dataset.set) { if (isHost()) { S[t.dataset.set] = t.dataset.set === 'lives' ? +t.dataset.v : t.dataset.v; send(); } }
+    else if (t.dataset.ans != null) answer(+t.dataset.ans);
+    else if (t.dataset.to) pass(t.dataset.to);
+  });
+
+  /* ---------- 열린 방 목록 ---------- */
+  function openLobby() {
+    const cl = client(); if (!cl || lobbyCh) return;
+    lobbyCh = cl.channel('bomb-lobby', { config: { presence: { key: myId } } });
+    lobbyCh.on('presence', { event: 'sync' }, () => {
+      const st = lobbyCh.presenceState(); rooms = [];
+      for (const k in st) { const r = st[k][st[k].length - 1]; if (k !== myId && r && /^[A-Z0-9]{4}$/.test(r.code)) rooms.push({ code: r.code, name: String(r.name || '친구').slice(0, 10), n: +r.n || 1 }); }
+      if (!code) render();
+    });
+    lobbyCh.subscribe(st => { if (st === 'SUBSCRIBED') { lobbyCh.ready = true; advertise(); } });
+  }
+  let adv = '';
+  function advertise() {
+    if (!lobbyCh || !lobbyCh.ready) return;
+    const open = ch && S && isHost() && (S.ph === 'lobby' || S.ph === 'end') && S.pl.length < MAX;
+    const sig = open ? code + ':' + S.pl.length : '';
+    if (sig === adv) return; adv = sig;
+    if (open) lobbyCh.track({ code, name: myName, n: S.pl.length }); else lobbyCh.untrack();
+  }
+
+  addEventListener('message', e => {
+    if (e.source !== parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === 'sablox-init' && d.user && d.user.name) { myName = String(d.user.name).slice(0, 10); render(); }
+  });
+  if (window.parent !== window) parent.postMessage({ type: 'sablox-ready', game: 'bomb' }, '*');
+  addEventListener('pagehide', leaveRoom);
+  window.__bomb = { state: () => S, start, isHost, code: () => code };
+  render();
+  openLobby();
+})();
+</script>
+</body>
+</html>

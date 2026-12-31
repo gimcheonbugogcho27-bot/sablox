@@ -14,6 +14,7 @@
       'studio-edit': '#top{padding-left:176px!important}',
       icetag: '#hud{padding-left:176px!important;flex-wrap:wrap}',
       soccer: '#info{top:64px!important}',
+      bomb: '#app{padding-top:76px!important}',
       treasure: '#info{top:64px!important}',
       zombie: '#lbTitle{margin-top:52px}'
     };
