@@ -14,7 +14,7 @@
   const key = (location.pathname.split('/').pop() || '').replace(/\.html$/, '');
   const theme = THEMES[key];
   if (!theme) return;
-  try { if (!JSON.parse(localStorage.getItem('fl_kit') || '{}').visual) return; } catch (e) { return; } // 배경·풍경은 설정에서 켠 경우에만
+  try { if (JSON.parse(localStorage.getItem('fl_kit') || '{}').visual === 0) return; } catch (e) { /* 기본: 켬 */ } // 설정에서 끌 수 있어요
   try { if (JSON.parse(localStorage.getItem('fl_kit') || '{}').data) return; } catch (e) { /* 설정 없음 */ } // 데이터 절약: 배경 사진을 받지 않아요
   const images = {}, urls = {}, haze = {};
 

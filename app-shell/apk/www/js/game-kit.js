@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const page = (location.pathname.split('/').pop() || '').replace(/\.html$/, '');
-  const DEF = { size: 1, lift: 0, left: 0, sens: 1, smooth: 1, fps: 0, auto: 1, fx: 1, weather: 1, day: 1, music: .25, sfx: .5, q: 1, data: 0, visual: 0 };
+  const DEF = { size: 1, lift: 0, left: 0, sens: 1, smooth: 1, fps: 0, auto: 1, fx: 1, weather: 1, day: 1, music: .25, sfx: .5, q: 1, data: 0, visual: 1 };
   let S = Object.assign({}, DEF);
   try { Object.assign(S, JSON.parse(localStorage.getItem('fl_kit') || '{}')); } catch (e) { /* 기본값 */ }
   const save = () => { try { localStorage.setItem('fl_kit', JSON.stringify(S)); } catch (e) { /* 저장 불가 */ } apply(); };
@@ -107,7 +107,7 @@
     row('자동 화질', 'auto', onoff);
     row('데이터 절약', 'data', onoff);
     row('사실적인 배경·효과', 'visual', onoff);
-    card.appendChild(el('small', 'opacity:.75', '켠 뒤 "게임 다시 불러오기"를 눌러요. 화면이 검게 나오면 다시 꺼 주세요.'));
+    card.appendChild(el('small', 'opacity:.75', '바꾼 뒤 "게임 다시 불러오기"를 눌러요. 화면이 검게 나오면 꺼 주세요.'));
     row('화면 효과', 'fx', onoff);
     row('계절 날씨', 'weather', onoff);
     row('낮·밤 변화', 'day', onoff);

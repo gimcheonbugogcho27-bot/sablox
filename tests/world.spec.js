@@ -96,17 +96,6 @@ test('게임 아이템·장소 이름이 게임 화면에서 번역된다', asyn
   await page.evaluate(() => I18N.set('ko'));
 });
 
-test('공통 효과 도구(game-kit)를 뺀 게임은 설정 버튼 없이 오류 없이 열린다', async ({ page }) => {
-  const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  for (const g of ['speed', 'egg', 'tower']) {
-    await page.goto(BASE + '/games/' + g + '.html');
-    await page.waitForTimeout(1500);
-    expect(await page.locator('#fl-gear').count()).toBe(0);
-  }
-  expect(errors).toEqual([]);
-});
-
 test('검은 화면 진단: 3D 상태를 플랫폼 오류 기록으로 보낸다', async ({ page }) => {
   await page.goto(BASE + '/games/tower.html');
   await expect.poll(() => page.evaluate(() => window.__diag && window.__diag.msg), { timeout: 25000 }).toMatch(/DIAG fr=\d+ draw=\d+ cv=/);
@@ -121,4 +110,57 @@ test('저사양 가벼운 모드에서 화면 갱신 작업이 여럿이어도 �
     setTimeout(() => done(n), 4000);
   }));
   expect(Math.min(...ran)).toBeGreaterThan(3);
+});
+
+test('게임 설정: 버튼 크기·효과 설정이 저장되고, 3D 연출이 게임 장면을 바꾸지 않는다', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('fl_kit')) localStorage.setItem('fl_kit', JSON.stringify({ visual: 1 })); });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(BASE + '/games/icetag.html', { waitUntil: 'domcontentloaded' });
+  await page.locator('#fl-gear').click();
+  await page.locator('#fl-kit button[data-k="size"][data-v="1.25"]').click();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fl_kit')).size)).toBe(1.25);
+  await expect.poll(() => page.evaluate(() => !!window.__flKit), { timeout: 20000 }).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('게임 도구: 조이스틱 데드존과 피격 반짝임', async ({ page }) => {
+  await page.goto(BASE + '/games/egg.html');
+  await page.waitForFunction(() => window.FL_JOY && window.FL_HIT);
+  const r = await page.evaluate(() => { FL_HIT(); return [FL_JOY({ x: .05, y: .05 }, 'x', 'y'), FL_JOY({ x: 1, y: 0 }, 'x', 'y'), !!document.getElementById('fl-hit')]; });
+  expect(r[0]).toEqual({ x: 0, y: 0 });
+  expect(r[1].x).toBeCloseTo(1);
+  expect(r[2]).toBe(true);
+});
+
+test('게임 도구: 화면이 멈추면 안내, 돌아오면 닫힘', async ({ page }) => {
+  await page.goto(BASE + '/games/egg.html');
+  await page.waitForFunction(() => window.FL_JOY);
+  await page.evaluate(() => { const c = document.createElement('canvas'); c.id = 'lostc'; c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh'; document.body.appendChild(c); c.dispatchEvent(new Event('webglcontextlost', { cancelable: true })); });
+  await expect(page.locator('#fl-lost')).toContainText('다시 불러오기');
+  await page.evaluate(() => document.getElementById('lostc').dispatchEvent(new Event('webglcontextrestored')));
+  await expect(page.locator('#fl-lost')).toHaveCount(0);
+});
+
+test('로비에 조작 아이콘과 진단 버튼, 게임에 그래픽 품질 설정이 있다', async ({ page }) => {
+  await page.goto(BASE + '/games/tower.html');
+  await page.locator('#fl-gear').click();
+  await expect(page.locator('#fl-kit')).toContainText('그래픽 품질');
+  await expect(page.locator('#fl-kit')).toContainText('절전 모드');
+});
+
+test('배경 연출에서 오류가 나도 게임은 계속 그려지고, 멈추는 오류는 화면에 보인다', async ({ page }) => {
+  await page.goto(BASE + '/games/tower.html');
+  await page.waitForFunction(() => window.THREE);
+  await page.evaluate(() => setTimeout(() => { throw new Error('시험 오류'); }, 0));
+  await expect(page.locator('#fl-err')).toContainText('게임 오류');
+});
+
+test('배경 사진·풍경·3D 효과는 설정에서 끌 수 있다', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('fl_kit', JSON.stringify({ visual: 0 })));
+  await page.goto(BASE + '/games/icetag.html');
+  await page.locator('#fl-gear').click();
+  await expect(page.locator('#fl-kit')).toContainText('사실적인 배경·효과');
+  expect(await page.evaluate(() => [!!window.__photoBg, !!window.__scenery, !!window.__flKit])).toEqual([false, false, false]);
 });
