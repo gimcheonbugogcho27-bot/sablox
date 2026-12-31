@@ -5,7 +5,7 @@
 - 패키지 이름(제안): `kr.sablox.app` (실제 도메인을 정하면 그에 맞게 변경)
 - 카테고리: 교육 / 게임
 - 가격: 무료 (인앱 결제 없음, 루비·아이템은 앱 안에서만 쓰는 가상 화폐)
-- 지원 언어: 한국어, 영어 (일본어·스페인어는 일부만 번역됨)
+- 지원 언어: 한국어, 영어, 일본어, 스페인어, 중국어, 베트남어, 포르투갈어 (원어민 검수 전, 일부 게임 문구는 한국어)
 
 ## 짧은 설명 (80자 이내)
 - 한국어: 친구와 함께 즐기는 학급용 교육 웹 게임 모음. 퍼즐, 그림, 퀴즈, 대결 게임을 한 곳에서.
@@ -47,3 +47,10 @@ FloxLand is an educational game platform that teachers and students can enjoy to
 - 지원 이메일: (확정 필요)
 - 개인정보처리방침: https://floxland.onrender.com/privacy.html
 - 이용약관: https://floxland.onrender.com/terms.html
+
+## 짧은 설명 (추가 언어, 원어민 검수 전)
+- 日本語: クラスで楽しめる教育ウェブゲーム集。パズル、お絵かき、クイズ、対戦がひとつに。
+- Español: Juegos educativos para la clase: puzles, dibujo, concursos y duelos amistosos.
+- 中文: 适合班级的教育网页游戏合集：益智、绘画、问答和友好对战。
+- Tiếng Việt: Kho trò chơi giáo dục cho lớp học: xếp hình, vẽ, đố vui và thi đấu vui.
+- Português: Jogos educativos para a turma: quebra-cabeças, desenho, quiz e duelos amigáveis.

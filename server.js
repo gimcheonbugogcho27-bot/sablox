@@ -7,6 +7,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.use(compression());   // 해외 접속: 글자 파일을 압축해 보내요
 app.use(express.json({ limit: '8kb' }));
+// 요청 횟수 제한: 한 IP가 1분에 /api 를 600번 넘게 부르면 잠시 막아요 (한 학급이 같은 IP를 써도 넉넉한 값)
+const hits = new Map();
+setInterval(() => hits.clear(), 60000).unref();
+app.use('/api', (req, res, next) => {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',').pop().trim();
+  const n = (hits.get(ip) || 0) + 1; hits.set(ip, n);
+  if (n > Number(process.env.API_LIMIT || 600)) return res.status(429).json({ error: '요청이 너무 많아요. 1분 뒤에 다시 해 주세요.' });
+  next();
+});
 // APK(화면이 앱 안에 있음)에서 오는 /api 요청만 허용
 app.use('/api', (req, res, next) => {
   res.vary('Origin');

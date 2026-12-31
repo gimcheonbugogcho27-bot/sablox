@@ -1,6 +1,7 @@
 // FloxLand 플랫폼: 로그인 · 로비 · 아바타 · 루비 · 게임 저장
 (function () {
   const $ = id => document.getElementById(id);
+  const loc = () => ({ ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', es: 'es-ES', zh: 'zh-CN', vi: 'vi-VN', pt: 'pt-BR' })[document.documentElement.lang] || undefined;
   const cfg = window.SABLOX_CONFIG || {};
   const AV = window.SABLOX_AV;
   const GAMES = [
@@ -120,7 +121,7 @@
     if (!data || !data.length) { body.textContent = '아직 저장된 경기 장면이 없어요. 게임을 끝까지 하면 자동으로 저장돼요.'; return; }
     body.innerHTML = data.map(r => {
       const g = GAMES.find(x => x.key === r.game);
-      const when = new Date(r.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const when = new Date(r.created_at).toLocaleString(loc(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
       const memo = r.meta && r.meta.summary ? escRl(String(r.meta.summary).slice(0, 60)) : '';
       return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0003;border-radius:10px;padding:8px 10px">' +
         '<div><b>' + escRl(g ? g.title : r.game) + '</b><div style="font-size:12px;opacity:.75">' + escRl(when) + (memo ? ' · ' + memo : '') + '</div></div>' +
@@ -259,7 +260,7 @@
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     const msgBox = () => card.querySelector('#plus-msg');
     const draw = () => {
-      const i = plusInfo || info, exp = i.expires_at ? new Date(i.expires_at).toLocaleDateString('ko-KR') : '';
+      const i = plusInfo || info, exp = i.expires_at ? new Date(i.expires_at).toLocaleDateString(loc()) : '';
       let status, btns = '';
       if (i.admin) status = '👑 관리자는 기본 PLUS 회원이에요! (요금 없음)';
       else if (i.active) {
@@ -496,7 +497,7 @@
     if (!data || !data.length) { list.textContent = '아직 내역이 없어요.'; return; }
     list.innerHTML = data.map(r => {
       const plus = r.amount >= 0;
-      const when = new Date(r.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const when = new Date(r.created_at).toLocaleString(loc(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
       return '<div style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #fff2;padding:6px 0"><span>' + escRl(reasonLabel(r.reason)) + '<br><small style="opacity:.6">' + escRl(when) + '</small></span>' +
         '<b style="color:' + (plus ? '#86efac' : '#fca5a5') + '">' + (plus ? '+' : '') + Number(r.amount).toLocaleString('ko-KR') + '</b></div>';
     }).join('');
@@ -584,7 +585,10 @@
   /* 채팅 욕설 자동 가리기 (54번): 화면에 보여줄 때 금칙어를 ***로 바꿔요 (서버 검사와 함께 써요) */
   const BAD_WORDS = ['바보', '멍청이', '병신', '씨발', '시발', '개새끼', '꺼져', '닥쳐', '미친놈', '죽어버려', '느금마', '지랄', '좆', '섹스', '자살해', 'fuck', 'shit', 'bitch', 'nigger', 'porn', 'idiot'];
   const BAD_RE = new RegExp(BAD_WORDS.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
-  window.sbxClean = t => String(t == null ? '' : t).replace(BAD_RE, m => '*'.repeat(m.length));
+  const BAD_LATIN = ['puta', 'mierda', 'pendejo', 'cabrón', 'cabron', 'caralho', 'porra', 'merda', 'viado', 'đụ', 'địt', 'đéo'];
+  const BAD_CJK = ['くそ野郎', 'しね', 'ぶっころす', '傻逼', '操你', '他妈的', '去死'];
+  const BAD_MORE = new RegExp('(?<![\\p{L}])(?:' + BAD_LATIN.join('|') + ')(?![\\p{L}])|' + BAD_CJK.join('|'), 'giu');
+  window.sbxClean = t => String(t == null ? '' : t).replace(BAD_RE, m => '*'.repeat(m.length)).replace(BAD_MORE, m => '*'.repeat(m.length));
   function rcAdd(p) {
     const log = document.getElementById('rc-log'); if (!log || !p) return;
     const other = p.uid && user && p.uid !== user.id;
@@ -2073,7 +2077,7 @@
     box.querySelector('#db-health').onclick = () => { const b = $('btn-health'); if (b) b.click(); };
     const body = box.querySelector('#db-body');
     const gname = k => { const g = GAMES.find(x => x.key === k); return g ? g.title : (k || '로비'); };
-    const when = t => t ? new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '없음';
+    const when = t => t ? new Date(t).toLocaleString(loc(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '없음';
     const card = (t, v) => '<div style="flex:1;min-width:120px;background:#0f172a;border-radius:12px;padding:12px;text-align:center"><div style="opacity:.75;font-size:12px">' + t + '</div><div style="font-weight:900;font-size:24px">' + v + '</div></div>';
     const sec = t => { const h = document.createElement('div'); h.style.cssText = 'font-weight:900;margin:12px 0 6px'; h.textContent = t; return h; };
     const bars = (items, label, val, suffix) => { const max = Math.max(1, ...items.map(val)); return items.map(it => { const v = val(it), pct = Math.round(v / max * 100); const d = document.createElement('div'); d.style.cssText = 'display:flex;align-items:center;gap:8px;margin:5px 0'; d.innerHTML = '<span style="width:150px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escRl(label(it)) + '</span><span style="flex:1;background:#0f172a;border-radius:6px;overflow:hidden;height:16px"><i style="display:block;height:100%;width:' + pct + '%;background:linear-gradient(90deg,#6d5efc,#38bdf8)"></i></span><b style="width:70px;text-align:right">' + v + (suffix || '') + '</b>'; return d; }); };
@@ -2307,7 +2311,7 @@
     });
   }
   let abUsers = [];
-  const abFmt = u => (u.banned ? '🚫 ' : '') + (u.display_name || u.username) + ' (' + u.username + ')' + (u.banned ? (u.until ? ' · ~' + new Date(u.until).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ' · 영구') : '');
+  const abFmt = u => (u.banned ? '🚫 ' : '') + (u.display_name || u.username) + ' (' + u.username + ')' + (u.banned ? (u.until ? ' · ~' + new Date(u.until).toLocaleString(loc(), { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ' · 영구') : '');
   function abFill() {
     const q = $('ab-find').value.trim().toLowerCase(), sel = $('ab-user'), cur = sel.value;
     sel.innerHTML = '';

@@ -38,7 +38,7 @@
   }
   async function diagnose() {
     let ver = '-', net = '❌';
-    try { const r = await fetch('/api/version', { cache: 'no-store' }); ver = (await r.json()).v; net = '✅'; } catch (e) { /* 연결 안 됨 */ }
+    try { const t0 = performance.now(); const r = await fetch('/api/version', { cache: 'no-store' }); ver = (await r.json()).v; net = '✅ (' + Math.round(performance.now() - t0) + 'ms)'; } catch (e) { /* 연결 안 됨 */ }
     const gl = !!document.createElement('canvas').getContext('webgl');
     let store = false; try { localStorage.setItem('fl_t', '1'); localStorage.removeItem('fl_t'); store = true; } catch (e) { /* 차단 */ }
     alert(['FloxLand ' + ver, '서버 연결 ' + net, '3D 그래픽 ' + (gl ? '✅' : '❌'), '저장 공간 ' + (store ? '✅' : '❌'), '화면 ' + innerWidth + '×' + innerHeight, navigator.userAgent].join('\n'));

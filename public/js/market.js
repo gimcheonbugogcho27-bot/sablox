@@ -94,6 +94,8 @@
         '<button id="tr-go" style="' + U().BTN + '">제안 보내기</button><p id="mk-m" class="msg"></p></div>';
       $('tr-go').onclick = async () => {
         const give = [...document.querySelectorAll('[data-give]:checked')].map(x => x.dataset.give), want = [...document.querySelectorAll('[data-want]:checked')].map(x => x.dataset.want);
+        const rb = id => Number($(id).value) || 0;
+        if (!confirm('이 내용으로 제안을 보낼까요?\n줄 아이템 ' + give.length + '개 · 루비 ' + rb('tr-gr') + '\n받을 아이템 ' + want.length + '개 · 루비 ' + rb('tr-wr'))) return;
         const { data } = await sb().rpc('trade_offer', { p_to: u, p_give: give, p_give_robux: Number($('tr-gr').value) || 0, p_want: want, p_want_robux: Number($('tr-wr').value) || 0 });
         if (data !== 'ok') return ($('mk-m').textContent = errText(data));
         U().toast('🤝 제안을 보냈어요! 친구가 받으면 교환돼요.'); tab = 'in'; render();
@@ -113,7 +115,7 @@
       '<div style="font-size:13px">' + (r.mine ? '받고 싶음' : '내가 줌') + ': ' + (side(r.want_items, r.want_robux) || '없음') + '</div>' +
       (r.mine ? '<button data-c="' + r.id + '" style="' + U().GH + '">제안 취소</button>' : '<div style="display:flex;gap:6px"><button data-a="' + r.id + '" style="' + U().BTN + ';flex:1">받아들이기</button><button data-d="' + r.id + '" style="' + U().GH + ';flex:1">거절</button></div>') + '</div>').join('') : '<p style="opacity:.8;margin:0">받은 제안이 없어요.</p>') + '<b style="font-size:13px;margin-top:6px">📤 보낸 제안</b>' + (sent.length ? sent.map(r => '<div style="background:#242b52;border-radius:12px;padding:10px;display:grid;gap:6px">' + '<div style="font-size:13px;opacity:.85">내가 ' + esc(r.other_name) + '에게 보낸 제안</div>' + '<div style="font-size:13px">내가 줌: ' + (side(r.give_items, r.give_robux) || '없음') + '</div>' + '<div style="font-size:13px">받고 싶음: ' + (side(r.want_items, r.want_robux) || '없음') + '</div>' + '<button data-c="' + r.id + '" style="' + U().GH + '">제안 취소</button></div>').join('') : '<p style="opacity:.8;margin:0">보낸 제안이 없어요.</p>') + '<p id="mk-m" class="msg"></p></div>';
     const act = async (fn, args, ok) => { const { data: r } = await sb().rpc(fn, args); const good = ['ok', 'declined'].includes(r); if (!good) { $('mk-m').textContent = errText(r); return; } U().toast(ok(r)); refreshBal(); inbox(); };
-    document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => act('trade_respond', { p_id: Number(b.dataset.a), p_accept: true }, () => '🤝 교환 완료!'));
+    document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => confirm('교환을 받아들일까요? 받아들이면 되돌릴 수 없어요.') && act('trade_respond', { p_id: Number(b.dataset.a), p_accept: true }, () => '🤝 교환 완료!'));
     document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => act('trade_respond', { p_id: Number(b.dataset.d), p_accept: false }, () => '거절했어요.'));
     document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => act('trade_cancel', { p_id: Number(b.dataset.c) }, () => '취소했어요.'));
   }
