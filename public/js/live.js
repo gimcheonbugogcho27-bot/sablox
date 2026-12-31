@@ -14,7 +14,7 @@
   /* ---------- 오류 자동 보고 ---------- */
   const errSeen = {};
   window.SABLOX_ERR = function (game, msg, src) {
-    try { const k = game + msg; if (errSeen[k] || Object.keys(errSeen).length > 20 || !C() || !C().user()) return; errSeen[k] = 1; C().sb().rpc('log_client_error', { p_game: game, p_msg: msg, p_src: src || '', p_ua: navigator.userAgent }); } catch (e) { /* 무시 */ }
+    try { const k = game + msg; if (errSeen[k] || Object.keys(errSeen).length > 20 || !C() || !C().user()) return; errSeen[k] = 1; C().sb().rpc('log_client_error', { p_game: game, p_msg: msg, p_src: src || '', p_ua: navigator.userAgent }).then(() => {}, () => {}); } catch (e) { /* 무시 */ }
   };
   addEventListener('error', e => window.SABLOX_ERR('platform', e.message, (e.filename || '').split('/').pop() + ':' + e.lineno));
   addEventListener('unhandledrejection', e => window.SABLOX_ERR('platform', 'promise: ' + (e.reason && (e.reason.message || e.reason)), ''));

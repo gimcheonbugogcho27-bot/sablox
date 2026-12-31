@@ -17,7 +17,9 @@
   });
   const tick = () => { if (!counting) return; frames++; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  function check() {
+  let done = false;
+  function check(stuck) {
+    if (done) return; done = true;
     counting = false;
     const d = draws; restore.forEach(f => f());
     const cv = [...document.querySelectorAll('canvas')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
@@ -33,15 +35,17 @@
         info += ' lost=' + (gl.isContextLost() ? 1 : 0) + ' gle=' + gl.getError() + ' px=' + seen.join(',') + ' gpu=' + String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 60);
       }
     }
-    const msg = 'DIAG fr=' + frames + ' draw=' + d + ' ' + info + (errs.length ? ' err=' + errs.join(' | ') : '');
+    const msg = 'DIAG ' + (stuck === true ? 'STUCK ' : '') + 'fr=' + frames + ' draw=' + d + ' ' + info + (errs.length ? ' err=' + errs.join(' | ') : '');
     window.__diag = { msg, black };
     try { if (window.parent !== window && parent.SABLOX_ERR) parent.SABLOX_ERR(game, msg, 'diag'); } catch (e) { /* 보낼 수 없음 */ }
-    if (black || (!d && window.THREE && !['egg', 'snow', 'studio', 'mapplay', 'studio-edit', 'speeddraw', 'chess', 'quiz', 'blockblast'].includes(game))) {
+    if (stuck === true || black || (!d && window.THREE && !['egg', 'snow', 'studio', 'mapplay', 'studio-edit', 'speeddraw', 'chess', 'quiz', 'blockblast'].includes(game))) {
       const b = document.createElement('div'); b.id = 'fl-diag'; b.textContent = msg;
       b.style.cssText = 'position:fixed;left:8px;right:8px;top:96px;z-index:2147483400;background:#111;color:#fde047;border:2px solid #fde047;border-radius:10px;padding:8px;font:700 12px monospace;word-break:break-all';
       b.onclick = () => b.remove(); document.body.appendChild(b);
     }
   }
   // 게임이 그린 바로 뒤(같은 화면 갱신 안)에서 읽어야 해서 rAF 안에서 확인해요
-  setTimeout(() => requestAnimationFrame(check), 8000);
+  setTimeout(() => requestAnimationFrame(() => check()), 8000);
+  // 화면 갱신이 아예 멈춘 경우에도 알 수 있게
+  setTimeout(() => check(true), 11000);
 })();

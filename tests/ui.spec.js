@@ -535,3 +535,17 @@ test('도움말은 로그인 없이 열리고 밝은 테마를 따라간다', as
   await expect(page.locator('body')).toContainText('FloxLand(플록스랜드)');
   await page.screenshot({ path: '/tmp/qa-help.png' });
 });
+
+test('게임 오류 기록이 실제로 서버에 보내진다', async ({ page }) => {
+  await open(page, false);
+  const sent = await page.evaluate(async () => {
+    let sent = false;
+    const sb = window.SABLOX_CORE.sb(), real = sb.rpc;
+    // supabase-js 처럼 then 을 불러야 요청이 나가는 가짜
+    sb.rpc = () => ({ then(a, b) { sent = true; return Promise.resolve({}).then(a, b); } });
+    window.SABLOX_ERR('tower', 'x', 'diag');
+    sb.rpc = real;
+    return sent;
+  });
+  expect(sent).toBe(true);
+});
