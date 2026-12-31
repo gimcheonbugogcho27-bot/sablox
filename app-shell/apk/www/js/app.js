@@ -330,7 +330,7 @@
     const lb = $('btn-lock'); if (lb) lb.style.display = admin ? '' : 'none';
     const ub = $('btn-unlock'); if (ub) ub.style.display = admin ? '' : 'none';
     ['btn-notice', 'btn-notice-stat', 'btn-dash'].forEach(id => { const b = $(id); if (b) b.style.display = admin ? '' : 'none'; });
-    const { data } = await sb.from('class_lock').select('locked,message').eq('id', 1).single().catch(() => ({ data: null }));
+    const { data } = await sb.from('class_lock').select('locked,message').eq('id', 1).single().then(r => r, () => ({ data: null }));
     if (!data) return;
     lb && (lb.dataset.on = data.locked ? '1' : '0');
     let ov = document.getElementById('lock-ov');
