@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const page = (location.pathname.split('/').pop() || '').replace(/\.html$/, '');
-  const DEF = { size: 1, lift: 0, left: 0, sens: 1, smooth: 1, fps: 0, auto: 1, fx: 1, weather: 1, day: 1, music: .25, sfx: .5, q: 1, data: 0 };
+  const DEF = { size: 1, lift: 0, left: 0, sens: 1, smooth: 1, fps: 0, auto: 1, fx: 1, weather: 1, day: 1, music: .25, sfx: .5, q: 1, data: 0, visual: 0 };
   let S = Object.assign({}, DEF);
   try { Object.assign(S, JSON.parse(localStorage.getItem('fl_kit') || '{}')); } catch (e) { /* 기본값 */ }
   const save = () => { try { localStorage.setItem('fl_kit', JSON.stringify(S)); } catch (e) { /* 저장 불가 */ } apply(); };
@@ -106,6 +106,8 @@
     row('그래픽 품질', 'q', [[0, '낮음'], [1, '보통'], [2, '높음']]);
     row('자동 화질', 'auto', onoff);
     row('데이터 절약', 'data', onoff);
+    row('사실적인 배경·효과', 'visual', onoff);
+    card.appendChild(el('small', 'opacity:.75', '켠 뒤 "게임 다시 불러오기"를 눌러요. 화면이 검게 나오면 다시 꺼 주세요.'));
     row('화면 효과', 'fx', onoff);
     row('계절 날씨', 'weather', onoff);
     row('낮·밤 변화', 'day', onoff);
@@ -173,7 +175,7 @@
   /* ---------- 3D 연출 ---------- */
   const T = window.THREE;
   let fpsBox = null, frames = 0, since = performance.now(), slow = 0;
-  if (T && T.Scene && !flat.includes(page)) {
+  if (S.visual && T && T.Scene && !flat.includes(page)) {
     const tracked = new Map(), box3 = new T.Box3(), size = new T.Vector3();
     let kit = null, added = null, last = performance.now(), stepT = 0, cam = null, saved = null, lights = [], lightScan = 0, waters = [], items = [], worldScan = 0;
     const soft = (inner) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, inner); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); };

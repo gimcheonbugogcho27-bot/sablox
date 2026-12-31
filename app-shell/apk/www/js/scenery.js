@@ -11,6 +11,7 @@
   const key = (location.pathname.split('/').pop() || '').replace(/\.html$/, '');
   const place = PLACES[key];
   if (!T || !T.InstancedMesh || !place) return;
+  try { if (!JSON.parse(localStorage.getItem('fl_kit') || '{}').visual) return; } catch (e) { return; } // 배경·풍경은 설정에서 켠 경우에만
   let lite = false; try { lite = localStorage.getItem('sablox_lite') === '1'; } catch (e) { /* 기본 */ }
   const FILES = { leaf: 'leaf.webp', fir: 'fir.webp', firsnow: 'fir_snow.webp', bark: 'bark.jpg', rock: 'rock.jpg' };
   const imgs = {};

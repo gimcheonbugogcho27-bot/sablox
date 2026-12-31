@@ -54,6 +54,7 @@ test('글자 파일은 압축해서 보낸다', async ({ request }) => {
 });
 
 test('게임 배경 사진을 받아 브라우저에 저장하고, 다시 열면 내려받지 않는다', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('fl_kit')) localStorage.setItem('fl_kit', JSON.stringify({ visual: 1 })); });
   let requests = 0;
   page.on('request', r => { if (r.url().includes('/img/bg/')) requests++; });
   await page.goto(BASE + '/games/quiz.html', { waitUntil: 'domcontentloaded' });
@@ -66,6 +67,7 @@ test('게임 배경 사진을 받아 브라우저에 저장하고, 다시 열면
 });
 
 test('장소에 맞는 나무·바위·집을 두르고, 그 사진도 캐시해 다시 쓴다', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('fl_kit')) localStorage.setItem('fl_kit', JSON.stringify({ visual: 1 })); });
   let requests = 0;
   page.on('request', r => { if (r.url().includes('/img/scene/')) requests++; });
   await page.goto(BASE + '/games/icetag.html', { waitUntil: 'domcontentloaded' });
@@ -78,6 +80,7 @@ test('장소에 맞는 나무·바위·집을 두르고, 그 사진도 캐시해
 });
 
 test('게임 설정: 버튼 크기·효과 설정이 저장되고, 3D 연출이 게임 장면을 바꾸지 않는다', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('fl_kit')) localStorage.setItem('fl_kit', JSON.stringify({ visual: 1 })); });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(BASE + '/games/icetag.html', { waitUntil: 'domcontentloaded' });
@@ -136,4 +139,14 @@ test('배경 연출에서 오류가 나도 게임은 계속 그려지고, 멈추
   await page.waitForFunction(() => window.THREE);
   await page.evaluate(() => setTimeout(() => { throw new Error('시험 오류'); }, 0));
   await expect(page.locator('#fl-err')).toContainText('게임 오류');
+});
+
+test('배경 사진·풍경·3D 효과는 기본으로 꺼져 있다', async ({ page }) => {
+  let photos = 0;
+  page.on('request', r => { if (/\/img\/(bg|scene)\//.test(r.url())) photos++; });
+  await page.goto(BASE + '/games/icetag.html');
+  await page.locator('#fl-gear').click();
+  await expect(page.locator('#fl-kit')).toContainText('사실적인 배경·효과');
+  expect(await page.evaluate(() => [!!window.__photoBg, !!window.__scenery, !!window.__flKit])).toEqual([false, false, false]);
+  expect(photos).toBe(0);
 });
