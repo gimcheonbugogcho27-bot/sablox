@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script src="/js/i18n.js?v=31"></script><script src="/js/i18n-world.js?v=1"></script><script src="/js/i18n-items.js?v=1"></script><script src="/js/i18n-gameitems.js?v=3"></script><script src="/js/i18n-play.js?v=3"></script>
+<script src="/js/game-guard.js?v=2"></script>
+<script src="/js/lite.js?v=2"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>숫자 타일 조합 · 플록스랜드</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{min-height:100%;background:#f4f2f9}
+body::before{content:'';position:fixed;inset:0;z-index:-1;background:radial-gradient(circle 16vmin at 10% 15%,#ffe3ef 99%,#ffe3ef00),radial-gradient(circle 18vmin at 90% 85%,#dff3ff 99%,#dff3ff00),linear-gradient(160deg,#fdf0f7,#f4f2f9 45%,#e9f7ff)}
+html,body{margin:0;min-height:100%;color:#2b2140;font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#app{max-width:760px;margin:0 auto;padding:64px 14px 30px;display:grid;gap:12px}
+#app.play{max-width:none;padding:6px;gap:6px;display:flex;flex-direction:column;height:100vh;height:100dvh}
+h1{margin:0;font-size:26px;text-align:center}
+.card{background:#ffffffd9;border:1px solid #2b214022;box-shadow:0 4px 14px #2b214014;border-radius:18px;padding:14px;display:grid;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+button{border:0;border-radius:12px;background:#1d8062;color:#fff;font:800 16px system-ui,sans-serif;padding:10px 14px;min-height:44px;cursor:pointer}
+button.go{background:#ea580c}button.on{background:#fde047;color:#422006}button:disabled{opacity:.4}
+input{min-height:46px;width:130px;border-radius:12px;border:1px solid #2b214044;background:#fff;color:#2b2140;font:800 20px system-ui;text-align:center;text-transform:uppercase;letter-spacing:4px}
+small{line-height:1.5}
+.code{font-size:40px;font-weight:900;letter-spacing:8px;text-align:center;color:#c2410c}
+.seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.seat{background:#f1eefb;border:2px solid #2b21401f;border-radius:14px;padding:10px 4px;text-align:center;font-weight:800;word-break:break-all}
+.big{font-size:17px;font-weight:900;text-align:center;line-height:1.35}
+.bar{display:flex;align-items:center;gap:8px;min-height:44px}.bar .big{flex:1}.bar b{font-size:15px;white-space:nowrap}
+.who{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.who span{background:#fff;border:2px solid #2b21402a;border-radius:10px;padding:2px 9px;font-weight:800;font-size:13px}
+.who span.turn{border-color:#f97316;background:#fff3e0;color:#9a3412}
+#app{--tw:clamp(27px,min(7.2vw,7vh),50px)}
+#table{flex:1;min-height:0;overflow:auto;display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px;border:2px solid #2b214040;border-radius:18px;padding:8px}
+.set{display:flex;gap:2px;padding:4px;border-radius:10px;border:2px dashed #2b214030;min-height:calc(var(--tw)*1.4 + 12px);cursor:pointer}
+.set.bad{border-color:#dc2626;background:#fee2e2}
+.set.new{min-width:calc(var(--tw)*2.4);align-items:center;justify-content:center;font-weight:800;font-size:13px}
+#rack{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;align-content:flex-start;background:none;border:2px solid #2b214055;border-radius:14px;padding:6px;max-height:34vh;overflow:auto;min-height:calc(var(--tw)*1.4 + 16px)}
+.tile{width:var(--tw);height:calc(var(--tw)*1.4);min-height:0;padding:0;border-radius:7px;background:#fffdf6;border:2px solid #cfc4a8;box-shadow:0 2px 3px #0003;font:900 calc(var(--tw)*.55) system-ui;display:grid;place-items:center;flex:none}
+.tile.c0{color:#dc2626}.tile.c1{color:#1d4ed8}.tile.c2{color:#d97706}.tile.c3{color:#111827}.tile.j{color:#7c3aed}
+.tile.sel{border-color:#f97316;background:#ffedd5;transform:translateY(-5px)}
+.tile.fresh{border-color:#16a34a}
+.acts button{padding:8px 12px;font-size:15px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rnd = n => Math.floor(Math.random() * n);
+  const pick = a => a[rnd(a.length)];
+  const MAX = 4, HAND = 14, FIRST = 30;
+  const BOTS = ['봇 단비', '봇 하준', '봇 서연'];
+  const COLORS = ['빨강', '파랑', '주황', '검정'];
+  const TIMES = { 60: '60초', 120: '120초', 0: '제한 없음' };
+  const SPEED = () => window.TILE_SPEED || 1;
+
+  /* ---------- 타일 규칙 ---------- */
+  const isJ = id => id >= 104;
+  const num = id => id % 13 + 1;
+  const col = id => Math.floor((id % 52) / 13);
+  // 올바른 묶음이면 점수, 아니면 0 (조커는 대신하는 숫자로 계산)
+  function value(set) {
+    const n = set.length, r = set.filter(t => !isJ(t));
+    if (n < 3 || !r.length) return 0;
+    let best = 0;
+    if (n <= 4 && r.every(t => num(t) === num(r[0])) && new Set(r.map(col)).size === r.length) best = num(r[0]) * n;
+    if (n <= 13 && r.every(t => col(t) === col(r[0])) && new Set(r.map(num)).size === r.length) {
+      const lo = Math.min(...r.map(num)), hi = Math.max(...r.map(num));
+      if (hi - lo + 1 <= n) { const start = Math.min(lo, 14 - n); best = Math.max(best, (start * 2 + n - 1) * n / 2); }
+    }
+    return best;
+  }
+  // 보기 좋게: 연속이면 숫자 순서대로, 조커는 빈자리에
+  function arrange(set) {
+    const r = set.filter(t => !isJ(t)).sort((a, b) => num(a) - num(b) || col(a) - col(b)), j = set.filter(isJ);
+    if (!value(set) || !j.length || r.every(t => num(t) === num(r[0]))) return r.concat(j);
+    const lo = num(r[0]), start = Math.min(lo, 14 - set.length), out = [];
+    for (let v = start; v < start + set.length; v++) out.push(r.find(t => num(t) === v) ?? j.pop());
+    return out;
+  }
+  const key = s => s.slice().sort((a, b) => a - b).join(',');
+  const points = rack => rack.reduce((n, t) => n + (isJ(t) ? 30 : num(t)), 0);
+  // 차례 끝에 낸 모양이 규칙에 맞는지. 맞으면 '' 아니면 이유
+  function check(oldTable, oldRack, table, rack, opened) {
+    const all = a => key([].concat(...a));
+    if (all([...oldTable, oldRack]) !== all([...table, rack])) return '타일이 맞지 않아요';
+    if (!rack.every(t => oldRack.includes(t))) return '판의 타일은 손으로 가져올 수 없어요';
+    if (rack.length === oldRack.length) return '타일을 한 장 이상 내려놓거나 "뽑기"를 눌러요';
+    if (table.some(s => !value(s))) return '빨간 묶음이 규칙에 맞지 않아요';
+    if (!opened) {
+      const left = table.map(key);
+      for (const s of oldTable) { const i = left.indexOf(key(s)); if (i < 0) return '첫 등록 전에는 판의 묶음을 바꿀 수 없어요'; left.splice(i, 1); }
+      const sum = left.reduce((n, k) => n + value(k.split(',').map(Number)), 0);
+      if (sum < FIRST) return '첫 등록은 ' + FIRST + '점 이상이어야 해요 (지금 ' + sum + '점)';
+    }
+    return '';
+  }
+  // 컴퓨터: 손에서 만들 수 있는 묶음을 찾고, 등록한 뒤에는 판에 한 장씩 붙여요
+  function botPlay(table, rack, opened) {
+    let left = rack.slice(); const made = [];
+    const take = s => { made.push(s); left = left.filter(t => !s.includes(t)); };
+    for (;;) {
+      const found = [];
+      for (let c = 0; c < 4; c++) {
+        let run = [];
+        for (let v = 1; v <= 14; v++) { const t = left.find(x => !isJ(x) && col(x) === c && num(x) === v); if (t != null) run.push(t); else { if (run.length >= 3) found.push(run); run = []; } }
+      }
+      for (let v = 1; v <= 13; v++) { const g = []; for (let c = 0; c < 4; c++) { const t = left.find(x => !isJ(x) && num(x) === v && col(x) === c); if (t != null) g.push(t); } if (g.length >= 3) found.push(g); }
+      if (!found.length) {
+        const j = left.find(isJ);
+        if (j != null) for (const a of left) for (const b of left) if (!found.length && a < b && !isJ(a) && !isJ(b) && value([a, b, j])) found.push([a, b, j]);
+      }
+      if (!found.length) break;
+      take(found.sort((a, b) => b.length - a.length || value(b) - value(a))[0]);
+    }
+    let t2 = table.map(s => s.slice());
+    if (!opened && made.reduce((n, s) => n + value(s), 0) < FIRST) return null;
+    if (opened) for (let again = true; again;) {
+      again = false;
+      for (const t of left.slice()) { const s = t2.concat(made).find(s => value(s.concat(t))); if (s) { s.push(t); left.splice(left.indexOf(t), 1); again = true; } }
+    }
+    if (left.length === rack.length) return null;
+    return { table: t2.concat(made).map(arrange), rack: left };
+  }
+  /* ---------- 상태 ---------- */
+  let sb = null, ch = null, lobbyCh = null, code = '', joinedAt = 0;
+  const myId = 'p' + Math.random().toString(36).slice(2, 10);
+  let myName = '친구' + (10 + rnd(90));
+  let S = null;            // 방 상태 (방장이 정하고 모두에게 보내요)
+  let presence = {};       // id -> { name, t }
+  let rooms = [];          // 로비에 보이는 열린 방
+  let turnAt = 0, botAt = 0, note = '', draft = null, sel = [], deadline = 0, lastSig = '', sortBy = 'color', sent = -1;
+  const conf = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; return c && c.url && c.key ? c : null; } catch (e) { return null; } })() || window.TILE_TEST_CONF || null;
+  const client = () => { if (!sb && conf && window.supabase) sb = window.supabase.createClient(conf.url, conf.key); return sb; };
+  const isHost = () => {
+    if (!ch) return true;
+    const ids = Object.keys(presence);
+    if (!ids.length) return false;
+    ids.sort((a, b) => (presence[a].t - presence[b].t) || (a < b ? -1 : 1));
+    return ids[0] === myId;
+  };
+  const newState = () => ({ ph: 'lobby', time: 120, pl: [], turn: '', seq: 0, msg: '', win: '', table: [], pool: [], passes: 0, left: 0 });
+    const byId = id => S.pl.find(p => p.id === id);
+
+  /* ---------- 방 ---------- */
+  function join(c, asNew) {
+    leaveRoom();
+    code = c; joinedAt = Date.now() + (asNew ? 0 : 1); S = null; note = '';
+    const cl = client();
+    if (!cl) return solo();
+    ch = cl.channel('numtiles-' + code, { config: { presence: { key: myId }, broadcast: { self: false } } });
+    ch.on('presence', { event: 'sync' }, () => {
+      const st = ch.presenceState(); presence = {};
+      for (const k in st) presence[k] = { name: String(st[k][0].name || '친구').slice(0, 10), t: +st[k][0].t || 0 };
+      if (isHost()) hostSync(asNew);
+      render();
+    });
+    ch.on('broadcast', { event: 'state' }, ({ payload }) => { if (!payload || isHost()) return; S = payload; onState(); });
+    ch.on('broadcast', { event: 'act' }, ({ payload }) => { if (payload && isHost()) hostAct(payload); });
+    ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ name: myName, t: joinedAt }); });
+    render();
+  }
+  function solo() { lastSig = ''; draft = null; ch = null; code = '연습'; presence = {}; S = newState(); S.pl = [mkP(myId, myName)]; addBot(); render(); }
+  function leaveRoom() {
+    try { if (ch) { ch.untrack(); ch.unsubscribe(); } } catch (e) { /* 무시 */ }
+    ch = null; code = ''; S = null; presence = {}; turnAt = 0; lastSig = ''; draft = null; sel = [];
+    advertise();
+  }
+  const mkP = (id, name, bot) => ({ id, name, bot: !!bot, rack: [], opened: false });
+  function addBot() { if (!S || S.pl.length >= MAX) return; const n = BOTS.find(b => !S.pl.some(p => p.name === b)); if (n) S.pl.push(mkP('bot' + rnd(1e9), n, true)); }
+
+  // 방장: 들어오고 나간 사람을 명단에 반영
+  function hostSync(asNew) {
+    if (!S) { if (!asNew && Object.keys(presence).length < 2) return fail('그 코드의 방이 없어요'); S = newState(); }
+    const have = new Set(S.pl.map(p => p.id));
+    for (const id in presence) if (!have.has(id) && S.ph === 'lobby' && S.pl.length < MAX) S.pl.push(mkP(id, presence[id].name));
+    const gone = S.pl.filter(p => !p.bot && !presence[p.id]).map(p => p.id);
+    if (gone.length) {
+      S.pl = S.pl.filter(p => gone.indexOf(p.id) < 0);
+      if (S.ph === 'play') { if (S.pl.length < 2) finish(); else if (gone.indexOf(S.turn) >= 0) { S.turn = S.pl[0].id; S.seq++; turnAt = 0; } }
+    }
+    send();
+  }
+  function fail(t) { leaveRoom(); note = t; render(); }
+  function send() {
+    if (ch && isHost()) ch.send({ type: 'broadcast', event: 'state', payload: S });
+    advertise(); onState();
+  }
+
+  /* ---------- 게임 진행 (방장) ---------- */
+  function start() {
+    if (!isHost() || !S) return;
+    if (S.pl.length < 2) addBot();
+    const pool = Array.from({ length: 106 }, (_, i) => i);
+    for (let i = pool.length - 1; i > 0; i--) { const j = rnd(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    S.pl.forEach(p => { p.rack = pool.splice(0, HAND); p.opened = false; });
+    S.pool = pool; S.table = []; S.ph = 'play'; S.win = ''; S.passes = 0; S.turn = pick(S.pl).id; S.seq++;
+    S.msg = '첫 등록은 ' + FIRST + '점 이상!'; turnAt = 0; send();
+  }
+  function finish(winner) {
+    const rank = S.pl.slice().sort((a, b) => points(a.rack) - points(b.rack));
+    const w = winner || rank[0];
+    S.ph = 'end'; S.seq++; S.win = w ? w.name : ''; turnAt = 0;
+  }
+  function advance() {
+    const i = S.pl.findIndex(p => p.id === S.turn);
+    S.turn = S.pl[(i + 1) % S.pl.length].id; S.seq++; turnAt = 0; send();
+  }
+  function draw(p, why) {
+    if (S.pool.length) { p.rack.push(S.pool.pop()); S.passes = 0; S.msg = p.name + why + ' 타일 1장 뽑기'; }
+    else { S.passes++; S.msg = p.name + why + ' 넘기기'; if (S.passes >= S.pl.length) return finish(), send(); }
+    advance();
+  }
+  function hostAct(m) {
+    if (!S || S.ph !== 'play' || m.id !== S.turn || m.seq !== S.seq) return;
+    const p = byId(m.id);
+    if (!p) return;
+    if (m.type === 'draw') return draw(p, ': ');
+    if (m.type !== 'done' || !Array.isArray(m.table) || !Array.isArray(m.rack)) return;
+    const table = m.table.filter(s => Array.isArray(s) && s.length);
+    if (check(S.table, p.rack, table, m.rack, p.opened)) return;
+    const n = p.rack.length - m.rack.length;
+    S.table = table.map(arrange); p.rack = m.rack; p.opened = true; S.passes = 0;
+    S.msg = p.name + ': ' + n + '장 내려놓기';
+    if (!p.rack.length) { finish(p); return send(); }
+    advance();
+  }
+  setInterval(() => {
+    if (!S || !isHost() || S.ph !== 'play') return;
+    const now = Date.now(), p = byId(S.turn);
+    if (!p) return;
+    if (!turnAt) { turnAt = now; botAt = now + 1600 * SPEED(); S.left = S.time * 1000; send(); }
+    if (S.time) S.left = Math.max(0, S.time * 1000 * SPEED() - (now - turnAt));
+    if (p.bot) {
+      if (now < botAt) return;
+      const r = botPlay(S.table, p.rack, p.opened);
+      return r ? hostAct({ id: p.id, seq: S.seq, type: 'done', table: r.table, rack: r.rack }) : draw(p, ': ');
+    }
+    if (S.time && S.left <= 0) draw(p, ' 시간 끝!');
+  }, 100);
+  setInterval(() => { if (ch && S && isHost()) ch.send({ type: 'broadcast', event: 'state', payload: S }); }, 1500);
+
+  /* ---------- 내 행동 ---------- */
+  const me = () => S && byId(myId);
+  const myTurn = () => S && S.ph === 'play' && S.turn === myId && sent !== S.seq;
+  function sorted(rack) { return rack.slice().sort((a, b) => isJ(a) - isJ(b) || (sortBy === 'color' ? col(a) - col(b) || num(a) - num(b) : num(a) - num(b) || col(a) - col(b))); }
+  const fresh = () => ({ seq: S.seq, table: S.table.map(s => s.slice()), rack: me().rack.slice() });
+  function act(m) { m.id = myId; m.seq = S.seq; if (isHost()) hostAct(m); else { sent = S.seq; ch.send({ type: 'broadcast', event: 'act', payload: m }); render(); } }
+  // 고른 타일을 옮겨요. to = 묶음 번호, 'new', 'rack'
+  function move(to) {
+    if (!sel.length || !myTurn() || !draft) return;
+    let ids = sel.slice();
+    if (to === 'rack') { ids = ids.filter(t => me().rack.includes(t)); if (!ids.length) { note = '원래 판에 있던 타일은 손으로 가져올 수 없어요'; sel = []; return render(); } }
+    const target = typeof to === 'number' ? draft.table[to] : null;
+    draft.table = draft.table.map(s => s.filter(t => !ids.includes(t)));
+    draft.rack = draft.rack.filter(t => !ids.includes(t));
+    if (to === 'rack') draft.rack.push(...ids);
+    else if (to === 'new') draft.table.push(ids);
+    else { const i = draft.table.findIndex((s, k) => k === to); if (i >= 0 && target) draft.table[i] = draft.table[i].concat(ids); }
+    draft.table = draft.table.filter(s => s.length).map(arrange);
+    sel = []; note = ''; render();
+  }
+  function done() {
+    if (!myTurn() || !draft) return;
+    const why = check(S.table, me().rack, draft.table, draft.rack, me().opened);
+    if (why) { note = why; return render(); }
+    act({ type: 'done', table: draft.table, rack: draft.rack });
+  }
+
+  /* ---------- 화면 ---------- */
+  function onState() {
+    if (S.ph === 'play' && S.time) deadline = Date.now() + S.left;
+    const sig = JSON.stringify([S, sent], (k, v) => k === 'left' ? 0 : v);
+    if (sig === lastSig) return;
+    lastSig = sig;
+    if (!draft || draft.seq !== S.seq) { draft = null; sel = []; note = ''; }
+    render();
+  }
+  setInterval(() => { const t = $('clock'); if (t && S) t.textContent = S.time ? '⏱ ' + Math.max(0, Math.ceil((deadline - Date.now()) / 1000 / SPEED())) : ''; }, 250);
+  const tileHtml = (id, cls) => '<button class="tile ' + (isJ(id) ? 'j' : 'c' + col(id)) + (sel.includes(id) ? ' sel' : '') + (cls || '') + '" data-tile="' + id + '" aria-label="' + (isJ(id) ? '조커' : COLORS[col(id)] + ' ' + num(id)) + '" data-notr>' + (isJ(id) ? '☺' : num(id)) + '</button>';
+  const chips = () => Object.keys(TIMES).map(k => '<button data-time="' + k + '" class="' + (String(S.time) === k ? 'on' : '') + '"' + (isHost() ? '' : ' disabled') + '>' + TIMES[k] + '</button>').join('');
+
+  function render() {
+    const app = $('app'), playing = code && S && S.ph === 'play' && me();
+    app.className = playing ? 'play' : '';
+    if (!code) {
+      const typed = $('code') ? $('code').value : '';
+      app.innerHTML = '<h1>🔢 숫자 타일 조합 로비</h1><div class="row" data-notr><span class="tile c0">7</span><span class="tile c1">8</span><span class="tile c2">9</span><span class="tile j">☺</span></div>' +
+        '<div class="card"><div class="row"><button class="go" id="mk">➕ 방 만들기</button><input id="code" maxlength="4" placeholder="코드" aria-label="방 코드"><button id="jn">들어가기</button></div><div class="row"><button id="solo">🤖 혼자 연습</button></div>' + (note ? '<div class="big">' + esc(note) + '</div>' : '') + '</div>' +
+        '<div class="card"><b>🚪 열린 방</b>' + (rooms.length ? rooms.map(r => '<button data-room="' + esc(r.code) + '">' + esc(r.name) + '의 방 · ' + r.n + '명 · 들어가기</button>').join('') : '<small>아직 열린 방이 없어요. 방을 만들어 보세요.</small>') + '</div>' +
+        '<div class="card"><b>게임 방법</b><small>① 4색 1~13 타일 2벌과 조커 2장(106장)에서 14장씩 받아요.<br>② 묶음은 3장 이상: <b>같은 색 연속 숫자</b> 또는 <b>같은 숫자 다른 색</b>(최대 4장).<br>③ 처음 내려놓을 때는 내 타일만으로 합이 30점 이상이어야 해요.<br>④ 등록한 뒤에는 판의 묶음을 나누고 합칠 수 있어요. 차례가 끝날 때 모든 묶음이 맞아야 해요.<br>⑤ 못 내면 1장을 뽑아요. 먼저 손을 비우면 승리!<br><br><b>조작:</b> 타일을 눌러 고르고, 옮길 묶음이나 "새 묶음"을 눌러요.</small></div>';
+      $('code').value = typed;
+      return;
+    }
+    if (!S) { app.innerHTML = '<div class="card"><div class="big">방에 연결하는 중…</div><button data-leave>로비로</button></div>'; return; }
+    const head = '<div class="row"><button data-leave>← 로비</button><b>방 코드 ' + esc(code) + '</b></div>';
+    if (!playing) {
+      app.innerHTML = head + (S.ph === 'end' ? '<div class="card"><div class="big">🏆 ' + esc(S.win) + ' 승리!</div></div>' : '<div class="code">' + esc(code) + '</div>') +
+        '<div class="card"><b>모인 친구 ' + S.pl.length + '명 (2~4명)</b><div class="seats">' + S.pl.map(p => '<div class="seat">' + esc(p.name) + (p.id === myId ? ' (나)' : '') + (S.ph === 'end' ? '<br>남은 점수 ' + points(p.rack) : '') + '</div>').join('') + '</div>' + (S.ph === 'play' ? '<div class="big">게임 중이에요. 다음 판부터 함께해요</div>' : '') + '</div>' +
+        (S.ph === 'play' ? '' : '<div class="card"><b>차례 시간</b><div class="row">' + chips() + '</div></div>' +
+        (isHost() ? '<div class="row"><button id="bot">🤖 컴퓨터 넣기</button><button id="nobot">컴퓨터 빼기</button><button class="go" id="go">▶ ' + (S.ph === 'end' ? '한 번 더' : '시작') + '</button></div>' : '<div class="big">방장이 시작하기를 기다려요</div>'));
+      return;
+    }
+    const turn = myTurn(), p = me();
+    if (turn && !draft) draft = fresh();
+    const d = turn ? draft : { table: S.table, rack: p.rack };
+    const sets = d.table.map((s, i) => '<div class="set' + (value(s) ? '' : ' bad') + '" data-set="' + i + '">' + s.map(t => tileHtml(t, turn && p.rack.includes(t) ? ' fresh' : '')).join('') + '</div>').join('');
+    const scroll = $('table') ? $('table').scrollTop : 0;
+    app.innerHTML = '<div class="bar"><button data-leave aria-label="로비로">← 로비</button><div class="big" role="status">' + esc(note || S.msg) + '</div><b id="clock"></b></div>' +
+      '<div class="who">' + S.pl.map(q => '<span class="' + (q.id === S.turn ? 'turn' : '') + '">' + esc(q.name) + (q.id === myId ? ' (나)' : '') + ' · ' + q.rack.length + '장</span>').join('') + '<span>남은 타일 ' + S.pool.length + '</span></div>' +
+      '<div id="table">' + sets + (turn ? '<div class="set new" data-set="new">＋ 새 묶음</div>' : '') + '</div>' +
+      '<div id="rack" data-set="rack">' + sorted(d.rack).map(t => tileHtml(t)).join('') + '</div>' +
+      '<div class="row acts"><button data-sort="color">색 정렬</button><button data-sort="num">숫자 정렬</button>' + (turn ? '<button data-undo>되돌리기</button><button data-draw>' + (S.pool.length ? '뽑기' : '넘기기') + '</button><button class="go" data-done>✔ 완료</button>' : '<b>' + esc((byId(S.turn) || {}).name) + ' 차례</b>') + '</div>';
+    $('table').scrollTop = scroll;
+  }
+
+  // click 을 써요: 손패·판을 손가락으로 밀어 넘길 때 잘못 눌리지 않게
+  document.addEventListener('click', e => {
+    const tile = e.target.closest('[data-tile]'), set = e.target.closest('[data-set]'), t = e.target.closest('button');
+    if (tile && set) {
+      const id = +tile.dataset.tile, to = set.dataset.set === 'rack' ? 'rack' : +set.dataset.set;
+      if (!myTurn()) return;
+      // 이미 고른 타일이 있고, 다른 곳의 타일을 누르면 그곳으로 옮겨요
+      const where = x => draft.rack.includes(x) ? 'rack' : draft.table.findIndex(s => s.includes(x));
+      if (sel.includes(id)) sel.splice(sel.indexOf(id), 1);
+      else if (sel.length && to !== 'rack' && sel.every(x => where(x) !== to)) return move(to);
+      else sel.push(id);
+      return render();
+    }
+    if (set && !tile) return move(set.dataset.set === 'new' || set.dataset.set === 'rack' ? set.dataset.set : +set.dataset.set);
+    if (!t || t.disabled) return;
+    if (t.id === 'mk') join(Array.from({ length: 4 }, () => pick('ABCDEFGHJKLMNPQRSTUVWXYZ23456789')).join(''), true);
+    else if (t.id === 'jn') { const c = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 4) join(c, false); else { note = '코드 4글자를 적어요'; render(); } }
+    else if (t.id === 'solo') solo();
+    else if (t.dataset.room) join(t.dataset.room, false);
+    else if (t.hasAttribute('data-leave')) { leaveRoom(); note = ''; render(); }
+    else if (t.id === 'go') start();
+    else if (t.id === 'bot') { addBot(); send(); }
+    else if (t.id === 'nobot') { const i = S.pl.map(q => q.bot).lastIndexOf(true); if (i >= 0) S.pl.splice(i, 1); send(); }
+    else if (t.dataset.time != null && isHost()) { S.time = +t.dataset.time; send(); }
+    else if (t.dataset.sort) { sortBy = t.dataset.sort; render(); }
+    else if (t.hasAttribute('data-undo')) { draft = fresh(); sel = []; note = ''; render(); }
+    else if (t.hasAttribute('data-draw')) act({ type: 'draw' });
+    else if (t.hasAttribute('data-done')) done();
+  });
+
+  /* ---------- 열린 방 목록 ---------- */
+  function openLobby() {
+    const cl = client(); if (!cl || lobbyCh) return;
+    lobbyCh = cl.channel('numtiles-lobby', { config: { presence: { key: myId } } });
+    lobbyCh.on('presence', { event: 'sync' }, () => {
+      const st = lobbyCh.presenceState(); rooms = [];
+      for (const k in st) { const r = st[k][st[k].length - 1]; if (k !== myId && r && /^[A-Z0-9]{4}$/.test(r.code)) rooms.push({ code: r.code, name: String(r.name || '친구').slice(0, 10), n: +r.n || 1 }); }
+      if (!code) render();
+    });
+    lobbyCh.subscribe(st => { if (st === 'SUBSCRIBED') { lobbyCh.ready = true; advertise(); } });
+  }
+  let adv = '';
+  function advertise() {
+    if (!lobbyCh || !lobbyCh.ready) return;
+    const open = ch && S && isHost() && (S.ph === 'lobby' || S.ph === 'end') && S.pl.length < MAX;
+    const sig = open ? code + ':' + S.pl.length : '';
+    if (sig === adv) return; adv = sig;
+    if (open) lobbyCh.track({ code, name: myName, n: S.pl.length }); else lobbyCh.untrack();
+  }
+
+  addEventListener('message', e => {
+    if (e.source !== parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === 'sablox-init' && d.user && d.user.name) { myName = String(d.user.name).slice(0, 10); render(); }
+  });
+  if (window.parent !== window) parent.postMessage({ type: 'sablox-ready', game: 'numtiles' }, '*');
+  addEventListener('pagehide', leaveRoom);
+  window.__tiles = { state: () => S, value, arrange, check, botPlay, start, isHost, code: () => code };
+  render();
+  openLobby();
+})();
+</script>
+</body>
+</html>

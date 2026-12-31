@@ -15,6 +15,7 @@
       icetag: '#hud{padding-left:176px!important;flex-wrap:wrap}',
       soccer: '#info{top:64px!important}',
       bomb: '#app{padding-top:76px!important}',
+      numtiles: '#app:not(.play){padding-top:76px!important}#app.play .bar{padding-left:170px;min-height:60px}',
       fruitbell: '#app:not(.play){padding-top:76px!important}#app.play .bar{padding-left:170px;min-height:60px}#app.play #table{height:calc(100vh - 78px)}',
       treasure: '#info{top:64px!important}',
       zombie: '#lbTitle{margin-top:52px}'
