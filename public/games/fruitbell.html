@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script src="/js/i18n.js?v=31"></script><script src="/js/i18n-world.js?v=1"></script><script src="/js/i18n-items.js?v=1"></script><script src="/js/i18n-gameitems.js?v=3"></script><script src="/js/i18n-play.js?v=3"></script>
+<script src="/js/game-guard.js?v=2"></script>
+<script src="/js/lite.js?v=2"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>과일 종치기 · 플록스랜드</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:#0f4c3a;color:#fff;font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#app{max-width:760px;margin:0 auto;padding:64px 14px 30px;display:grid;gap:12px}
+#app.play{max-width:none;padding:6px;gap:6px}
+.bar{display:flex;align-items:center;gap:8px;min-height:48px}.bar .big{flex:1;font-size:clamp(14px,4vw,19px)}.bar b{font-size:13px;white-space:nowrap}
+h1{margin:0;font-size:26px;text-align:center}
+.card{background:#14614a;border:1px solid #ffffff33;border-radius:18px;padding:14px;display:grid;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+button{border:0;border-radius:12px;background:#1d8062;color:#fff;font:800 16px system-ui,sans-serif;padding:11px 15px;min-height:46px;cursor:pointer}
+button.go{background:#f97316}button.on{background:#fde047;color:#422006}button:disabled{opacity:.4}
+input{min-height:46px;width:130px;border-radius:12px;border:1px solid #fff5;background:#08291f;color:#fff;font:800 20px system-ui;text-align:center;text-transform:uppercase;letter-spacing:4px}
+small{opacity:.85;line-height:1.5}
+.code{font-size:40px;font-weight:900;letter-spacing:8px;text-align:center;color:#fde047}
+.seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.seat{background:#0f4c3a;border:2px solid #fff3;border-radius:14px;padding:10px 4px;text-align:center;font-weight:800;word-break:break-all}
+.big{font-size:19px;font-weight:900;text-align:center;line-height:1.4;min-height:27px}
+#table{--cw:clamp(46px,min(17vw,12vh),116px);position:relative;width:100%;height:calc(100vh - 66px);min-height:360px;border-radius:40px;background:radial-gradient(ellipse,#1c8a67,#10503d);border:6px solid #7c4a21}
+.pl{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:3px;font-weight:800;font-size:13px;white-space:nowrap}
+.info{display:flex;flex-direction:column;align-items:center;gap:3px}
+@media (orientation:landscape){.info{flex-direction:row}}
+.pl .nm{background:#0007;border-radius:9px;padding:2px 8px;border:2px solid transparent}
+.pl.turn .nm{border-color:#fde047;color:#fde047}.pl.out{opacity:.4}
+.face{width:var(--cw);height:calc(var(--cw)*1.34);border-radius:10px;background:#fffdf5;border:2px solid #d6d3c4;box-shadow:0 4px 10px #0006;position:relative}
+.face.none{background:transparent;border:2px dashed #fff5;box-shadow:none}
+.face svg{position:absolute;width:36%;transform:translate(-50%,-50%)}
+.face.new{animation:flip .22s ease-out}
+@keyframes flip{from{transform:rotateY(90deg) scale(1.15)}to{transform:none}}
+.deck{min-height:32px;padding:4px 10px;font-size:13px;background:#7f1d1d;border:2px solid #fca5a5;border-radius:9px}
+.deck.mine{background:#f97316;border-color:#fff}
+#bell{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(96px,27vmin,180px);aspect-ratio:1;border-radius:50%;background:#0000;padding:0}
+#bell:active{transform:translate(-50%,-46%) scale(.92)}
+#bell svg{width:100%;height:100%}
+#bell.ding{animation:ding .4s}
+@keyframes ding{25%{rotate:-12deg}75%{rotate:12deg}}
+@media (prefers-reduced-motion:reduce){.face.new,#bell.ding{animation:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rnd = n => Math.floor(Math.random() * n);
+  const pick = a => a[rnd(a.length)];
+  const MAX = 6;
+  const NAMES = ['딸기', '바나나', '포도', '귤'];
+  const COUNTS = [0, 5, 3, 3, 2, 1];   // 과일마다 1개짜리 5장, 2개 3장, 3개 3장, 4개 2장, 5개 1장 = 14장 (모두 56장)
+  const LEVELS = { e: ['쉬움', 1800, 3200], n: ['보통', 1100, 2300], h: ['어려움', 600, 1400] };
+  const BOTS = ['봇 단비', '봇 하준', '봇 서연', '봇 지호', '봇 유나'];
+  const SPEED = () => window.BELL_SPEED || 1;
+  function makeDeck() {
+    const d = [];
+    for (let f = 0; f < 4; f++) for (let n = 1; n <= 5; n++) for (let i = 0; i < COUNTS[n]; i++) d.push([f, n]);
+    for (let i = d.length - 1; i > 0; i--) { const j = rnd(i + 1); [d[i], d[j]] = [d[j], d[i]]; }
+    return d;
+  }
+  const ART = [
+    '<svg viewBox="0 0 40 40"><path d="M20 38C9 31 4 22 5 16c1-7 9-8 15-5 6-3 14-2 15 5 1 6-4 15-15 22z" fill="#e11d48"/><path d="M11 10l9 3 9-3-5-2-4-6-4 6z" fill="#15803d"/><g fill="#fde68a"><circle cx="13" cy="19" r="1.4"/><circle cx="22" cy="21" r="1.4"/><circle cx="29" cy="17" r="1.4"/><circle cx="18" cy="28" r="1.4"/><circle cx="26" cy="28" r="1.4"/></g></svg>',
+    '<svg viewBox="0 0 40 40"><path d="M8 6c0 14 8 24 27 25 2 0 2 3 0 4C19 41 2 28 4 8z" fill="#facc15" stroke="#a16207" stroke-width="1.6"/><path d="M4 8l1-6 4 0-1 5z" fill="#713f12"/></svg>',
+    '<svg viewBox="0 0 40 40"><path d="M20 10V2" stroke="#713f12" stroke-width="3"/><path d="M21 6c5-5 11-4 13-2-3 5-8 6-13 2z" fill="#16a34a"/><g fill="#7c3aed" stroke="#4c1d95"><circle cx="11" cy="15" r="6"/><circle cx="21" cy="14" r="6"/><circle cx="30" cy="16" r="6"/><circle cx="16" cy="24" r="6"/><circle cx="26" cy="24" r="6"/><circle cx="21" cy="33" r="6"/></g></svg>',
+    '<svg viewBox="0 0 40 40"><circle cx="20" cy="23" r="15" fill="#fb923c" stroke="#c2410c" stroke-width="1.6"/><path d="M20 9c1-6 8-8 12-5-2 6-7 7-12 5z" fill="#15803d"/><circle cx="14" cy="18" r="3" fill="#fff" opacity=".45"/></svg>'
+  ];
+  const SPOTS = [[], [[50, 50]], [[30, 27], [70, 73]], [[28, 20], [50, 50], [72, 80]], [[28, 25], [72, 25], [28, 75], [72, 75]], [[28, 21], [72, 21], [50, 50], [28, 79], [72, 79]]];
+  const faceHtml = (c, fresh) => c ? '<div class="face' + (fresh ? ' new' : '') + '" data-card="' + c[0] + ',' + c[1] + '" aria-label="' + NAMES[c[0]] + ' ' + c[1] + '" data-notr>' + SPOTS[c[1]].map(s => ART[c[0]].replace('<svg ', '<svg style="left:' + s[0] + '%;top:' + s[1] + '%" ')).join('') + '</div>' : '<div class="face none"></div>';
+  /* ---------- 상태 ---------- */
+  let sb = null, ch = null, lobbyCh = null, code = '', joinedAt = 0;
+  const myId = 'p' + Math.random().toString(36).slice(2, 10);
+  let myName = '친구' + (10 + rnd(90));
+  let S = null;            // 방 상태 (방장이 정하고 모두에게 보내요)
+  let presence = {};       // id -> { name, t }
+  let rooms = [];          // 로비에 보이는 열린 방
+  let flipAt = 0, resumeAt = 0, rings = [], botRings = [], judgeAt = 0, note = '', shownAt = 0, rangSeq = -1, lastSig = '', lastOpen = {};
+  const conf = (() => { try { const c = window.parent && window.parent.SABLOX_CONFIG; return c && c.url && c.key ? c : null; } catch (e) { return null; } })() || window.BELL_TEST_CONF || null;
+  const client = () => { if (!sb && conf && window.supabase) sb = window.supabase.createClient(conf.url, conf.key); return sb; };
+  const isHost = () => {
+    if (!ch) return true;
+    const ids = Object.keys(presence);
+    if (!ids.length) return false;
+    ids.sort((a, b) => (presence[a].t - presence[b].t) || (a < b ? -1 : 1));
+    return ids[0] === myId;
+  };
+  const newState = () => ({ ph: 'lobby', level: 'n', pl: [], turn: '', seq: 0, msg: '', win: '', started: 0, pause: false });
+  const alive = () => S.pl.filter(p => !p.out);
+  const byId = id => S.pl.find(p => p.id === id);
+
+  /* ---------- 방 ---------- */
+  function join(c, asNew) {
+    leaveRoom();
+    code = c; joinedAt = Date.now() + (asNew ? 0 : 1); S = null; note = '';
+    const cl = client();
+    if (!cl) return solo();
+    ch = cl.channel('fruitbell-' + code, { config: { presence: { key: myId }, broadcast: { self: false } } });
+    ch.on('presence', { event: 'sync' }, () => {
+      const st = ch.presenceState(); presence = {};
+      for (const k in st) presence[k] = { name: String(st[k][0].name || '친구').slice(0, 10), t: +st[k][0].t || 0 };
+      if (isHost()) hostSync(asNew);
+      render();
+    });
+    ch.on('broadcast', { event: 'state' }, ({ payload }) => { if (!payload || isHost()) return; S = payload; onState(); });
+    ch.on('broadcast', { event: 'act' }, ({ payload }) => { if (payload && isHost()) hostAct(payload); });
+    ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ name: myName, t: joinedAt }); });
+    render();
+  }
+  function solo() { lastSig = ''; lastOpen = {}; ch = null; code = '연습'; presence = {}; S = newState(); S.pl = [mkP(myId, myName)]; addBot(); addBot(); addBot(); render(); }
+  function leaveRoom() {
+    try { if (ch) { ch.untrack(); ch.unsubscribe(); } } catch (e) { /* 무시 */ }
+    ch = null; code = ''; S = null; presence = {}; flipAt = 0; resumeAt = 0; judgeAt = 0; rings = []; lastSig = ''; lastOpen = {};
+    advertise();
+  }
+  const mkP = (id, name, bot) => ({ id, name, bot: !!bot, deck: [], open: [], out: false });
+  function addBot() { if (!S || S.pl.length >= MAX) return; const n = BOTS.find(b => !S.pl.some(p => p.name === b)); if (n) S.pl.push(mkP('bot' + rnd(1e9), n, true)); }
+
+  // 방장: 들어오고 나간 사람을 명단에 반영
+  function hostSync(asNew) {
+    if (!S) { if (!asNew && Object.keys(presence).length < 2) return fail('그 코드의 방이 없어요'); S = newState(); }
+    const have = new Set(S.pl.map(p => p.id));
+    for (const id in presence) if (!have.has(id) && S.ph === 'lobby' && S.pl.length < MAX) S.pl.push(mkP(id, presence[id].name));
+    const gone = S.pl.filter(p => !p.bot && !presence[p.id]).map(p => p.id);
+    if (gone.length) {
+      S.pl = S.pl.filter(p => gone.indexOf(p.id) < 0);
+      if (S.ph === 'play') { if (alive().length < 2) finish(); else if (gone.indexOf(S.turn) >= 0) { S.turn = alive()[0].id; S.seq++; } }
+    }
+    send();
+  }
+  function fail(t) { leaveRoom(); note = t; render(); }
+  function send() {
+    if (ch && isHost()) ch.send({ type: 'broadcast', event: 'state', payload: S });
+    advertise(); onState();
+  }
+
+  /* ---------- 게임 진행 (방장) ---------- */
+  const totals = () => { const t = [0, 0, 0, 0]; S.pl.forEach(p => { const c = p.open[p.open.length - 1]; if (c) t[c[0]] += c[1]; }); return t; };
+  const five = () => totals().indexOf(5);
+  const have = p => p.deck.length + p.open.length;
+  function start() {
+    if (!isHost() || !S) return;
+    if (S.pl.length < 2) addBot();
+    const d = makeDeck(), n = S.pl.length;
+    S.pl.forEach(p => { p.deck = []; p.open = []; p.out = false; });
+    for (let i = 0; d.length >= 1 && i < 56 - 56 % n; i++) S.pl[i % n].deck.push(d.pop());
+    S.ph = 'play'; S.win = ''; S.msg = '카드를 뒤집어요!'; S.started = n; S.turn = pick(S.pl).id; S.seq++;
+    S.pause = false; resumeAt = 0; judgeAt = 0; rings = []; botRings = []; flipAt = 0; send();
+  }
+  function finish() {
+    const best = alive().slice().sort((a, b) => have(b) - have(a))[0] || S.pl[0];
+    S.ph = 'end'; S.seq++; S.pause = false; S.win = best ? best.name + ' (' + have(best) + '장)' : ''; judgeAt = 0; resumeAt = 0;
+  }
+  function nextTurn(from) {
+    const n = S.pl.length, i = S.pl.findIndex(p => p.id === from);
+    for (let k = 1; k <= n; k++) { const p = S.pl[(i + k) % n]; if (!p.out) { if (!p.deck.length) { p.out = true; continue; } S.turn = p.id; break; } }
+    if (alive().length < 2) finish();
+  }
+  function flip(id) {
+    if (!S || S.ph !== 'play' || S.pause || judgeAt || id !== S.turn) return;
+    const p = byId(id);
+    if (!p || !p.deck.length) { if (p) p.out = true; nextTurn(id); S.seq++; return send(); }
+    p.open.push(p.deck.pop()); S.seq++; S.msg = ''; flipAt = 0;
+    botRings = [];
+    const lv = LEVELS[S.level], hit = five() >= 0;
+    S.pl.forEach(q => { if (q.bot && !q.out && (hit || Math.random() < 0.012)) botRings.push({ id: q.id, at: Date.now() + (lv[1] + Math.random() * (lv[2] - lv[1])) * SPEED(), rt: 0 }); });
+    botRings.forEach(r => { r.rt = r.at - Date.now(); });
+    nextTurn(id); send();
+  }
+  function pauseFor(ms) { S.pause = true; resumeAt = Date.now() + ms * SPEED(); botRings = []; flipAt = 0; }
+  function hostAct(m) {
+    if (!S || S.ph !== 'play' || S.pause) return;
+    if (m.type === 'flip') return flip(m.id);
+    const p = byId(m.id);
+    if (m.type !== 'ring' || !p || p.out || m.seq !== S.seq) return;
+    const f = five();
+    if (f < 0) { // 잘못 쳤어요: 다른 사람에게 한 장씩
+      let n = 0;
+      alive().forEach(q => { if (q.id !== p.id && p.deck.length) { q.deck.unshift(p.deck.pop()); n++; } });
+      S.msg = '❌ ' + p.name + ' 잘못 쳤어요! 벌칙 ' + n + '장'; S.seq++; pauseFor(1600); return send();
+    }
+    rings.push({ id: p.id, rt: Math.max(0, +m.rt || 0) });
+    if (!judgeAt) judgeAt = Date.now() + 250 * SPEED(); // 통신이 늦은 친구도 공평하게, 잠깐 모아서 가장 빨랐던 사람을 골라요
+  }
+  function judge() {
+    judgeAt = 0;
+    const list = rings.filter(r => byId(r.id)).sort((a, b) => a.rt - b.rt); rings = [];
+    const w = list.length && byId(list[0].id), f = five();
+    if (!w || f < 0) return;
+    let got = [];
+    S.pl.forEach(q => { got = got.concat(q.open); q.open = []; });
+    w.deck = got.reverse().concat(w.deck);
+    S.msg = '🔔 ' + w.name + ' 성공! ' + NAMES[f] + ' 5개 · ' + got.length + '장 획득';
+    S.turn = w.id; S.seq++;
+    S.pl.forEach(q => { if (!q.out && !q.deck.length) q.out = true; });
+    // 처음에 3명 이상이었다면, 2명만 남은 뒤의 첫 성공에서 끝나요
+    if (alive().length < 2 || (S.started > 2 && alive().length === 2)) finish(); else pauseFor(1800);
+    send();
+  }
+  setInterval(() => {
+    if (!S || !isHost() || S.ph !== 'play') return;
+    const now = Date.now();
+    if (judgeAt) { if (now >= judgeAt) judge(); }
+    for (const r of botRings.slice()) if (now >= r.at) { botRings.splice(botRings.indexOf(r), 1); hostAct({ type: 'ring', id: r.id, seq: S.seq, rt: r.rt }); }
+    if (S.ph !== 'play' || judgeAt) return;
+    if (S.pause) { if (!resumeAt) resumeAt = now + 1000; if (now >= resumeAt) { S.pause = false; resumeAt = 0; const t = byId(S.turn); if (!t || t.out || !t.deck.length) nextTurn(S.turn); S.seq++; send(); } return; }
+    if (botRings.length && five() >= 0) return; // 칠 시간을 줘요
+    const t = byId(S.turn);
+    if (!flipAt) flipAt = now + (t && t.bot ? 1500 : 6000) * SPEED();
+    if (now >= flipAt) flip(S.turn);
+  }, 50);
+  setInterval(() => { if (ch && S && isHost()) ch.send({ type: 'broadcast', event: 'state', payload: S }); }, 1500);
+
+  /* ---------- 내 행동 ---------- */
+  function act(m) { m.id = myId; if (isHost()) hostAct(m); else ch.send({ type: 'broadcast', event: 'act', payload: m }); }
+  function ring() {
+    const me = S && byId(myId);
+    if (!me || me.out || S.ph !== 'play' || S.pause || rangSeq === S.seq) return;
+    rangSeq = S.seq; ding();
+    const b = $('bell'); if (b) { b.classList.remove('ding'); void b.offsetWidth; b.classList.add('ding'); }
+    act({ type: 'ring', seq: S.seq, rt: Date.now() - shownAt });
+  }
+
+  /* ---------- 소리 ---------- */
+  let ac = null;
+  function beep(f, d, v, type) {
+    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'sine'; o.frequency.value = f; g.gain.setValueAtTime(v || 0.1, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + d); o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + d); } catch (e) { /* 소리 없음 */ }
+  }
+  const ding = () => { beep(2093, 0.9, 0.14); beep(2637, 0.7, 0.08); };
+
+  /* ---------- 화면 ---------- */
+  let msgShown = '';
+  function onState() {
+    const sig = JSON.stringify(S);
+    if (sig === lastSig) return;
+    lastSig = sig;
+    if (S.msg !== msgShown) { msgShown = S.msg; if (S.msg.indexOf('🔔') === 0) ding(); else if (S.msg.indexOf('❌') === 0) beep(150, 0.4, 0.2, 'square'); }
+    render();
+  }
+  const BELL_SVG = '<svg viewBox="0 0 100 100"><ellipse cx="50" cy="78" rx="46" ry="13" fill="#1f2937"/><path d="M9 74C9 43 27 28 50 28s41 15 41 46z" fill="#cbd5e1" stroke="#475569" stroke-width="3"/><path d="M20 66c2-18 12-28 26-30" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><rect x="45" y="17" width="10" height="13" fill="#64748b"/><circle cx="50" cy="14" r="9" fill="#ef4444" stroke="#7f1d1d" stroke-width="2"/></svg>';
+  const chips = () => Object.keys(LEVELS).map(k => '<button data-set="level" data-v="' + k + '" class="' + (S.level === k ? 'on' : '') + '"' + (isHost() ? '' : ' disabled') + '>' + LEVELS[k][0] + '</button>').join('');
+
+  function render() {
+    const app = $('app'), playing = code && S && S.ph === 'play';
+    app.className = playing ? 'play' : '';
+    if (!code) {
+      const typed = $('code') ? $('code').value : '';
+      app.innerHTML = '<h1>🔔 과일 종치기 로비</h1><div class="row" style="height:110px"><div style="width:120px">' + BELL_SVG + '</div></div>' +
+        '<div class="card"><div class="row"><button class="go" id="mk">➕ 방 만들기</button><input id="code" maxlength="4" placeholder="코드" aria-label="방 코드"><button id="jn">들어가기</button></div><div class="row"><button id="solo">🤖 혼자 연습</button></div>' + (note ? '<div class="big">' + esc(note) + '</div>' : '') + '</div>' +
+        '<div class="card"><b>🚪 열린 방</b>' + (rooms.length ? rooms.map(r => '<button data-room="' + esc(r.code) + '">' + esc(r.name) + '의 방 · ' + r.n + '명 · 들어가기</button>').join('') : '<small>아직 열린 방이 없어요. 방을 만들어 보세요.</small>') + '</div>' +
+        '<div class="card"><b>게임 방법</b><small>① 과일 카드 56장을 똑같이 나눠 뒤집어 쌓아요.<br>② 차례대로 한 장씩 뒤집어 내 앞에 놓아요. 맨 위 카드만 세요.<br>③ 펼쳐진 카드에서 <b>한 가지 과일이 정확히 5개</b>면 누구든 먼저 종을 쳐요(키보드는 Space).<br>④ 맞으면 펼쳐진 카드를 모두 가져가요.<br>⑤ 잘못 치면 다른 사람에게 카드를 1장씩 줘요.<br>⑥ 카드가 없으면 탈락! 2명이 남아 종이 한 번 더 울리면 카드가 많은 사람이 승리해요.</small></div>';
+      $('code').value = typed;
+      return;
+    }
+    if (!S) { app.innerHTML = '<div class="card"><div class="big">방에 연결하는 중…</div><button data-leave>로비로</button></div>'; return; }
+    const head = '<div class="row"><button data-leave>← 로비</button><b>방 코드 ' + esc(code) + '</b></div>';
+    if (S.ph !== 'play') {
+      app.innerHTML = head + (S.ph === 'end' ? '<div class="card"><div class="big">🏆 ' + esc(S.win) + ' 승리!</div></div>' : '<div class="code">' + esc(code) + '</div>') +
+        '<div class="card"><b>모인 친구 ' + S.pl.length + '명 (최대 ' + MAX + '명)</b><div class="seats">' + S.pl.map(p => '<div class="seat">' + esc(p.name) + (p.id === myId ? ' (나)' : '') + (S.ph === 'end' ? '<br>' + have(p) + '장' : '') + '</div>').join('') + '</div></div>' +
+        '<div class="card"><b>컴퓨터 실력</b><div class="row">' + chips() + '</div></div>' +
+        (isHost() ? '<div class="row"><button id="bot">🤖 컴퓨터 넣기</button><button id="nobot">컴퓨터 빼기</button><button class="go" id="go">▶ ' + (S.ph === 'end' ? '한 번 더' : '시작') + '</button></div>' : '<div class="big">방장이 시작하기를 기다려요</div>');
+      return;
+    }
+    const n = S.pl.length, mine = Math.max(0, S.pl.findIndex(p => p.id === myId));
+    let fresh = false;
+    const seats = S.pl.map((p, i) => {
+      const a = Math.PI / 2 + 2 * Math.PI * (i - mine) / n, x = 50 + 37 * Math.cos(a), y = 50 + 34 * Math.sin(a);
+      const top = p.open[p.open.length - 1], sig = top ? p.open.length + ':' + top.join(',') : '', isNew = !!top && lastOpen[p.id] !== sig;
+      lastOpen[p.id] = sig; if (isNew) fresh = true;
+      const turn = S.turn === p.id && !S.pause;
+      return '<div class="pl' + (turn ? ' turn' : '') + (p.out ? ' out' : '') + '" style="left:' + x.toFixed(1) + '%;top:' + y.toFixed(1) + '%">' + faceHtml(top, isNew) + '<div class="info"><span class="nm">' + esc(p.name) + (p.id === myId ? ' (나)' : '') + '</span>' +
+        (p.id === myId ? '<button class="deck' + (turn ? ' mine' : '') + '" data-flip' + (turn ? '' : ' disabled') + '>' + (turn ? '뒤집기 · ' : '내 카드 ') + p.deck.length + '장</button>' : '<span class="deck">' + p.deck.length + '장</span>') + '</div></div>';
+    }).join('');
+    if (fresh) { shownAt = Date.now(); beep(330, 0.07, 0.12, 'triangle'); }
+    app.innerHTML = '<div class="bar"><button data-leave aria-label="로비로">← 로비</button><div class="big" role="status">' + esc(S.msg) + '</div><b>' + esc(code) + '</b></div><div id="table">' + seats + '<button id="bell" aria-label="종">' + BELL_SVG + '</button></div>';
+  }
+
+  // 누르는 순간 바로 반응해야 해서 pointerdown 을 써요
+  document.addEventListener('pointerdown', e => {
+    const t = e.target.closest('button');
+    if (!t || t.disabled) return;
+    e.preventDefault();
+    if (t.id === 'bell') ring();
+    else if (t.hasAttribute('data-flip')) act({ type: 'flip' });
+    else if (t.id === 'mk') join(Array.from({ length: 4 }, () => pick('ABCDEFGHJKLMNPQRSTUVWXYZ23456789')).join(''), true);
+    else if (t.id === 'jn') { const c = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 4) join(c, false); else { note = '코드 4글자를 적어요'; render(); } }
+    else if (t.id === 'solo') solo();
+    else if (t.dataset.room) join(t.dataset.room, false);
+    else if (t.hasAttribute('data-leave')) { leaveRoom(); note = ''; render(); }
+    else if (t.id === 'go') start();
+    else if (t.id === 'bot') { addBot(); send(); }
+    else if (t.id === 'nobot') { const i = S.pl.map(p => p.bot).lastIndexOf(true); if (i >= 0) S.pl.splice(i, 1); send(); }
+    else if (t.dataset.set && isHost()) { S.level = t.dataset.v; send(); }
+  });
+  addEventListener('keydown', e => { if (e.code === 'Space' && S && S.ph === 'play') { e.preventDefault(); if (!e.repeat) ring(); } else if (e.code === 'Enter' && S && S.ph === 'play') act({ type: 'flip' }); });
+
+  /* ---------- 열린 방 목록 ---------- */
+  function openLobby() {
+    const cl = client(); if (!cl || lobbyCh) return;
+    lobbyCh = cl.channel('fruitbell-lobby', { config: { presence: { key: myId } } });
+    lobbyCh.on('presence', { event: 'sync' }, () => {
+      const st = lobbyCh.presenceState(); rooms = [];
+      for (const k in st) { const r = st[k][st[k].length - 1]; if (k !== myId && r && /^[A-Z0-9]{4}$/.test(r.code)) rooms.push({ code: r.code, name: String(r.name || '친구').slice(0, 10), n: +r.n || 1 }); }
+      if (!code) render();
+    });
+    lobbyCh.subscribe(st => { if (st === 'SUBSCRIBED') { lobbyCh.ready = true; advertise(); } });
+  }
+  let adv = '';
+  function advertise() {
+    if (!lobbyCh || !lobbyCh.ready) return;
+    const open = ch && S && isHost() && (S.ph === 'lobby' || S.ph === 'end') && S.pl.length < MAX;
+    const sig = open ? code + ':' + S.pl.length : '';
+    if (sig === adv) return; adv = sig;
+    if (open) lobbyCh.track({ code, name: myName, n: S.pl.length }); else lobbyCh.untrack();
+  }
+
+  addEventListener('message', e => {
+    if (e.source !== parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === 'sablox-init' && d.user && d.user.name) { myName = String(d.user.name).slice(0, 10); render(); }
+  });
+  if (window.parent !== window) parent.postMessage({ type: 'sablox-ready', game: 'fruitbell' }, '*');
+  addEventListener('pagehide', leaveRoom);
+  window.__bell = { state: () => S, start, isHost, code: () => code };
+  render();
+  openLobby();
+})();
+</script>
+</body>
+</html>
