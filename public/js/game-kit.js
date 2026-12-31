@@ -257,7 +257,8 @@
       if (renderer.__flQ !== S.q) {   // 그래픽 품질 3단계
         if (renderer.__flBase === undefined) renderer.__flBase = renderer.getPixelRatio();
         renderer.__flQ = S.q;
-        renderer.setPixelRatio(S.q === 0 ? Math.min(.75, renderer.__flBase) : S.q === 2 ? Math.min(2, devicePixelRatio || 1) : renderer.__flBase);
+        const ratio = S.q === 0 ? Math.min(.75, renderer.__flBase) : S.q === 2 ? Math.min(2, devicePixelRatio || 1) : renderer.__flBase;
+        if (Math.abs(ratio - renderer.getPixelRatio()) > .01) setTimeout(() => renderer.setPixelRatio(ratio), 0); // 그리는 도중에는 화면 크기를 바꾸지 않아요
       }
       if (now - worldScan > 6000) { worldScan = now; world(scene); tracked.forEach((v, o) => { if (!o.parent) tracked.delete(o); }); }
       saved = { lights: [], squash: [], cam: null };
@@ -322,6 +323,20 @@
       after.apply(this, arguments);
     };
   }
+
+  /* ---------- 안전장치: 연출에서 오류가 나도 게임 화면은 계속 그려요 ---------- */
+  if (T && T.Scene) ['onBeforeRender', 'onAfterRender'].forEach(name => {
+    const fx = T.Scene.prototype[name];
+    T.Scene.prototype[name] = function () {
+      try { fx.apply(this, arguments); } catch (e) { if (!window.__flFxError) { window.__flFxError = String(e && e.message || e); console.warn('연출 오류', e); } }
+    };
+  });
+  // 게임이 멈추는 오류는 화면에 보여 줘요 (사진으로 알려 주면 고칠 수 있어요)
+  addEventListener('error', e => {
+    if (!e.message || !document.body || $('fl-err') || e.message === 'Script error.') return;
+    const b = el('div', 'position:fixed;left:8px;right:8px;top:64px;z-index:2147483300;background:#7f1d1d;color:#fff;border-radius:12px;padding:10px 12px;font:700 13px system-ui;word-break:break-all', '⚠️ 게임 오류: ' + e.message + ' (' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ')');
+    b.id = 'fl-err'; b.onclick = () => b.remove(); document.body.appendChild(b);
+  });
 
   /* ---------- 시작 ---------- */
   function start() {

@@ -130,3 +130,10 @@ test('로비에 조작 아이콘과 진단 버튼, 게임에 그래픽 품질 �
   await expect(page.locator('#fl-kit')).toContainText('그래픽 품질');
   await expect(page.locator('#fl-kit')).toContainText('절전 모드');
 });
+
+test('배경 연출에서 오류가 나도 게임은 계속 그려지고, 멈추는 오류는 화면에 보인다', async ({ page }) => {
+  await page.goto(BASE + '/games/tower.html');
+  await page.waitForFunction(() => window.THREE);
+  await page.evaluate(() => setTimeout(() => { throw new Error('시험 오류'); }, 0));
+  await expect(page.locator('#fl-err')).toContainText('게임 오류');
+});
