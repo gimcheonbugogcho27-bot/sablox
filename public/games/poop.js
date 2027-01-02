@@ -750,6 +750,7 @@ function offlineGain() {
   if (got) earn(got);
   const goods = bizOffline(sec);
   const ripe = lifeOffline(sec);
+  finOffline(sec);
   if (made || sold || goods || ripe) setTimeout(() => SBX.banner('😴 자리를 비운 동안<br><small style="font-size:15px">똥 ' + made + '개 생김 · ' + sold + '개 팔림 · ' + money(got) + ' 벌었어요' + (goods ? ' · 상품 ' + goods + '개 완성' : '') + (ripe ? ' · 밭 ' + ripe + '칸 익음' : '') + '</small>', 4000), 2500);
 }
 
@@ -1001,7 +1002,7 @@ function gameStep(dt) {
   bob += dt;
   slotView.forEach(v => { if (v.warn.visible) v.warn.position.y = 3.4 + Math.sin(bob * 6) * 0.2; });
   uiT += dt;
-  if (uiT > 0.25) { uiT = 0; refreshViews(); refreshHud(); if (UI.cur && !panelPressed && ['upg', 'friends', 'dealers', 'car', 'care', 'factory', 'orders', 'market', 'craft', 'goal', 'ops'].concat(LIFE_LIVE).indexOf(UI.cur) >= 0) renderPanel(); }
+  if (uiT > 0.25) { uiT = 0; refreshViews(); refreshHud(); if (UI.cur && !panelPressed && ['upg', 'friends', 'dealers', 'car', 'care', 'factory', 'orders', 'market', 'craft', 'goal', 'ops', 'fin', 'con'].concat(LIFE_LIVE).indexOf(UI.cur) >= 0) renderPanel(); }
   achT -= dt;
   if (achT <= 0) { achT = 2; checkAch(); }
   saveT += dt;
@@ -1018,7 +1019,7 @@ function gameStep(dt) {
 function defBiz() {
   return {
     snacks: {}, love: {}, full: {}, dex: {}, dexGot: {}, mach: [], goods: {}, price: {}, hist: {}, priceT: 0,
-    orders: [], carryOrder: null, rep: 0, deco: {}, ach: {}, mkt: defMkt(), cr: defCraft(), ops: defOps(),
+    orders: [], carryOrder: null, rep: 0, deco: {}, ach: {}, mkt: defMkt(), cr: defCraft(), ops: defOps(), fin: defFin(),
     st: { fed: 0, pet: 0, made: 0, goodsSold: 0, delivered: 0, late: 0, flies: 0, rats: 0, frogs: 0, pipes: 0, perfect: 0, bestPipe: 0, sprays: 0, cleans: 0, complaints: 0, fines: 0, audits: 0, taxPaid: 0 }
   };
 }
@@ -1043,6 +1044,7 @@ function mergeBiz(d) {
   b.mkt = mergeMkt(d.mkt);
   b.cr = mergeCraft(d.cr);
   b.ops = mergeOps(d.ops);
+  b.fin = mergeFin(d.fin);
   return b;
 }
 const B = () => S.biz;
@@ -1641,6 +1643,7 @@ function updRat(dt) {
     }
   } else if (moveToward(RAT, -26.5, p.z, 3.6, dt) < 0.1) {
     SBX.toast('🐀 쥐가 똥 ' + RAT.stolen + '개를 들고 도망쳤어요…', '#f87171');
+    insRefundTheft(RAT.value);
     removeRat();
     return;
   }
@@ -2063,6 +2066,7 @@ function bizRebirthKeep(old) {
   fresh.cr.ordersDone = old.cr.ordersDone;
   fresh.ops.fan = old.ops.fan;
   fresh.ops.books = old.ops.books;
+  fresh.fin = finRebirthKeep(old.fin);
   return fresh;
 }
 function buildBizHud() {
@@ -3077,7 +3081,7 @@ function lifeOffline(sec) {
 }
 function buildLifeHud() {
   const d = document.createElement('div');
-  d.innerHTML = '<div class="chip" id="hLife" style="left:10px;top:156px;max-width:70vw"></div>';
+  d.innerHTML = '<div class="chip" id="hLife" style="right:10px;top:100px;max-width:48vw;text-align:right"></div>';
   document.body.appendChild(d);
   setWeather('sun');
 }
@@ -3777,12 +3781,14 @@ function bindExt(q) {
   q('[data-corder]', b => { b.onclick = () => { deliverCraftOrder(); renderPanel(); }; });
   q('[data-trr]', b => { b.onclick = () => { rerollTrait(+b.dataset.trr); renderPanel(); }; });
   q('[data-gift]', b => { b.onclick = () => { claimGift(); renderPanel(); }; });
+  bindFin(q);
 }
 function extActions(test) {
   const c = CR();
   if (c.built && c.order && craftStock(c.order.id) >= c.order.n) test(CRAFT_AT.x, CRAFT_AT.z + 2.2, 2.8, { t: 'extdeliver', label: '📦 주문 납품하기(E)' });
   else test(CRAFT_AT.x, CRAFT_AT.z + 2.2, 2.8, { t: 'extopen', tab: 'craft', label: c.built ? '🏺 공방 열기(E)' : '🔒 공방 짓기(E)' });
   test(RIVAL_AT.x - 2.2, RIVAL_AT.z, 2.8, { t: 'extopen', tab: 'market', label: '🏬 마트 가격 정책(E)' });
+  finActions(test);
   opsActions(test);
 }
 function extInteract(a) {
@@ -3888,6 +3894,7 @@ function extViews() {
   FEST_LIGHTS.forEach(v => { v.visible = fest; });
   updGoalArrow();
   opsViews();
+  finViews();
 }
 function extStep(dt) {
   updMarket(dt);
@@ -3905,6 +3912,7 @@ function extStep(dt) {
   craftPctUpdate();
   rivalPulse();
   allGoalsCheck();
+  finStep(dt);
 }
 
 /* ============================================================
@@ -4279,14 +4287,14 @@ function updDirty(dt) {
 // 기분이 바닥나면 구청에서 과태료를 물려요. 돈이 모자라면 있는 만큼만 내요
 function fine(i) {
   const o = opsB(), h = HOUSES[i];
-  const amt = Math.min(S.money, Math.round(OPS.FINE_BASE + S.earned * 0.002));
+  const amt = insPay('fine', Math.min(S.money, Math.round(OPS.FINE_BASE + S.earned * 0.002)));
   S.money -= amt;
   o.mood[i] = 35;
   B().st.fines++;
   addRep(-6);
-  opsNews('🚨 구청 과태료 ' + money(amt) + ' (' + h.n + ' 민원)');
+  opsNews((amt ? '🚨 구청 과태료 ' + money(amt) : '🛡️ 보험으로 과태료 면제') + ' (' + h.n + ' 민원)');
   errSfx();
-  announce('🚨 구청 과태료 -' + money(amt) + '<br><small style="font-size:15px">' + h.n + ' 기분이 바닥났어요. 냄새를 빨리 잡아요!</small>', 3600);
+  announce((amt ? '🚨 구청 과태료 -' + money(amt) : '🛡️ 민원 보험으로 과태료 면제!') + '<br><small style="font-size:15px">' + h.n + ' 기분이 바닥났어요. 냄새를 빨리 잡아요!</small>', 3600);
   return amt;
 }
 function cleanHouse(i) {
@@ -4388,7 +4396,7 @@ function runAudit() {
   S.money -= paid;
   o.due = owe - paid;
   let pen = 0;
-  if (o.due > 0) { pen = Math.round(o.due * OPS.INTEREST); o.due += pen; addRep(-4); }
+  if (o.due > 0) { pen = insPay('tax', Math.round(o.due * OPS.INTEREST)); o.due += pen; addRep(-4); }
   o.income = 0;
   o.last = { inc, tax, paid, due: o.due, pen };
   B().st.audits++;
@@ -4421,7 +4429,7 @@ function updOps(dt) {
    ============================================================ */
 function panelOps() {
   const o = opsB(), lv = stinkLv(), pct = Math.round(o.stink);
-  let h = row('💨', '냄새 ' + pct + '% · ' + STINK_NAMES[lv], `창고·가방·수거함의 똥이 많을수록, 더운 날일수록 냄새가 나요 · 초당 +${stinkGrow().toFixed(2)} / 환기 -${fanPull().toFixed(2)}${bar(o.stink, 100)}`);
+  let h = row('💨', '냄새 ' + pct + '% · ' + STINK_NAMES[lv], `창고·가방·수거함의 똥이 많을수록, 더운 날일수록 냄새가 나요 · 초당 +${stinkGrow().toFixed(2)} / ${fanPull() ? '환기 -' + fanPull().toFixed(2) : '환기 없음'}${bar(o.stink, 100)}`);
   h += row('🧴', '탈취제 ' + o.spray + '/' + OPS.SPRAY_MAX, `칙칙 뿌리면 냄새가 ${OPS.SPRAY_DROP}% 줄어요 · 한 통 ${money(OPS.SPRAY_COST)}`,
     '<div class="ops-btns">' + btn('data-ospr="1"', '1개 사기', S.money >= OPS.SPRAY_COST && o.spray < OPS.SPRAY_MAX) +
     btn('data-ospr="5"', '5개 사기', S.money >= OPS.SPRAY_COST * 5 && o.spray + 5 <= OPS.SPRAY_MAX) +
@@ -4497,7 +4505,7 @@ document.body.appendChild(opsChip);
 let opsTxt = '';
 function opsViews() {
   const o = opsB(), pct = Math.round(o.stink);
-  const txt = '💨 냄새 ' + pct + '%' + (o.spray ? ' · 🧴' + o.spray : '') + ' · 🧾 ' + mmss(Math.max(0, Math.ceil(o.audit))) + (o.due ? ' · 🚨 미납 ' + money(o.due) : '');
+  const txt = '💨 냄새 ' + pct + '%' + (o.spray ? ' · 🧴' + o.spray : '') + ' · 🧾 ' + mmss(Math.max(0, Math.ceil(o.audit))) + (o.due ? ' · 🚨 미납 ' + money(o.due) : '') + (finB().loan.owed > 0 ? ' · 🏦 빚 ' + money(Math.ceil(finB().loan.owed)) : '');
   if (txt !== opsTxt) { opsTxt = txt; opsChip.textContent = txt; }
   opsChip.style.display = 'block';
   opsChip.style.color = stinkLv() >= 2 ? '#fca5a5' : '#fff';
@@ -4535,8 +4543,1066 @@ GOALS.splice(GOALS.length - 1, 0,
 );
 Object.assign(GOAL_PROG, { stink1: [() => B().st.sprays, 1], tax1: [() => B().st.audits, 1] });
 
+/* ============================================================
+   💩 금융 확장 ① 상수 · 상품 · 신용 등급 · 해금
+   은행에서 돈을 빌리고(대출), 저축하고(적금), 보험에 들고(보험),
+   거래처와 납품 계약을 맺어요. 모두 게임 안의 돈이에요.
+   ============================================================ */
+const FIN = {
+  CREDIT_MAX: 100,
+  CREDIT_START: 50,
+  CH_MAX: 12,
+  NEWS_MAX: 8,
+  SETTLE_MAX: 10,
+  SETTLE_EVERY: 240,
+  LOAN_FEE: 0.1,
+  LOAN_LATE_CREDIT: 15,
+  LOAN_ON_TIME_CREDIT: 6,
+  LOAN_LATE_PAY_CREDIT: 2,
+  URGENT_MIN_CREDIT: 40,
+  URGENT_CAP: 0.5,
+  LOAN_LIMIT_RATE: 0.08,
+  LIMIT_FLOOR: 1000,
+  LIMIT_CAP: 5000000,
+  DEP_RATE: 0.004,
+  GOAL_BONUS: 0.05,
+  INS_MAX: 5400,
+  AUTO_RENEW_AT: 60,
+  CON_MAX: 2,
+  BOARD_MAX: 3,
+  BOARD_EVERY: 35,
+  BOARD_TTL: 150,
+  CON_PREMIUM: 0.3,
+  CON_BONUS: 0.15,
+  CON_UNIT: 30,
+  CON_EXPIRE_CREDIT: 4,
+  CON_CANCEL_CREDIT: 2,
+  CON_DONE_CREDIT: 3,
+  CON_LOYAL_MIN: 2,
+  CON_LOYAL_MUL: 1.05,
+  AUTO_DELIVER_EVERY: 20,
+  AUTO_DELIVER_MAX: 2,
+  CON_WARN_AT: 60,
+  INS_WARN_AT: 60,
+  EARLY_PAY_CREDIT: 2,
+  HAGGLE_UP: 1.12,
+  RATE_TRUST_MUL: 0.04,
+  RECOVER_MIN_CREDIT: 40,
+  RECOVER_GAIN: 8,
+  RECOVER_COOL: 300,
+  OFFLINE_CAP: 1800,
+  UNLOCK: { loan: 800, dep: 300, ins: 1500, con: 2000 }
+};
+const FIN_LOAN_TERMS = {
+  short: { n: '단기', sec: 600, rate: 0.015, d: '10분 안에 · 이자 1분 1.5%' },
+  long: { n: '장기', sec: 1200, rate: 0.008, d: '20분 안에 · 이자 1분 0.8%' },
+  urgent: { n: '긴급', sec: 300, rate: 0.03, d: '5분 안에 · 이자 1분 3% · 한도 절반' }
+};
+const FIN_CON_TERMS = {
+  rush: { n: '급행', e: '⚡', time: 0.5, price: 1.35, d: '기한 절반 · 단가 +35%' },
+  std: { n: '보통', e: '📦', time: 1, price: 1, d: '기본 기한과 단가' },
+  long: { n: '장기', e: '🗓️', time: 1.8, price: 0.85, d: '기한 1.8배 · 단가 -15%' }
+};
+const FIN_INS = [
+  { id: 'tax', n: '세무 보험', e: '🧾', cost: 5000, sec: 1800, d: '세금 미납 이자를 대신 내줘요' },
+  { id: 'fine', n: '민원 보험', e: '🏛️', cost: 4000, sec: 1800, d: '구청 과태료를 전부 면제해 줘요' },
+  { id: 'theft', n: '도난 보험', e: '🐀', cost: 3000, sec: 1800, d: '쥐에게 뺏긴 똥의 값을 돌려줘요' }
+];
+const FIN_INS_MAP = {};
+FIN_INS.forEach(x => { FIN_INS_MAP[x.id] = x; });
+const FIN_BUYERS = [
+  { n: '호텔 주방', e: '🏨', mul: 1.25, need: [8, 18], days: [600, 900], rep: 2 },
+  { n: '동네 학교 급식', e: '🏫', mul: 1.0, need: [4, 10], days: [480, 720], rep: 1 },
+  { n: '화학 공장', e: '🏭', mul: 1.4, need: [12, 30], days: [720, 1080], rep: 3 },
+  { n: '예술 축제 운영위', e: '🎨', mul: 1.6, need: [3, 8], days: [360, 540], rep: 2 }
+];
+// 신용 등급: 대출 이자 · 보험료 · 계약 단가가 등급에 따라 달라져요
+const FIN_CREDIT_LV = [
+  { min: 0, n: '주의 🚫', rate: 1.3, ins: 1.2, offer: 0.9, d: '이자 +30% · 보험료 +20% · 계약 단가 -10%' },
+  { min: 40, n: '보통 🙂', rate: 1, ins: 1, offer: 1, d: '기본 조건이에요' },
+  { min: 70, n: '우수 ⭐', rate: 0.8, ins: 0.9, offer: 1.05, d: '이자 -20% · 보험료 -10% · 계약 단가 +5%' },
+  { min: 90, n: '최우수 👑', rate: 0.6, ins: 0.8, offer: 1.1, d: '이자 -40% · 보험료 -20% · 계약 단가 +10%' }
+];
+const FIN_EVENTS = [
+  { id: 'cut', n: '금리 인하 주간', e: '📉', t: 90, loan: 0.5, ins: 1, board: 1, d: '대출 이자가 절반으로 내려가요' },
+  { id: 'hike', n: '금리 인상 소식', e: '📈', t: 90, loan: 1.6, ins: 1, board: 1, d: '대출 이자가 60% 올라요' },
+  { id: 'sale', n: '보험 할인 기간', e: '🏷️', t: 120, loan: 1, ins: 0.6, board: 1, d: '보험료가 40% 할인돼요' },
+  { id: 'rush', n: '계약 러시', e: '🏃', t: 120, loan: 1, ins: 1, board: 0.4, d: '거래처에서 계약 제안이 자주 와요' },
+  { id: 'dep', n: '적금 특별 금리', e: '🐷', t: 90, loan: 1, ins: 1, board: 1, dep: 2, d: '적금 이자가 두 배로 붙어요' }
+];
+const FIN_GOAL_STEPS = [10000, 100000, 1000000];
+const FIN_TIPS = [
+  '💡 빚은 기한 안에 갚으면 이자가 적고 신용도 올라가요.',
+  '💡 신용이 높을수록 이자가 싸지고, 보험료도 싸져요.',
+  '💡 적금은 복리라서 오래 둘수록 많이 불어나요.',
+  '💡 계약은 창고 재고를 보고 고르세요. 재고가 없으면 납품할 수 없어요.',
+  '💡 급행 계약은 비싸지만 빨리 끝나요. 장기 계약은 싸지만 오래 걸려요.',
+  '💡 보험은 민원 과태료와 쥐 도난을 막아 줘요. 자동 갱신을 켜면 끊기지 않아요.',
+  '💡 흥정은 제안마다 한 번만 할 수 있어요. 실패하면 거래처가 제안을 거둬요.',
+  '💡 결산은 4분마다 해요. 순자산이 오르고 있는지 지켜보세요.'
+];
+const FIN_UI = { term: 'short' };
+const FIN_EV = { cur: null, t: 0, next: 200 };
+const BANK_AT = { x: -12, z: -14.5 };
+
+// 저장 기본값: 이 함수 안에서는 파일 뒤쪽의 const 를 쓰지 않아요 (defSave 가 맨 위에서 먼저 불려요)
+function defFin() {
+  return {
+    credit: 50,
+    ch: [],
+    loan: { base: 0, owed: 0, due: 0, rate: 0, term: 0, late: 0, warn: 0, taken: 0, repaidN: 0, defaults: 0 },
+    repaid: 0,
+    dep: 0,
+    depIn: 0,
+    depGain: 0,
+    goal: 0,
+    goalN: 0,
+    ins: { tax: 0, fine: 0, theft: 0 },
+    claims: { tax: 0, fine: 0, theft: 0 },
+    auto: 0,
+    autoDel: 0,
+    autoT: 20,
+    tipT: 90,
+    tipI: 0,
+    bdone: [0, 0, 0, 0],
+    bpaid: [0, 0, 0, 0],
+    board: [],
+    boardT: 10,
+    con: [],
+    rate: [0, 0, 0, 0],
+    done: 0,
+    failed: 0,
+    cancels: 0,
+    flow: { con: 0, bonus: 0, ins: 0, prem: 0, loanInt: 0, fee: 0 },
+    settle: [],
+    settleT: 120,
+    recT: 0,
+    log: []
+  };
+}
+function validOffer(o) {
+  return isObj(o) && Number.isInteger(o.b) && o.b >= 0 && o.b < FIN_BUYERS.length && GOOD_IDS.indexOf(o.good) >= 0 && !!FIN_CON_TERMS[o.term] && o.need >= 1 && o.price >= 1;
+}
+function normOffer(o) {
+  const need = Math.max(1, Math.floor(o.need));
+  const price = Math.max(1, Math.round(o.price));
+  return {
+    id: String(o.id || 'o'),
+    b: o.b,
+    good: o.good,
+    need: need,
+    term: o.term,
+    price: price,
+    total: need * price,
+    days: Math.max(30, numOr(o.days, 300)),
+    hag: o.hag ? 1 : 0,
+    loyal: o.loyal ? 1 : 0
+  };
+}
+function mergeFin(d) {
+  const f = defFin();
+  if (!isObj(d)) return f;
+  f.credit = clamp(numOr(d.credit, FIN.CREDIT_START), 0, FIN.CREDIT_MAX);
+  f.ch = (Array.isArray(d.ch) ? d.ch : []).filter(x => isFinite(x)).map(x => clamp(+x, 0, FIN.CREDIT_MAX)).slice(-FIN.CH_MAX);
+  f.repaid = Math.max(0, numOr(d.repaid, 0));
+  f.dep = Math.max(0, numOr(d.dep, 0));
+  f.depIn = Math.max(0, numOr(d.depIn, 0));
+  f.depGain = Math.max(0, numOr(d.depGain, 0));
+  f.goal = Math.max(0, numOr(d.goal, 0));
+  f.goalN = Math.max(0, Math.floor(numOr(d.goalN, 0)));
+  f.auto = d.auto ? 1 : 0;
+  f.autoDel = d.autoDel ? 1 : 0;
+  f.autoT = clamp(numOr(d.autoT, 20), 0, FIN.AUTO_DELIVER_EVERY);
+  f.tipT = clamp(numOr(d.tipT, 90), 10, 240);
+  f.tipI = Math.max(0, Math.floor(numOr(d.tipI, 0)));
+  if (Array.isArray(d.bdone)) FIN_BUYERS.forEach((_, i) => { f.bdone[i] = Math.max(0, Math.floor(numOr(d.bdone[i], 0))); });
+  if (Array.isArray(d.bpaid)) FIN_BUYERS.forEach((_, i) => { f.bpaid[i] = Math.max(0, numOr(d.bpaid[i], 0)); });
+  f.boardT = clamp(numOr(d.boardT, 10), 0, FIN.BOARD_EVERY);
+  f.done = Math.max(0, Math.floor(numOr(d.done, 0)));
+  f.failed = Math.max(0, Math.floor(numOr(d.failed, 0)));
+  f.cancels = Math.max(0, Math.floor(numOr(d.cancels, 0)));
+  f.settleT = clamp(numOr(d.settleT, FIN.SETTLE_EVERY), 10, FIN.SETTLE_EVERY);
+  f.recT = clamp(numOr(d.recT, 0), 0, FIN.RECOVER_COOL);
+  if (isObj(d.loan)) {
+    const L = f.loan, s = d.loan;
+    L.owed = Math.max(0, numOr(s.owed, 0));
+    L.base = clamp(numOr(s.base, 0), 0, L.owed);
+    L.rate = clamp(numOr(s.rate, FIN_LOAN_TERMS.short.rate), 0, 0.05);
+    L.term = clamp(numOr(s.term, FIN_LOAN_TERMS.short.sec), 60, 3600);
+    L.due = clamp(numOr(s.due, L.term), 0, 3600);
+    L.late = s.late ? 1 : 0;
+    L.warn = clamp(numOr(s.warn, 0), 0, 2);
+    ['taken', 'repaidN', 'defaults'].forEach(k => { L[k] = Math.max(0, Math.floor(numOr(s[k], 0))); });
+    if (L.owed <= 0) {
+      L.owed = 0;
+      L.base = 0;
+      L.due = 0;
+      L.late = 0;
+      L.warn = 0;
+    }
+  }
+  if (isObj(d.ins)) FIN_INS.forEach(x => { f.ins[x.id] = clamp(numOr(d.ins[x.id], 0), 0, FIN.INS_MAX); });
+  if (isObj(d.claims)) FIN_INS.forEach(x => { f.claims[x.id] = Math.max(0, Math.floor(numOr(d.claims[x.id], 0))); });
+  if (isObj(d.flow)) Object.keys(f.flow).forEach(k => { f.flow[k] = Math.max(0, numOr(d.flow[k], 0)); });
+  if (Array.isArray(d.rate)) FIN_BUYERS.forEach((_, i) => { f.rate[i] = clamp(Math.floor(numOr(d.rate[i], 0)), 0, 5); });
+  if (Array.isArray(d.settle)) f.settle = d.settle.filter(x => isFinite(x)).slice(-FIN.SETTLE_MAX);
+  if (Array.isArray(d.board)) {
+    f.board = d.board.filter(validOffer).slice(0, FIN.BOARD_MAX).map(o => {
+      const n = normOffer(o);
+      n.exp = clamp(numOr(o.exp, FIN.BOARD_TTL), 5, FIN.BOARD_TTL);
+      return n;
+    });
+  }
+  if (Array.isArray(d.con)) {
+    f.con = d.con.filter(validOffer).slice(0, FIN.CON_MAX).map(c => {
+      const n = normOffer(c);
+      n.got = clamp(Math.floor(numOr(c.got, 0)), 0, n.need);
+      n.left = Math.max(1, numOr(c.left, 60));
+      n.warned = c.warned ? 1 : 0;
+      return n;
+    });
+  }
+  if (Array.isArray(d.log)) f.log = d.log.filter(x => typeof x === 'string').slice(-FIN.NEWS_MAX);
+  return f;
+}
+// 환생: 신용 · 기록 · 통계 · 거래처 신뢰는 남고, 빚 · 적금 · 보험 · 계약은 처음부터 다시 시작해요
+function finRebirthKeep(old) {
+  const f = defFin();
+  f.credit = old.credit;
+  f.ch = old.ch.slice(-FIN.CH_MAX);
+  f.loan.taken = old.loan.taken;
+  f.loan.repaidN = old.loan.repaidN;
+  f.loan.defaults = old.loan.defaults;
+  f.repaid = old.repaid;
+  f.done = old.done;
+  f.failed = old.failed;
+  f.cancels = old.cancels;
+  f.rate = old.rate.slice();
+  f.bdone = old.bdone.slice();
+  f.bpaid = old.bpaid.slice();
+  f.flow = Object.assign({}, old.flow);
+  f.claims = Object.assign({}, old.claims);
+  f.log = old.log.slice(-FIN.NEWS_MAX);
+  return f;
+}
+
+/* ============================================================
+   💩 금융 확장 ② 신용 · 한도 · 소식 · 은행 이벤트 · 보조 함수
+   ============================================================ */
+const finB = () => B().fin;
+const finUnlocked = k => S.earned >= FIN.UNLOCK[k];
+const finClaimsTotal = () => FIN_INS.reduce((s, d) => s + finB().claims[d.id], 0);
+const finCreditLv = () => FIN_CREDIT_LV.reduce((best, x) => (finB().credit >= x.min ? x : best), FIN_CREDIT_LV[0]);
+const finRate = bi => finB().rate[bi] | 0;
+const finNet = () => S.money + Math.floor(finB().dep) - Math.ceil(finB().loan.owed);
+const finMoney = v => (v < 0 ? '-' + money(-v) : money(v));
+const finSpark = list => (list || []).map(v => SPARK[clamp(Math.floor(v / 100 * 8), 0, 7)]).join('');
+// 값의 높낮이를 그 기록 안에서 상대적으로 보여 줘요 (순자산처럼 값이 커도 잘 보이게)
+function finSparkRel(list) {
+  const arr = (list || []).map(v => (isFinite(v) ? v : 0));
+  if (!arr.length) return '';
+  const lo = Math.min(...arr), hi = Math.max(...arr), span = Math.max(1, hi - lo);
+  return arr.map(v => SPARK[clamp(Math.floor((v - lo) / span * 7.99), 0, 7)]).join('');
+}
+function finLimit() {
+  const f = finB();
+  const base = Math.max(FIN.LIMIT_FLOOR, Math.round(S.earned * FIN.LOAN_LIMIT_RATE));
+  return clamp(Math.round(base * (0.3 + f.credit / 100)), 0, FIN.LIMIT_CAP);
+}
+function finNews(text) {
+  const f = finB();
+  f.log.push(new Date().toTimeString().slice(0, 5) + ' ' + text);
+  if (f.log.length > FIN.NEWS_MAX) f.log.splice(0, f.log.length - FIN.NEWS_MAX);
+}
+function finCredit(n) {
+  const f = finB();
+  const before = f.credit;
+  f.credit = clamp(f.credit + n, 0, FIN.CREDIT_MAX);
+  if (f.credit !== before) {
+    f.ch.push(Math.round(f.credit));
+    if (f.ch.length > FIN.CH_MAX) f.ch.splice(0, f.ch.length - FIN.CH_MAX);
+  }
+}
+function finDeny(msg) {
+  errSfx();
+  SBX.toast(msg);
+  return false;
+}
+function finEvMul(k) { return FIN_EV.cur && FIN_EV.cur[k] ? FIN_EV.cur[k] : 1; }
+// 실제 이자율: 고른 기간의 이율 × 은행 이벤트 × 신용 등급
+function finIntRate() {
+  const L = finB().loan;
+  return L.rate * finEvMul('loan') * finCreditLv().rate;
+}
+const finInsCost = d => Math.round(d.cost * (1 + S.prestige * 0.5) * finEvMul('ins') * finCreditLv().ins);
+function finEvStep(dt) {
+  if (FIN_EV.cur) {
+    FIN_EV.t -= dt;
+    if (FIN_EV.t <= 0) {
+      FIN_EV.cur = null;
+      finNews('📰 은행 이벤트가 끝났어요');
+    }
+    return;
+  }
+  FIN_EV.next -= dt;
+  if (FIN_EV.next > 0 || !finUnlocked('loan')) return;
+  const ev = pick(FIN_EVENTS);
+  FIN_EV.cur = ev;
+  FIN_EV.t = ev.t;
+  FIN_EV.next = rnd(240, 420);
+  finNews(ev.e + ' ' + ev.n + ' · ' + ev.d);
+  announce(ev.e + ' ' + ev.n + '<br><small style="font-size:15px">' + ev.d + '</small>', 3200);
+}
+function finRecoverCost() { return Math.max(500, Math.round(S.earned * 0.01)); }
+
+/* ============================================================
+   💩 금융 확장 ③ 대출 · 연체 · 독촉 · 상환 · 신용 회복
+   빌린 돈은 단기·장기·긴급 중 하나로 빌려요. 기한을 넘기면 벌금이 붙고 신용이 떨어져요.
+   독촉장이 두 번 와요. 신용이 낮으면 신용 회복 상담을 받을 수 있어요.
+   ============================================================ */
+function loanTake(pct) {
+  const f = finB(), L = f.loan;
+  const tm = FIN_LOAN_TERMS[FIN_UI.term] || FIN_LOAN_TERMS.short;
+  if (!finUnlocked('loan')) return finDeny('누적 번 돈 ' + money(FIN.UNLOCK.loan) + ' 이상이면 대출할 수 있어요');
+  if (L.owed > 0) return finDeny('먼저 빌린 돈을 갚아야 다시 빌릴 수 있어요');
+  if (FIN_UI.term === 'urgent' && f.credit < FIN.URGENT_MIN_CREDIT) return finDeny('긴급 대출은 신용 ' + FIN.URGENT_MIN_CREDIT + '점 이상부터 가능해요');
+  const cap = FIN_UI.term === 'urgent' ? FIN.URGENT_CAP : 1;
+  const amt = Math.floor(finLimit() * cap * pct / 100);
+  if (amt < 100) return finDeny('지금 신용으로는 빌릴 수 없어요. 제때 갚으면 신용이 올라요');
+  L.base = amt;
+  L.owed = amt;
+  L.rate = tm.rate;
+  L.term = tm.sec;
+  L.due = tm.sec;
+  L.late = 0;
+  L.warn = 0;
+  L.taken++;
+  S.money += amt;
+  finNews('🏦 ' + money(amt) + ' 빌림 · ' + tm.n + ' ' + Math.round(tm.sec / 60) + '분 안에 갚아요');
+  coinSfx();
+  SBX.toast('🏦 ' + money(amt) + ' 빌렸어요! ' + Math.round(tm.sec / 60) + '분 안에 갚으면 신용이 올라요', '#bfdbfe');
+  checkBizAch();
+  persist();
+  return true;
+}
+function loanClose() {
+  const f = finB(), L = f.loan;
+  const ontime = !L.late;
+  const early = ontime && L.due > L.term * 0.5;
+  const gain = (ontime ? FIN.LOAN_ON_TIME_CREDIT : FIN.LOAN_LATE_PAY_CREDIT) + (early ? FIN.EARLY_PAY_CREDIT : 0);
+  L.base = 0;
+  L.owed = 0;
+  L.due = 0;
+  L.warn = 0;
+  L.repaidN++;
+  finCredit(gain);
+  finNews('✅ 대출 상환 완료 · 신용 +' + gain + (early ? ' (일찍 갚아 보너스)' : ''));
+  SBX.toast('✅ 빚을 모두 갚았어요! ' + finCreditLv().n + ' · 신용 ' + Math.round(f.credit) + '점', '#86efac');
+  sfx(1200, 0.2);
+  checkBizAch();
+}
+function loanRepay(pct) {
+  const f = finB(), L = f.loan;
+  if (L.owed <= 0) return false;
+  const want = pct >= 100 ? L.owed : Math.ceil(L.owed * pct / 100);
+  const pay = Math.min(S.money, want);
+  if (pay <= 0) return finDeny('갚을 돈이 없어요');
+  S.money -= pay;
+  L.owed = Math.max(0, L.owed - pay);
+  if (L.owed < 1) L.owed = 0;
+  L.base = Math.min(L.base, L.owed);
+  f.repaid += pay;
+  if (L.owed <= 0) loanClose();
+  else finNews('💵 빚 ' + money(pay) + ' 갚음 · 남은 빚 ' + money(Math.ceil(L.owed)));
+  coinSfx();
+  persist();
+  return true;
+}
+// 기한이 절반·5분의 1쯤 남으면 독촉장을 보내요
+function loanWarn() {
+  const L = finB().loan;
+  const left = L.term ? L.due / L.term : 0;
+  if (L.warn < 1 && left <= 0.5) {
+    L.warn = 1;
+    finNews('📮 독촉장이 왔어요 · 빚 ' + money(Math.ceil(L.owed)));
+    announce('📮 독촉장이 왔어요!<br><small style="font-size:15px">빚 ' + money(Math.ceil(L.owed)) + ' · 기한 ' + mmss(Math.ceil(L.due)) + ' 남음</small>', 3000);
+  }
+  if (L.warn < 2 && left <= 0.2) {
+    L.warn = 2;
+    finNews('⚠️ 최후통첩 · 빨리 갚지 않으면 벌금이 붙어요');
+    announce('⚠️ 최후통첩!<br><small style="font-size:15px">기한이 얼마 안 남았어요. 지금 갚으면 벌금을 피해요</small>', 3400);
+    sfx(260, 0.2, 'sawtooth', 0.04);
+  }
+}
+function loanStep(dt) {
+  const f = finB(), L = f.loan;
+  if (L.owed <= 0) return;
+  const int = L.base * finIntRate() * dt / 60;
+  L.owed += int;
+  f.flow.loanInt += int;
+  L.due -= dt;
+  loanWarn();
+  if (L.due <= 0) loanDefault();
+}
+function loanDefault() {
+  const f = finB(), L = f.loan;
+  const fee = Math.round(L.owed * FIN.LOAN_FEE);
+  L.owed += fee;
+  f.flow.fee += fee;
+  L.due = L.term || FIN_LOAN_TERMS.short.sec;
+  L.late = 1;
+  L.warn = 0;
+  L.defaults++;
+  finCredit(-FIN.LOAN_LATE_CREDIT);
+  addRep(-3);
+  finNews('🚨 대출 연체 · 벌금 ' + money(fee) + ' · 신용 -' + FIN.LOAN_LATE_CREDIT);
+  errSfx();
+  announce('🚨 대출 연체!<br><small style="font-size:15px">벌금 ' + money(fee) + ' 추가 · 신용 -' + FIN.LOAN_LATE_CREDIT + ' · 평판 -3</small>', 3600);
+  persist();
+}
+function loanProgress() {
+  const L = finB().loan;
+  if (!L.term) return 0;
+  return clamp(1 - L.due / L.term, 0, 1) * 100;
+}
+// 신용 회복 상담: 신용이 낮을 때 돈을 내고 신용을 조금 올려요. 상담은 5분마다 한 번만 받을 수 있어요
+function finRecover() {
+  const f = finB();
+  if (f.credit >= FIN.RECOVER_MIN_CREDIT) return finDeny('신용이 ' + FIN.RECOVER_MIN_CREDIT + '점 미만일 때 상담을 받을 수 있어요');
+  if (f.recT > 0) return finDeny('상담은 ' + mmss(Math.ceil(f.recT)) + ' 뒤에 다시 받을 수 있어요');
+  const cost = finRecoverCost();
+  if (S.money < cost) return finDeny('상담료가 부족해요 (' + money(cost) + ')');
+  S.money -= cost;
+  finCredit(FIN.RECOVER_GAIN);
+  f.recT = FIN.RECOVER_COOL;
+  finNews('🤝 신용 회복 상담 · 신용 +' + FIN.RECOVER_GAIN);
+  coinSfx();
+  SBX.toast('🤝 상담을 받았어요! 신용 +' + FIN.RECOVER_GAIN, '#bbf7d0');
+  persist();
+  return true;
+}
+
+/* ============================================================
+   💩 금융 확장 ④ 적금 · 이자 · 저금 목표
+   맡겨 둔 돈은 1분마다 조금씩 복리로 불어나요. 목표 금액을 채우면 보너스를 받아요.
+   ============================================================ */
+function depPut(pct) {
+  const f = finB();
+  if (!finUnlocked('dep')) return finDeny('누적 번 돈 ' + money(FIN.UNLOCK.dep) + ' 이상이면 적금을 들 수 있어요');
+  const amt = Math.floor(S.money * pct / 100);
+  if (amt < 100) return finDeny('넣을 돈이 너무 적어요');
+  S.money -= amt;
+  f.dep += amt;
+  f.depIn += amt;
+  finNews('🐷 적금에 ' + money(amt) + ' 넣었어요');
+  coinSfx();
+  persist();
+  return true;
+}
+function depTake(pct) {
+  const f = finB();
+  const amt = pct >= 100 ? Math.floor(f.dep) : Math.floor(f.dep * pct / 100);
+  if (amt < 1) return finDeny('찾을 적금이 없어요');
+  f.dep = Math.max(0, f.dep - amt);
+  if (f.dep < 1) f.dep = 0;
+  S.money += amt;
+  finNews('💵 적금에서 ' + money(amt) + ' 찾았어요');
+  coinSfx();
+  persist();
+  return true;
+}
+function depStep(dt) {
+  const f = finB();
+  if (f.dep <= 0) return;
+  const g = f.dep * FIN.DEP_RATE * finEvMul('dep') * dt / 60;
+  f.dep += g;
+  f.depGain += g;
+}
+function goalSet(t) {
+  const f = finB();
+  if (!finUnlocked('dep')) return finDeny('적금 통장이 열리면 목표를 정할 수 있어요');
+  f.goal = t;
+  finNews(t > 0 ? '🎯 저금 목표 ' + money(t) + ' 정함' : '🎯 저금 목표를 취소했어요');
+  coinSfx();
+  persist();
+  return true;
+}
+function goalStep() {
+  const f = finB();
+  if (f.goal <= 0 || f.dep < f.goal) return;
+  const bonus = Math.round(f.goal * FIN.GOAL_BONUS);
+  S.money += bonus;
+  finNews('🏆 저금 목표 달성! 보너스 ' + money(bonus));
+  announce('🏆 저금 목표 달성!<br><small style="font-size:15px">' + money(f.goal) + ' 모았어요 · 보너스 +' + money(bonus) + '</small>', 3600);
+  sfx(1300, 0.25);
+  f.goal = 0;
+  f.goalN++;
+  checkBizAch();
+  persist();
+}
+
+/* ============================================================
+   💩 금융 확장 ⑤ 보험 · 보장 시간 · 자동 갱신 · 보험금 청구
+   보험에 들면 30분 동안 보장해요. 또 가입하면 시간이 더해지고 최대 90분까지 쌓여요.
+   민원 과태료, 세금 이자, 쥐 도난 피해가 생기면 자동으로 보험금이 나와요.
+   ============================================================ */
+function insBuy(id) {
+  const d = FIN_INS_MAP[id], f = finB();
+  if (!d) return false;
+  if (!finUnlocked('ins')) return finDeny('누적 번 돈 ' + money(FIN.UNLOCK.ins) + ' 이상이면 보험에 들 수 있어요');
+  const cost = finInsCost(d);
+  if (S.money < cost) return finDeny('돈이 부족해요 (' + money(cost) + ')');
+  S.money -= cost;
+  f.flow.prem += cost;
+  f.ins[id] = Math.min(FIN.INS_MAX, f.ins[id] + d.sec);
+  finNews('🛡️ ' + d.n + ' 가입 · 보장 ' + insMin(id) + '분');
+  coinSfx();
+  SBX.toast(d.e + ' ' + d.n + ' 가입! 보장 ' + insMin(id) + '분 남았어요', '#93c5fd');
+  persist();
+  return true;
+}
+const insMin = id => Math.ceil(finB().ins[id] / 60);
+const insActive = id => finB().ins[id] > 0;
+// 보장 중이면 보험금을 받고 금액은 0이 돼요 (청구 기록도 남아요)
+function insPay(id, amount) {
+  if (amount <= 0 || !insActive(id)) return amount;
+  const d = FIN_INS_MAP[id];
+  finB().claims[id]++;
+  finNews('🛡️ ' + d.n + ' 적용 · ' + money(Math.round(amount)) + ' 면제');
+  SBX.toast(d.e + ' ' + d.n + ' 적용! ' + money(Math.round(amount)) + ' 면제', '#93c5fd');
+  checkBizAch();
+  return 0;
+}
+// 쥐에게 뺏긴 똥을 도난 보험으로 되돌려 받아요
+function insRefundTheft(value) {
+  const f = finB();
+  if (value <= 0 || !insActive('theft')) return 0;
+  const pay = Math.round(value);
+  S.money += pay;
+  f.claims.theft++;
+  finNews('🛡️ 도난 보험금 ' + money(pay) + ' 받음');
+  SBX.toast('🛡️ 도난 보험금 +' + money(pay), '#93c5fd');
+  checkBizAch();
+  persist();
+  return pay;
+}
+function insStep(dt) {
+  const f = finB();
+  FIN_INS.forEach(d => {
+    const was = f.ins[d.id];
+    if (was > 0) {
+      f.ins[d.id] = Math.max(0, was - dt);
+      if (was > FIN.INS_WARN_AT && f.ins[d.id] <= FIN.INS_WARN_AT) SBX.toast(d.e + ' ' + d.n + ' 보장이 1분 남았어요. 자동 갱신을 켜면 끊기지 않아요', '#fde047');
+      if (f.ins[d.id] <= 0) {
+        finNews('🛡️ ' + d.n + ' 보장이 끝났어요');
+        SBX.toast(d.e + ' ' + d.n + ' 보장이 끝났어요', '#fca5a5');
+      }
+    }
+    if (!f.auto || !finUnlocked('ins') || f.ins[d.id] >= FIN.AUTO_RENEW_AT) return;
+    const c = finInsCost(d);
+    if (S.money < c) return;
+    S.money -= c;
+    f.flow.prem += c;
+    f.ins[d.id] = Math.min(FIN.INS_MAX, f.ins[d.id] + d.sec);
+    finNews('🔁 ' + d.n + ' 자동 갱신 · ' + money(c));
+  });
+}
+function insToggleAuto() {
+  const f = finB();
+  f.auto = f.auto ? 0 : 1;
+  finNews(f.auto ? '🔁 보험 자동 갱신을 켰어요' : '🔁 보험 자동 갱신을 껐어요');
+  coinSfx();
+  persist();
+  return true;
+}
+
+/* ============================================================
+   💩 금융 확장 ⑥ 계약 제안 · 흥정 · 계약 맺기 · 납품 · 기한 · 단골
+   거래처는 계약 제안을 가져와요. 급행은 빨리 내는 대신 비싸고, 장기는 느긋하지만 싸요.
+   거래처 신뢰도가 올라가면 단가가 조금씩 올라가고, 다 내면 다음 제안을 또 줘요.
+   ============================================================ */
+function conUnitPrice(good, buyer) {
+  const base = FIN.CON_UNIT * GMAP[good].mul * priceOf(good) * buyer.mul;
+  return Math.max(10, Math.round(base * (1 + FIN.CON_PREMIUM) * (1 + S.prestige * 0.1)));
+}
+// opt 가 있으면 그 조건으로(단골 제안), 없으면 무작위로 계약 제안을 만들어요
+function boardOffer(opt) {
+  const f = finB();
+  const o0 = opt || {};
+  const open = GOODS.filter(goodUnlocked);
+  if (!open.length) return false;
+  const bi = o0.b !== undefined ? o0.b : Math.floor(Math.random() * FIN_BUYERS.length);
+  const buyer = FIN_BUYERS[bi];
+  const tk = o0.term || pick(Object.keys(FIN_CON_TERMS));
+  const term = FIN_CON_TERMS[tk];
+  const good = o0.good || pick(open).id;
+  const need = o0.need || Math.round(rnd(buyer.need[0], buyer.need[1]));
+  let price = o0.price;
+  if (!price) {
+    const trust = 1 + finRate(bi) * FIN.RATE_TRUST_MUL;
+    price = Math.max(10, Math.round(conUnitPrice(good, buyer) * term.price * finCreditLv().offer * trust));
+  }
+  const days = o0.days || Math.round(rnd(buyer.days[0], buyer.days[1]) * term.time);
+  const o = {
+    id: 'o' + Date.now().toString(36) + Math.floor(rnd(10, 99)),
+    b: bi,
+    good: good,
+    need: need,
+    term: tk,
+    price: price,
+    total: need * price,
+    days: days,
+    exp: FIN.BOARD_TTL,
+    hag: 0,
+    loyal: o0.loyal ? 1 : 0
+  };
+  f.board.push(o);
+  const tag = o.loyal ? '🤝 단골 제안' : '📨 계약 제안';
+  finNews(tag + ': ' + buyer.n + ' · ' + GMAP[good].n + ' ' + need + '개 · ' + term.n);
+  SBX.toast(tag + '! ' + buyer.e + ' ' + buyer.n + ' · ' + GMAP[good].e + ' ' + need + '개', '#fde68a');
+  sfx(880, 0.12);
+  return true;
+}
+function boardStep(dt) {
+  const f = finB();
+  for (let i = f.board.length - 1; i >= 0; i--) {
+    f.board[i].exp -= dt;
+    if (f.board[i].exp <= 0) {
+      finNews('⌛ 계약 제안이 사라졌어요 · ' + FIN_BUYERS[f.board[i].b].n);
+      f.board.splice(i, 1);
+    }
+  }
+  f.boardT -= dt;
+  if (f.boardT > 0) return;
+  f.boardT = FIN.BOARD_EVERY * finEvMul('board');
+  if (finUnlocked('con') && f.board.length < FIN.BOARD_MAX) boardOffer();
+}
+function conAccept(bi) {
+  const f = finB(), o = f.board[bi];
+  if (!o) return false;
+  if (f.con.length >= FIN.CON_MAX) return finDeny('계약은 최대 ' + FIN.CON_MAX + '개까지 맺을 수 있어요');
+  f.board.splice(bi, 1);
+  f.con.push({ id: o.id, b: o.b, good: o.good, need: o.need, term: o.term, price: o.price, total: o.total, days: o.days, hag: o.hag, loyal: o.loyal, got: 0, left: o.days, warned: 0 });
+  finNews('✍️ 계약 체결: ' + FIN_BUYERS[o.b].n + ' · ' + FIN_CON_TERMS[o.term].n + ' · 기한 ' + mmss(o.days));
+  sfx(880, 0.2);
+  SBX.toast('✍️ 계약 체결! 기한 ' + mmss(o.days) + ' 안에 납품해요', '#fde68a');
+  persist();
+  return true;
+}
+// 흥정은 제안마다 한 번만 할 수 있어요. 성공하면 단가가 오르고, 실패하면 거래처가 제안을 거둬요
+function offerHaggle(bi) {
+  const f = finB(), o = f.board[bi];
+  if (!o) return false;
+  if (o.hag) return finDeny('이 제안은 이미 흥정했어요');
+  o.hag = 1;
+  const chance = clamp(0.4 + f.credit / 200 + finRate(o.b) * 0.05, 0.2, 0.9);
+  if (Math.random() < chance) {
+    o.price = Math.round(o.price * FIN.HAGGLE_UP);
+    o.total = o.need * o.price;
+    finNews('💬 흥정 성공 · 개당 ' + money(o.price));
+    sfx(1000, 0.15);
+    SBX.toast('💬 흥정 성공! 개당 ' + money(o.price), '#86efac');
+  } else {
+    f.board.splice(bi, 1);
+    f.rate[o.b] = Math.max(0, finRate(o.b) - 1);
+    finNews('😤 흥정 실패 · ' + FIN_BUYERS[o.b].n + ' 제안을 거뒀어요');
+    errSfx();
+    SBX.toast('😤 흥정 실패! 거래처 신뢰 -1', '#fca5a5');
+  }
+  persist();
+  return true;
+}
+function conCancel(ci) {
+  const f = finB(), c = f.con[ci];
+  if (!c) return false;
+  const buyer = FIN_BUYERS[c.b];
+  f.con.splice(ci, 1);
+  f.cancels++;
+  finCredit(-FIN.CON_CANCEL_CREDIT);
+  addRep(-buyer.rep);
+  f.rate[c.b] = Math.max(0, finRate(c.b) - 1);
+  finNews('🚫 계약 파기 · ' + buyer.n + ' · 평판 -' + buyer.rep);
+  errSfx();
+  SBX.toast('🚫 계약을 깼어요. 평판 -' + buyer.rep + ' · 신용 -' + FIN.CON_CANCEL_CREDIT, '#fca5a5');
+  persist();
+  return true;
+}
+function conExpire(ci) {
+  const f = finB(), c = f.con[ci];
+  if (!c) return;
+  const buyer = FIN_BUYERS[c.b];
+  f.con.splice(ci, 1);
+  f.failed++;
+  finCredit(-FIN.CON_EXPIRE_CREDIT);
+  addRep(-buyer.rep);
+  f.rate[c.b] = Math.max(0, finRate(c.b) - 1);
+  finNews('⌛ 계약 기한 만료 · ' + buyer.n + ' (' + c.got + '/' + c.need + ')');
+  errSfx();
+  announce('⌛ 계약 기한이 끝났어요<br><small style="font-size:15px">' + buyer.n + ' ' + c.got + '/' + c.need + '개 · 평판 -' + buyer.rep + ' · 신용 -' + FIN.CON_EXPIRE_CREDIT + '</small>', 3600);
+}
+function conStep(dt) {
+  const f = finB();
+  for (let i = f.con.length - 1; i >= 0; i--) {
+    const c = f.con[i];
+    c.left -= dt;
+    if (c.left <= 0) {
+      conExpire(i);
+      continue;
+    }
+    if (!c.warned && c.left <= FIN.CON_WARN_AT) {
+      c.warned = 1;
+      announce('⏰ 계약 기한이 얼마 안 남았어요!<br><small style="font-size:15px">' + FIN_BUYERS[c.b].n + ' · ' + c.got + '/' + c.need + '개 납품했어요</small>', 3000);
+    }
+  }
+}
+// 자동 납품: 켜 두면 창고에 상품이 있을 때 계약 하나에 조금씩 알아서 넣어요 (한 번에 한 계약만)
+function conAutoStep(dt) {
+  const f = finB();
+  if (!f.autoDel || !f.con.length) return;
+  f.autoT -= dt;
+  if (f.autoT > 0) return;
+  f.autoT = FIN.AUTO_DELIVER_EVERY;
+  for (let i = 0; i < f.con.length; i++) {
+    const c = f.con[i];
+    const st = goodStock(c.good);
+    if (st <= 0) continue;
+    conDeliver(i, Math.min(FIN.AUTO_DELIVER_MAX, st));
+    return;
+  }
+}
+function conToggleAuto() {
+  const f = finB();
+  f.autoDel = f.autoDel ? 0 : 1;
+  finNews(f.autoDel ? '🤖 자동 납품을 켰어요' : '🤖 자동 납품을 껐어요');
+  coinSfx();
+  persist();
+  return true;
+}
+// 납품: 창고에 있는 상품을 계약 단가로 넘겨요. 세금 계산에도 매출로 들어가요
+function conDeliver(ci, n) {
+  const f = finB(), c = f.con[ci];
+  if (!c) return 0;
+  const buyer = FIN_BUYERS[c.b], g = GMAP[c.good];
+  const stock = goodStock(c.good);
+  const k = Math.min(n, stock, c.need - c.got);
+  if (k <= 0) {
+    errSfx();
+    SBX.toast(stock <= 0 ? g.e + ' ' + g.n + ' 재고가 없어요. 공장에서 만들어요' : '이미 필요한 만큼 납품했어요');
+    return 0;
+  }
+  for (let i = 0; i < k; i++) takeGood(c.good);
+  const pay = k * c.price;
+  c.got += k;
+  f.flow.con += pay;
+  f.bpaid[c.b] += pay;
+  earn(pay);
+  coinSfx();
+  SBX.toast(buyer.e + ' ' + g.n + ' ' + k + '개 납품 · +' + money(pay), '#fde047');
+  if (c.got >= c.need) conComplete(ci);
+  checkBizAch();
+  persist();
+  return pay;
+}
+// 다 채우면 보너스를 받고 거래처 신뢰가 올라가요. 신뢰가 쌓이면 단골 제안이 바로 와요
+function conComplete(ci) {
+  const f = finB(), c = f.con[ci];
+  if (!c) return;
+  const buyer = FIN_BUYERS[c.b];
+  const bonus = Math.round(c.total * FIN.CON_BONUS);
+  f.con.splice(ci, 1);
+  f.done++;
+  f.bdone[c.b]++;
+  f.flow.bonus += bonus;
+  earn(bonus);
+  finCredit(FIN.CON_DONE_CREDIT);
+  addRep(buyer.rep);
+  f.rate[c.b] = Math.min(5, finRate(c.b) + 1);
+  finNews('✅ 계약 완수 · ' + buyer.n + ' 보너스 ' + money(bonus) + ' · 신뢰 ' + f.rate[c.b] + '/5');
+  coinSfx();
+  announce('✅ 납품 계약 완수!<br><small style="font-size:15px">' + buyer.n + ' 보너스 +' + money(bonus) + ' · 평판 +' + buyer.rep + ' · 신용 +' + FIN.CON_DONE_CREDIT + '</small>', 3400);
+  if (f.rate[c.b] >= FIN.CON_LOYAL_MIN && f.board.length < FIN.BOARD_MAX) {
+    boardOffer({ b: c.b, good: c.good, need: c.need, term: c.term, price: Math.round(c.price * FIN.CON_LOYAL_MUL), days: c.days, loyal: true });
+  }
+}
+
+/* ============================================================
+   💩 금융 확장 ⑦ 결산 · 틱 · 자리 비움 계산
+   ============================================================ */
+// 일정 시간마다 순자산(가진 돈 + 적금 - 빚)을 계산해 지난 결산과 비교해요
+function finSettle() {
+  const f = finB(), net = finNet();
+  const prev = f.settle.length ? f.settle[f.settle.length - 1] : null;
+  f.settle.push(net);
+  if (f.settle.length > FIN.SETTLE_MAX) f.settle.splice(0, f.settle.length - FIN.SETTLE_MAX);
+  if (prev === null) return;
+  const d = net - prev;
+  const pctTxt = prev ? ' (' + (d >= 0 ? '+' : '') + Math.round(d / Math.max(1, Math.abs(prev)) * 100) + '%)' : '';
+  finNews('📊 결산 · 순자산 ' + finMoney(net) + pctTxt);
+  SBX.toast('📊 결산: 순자산 ' + finMoney(net) + ' · ' + (d >= 0 ? '▲ ' : '▼ ') + money(Math.abs(d)), d >= 0 ? '#86efac' : '#fca5a5');
+}
+function settleStep(dt) {
+  const f = finB();
+  f.settleT -= dt;
+  if (f.settleT > 0) return;
+  f.settleT = FIN.SETTLE_EVERY;
+  finSettle();
+}
+function tipStep(dt) {
+  const f = finB();
+  f.tipT -= dt;
+  if (f.tipT > 0) return;
+  f.tipT = 120;
+  if (!finUnlocked('loan') || $('story').style.display === 'flex' || UI.cur) return;
+  SBX.toast(FIN_TIPS[f.tipI % FIN_TIPS.length], '#e0f2fe');
+  f.tipI++;
+}
+function finStep(dt) {
+  const f = finB();
+  if (f.recT > 0) f.recT = Math.max(0, f.recT - dt);
+  finEvStep(dt);
+  loanStep(dt);
+  depStep(dt);
+  goalStep();
+  insStep(dt);
+  boardStep(dt);
+  conStep(dt);
+  conAutoStep(dt);
+  settleStep(dt);
+  tipStep(dt);
+}
+// 자리를 비운 동안: 이자는 최대 30분치만, 계약 기한과 보험 시간은 실제 시간대로 흘러요
+function finOffline(sec) {
+  const f = finB(), t = Math.min(sec, FIN.OFFLINE_CAP);
+  if (f.dep > 0) {
+    const g = f.dep * FIN.DEP_RATE * finEvMul('dep') * t / 60;
+    f.dep += g;
+    f.depGain += g;
+  }
+  if (f.loan.owed > 0) {
+    const int = f.loan.base * finIntRate() * t / 60;
+    f.loan.owed += int;
+    f.flow.loanInt += int;
+    f.loan.due -= t;
+    if (f.loan.due <= 0) loanDefault();
+  }
+  f.recT = Math.max(0, f.recT - sec);
+  FIN_INS.forEach(d => { f.ins[d.id] = Math.max(0, f.ins[d.id] - sec); });
+  for (let i = f.con.length - 1; i >= 0; i--) {
+    f.con[i].left -= sec;
+    if (f.con[i].left <= 0) conExpire(i);
+  }
+  for (let i = f.board.length - 1; i >= 0; i--) {
+    f.board[i].exp -= sec;
+    if (f.board[i].exp <= 0) f.board.splice(i, 1);
+  }
+  f.settleT -= sec;
+  if (f.settleT <= 0) { f.settleT = FIN.SETTLE_EVERY; finSettle(); }
+  if (finUnlocked('con') && f.board.length < FIN.BOARD_MAX && sec > 60) boardOffer();
+}
+
+/* ============================================================
+   💩 금융 확장 ⑧ 화면 · 패널 · 버튼 · 은행 건물 · 머리 위 표시
+   ============================================================ */
+const finH = t => `<h3 style="margin:12px 0 4px;font-size:15px">${t}</h3>`;
+const finLog = f => (f.log.length ? f.log.slice(-5).reverse().map(x => `<div style="font-size:12px;padding:3px 6px;background:#0f172a;border-radius:8px;margin:3px 0">${x}</div>`).join('') : '<div style="font-size:12px;opacity:.7">아직 소식이 없어요</div>');
+function finReport() {
+  const f = finB(), dep = Math.floor(f.dep), owed = Math.ceil(f.loan.owed);
+  const assets = S.money + dep;
+  const net = assets - owed;
+  let h = row('💼', '자산 합계 ' + money(assets), '가진 돈 ' + money(S.money) + ' + 적금 ' + money(dep));
+  h += row('🏦', '빚 ' + money(owed), owed > 0 ? '갚을 빚이 남아 있어요' : '빚이 없어요');
+  h += row('⚖️', '순자산 ' + finMoney(net), net >= 0 ? '빚을 빼고 남은 재산이에요' : '빚이 재산보다 많아요. 먼저 갚아요!');
+  h += row('🧮', '빚 비율 ' + (assets > 0 ? Math.round(owed / assets * 100) : 0) + '%', '자산에 비해 빚이 얼마나 큰지 보여 줘요. 낮을수록 안전해요');
+  h += row('📦', '계약 납품 수입 ' + money(Math.round(f.flow.con)), '계약으로 받은 돈 (세금 계산에 들어가요)');
+  h += row('🎁', '계약 보너스 ' + money(Math.round(f.flow.bonus)), '전부 납품해서 받은 보너스');
+  h += row('🛡️', '보험금 ' + money(Math.round(f.flow.ins)), '보험으로 면제되거나 돌려받은 돈');
+  h += row('🐷', '적금 이자 ' + money(Math.floor(f.depGain)), '맡겨 둔 돈에서 생긴 이자');
+  h += row('📉', '대출 이자 ' + money(Math.round(f.flow.loanInt)), '빌린 돈에 낸 이자');
+  h += row('🚨', '연체 벌금 ' + money(Math.round(f.flow.fee)), '기한을 넘겨 낸 벌금');
+  h += row('🧾', '낸 세금 ' + money(B().st.taxPaid), '세무 감사 때 낸 세금');
+  const inc = f.flow.con + f.flow.bonus + f.flow.ins + f.depGain;
+  const part = v => (inc > 0 ? Math.round(v / inc * 100) : 0);
+  h += row('📊', '금융 수입 ' + money(Math.round(inc)), '계약 ' + part(f.flow.con) + '% · 보너스 ' + part(f.flow.bonus) + '% · 보험 ' + part(f.flow.ins) + '% · 적금 ' + part(f.depGain) + '%', bar(inc ? f.flow.con : 0, inc || 1));
+  h += row('🧷', '보험료 낸 돈 ' + money(Math.round(f.flow.prem)), f.flow.prem > 0 ? '보험금으로 돌려받은 돈은 ' + Math.round(f.flow.ins / f.flow.prem * 100) + '%예요' : '아직 보험에 든 적이 없어요');
+  h += row('📈', '순자산 추이', f.settle.length ? '4분마다 계산해요. 지금 ' + finMoney(f.settle[f.settle.length - 1]) : '첫 결산을 기다리는 중이에요', f.settle.length >= 2 ? '<span style="letter-spacing:1px">' + finSparkRel(f.settle) + '</span>' : '');
+  return h;
+}
+// 지금 신경 써야 할 일을 알려 줘요 (은행 · 계약 탭 맨 위, 최대 3줄)
+function finAdvice() {
+  const f = finB(), out = [];
+  if (f.loan.owed > 0 && f.loan.due < 120) out.push('🚨 빚 기한이 ' + mmss(Math.ceil(f.loan.due)) + ' 남았어요. 지금 갚아요');
+  if (f.loan.owed > 0 && f.loan.due >= 120 && S.money >= f.loan.owed) out.push('💵 돈이 충분해요. 빚을 미리 갚으면 신용이 더 올라요');
+  if (f.credit < FIN.RECOVER_MIN_CREDIT && f.recT <= 0) out.push('🤝 신용이 낮아요. 신용 회복 상담을 받아 보세요');
+  if (finUnlocked('ins') && !f.auto && FIN_INS.some(d => f.ins[d.id] < FIN.AUTO_RENEW_AT)) out.push('🔁 보험이 끊기기 전에 자동 갱신을 켜 두세요');
+  if (f.auto && S.money < 1000) out.push('🔁 자동 갱신에 돈이 모자랄 수 있어요');
+  f.con.forEach(c => { if (c.got < c.need && goodStock(c.good) === 0) out.push('📦 ' + GMAP[c.good].n + ' 재고가 없어서 계약이 위험해요'); });
+  f.board.forEach(o => { if (o.exp < 30) out.push('⌛ ' + FIN_BUYERS[o.b].n + ' 제안이 곧 사라져요'); });
+  if (f.goal > 0 && f.dep >= f.goal * 0.8) out.push('🎯 저금 목표가 거의 다 찼어요!');
+  if (FIN_EV.cur && FIN_EV.cur.loan > 1 && f.loan.owed <= 0 && finUnlocked('loan')) out.push('📉 금리가 오르는 중이에요. 지금은 빌리지 않는 게 좋아요');
+  if (!out.length) out.push('✅ 지금은 급한 일이 없어요');
+  return out.slice(0, 3);
+}
+function panelFin() {
+  const f = finB(), L = f.loan, lim = finLimit(), lv = finCreditLv();
+  let h = note('은행은 돈을 빌려주고, 맡아 주고, 보험도 팔아요. 빚은 기한 안에 갚아야 신용이 올라요.');
+  h += finAdvice().map(t => note(t)).join('');
+  if (FIN_EV.cur) h += row(FIN_EV.cur.e, FIN_EV.cur.n + ' · ' + Math.ceil(FIN_EV.t) + '초 남음', FIN_EV.cur.d);
+  h += row('📈', '신용 ' + Math.round(f.credit) + '점 · ' + lv.n, lv.d + (f.ch.length ? '<br><span style="letter-spacing:1px">' + finSpark(f.ch) + '</span>' : ''), bar(f.credit, FIN.CREDIT_MAX));
+  if (f.credit < FIN.RECOVER_MIN_CREDIT) {
+    h += row('🤝', '신용 회복 상담', '신용이 낮을 때 상담료를 내면 신용이 올라요 · 5분마다 한 번',
+      btn('data-frec="1"', f.recT > 0 ? mmss(Math.ceil(f.recT)) : '상담 ' + money(finRecoverCost()), f.recT <= 0 && S.money >= finRecoverCost()));
+  }
+  h += finH('💵 대출');
+  if (!finUnlocked('loan')) {
+    h += row('🔒', '대출 창구', '누적 번 돈 ' + money(FIN.UNLOCK.loan) + ' 이상이면 열려요');
+  } else if (L.owed > 0) {
+    const rate = Math.round(finIntRate() * 1000) / 10;
+    const warnTxt = L.warn >= 2 ? ' · ⚠️ 최후통첩' : L.warn >= 1 ? ' · 📮 독촉장' : '';
+    h += row(L.late ? '🚨' : '⏳', '빚 ' + money(Math.ceil(L.owed)) + (L.late ? ' · 연체 중' : '') + warnTxt,
+      '빌린 돈 ' + money(Math.round(L.base)) + ' · 이자 1분 ' + rate + '% · 갚을 기한 ' + mmss(Math.max(0, Math.ceil(L.due))) + ' 남음' + bar(loanProgress(), 100),
+      '<div class="ops-btns">' + btn('data-finr="25"', '25%', S.money > 0) + btn('data-finr="50"', '50%', S.money > 0) + btn('data-finr="100"', '전부 갚기', S.money > 0) + '</div>');
+  } else {
+    h += '<div class="tabs2">' + Object.keys(FIN_LOAN_TERMS).map(k => `<button data-fterm="${k}" class="${FIN_UI.term === k ? 'on' : ''}">${FIN_LOAN_TERMS[k].n} · ${FIN_LOAN_TERMS[k].d}</button>`).join('') + '</div>';
+    const cap = FIN_UI.term === 'urgent' ? FIN.URGENT_CAP : 1;
+    const avail = Math.floor(lim * cap);
+    const urgentLock = FIN_UI.term === 'urgent' && f.credit < FIN.URGENT_MIN_CREDIT;
+    const tm = FIN_LOAN_TERMS[FIN_UI.term] || FIN_LOAN_TERMS.short;
+    const ex = Math.max(100, Math.floor(avail * 0.5));
+    const projInt = Math.round(ex * tm.rate * finEvMul('loan') * lv.rate * tm.sec / 60);
+    h += row('🏦', '빌리기 · 한도 ' + money(avail), '지금까지 ' + L.taken + '번 빌렸어요. 한 번에 하나만 빌릴 수 있어요 · ' + money(ex) + '을 빌리면 기한까지 이자 약 ' + money(projInt) + (urgentLock ? ' · 긴급 대출은 신용 ' + FIN.URGENT_MIN_CREDIT + '점부터' : ''),
+      '<div class="ops-btns">' + btn('data-finl="25"', '25%', avail >= 100 && !urgentLock) + btn('data-finl="50"', '50%', avail >= 100 && !urgentLock) + btn('data-finl="100"', '최대', avail >= 100 && !urgentLock) + '</div>');
+  }
+  h += finH('💰 적금 · 저금 목표');
+  if (!finUnlocked('dep')) {
+    h += row('🔒', '적금 통장', '누적 번 돈 ' + money(FIN.UNLOCK.dep) + ' 이상이면 열려요');
+  } else {
+    h += row('🐷', '적금 ' + money(Math.floor(f.dep)), '1분마다 잔액의 ' + (FIN.DEP_RATE * 100).toFixed(1) + '%가 복리로 붙어요 · 지금까지 이자 ' + money(Math.floor(f.depGain)) + ' · 10분 뒤 약 +' + money(Math.round(f.dep * ((1 + FIN.DEP_RATE) ** 10 - 1))),
+      '');
+    h += '<div class="ops-btns" style="margin:-4px 0 8px 44px">' + btn('data-fdp="10"', '10% 넣기', S.money >= 100) + btn('data-fdp="50"', '절반 넣기', S.money >= 100) + btn('data-fdw="50"', '절반 찾기', f.dep >= 1) + btn('data-fdw="100"', '전부 찾기', f.dep >= 1) + '</div>';
+    const goalTxt = f.goal > 0 ? '목표 ' + money(f.goal) + ' · ' + Math.min(100, Math.floor(f.dep / f.goal * 100)) + '%' + bar(f.dep, f.goal) : '목표를 정하면 채웠을 때 보너스를 받아요';
+    h += row('🎯', '저금 목표', goalTxt, '<div class="ops-btns">' + FIN_GOAL_STEPS.map(t => btn(`data-fgoal="${t}"`, money(t), f.goal !== t)).join('') + (f.goal > 0 ? btn('data-fgoal="0"', '취소', true) : '') + '</div>');
+  }
+  h += finH('🛡️ 보험');
+  if (!finUnlocked('ins')) {
+    h += row('🔒', '보험 창구', '누적 번 돈 ' + money(FIN.UNLOCK.ins) + ' 이상이면 열려요');
+  } else {
+    h += row('🔁', '자동 갱신 ' + (f.auto ? '켜짐' : '꺼짐'), '보장이 1분 남기 전에 자동으로 다시 들어요 (돈이 있을 때만)', btn('data-fauto="1"', f.auto ? '끄기' : '켜기', true));
+    h += note('한 번 가입하면 30분 보장이에요. 또 가입하면 시간이 더해지고, 최대 90분까지 쌓여요.');
+    FIN_INS.forEach(d => {
+      const c = finInsCost(d), on = insActive(d.id);
+      h += row(d.e, d.n + (on ? ' · 보장 중 ' + insMin(d.id) + '분' : ' · 가입 안 함'), d.d + ' · 청구 ' + f.claims[d.id] + '번',
+        btn(`data-fin="${d.id}"`, (on ? '연장 ' : '가입 ') + money(c), S.money >= c));
+    });
+  }
+  h += row('📜', '빚 기록', '빌린 ' + L.taken + '번 · 다 갚은 ' + L.repaidN + '번 · 연체 ' + L.defaults + '번', '');
+  h += row('🧾', '보험금 청구 ' + finClaimsTotal() + '번', '세무 ' + f.claims.tax + ' · 민원 ' + f.claims.fine + ' · 도난 ' + f.claims.theft, '');
+  h += finH('🏦 은행 소식');
+  h += finLog(f);
+  return h;
+}
+function panelCon() {
+  const f = finB();
+  let h = note('거래처와 계약하면 정해진 기한 안에 상품을 납품해요. 다 내면 보너스가 붙고, 못 맞추면 평판이 떨어져요.');
+  h += finAdvice().map(t => note(t)).join('');
+  if (!finUnlocked('con')) return h + row('🔒', '계약 창구', '누적 번 돈 ' + money(FIN.UNLOCK.con) + ' 이상이면 열려요');
+  h += row('🏁', '완수 ' + f.done + ' · 실패 ' + f.failed + ' · 파기 ' + f.cancels, '완수하면 보너스를 받고 거래처 신뢰가 올라가요. 실패하거나 파기하면 평판과 신용이 떨어져요');
+  h += row('📊', '진행 중 계약 ' + f.con.length + '/' + FIN.CON_MAX, '계약을 맺으면 그 거래처에 정해진 수만큼 내야 해요. 창고 재고를 남겨 두세요.');
+  h += row('🤖', '자동 납품 ' + (f.autoDel ? '켜짐' : '꺼짐'), '창고에 상품이 있으면 계약 하나에 20초마다 최대 2개씩 알아서 넣어요', btn('data-fadel="1"', f.autoDel ? '끄기' : '켜기', true));
+  h += finH('📝 진행 중인 계약');
+  if (!f.con.length) h += row('📭', '진행 중인 계약이 없어요', '아래 계약 제안에서 골라 맺어요');
+  f.con.forEach((c, i) => {
+    const buyer = FIN_BUYERS[c.b], g = GMAP[c.good], st = goodStock(c.good), tm = FIN_CON_TERMS[c.term];
+    const bt = '<div class="ops-btns">' + btn(`data-fdel="${i}:1"`, '1개', st > 0) + btn(`data-fdel="${i}:5"`, '5개', st > 0) + btn(`data-fdel="${i}:999"`, '가능한 만큼', st > 0) + btn(`data-fcx="${i}"`, '🚫 파기', true) + '</div>';
+    h += row(buyer.e, buyer.n + ' · ' + g.e + ' ' + g.n + ' ' + c.got + '/' + c.need + ' · ' + tm.n + (c.loyal ? ' · 🤝' : ''),
+      '개당 ' + money(c.price) + ' · 총 ' + money(c.total) + ' · 전부 내면 보너스 +' + Math.round(FIN.CON_BONUS * 100) + '% · 기한 ' + mmss(Math.max(0, Math.ceil(c.left))) + ' · 창고 ' + st + '개' + bar(c.got, c.need), '');
+    h += '<div style="margin:-4px 0 8px 44px">' + bt + '</div>';
+  });
+  h += finH('📨 계약 제안 (' + f.board.length + '/' + FIN.BOARD_MAX + ')');
+  if (!f.board.length) h += note('새 제안을 기다리는 중이에요. 잠시 뒤에 또 와요.');
+  f.board.forEach((o, i) => {
+    const buyer = FIN_BUYERS[o.b], g = GMAP[o.good], tm = FIN_CON_TERMS[o.term];
+    const acts = '<div class="ops-btns">' + btn(`data-facc="${i}"`, '계약하기', f.con.length < FIN.CON_MAX) + btn(`data-fhag="${i}"`, o.hag ? '흥정 끝' : '💬 흥정', !o.hag) + '</div>';
+    h += row(buyer.e, (o.loyal ? '🤝 ' : '') + buyer.n + ' · ' + g.e + ' ' + g.n + ' ' + o.need + '개 · ' + tm.e + ' ' + tm.n,
+      tm.d + ' · 개당 ' + money(o.price) + ' · 총 ' + money(o.total) + ' · 기한 ' + mmss(o.days) + ' · 제안 ' + Math.ceil(o.exp) + '초 남음', acts);
+  });
+  h += finH('🤝 거래처 신뢰도');
+  FIN_BUYERS.forEach((b, i) => {
+    const r = finRate(i);
+    const rec = '완수 ' + f.bdone[i] + '번 · 납품 ' + money(Math.round(f.bpaid[i]));
+    h += row(b.e, b.n + ' · ' + '★'.repeat(r) + '☆'.repeat(5 - r), (r >= FIN.CON_LOYAL_MIN ? '신뢰가 쌓였어요. 계약을 다 내면 단골 제안이 와요' : '계약을 제때 끝내면 신뢰가 올라가요') + ' · ' + rec + bar(r, 5));
+  });
+  h += finH('📊 재무 보고서');
+  h += finReport();
+  h += finH('📰 계약 소식');
+  h += finLog(f);
+  return h;
+}
+function bindFin(q) {
+  q('[data-finl]', b => { b.onclick = () => { loanTake(+b.dataset.finl); renderPanel(); }; });
+  q('[data-finr]', b => { b.onclick = () => { loanRepay(+b.dataset.finr); renderPanel(); }; });
+  q('[data-fterm]', b => { b.onclick = () => { FIN_UI.term = b.dataset.fterm; renderPanel(); }; });
+  q('[data-frec]', b => { b.onclick = () => { finRecover(); renderPanel(); }; });
+  q('[data-fdp]', b => { b.onclick = () => { depPut(+b.dataset.fdp); renderPanel(); }; });
+  q('[data-fdw]', b => { b.onclick = () => { depTake(+b.dataset.fdw); renderPanel(); }; });
+  q('[data-fgoal]', b => { b.onclick = () => { goalSet(+b.dataset.fgoal); renderPanel(); }; });
+  q('[data-fauto]', b => { b.onclick = () => { insToggleAuto(); renderPanel(); }; });
+  q('[data-fadel]', b => { b.onclick = () => { conToggleAuto(); renderPanel(); }; });
+  q('[data-fin]', b => { b.onclick = () => { insBuy(b.dataset.fin); renderPanel(); }; });
+  q('[data-facc]', b => { b.onclick = () => { conAccept(+b.dataset.facc); renderPanel(); }; });
+  q('[data-fhag]', b => { b.onclick = () => { offerHaggle(+b.dataset.fhag); renderPanel(); }; });
+  q('[data-fdel]', b => { b.onclick = () => { const a = b.dataset.fdel.split(':'); conDeliver(+a[0], +a[1]); renderPanel(); }; });
+  q('[data-fcx]', b => { b.onclick = () => { if (confirm('계약을 깰까요? 평판과 신용이 떨어지고 거래처 신뢰도도 떨어져요.')) conCancel(+b.dataset.fcx); renderPanel(); }; });
+}
+TABS.splice(TABS.findIndex(t => t[0] === 'ops'), 0, ['fin', '🏦 은행'], ['con', '📝 계약']);
+BIZ_PANELS.fin = panelFin;
+BIZ_PANELS.con = panelCon;
+GUIDE.push(
+  ['🏦', '은행 대출', '🏦 은행에서 돈을 빌려요. 5분(긴급)·10분(단기)·20분(장기) 안에 갚아야 신용이 올라요. 독촉장이 오면 서둘러 갚아요.'],
+  ['🐷', '적금 · 저금 목표', '남는 돈을 맡기면 1분마다 복리로 불어나요. 목표를 정해 채우면 보너스를 받아요.'],
+  ['🛡️', '보험', '민원 과태료, 세금 이자, 쥐 도난 피해를 보험으로 막아요. 자동 갱신을 켜면 끊기지 않아요.'],
+  ['📝', '납품 계약', '📝 계약에서 거래처 제안을 골라 맺어요. 흥정으로 단가를 올릴 수 있어요. 기한 안에 창고 상품을 넣고, 다 채우면 보너스와 단골 제안이 와요.']
+);
+BIZ_ACHS.push(
+  { id: 'fin_loan1', e: '🏦', n: '첫 대출', d: '은행에서 처음 돈 빌리기', get: () => finB().loan.taken, v: 1, r: 800 },
+  { id: 'fin_pay3', e: '✅', n: '성실한 채무자', d: '대출을 3번 다 갚기', get: () => finB().loan.repaidN, v: 3, r: 6000 },
+  { id: 'fin_cr90', e: '👑', n: '신용 최우수', d: '신용 90점 이상 올리기', get: () => Math.floor(finB().credit), v: 90, r: 15000 },
+  { id: 'fin_dep', e: '🐷', n: '저축왕', d: '적금 잔액 10만 넘기기', get: () => Math.floor(finB().dep), v: 100000, r: 20000 },
+  { id: 'fin_ins3', e: '🛡️', n: '든든한 보험', d: '보험 보장을 3번 받기', get: () => finClaimsTotal(), v: 3, r: 8000 },
+  { id: 'fin_con5', e: '📝', n: '납품 달인', d: '납품 계약 5번 완수', get: () => finB().done, v: 5, r: 20000 },
+  { id: 'fin_con20', e: '🏭', n: '거래처 부자', d: '납품 계약 20번 완수', get: () => finB().done, v: 20, r: 90000 },
+  { id: 'fin_goal', e: '🎯', n: '목표 달성', d: '저금 목표 한 번 채우기', get: () => finB().goalN, v: 1, r: 5000 },
+  { id: 'fin_rich', e: '💼', n: '금융 큰손', d: '금융으로 번 돈 100만 넘기기', get: () => Math.floor(finB().flow.con + finB().flow.bonus + finB().flow.ins), v: 1000000, r: 50000 },
+  { id: 'fin_auto', e: '🤖', n: '자동화 사장님', d: '자동 납품을 켜고 계약 10번 완수', get: () => (finB().autoDel ? finB().done : 0), v: 10, r: 30000 }
+);
+
+// 은행 건물 (3D) · 머리 위 글자는 빚과 적금 상태를 보여 줘요
+const bankView = (function () {
+  const g = new T.Group();
+  g.position.set(BANK_AT.x, 0, BANK_AT.z);
+  scene.add(g);
+  mk(BOX, 0xe0f2fe, 2.8, 2.0, 2.0, 0, 1.0, 0, g);
+  mk(BOX, 0x1d4ed8, 3.2, 0.3, 2.4, 0, 2.15, 0, g);
+  [-1.1, -0.37, 0.37, 1.1].forEach(x => mk(CYL, 0xf8fafc, 0.16, 1.9, 0.16, x, 1.0, 1.1, g));
+  mk(BOX, 0x0f172a, 0.9, 1.2, 0.05, 0, 0.6, 1.02, g);
+  const sign = textSprite('🏦 은행', '#bfdbfe', 2.6);
+  sign.position.set(0, 3.2, 0);
+  g.add(sign);
+  return { g, sign, last: '' };
+})();
+function finViews() {
+  const f = finB(), L = f.loan;
+  const label = L.owed > 0 ? '🏦 빚 ' + money(Math.ceil(L.owed)) : (f.dep >= 1 ? '🏦 적금 ' + money(Math.floor(f.dep)) : '🏦 은행');
+  if (bankView.last !== label) {
+    bankView.last = label;
+    bankView.sign.userData.set(label, L.owed > 0 ? '#fca5a5' : '#bfdbfe');
+  }
+}
+function finActions(test) {
+  test(BANK_AT.x + 2.2, BANK_AT.z, 2.8, { t: 'extopen', tab: 'fin', label: '🏦 은행 열기(E)' });
+}
+
 const tabBarCss = document.createElement('style');
-tabBarCss.textContent = '.tabbar{flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;padding-bottom:4px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}.tabbar button{flex:0 0 auto;white-space:nowrap;min-height:36px}.ops-btns{display:flex;gap:4px;flex-wrap:wrap}@media (max-height:520px){#pnl .rw{padding:5px 8px;margin:3px 0}#pnl .rw .em{font-size:22px;flex-basis:30px}#pnl .rw .tx b{font-size:13px}#pnl .rw .tx small{font-size:11px}#pnl .rw button{padding:6px 9px}}';
+tabBarCss.textContent = '.tabbar{flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;padding-bottom:4px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}.tabbar button{flex:0 0 auto;white-space:nowrap;min-height:36px}.ops-btns{display:flex;gap:4px;flex-wrap:wrap}@media (max-height:520px){#pnl .rw{padding:5px 8px;margin:3px 0}#pnl .rw .em{font-size:22px;flex-basis:30px}#pnl .rw .tx b{font-size:13px}#pnl .rw .tx small{font-size:11px}#pnl .rw button{padding:6px 9px}}#toast{top:112px}@media (max-height:520px){#hGoal{font-size:11px!important;max-width:70vw!important}}';
 document.head.appendChild(tabBarCss);
 
 SBX.start('poop', save => {
